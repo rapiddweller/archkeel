@@ -24,6 +24,7 @@ use std::sync::Arc;
 use archkeel_contract::policy::{clip_inside, ContractTree, InsideMount};
 use archkeel_contract::{head_of, Component, Contract, Package};
 
+use crate::causes::Cause;
 use crate::domain::Domain;
 use crate::graph::Graph;
 use crate::ids::ModuleId;
@@ -72,15 +73,23 @@ impl ModelTree {
         })
     }
 
-    /// The models of an assembled tree over the reply part of the run. A contract with too many
-    /// components gives the reply part back.
+    /// Build a model for each contract in the tree. If the root graph applies Reach, the mounts
+    /// must receive an observed graph from the same reply without that projection.
     pub fn tree(
         tree: &ContractTree,
         graph: Graph,
+        mounted_graph: Option<Graph>,
         static_serving: impl for<'a> Fn(&'a Contract) -> Option<&'a str>,
     ) -> Result<ModelTree, Box<(Graph, Reason)>> {
         let root = tree.root();
-        let (clips, missing) = clips(root, tree.mounts(), &graph);
+        let observed = mounted_graph.as_ref().unwrap_or(&graph);
+        if !tree.mounts().is_empty() && !observed.trojan_horses().applied().is_empty() {
+            return Err(Box::new((
+                graph,
+                Cause::Receipt("a mounted rule has no isolated reach evidence").into(),
+            )));
+        }
+        let (clips, missing) = clips(root, tree.mounts(), observed);
         let mut tables = Vec::with_capacity(clips.len() + 1);
         for contract in std::iter::once(root).chain(clips.iter().map(|clip| &clip.contract)) {
             match Model::components_of(contract) {
@@ -93,12 +102,13 @@ impl ModelTree {
             return Err(Box::new((graph, Reason::TooManyRows("components"))));
         };
         let graph = Arc::new(graph);
+        let observed = mounted_graph.map_or_else(|| Arc::clone(&graph), Arc::new);
         let mounts = clips
             .into_iter()
             .zip(tables)
             .zip(tree.mounts())
             .map(|((clip, table), mount)| {
-                let shared = Arc::clone(&graph);
+                let shared = Arc::clone(&observed);
                 Model::made(
                     clip.contract,
                     table,
@@ -127,6 +137,11 @@ impl ModelTree {
     /// The model of the root contract.
     pub fn root(&self) -> &Model {
         &self.root
+    }
+
+    /// The graph from which the tree reads shared coverage.
+    pub fn observed_graph(&self) -> &Graph {
+        self.mounts.first().unwrap_or(&self.root).graph()
     }
 
     /// True when the root contract spells its trojan horse key or field with the deprecated word

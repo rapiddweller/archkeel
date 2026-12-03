@@ -86,7 +86,7 @@ fn tree_of(
     let bytes = inside.to_string().into_bytes();
     let files = [("inside.json", "inside.json", bytes.as_slice())];
     let assembled = assemble_tree("architecture-contract.json", parsed, &files).ok()?;
-    ModelTree::tree(&assembled, graph(reply(change)?)?, |_| None).ok()
+    ModelTree::tree(&assembled, graph(reply(change)?)?, None, |_| None).ok()
 }
 
 fn graph(reply: Reply) -> Option<Graph> {

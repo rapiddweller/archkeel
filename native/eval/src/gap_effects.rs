@@ -165,12 +165,6 @@ pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
     reads(model, rule, None).any()
 }
 
-pub(crate) fn mounted_reach_hold(model: &Model) -> Option<archkeel_model::Reason> {
-    (model.is_mount() && !model.graph().trojan_horses().applied().is_empty()).then(|| {
-        archkeel_model::Cause::Receipt("a mounted rule has no isolated reach evidence").into()
-    })
-}
-
 /// An excluded file can hold a rule only if it can change facts in its read set.
 pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
     let (roots, exact) = model.parent_scopes();

@@ -52,9 +52,10 @@ pub(crate) struct Scope {
 
 impl Scope {
     pub(crate) fn of(model: &Model, tree: Option<&ModelTree>) -> Self {
-        let run = state_with(model, tree, false);
-        let layout = if model.graph().only_unknown_imports() {
-            state_with(model, tree, true)
+        let observed = tree.map_or_else(|| model.graph(), ModelTree::observed_graph);
+        let run = state_with(model, tree, observed, false);
+        let layout = if observed.only_unknown_imports() {
+            state_with(model, tree, observed, true)
         } else {
             run.clone()
         };
@@ -62,9 +63,8 @@ impl Scope {
     }
 }
 
-fn state_with(model: &Model, tree: Option<&ModelTree>, layout: bool) -> State {
+fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph, layout: bool) -> State {
     let contract = model.contract();
-    let graph = model.graph();
     let mut unread: Option<Part> = None;
     let mounting = contract
         .components()
@@ -84,12 +84,10 @@ fn state_with(model: &Model, tree: Option<&ModelTree>, layout: bool) -> State {
     // rule of the tree UNKNOWN for it. So in a tree each pair gap is a cause of the one state of
     // every model: no rule reading of one mount can release a rule of any model.
     if tree.is_some_and(|tree| !tree.mounts().is_empty()) {
-        let pairs = model.pairs();
-        let gaps = pairs.kept.iter().chain(&pairs.dropped);
-        if let Some(held) = Held::with_ids(
-            gaps.filter(|gap| !graph.windows().contains_key(&gap.id))
-                .map(|gap| (gap.source.as_str(), gap.target.as_str(), gap.id.as_str())),
-        ) {
+        let gaps = graph
+            .observed_pairs()
+            .filter(|(_, _, id)| !graph.windows().contains_key(*id));
+        if let Some(held) = Held::with_ids(gaps) {
             return cause(Cause::PairGaps(held));
         }
     }

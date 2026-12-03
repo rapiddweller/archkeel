@@ -187,5 +187,5 @@ fn corpus_model(case: &Value) -> Result<ModelTree, String> {
     )
     .with_producer(Producer::Trusted);
     let graph = Graph::recorded(&facts, settings).map_err(|e| e.to_string())?;
-    ModelTree::tree(&tree, graph, |_| None).map_err(|e| e.1.to_string())
+    ModelTree::tree(&tree, graph, None, |_| None).map_err(|e| e.1.to_string())
 }

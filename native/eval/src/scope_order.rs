@@ -137,9 +137,6 @@ pub(crate) fn read_rule(
     }
     let mut found = carry.holds;
     found.extend(carry.unread.map(Reason::from));
-    if crate::gap_effects::reads_page_loads(model, rule) {
-        found.extend(crate::gap_effects::mounted_reach_hold(model));
-    }
     // Keep an import hold even when the primary coverage gap masks it.
     let imports = model.graph().unresolved_imports();
     if matches!(imports, [_, ..])
@@ -187,9 +184,6 @@ pub(crate) fn run_causes(
     carry
         .holds
         .extend(finish_run(&scope.run, carry.limited).err());
-    carry
-        .holds
-        .extend(crate::gap_effects::mounted_reach_hold(model));
     // The mounted pair state can mask other state checks. Its pairs cannot clear that state.
     let complete = !matches!(
         scope.run,

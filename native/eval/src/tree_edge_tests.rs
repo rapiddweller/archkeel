@@ -49,7 +49,7 @@ fn leaking(mounts: &[(&str, &str)], files: &[(&str, Value)]) -> Vec<Outcome> {
     let graph = reply(leak).and_then(|reply| Graph::derive(&reply, shop_settings()).ok());
     let models = tree(mounts, files)
         .zip(graph)
-        .and_then(|(tree, graph)| ModelTree::tree(&tree, graph, crate::static_serving).ok());
+        .and_then(|(tree, graph)| ModelTree::tree(&tree, graph, None, crate::static_serving).ok());
     assert!(models.is_some(), "the tree and its models load");
     models.map(|m| evaluate_tree(&m)).unwrap_or_default()
 }

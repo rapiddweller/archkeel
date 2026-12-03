@@ -319,8 +319,24 @@ fn derive_model(
             Err(graph) => Derived::Neither { graph, model },
         };
     };
-    let models = |graph| match tree {
-        Some(tree) => ModelTree::tree(tree, graph, archkeel_eval::static_serving),
+    let models = |graph: Graph| match tree {
+        Some(tree) => {
+            // A root declaration may add an edge or narrow a gap. A mount reads neither projection.
+            let observed = match (reply, settings) {
+                (Some(reply), Some(settings))
+                    if !tree.mounts().is_empty() && !graph.trojan_horses().applied().is_empty() =>
+                {
+                    Graph::derive_for(reply, settings.clone(), needs, Default::default()).map(Some)
+                }
+                _ => Ok(None),
+            };
+            match observed {
+                Ok(observed) => {
+                    ModelTree::tree(tree, graph, observed, archkeel_eval::static_serving)
+                }
+                Err(reason) => Err(Box::new((graph, reason))),
+            }
+        }
         None => ModelTree::of(contract, graph, archkeel_eval::static_serving(contract)),
     };
     match graph.map(models) {

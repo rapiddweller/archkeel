@@ -87,7 +87,7 @@ pub(crate) fn tree(mounts: &[(&str, &str)], files: &[(&str, Value)]) -> Option<C
 /// The models of the tree over the reply after `change`.
 pub(crate) fn models(tree: &ContractTree, change: impl FnOnce(&mut Value)) -> Option<ModelTree> {
     let graph = Graph::derive(&reply(change)?, shop_settings()).ok()?;
-    let made = ModelTree::tree(tree, graph, crate::static_serving);
+    let made = ModelTree::tree(tree, graph, None, crate::static_serving);
     assert!(made.is_ok(), "{:?}", made.as_ref().err().map(|e| &e.1));
     made.ok()
 }

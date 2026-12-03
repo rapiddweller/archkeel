@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from corpus_support import REPOSITORY, Case, materialized
 from test_cli_native_python_imports import project, rows, verdict
 from test_cli_python_gap_effects import FILES, RULES
 
@@ -148,6 +149,67 @@ def test_a_declared_load_is_a_real_edge_that_a_rule_can_forbid(
     # The trojan horse can load what the declaration names.
     load = "import app.client.page, sys; print('app.service.secret' in sys.modules)"
     assert truth(tmp_path, "__import__('app.service.secret')", load) == "True"
+
+
+def test_root_reach_does_not_supply_a_dependency_to_a_mount(release_core: Path) -> None:
+    fixture = "fixtures/F-architecture"
+    root_path = "architecture-contract.json"
+    mount_path = "shop/store/architecture-contract.json"
+    source_path = "shop/store/sqlite.py"
+    module, target = "shop.store.sqlite", "shop.store.codec"
+    code = (REPOSITORY / fixture / source_path).read_text() + '\nPROBE = eval("1")\n'
+    root_rule = "ROOT-REACH-PROBE"
+    mount_rule = "store:MOUNT-REACH-PROBE"
+    rule = {
+        "kind": "forbidden_dependency",
+        "source": module,
+        "target": target,
+        "include_type_checking": True,
+        "rationale": "Keep maintenance separate from the codec.",
+        "provenance": ["docs/architecture/shop.md"],
+        "decided_by": "architect",
+    }
+
+    def scan(declared: bool) -> dict[str, Any]:
+        contract = json.loads((REPOSITORY / fixture / root_path).read_text())
+        inside = json.loads((REPOSITORY / fixture / mount_path).read_text())
+        contract["schema_version"] = "3.20.0"
+        contract["rules"].append(rule | {"id": root_rule})
+        inside["rules"].append(rule | {"id": "MOUNT-REACH-PROBE"})
+        if declared:
+            contract["declarations"]["trojan_horse_reach"] = [
+                declaration(
+                    id="R-PROBE",
+                    module=module,
+                    line=len(code.splitlines()),
+                    loads=[target],
+                    covers=["shop"],
+                )
+            ]
+        files = {
+            root_path: json.dumps(contract),
+            mount_path: json.dumps(inside),
+            source_path: code,
+        }
+        with materialized(Case("mounted-reach", fixture, files=files)) as root:
+            return verdict(release_core, root)
+
+    control, declared = scan(False), scan(True)
+    assert rows(control)[root_rule] == rows(control)[mount_rule] == "UNKNOWN"
+    assert rows(declared)[root_rule] == "FAIL"
+    assert rows(declared)[mount_rule] == "UNKNOWN"
+    before, after = control["frame"], declared["frame"]
+    [applied] = after["trojan_horse_reach"]
+    assert applied["id"] == "R-PROBE"
+    [finding] = after["details"][root_rule]
+    assert finding["evidence_origin"] == "declared"
+    assert (finding["source"], finding["target"]) == (module, target)
+    assert mount_rule not in after["details"]
+    assert after["fail_from_declared_reach"][root_rule] == ["R-PROBE"]
+    assert mount_rule not in after["fail_from_declared_reach"]
+    assert after["rule_holds"][mount_rule] == before["rule_holds"][mount_rule]
+    assert after["rule_windows"][mount_rule] == before["rule_windows"][mount_rule]
+    assert after["rule_windows"][mount_rule]["count"] == 1
 
 
 def test_the_native_self_check_declares_no_trojan_horse_reach() -> None:
