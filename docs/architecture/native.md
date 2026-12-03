@@ -234,7 +234,7 @@ part that is not ported answers with the slice that ports it, never with an empt
 
 ## 1. High-level IS architecture
 
-**STATIC IS · unpublished integrated candidate `6ca5845abb5caa36b2afbaef5f2be320936bf93b`**, tree `89bd7f7aa15aee150eedcd58797b73b21a2eae69`. This is not the Draft head or a release acceptance. The status owns finding verdicts.
+**STATIC IS · code snapshot `6ca5845abb5caa36b2afbaef5f2be320936bf93b`**, tree `89bd7f7aa15aee150eedcd58797b73b21a2eae69`. Publication is not release acceptance. The status owns finding verdicts.
 
 ```mermaid
 flowchart LR

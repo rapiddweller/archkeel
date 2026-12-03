@@ -48,7 +48,7 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 
 ## 2. Low-level IS: shell, clients and gate
 
-**STATIC IS · unpublished integrated candidate `6ca5845abb5caa36b2afbaef5f2be320936bf93b`**, tree `89bd7f7aa15aee150eedcd58797b73b21a2eae69`. It is not the Draft head or release acceptance. See the [core flow](native.md#1-high-level-is-architecture) and [four lanes](native.md#3-four-execution-swimlanes).
+**STATIC IS · code snapshot `6ca5845abb5caa36b2afbaef5f2be320936bf93b`**, tree `89bd7f7aa15aee150eedcd58797b73b21a2eae69`. Publication is not release acceptance. See the [core flow](native.md#1-high-level-is-architecture) and [four lanes](native.md#3-four-execution-swimlanes).
 
 1. **PARTIAL · frame admission.** Shell keeps its premise checks (`src/archkeel/cli/core_trojan_horses.py:99–100`). Eval's FAIL-premise fix is integrated. Lead centrally executed the real Rust FAIL fixture and Shell-to-SQLite path on earlier candidate `713ecd37f` (`tests/test_explorer_topology_local.py:123–193`). That execution does not authorize `rust_type_reach` for a conditional PASS.
 2. **PARTIAL · snapshot and relations.** Explorer publishes a checked SQLite snapshot. The integrated shared call relation preserves the reviewed call fields (`src/archkeel/explorer_queries.py:80–110`). Lead's saved-story adapter control passed on earlier candidate `713ecd37f`; no browser runtime proof follows from it.
