@@ -12,7 +12,6 @@ The draft step gives one `InitOutcome` (AD-735): its state, what it wrote and th
 
 from __future__ import annotations
 
-import copy
 import json
 import os
 from dataclasses import dataclass
@@ -192,12 +191,6 @@ def _declined(result: Draft, why: str, root: Path) -> str:
     )
 
 
-def _with(options: Options, config: str) -> Options:
-    found = copy.copy(options)
-    found.config = config
-    return found
-
-
 def _prepare(options: Options, project: ProjectRoot) -> tuple[Options, InitOutcome]:
     """Make the files for a project without a configuration, and find the configuration.
 
@@ -211,7 +204,8 @@ def _prepare(options: Options, project: ProjectRoot) -> tuple[Options, InitOutco
     if options.config != CONFIG or base is None or (base / options.config).exists():
         return options, InitOutcome(_InitState.NOT_FIRST_RUN)
     if (base / SYSTEM).is_file():
-        return _with(options, SYSTEM), InitOutcome(_InitState.SYSTEM_FOUND)
+        options.config = SYSTEM
+        return options, InitOutcome(_InitState.SYSTEM_FOUND)
     try:
         result = draft(base)
     except NothingToDraft as error:
@@ -225,7 +219,8 @@ def _prepare(options: Options, project: ProjectRoot) -> tuple[Options, InitOutco
         stop = _declined(result, f"cannot write: {error}", base)
         return options, InitOutcome(_InitState.CANNOT_WRITE, message=stop)
     created = Created(written, result)
-    return _with(options, result.entry), InitOutcome(_InitState.CREATED, created)
+    options.config = result.entry
+    return options, InitOutcome(_InitState.CREATED, created)
 
 
 def _run_init(as_json: bool, options: Options) -> int:

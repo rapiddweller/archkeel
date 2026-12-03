@@ -16,6 +16,9 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli import core_only
+from archkeel.cli.core_arguments import Options, OutputMode
+from archkeel.cli.core_frame import CoreCommand
+from archkeel.cli.init_draft import SYSTEM
 from tests.test_cli_init import plant
 
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
@@ -95,6 +98,30 @@ def run(capsys: pytest.CaptureFixture[str], root: Path, *argv: str) -> tuple[int
 def drafted(root: Path) -> set[str]:
     names = ("archkeel.toml", "architecture-contract.json", "docs/architecture/architecture.md")
     return {name for name in names if (root / name).exists()}
+
+
+@pytest.mark.parametrize("existing_system", [False, True])
+def test_init_selects_config_without_changing_caller_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing_system: bool
+) -> None:
+    root = plant(tmp_path)
+    if existing_system:
+        system = root / SYSTEM
+        system.parent.mkdir(parents=True, exist_ok=True)
+        system.write_text("{}", encoding="utf-8")
+    options = Options(command=CoreCommand.VALIDATE, root=root)
+    selected: list[tuple[str, str, bool]] = []
+
+    def scan(options, project, binary, created, mode):
+        selected.append((options.config, project.config, created is not None))
+        return 0
+
+    monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
+    monkeypatch.setattr(core_only, "_scan", scan)
+    assert core_only._decide(options, OutputMode.JSON) == 0
+    expected = SYSTEM if existing_system else "archkeel.toml"
+    assert selected == [(expected, expected, not existing_system)]
+    assert options.config == "archkeel.toml"
 
 
 @pytest.mark.parametrize("command", ["validate", "report"])
