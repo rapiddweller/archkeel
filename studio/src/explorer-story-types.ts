@@ -31,6 +31,7 @@ interface StoryDetails {
   transition?: string;
   defined_at?: StorySite | null;
   evidence?: StorySite[];
+  calls?: StudioEdge[];
   external?: StoryExternal[];
 }
 

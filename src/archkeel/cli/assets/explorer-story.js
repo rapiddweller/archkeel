@@ -215,6 +215,33 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
         for (const site of step.evidence ?? [])
             evidence.push(sourceSite(site));
         storyBox("Evidence", evidence);
+        if (step.calls?.length) {
+            const calls = [];
+            for (const call of step.calls) {
+                calls.push(element("p", call.expression ?? "Recorded call"));
+                if (call.fact_id)
+                    calls.push(breakPath(element("p", "", "meta"), "Call ID: " + call.fact_id));
+                calls.push(breakPath(element("p", "", "meta"), "Relation ID: " + call.id));
+                if (call.provenance)
+                    calls.push(element("p", "Provenance: " + call.provenance, "meta"));
+                if (call.evidence_class)
+                    calls.push(element("p", "Evidence class: " + call.evidence_class, "meta"));
+                if (call.binding_import_id !== undefined) {
+                    calls.push(breakPath(element("p", "", "meta"), "Binding import ID: " + (call.binding_import_id ?? "none recorded")));
+                }
+                if (call.candidate_count != null)
+                    calls.push(element("p", call.candidate_count + " candidates", "meta"));
+                if (call.candidates_truncated !== undefined) {
+                    calls.push(element("p", "Candidates truncated: " + (call.candidates_truncated ? "yes" : "no"), call.candidates_truncated ? "unknown" : "meta"));
+                }
+                for (const site of call.evidence ?? [])
+                    calls.push(sourceSite(site));
+            }
+            storyBox("Recorded calls", calls);
+        }
+        else if (state.storyIndex > 0 && (!step.transition || step.transition === "call" || step.transition === "return")) {
+            storyBox("Recorded calls", [element("p", "No checked call relation is available for this step.", "unknown")]);
+        }
         if (step.external?.length) {
             const systems = step.external.flatMap((item) => {
                 const observed = item.status === "observed_call" && item.evidence?.length;

@@ -23,6 +23,7 @@ export interface StudioItem {
 
 export interface StudioEdge {
   id: string;
+  fact_id?: string;
   source: string;
   target: string | null;
   source_name?: string | null;
@@ -31,6 +32,11 @@ export interface StudioEdge {
   resolution: string;
   title?: string;
   expression?: string;
+  provenance?: "observed";
+  evidence_class?: string;
+  binding_import_id?: string | null;
+  candidate_count?: number | null;
+  candidates_truncated?: boolean;
   declaration?: string;
   reason?: string;
   rationale?: string;
@@ -38,7 +44,7 @@ export interface StudioEdge {
   aggregate?: boolean;
   aggregate_id?: string;
   count?: number;
-  evidence?: { path: string; line: number; role?: string }[];
+  evidence?: { path: string; line: number; role?: string; reference?: string | null }[];
   evidence_total?: number;
 }
 
