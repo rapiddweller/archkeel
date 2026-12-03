@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, ReferenceData};
-use archkeel_facts::envelope::DirectCall;
+use archkeel_facts::envelope::{DirectCall, Target};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::{
     ids::{EvidenceId, FactId, ModuleName},
@@ -65,25 +65,41 @@ impl Context {
         found: &[Found<'_>],
         records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
+        (targets, written): (&[Target], &HashSet<String>),
     ) -> Self {
         let mut symbols = HashMap::new();
         for module in found {
             for record in module.records.iter().filter(|record| top_level(record)) {
                 let name = record.data.fields().qualified_name.unwrap_or_default();
-                let (class, function) = match &record.data {
-                    SymbolFact::Class(_) => (true, false),
-                    SymbolFact::Function(_) => (false, true),
-                    _ => (false, false),
+                let (class, function, direct_function) = match &record.data {
+                    SymbolFact::Class(_) => (true, false, None),
+                    SymbolFact::Function(data) => (
+                        false,
+                        true,
+                        (data.source_binding_unique == Some(true)
+                            && !written.contains(data.module.as_str()))
+                        .then(|| record.id.clone()),
+                    ),
+                    _ => (false, false, None),
                 };
                 let sym = Sym {
                     class,
                     function,
-                    direct_function: function.then(|| record.id.clone()),
+                    direct_function,
                 };
                 symbols.insert(name.to_owned(), sym);
             }
         }
         let mut imports = HashMap::<String, HashMap<String, _>>::new();
+        let local: HashMap<_, _> = targets
+            .iter()
+            .filter_map(|target| match target {
+                Target::Local {
+                    import_id, module, ..
+                } => Some((import_id, module)),
+                _ => None,
+            })
+            .collect();
         for record in records {
             let data = record.data.data();
             let id = record.id.as_str();
@@ -100,7 +116,7 @@ impl Context {
                     binding.clone(),
                     (
                         format!("{}.{symbol}", data.target_module.as_str()),
-                        direct_import(record),
+                        direct_import(record, &local),
                     ),
                 );
         }
@@ -126,12 +142,18 @@ impl Context {
     }
 }
 
-fn direct_import(original: &Record<ImportFact>) -> Option<FactId> {
+fn direct_import(
+    original: &Record<ImportFact>,
+    local: &HashMap<&FactId, &ModuleName>,
+) -> Option<FactId> {
     let ImportFact::Import(data) = &original.data else {
         return None;
     };
-    (data.module_level_import && data.symbols_known && data.source_binding_unique == Some(true))
-        .then(|| original.id.clone())
+    (data.module_level_import
+        && data.symbols_known
+        && data.source_binding_unique == Some(true)
+        && local.get(&original.id) == Some(&&data.target_module))
+    .then(|| original.id.clone())
 }
 
 pub(crate) struct Sites {
@@ -146,6 +168,7 @@ pub(crate) fn site_records(
     (module, binders): (&Module, &Binders),
     found: &Found<'_>,
     context: &Context,
+    stable_namespace: bool,
     evidence: &mut EvidenceMap,
 ) -> Sites {
     let mut reader = Reader {
@@ -172,7 +195,10 @@ pub(crate) fn site_records(
             let record = call_record(&mut reader, &reading, (call, *dead), &stored);
             if *dead {
                 dead_sites.extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
-            } else if let Expr::Name(name) = call.func.as_ref() {
+            } else if let (true, Expr::Name(name)) = (
+                stable_namespace && !binders.accesses_namespace,
+                call.func.as_ref(),
+            ) {
                 direct.extend(reading.direct_call(name.id.as_str(), &record.id));
             }
             calls.push(record);

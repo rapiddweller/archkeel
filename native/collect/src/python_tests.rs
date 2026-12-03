@@ -78,7 +78,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
 }
 
 #[test]
-fn a_shop_window_holds_direct_witnesses_but_keeps_written_calls() {
+fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     use archkeel_facts::{CallFact, Section};
 
     let root = crate::tests::repository("F-architecture");
@@ -93,7 +93,15 @@ fn a_shop_window_holds_direct_witnesses_but_keeps_written_calls() {
     let clean = scan();
     let clean = &clean.reply.reply().facts;
     assert!(clean.coverage.full_scope);
-    assert!(!clean.direct_calls.as_ref().unwrap().is_empty());
+    let site = "SITE-6c685729409452dc";
+    let baseline = clean
+        .direct_calls
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|(id, _, _)| id.as_str() == site)
+        .unwrap();
+    assert_eq!(baseline.1.as_str(), "SYM-e60a6e92f1cb6791");
 
     let entities = root.join("shop/model/entities.py");
     let text = fs::read_to_string(&entities).unwrap();
@@ -108,14 +116,40 @@ fn a_shop_window_holds_direct_witnesses_but_keeps_written_calls() {
             .as_ref()
             .is_some_and(|site| site.path == "shop/model/entities.py")
     }));
-    assert!(partial.direct_calls.as_ref().unwrap().is_empty());
+    assert!(partial.direct_calls.as_ref().unwrap().contains(baseline));
     assert!(partial.sections.iter().any(|section| {
         matches!(section, Section::Calls(rows) if rows.iter().any(|row| {
-            matches!(&row.data, CallFact::Calls(call) if call.expression == "read_option"
+            row.id.as_str() == site && matches!(&row.data, CallFact::Calls(call) if call.expression == "read_option"
                 && call.targets == ["shop.app.catalog.read_option"]
-                && !row.evidence_ids.is_empty())
+                && row.evidence_ids.iter().any(|id| id.as_str() == "EVD-72b6050eb4f2c075"))
         }))
     }));
+
+    let orders = root.join("shop/app/orders.py");
+    let text = fs::read_to_string(&orders).unwrap();
+    fs::write(
+        &orders,
+        text.replace(
+            "def read_catalog_option() -> str:",
+            "def read_catalog_option(read_option) -> str:",
+        ),
+    )
+    .unwrap();
+    let opaque = scan();
+    let opaque = &opaque.reply.reply().facts;
+    let call = opaque.sections.iter().find_map(|section| {
+        let Section::Calls(rows) = section else { return None };
+        rows.iter().find(|row| matches!(&row.data, CallFact::Calls(call) if
+            call.expression == "read_option" && call.source_scope == "shop.app.orders.read_catalog_option"
+            && call.targets.is_empty()))
+    }).unwrap();
+    assert!(!call.evidence_ids.is_empty());
+    assert!(opaque
+        .direct_calls
+        .as_ref()
+        .unwrap()
+        .iter()
+        .all(|(id, _, _)| id != &call.id));
 }
 
 #[test]

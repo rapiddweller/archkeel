@@ -198,13 +198,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut opaque_surface = unread_all.clone();
     #[cfg(test)]
     opaque_surface.extend(written.iter().cloned());
-    let symbols = declarations(
-        input,
-        &imports,
-        (&sole_binders, &ambiguous),
-        (&writes, lazy_314),
-        &mut evidence,
-    );
     let files: Vec<FileFact> = modules
         .iter()
         .zip(&binders)
@@ -226,6 +219,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (&project, namespace.is_empty(), uncertain),
         &ambiguous,
         ((modules, &bounds), &written, &mut evidence),
+    );
+    let symbols = declarations(
+        input,
+        &imports,
+        (&sole_binders, &ambiguous),
+        (&resolved.targets, &written),
+        (&writes, lazy_314),
+        &mut evidence,
     );
     let mut sites = resolved.gaps;
     let mut covered = HashMap::<_, Vec<_>>::new();
@@ -384,6 +385,7 @@ fn declarations(
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
+    (targets, written): (&[Target], &HashSet<String>),
     (writes, lazy_314): (&class_writes::ClassWrites, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols {
@@ -398,7 +400,7 @@ fn declarations(
         item.index = index;
         found.push(item);
     }
-    let context = declared::Context::collect(&found, imports, sets);
+    let context = declared::Context::collect(&found, imports, sets, (targets, written));
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let mut sites = declared::Sites {
@@ -412,6 +414,7 @@ fn declarations(
             (&modules[item.index], &binders[item.index]),
             item,
             &context,
+            !written.contains(&modules[item.index].name),
             evidence,
         );
         sites.calls.extend(more.calls);
