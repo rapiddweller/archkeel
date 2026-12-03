@@ -111,17 +111,16 @@ def test_an_argument_error_under_a_baseline_exits_1(
     assert document["refusal"]["kind"] == "invalid_input"  # type: ignore[index]
 
 
-def test_an_auto_init_stop_under_a_baseline_exits_1(
+def test_missing_configuration_under_a_baseline_exits_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = plant(tmp_path)
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    # AD-735: the core is found before the draft step, so the test names a core path.
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
-    monkeypatch.setenv("ARCHKEEL_NO_INIT", "1")
     code, document, _ = _run("validate", "--root", str(root), "--baseline", "b.json")
     assert code == 1, document
-    assert document["init"] == {"state": "opted_out"}
+    assert document["outcome"] == "command_refused" and document["status"] is None
+    assert "init" not in document
     assert not (root / "archkeel.toml").exists()
 
 

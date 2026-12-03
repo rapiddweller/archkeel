@@ -33,8 +33,8 @@ _COMMON: Final = """\
   --summary       Print at most fifteen lines of text: for a CI log.
   --all           List every violation, rule and gap, not the first few of each group.
   --verbose       Also print the core binary, its engine and its code digest.
-  --no-init       Without archkeel.toml, write nothing (ARCHKEEL_NO_INIT=1 does the same).
-                  To inspect observed structure without a contract, use archkeel studio.
+  --no-init       Accepted for compatibility. Verification never drafts files.
+                  To inspect observed structure, use archkeel explore --discovery.
   --timings FILE  Write the seconds of the core phases (prepare, collect, validate, evaluate,
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
@@ -53,10 +53,7 @@ options:
 
 {output}
 
-Without archkeel.toml, the command first drafts it, as `archkeel init` does, writes no existing
-file, says what it wrote, then checks with the new files (UNKNOWN with the open decisions is the
-honest first verdict). With --no-init, or ARCHKEEL_NO_INIT=1, or a folder that cannot be written,
-it writes nothing, says what the layout would give, and exits 2.
+Verification requires a contract. Use `archkeel init` to draft it, then review the draft.
 
 exit codes:
 {table}
@@ -77,6 +74,7 @@ usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format ht
                        [--verbose]
 
 Print the frame of the core as a report. With --output, write one file and print one line.
+Verification requires a contract. Use `archkeel init` to draft it, then review the draft.
 
 options:
 {common}

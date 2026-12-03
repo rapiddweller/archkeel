@@ -340,19 +340,6 @@ def _errors(frame: CoreFrame, contract_files: Sequence[str]) -> list[str]:
     return errors
 
 
-#: Day one: the first run of a draft that finds a cycle says what it is, once (a cycle stays FAIL).
-_CYCLE_NOTE = (
-    "The drafted rule 'no component cycles' rejects this cycle in the contract graph. "
-    "The cycle does not show that the imports execute together."
-)
-
-
-def _cycle_note(frame: CoreFrame, drafted: bool) -> list[str]:
-    """The day-one note, when this run drafted the contract and a component cycle is violated."""
-    kinds = {frame.rules[rule].kind for rule in frame.details if rule in frame.rules}
-    return [_CYCLE_NOTE] if drafted and "no_component_cycles" in kinds else []
-
-
 def render(
     command: Command,
     frame: CoreFrame,
@@ -360,7 +347,6 @@ def render(
     *,
     outcome: Outcome,
     scanned: str = "",
-    drafted: bool = False,
     problems: Sequence[str] = (),
     show_all: bool = False,
     system: Mapping[str, object] | None = None,
@@ -393,7 +379,6 @@ def render(
             out.append(f"  {row['rule']}: {row['label']}")
             if reason := row.get("reason"):
                 out.append(f"    {reason}")
-    out.extend(_cycle_note(frame, drafted))
     out.extend(_waiting_lines(frame, show_all))
     if gap_lines:
         out.append(f"Gaps in the scan ({len(frame.collection_gaps)}):")

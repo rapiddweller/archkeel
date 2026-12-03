@@ -87,10 +87,9 @@ def test_the_default_run_finds_the_system_and_the_report_draws_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = mixed(tmp_path)
+    code, init = run(capsys, root, "init")
+    assert code == 0 and init["parts"] == PARTS
     code, document = run(capsys, root, "validate")
-    # The block comes from the auto-init and the run is the system run, not a refusal.
-    init = document["init"]
-    assert isinstance(init, dict) and init["parts"] == PARTS
     frame = document["frame"]
     assert isinstance(frame, dict) and "refusal" not in document and code == 2
     assert [p["id"] for p in frame["system"]["parts"]] == IDS
@@ -116,14 +115,14 @@ def test_a_repository_with_a_configuration_keeps_it_and_gets_the_system_beside_i
     assert code == 2 and "exist" in text
 
 
-def test_no_init_writes_nothing_for_a_mixed_repository_and_names_the_parts(
+def test_verification_refuses_to_draft_a_mixed_repository(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = mixed(tmp_path)
-    code = core_only.run(["validate", "--root", str(root), "--text", "--no-init"])
+    code = core_only.run(["validate", "--root", str(root), "--text"])
     text = capsys.readouterr().out
     assert code == 2 and not (root / "docs").exists()
-    assert "a system of 4 parts" in text and "Rust engine" in text
+    assert "REFUSED" in text and "archkeel init" in text
 
 
 def test_a_json_import_does_not_stop_the_report(
@@ -145,6 +144,7 @@ def test_a_json_import_does_not_stop_the_report(
         )
     )
     page = tmp_path / "page.html"
+    assert run(capsys, root, "init")[0] == 0
     code = core_only.run(["report", "--root", str(root), "--output", str(page), "--text"])
     out = capsys.readouterr().out
     assert code == 2 and page.is_file() and "REFUSED" not in out, out

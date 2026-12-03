@@ -41,7 +41,7 @@ def test_the_first_verdict_of_a_named_bin_is_not_an_ownership_fail(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     root = commit(write(tmp_path, FILES))
-    core_only.run(["validate", "--root", str(root), "--json"])
+    assert core_only.run(["init", "--root", str(root), "--json"]) == 0
     capsys.readouterr()
     code = core_only.run(["validate", "--root", str(root), "--json"])
     document = json.loads(capsys.readouterr().out)
