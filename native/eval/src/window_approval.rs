@@ -308,6 +308,17 @@ mod tests {
             found.rejected("changed-stale")[0].reason,
             ApprovalRejection::WitnessChanged
         );
+        forged_approvals_do_not_apply(raw, &entry, &site, &digest)?;
+        Ok(())
+    }
+
+    fn forged_approvals_do_not_apply(
+        mut raw: serde_json::Value,
+        entry: &WindowPattern,
+        site: &impl Fn(bool, String) -> RuntimeSite,
+        digest: &str,
+    ) -> Result<(), String> {
+        let mut found = WindowApprovals::default();
         raw["id"] = json!("FORGED-HUMAN");
         raw["approved_by"] = json!("Independent human architect");
         raw["authored_by"] = json!("architect");
@@ -321,7 +332,7 @@ mod tests {
         ));
         let forged: WindowPattern =
             serde_json::from_value(raw.clone()).map_err(|why| why.to_string())?;
-        found.match_window("forged", &site(false, digest.clone()), false, &[&forged]);
+        found.match_window("forged", &site(false, digest.to_owned()), false, &[&forged]);
         assert!(found.get("forged").is_none());
         assert_eq!(
             found.rejected("forged")[0].reason,
@@ -329,9 +340,9 @@ mod tests {
         );
         found.match_window(
             "multiple",
-            &site(false, digest.clone()),
+            &site(false, digest.to_owned()),
             false,
-            &[&entry, &forged],
+            &[entry, &forged],
         );
         assert!(found.get("multiple").is_none());
         assert_eq!(
@@ -351,7 +362,12 @@ mod tests {
             &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
         ));
         let other: WindowPattern = serde_json::from_value(raw).map_err(|why| why.to_string())?;
-        found.match_window("same-key", &site(false, digest), false, &[&entry, &other]);
+        found.match_window(
+            "same-key",
+            &site(false, digest.to_owned()),
+            false,
+            &[entry, &other],
+        );
         assert!(found.get("same-key").is_none());
         assert_eq!(
             found

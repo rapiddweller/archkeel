@@ -26,11 +26,7 @@ impl Plan {
         }
     }
 
-    pub(crate) fn bind(
-        &mut self,
-        premise: bool,
-        requirements: &[String],
-    ) -> Result<(), String> {
+    pub(crate) fn bind(&mut self, premise: bool, requirements: &[String]) -> Result<(), String> {
         if let Some(plan) = &mut self.rust {
             plan.bind(premise, requirements)?;
         }

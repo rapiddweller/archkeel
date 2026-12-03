@@ -75,11 +75,7 @@ impl RustPlan {
         }
     }
 
-    pub(crate) fn bind(
-        &mut self,
-        premise: bool,
-        requirements: &[String],
-    ) -> Result<(), String> {
+    pub(crate) fn bind(&mut self, premise: bool, requirements: &[String]) -> Result<(), String> {
         if !self.build && !self.legacy && !requirements.is_empty() {
             return Err(format!(
                 "Rust door rules need compiler facts. This scan does not configure compiler facts \

@@ -432,24 +432,7 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
             .approvals
             .get(&tree.root().serial())
             .ok_or("approval decisions")?;
-        assert!(approval.get("WINDOW-first").is_none());
-        if !duplicate {
-            assert_eq!(
-                approval.rejected("WINDOW-first")[0].reason,
-                crate::ApprovalRejection::HumanAuthorizationMissing
-            );
-        }
-        assert!(approval.get("WINDOW-neighbor").is_none());
-        assert!(approval.rejected("WINDOW-neighbor").is_empty());
-        if duplicate {
-            for id in ["WINDOW-first", "WINDOW-copy"] {
-                assert!(approval.get(id).is_none());
-                assert_eq!(
-                    approval.rejected(id)[0].reason,
-                    crate::ApprovalRejection::AmbiguousOperation
-                );
-            }
-        }
+        check_neighbor_and_copies(approval, duplicate);
         let (inventory, _) = rows.builtins.ok_or("window inventory")?;
         assert_eq!(inventory.result.conformity(), crate::Conformity::Fail);
         assert!(inventory
@@ -459,4 +442,25 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
         assert!(!inventory.complete);
     }
     Ok(())
+}
+
+fn check_neighbor_and_copies(approval: &crate::WindowApprovals, duplicate: bool) {
+    assert!(approval.get("WINDOW-first").is_none());
+    if !duplicate {
+        assert_eq!(
+            approval.rejected("WINDOW-first")[0].reason,
+            crate::ApprovalRejection::HumanAuthorizationMissing
+        );
+    }
+    assert!(approval.get("WINDOW-neighbor").is_none());
+    assert!(approval.rejected("WINDOW-neighbor").is_empty());
+    if duplicate {
+        for id in ["WINDOW-first", "WINDOW-copy"] {
+            assert!(approval.get(id).is_none());
+            assert_eq!(
+                approval.rejected(id)[0].reason,
+                crate::ApprovalRejection::AmbiguousOperation
+            );
+        }
+    }
 }

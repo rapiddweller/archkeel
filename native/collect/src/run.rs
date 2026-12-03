@@ -119,15 +119,11 @@ where
                 if !Request::<R, S>::scope_matches(&scope, &source.scope) {
                     return Err("the reply names another scope".to_owned());
                 }
-                if reply.facts.scope_paths().any(|file| {
-                    !archkeel_facts::identity::inside(file)
-                        || !Request::<R, S>::roots(&scope).iter().any(|root| {
-                            archkeel_snapshot::paths::within(
-                                &archkeel_snapshot::paths::normpath(root),
-                                &archkeel_snapshot::paths::normpath(file),
-                            )
-                        })
-                }) {
+                if reply
+                    .facts
+                    .scope_paths()
+                    .any(|file| !within_scope(Request::<R, S>::roots(&scope), file))
+                {
                     return Err("a source path is outside the requested scope".to_owned());
                 }
                 Ok(reply)
@@ -135,6 +131,16 @@ where
             check,
         )
     }
+}
+
+fn within_scope(roots: &[String], file: &str) -> bool {
+    archkeel_facts::identity::inside(file)
+        && roots.iter().any(|root| {
+            archkeel_snapshot::paths::within(
+                &archkeel_snapshot::paths::normpath(root),
+                &archkeel_snapshot::paths::normpath(file),
+            )
+        })
 }
 
 /// The Rust syntax walk needs more stack than the default thread stack.
@@ -256,6 +262,15 @@ mod source_port_tests {
             }
         }))
         .unwrap();
+        reject_other_snapshot_and_scope(&request, &reply);
+        check_resolution_evidence(&request, &reply);
+        check_store_and_partial_scope(request, reply);
+    }
+
+    fn reject_other_snapshot_and_scope(
+        request: &Request<SourceKind, SourceScope>,
+        reply: &Reply<EvidenceFacts>,
+    ) {
         let mut wrong_snapshot = reply.clone();
         wrong_snapshot.facts.source.git_head = "b".to_owned();
         let refusal = crate::Prepared::new(request.clone())
@@ -300,6 +315,12 @@ mod source_port_tests {
                 .expect("a selected file outside the requested scope must be refused");
             assert!(refusal.reason.contains("scope"), "{path}: {refusal}");
         }
+    }
+
+    fn check_resolution_evidence(
+        request: &Request<SourceKind, SourceScope>,
+        reply: &Reply<EvidenceFacts>,
+    ) {
         let mut outside_evidence = reply.clone();
         let mut input = outside_evidence.facts.inputs[0].clone();
         input.path = "other/secret.yaml".to_owned();
@@ -335,6 +356,12 @@ mod source_port_tests {
                 |_| Ok(()),
             )
             .expect("resolution evidence within the scope must remain usable");
+    }
+
+    fn check_store_and_partial_scope(
+        request: Request<SourceKind, SourceScope>,
+        reply: Reply<EvidenceFacts>,
+    ) {
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
         let refusal = crate::Prepared::new(request.clone())

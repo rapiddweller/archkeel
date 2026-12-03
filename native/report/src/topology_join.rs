@@ -90,28 +90,7 @@ impl Topology {
                 complete = false;
                 continue;
             };
-            for component in &mut topology.components {
-                component.part = Some(part.clone());
-            }
-            for module in &mut topology.modules {
-                module.part = Some(part.clone());
-            }
-            for edge in topology
-                .edges
-                .iter_mut()
-                .chain(&mut topology.component_edges)
-            {
-                edge.part = Some(part.clone());
-                for fact in &mut edge.facts {
-                    fact.part = Some(part.clone());
-                }
-                for fact in edge.origin_facts.iter_mut().flatten() {
-                    fact.part = Some(part.clone());
-                }
-            }
-            for layer in &mut topology.layers {
-                layer.part = Some(part.clone());
-            }
+            topology.qualify_part(&part);
             if let Some(system) = &mut joined {
                 system.extend_part(topology);
             } else {
@@ -122,6 +101,27 @@ impl Topology {
             system.finish_system(complete, open);
         }
         joined
+    }
+
+    fn qualify_part(&mut self, part: &str) {
+        for component in &mut self.components {
+            component.part = Some(part.to_owned());
+        }
+        for module in &mut self.modules {
+            module.part = Some(part.to_owned());
+        }
+        for edge in self.edges.iter_mut().chain(&mut self.component_edges) {
+            edge.part = Some(part.to_owned());
+            for fact in &mut edge.facts {
+                fact.part = Some(part.to_owned());
+            }
+            for fact in edge.origin_facts.iter_mut().flatten() {
+                fact.part = Some(part.to_owned());
+            }
+        }
+        for layer in &mut self.layers {
+            layer.part = Some(part.to_owned());
+        }
     }
 
     fn extend_part(&mut self, part: Self) {
