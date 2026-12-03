@@ -102,7 +102,7 @@ def test_unsafe_paths_refuse_without_writes(
     plant: str,
     form: str,
 ) -> None:
-    root = repository(tmp_path / "project", release_core)
+    root = project(tmp_path / "project", release_core, "typescript", "PASS")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     victim = tmp_path / "victim"
     victim.write_text("keep")
@@ -165,7 +165,7 @@ def test_old_or_forged_html_parts_refuse_before_any_file_write(
     monkeypatch: pytest.MonkeyPatch,
     part: object,
 ) -> None:
-    root = repository(tmp_path / "project", release_core)
+    root = project(tmp_path / "project", release_core, "typescript", "PASS")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     _, real = run("report", "--root", str(root))
     frame = real["frame"]
