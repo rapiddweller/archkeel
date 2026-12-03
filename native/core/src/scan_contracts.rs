@@ -57,9 +57,6 @@ pub(super) fn preflight(
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
     collector.bind_contract(&intent).map_err(Error::contract)?;
-    if let Err(refusal) = collector.check_inputs() {
-        return Ok(Err(refusal));
-    }
     Ok(Ok(PreparedScan {
         collector,
         contracts,

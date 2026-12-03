@@ -36,7 +36,6 @@ fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
 fn write_contract(root: &Path, path: &str, body: &Value) {
     std::fs::write(root.join(path), body.to_string()).unwrap();
 }
-
 #[test]
 fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verification() {
     let root = repository("discovery-without-contract");
@@ -83,7 +82,6 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
 fn empty_contract() -> Value {
     json!({"schema_version": "3.26.0", "components": [], "rules": []})
 }
-
 #[test]
 fn overlapping_system_components_stop_verification_with_or_without_a_view() {
     let root = fixture_repository("system-overlap", "Q-approved-window");
@@ -118,7 +116,6 @@ fn overlapping_system_components_stop_verification_with_or_without_a_view() {
         assert!(!frame.contains_key("status"));
     }
 }
-
 #[test]
 fn system_publication_preserves_window_evidence_and_contract_provenance() {
     let root = fixture_repository("system-publication", "Q-approved-window");
@@ -212,7 +209,6 @@ fn mount(path: &str) -> Value {
         "provenance": ["README.md"], "inside": path
     })
 }
-
 #[test]
 fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     let root = repository("system-preflight");
@@ -252,7 +248,18 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     let mut invalid = empty_contract();
     invalid["rules"] = json!([{"kind": "unknown_rule"}]);
     write_contract(&root, "two.json", &invalid);
-    assert_refusal(&request, "contract", "rules[0].kind");
+    let contract_reason = assert_refusal(&request, "contract", "rules[0].kind");
+    let first_config = config.replace("architecture-contract.json", "one.json");
+    std::fs::write(
+        root.join("one.toml"),
+        first_config.replace("\"src\"", "\"missing-src\""),
+    )
+    .unwrap();
+    assert_eq!(
+        assert_refusal(&request, "contract", "rules[0].kind"),
+        contract_reason
+    );
+    std::fs::write(root.join("one.toml"), first_config).unwrap();
     std::fs::create_dir(root.join("src-two")).unwrap();
     std::fs::write(root.join("src-two/second.ts"), "export const second = 2;").unwrap();
     std::fs::write(root.join("tsconfig-two.json"), r#"{"include":["src-two"]}"#).unwrap();
@@ -294,7 +301,6 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
         write_contract(&root, "two.json", &invalid);
     }
     std::fs::write(root.join("two.toml"), &second_config).unwrap();
-
     let mut mounted = empty_contract();
     mounted["components"] = json!([mount("inside.json")]);
     write_contract(&root, "two.json", &mounted);
@@ -304,10 +310,8 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     std::fs::write(root.join("two.toml"), external).unwrap();
     assert_refusal(&request, "contract", "rules[0].kind");
     std::fs::write(root.join("two.toml"), second_config).unwrap();
-
     std::fs::rename(root.join("two.json"), root.join("unused.json")).unwrap();
     assert_refusal(&request, "contract", "cannot read the contract two.json");
-
     let mut unsupported = empty_contract();
     unsupported["rules"] = json!([{
         "id": "SYMBOL", "kind": "forbidden_dependency", "source": "shop.a", "target": "shop.b",
@@ -316,7 +320,6 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     }]);
     write_contract(&root, "two.json", &unsupported);
     assert_refusal(&request, "contract", "SYMBOL");
-
     write_contract(&root, "two.json", &empty_contract());
     let before = COLLECTION_STARTS.get();
     let parses = archkeel_contract::parse_count();
@@ -354,7 +357,6 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     assert!(frame.get("status").is_none());
     assert_eq!(COLLECTION_STARTS.get(), before + 2);
 }
-
 #[test]
 fn invalid_contracts_do_not_start_a_collector() {
     let root = repository("invalid-before-collector");
@@ -372,7 +374,6 @@ fn invalid_contracts_do_not_start_a_collector() {
         assert_refusal(&request(&root), "contract", expected);
     }
 }
-
 #[test]
 fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
     let root = repository("parse-work");
@@ -402,7 +403,6 @@ fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
     assert!(frame.get("status").is_none());
     assert!(frame.get("collection_gaps").is_none());
 }
-
 #[test]
 fn refused_rules_do_not_start_any_collector() {
     let root = repository("refusal-before-collector");

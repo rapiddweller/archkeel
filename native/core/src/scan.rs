@@ -197,6 +197,12 @@ fn one(
         request.explorer,
         clock,
     )?;
+    if let Ok(ready) = &part {
+        ready
+            .collector
+            .check_inputs()
+            .map_err(crate::refusal::Error::Refused)?;
+    }
     collect_scan(request, part, part_of, None, clock)?
         .publish(clock, true)
         .map_err(Into::into)

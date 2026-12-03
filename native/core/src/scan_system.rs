@@ -55,6 +55,11 @@ pub(super) fn system_run(
             Err(error) => return refused(request, &error.to_string()).map_err(Into::into),
         }
     }
+    for (_, part) in &prepared {
+        if let Err(error) = part.collector.check_inputs() {
+            return refused(request, &error.to_string()).map_err(Into::into);
+        }
+    }
     let mut scans = Vec::with_capacity(prepared.len());
     let (mut names_a_gap, mut timings) = (false, Phases::default());
     for (id, part) in prepared {
