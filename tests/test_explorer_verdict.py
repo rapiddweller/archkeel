@@ -26,7 +26,7 @@ from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapshot
+from archkeel.explorer_store import SnapshotIdentity, cache_path, open_snapshot, publish_snapshot
 from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
 SHOP = "fixtures/F-architecture"
@@ -67,7 +67,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
             calls.append(True)
             return scan(target)
 
-        assert core_explorer._prepare_snapshot(project, binary, rescan, observed=True)[0] == path
+        assert core_explorer._prepare_snapshot(project, binary, rescan, observed=True)[0] != path
         assert calls == [True]
 
 
@@ -426,8 +426,14 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
                     server.shutdown()
                     running.result(timeout=3)
 
-        again, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
-        assert again == path and len(scans) == 2
+        with open_snapshot(path, identity), open_snapshot(path, identity):
+            with ThreadPoolExecutor() as pool:
+                running = pool.submit(
+                    core_explorer._prepare_snapshot, project, release_core, scan, observed=False
+                )
+                again, _ = running.result(timeout=10)
+            assert query(path, root, "verdict", {}, current=current)["status"] == "PASS"
+        assert again != path and len(scans) == 2
         verdict = query(again, root, "verdict", {}, current=current)
         assert verdict["status"] == "FAIL" and verdict["freshness"] == "fresh"
         assert query(again, root, "verify", {}, current=current)["exit_code"] != 0

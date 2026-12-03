@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from .core_baseline import BaselineResult, BaselineState
 from .core_baseline import lines as baseline_lines
 from .core_evidence import ViolationDetail, call_lines
-from .core_exit import Outcome, rule_views, verdict_code, verdict_view, word_of
+from .core_exit import Outcome, rule_views, verdict_view, word_of
 from .core_frame import CoreCommand as Command
 from .core_frame import CoreFrame, GapKind, RuleStatus, Status
 from .core_gaps import SHOWN, group_lines, not_installed_lines, places, rest
@@ -100,11 +100,9 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
     match outcome:
         case Outcome.COLLECT_REFUSED | Outcome.COMMAND_REFUSED:
             return "the scan did not run"
-        case Outcome.DELIVERY_FAILED if code != verdict_code(frame):
-            return (
-                f"the run is {frame.status}; the exit is {code} because a file could not be written"
-            )
-        case Outcome.DELIVERY_FAILED | Outcome.VERDICT:
+        case Outcome.DELIVERY_FAILED:
+            return f"a file could not be written; the recorded frame status is {frame.status}"
+        case Outcome.VERDICT:
             pass
     if (baseline := frame.baseline) is not None:
         return _baseline_reason(frame, baseline, code)
@@ -148,7 +146,11 @@ def header(
     """The first line: the word of the exit code, the code, the reason and (AD-776) the root
     and the configuration that the run scanned."""
     invalid = frame.baseline is not None and frame.baseline.state is BaselineState.INVALID
-    word = "REFUSED" if invalid else word_of(code)
+    word = (
+        "DELIVERY FAILED"
+        if outcome is Outcome.DELIVERY_FAILED
+        else ("REFUSED" if invalid else word_of(code))
+    )
     if word == Status.PASS.word and frame.status in {Status.PASS, Status.CONDITIONAL_PASS}:
         word = verdict_view(frame)["label"]
     return readable(

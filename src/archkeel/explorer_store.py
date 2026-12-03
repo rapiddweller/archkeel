@@ -17,6 +17,7 @@ _FORMAT = 15
 _PAGE = 4096
 CACHE_BYTES = 1024**3
 _KEY = re.compile(r"[0-9a-f]{64}")
+_SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
 
 
 @dataclass(frozen=True)
@@ -86,8 +87,9 @@ def open_snapshot(
             if row is None or not row["coverage"]:
                 raise ValueError("incomplete Explorer snapshot")
             actual = SnapshotIdentity(row["revision"], row["contract"], row["source"])
+            named = _SNAPSHOT.fullmatch(path.stem)
             if (identity is not None and identity != actual) or (
-                _KEY.fullmatch(path.stem) and path.stem != actual.key(version)
+                named is not None and named.group(1) != actual.key(version)
             ):
                 raise ValueError("Explorer snapshot identity mismatch")
             yield connection
@@ -101,7 +103,7 @@ def _evict(root: Path, keep: Path, needed: int) -> int:
     candidates = [
         item
         for item in root.glob("*/*.sqlite3")
-        if item != keep and _KEY.fullmatch(item.parent.name) and _KEY.fullmatch(item.stem)
+        if item != keep and _KEY.fullmatch(item.parent.name) and _SNAPSHOT.fullmatch(item.stem)
     ]
     ordered = sorted((item.stat().st_mtime_ns, item) for item in candidates)
     # Keep this repository usable if a larger replacement still exceeds the budget.
@@ -163,7 +165,8 @@ def publish_snapshot(
     """Publish a completed private build within the global cap."""
     if not coverage or max_bytes < _PAGE:
         raise ValueError("missing coverage or invalid Explorer snapshot cache budget")
-    if _KEY.fullmatch(path.stem) and path.stem != identity.key():
+    named = _SNAPSHOT.fullmatch(path.stem)
+    if named is not None and named.group(1) != identity.key():
         raise ValueError("Explorer snapshot path and identity mismatch")
     root = _root(path)
     root.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -190,7 +193,10 @@ def publish_snapshot(
                     if not reclaimed:
                         raise
                     available += reclaimed
-            with _lock(_lease(path), exclusive=True, timeout=30):
+            if path.exists():
+                with _lock(_lease(path), exclusive=True, timeout=30):
+                    temp.replace(path)
+            else:
                 temp.replace(path)
         finally:
             temp.unlink(missing_ok=True)
