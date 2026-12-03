@@ -51,16 +51,17 @@ pub(in crate::survey) fn standard_protocol(
 pub(in crate::survey) fn decisions(
     module: &Module,
     binders: &Binders,
+    bound: &Bound,
     imports: &[&Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     protocol_unchanged: bool,
 ) -> HashMap<TextSize, Decision> {
-    let names = Names::of((&module.name, &module.tree), binders, imports, sets);
+    let names = Names::of((&module.name, bound), binders, imports, sets);
     let mut walk = Declarations {
         names: &names,
         binders,
         module,
-        module_bound: Bound::of(&module.tree.body),
+        module_bound: bound,
         protocol_unchanged,
         class: None,
         in_function: false,
@@ -89,7 +90,7 @@ struct Declarations<'a> {
     names: &'a Names<'a>,
     binders: &'a Binders,
     module: &'a Module,
-    module_bound: Bound,
+    module_bound: &'a Bound,
     protocol_unchanged: bool,
     class: Option<ClassBody>,
     in_function: bool,

@@ -59,6 +59,7 @@ pub(crate) struct Binders {
     pub all_unread: bool,
     pub logic_free: bool,
     pub imports_importlib: bool,
+    pub(super) accesses_namespace: bool,
 }
 
 impl Binders {
@@ -92,6 +93,7 @@ impl Binders {
             all_unread: !all_literal && (walk.all_imported || walk.all_names > 0),
             logic_free: logic_free(&tree.body),
             imports_importlib: walk.imports_importlib,
+            accesses_namespace: walk.accesses_namespace,
         }
     }
 
@@ -193,6 +195,7 @@ struct Walk {
     /// An import names `__all__` as its name or its alias.
     all_imported: bool,
     imports_importlib: bool,
+    accesses_namespace: bool,
 }
 
 impl Walk {
@@ -249,6 +252,7 @@ impl<'a> Visitor<'a> for Walk {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Name(node) = expr {
+            self.accesses_namespace |= matches!(node.id.as_str(), "globals" | "vars" | "locals");
             if node.id.as_str() == ALL {
                 self.all_names += 1;
             }

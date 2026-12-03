@@ -175,12 +175,17 @@ fn a_binding_that_escapes_withholds_the_module() {
 fn each_simple_alias_write_is_a_writer_site() {
     for (writer, line) in [
         ("from app import lib\np = lib\np.f = 1\n", 3),
+        ("from app.facade import pub\np = pub\np.f = 1\n", 3),
         (
             "def patch():\n    from app import lib\n    p = lib\n    p.f = 1\n",
             4,
         ),
     ] {
-        let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", writer)]);
+        let found = surveyed(&[
+            ("src/app/lib.py", ""),
+            ("src/app/facade.py", "import app.lib as pub\n"),
+            ("src/app/writer.py", writer),
+        ]);
         assert!(
             found.unknowns.iter().any(|gap| {
                 let data = gap.data.data();
@@ -196,6 +201,7 @@ fn each_simple_alias_write_is_a_writer_site() {
 fn an_unproved_alias_keeps_the_escape_without_a_writer_claim() {
     for writer in [
         "from app import lib\np = lib\np = other\np.f = 1\n",
+        "from app import lib\np = lib\nq = p\nq.f = 1\n",
         "from app import lib\nif flag:\n    p = lib\np.f = 1\n",
         "from app import lib\nclass Scope:\n    p = lib\n    def patch(self):\n        p.f = 1\n",
         "from app import lib\np = lib\nclass Scope:\n    p: Thing\n    def patch(self):\n        p.f = 1\n",

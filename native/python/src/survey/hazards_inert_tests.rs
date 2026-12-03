@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::module::Module;
-use crate::survey::hazards_split::split;
+use crate::survey::hazards_split::split_for_tests as split;
 
 #[path = "hazards_importers_tests.rs"]
 mod importers;
@@ -21,13 +21,7 @@ mod receiver;
 fn imported_code_types_in_isinstance_keep_the_read_site() {
     for name in ["FunctionType", "CodeType"] {
         let source = format!("from types import {name}\nx = isinstance(value, {name})\n");
-        let tree = crate::test_tree(&source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(&source, 12, false);
         let matching: Vec<_> = found
             .iter()
             .filter(|site| site.detail == format!("types.{name}"))
@@ -43,18 +37,11 @@ fn imported_code_types_in_isinstance_keep_the_read_site() {
         "from types import FunctionType\nfrom elsewhere import *\nx = isinstance(value, FunctionType)\n",
         "from types import FunctionType as F\nx = isinstance(value, F)\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(&tree, Proof::default(), &Binders::of(&tree), &Reexports::new());
+        let found = sites(source, 12, false);
         assert!(found.iter().filter(|site| site.detail == "types.FunctionType").count() >= 2, "{source}");
     }
     let source = "from types import FunctionType\nx = isinstance(eval(text), FunctionType)\n";
-    let tree = crate::test_tree(source, 12).expect("valid probe");
-    let found = sites(
-        &tree,
-        Proof::default(),
-        &Binders::of(&tree),
-        &Reexports::new(),
-    );
+    let found = sites(source, 12, false);
     assert!(found.iter().any(|site| site.detail == "eval"));
 }
 
@@ -68,13 +55,7 @@ fn direct_metadata_version_reads_keep_the_read_site() {
         "from importlib import metadata as m\nx = m.version('pip')\n",
         "import importlib.metadata as m\nx = m.version('pip')\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert!(found.len() >= 2, "{source}");
         assert!(
             found
@@ -90,13 +71,7 @@ fn direct_metadata_version_reads_keep_the_read_site() {
         "import importlib.metadata\nx = importlib.metadata.version.other\n",
         "import importlib\nx = importlib.metadata.version\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert!(
             found.iter().any(|site| site.detail == "importlib.metadata"),
             "{source}"
@@ -113,13 +88,7 @@ fn imported_inert_attribute_keeps_its_import_gap() {
         "from importlib.abc import Traversable\ndef f() -> Traversable: pass\n",
         "from importlib.abc import Traversable as T\ndef f() -> T: pass\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert!(found.len() >= 2, "{source}");
         assert!(
             found
@@ -139,13 +108,7 @@ fn imported_inert_attribute_keeps_its_import_gap() {
             "dill.settings",
         ),
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert_eq!(
             found.iter().filter(|site| site.detail == detail).count(),
             2,
@@ -163,13 +126,7 @@ fn imported_inert_attribute_keeps_its_import_gap() {
         "from importlib.abc import Traversable\nfrom elsewhere import *\nx = Traversable\n",
         "from importlib.abc import Traversable\nx = Traversable.__self__\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert!(found.len() >= 2, "{source}");
     }
 }
@@ -180,13 +137,7 @@ fn dill_settings_reads_keep_the_read_site() {
         "import dill\nx = dill.settings['protocol']\n",
         "import dill as d\nx = d.settings['recurse']\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert!(
             found
                 .iter()
@@ -205,13 +156,7 @@ fn dill_settings_reads_keep_the_read_site() {
         "import dill\nfrom elsewhere import *\nx = dill.settings\n",
         "import dill\nx = dill.settings.other\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert!(
             found.iter().any(|site| site.detail == "dill.settings"),
             "{source}"
@@ -226,13 +171,7 @@ fn trojan_horse_strings_with_unproved_equality_or_membership_keep_their_gap() {
         "result = value in {'__import__'}\n",
         "names = {'__import__'}\nresult = value in names\n",
     ] {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        let found = sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        );
+        let found = sites(source, 12, false);
         assert!(
             found.iter().any(|site| site.detail == "__import__"),
             "{source}"
@@ -244,16 +183,10 @@ fn trojan_horse_strings_with_unproved_equality_or_membership_keep_their_gap() {
 #[test]
 fn a_code_object_is_a_door_and_a_scalar_field_of_it_is_not() {
     let kinds = |source: &str| -> Vec<&'static str> {
-        let tree = crate::test_tree(source, 12).expect("valid probe");
-        sites(
-            &tree,
-            Proof::default(),
-            &Binders::of(&tree),
-            &Reexports::new(),
-        )
-        .iter()
-        .map(|site| site.kind)
-        .collect()
+        sites(source, 12, false)
+            .iter()
+            .map(|site| site.kind)
+            .collect()
     };
     for source in [
         "def f(): pass\nf.__code__ = f.__code__.replace(co_names=())\n",
@@ -284,7 +217,7 @@ fn clear_details(source: &str) -> Vec<String> {
     let binders = vec![Binders::of(&tree)];
     let name = ("app/x.py".to_owned(), "app.x".to_owned());
     let module = Module::new(name.0, name.1, source.to_owned(), tree);
-    let (_, found) = split(&[module], &binders, (&[], &[]), false);
+    let (_, found) = split(&[module], &binders);
     found.into_iter().map(|(_, site)| site.detail).collect()
 }
 

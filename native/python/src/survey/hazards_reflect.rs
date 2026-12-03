@@ -28,7 +28,7 @@ pub(super) fn deleted_code(tree: &ModModule) -> bool {
 }
 
 /// Add aliases whose value directly names an imported binding, without following alias chains.
-pub(super) fn aliases(tree: &ModModule, imports: &mut Bindings) {
+pub(in crate::survey) fn aliases(tree: &ModModule, imports: &mut Bindings) {
     struct Walk<'a> {
         imports: &'a Bindings,
         aliases: Bindings,

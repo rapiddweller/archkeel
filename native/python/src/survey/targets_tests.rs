@@ -321,14 +321,17 @@ fn unrelated_writes_and_open_trojan_horses_keep_the_literal_edge() {
 }
 
 #[test]
-fn a_local_literal_before_a_bound_loader_call_is_an_import() {
+fn a_local_literal_before_a_bound_loader_call_keeps_the_window() {
     let found = client(
         "import importlib\n\
          def load():\n    name = (\n        'app.service'\n    )\n    return importlib.import_module(name)\n",
         "",
     );
-    assert_eq!(kinds(&found), ["builtin", "local"]);
-    assert!(found.unknowns.is_empty(), "{:?}", reasons(&found));
+    assert_eq!(kinds(&found), ["builtin"]);
+    assert!(found
+        .unknowns
+        .iter()
+        .any(|gap| gap.data.data().runtime_hazard));
 }
 
 #[test]

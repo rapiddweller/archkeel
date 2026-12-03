@@ -57,6 +57,7 @@ pub(in crate::survey) use escapes::all as scan_escapes;
 pub(crate) fn records<'m>(
     module: &'m Module,
     binders: &Binders,
+    bound: &Bound,
     writes: Option<&'m ClassWrites>,
     (evidence, project): (&mut EvidenceMap, &Project),
 ) -> Found<'m> {
@@ -69,6 +70,7 @@ pub(crate) fn records<'m>(
             writes,
         },
         binders,
+        bound,
         project,
         out: Vec::new(),
         sources: Vec::new(),
@@ -97,6 +99,7 @@ pub(crate) fn records<'m>(
 struct Writer<'m, 'b> {
     scan: Reader<'m, 'b>,
     binders: &'b Binders,
+    bound: &'b Bound,
     project: &'b Project,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
@@ -107,7 +110,7 @@ impl<'m> Writer<'m, '_> {
     fn run(&mut self) -> Result<(), Unwritable> {
         let module: &'m Module = self.scan.module;
         let body = &module.tree.body;
-        let bound = Bound::of(body);
+        let bound = self.bound;
         let mut pending = Vec::new();
         // The classes of the module body with a record, by name.
         let mut local: HashMap<String, Local> = HashMap::new();
@@ -120,7 +123,7 @@ impl<'m> Writer<'m, '_> {
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
                     let reading = Reading::top(
                         (&module.name, body),
-                        &bound,
+                        bound,
                         self.binders,
                         (&local, self.project),
                     );
@@ -130,23 +133,23 @@ impl<'m> Writer<'m, '_> {
                 Stmt::Assign(_) | Stmt::AnnAssign(_) | Stmt::TypeAlias(_) => {
                     let reading = Reading::top(
                         (&module.name, body),
-                        &bound,
+                        bound,
                         self.binders,
                         (&local, self.project),
                     );
-                    let found = values::records(&mut self.scan, statement, &bound, &reading);
+                    let found = values::records(&mut self.scan, statement, bound, &reading);
                     self.out.extend(found);
                 }
                 _ => {}
             }
             let exported = &self.binders.all_exports;
-            let extra = values::extra(&mut self.scan, statement, &bound, exported, &self.out);
+            let extra = values::extra(&mut self.scan, statement, bound, exported, &self.out);
             self.out.extend(extra);
         }
         while let Some(frame) = pending.pop() {
             let reading = Reading::top(
                 (&module.name, body),
-                &bound,
+                bound,
                 self.binders,
                 (&local, self.project),
             )

@@ -338,8 +338,8 @@ impl<'r> Walk<'r> {
         proof: Proof,
         reexports: &'r Reexports,
         bound: &'r HashMap<String, Vec<String>>,
+        module_bindings: &Bound,
     ) -> Self {
-        let module_bindings = Bound::of(&tree.body);
         Self {
             found: Vec::new(),
             bound,

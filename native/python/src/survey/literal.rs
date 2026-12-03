@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use archkeel_facts::identity::{evidence_id, is_identifier};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprCall, ModModule, Stmt, StmtFunctionDef};
+use ruff_python_ast::{Expr, ExprCall, Stmt};
 use ruff_text_size::TextRange;
 
 use super::binders::Binders;
@@ -57,11 +57,10 @@ enum Binding {
 }
 
 /// What one module proves about the names of the two import functions.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Proof {
     bindings: HashMap<String, Binding>,
     dunder: bool,
-    local: HashMap<*const ExprCall, String>,
 }
 
 impl Proof {
@@ -95,26 +94,6 @@ impl Proof {
         }
     }
 
-    /// The proof of a module from its binding counts (`binders.rs`).
-    pub(super) fn of(tree: &ModModule, binders: &Binders) -> Self {
-        let mut walk = Walk::default();
-        walk.visit_body(&tree.body);
-        if walk.namespace {
-            return Proof::default();
-        }
-        Proof {
-            bindings: walk
-                .bindings
-                .into_iter()
-                .filter_map(|((name, binding), count)| {
-                    (binders.count(&name) == Some(count)).then_some((name, binding))
-                })
-                .collect(),
-            dunder: binders.count(Loader::DunderImport.member()) == Some(0),
-            local: HashMap::new(),
-        }
-    }
-
     /// The module that a call imports, when the proof covers its function and its argument.
     pub(super) fn target(&self, call: &ExprCall) -> Option<String> {
         let loader = self.loader(&call.func)?;
@@ -123,7 +102,6 @@ impl Proof {
             call.arguments.keywords.as_ref(),
         ) {
             ([arg @ Expr::StringLiteral(_)], []) => member(arg),
-            ([Expr::Name(_)], []) => HashMap::get(&self.local, &std::ptr::from_ref(call)).cloned(),
             ([name, package], []) if loader == Loader::ImportModule => relative(name, package),
             ([name], [keyword])
                 if loader == Loader::ImportModule
@@ -137,88 +115,42 @@ impl Proof {
             _ => None,
         }
     }
-
-    pub(super) fn prove_local(&mut self, tree: &ModModule, loader_unchanged: bool) {
-        if !loader_unchanged {
-            return;
-        }
-        let after_import = tree.body.iter().skip_while(
-            |stmt| !matches!(stmt, Stmt::Import(node) if node.names.iter().any(plain_alias)),
-        );
-        self.local = after_import
-            .filter_map(|stmt| match stmt {
-                Stmt::FunctionDef(def) if !def.is_async => self.local_target(def),
-                _ => None,
-            })
-            .collect();
-    }
-
-    fn local_target(&self, def: &StmtFunctionDef) -> Option<(*const ExprCall, String)> {
-        // No statement can run between the local store and the load of the argument.
-        let [Stmt::Assign(assign), Stmt::Return(ret)] = def.body.as_slice() else {
-            return None;
-        };
-        let [Expr::Name(binding)] = assign.targets.as_slice() else {
-            return None;
-        };
-        let Expr::Call(call) = ret.value.as_deref()? else {
-            return None;
-        };
-        let [Expr::Name(arg)] = &*call.arguments.args else {
-            return None;
-        };
-        if binding.id != arg.id
-            || self.loader(&call.func) != Some(Loader::ImportModule)
-            || !call.arguments.keywords.is_empty()
-        {
-            return None;
-        }
-        Some((std::ptr::from_ref(call), member(&assign.value)?))
-    }
 }
 
-fn plain_alias(alias: &ruff_python_ast::Alias) -> bool {
-    alias.asname.is_none() && alias.name.as_str() == "importlib"
-}
-
-/// The plain `import importlib` statements and the calls that read or write a namespace.
+/// The written imports that bind a standard loader or its module.
 #[derive(Default)]
-struct Walk {
-    namespace: bool,
-    bindings: HashMap<(String, Binding), usize>,
-}
+pub(super) struct LoaderImports(HashMap<(String, Binding), usize>);
 
-impl<'a> Visitor<'a> for Walk {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        for loader in Loader::ALL {
-            let (names, binding, original) = match stmt {
-                Stmt::Import(node) => (&node.names, Binding::Module(loader), loader.module()),
-                Stmt::ImportFrom(node)
-                    if node.level == 0
-                        && node
-                            .module
-                            .as_ref()
-                            .is_some_and(|name| name.as_str() == loader.module()) =>
-                {
-                    (&node.names, Binding::Member(loader), loader.member())
-                }
-                _ => continue,
-            };
-            for alias in names.iter().filter(|alias| alias.name.as_str() == original) {
-                let local = alias.asname.as_ref().map_or(original, |name| name.as_str());
-                *self
-                    .bindings
-                    .entry((local.to_owned(), binding))
-                    .or_default() += 1;
-            }
-        }
-        visitor::walk_stmt(self, stmt);
+impl LoaderImports {
+    pub(super) fn add(&mut self, local: &str, module: &str, member: Option<&str>, level: u32) {
+        let Some(loader) = Loader::ALL
+            .into_iter()
+            .find(|loader| loader.module() == module)
+        else {
+            return;
+        };
+        let binding = match member {
+            None => Binding::Module(loader),
+            Some(member) if level == 0 && member == loader.member() => Binding::Member(loader),
+            _ => return,
+        };
+        *self.0.entry((local.to_owned(), binding)).or_default() += 1;
     }
 
-    fn visit_expr(&mut self, expr: &'a Expr) {
-        self.namespace |= matches!(expr, Expr::Name(node)
-            if matches!(node.id.as_str(), "globals" | "vars" | "locals"));
-        visitor::walk_expr(self, expr);
+    pub(super) fn proof(self, binders: &Binders) -> Proof {
+        if binders.accesses_namespace {
+            return Proof::default();
+        }
+        Proof {
+            bindings: self
+                .0
+                .into_iter()
+                .filter_map(|((name, binding), count)| {
+                    (binders.count(&name) == Some(count)).then_some((name, binding))
+                })
+                .collect(),
+            dunder: binders.count(Loader::DunderImport.member()) == Some(0),
+        }
     }
 }
 
@@ -297,13 +229,17 @@ pub(super) fn resolve_relative(name: &str, package: &str) -> Option<String> {
 }
 
 /// Cite the same callee position as the unresolved loader gap.
-pub(super) fn loader_calls(module: &Module, binders: &Binders) -> BTreeMap<String, String> {
+pub(super) fn loader_calls(
+    module: &Module,
+    binders: &Binders,
+    proof: &Proof,
+) -> BTreeMap<String, String> {
     if binders.count("importlib").unwrap_or(0) == 0 {
         return BTreeMap::new();
     }
     let mut walk = Calls {
         module,
-        proof: Proof::of(&module.tree, binders),
+        proof,
         found: BTreeMap::new(),
     };
     walk.visit_body(&module.tree.body);
@@ -312,7 +248,7 @@ pub(super) fn loader_calls(module: &Module, binders: &Binders) -> BTreeMap<Strin
 
 struct Calls<'m> {
     module: &'m Module,
-    proof: Proof,
+    proof: &'m Proof,
     found: BTreeMap<String, String>,
 }
 

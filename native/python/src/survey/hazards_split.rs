@@ -5,13 +5,13 @@
 //! The sites of all modules of a scan: proven imports and hazards, with the names that the
 //! modules re-export to each other (AD-450, AD-1094).
 
-use std::collections::HashSet;
-
 use super::binders::Binders;
+use super::bound::Bound;
 use super::hazards::{
-    bindings, comprehension_trojans, sites_with_bindings, table, Site, BUILTINS, LITERAL,
+    comprehension_trojans, reflect, sites_with_bindings, table, Site, BUILTINS, LITERAL,
 };
-use super::literal::{Load, Loader, Proof};
+use super::imports::Written;
+use super::literal::{Load, Loader};
 use crate::module::Module;
 
 #[cfg(test)]
@@ -20,37 +20,34 @@ mod inert_texts_tests;
 
 type Split = (Vec<(usize, Load)>, Vec<(usize, Site)>);
 
+#[cfg(test)]
+pub(super) fn split_for_tests(modules: &[Module], binders: &[Binders]) -> Split {
+    let bounds: Vec<_> = modules
+        .iter()
+        .map(|module| Bound::of(&module.tree.body))
+        .collect();
+    let mut imports = super::imports::collect_for_hazard_tests((modules, binders, &bounds));
+    split((modules, binders, &bounds), &mut imports, &[])
+}
+
 /// Keep each open site even when a table names a possible target of the call.
 pub(super) fn split(
-    modules: &[Module],
-    binders: &[Binders],
-    (lazy, replaced): (&[Vec<Load>], &[Loader]),
-    local_literals: bool,
+    (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+    imports: &mut [Written],
+    replaced: &[Loader],
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
-    let bindings: Vec<_> = modules
-        .iter()
-        .map(|module| {
-            let package = if module.is_init() {
-                module.name.as_str()
-            } else {
-                module
-                    .name
-                    .rsplit_once('.')
-                    .map_or("", |(package, _)| package)
-            };
-            bindings(&module.tree, package)
-        })
-        .collect();
-    let reexports = table(bindings.iter());
-    for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
+    for (module, import) in modules.iter().zip(imports.iter_mut()) {
+        reflect::aliases(&module.tree, &mut import.origins);
+    }
+    let reexports = table(imports.iter().map(|import| &import.origins));
+    let each = modules.iter().zip(binders).zip(bounds).zip(imports);
+    for (index, (((module, binders), body), import)) in each.enumerate() {
         let facts = binders.proof_facts(&BUILTINS);
-        let mut proof = Proof::of(&module.tree, binders).without_replacements(replaced);
-        proof.prove_local(&module.tree, local_literals);
-        let start = literals.len();
-        let bound = &bindings[index];
+        let proof = import.proof.clone().without_replacements(replaced);
+        let bound = &import.origins;
         let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports, bound);
-        for site in sites_with_bindings(&module.tree, proof, &reexports, bound)
+        for site in sites_with_bindings(&module.tree, proof, &reexports, (bound, body))
             .into_iter()
             .chain(named)
         {
@@ -66,15 +63,6 @@ pub(super) fn split(
                 continue;
             }
             found.push((index, site));
-        }
-        let direct: HashSet<_> = literals[start..]
-            .iter()
-            .map(|(_, load)| load.range)
-            .collect();
-        for load in lazy.get(index).into_iter().flatten() {
-            if !direct.contains(&load.range) {
-                literals.push((index, load.clone()));
-            }
         }
     }
     (literals, found)

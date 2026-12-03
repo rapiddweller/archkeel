@@ -378,12 +378,13 @@ pub(super) fn imports_by_module(
 pub(super) fn module_names<'a>(
     module: &'a Module,
     binders: &'a Binders,
+    bound: &'a crate::survey::bound::Bound,
     by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
     sets: (&HashSet<String>, &HashSet<String>),
 ) -> Names<'a> {
     let own = HashMap::get(by_module, String::as_str(&module.name));
     let records = own.map_or(&[][..], Vec::as_slice);
-    Names::of((&module.name, &module.tree), binders, records, sets)
+    Names::of((&module.name, bound), binders, records, sets)
 }
 
 impl<'a> Shaper<'a> {
@@ -400,7 +401,7 @@ impl<'a> Shaper<'a> {
 /// shapes as not written.
 pub(crate) fn attach(
     found: &mut [Found<'_>],
-    (modules, binders): (&[Module], &[Binders]),
+    (modules, binders, bounds): (&[Module], &[Binders], &[crate::survey::bound::Bound]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     lazy: Option<&ClassWrites>,
@@ -408,7 +409,13 @@ pub(crate) fn attach(
     let by_module = imports_by_module(imports);
     for item in found {
         let module = &modules[item.index];
-        let names = module_names(module, &binders[item.index], &by_module, sets);
+        let names = module_names(
+            module,
+            &binders[item.index],
+            &bounds[item.index],
+            &by_module,
+            sets,
+        );
         let shaper = Shaper::of(&names, lazy, module);
         let at: HashMap<&str, usize> = item
             .records

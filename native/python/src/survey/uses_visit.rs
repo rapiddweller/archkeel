@@ -12,7 +12,7 @@ use archkeel_facts::ids::ModuleName;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{GapFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt};
+use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
 use super::super::{binders::Binders, uses_scan::Scan};
@@ -24,9 +24,9 @@ pub(super) const NAMESPACE: [&str; 4] = ["__dict__", "__all__", "__setattr__", "
 /// What one imported name is in a module.
 pub(super) enum Binding<'a> {
     /// `import a.b` (the name `a`), `import a.b as c`, `from a import b` where `a.b` is a module.
-    Module(String, Option<&'a str>),
+    Module(&'a str, Option<&'a str>),
     /// `from a import x` where `a.x` is no module of the scan: the origin of the name.
-    Attribute(String, String),
+    Attribute(&'a str, &'a str, Option<&'a str>),
 }
 
 /// The modules that escape and the written sites that expose their namespaces.
@@ -52,7 +52,23 @@ struct Affected {
 
 pub(super) struct Operation {
     statement: String,
-    alias_import: Option<String>,
+    alias: Option<Alias>,
+}
+
+#[derive(Clone)]
+struct Alias {
+    import: String,
+    reexport: Option<(String, String)>,
+}
+
+impl Alias {
+    fn is_open(&self, source: &str, ambiguous: &HashSet<&str>, written: &HashSet<String>) -> bool {
+        ambiguous.contains(self.import.as_str())
+            || written.contains(source)
+            || self.reexport.as_ref().is_some_and(|(provider, import)| {
+                written.contains(provider) || ambiguous.contains(import.as_str())
+            })
+    }
 }
 
 impl Escapes {
@@ -93,8 +109,8 @@ impl Escapes {
                 } = affected;
                 let unproved_alias = operation
                     .as_ref()
-                    .and_then(|operation| operation.alias_import.as_deref())
-                    .is_some_and(|id| ambiguous.contains(id) || written.contains(&source));
+                    .and_then(|operation| operation.alias.as_ref())
+                    .is_some_and(|alias| alias.is_open(&source, ambiguous, written));
                 let enclosed = span.is_some_and(|span| {
                     covered
                         .get(source.as_str())
@@ -185,18 +201,18 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) binders: &'s Binders,
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
-    pub(super) local: HashMap<String, LocalModule<'m>>,
+    pub(super) local: HashMap<String, LocalModule>,
     pub(super) in_class: bool,
 }
 
-pub(super) struct LocalModule<'m> {
+#[derive(Clone)]
+pub(super) struct LocalModule {
     module: String,
-    import: &'m str,
+    route: Alias,
     alias: bool,
 }
 
 impl Uses<'_, '_> {
-    /// The modules named by written imports and attributes.
     fn denotes(&self, expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Name(node) => {
@@ -208,13 +224,14 @@ impl Uses<'_, '_> {
                     .collect()
             }
             Expr::Attribute(node) => self
-                .exact(&node.value)
+                .denotes(&node.value)
                 .into_iter()
                 .map(|module| format!("{module}.{}", node.attr.as_str()))
                 .filter(|child| self.scan.modules.contains(child.as_str()))
                 .collect(),
-            Expr::Call(_) => literal_import(expr)
-                .filter(|name| self.scan.modules.contains(name.as_str()))
+            Expr::Call(call) => literal_import(call)
+                .filter(|name| self.scan.modules.contains(name))
+                .map(str::to_owned)
                 .into_iter()
                 .collect(),
             _ => Vec::new(),
@@ -223,46 +240,26 @@ impl Uses<'_, '_> {
 
     fn name(&self, kind: &Binding<'_>) -> Option<String> {
         match kind {
-            Binding::Module(module, _) => Some(module.clone()),
-            Binding::Attribute(anchor, symbol) => self.scan.module_value(anchor, symbol, 0),
+            Binding::Module(module, _) => Some((*module).to_owned()),
+            Binding::Attribute(anchor, symbol, _) => self.scan.module_value(anchor, symbol, 0),
         }
     }
 
-    /// The modules that a chain certainly denotes: bindings of a module, not of an unknown name.
-    fn exact(&self, expr: &Expr) -> Vec<String> {
-        match expr {
-            Expr::Name(node) => {
-                let kinds = self.names.get(node.id.as_str());
-                let modules = kinds.into_iter().flatten();
-                modules
-                    .filter_map(|kind| match kind {
-                        Binding::Module(module, _) => Some(module.clone()),
-                        Binding::Attribute(anchor, name) => self.scan.module_value(anchor, name, 0),
-                    })
-                    .collect()
-            }
-            _ => self.denotes(expr),
-        }
-    }
-
-    /// True when `expr` is a name that an import binds from another module.
     fn by_import(&self, expr: &Expr) -> bool {
         let Expr::Name(node) = expr else { return false };
-        let kinds = self.names.get(node.id.as_str());
-        kinds.is_some_and(|kinds| {
-            kinds
-                .iter()
-                .any(|kind| matches!(kind, Binding::Attribute(..)))
-        })
+        self.names
+            .get(node.id.as_str())
+            .into_iter()
+            .flatten()
+            .any(|kind| matches!(kind, Binding::Attribute(..)))
     }
 
-    /// Record the use `at` that hands each of `modules` on, and each module below it.
     fn escape(
         &mut self,
         possible: Vec<String>,
         exact: Vec<String>,
         kind: RouteWithheld,
-        (expr, alias_import): (&Expr, Option<&str>),
+        (expr, alias): (&Expr, Option<Alias>),
     ) {
         self.found
             .modules
@@ -290,7 +287,7 @@ impl Uses<'_, '_> {
             .or_else(|| self.module.source_of(expr))
             .map(|text| Operation {
                 statement: super::super::statement::normalize(text),
-                alias_import: alias_import.map(str::to_owned),
+                alias,
             });
         self.found.record(
             &self.module.name,
@@ -319,13 +316,10 @@ impl Uses<'_, '_> {
         };
         site.operation = self.module.source_of(stmt).map(|text| Operation {
             statement: super::super::statement::normalize(text),
-            alias_import: None,
+            alias: None,
         });
         self.module.evidence(&mut self.found.evidence, stmt);
     }
-}
-
-impl Uses<'_, '_> {
     /// An attribute of a module binding: true when the use is decided (harmless or escaped).
     fn attribute(&mut self, node: &ExprAttribute, expr: &Expr) -> bool {
         let base = self.denotes(&node.value);
@@ -334,20 +328,17 @@ impl Uses<'_, '_> {
         }
         let load = node.ctx == ExprContext::Load && !NAMESPACE.contains(&node.attr.as_str());
         let child = self.denotes(expr);
-        // The one harmless use: a direct load of a name that is no module. A load of a child
-        // module is a bare use of that module; each other use escapes the base.
         if !load {
-            let namespace = NAMESPACE.contains(&node.attr.as_str());
-            let kind = if namespace && node.ctx == ExprContext::Load {
+            let kind = if node.ctx.is_load() {
                 RouteWithheld::EscapedNamespace
             } else {
                 RouteWithheld::EscapedWrite
             };
-            self.escape(base, self.exact(&node.value), kind, (expr, None));
+            self.escape(Vec::new(), base, kind, (expr, None));
         } else if !child.is_empty() {
             self.escape(
+                Vec::new(),
                 child,
-                self.exact(expr),
                 RouteWithheld::EscapedChildModule,
                 (expr, None),
             );
@@ -370,43 +361,58 @@ impl Uses<'_, '_> {
             Vec::new(),
             vec![binding.module.clone()],
             RouteWithheld::EscapedWrite,
-            (expr, Some(binding.import)),
+            (expr, Some(binding.route.clone())),
         );
         true
     }
-}
-
-impl<'m> Uses<'_, 'm> {
-    fn imported(&self, name: &str) -> Option<LocalModule<'m>> {
-        let [Binding::Module(module, Some(import))] = self.names.get(name)?.as_slice() else {
+    fn imported(&self, name: &str) -> Option<LocalModule> {
+        if self.binders.count(name) != Some(1) {
             return None;
+        }
+        let (module, import, reexport) = match self.names.get(name)?.as_slice() {
+            [Binding::Module(module, Some(import))] => (*module, *import, None),
+            [Binding::Attribute(provider, name, Some(import))] => {
+                let ((module, None), Some(site)) = self.scan.written_import(provider, name)? else {
+                    return None;
+                };
+                (
+                    module,
+                    *import,
+                    Some(((*provider).to_owned(), site.to_owned())),
+                )
+            }
+            _ => return None,
         };
-        (self.binders.count(name) == Some(1) && self.scan.modules.contains(module.as_str())).then(
-            || LocalModule {
-                module: module.clone(),
-                import,
-                alias: false,
+        self.scan.modules.contains(module).then(|| LocalModule {
+            module: module.to_owned(),
+            route: Alias {
+                import: import.to_owned(),
+                reexport,
             },
-        )
+            alias: false,
+        })
     }
 
-    fn assigned(&self, stmt: &Stmt) -> Option<(String, LocalModule<'m>)> {
-        let (targets, value) = super::super::value::assignment_parts(stmt)?;
-        let [Expr::Name(target)] = targets.as_slice() else {
+    fn assigned(&self, stmt: &Stmt) -> Option<(String, LocalModule)> {
+        let Stmt::Assign(assign) = stmt else {
             return None;
         };
-        let Expr::Name(value) = value? else {
+        let ([Expr::Name(target)], Expr::Name(value)) = (assign.targets.as_slice(), &*assign.value)
+        else {
             return None;
         };
         let name = target.id.as_str();
-        let source = self.local.get(value.id.as_str())?;
+        // A written name can bind one import. Do not follow a value through another assignment.
+        let source = self
+            .local
+            .get(value.id.as_str())
+            .filter(|source| !source.alias)?;
         (self.binders.count(name) == Some(1)).then(|| {
             (
                 name.to_owned(),
                 LocalModule {
-                    module: source.module.clone(),
-                    import: source.import,
                     alias: true,
+                    ..source.clone()
                 },
             )
         })
@@ -469,7 +475,7 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
             let exact = match expr {
                 Expr::Call(_) => Vec::new(),
                 Expr::Name(node) if node.ctx != ExprContext::Load => Vec::new(),
-                _ => self.exact(expr),
+                _ => self.denotes(expr),
             };
             self.escape(bare, exact, kind, (expr, None));
         }
@@ -478,20 +484,17 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
 }
 
 /// The module that `importlib.import_module("m")` or `__import__("m")` names.
-pub(super) fn literal_import(expr: &Expr) -> Option<String> {
-    let Expr::Call(call) = expr else {
-        return None;
-    };
+fn literal_import(call: &ExprCall) -> Option<&str> {
     let name = match &*call.func {
-        Expr::Name(node) => node.id.to_string(),
-        Expr::Attribute(node) => node.attr.to_string(),
+        Expr::Name(node) => node.id.as_str(),
+        Expr::Attribute(node) => node.attr.as_str(),
         _ => return None,
     };
     if name != "import_module" && name != "__import__" {
         return None;
     }
     match call.arguments.args.first()? {
-        Expr::StringLiteral(text) => Some(text.value.to_str().to_owned()),
+        Expr::StringLiteral(text) => Some(text.value.to_str()),
         _ => None,
     }
 }

@@ -17,10 +17,14 @@ use ruff_text_size::Ranged;
 use super::binders::{first_part, Binders};
 use super::bound::Bound;
 use super::guard::Guard;
-use super::literal::Load;
+use super::literal::{Load, LoaderImports, Proof};
 use super::package_body::{anchor, Lookup};
 use crate::module::{EvidenceMap, Location, Module};
 use crate::names::package_for;
+
+#[path = "import_statements.rs"]
+mod statements;
+use statements::{import_target, owning_package};
 
 /// What a module-level import binds a name to (`source.AliasBinding`): the target module, or
 /// the module and the symbol joined by a dot.
@@ -59,6 +63,8 @@ pub(super) fn collect(
 pub(super) struct Collected {
     pub records: Vec<Record<ImportFact>>,
     pub aliases: Vec<Aliases>,
+    pub written: Vec<Written>,
+    bound_modules: HashMap<String, HashSet<String>>,
     /// The ids of each `from pkg import name` where `pkg` can give an attribute or the module
     /// `pkg.name` (AD-450): the package binds the name, or has `__getattr__` or a star import.
     pub ambiguous: HashSet<String>,
@@ -66,6 +72,12 @@ pub(super) struct Collected {
     /// (`bound.rs`): the only kind of import that can re-export a name (AD-504).
     pub sole: HashSet<String>,
     submodule_parents: Vec<(usize, String)>,
+}
+
+/// The written origins before package resolution and the loader bindings they prove.
+pub(super) struct Written {
+    pub origins: HashMap<String, Vec<String>>,
+    pub proof: Proof,
 }
 
 /// Collect the written import statements of these files once.
@@ -80,7 +92,25 @@ pub(super) fn collect_all(
     found
 }
 
+#[cfg(test)]
+pub(super) fn collect_for_hazard_tests(input: (&[Module], &[Binders], &[Bound])) -> Vec<Written> {
+    collect_all(input, &Lookup::default(), "", &mut EvidenceMap::new()).written
+}
+
 impl Collected {
+    /// What a whole-module import binds. The dependency target can differ from the bound module.
+    pub(super) fn bound_modules<'a>(
+        &'a self,
+        record: &'a Record<ImportFact>,
+    ) -> impl Iterator<Item = &'a str> {
+        let written = self.bound_modules.get(record.id.as_str());
+        written.into_iter().flatten().map(String::as_str).chain(
+            written
+                .is_none()
+                .then(|| record.data.data().target_module.as_str()),
+        )
+    }
+
     /// Attach written attribute reads without walking the import statements again.
     pub(super) fn add_uses(
         &mut self,
@@ -125,11 +155,18 @@ impl Collected {
                 evidence: &mut *evidence,
                 records: &mut self.records,
                 aliases: &mut found,
+                bound_modules: &mut self.bound_modules,
+                origins: HashMap::new(),
+                loaders: LoaderImports::default(),
                 ambiguous: &mut self.ambiguous,
                 submodule_parents: &mut self.submodule_parents,
             };
             let Some((written, uses)) = attributes else {
                 collector.body(&module.tree.body, true, false);
+                self.written.push(Written {
+                    origins: collector.origins,
+                    proof: collector.loaders.proof(binders),
+                });
                 self.aliases.push(found);
                 continue;
             };
@@ -152,6 +189,7 @@ pub(super) fn literal_records(
     let mut submodule_parents = Vec::new();
     let (mut records, mut aliases, mut ambiguous) = (Vec::new(), Aliases::new(), HashSet::new());
     let (bound, mut sole) = (Bound::default(), HashSet::new());
+    let mut bound_modules = HashMap::new();
     for (index, load) in sites {
         let (module, binders) = (&modules[*index], &binders[*index]);
         let mut collector = Collector {
@@ -166,6 +204,9 @@ pub(super) fn literal_records(
             evidence: &mut *evidence,
             records: &mut records,
             aliases: &mut aliases,
+            bound_modules: &mut bound_modules,
+            origins: HashMap::new(),
+            loaders: LoaderImports::default(),
             ambiguous: &mut ambiguous,
             submodule_parents: &mut submodule_parents,
         };
@@ -173,33 +214,13 @@ pub(super) fn literal_records(
             target: &load.target,
             symbol: None,
             binding: None,
+            bound_module: None,
             level: 0,
             attribute: false,
         };
         collector.record((&load.range, false, false), &found, load.fixed);
     }
     records
-}
-
-/// `_owning_package`: the package that a relative import of the module starts from.
-fn owning_package(module: &Module) -> &str {
-    if module.is_init() {
-        return &module.name;
-    }
-    module
-        .name
-        .rsplit_once('.')
-        .map_or("", |(package, _)| package)
-}
-
-/// The alias target of `import a.b`: the module `a`, or `a.b` itself under an `as` name.
-fn import_target(alias: &ruff_python_ast::Alias) -> &str {
-    let name = alias.name.as_str();
-    if alias.asname.is_some() {
-        name
-    } else {
-        first_part(name)
-    }
 }
 
 struct Collector<'m, 'e> {
@@ -214,6 +235,9 @@ struct Collector<'m, 'e> {
     evidence: &'e mut EvidenceMap,
     records: &'e mut Vec<Record<ImportFact>>,
     aliases: &'e mut Aliases,
+    bound_modules: &'e mut HashMap<String, HashSet<String>>,
+    origins: HashMap<String, Vec<String>>,
+    loaders: LoaderImports,
     ambiguous: &'e mut HashSet<String>,
     submodule_parents: &'e mut Vec<(usize, String)>,
 }
@@ -223,61 +247,13 @@ struct Binding<'t> {
     target: &'t str,
     symbol: Option<&'t str>,
     binding: Option<&'t str>,
+    bound_module: Option<&'t str>,
     level: u32,
     /// A use of a name through a module binding (`module_uses.rs`): an import that binds no name.
     attribute: bool,
 }
 
 impl Collector<'_, '_> {
-    /// The statements of one body. An import is only a statement, so the walk reads statements.
-    fn body(&mut self, body: &[Stmt], module_level: bool, guarded: bool) {
-        for statement in body {
-            self.statement(statement, module_level, guarded);
-        }
-    }
-
-    fn statement(&mut self, statement: &Stmt, level: bool, guarded: bool) {
-        match statement {
-            Stmt::Import(_) | Stmt::ImportFrom(_) => self.import(statement, level, guarded),
-            Stmt::If(node) => {
-                self.body(&node.body, level, guarded || self.guard.holds(&node.test));
-                for clause in &node.elif_else_clauses {
-                    let test = clause
-                        .test
-                        .as_ref()
-                        .is_some_and(|test| self.guard.holds(test));
-                    self.body(&clause.body, level, guarded || test);
-                }
-            }
-            Stmt::FunctionDef(node) => self.body(&node.body, false, guarded),
-            Stmt::ClassDef(node) => self.body(&node.body, false, guarded),
-            Stmt::For(node) => {
-                self.body(&node.body, level, guarded);
-                self.body(&node.orelse, level, guarded);
-            }
-            Stmt::While(node) => {
-                self.body(&node.body, level, guarded);
-                self.body(&node.orelse, level, guarded);
-            }
-            Stmt::With(node) => self.body(&node.body, level, guarded),
-            Stmt::Try(node) => {
-                self.body(&node.body, level, guarded);
-                for handler in &node.handlers {
-                    let ruff_python_ast::ExceptHandler::ExceptHandler(handler) = handler;
-                    self.body(&handler.body, level, guarded);
-                }
-                self.body(&node.orelse, level, guarded);
-                self.body(&node.finalbody, level, guarded);
-            }
-            Stmt::Match(node) => {
-                for case in &node.cases {
-                    self.body(&case.body, level, guarded);
-                }
-            }
-            _ => {}
-        }
-    }
-
     fn import(&mut self, statement: &Stmt, level: bool, guarded: bool) {
         let place = (statement, level, guarded);
         match statement {
@@ -288,14 +264,18 @@ impl Collector<'_, '_> {
                         .asname
                         .as_ref()
                         .map_or(first_part(name), |a| a.as_str());
+                    let origin = import_target(alias);
                     let found = Binding {
                         target: name,
                         symbol: None,
                         binding: Some(binding),
+                        bound_module: Some(origin),
                         level: 0,
                         attribute: false,
                     };
-                    self.bind(level, binding, import_target(alias).to_owned(), true);
+                    self.note_origin(binding, origin.to_owned());
+                    self.loaders.add(binding, name, None, 0);
+                    self.bind(level, binding, origin.to_owned(), true);
                     self.record(place, &found, false);
                 }
             }
@@ -305,7 +285,8 @@ impl Collector<'_, '_> {
     }
 
     fn import_from(&mut self, node: &StmtImportFrom, place: (&Stmt, bool, bool)) {
-        let anchor = anchor(node, owning_package(self.module)).unwrap_or_else(|| {
+        let written_anchor = anchor(node, owning_package(self.module));
+        let anchor = written_anchor.clone().unwrap_or_else(|| {
             let module = node.module.as_ref().map_or("", |module| module.as_str());
             format!(
                 "<unresolved:{}{module}:ImportError>",
@@ -314,11 +295,17 @@ impl Collector<'_, '_> {
         });
         for alias in &node.names {
             let name = alias.name.as_str();
+            let binding = alias.asname.as_ref().map_or(name, |a| a.as_str());
+            if let Some(module) = &written_anchor {
+                self.note_origin(binding, format!("{module}.{name}"));
+                self.loaders.add(binding, module, Some(name), node.level);
+            }
             if name == "*" {
                 let found = Binding {
                     target: &anchor,
                     symbol: Some("*"),
                     binding: Some("*"),
+                    bound_module: None,
                     level: node.level,
                     attribute: false,
                 };
@@ -326,7 +313,6 @@ impl Collector<'_, '_> {
                 continue;
             }
             let (submodule, local, ambiguous) = self.lookup.resolve(&anchor, name);
-            let binding = alias.asname.as_ref().map_or(name, |a| a.as_str());
             let target = if local {
                 submodule.clone()
             } else {
@@ -337,6 +323,7 @@ impl Collector<'_, '_> {
                 target: if local { &submodule } else { &anchor },
                 symbol: if local { None } else { Some(name) },
                 binding: Some(binding),
+                bound_module: None,
                 level: node.level,
                 attribute: false,
             };
@@ -350,6 +337,13 @@ impl Collector<'_, '_> {
                 self.submodule_parents.push((index, anchor.clone()));
             }
         }
+    }
+
+    fn note_origin(&mut self, binding: &str, origin: String) {
+        self.origins
+            .entry(binding.to_owned())
+            .or_default()
+            .push(origin);
     }
 
     fn note_ambiguity(&mut self, ambiguous: bool) {
@@ -436,6 +430,12 @@ impl Collector<'_, '_> {
             _ => format!("Import {}", b.target),
         };
         let id = stable_id("IMP", &parts);
+        if let Some(module) = b.bound_module {
+            self.bound_modules
+                .entry(id.clone())
+                .or_default()
+                .insert(module.to_owned());
+        }
         // `from m import A, A as A`: both aliases give this record of the statement once.
         let here = |made: &&Record<ImportFact>| made.evidence_ids[0].as_str() == evidence_id;
         let mut statement = self.records.iter().rev().take_while(here);
@@ -478,6 +478,7 @@ fn attribute(
         target: if local { &submodule } else { &found.module },
         symbol: if local { None } else { Some(&found.name) },
         binding: None,
+        bound_module: None,
         level: 0,
         attribute: true,
     };

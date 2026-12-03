@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use archkeel_facts::{ImportFact, Record};
 
 use super::binders::Binders;
+use super::bound::Bound;
 use super::declared::placeholder as declarations;
 use super::support::{Construct, Support};
 use crate::module::{EvidenceMap, Module};
@@ -34,7 +35,8 @@ use imports::through_imports;
 use records::Findings;
 
 pub(super) fn collect(
-    (modules, binders, imports): (&[Module], &[Binders], &[Record<ImportFact>]),
+    (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+    imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (protocol_unchanged, all_inputs_read): (bool, bool),
     (typing_shadowed, any_complete): (bool, &HashSet<&str>),
@@ -45,12 +47,18 @@ pub(super) fn collect(
     let mut support = Support::start();
     let by_module = declarations::by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
-    for (module, binders) in modules.iter().zip(binders) {
+    for ((module, binders), bound) in modules.iter().zip(binders).zip(bounds) {
         let source_imports = by_module
             .get(module.name.as_str())
             .map_or(&[][..], Vec::as_slice);
-        let decisions =
-            declarations::decisions(module, binders, source_imports, sets, protocol_unchanged);
+        let decisions = declarations::decisions(
+            module,
+            binders,
+            bound,
+            source_imports,
+            sets,
+            protocol_unchanged,
+        );
         let mut found = nodes::one(
             module,
             binders,

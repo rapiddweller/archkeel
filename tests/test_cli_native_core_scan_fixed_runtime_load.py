@@ -75,6 +75,11 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
     [
         ("import importlib\nimportlib.import_module(f'app')\n", 2),
         ("import importlib\nimportlib.import_module(name)\n", 2),
+        (
+            "import importlib\ndef load():\n"
+            "    name = 'app'\n    return importlib.import_module(name)\n",
+            4,
+        ),
         ("import importlib as il\nil.import_module(name)\n", 2),
         ("from importlib import import_module as load\nload(name)\n", 2),
         ("import importlib\nimportlib.import_module(name='app')\n", 2),

@@ -38,6 +38,7 @@ use super::binders::Binders;
 use super::bound::Bound;
 use super::class_writes::ClassWrites;
 use super::hazards::IMPORT_SYSTEM;
+use super::imports::Written;
 use super::uses::Escapes;
 use crate::discover::is_test_source;
 use crate::module::{EvidenceMap, Module};
@@ -152,6 +153,29 @@ pub(super) struct Outside {
 }
 
 impl Outside {
+    pub(super) fn add_hazards(&mut self, scan: &[Module], imports: &mut [Written]) {
+        let names = scan.iter().map(|module| module.name.clone()).collect();
+        let (literals, hazards) =
+            super::hazards_split::split((&self.modules, &self.binders, &self.bounds), imports, &[]);
+        for (index, load) in &literals {
+            let hit = reached(&load.target, &names);
+            let module = &self.modules[*index];
+            self.withheld
+                .extend(site_of(module, "import call", &load.range, &hit, false));
+            self.written.extend(hit);
+        }
+        // The full set bounds the missing import evidence. It is not a set of observed targets.
+        let scope: Vec<String> = names.into_iter().collect();
+        for (index, site) in hazards
+            .iter()
+            .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
+        {
+            let module = &self.modules[*index];
+            self.withheld
+                .extend(site_of(module, &site.detail, &site.range, &scope, true));
+        }
+    }
+
     pub(super) fn escape_gaps(
         &mut self,
         escapes: Vec<Escapes>,
@@ -183,13 +207,12 @@ impl Outside {
     }
 }
 
-/// Read files outside the scan once and record their import-system sites.
+/// Read files outside the scan once.
 pub(super) fn inspect(
     snapshot: &mut Snapshot,
     (scan, selected): (&[Module], &[String]),
     writes: &mut ClassWrites,
 ) -> Outside {
-    let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let files = walk(snapshot, &selected);
     let roots = import_roots(scan);
@@ -206,8 +229,6 @@ pub(super) fn inspect(
             Err(reason) => unread.push(super::failures::file_gap(rel, &reason, reason.clone())),
         }
     }
-    let mut found = HashSet::new();
-    let mut withheld = Vec::new();
     // #1523: a store of an outside file can give a class of the scan a name (AD-802).
     for module in &outside {
         writes.add(&module.tree);
@@ -216,23 +237,7 @@ pub(super) fn inspect(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
-    for (index, load) in &literals {
-        let hit = reached(&load.target, &names);
-        let module = &outside[*index];
-        withheld.extend(site_of(module, "import call", &load.range, &hit, false));
-        found.extend(hit);
-    }
-    // The full set bounds the missing import evidence. It is not a set of observed targets.
-    let scope: Vec<String> = names.into_iter().collect();
-    for (index, site) in hazards
-        .iter()
-        .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
-    {
-        let module = &outside[*index];
-        withheld.extend(site_of(module, &site.detail, &site.range, &scope, true));
-    }
-    let bounds = outside
+    let bounds: Vec<_> = outside
         .iter()
         .map(|module| Bound::of(&module.tree.body))
         .collect();
@@ -240,8 +245,8 @@ pub(super) fn inspect(
         modules: outside,
         binders,
         bounds,
-        written: found,
-        withheld,
+        written: HashSet::new(),
+        withheld: Vec::new(),
         unread,
     }
 }

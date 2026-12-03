@@ -4,70 +4,16 @@
 
 //! The names that the import statements of a module bind, for the trojan horse check (AD-450, AD-472).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::name::Name;
-use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprCall, Identifier, ModModule, Stmt};
+use ruff_python_ast::{Expr, ExprCall, Identifier, Stmt};
 
 use crate::module::Module;
 
-use super::reflect;
 use crate::survey::hazards_names::{deferred_import, star};
-use crate::survey::package_body::anchor;
-
-/// The qualified names that the import statements of a module bind, in any scope.
-pub(in crate::survey) fn bindings(tree: &ModModule, package: &str) -> HashMap<String, Vec<String>> {
-    struct Imports<'p>(HashMap<String, Vec<String>>, &'p str);
-    impl<'a> Visitor<'a> for Imports<'_> {
-        fn visit_stmt(&mut self, stmt: &'a Stmt) {
-            for (name, origin) in bound(stmt, self.1) {
-                self.0.entry(name).or_default().push(origin);
-            }
-            visitor::walk_stmt(self, stmt);
-        }
-    }
-    let mut walk = Imports(HashMap::new(), package);
-    walk.visit_body(&tree.body);
-    reflect::aliases(tree, &mut walk.0);
-    walk.0
-}
-
-/// The names that one import statement binds and their qualified origins.
-fn bound(stmt: &Stmt, package: &str) -> Vec<(String, String)> {
-    match stmt {
-        Stmt::Import(node) => node
-            .names
-            .iter()
-            .map(|alias| {
-                let name = alias.name.as_str();
-                match &alias.asname {
-                    Some(asname) => (asname.to_string(), name.to_owned()),
-                    None => {
-                        let first = name.split('.').next().unwrap_or(name);
-                        (first.to_owned(), first.to_owned())
-                    }
-                }
-            })
-            .collect(),
-        Stmt::ImportFrom(node) => {
-            let Some(module) = anchor(node, package) else {
-                return Vec::new();
-            };
-            node.names
-                .iter()
-                .map(|alias| {
-                    let name = alias.name.as_str();
-                    let local = alias.asname.as_ref().map_or(name, |asname| asname.as_str());
-                    (local.to_owned(), format!("{module}.{name}"))
-                })
-                .collect()
-        }
-        _ => Vec::new(),
-    }
-}
 
 /// The names that an import statement imports, as qualified names, for the trojan horse check: each
 /// module of `import a.b`, and each name of `from m import n`. A star import names its module.
