@@ -302,7 +302,7 @@ def test_a_frame_of_another_commit_or_work_tree_state_is_refused(
     monkeypatch.setattr(core_only, "exchange", lambda *_: (_response(json.loads(frame())), 0))
     assert core_only.run(["validate", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == Status.UNKNOWN
+    assert result["status"] is None
     assert result["refusal"]["kind"] == RefusalKind.REQUEST_MISMATCH
 
 
@@ -408,7 +408,7 @@ def test_a_failed_exchange_never_falls_back_or_passes(
     monkeypatch.setattr(core_only, "exchange", exchange)
     assert core_only.run(["validate", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == (None if fault in {"signal", "nonzero"} else Status.UNKNOWN)
+    assert result["status"] is None
     assert "frame" not in result
 
 
@@ -440,7 +440,7 @@ def test_real_process_faults_are_typed_refusals(
         monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 0.05)
     assert core_only.run(["validate", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == (None if action in {"signal", "nonzero"} else Status.UNKNOWN)
+    assert result["status"] is None
     assert "frame" not in result
 
 

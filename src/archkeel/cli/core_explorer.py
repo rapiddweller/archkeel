@@ -98,6 +98,8 @@ def _verdict_rows(
                 fact_id=gap.id,
                 evidence=gap.evidence,
                 part=gap.part,
+                subjects=gap.subjects,
+                detail=gap.detail,
             )
             for gap in frame.collection_gaps
         ),
@@ -234,18 +236,16 @@ def _ensure_snapshot(
     observed: bool,
 ) -> Path:
     path = _cache_location(project.path, snapshot)
-    if not path.exists():
-        with repository_writer(path):
-            if not path.exists():
-                _publish(
-                    path,
-                    project,
-                    binary,
-                    snapshot,
-                    digests,
-                    scan,
-                    observed=observed,
-                )
+    with repository_writer(path):
+        _publish(
+            path,
+            project,
+            binary,
+            snapshot,
+            digests,
+            scan,
+            observed=observed,
+        )
     return path
 
 
@@ -269,7 +269,7 @@ def launch(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     render_report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
 ) -> int:
-    """Use a matching snapshot or publish a new one, then start the local Explorer."""
+    """Scan and publish a new snapshot, then start the local Explorer."""
     path, snapshot = _prepare_snapshot(project, binary, scan, observed=render_report is None)
 
     def confirm_snapshot() -> None:

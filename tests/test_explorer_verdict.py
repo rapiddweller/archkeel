@@ -61,6 +61,14 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
         assert frame["mode"] == "discovery" and frame["outcome"] == "completed"
         assert "status" not in frame and "rules" not in frame
         assert not (root / "architecture-contract.json").exists()
+        calls = []
+
+        def rescan(target: ProjectRoot):
+            calls.append(True)
+            return scan(target)
+
+        assert core_explorer._prepare_snapshot(project, binary, rescan, observed=True)[0] == path
+        assert calls == [True]
 
 
 def test_published_windows_keep_approval_origin_and_evidence(
@@ -361,6 +369,76 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan) -> None:
     assert any(step["source_component"] == "COMP-MODEL" for step in item["detail"]["path"])
 
 
+def test_mutated_snapshot_never_verifies_and_explore_scans_again(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    with materialized(Case("shop", SHOP, files=_plants())) as root:
+        project = ProjectRoot.of(root, None)
+        scans = []
+
+        def scan(target: ProjectRoot):
+            scans.append(True)
+            return core_only._exchange_scan(
+                Options(config=target.config, topology=True, explorer=True),
+                target,
+                release_core,
+                [],
+            )
+
+        path, identity = core_explorer._prepare_snapshot(
+            project, release_core, scan, observed=False
+        )
+        current = current_identity(project, release_core)
+        assert current == identity
+        assert query(path, root, "verdict", {}, current=current)["status"] == "FAIL"
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE verdict SET status='PASS',exit_code=0")
+
+        tampered = query(path, root, "verify", {}, current=current)
+        assert tampered["exit_code"] != 0
+        assert tampered["verdict"]["status"] == "PASS"
+        assert tampered["verdict"]["freshness"] == "fresh"
+        source = root / ENTITIES
+        original = source.read_text()
+        source.write_text(original + "\n# change the source\n")
+        changed = current_identity(project, release_core)
+        stale = query(path, root, "verify", {}, current=changed)
+        assert stale["exit_code"] != 0 and stale["verdict"]["freshness"] == "stale"
+        source.write_text(original)
+
+        registered = {}
+
+        class Server:
+            def tool(self, operation):
+                registered[operation.__name__] = operation
+
+        explorer_mcp._verdict_tools(Server(), path, root, lambda: current)
+        assert registered["verify"]()["exit_code"] != 0
+        with _ExplorerServer(path, root, None, 0, fingerprint=lambda: current) as server:
+            with ThreadPoolExecutor() as pool:
+                running = pool.submit(server.serve_forever)
+                try:
+                    client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                    client.request("GET", "/api/verify")
+                    assert json.loads(client.getresponse().read())["exit_code"] != 0
+                finally:
+                    server.shutdown()
+                    running.result(timeout=3)
+
+        again, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        assert again == path and len(scans) == 2
+        verdict = query(again, root, "verdict", {}, current=current)
+        assert verdict["status"] == "FAIL" and verdict["freshness"] == "fresh"
+        assert query(again, root, "verify", {}, current=current)["exit_code"] != 0
+        monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+        code, result = run("validate", "--root", str(root))
+        assert code == 1 and result["status"] == "FAIL"
+    with case_root(HONEST) as root:
+        code, result = run("validate", "--root", str(root))
+        assert code == 0 and result["status"] == "PASS"
+
+
 def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> None:  # item 2
     answer = broken.ask("findings")
     items = answer["items"]
@@ -398,6 +476,41 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
     assert row["reason"] == {"text": "dynamic_import: eval", "untrusted": True}
     assert row["accepted_by_baseline"] is False
     assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
+
+
+def test_real_parse_gap_keeps_subjects_and_detail_in_mcp_and_http(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _scan(release_core, tmp_path / "cache", {ENTITIES: "def broken(:\n"}) as scan:
+        with sqlite3.connect(scan.snapshot) as db:
+            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        gap = next(row for row in frame["collection_gaps"] if row.get("detail"))
+        answer = query(scan.snapshot, scan.root, "unknowns", {"kind": gap["kind"]})
+        item = next(row for row in answer["items"] if row["fact_id"] == gap["id"])
+        assert item["subjects"] == gap["subjects"]
+        assert item["detail"] == gap["detail"]
+        assert item["evidence_ids"] == gap["evidence"]
+        registered = {}
+
+        class Server:
+            def tool(self, operation):
+                registered[operation.__name__] = operation
+
+        explorer_mcp._verdict_tools(Server(), scan.snapshot, scan.root)
+        assert registered["unknowns"](gap["kind"]) == answer
+        with (
+            _ExplorerServer(scan.snapshot, scan.root, None, 0) as server,
+            ThreadPoolExecutor() as pool,
+        ):
+            running = pool.submit(server.serve_forever)
+            try:
+                client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                client.request("GET", f"/api/unknowns?kind={gap['kind']}")
+                response = client.getresponse()
+                assert response.status == 200 and json.loads(response.read()) == answer
+            finally:
+                server.shutdown()
+                running.result(timeout=3)
 
 
 def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
@@ -590,6 +703,8 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
         fact_id="GAP-original",
         evidence=("EVD-original",),
         part="part-one",
+        subjects=("a,b", "c"),
+        detail="original detail",
     )
     scan = _synthetic(tmp_path, _rows(tmp_path, findings=(finding,), unknowns=(gap,)))
     assert scan.ask("findings", component="COMP-source")["items"][0]["detail"] == detail
@@ -599,6 +714,8 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
         ["EVD-original"],
         "part-one",
     )
+    assert item["subjects"] == ["a,b", "c"]
+    assert item["detail"] == "original detail"
 
 
 def _validate(core: Path, root: Path) -> tuple[int, dict[str, object]]:

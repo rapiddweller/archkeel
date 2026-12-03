@@ -34,13 +34,12 @@ from .core_frame import (
     CoreFrame,
     GapKind,
     RefusalKind,
-    Status,
     read_discovery,
     read_frame,
 )
 from .core_help import help_for
 from .core_init import Created, InitOutcome, _prepare, _run_init
-from .core_json import CoreExecutionError, CoreStopped, Gap, RequestMismatch
+from .core_json import Gap, RequestMismatch
 from .core_output import read_timings
 from .core_text import header, refusal, render, summary
 from .core_words import fix_for, plain
@@ -79,10 +78,7 @@ def run(argv: Sequence[str]) -> int:
         message = _message(error, output=output)
         kind = _refusal_kind(error)
         fix = error.fix if isinstance(error, NotOnThisLine) else None
-        status = None if isinstance(error, CoreExecutionError | CoreStopped) else Status.UNKNOWN
-        return _refused(
-            _command_or_none(argv), kind, message, mode, baseline=baseline, fix=fix, status=status
-        )
+        return _refused(_command_or_none(argv), kind, message, mode, baseline=baseline, fix=fix)
     except Exception as error:
         traceback.print_exc()
         return _refused(
@@ -267,7 +263,6 @@ def _decide(options: Options, mode: OutputMode) -> int:
             raise
         message = _message(error, output=options.output is not None)
         kind = _refusal_kind(error)
-        status = None if isinstance(error, CoreExecutionError | CoreStopped) else Status.UNKNOWN
         return _refused(
             options.command,
             kind,
@@ -276,7 +271,6 @@ def _decide(options: Options, mode: OutputMode) -> int:
             baseline=baseline,
             init=init,
             project=project,
-            status=status,
         )
 
 
@@ -468,13 +462,12 @@ def _refused(
     fix: str | None = None,
     init: InitOutcome | None = None,
     project: ProjectRoot | None = None,
-    status: Status | None = Status.UNKNOWN,
 ) -> int:
     """Report a refused command and include any draft files it wrote (AD-735)."""
     code = exit_for(Outcome.COMMAND_REFUSED, None, baseline=baseline)
     created = init.created if init is not None else None
     if mode is OutputMode.JSON:
-        document = envelope(command, Outcome.COMMAND_REFUSED, status, code)
+        document = envelope(command, Outcome.COMMAND_REFUSED, None, code)
         document |= project.as_json() if project is not None else {}
         document["refusal"] = {"kind": kind, "message": message}
         if init is not None:
