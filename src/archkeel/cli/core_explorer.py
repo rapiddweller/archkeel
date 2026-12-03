@@ -29,7 +29,7 @@ from .core_arguments import Options, OutputMode
 from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
-from .core_explorer_identity import _file_digest, _fingerprint
+from .core_explorer_identity import _file_digest, _fingerprint, current_identity
 from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .init_draft import draft, write_missing
@@ -323,7 +323,12 @@ def launch(
     with (
         open_snapshot(path, snapshot),
         _ExplorerServer(
-            path, project.path, report if render_report else None, options.port, confirm_snapshot
+            path,
+            project.path,
+            report if render_report else None,
+            options.port,
+            confirm_snapshot,
+            lambda: current_identity(project, binary),
         ) as server,
     ):
         confirm_snapshot()

@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: MIT
 """The MCP tools verdict, findings and unknowns copy the verdict of the core frame (AD-1084)."""
 
+import hashlib
 import json
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -20,6 +21,7 @@ from corpus_support import REPOSITORY, Case, materialized
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
+from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapshot
 from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
@@ -56,9 +58,11 @@ def _plants() -> dict[str, str]:
 class Scan:
     root: Path
     snapshot: Path
+    fingerprint: Callable[[], SnapshotIdentity | None] | None = None
 
     def ask(self, operation: str, **arguments: object) -> dict[str, object]:
-        return query(self.snapshot, self.root, operation, arguments)
+        current = self.fingerprint() if self.fingerprint else None
+        return query(self.snapshot, self.root, operation, arguments, current=current)
 
 
 @contextmanager
@@ -76,7 +80,7 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, render = launched[0]
         path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
-        yield Scan(root.resolve(), path)
+        yield Scan(root.resolve(), path, lambda: current_identity(project, binary))
 
 
 @pytest.fixture(scope="module")
@@ -166,6 +170,20 @@ def test_a_changed_scanned_file_makes_the_verdict_stale(broken: Scan) -> None:  
     assert broken.ask("verdict")["freshness"] == "fresh"
 
 
+def test_a_new_file_under_a_scan_root_makes_the_recorded_verdict_stale(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _scan(release_core, tmp_path / "cache", {}) as scan:
+        before = scan.ask("verdict")
+        assert before["freshness"] == "fresh"
+        (scan.root / "shop/model/new.py").write_text("import shop.store.repository\n")
+        after = scan.ask("verdict")
+        assert after["freshness"] == "stale"
+        assert (after["status"], after["exit_code"]) == (before["status"], before["exit_code"])
+        assert after["changed_inputs"] == []
+        assert "run a new scan" in after["action"]
+
+
 def test_no_gap_is_ever_proven(dynamic: Scan) -> None:  # item 5
     seen = 0
     cursor = ""
@@ -186,7 +204,16 @@ def _synthetic(tmp_path: Path, rows: VerdictRows | None) -> Scan:
     path = cache_path(tmp_path / "cache", tmp_path, identity)
     topology = {"version": 1, "components": [], "modules": [], "edges": []}
     publish_snapshot(path, identity, lambda db: populate(db, topology, tmp_path, rows), "UNKNOWN")
-    return Scan(tmp_path, path)
+
+    def fingerprint() -> SnapshotIdentity:
+        source = tmp_path / "scanned.txt"
+        return (
+            identity
+            if source.exists() and source.read_text() == "scanned"
+            else replace(identity, source="changed")
+        )
+
+    return Scan(tmp_path, path, fingerprint)
 
 
 def _rows(
@@ -200,6 +227,75 @@ def _rows(
     return VerdictRows(
         "UNKNOWN", 2, 0, 1, None, rationales or {}, findings, unknowns, {"scanned.txt": digest}
     )
+
+
+@pytest.mark.parametrize("conditional", [False, True])
+def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
+    tmp_path: Path, conditional: bool
+) -> None:
+    status = "CONDITIONAL_PASS" if conditional else "PASS"
+    ids = ["approval-1"] if conditional else []
+    presentation = {"status": status, "label": status, "premise_ids": ids}
+    rule = {"rule": "R", **presentation}
+    rows = replace(
+        _rows(tmp_path),
+        status=status,
+        exit_code=0,
+        sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
+        presentation=presentation,
+        rules=(rule,),
+    )
+    scan = _synthetic(tmp_path, rows)
+    assert scan.ask("verdict")["freshness"] == "fresh"
+    (tmp_path / "scanned.txt").write_text("changed")
+
+    answer = scan.ask("verdict")
+    assert (answer["status"], answer["exit_code"], answer["premise_ids"]) == (status, 0, ids)
+    assert answer["freshness"] == "stale"
+    assert answer["changed_inputs"] == ["scanned.txt"]
+    assert "run a new scan" in answer["action"]
+    rules = scan.ask("rules")
+    assert rules["verdict"] == presentation
+    assert rules["items"] == [rule]
+    assert rules["changed_inputs"] == ["scanned.txt"]
+    assert "run a new scan" in rules["action"]
+    registered: dict[str, object] = {}
+
+    class Server:
+        def tool(self, operation: object) -> None:
+            registered[operation.__name__] = operation
+
+    explorer_mcp._verdict_tools(Server(), scan.snapshot, tmp_path, scan.fingerprint)
+    assert registered["verdict"]() == answer
+
+
+def test_legacy_verdict_keeps_its_recorded_status_without_inventing_a_label(tmp_path: Path) -> None:
+    rows = replace(_rows(tmp_path), status="PASS", exit_code=0)
+    answer = _synthetic(tmp_path, rows).ask("verdict")
+    assert (answer["status"], answer["exit_code"]) == ("PASS", 0)
+    assert answer["label"] is None and answer["premise_ids"] is None
+    assert "does not record premise data" in answer["reason"]
+
+
+def test_missing_input_records_do_not_claim_freshness(tmp_path: Path) -> None:
+    rows = replace(_rows(tmp_path), status="PASS", exit_code=0, sources={})
+    scan = _synthetic(tmp_path, rows)
+    with sqlite3.connect(scan.snapshot) as db:
+        db.execute("DROP TABLE source")
+    answer = Scan(tmp_path, scan.snapshot).ask("verdict")
+    assert (answer["status"], answer["exit_code"], answer["freshness"]) == ("PASS", 0, "unknown")
+    assert answer["changed_inputs"] == []
+    assert "identity is not available" in answer["freshness_reason"]
+    assert "Run a new scan" in answer["action"]
+
+
+def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> None:
+    rows = replace(_rows(tmp_path), status="PASS", exit_code=0)
+    scan = _synthetic(tmp_path, rows)
+    current = SnapshotIdentity("revision", "changed", "source")
+    answer = query(scan.snapshot, tmp_path, "verdict", {}, current=current)
+    assert (answer["status"], answer["exit_code"], answer["freshness"]) == ("PASS", 0, "stale")
+    assert "run a new scan" in answer["action"]
 
 
 def test_answers_are_bounded_and_say_what_was_cut(tmp_path: Path) -> None:  # item 6

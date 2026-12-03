@@ -19,7 +19,7 @@ from .explorer_source import (
     _source_path,
     _text,
 )
-from .explorer_store import open_snapshot
+from .explorer_store import SnapshotIdentity, open_snapshot
 from .explorer_symbols import _symbol_rows
 from .explorer_verdict import _ANSWERS, VerdictRows, _store
 
@@ -380,14 +380,21 @@ def _story_step(db: sqlite3.Connection, args: Row) -> Row:
     return {"status": hop["resolution"], "items": [hop]}
 
 
-def query(path: Path, root: Path, operation: str, args: Row) -> Row:
+def query(
+    path: Path,
+    root: Path,
+    operation: str,
+    args: Row,
+    *,
+    current: SnapshotIdentity | None = None,
+) -> Row:
     """Serve one bounded operation against an immutable published database."""
     with open_snapshot(path) as db:
         saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
         if operation in _ANSWERS:
-            return _ANSWERS[operation](db, root, args, path.stem)
+            return _ANSWERS[operation](db, root, args, path.stem, current)
         result = {"snapshot": path.stem, "coverage": json.loads(coverage)}
         if operation == "map":
             return result | _map_view(

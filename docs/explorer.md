@@ -107,6 +107,8 @@ absolute path of the scanned repository.
 uv run --extra mcp archkeel-mcp --snapshot /absolute/path/to/snapshot.sqlite3 --root /absolute/path/to/repository
 ```
 
+For a scan that used a non-default configuration, add `--config` with the same path.
+
 For an installed wheel, install its optional extra instead of running `uv sync` in a checkout:
 
 ```sh
@@ -119,6 +121,7 @@ to save a new view specification.
 Use `verdict` for the contract status, the exit code, the counts and `freshness`. Use `findings`
 for one row for each violation, and `unknowns` for each part that ArchKeel did not decide.
 These tools copy the frame of the scan ([AD-1084](architecture/decisions/ad-1084-the-mcp-server-answers-verdict-findings-and-unknowns-from-the-frame-in-the-snapshot.md)).
+If `freshness` is `stale` or `unknown`, run a new scan for a current verdict.
 Use `rules` in MCP or **Rules** in Studio to read the rule verdicts. The label matches
 `archkeel validate --text --all`. In `archkeel validate --json`, read `label` and `premise_ids`
 in `rule_verdicts`. An approved rule reads `PASS under premise P-…`.

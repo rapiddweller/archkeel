@@ -15,15 +15,14 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 
 from .explorer_source import Row, _number, _source_path, _text
+from .explorer_store import SnapshotIdentity
 
 _ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
 _NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
-_STALE_PREMISES = "the snapshot is stale: an input changed; run archkeel validate to check again"
-_NO_PATTERN_INPUTS = "this snapshot does not record launch inputs; scan again to check approvals"
+_STALE = "project inputs changed since this snapshot; run a new scan for a current verdict"
 _OVERSIZED = "verdict data exceed the snapshot answer limit; use archkeel validate --json"
-_RECORDED_PASS = "PASS"
 _SCHEMA = (
     "CREATE TABLE verdict(status TEXT,exit_code INTEGER,rules_violated INTEGER,unknown INTEGER,"
     "contract_digest TEXT)",
@@ -53,9 +52,10 @@ class _Freshness(StrEnum):
 
     FRESH = "fresh"
     STALE = "stale"
+    UNKNOWN = "unknown"
 
 
-_Shape = Callable[[list[Row], _Freshness], Row]
+_Shape = Callable[[list[Row]], Row]
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,11 +204,31 @@ def _same_input(root: Path, name: str, digest: str | None) -> bool:
         return False
 
 
-def _freshness(db: sqlite3.Connection, root: Path) -> _Freshness:
-    inputs = "SELECT path,digest FROM source"
-    if not all(_same_input(root, name, digest) for name, digest in db.execute(inputs)):
-        return _Freshness.STALE
-    return _Freshness.FRESH
+def _freshness(db: sqlite3.Connection, root: Path, current: SnapshotIdentity | None) -> Row:
+    has_source = db.execute("SELECT 1 FROM sqlite_schema WHERE name='source'").fetchone()
+    inputs = list(db.execute("SELECT path,digest FROM source ORDER BY path")) if has_source else []
+    has_snapshot = db.execute("SELECT 1 FROM sqlite_schema WHERE name='snapshot'").fetchone()
+    saved = db.execute("SELECT source,contract FROM snapshot").fetchone() if has_snapshot else None
+    if current is None or saved is None or not saved[0] or not saved[1]:
+        return {
+            "freshness": _Freshness.UNKNOWN,
+            "changed_inputs": [],
+            "freshness_reason": "The snapshot identity is not available for comparison.",
+            "action": "Run a new scan to obtain a current verdict.",
+        }
+    changed = [name for name, digest in inputs if not _same_input(root, name, digest)]
+    if not changed and (current.source, current.contract) == (saved[0], saved[1]):
+        return {"freshness": _Freshness.FRESH, "changed_inputs": []}
+    shown = [name[:_TEXT_CHARS] for name in changed[:25]]
+    while shown and len(json.dumps(shown).encode()) > _ANSWER_BYTES // 4:
+        shown.pop()
+    return {
+        "freshness": _Freshness.STALE,
+        "changed_inputs": shown,
+        "changed_inputs_cut": len(shown) < len(changed)
+        or any(len(name) > _TEXT_CHARS for name in changed[:25]),
+        "action": _STALE,
+    }
 
 
 def _count(
@@ -250,76 +270,38 @@ def _scope(db: sqlite3.Connection) -> Row:
     }
 
 
-def _legacy_view(status: str) -> Row:
-    # Legacy rows omit empty premise IDs, and they can omit other kinds of premise.
-    if status == _RECORDED_PASS:
-        return {
-            "status": "UNKNOWN",
-            "label": "UNKNOWN",
-            "premise_ids": None,
-            "recorded_status": status,
-            "reason": _NO_PREMISES,
-        }
-    return {"status": status, "label": status, "premise_ids": None}
-
-
-def _has_premise_data(row: Row) -> bool:
-    return isinstance(row.get("label"), str) and isinstance(row.get("premise_ids"), list)
-
-
 def _presentation(db: sqlite3.Connection, status: str) -> Row:
     if db.execute("SELECT 1 FROM sqlite_schema WHERE name='verdict_view'").fetchone() is not None:
         row = db.execute("SELECT body FROM verdict_view").fetchone()
         if row is not None:
             view: Row = json.loads(row[0])
-            if _has_premise_data(view):
-                return view
-    return _legacy_view(status)
+            return view | {"status": status}
+    return {"status": status, "label": None, "premise_ids": None, "reason": _NO_PREMISES}
 
 
-def _rule_presentation(item: Row) -> Row:
-    if _has_premise_data(item):
-        return item
-    view = _legacy_view(str(item["status"]))
-    if ids := item.get("premise_ids"):
-        view["recorded_premise_ids"] = ids
-    return item | view
-
-
-def _current_view(view: Row, freshness: _Freshness) -> Row:
-    if freshness is _Freshness.FRESH or not view.get("premise_ids"):
-        return view
-    return view | {
-        "status": "UNKNOWN",
-        "label": "UNKNOWN",
-        "recorded_status": view["status"],
-        "recorded_premise_ids": view["premise_ids"],
-        "premise_ids": [],
-        "reason": _STALE_PREMISES if freshness is _Freshness.STALE else _NO_PATTERN_INPUTS,
-    }
-
-
-def _verdict(db: sqlite3.Connection, root: Path, _args: Row, snapshot: str) -> Row:
+def _verdict(
+    db: sqlite3.Connection, root: Path, _args: Row, snapshot: str, current: SnapshotIdentity | None
+) -> Row:
     row = _stored(db)
     if row is None:
         return {"snapshot": snapshot, "status": None, "basis": Basis.UNKNOWN, "reason": _NO_VERDICT}
     status, exit_code, rules_violated, unknown, digest = row
-    freshness = _freshness(db, root)
-    view = _current_view(_presentation(db, status), freshness)
+    freshness = _freshness(db, root, current)
+    view = _presentation(db, status)
     scope = _scope(db)
     return _bounded(
         scope
         | view
         | {
-            "exit_code": 2 if "recorded_status" in view else exit_code,
+            "exit_code": exit_code,
             "violations": _count(db, "violation"),
             "rules_violated": rules_violated,
             "unknown": unknown,
             "gaps": _count(db, "gap"),
             "contract_digest": digest,
-            "freshness": freshness,
             "snapshot": snapshot,
         }
+        | freshness
     )
 
 
@@ -331,6 +313,7 @@ def _page(
     table: str,
     where: tuple[str, tuple[str, ...]],
     shape: _Shape,
+    current: SnapshotIdentity | None,
 ) -> Row:
     """One bounded page. Rows beyond the limit or the byte budget are cut and counted."""
     if _stored(db) is None:
@@ -343,14 +326,14 @@ def _page(
         (*params, cursor, limit + 1),
     ).fetchall()
     total = _count(db, table, condition, params)
-    freshness = _freshness(db, root)
+    freshness = _freshness(db, root, current)
 
     def page(shown: int) -> Row:
         cut = shown < len(fetched)
         return {
             "snapshot": snapshot,
-            "freshness": freshness,
-            **shape([json.loads(body) for _, body in fetched[:shown]], freshness),
+            **freshness,
+            **shape([json.loads(body) for _, body in fetched[:shown]]),
             "total": total,
             "truncated": cut,
             "next_cursor": fetched[shown - 1][0] if cut and shown else None,
@@ -366,7 +349,9 @@ def _page(
     return _bounded(result)
 
 
-def _findings(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:
+def _findings(
+    db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
+) -> Row:
     condition, params = "1=1", tuple[str, ...]()
     if rule := _text(args, "rule", ""):
         condition, params = condition + " AND rule=?", (*params, rule)
@@ -376,7 +361,7 @@ def _findings(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> R
         )
         params = (*params, component)
 
-    def shape(items: list[Row], _freshness: _Freshness) -> Row:
+    def shape(items: list[Row]) -> Row:
         rules = sorted({str(item["rule"]) for item in items})
         marks = ",".join("?" * len(rules))
         text = dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
@@ -385,21 +370,25 @@ def _findings(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> R
             "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
         }
 
-    return _page(db, root, args, snapshot, "violation", (condition, params), shape)
+    return _page(db, root, args, snapshot, "violation", (condition, params), shape, current)
 
 
-def _unknowns(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:
+def _unknowns(
+    db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
+) -> Row:
     condition, params = "1=1", tuple[str, ...]()
     if kind := _text(args, "kind", ""):
         condition, params = condition + " AND kind=?", (kind,)
 
-    def shape(items: list[Row], _freshness: _Freshness) -> Row:
+    def shape(items: list[Row]) -> Row:
         return {"items": [item | {"reason": _untrusted(str(item["reason"]))} for item in items]}
 
-    return _page(db, root, args, snapshot, "gap", (condition, params), shape)
+    return _page(db, root, args, snapshot, "gap", (condition, params), shape, current)
 
 
-def _rules(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:
+def _rules(
+    db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
+) -> Row:
     if db.execute("SELECT 1 FROM sqlite_schema WHERE name='rule_verdict'").fetchone() is None:
         raise ValueError("this snapshot holds no rule rows; scan again with a contract")
     stored = _stored(db)
@@ -407,16 +396,18 @@ def _rules(db: sqlite3.Connection, root: Path, args: Row, snapshot: str) -> Row:
         raise ValueError(_NO_VERDICT)
     view = _presentation(db, stored[0])
 
-    def shape(items: list[Row], freshness: _Freshness) -> Row:
+    def shape(items: list[Row]) -> Row:
         return {
-            "verdict": _current_view(view, freshness),
-            "items": [_current_view(_rule_presentation(item), freshness) for item in items],
+            "verdict": view,
+            "items": items,
         }
 
-    return _page(db, root, args, snapshot, "rule_verdict", ("1=1", ()), shape)
+    return _page(db, root, args, snapshot, "rule_verdict", ("1=1", ()), shape, current)
 
 
-_ANSWERS: Mapping[str, Callable[[sqlite3.Connection, Path, Row, str], Row]] = {
+_ANSWERS: Mapping[
+    str, Callable[[sqlite3.Connection, Path, Row, str, SnapshotIdentity | None], Row]
+] = {
     "verdict": _verdict,
     "findings": _findings,
     "unknowns": _unknowns,
