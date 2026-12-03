@@ -185,14 +185,14 @@ pub fn decide_run<'m>(
 pub struct SystemOutcome<T> {
     /// The strongest finding among the parts.
     pub status: Conformity,
-    /// The verdict of each part. An unread verdict is UNKNOWN.
+    /// The verdict of each part after checking its scope.
     pub parts: Vec<Conformity>,
     /// The first open scope, or complete if every part has complete scope.
     /// `None` means no part reports an open scope and at least one scope is unavailable.
     pub scope: Option<Result<(), T>>,
 }
 
-/// Decide a system from each part's verdict and scope, independently.
+/// Decide a system from each part's verdict and scope. Missing scope cannot support a pass.
 pub fn decide_system<T>(
     parts: impl IntoIterator<Item = (Option<Conformity>, Option<Result<(), T>>)>,
 ) -> SystemOutcome<T> {
@@ -200,7 +200,12 @@ pub fn decide_system<T>(
     let mut scope_complete = true;
     let mut open = None;
     for (status, scope) in parts {
-        verdicts.push(status.unwrap_or(Conformity::Unknown));
+        let reported = status.unwrap_or(Conformity::Unknown);
+        verdicts.push(if scope.is_none() {
+            reported.max(Conformity::Unknown)
+        } else {
+            reported
+        });
         scope_complete &= matches!(scope, Some(Ok(())));
         if let Some(Err(reason)) = scope {
             open = open.or(Some(reason));
@@ -258,5 +263,12 @@ mod tests {
         assert_eq!(fail.status, Fail);
         assert_eq!(fail.parts, vec![Unknown, Fail]);
         assert_eq!(fail.scope, Some(Err("open")));
+        for status in [Pass, ConditionalPass, Fail] {
+            let expected = status.max(Unknown);
+            let system = decide_system::<&str>([(Some(status), None)]);
+            assert_eq!(system.status, expected);
+            assert_eq!(system.parts, vec![expected]);
+            assert_eq!(system.scope, None);
+        }
     }
 }

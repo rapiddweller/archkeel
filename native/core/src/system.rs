@@ -88,7 +88,7 @@ pub(crate) fn join(
         None => json!("scope of a system part is unavailable"),
     };
     if !matches!(outcome.scope, Some(Err(_))) {
-        check_explanations(system, &frames, &outcome.parts)?;
+        check_explanations(system, &frames)?;
     }
     frame.insert("scope".to_owned(), scope.clone());
     if let Some(premise) = premise(&frames) {
@@ -309,13 +309,11 @@ fn has_explanation(part: &Map<String, Value>) -> bool {
             .any(|gap| gap.get("reason").is_some_and(Value::is_string))
 }
 
-fn check_explanations(
-    system: &System,
-    frames: &[Map<String, Value>],
-    statuses: &[Conformity],
-) -> Result<(), String> {
-    for ((part, frame), status) in system.parts.iter().zip(frames).zip(statuses) {
-        if *status == Conformity::Unknown && !has_explanation(frame) {
+fn check_explanations(system: &System, frames: &[Map<String, Value>]) -> Result<(), String> {
+    for (part, frame) in system.parts.iter().zip(frames) {
+        let (reported, _) = part_result(frame);
+        if reported.unwrap_or(Conformity::Unknown) == Conformity::Unknown && !has_explanation(frame)
+        {
             return Err(format!(
                 "system: the part {} is UNKNOWN without an explaining row",
                 part.id
