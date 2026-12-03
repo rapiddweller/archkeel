@@ -87,6 +87,67 @@ def test_a_deleted_test_has_unknown_consumers() -> None:
     assert areas_of_change(["tests/test_collector_native_catalog.py"]) == list(AREAS)
 
 
+def test_nested_conftest_selects_the_areas_below_it(tmp_path: Path) -> None:
+    nested = tmp_path / "tests" / "nested"
+    nested.mkdir(parents=True)
+    (nested / "conftest.py").write_text("import shared\n")
+    (tmp_path / "tests" / "shared.py").write_text("value = 1\n")
+    (nested / "test_cli_help.py").write_text("")
+    (nested / "test_report_gallery.py").write_text("")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    expected = {"CLI and core", "reports", "self-check and CI"}
+    assert set(areas_of_change(["tests/nested/conftest.py"], root=tmp_path)) == expected
+    assert expected <= set(areas_of_change(["tests/shared.py"], root=tmp_path))
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "pytest_plugins = 'tools.fixture_plugin'\n",
+        "pytest_plugins = ['tools.fixture_plugin']\n",
+    ],
+)
+def test_pytest_plugin_selects_its_users(tmp_path: Path, declaration: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tests" / "conftest.py").write_text(declaration)
+    (tmp_path / "tools" / "fixture_plugin.py").write_text("")
+    (tmp_path / "tests" / "test_cli_help.py").write_text("")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    assert "native collector evidence" in areas_of_change(
+        ["tools/fixture_plugin.py"], root=tmp_path
+    )
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "pytest_plugins = ['missing.plugin']\n",
+        "pytest_plugins = make_plugins()\n",
+    ],
+)
+def test_unresolved_pytest_plugins_select_all_areas(tmp_path: Path, declaration: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tests" / "conftest.py").write_text(declaration)
+    (tmp_path / "tools" / "fixture_plugin.py").write_text("")
+    assert areas_of_change(["tools/fixture_plugin.py"], root=tmp_path) == list(AREAS)
+
+
+def test_pytest_entry_point_selects_users_and_unknown_provider_fails_closed(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "fixture_plugin.py").write_text("")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    config = tmp_path / "pyproject.toml"
+    config.write_text('[project.entry-points.pytest11]\nfixture = "tools.fixture_plugin"\n')
+    assert "native collector evidence" in areas_of_change(
+        ["tools/fixture_plugin.py"], root=tmp_path
+    )
+    config.write_text('[project.entry-points.pytest11]\nfixture = "missing.plugin"\n')
+    assert areas_of_change(["tools/fixture_plugin.py"], root=tmp_path) == list(AREAS)
+
+
 def test_a_path_that_no_rule_names_selects_every_area() -> None:
     assert areas_of_change(["something/new.bin"]) == list(AREAS)
     assert areas_of_change(["tests/test_not_in_any_area.py"]) == list(AREAS)

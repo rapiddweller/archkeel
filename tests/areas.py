@@ -6,6 +6,7 @@
 import ast
 import json
 import subprocess
+import tomllib
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -292,7 +293,7 @@ def _native_areas(paths: list[str], root: Path) -> set[str]:
 
 
 def _python_users(changed: list[str], root: Path) -> set[str]:
-    """The areas of tests that import the changed test or tool, directly or through a helper."""
+    """The areas that use a changed Python test helper or pytest provider."""
     modules: dict[str, set[str]] = {}
     files = [
         path
@@ -300,6 +301,8 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
         for path in (root / folder).rglob("*.py")
         if "__pycache__" not in path.parts
     ]
+    if (root / "conftest.py").is_file():
+        files.append(root / "conftest.py")
     for path in files:
         relative = path.relative_to(root).as_posix()
         module = relative.removesuffix(".py").replace("/", ".")
@@ -310,10 +313,48 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
         return set(AREAS)
     users: dict[str, set[str]] = {}
     try:
+        tests = {
+            path.relative_to(root).as_posix()
+            for path in files
+            if path.is_relative_to(root / "tests") and path.name.startswith("test_")
+        }
+        for path in files:
+            if path.name == "conftest.py":
+                provider = path.relative_to(root).as_posix()
+                users[provider] = {
+                    test for test in tests if (root / test).is_relative_to(path.parent)
+                }
+        plugins: set[str] = set()
+        pyproject = root / "pyproject.toml"
+        if pyproject.is_file():
+            with pyproject.open("rb") as file:
+                project = tomllib.load(file).get("project", {})
+            entry_points = project.get("entry-points", {}).get("pytest11", {})
+            plugins.update(entry.split(":", 1)[0].strip() for entry in entry_points.values())
         for path in files:
             relative = path.relative_to(root).as_posix()
             tree = ast.parse(path.read_bytes(), filename=relative)
             for node in ast.walk(tree):
+                targets = []
+                if isinstance(node, ast.Assign):
+                    targets = node.targets
+                elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+                    targets = [node.target]
+                if any(
+                    isinstance(target, ast.Name) and target.id == "pytest_plugins"
+                    for target in targets
+                ):
+                    if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.value is None:
+                        return set(AREAS)
+                    declared = ast.literal_eval(node.value)
+                    if isinstance(declared, str):
+                        plugins.add(declared)
+                    elif isinstance(declared, (list, tuple)) and all(
+                        isinstance(plugin, str) for plugin in declared
+                    ):
+                        plugins.update(declared)
+                    else:
+                        return set(AREAS)
                 names: list[str] = []
                 if isinstance(node, ast.Import):
                     names.extend(alias.name for alias in node.names)
@@ -326,7 +367,13 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
                 for name in names:
                     for target in modules.get(name, ()):
                         users.setdefault(target, set()).add(relative)
-    except (OSError, SyntaxError, ValueError):
+        for plugin in plugins:
+            providers = modules.get(plugin, set())
+            if len(providers) != 1:
+                return set(AREAS)
+            for provider in providers:
+                users.setdefault(provider, set()).update(tests)
+    except (OSError, SyntaxError, ValueError, TypeError, AttributeError):
         return set(AREAS)
     found = set(changed)
     pending = list(changed)
@@ -335,9 +382,9 @@ def _python_users(changed: list[str], root: Path) -> set[str]:
         found.update(more)
         pending.extend(more)
     selected = set()
-    for path in found:
-        if path.startswith("tests/test_"):
-            area = area_of(Path(path).name)
+    for test_path in found:
+        if test_path.startswith("tests/") and Path(test_path).name.startswith("test_"):
+            area = area_of(Path(test_path).name)
             if area is None:
                 return set(AREAS)
             selected.add(area)
@@ -354,9 +401,9 @@ def areas_of_change(paths: list[str], *, root: Path = ROOT) -> list[str]:
             native.append(path)
             continue
         name = path.rsplit("/", 1)[-1]
-        if path.endswith(".py") and path.startswith(("tests/", "tools/")):
+        if path.endswith(".py") and path.startswith(("tests/", "tools/", "src/")):
             python.append(path)
-        if path.startswith("tests/test_") and path.endswith(".py"):
+        if path.startswith("tests/") and name.startswith("test_") and path.endswith(".py"):
             area = area_of(name)
             if area is None:
                 return list(AREAS)
