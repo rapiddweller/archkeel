@@ -445,6 +445,9 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "scan_work_tests.rs"]
 mod work_tests;
+#[cfg(test)]
+#[path = "scan_symbol_preflight_tests.rs"]
+mod symbol_preflight_tests;
 
 #[cfg(test)]
 #[path = "scan_paired_tests.rs"]

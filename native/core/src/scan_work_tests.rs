@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::tests::{fixture_repository, repository, request};
 use super::COLLECTION_STARTS;
 
-fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
+pub(super) fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
     let before = COLLECTION_STARTS.get();
     let mut out = Vec::new();
     let (code, reason) =
@@ -33,7 +33,7 @@ fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
     reason.to_owned()
 }
 
-fn write_contract(root: &Path, path: &str, body: &Value) {
+pub(super) fn write_contract(root: &Path, path: &str, body: &Value) {
     std::fs::write(root.join(path), body.to_string()).unwrap();
 }
 #[test]
@@ -79,7 +79,7 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     assert_eq!(archkeel_eval::rule_execution_count(), rules);
 }
 
-fn empty_contract() -> Value {
+pub(super) fn empty_contract() -> Value {
     json!({"schema_version": "3.26.0", "components": [], "rules": []})
 }
 #[test]
@@ -202,7 +202,7 @@ fn system_publication_preserves_window_evidence_and_contract_provenance() {
     assert!(!bare.frame.contains_key("topology"));
     assert_eq!(bare.frame.get("explain"), system.get("explain"));
 }
-fn mount(path: &str) -> Value {
+pub(super) fn mount(path: &str) -> Value {
     json!({
         "id": "C-A", "label": "a", "packages": ["shop.a"],
         "responsibilities": ["Own a."], "forbidden_responsibilities": [],
