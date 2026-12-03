@@ -9,3 +9,9 @@ The compiler still reports each written function item and the body of
 each written closure. The callback coverage tests compile both forms.
 They check that a forbidden written use is still FAIL and that the
 unbound invocation still holds coverage.
+
+An erased callback handover is a window even when the code names its
+receiver. Optimized MIR can inline that receiver and contain no indirect
+call at the handover. Record the handover at the written site before
+optimization. A constructor still names a data value. A written function
+item still gives a door.

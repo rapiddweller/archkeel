@@ -99,15 +99,13 @@ impl<'tcx> Written<'_, 'tcx> {
         let (callee, inputs) = match expr.kind {
             ExprKind::Call(callee, inputs) => {
                 let callee = match *types.expr_ty(callee).kind() {
-                    ty::FnDef(def, args) => Some((def, args)),
+                    ty::FnDef(def, _) => Some(def),
                     _ => None,
                 };
                 (callee, inputs.iter().collect::<Vec<_>>())
             }
             ExprKind::MethodCall(_, receiver, inputs, _) => (
-                types
-                    .type_dependent_def_id(at)
-                    .map(|def| (def, types.node_args(at))),
+                types.type_dependent_def_id(at),
                 std::iter::once(receiver).chain(inputs).collect(),
             ),
             _ => return,
@@ -137,24 +135,12 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
             }
         }
-        if self.linked && unknown && self.outside_callee(env, callee) {
+        let constructor =
+            callee.is_some_and(|def| matches!(self.tcx.def_kind(def), DefKind::Ctor(..)));
+        // A known receiver does not bind the erased callback it receives.
+        if self.linked && unknown && !constructor {
             self.handovers.push((source, expr.span.source_callsite()));
         }
-    }
-
-    fn outside_callee(
-        &mut self,
-        env: ty::TypingEnv<'tcx>,
-        callee: Option<(DefId, ty::GenericArgsRef<'tcx>)>,
-    ) -> bool {
-        let Some((def, args)) = callee else {
-            return true;
-        };
-        if matches!(self.tcx.def_kind(def), DefKind::Ctor(..)) {
-            return false;
-        }
-        let resolved = crate::resolved::resolve(self.tcx, env, (def, args));
-        resolved.is_none_or(|(target, _)| !crate::body::inside(self.state, self.tcx, target))
     }
 
     fn object_door(
