@@ -227,23 +227,23 @@ def test_external_scope_reads_the_written_facade(
 
 @needs_rustc_dev
 @pytest.mark.parametrize(
-    ("caller", "expected"),
+    "caller",
     [
-        ("pub fn run() { invoke(base_crate::make); }\n", "PASS"),
-        ("pub fn run() { invoke(|| base_crate::make()); }\n", "PASS"),
-        ("", "UNKNOWN"),
-        ("pub fn run(call: fn()) { invoke(call); }\n", "UNKNOWN"),
-        ("pub fn run(call: fn()) { invoke(base_crate::make); invoke(call); }\n", "UNKNOWN"),
+        "pub fn run() { invoke(base_crate::make); }\n",
+        "pub fn run() { invoke(|| base_crate::make()); }\n",
+        "",
+        "pub fn run(call: fn()) { invoke(call); }\n",
+        "pub fn run(call: fn()) { invoke(base_crate::make); invoke(call); }\n",
     ],
     ids=["function-item", "closure", "no-instance", "function-pointer", "mixed-instances"],
 )
-def test_a_compiler_bound_generic_callback_has_no_written_site_gap(
+def test_observed_instances_do_not_close_a_generic_callback_site(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     caller: str,
-    expected: str,
 ) -> None:
+    """AD-2260 rules 6, 12 and 15: observed instances do not prove written coverage."""
     use_worker_facts_cache(tmp_path, monkeypatch)
     complete = rule("EXTERNALS-DECLARED", "complete_external_scope", source="native.app")
     root = repository(
@@ -254,17 +254,15 @@ def test_a_compiler_bound_generic_callback_has_no_written_site_gap(
         type_reach=True,
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["EXTERNALS-DECLARED"][1] == expected, frame["explained"]
-    if expected == "UNKNOWN":
-        locations = {
-            (frame["locations"][key]["path"], frame["locations"][key]["line"])
-            for page in frame["explain"]["audit"]["pages"]
-            for row in page
-            if row["rule"] == "EXTERNALS-DECLARED"
-            and row.get("written_cause") == "generic_or_virtual"
-            for key in row["evidence"]
-        }
-        assert locations == {("crates/app/src/lib.rs", 1)}
+    assert frame["rules"]["EXTERNALS-DECLARED"][1] == "UNKNOWN", frame["explained"]
+    locations = {
+        (frame["locations"][key]["path"], frame["locations"][key]["line"])
+        for page in frame["explain"]["audit"]["pages"]
+        for row in page
+        if row["rule"] == "EXTERNALS-DECLARED" and row.get("written_cause") == "generic_or_virtual"
+        for key in row["evidence"]
+    }
+    assert locations == {("crates/app/src/lib.rs", 1)}
 
 
 @needs_rustc_dev

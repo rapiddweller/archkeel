@@ -17,6 +17,10 @@ fn reach(module: &str, file: &str, record: &str) -> crate::type_reach::Announced
         "{{\"k\":\"build\",\"test\":false}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"{file}\"]}}\n{record}"
     );
     facts.absorb(&text).unwrap();
+    let mut linked = crate::type_reach_facts::Facts::default();
+    linked.absorb(&text).unwrap();
+    facts.linked_written = Some(linked.written);
+    facts.release_matrix_complete = true;
     Some(Ok((vec![facts], "aarch64-apple-darwin".to_owned())))
 }
 
@@ -60,6 +64,15 @@ fn a_reply_with_bound_written_facts_names_the_host() {
         .scope_premise
         .unwrap()
         .contains("host target aarch64-apple-darwin"));
+}
+
+#[test]
+fn bound_written_facts_do_not_complete_an_unavailable_release_matrix() {
+    let (mut facts, host) = reach("app", APP_FILE, BINDING).unwrap().unwrap();
+    facts[0].release_matrix_complete = false;
+    let written = typed(Some(Ok((facts, host)))).facts.written_sites.unwrap();
+    assert!(!written.complete);
+    assert_eq!(written.configurations.len(), 2);
 }
 
 #[test]

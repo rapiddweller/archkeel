@@ -31,7 +31,9 @@ pub(super) fn drop_windowed(
         let windows: BTreeSet<_> = calls
             .sites
             .iter()
-            .filter(|call| sites.contains(&call.site) && call.witness.is_some())
+            .filter(|call| {
+                sites.contains(&call.site) && call.witness.is_some() && call.runtime_site.is_some()
+            })
             .filter_map(|call| {
                 Some((
                     call.module.as_deref()?,
@@ -55,6 +57,7 @@ pub(super) fn drop_windowed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use archkeel_facts::data::RuntimeSite;
     use archkeel_facts::door::{Configuration, Site};
     use archkeel_facts::ids::EvidenceId;
     use archkeel_facts::indirect_calls::{IndirectCall, IndirectKind, IndirectSite};
@@ -95,7 +98,7 @@ mod tests {
             module: Some("app".to_owned()),
             kinds: BTreeSet::from([IndirectKind::FnPointer]),
             witness: Some("verified".to_owned()),
-            runtime_site: None,
+            runtime_site: RuntimeSite::exact(file, "app", &format!("{line}:{col}"), "callback()"),
         }
     }
 
@@ -197,10 +200,11 @@ mod tests {
     #[test]
     fn an_unbound_window_does_not_remove_a_gap() {
         let closure = || Use::Unresolved(UnresolvedCause::ClosureCall);
-        for (module, witness) in [
-            (None, Some("verified".to_owned())),
-            (Some("other".to_owned()), Some("verified".to_owned())),
-            (Some("app".to_owned()), None),
+        for (module, witness, has_runtime_site) in [
+            (None, Some("verified".to_owned()), true),
+            (Some("other".to_owned()), Some("verified".to_owned()), true),
+            (Some("app".to_owned()), None, true),
+            (Some("app".to_owned()), Some("verified".to_owned()), false),
         ] {
             let mut written = WrittenSites {
                 platform_coverage: Vec::new(),
@@ -215,6 +219,9 @@ mod tests {
             let mut call = window("a.rs", 3, 4);
             call.module = module;
             call.witness = witness;
+            if !has_runtime_site {
+                call.runtime_site = None;
+            }
             let configured =
                 BTreeMap::from([("default".to_owned(), BTreeSet::from([call.site.clone()]))]);
             let calls = IndirectCalls {

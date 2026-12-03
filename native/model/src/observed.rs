@@ -32,7 +32,7 @@ use archkeel_facts::vocab::{Kind, ResolutionDimension};
 use archkeel_facts::{GapFact, Section};
 
 use crate::coverage::data_of;
-use crate::gap_class::{self, Class, EffectGap};
+use crate::gap_class::{Class, EffectGap};
 
 /// The resolution feature after which the reference engine reads symbol-level selectors of one
 /// profile (`evaluate_source`: `dependency_symbols=True`). The core does not know the profile,
@@ -179,7 +179,7 @@ pub(crate) fn observed(
         excluded_sources: facts.excluded_sources.clone(),
         namespace_packages: facts.namespace_packages.clone(),
         pair_gaps,
-        effect_gaps: gap_class::effect_gaps(&facts.coverage, classes),
+        effect_gaps: crate::gaps::effects(facts, classes),
         git_unknown: facts.source.git_head == "unknown"
             || matches!(facts.source.dirty, Dirty::Unknown(_)),
         runtime: reply_runtime(&facts.runtime, live_target),
