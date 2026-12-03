@@ -334,7 +334,7 @@ fn the_protocol_of_version_2_is_refused_by_name() {
     assert_eq!(error, "unknown protocol archkeel-dual-run-2");
 }
 
-/// The H-typescript import-level contract with layers in the order `layers`.
+/// The H-typescript components with one rule that checks the order of `layers`.
 fn layered_contract(layers: &[&str]) -> String {
     let mut value = golden_import_contract();
     value["schema_version"] = json!("2.3.0");
@@ -343,12 +343,8 @@ fn layered_contract(layers: &[&str]) -> String {
             component["layer"] = component["label"].clone();
         }
     }
-    if let Some(rules) = value["rules"].as_array_mut() {
-        rules.push(
-            json!({"id": "LAYERS", "kind": "layer_order", "rationale": "r",
-            "provenance": ["p"], "decided_by": "architect", "layers": layers}),
-        );
-    }
+    value["rules"] = json!([{"id": "LAYERS", "kind": "layer_order", "rationale": "r",
+        "provenance": ["p"], "decided_by": "architect", "layers": layers}]);
     // A first line with text: the evidence cites line 1.
     format!("{value}\n")
 }
@@ -357,9 +353,12 @@ fn layered_contract(layers: &[&str]) -> String {
 fn a_layer_row_cites_the_contract_file() {
     let reply = golden_reply();
     let contract = layered_contract(&["app", "presentation", "data", "domain"]);
+    let before = archkeel_eval::rule_execution_count();
     let got = frame(&request_with(&contract, Some(&reply), &["violations"]));
+    assert_eq!(archkeel_eval::rule_execution_count() - before, 1);
     assert_eq!(got["rules"]["LAYERS"], json!(["layer_order", "FAIL"]));
     assert_eq!(got["status"], "FAIL");
+    assert_eq!(got["violations"]["LAYERS"], 4);
     let rows = got["sections"]["violations"]
         .as_array()
         .cloned()

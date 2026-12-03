@@ -42,9 +42,10 @@ carries `namespace` and `standard_library`, which the shell reads, so the core r
 **Amendment (2026-11-12, AD-379).** The request is `archkeel-dual-run-3`: it also carries
 `insides`, the inside contracts that the shell read for the paths that the last frame named.
 
-**5.0 amendment.** An empty section request returns no rows before it calls eval.
-A scan supplies an empty list of sections, so it evaluates the rules only for the ruling.
-The harness can still request sections.
+**5.0 amendment.** The core evaluates the declared rules once per run.
+Requested section rows use the same rule outcomes as the ruling.
+This keeps the section evidence consistent with the verdict and avoids a second evaluation.
+`native/core/src/dual_run_tests.rs` counts executions of one rule in a request with a violations section.
 
 **Reason.** The Rust model and evaluator replace `ir/` and `check/` one family at a time. Each
 slice needs a proof that it gives the verdicts and rows of Python, and the proof must stay after

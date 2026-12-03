@@ -171,9 +171,10 @@ fn frame(request: &serde_json::Value) -> (Value, bool) {
 fn the_core_runs_the_collector_and_derives_the_request() {
     let root = repository("decide");
     import_only(&root);
-    crate::engine::EVALUATIONS.with(|count| count.set(0));
+    let before = archkeel_eval::rule_execution_count();
     let (frame, _) = frame(&request(&root));
-    crate::engine::EVALUATIONS.with(|count| assert_eq!(count.get(), 1));
+    let rules = frame["self_test"]["contract"]["rules"].as_object().unwrap();
+    assert_eq!(archkeel_eval::rule_execution_count() - before, rules.len());
     let derived = derived(&frame).unwrap();
     assert_eq!(derived["protocol_version"], "8.0.0");
     assert_eq!(derived["snapshot"]["root"], root.to_str().unwrap());
