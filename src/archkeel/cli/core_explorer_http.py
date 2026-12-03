@@ -55,6 +55,7 @@ _OPERATIONS = frozenset(
         "story",
         "map",
         "rules",
+        "findings",
         "verify",
         "unknowns",
         "windows",

@@ -193,6 +193,40 @@ def test_verdict_has_status_exit_code_and_counts_in_equal_bytes(broken: Scan) ->
     assert _bytes(broken.ask("verdict")) == _bytes(first)
 
 
+def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
+    rule = "DEP-MODEL-NO-STORE"
+    answer = query(broken.snapshot, broken.root, "findings", {"rule": rule})
+    registered = {}
+
+    class Server:
+        def tool(self, operation):
+            registered[operation.__name__] = operation
+
+    explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
+    assert registered["findings"](rule) == answer
+    with (
+        _ExplorerServer(broken.snapshot, broken.root, None, 0) as server,
+        ThreadPoolExecutor() as pool,
+    ):
+        running = pool.submit(server.serve_forever)
+        try:
+            client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            client.request("GET", f"/api/findings?rule={rule}")
+            response = client.getresponse()
+            assert response.status == 200
+            assert json.loads(response.read()) == answer
+        finally:
+            server.shutdown()
+            running.result(timeout=3)
+    [item] = answer["items"]
+    with sqlite3.connect(broken.snapshot) as db:
+        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+    assert item["detail"] == frame["details"][rule][0]
+    assert item["detail"]["id"]
+    assert item["detail"]["fact_ids"]
+    assert item["detail"]["evidence"]
+
+
 def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> None:  # item 2
     answer = broken.ask("findings")
     items = answer["items"]
