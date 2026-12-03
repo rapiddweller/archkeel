@@ -15,7 +15,9 @@ from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 pytestmark = [needs_rustc_dev, pytest.mark.skipif(os.name != "posix", reason="Uses a shell shim")]
 
 
-def _observe_cargo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def _observe_cargo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_fault: str = ""
+) -> Path:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     trace = tmp_path / "cargo-trace"
@@ -31,9 +33,21 @@ def _observe_cargo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             f"    printf 'metadata {program} %s\\n' \"$*\" >> {log} ;;\n"
             "esac\n"
             f'{shlex.quote(real)} "$@" || exit $?\n'
-            'if [ "${AK_FACTS_INDIRECT_CALLS:-}" = 1 ]; then\n'
-            '  rows=$(grep -hEc \'"k":"door_(bindings|site|unlocated)"\' "$AK_FACTS_DIR"/*.jsonl)\n'
-            f"  printf 'linked %s\\n' \"$(echo $rows)\" >> {log}\n"
+            'if [ -n "${AK_FACTS_DIR:-}" ]; then\n'
+            '  stage=check; [ "${AK_FACTS_INDIRECT_CALLS:-}" != 1 ] || stage=release\n'
+            '  for receipt in "$AK_FACTS_DIR"/*.jsonl; do\n'
+            '    [ -f "$receipt" ] || continue\n'
+            r"""    kinds=$(sed -n 's/^{"k":"\([^"]*\)".*/\1/p' "$receipt" | sort -u)"""
+            "\n"
+            f'    printf \'receipt %s %s %s\\n\' "$stage" "$AK_FACTS_CFG" '
+            f'"$(echo $kinds)" >> {log}\n'
+            f'    case "$stage:{release_fault}" in\n'
+            '      release:missing) mv "$receipt" "$receipt.missing" ;;\n'
+            """      release:corrupt) awk 'NR==3 {$0="corrupt"} {print}' "$receipt" """
+            '> "$receipt.tmp" && mv "$receipt.tmp" "$receipt" ;;\n'
+            "    esac\n"
+            "  done\n"
+            f'  [ "$stage:{release_fault}" != release:failed ] || exit 1\n'
             "fi\n"
         )
         shim.chmod(0o755)
@@ -41,15 +55,30 @@ def _observe_cargo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return trace
 
 
-@pytest.mark.parametrize("configured", [True, False], ids=["descriptor", "windows-only"])
-def test_release_door_rows_follow_the_descriptor(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, configured: bool
+@pytest.mark.parametrize(
+    ("configured", "release_fault"),
+    [(True, ""), (False, ""), (True, "missing"), (True, "failed"), (True, "corrupt")],
+    ids=["written", "windows-only", "missing", "failed", "corrupt"],
+)
+def test_release_door_coverage_requires_verified_receipts(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    configured: bool,
+    release_fault: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     forbidden = rule(
         "RELEASE-DOOR",
         "forbidden_dependency",
-        source="native.app",
+        source="native.app.release_only",
+        target="native.base_crate",
+        include_type_checking=True,
+    )
+    check_door = rule(
+        "CHECK-DOOR",
+        "forbidden_dependency",
+        source="native.app.check_only",
         target="native.base_crate",
         include_type_checking=True,
     )
@@ -57,15 +86,23 @@ def test_release_door_rows_follow_the_descriptor(
         tmp_path / "repo",
         release_core,
         files={
-            "crates/app/src/lib.rs": "#[cfg(not(debug_assertions))]\n"
-            "pub fn only_release() { base_crate::make(); }\n"
+            "crates/app/src/lib.rs": "pub mod release_only;\npub mod check_only;\n"
             "pub fn apply(f: fn()) { f(); }\n",
+            "crates/app/src/release_only.rs": "#[cfg_attr(debug_assertions, cfg(any()))]\n"
+            "pub fn run() { base_crate::make(); }\n",
+            "crates/app/src/check_only.rs": "#[cfg(debug_assertions)]\n"
+            "pub fn run() { base_crate::make(); }\n",
         },
-        rules=(CRATE_RULES[0], forbidden) if configured else (CRATE_RULES[0],),
+        rules=(CRATE_RULES[0], forbidden, check_door) if configured else (CRATE_RULES[0],),
         type_reach=configured,
     )
-    trace = _observe_cargo(tmp_path, monkeypatch)
+    trace = _observe_cargo(tmp_path, monkeypatch, release_fault)
     frame = validate(root)["frame"]
+    if release_fault:
+        assert frame["rules"]["RELEASE-DOOR"][1] == "UNKNOWN", frame["rules"]
+        assert "written site coverage" in str(frame["explained"]["RELEASE-DOOR"])
+        assert frame["rules"]["CHECK-DOOR"][1] == "FAIL", frame["rules"]
+        return
     assert frame["rust_indirect_calls"]["complete"], frame["rust_indirect_calls"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert any(
@@ -75,13 +112,21 @@ def test_release_door_rows_follow_the_descriptor(
     if configured:
         assert frame["rules"]["RELEASE-DOOR"][1] == "FAIL", frame["rules"]
         assert any(
-            frame["locations"][site]["path"] == "crates/app/src/lib.rs"
+            frame["locations"][site]["path"] == "crates/app/src/release_only.rs"
             and frame["locations"][site]["line"] == 2
             for row in frame["details"]["RELEASE-DOOR"]
             for site in row["evidence"]
         )
-    rows = [
-        line.split()[1:] for line in trace.read_text().splitlines() if line.startswith("linked ")
-    ]
-    assert len(rows) == 3 and all(rows)
-    assert all(any(int(value) > 0 for value in run) == configured for run in rows), rows
+    records: dict[str, set[str]] = {}
+    for line in trace.read_text().splitlines():
+        if line.startswith("receipt release "):
+            _, _, config, *kinds = line.split()
+            records.setdefault(config, set()).update(kinds)
+    assert set(records) == {"default", "no-default-features", "all-features"}
+    window_rows = {"build", "str", "end", "indirect_inventory", "indirect_call"}
+    door_rows = {"door_bindings", "door_site"}
+    for kinds in records.values():
+        if configured:
+            assert window_rows | door_rows <= kinds <= window_rows | door_rows | {"door_unlocated"}
+        else:
+            assert kinds == window_rows

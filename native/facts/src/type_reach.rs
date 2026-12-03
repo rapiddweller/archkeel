@@ -15,7 +15,7 @@ pub const PREMISE: &str = "rust_type_reach";
 pub const MAX_FEATURES: usize = 16;
 
 /// One Cargo configuration of the matrix that the facts cover.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Config {
     /// No feature flag.
     Default,

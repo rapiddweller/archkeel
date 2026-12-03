@@ -301,13 +301,15 @@ fn linked_written(
     checked: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
 ) -> Option<crate::type_reach_written::Written> {
-    let name = checked.config.cfg_name();
-    let entry = release
+    let mut matching = release
         .runs
         .iter()
-        .find(|entry| entry.run.config.cfg_name() == name)?;
+        .filter(|entry| &entry.run.config == checked.config);
+    let entry = matching.next()?;
     let units = &entry.run.units;
-    if !entry.complete
+    if !release.complete
+        || !entry.complete
+        || matching.next().is_some()
         || units.iter().any(|name| {
             name.is_empty()
                 || !name
