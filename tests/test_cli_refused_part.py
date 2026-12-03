@@ -9,11 +9,13 @@ exit codes of the core in one module. The typed refusal `parse_work_limit` has i
 """
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_frame_gaps, core_only, core_schema
+from archkeel.cli import core_only, core_schema
 from archkeel.cli.core_frame import CoreError, Gap, GapKind
 from archkeel.cli.core_frame_gaps import _core_gaps
 from archkeel.cli.core_words import _refused_part, _RefusedPart, fix_for
@@ -40,14 +42,25 @@ def test_a_kind_that_the_core_produces_is_read_without_renaming(kind: str) -> No
     assert str(gap.kind) == kind
 
 
-def test_a_mismatched_gap_vocabulary_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        core_frame_gaps,
-        "frame_variants",
-        lambda _: ("other",),
+def test_the_shell_gap_words_equal_the_core_schema() -> None:
+    assert {kind.value for kind in GapKind} == set(core_schema.frame_variants("GapKind"))
+
+
+@pytest.mark.parametrize("difference", ["missing", "extra"])
+def test_a_mismatched_gap_vocabulary_is_refused_at_load(difference: str) -> None:
+    script = """
+import sys
+from archkeel.cli import core_schema
+words = core_schema.frame_variants("GapKind")
+changed = words[:-1] if sys.argv[1] == "missing" else (*words, "new_gap")
+core_schema.frame_variants = lambda name: changed
+from archkeel.cli import core_frame_gaps
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", script, difference], capture_output=True, text=True, check=False
     )
-    with pytest.raises(CoreError, match="gap kinds differ"):
-        _core_gaps({"gaps": []}, {})
+    assert done.returncode != 0
+    assert "the frame schema and the shell gap kinds differ" in done.stderr
 
 
 @pytest.mark.parametrize("words", [[], ["other", "other"], [""], [3]])

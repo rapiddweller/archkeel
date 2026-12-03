@@ -11,6 +11,9 @@ from typing import TypeVar
 from .core_json import CoreError, Gap, GapAction, GapKind, as_count, as_object, as_text, as_texts
 from .core_schema import frame_variants
 
+if set(frame_variants("GapKind")) != {kind.value for kind in GapKind}:
+    raise CoreError("the frame schema and the shell gap kinds differ")
+
 _Word = TypeVar("_Word", bound=StrEnum)
 
 
@@ -74,8 +77,6 @@ def _reply_gaps(value: object) -> list[Gap]:
 
 
 def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
-    if set(frame_variants("GapKind")) != {kind.value for kind in GapKind}:
-        raise CoreError("the frame schema and the shell gap kinds differ")
     rows = frame.get("gaps")
     if not isinstance(rows, list):
         raise CoreError("the core frame has no gaps list")
