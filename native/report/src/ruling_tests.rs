@@ -200,7 +200,7 @@ fn each_gap_of_the_core_holds_back_a_pass() {
         contract: Some("refused: no contract".to_owned()),
         ..Named::default()
     };
-    let ruling = rule(Ok(&model), whole).unwrap();
+    let ruling = rule(Err(&Reason::MissingInput(Input::Contract)), whole).unwrap();
     assert_eq!(frame(&ruling)["rules"], json!({}));
     assert_eq!(
         ruling.unsupported(),
@@ -324,11 +324,7 @@ fn the_frame_writes_the_keys_of_the_ruling_one_time() {
 }
 
 const UML: &str = "UML-TARGET-a2e40c5592b1b06a";
-const COMPARED: UmlGap = UmlGap::NotCompared {
-    entities: 2,
-    relationships: 1,
-    scopes: 0,
-};
+const COMPARED: UmlGap = UmlGap::NothingCompared;
 
 fn uml(gap: UmlGap) -> Named {
     Named {
@@ -351,8 +347,7 @@ fn a_uml_target_is_an_unknown_row_that_holds_back_a_pass() {
     assert_eq!(value["rules"]["ASSIGNMENT"][1], "PASS");
     assert_eq!(
         value["explained"][UML],
-        "the UML target: the core does not compare 2 entities, 1 relationships and 0 scopes \
-         with the source facts"
+        format!("the UML target: {COMPARED}")
     );
     assert_eq!(value["unknown_kinds"][UML], "no_receipt");
     assert_eq!(ruling.unsupported(), &RuleReasons::Each(Default::default()));
@@ -383,12 +378,11 @@ fn a_uml_target_without_a_decided_model_is_a_gap_and_never_a_row() {
     assert_eq!(frame(&ruling)["rules"], json!({}));
     let expected = [(UML.to_owned(), reason.to_string())].into();
     assert_eq!(ruling.unsupported(), &RuleReasons::Each(expected));
-    let model = model(&contract(&BOTH), true);
     let whole = Named {
         contract: Some("refused: no contract".to_owned()),
         ..uml(COMPARED)
     };
-    let ruling = rule(Ok(&model), whole).unwrap();
+    let ruling = rule(Err(&Reason::MissingInput(Input::Contract)), whole).unwrap();
     assert_eq!(frame(&ruling)["rules"], json!({}));
     assert_eq!(ruling.decided().status(), Status::Unknown);
 }

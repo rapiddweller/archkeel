@@ -13,7 +13,6 @@ use std::time::Duration;
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_model::Producer;
-use archkeel_model::Settings;
 use archkeel_store::Ingested;
 #[cfg(any(test, feature = "harness"))]
 use serde::Deserialize;
@@ -25,7 +24,7 @@ use crate::decode::{decode, hex, insides, InsideJson, ReplyBytes, INFLATE_LIMIT}
 use crate::engine::{Answer, Engine};
 use crate::ingest::ReplyState;
 use crate::request::{self, Request};
-use archkeel_model::{Reason, Unsupported};
+use archkeel_model::{Reason, Settings, Unsupported};
 use archkeel_report::Named;
 
 #[path = "frame_parts.rs"]
@@ -176,8 +175,7 @@ pub(crate) struct Run<B, T> {
     pub(crate) fixed_runtime_load: Option<FixedRuntimeLoadRule>,
     /// The reading of the base reply of a check request (AD-399); the dual run has none.
     pub(crate) base: Option<B>,
-    /// The settings of the namespace for the validated reply (or none), and a reason that names
-    /// the whole contract when the request kind does not trust the reply.
+    /// The settings for the validated reply and the reason it cannot supply evidence, if any.
     pub(crate) trust: T,
     /// The `collect` part of the self-test of a scan request (AD-406); `None` for the others.
     pub(crate) collect: Option<Collect>,
@@ -185,7 +183,7 @@ pub(crate) struct Run<B, T> {
     pub(crate) documents: Option<crate::provenance::Documents>,
     /// The SDK libraries of the profile that a contract can forbid by name (`reference.namespace`).
     pub(crate) sdk_libraries: Vec<String>,
-    /// A reason that names the whole contract: the scan left files out by default (AD-1119).
+    /// The coverage gap of a scan that left test files out by default (AD-1119).
     pub(crate) scope_hold: Option<String>,
     /// The entry points of an Explorer scan, or none when its language has no reader (#2040).
     pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
@@ -200,7 +198,7 @@ pub(crate) struct Shared {
     pub(crate) roots: Vec<String>,
 }
 
-/// The settings that a request kind gives the engine, and a gap of the whole contract.
+/// The settings for the reply and the reason it cannot supply evidence, if any.
 pub(crate) struct Trust {
     pub(crate) settings: Settings,
     pub(crate) gap: Option<String>,
@@ -257,6 +255,7 @@ pub(crate) fn run(
     let locations = frame_parts::locations(engine.reply(), &input.path, &input.bytes, &settings);
     let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
+    engine.hold_unverified_reply(trust.gap);
     engine.answer(Request::Settings(settings.clone()));
     let path = input.path;
     // A budget that the baseline compares within its ceiling is decided by the comparison, so the
@@ -297,16 +296,16 @@ pub(crate) fn run(
         .fixed_runtime_load
         .as_ref()
         .map(FixedRuntimeLoadRule::id);
-    frame_parts::hold_contract(
-        &mut named,
-        trust.gap,
+    let holds = crate::rules::Holds {
         base,
-        (hygiene.refusal, run.scope_hold),
-    );
+        excluded_tests: run
+            .scope_hold
+            .map(|why| (run.part_of.as_ref().map(|part| part.part.clone()), why)),
+    };
     named.rules.extend(hygiene.rules);
     named.notes.extend(hygiene.notes);
     let (ruling, links) = engine
-        .ruled(named, run.topology)
+        .rule(named, holds, run.topology)
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
     let topology = run.topology.then(|| engine.topology(&ruling, &links));
     let explain = Some(engine.explain(&ruling));

@@ -24,11 +24,9 @@ const LIMIT: u64 = 1 << 30;
 /// The frame of the ruling of the engine, and the reason of each rule without a decision (`*`
 /// for one reason of the whole contract).
 pub(crate) fn ruled(engine: &mut Engine, named: Named) -> (Value, BTreeMap<String, String>) {
-    let Answer::Rules(ruling) = engine.answer(Request::Rules(named)) else {
-        assert_eq!("no ruling", "a ruling");
-        return (Value::Null, BTreeMap::new());
-    };
-    let ruling = ruling.expect("a consistent ruling");
+    let (ruling, _) = engine
+        .rule(named, Default::default(), false)
+        .expect("a consistent ruling");
     let reasons = match ruling.unsupported() {
         RuleReasons::Each(each) => each.clone(),
         RuleReasons::All(all) => BTreeMap::from([("*".to_owned(), all.clone())]),
@@ -201,11 +199,8 @@ fn a_contract_without_rules_is_unknown_and_names_the_contract() {
 }
 
 /// The H-typescript contract with the packages of `data` moved away: two modules lose their owner.
-fn unowned_contract() -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/H-typescript/architecture-contract.json");
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let mut value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+pub(crate) fn unowned_contract() -> Vec<u8> {
+    let mut value = golden_import_contract();
     if let Some(components) = value["components"].as_array_mut() {
         for component in components {
             if component["id"] == "COMP-DATA" {
@@ -343,14 +338,14 @@ fn a_run_derives_its_model_one_time_until_an_input_changes() {
         Section::Modules,
         Section::Violations,
     ]));
-    let _ = engine.answer(Request::Rules(Named::default()));
+    let _ = engine.rule(Named::default(), Default::default(), false);
     let _ = engine.answer(Request::Sections(vec![Section::DependencyEdges]));
     assert_eq!(engine.derivations(), 1);
     // A new contract drops the derivation, so the next request derives again.
     let _ = engine.answer(Request::Contract(ContractInput::root(
         NATIVE_CONTRACT.as_bytes().to_vec(),
     )));
-    let _ = engine.answer(Request::Rules(Named::default()));
+    let _ = engine.rule(Named::default(), Default::default(), false);
     assert_eq!(engine.derivations(), 2);
 }
 
@@ -396,14 +391,14 @@ fn new_settings_or_a_new_reply_drop_the_cached_model() {
         NATIVE_CONTRACT.as_bytes().to_vec(),
     )));
     let _ = ingest(&mut engine);
-    let _ = engine.answer(Request::Rules(Named::default()));
+    let _ = engine.rule(Named::default(), Default::default(), false);
     assert_eq!(engine.derivations(), 1);
     let _ = engine.answer(Request::Settings(Settings::new(
         "shop".to_owned(),
         golden_profile(),
         Vec::new(),
     )));
-    let _ = engine.answer(Request::Rules(Named::default()));
+    let _ = engine.rule(Named::default(), Default::default(), false);
     assert_eq!(engine.derivations(), 2);
     let _ = engine.answer(Request::Ingest {
         reply: golden_reply(),

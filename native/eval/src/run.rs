@@ -4,6 +4,8 @@
 
 //! Decide runs and systems from the results of their rules and parts.
 
+use std::collections::BTreeMap;
+
 use archkeel_model::{Model, ModelTree, Reason};
 
 use crate::builtin::{Inventory, RuntimeLoad};
@@ -44,12 +46,15 @@ impl serde::Serialize for RunScope {
 }
 
 /// Decide run scope and give its hold reasons and whether they account for every gap.
-fn run_scope(models: Result<&ModelTree, &Reason>) -> (RunScope, Vec<Reason>, bool) {
+fn run_scope(
+    models: Result<&ModelTree, &Reason>,
+    test_scope: Option<&Reason>,
+) -> (RunScope, Vec<Reason>, bool) {
     let models = match models {
         Ok(models) => models,
         Err(reason) => return (RunScope::Open(reason.clone()), vec![reason.clone()], false),
     };
-    let mut holds = Vec::new();
+    let mut holds: Vec<_> = test_scope.into_iter().cloned().collect();
     let mut accounted = true;
     for model in models.models() {
         let (reasons, all) = model.run_causes();
@@ -142,9 +147,11 @@ impl<'m> Evaluated<'m> {
 pub fn decide_run<'m>(
     rows: RunRows<'m>,
     models: Result<&ModelTree, &Reason>,
-    unsupported: bool,
+    contract_gap: bool,
+    named_checks: &BTreeMap<String, Reason>,
+    test_scope: Option<&Reason>,
 ) -> Result<Evaluated<'m>, Option<RunGap>> {
-    let (scope, holds, holds_complete) = run_scope(models);
+    let (scope, holds, holds_complete) = run_scope(models, test_scope);
     let complete = matches!(scope, RunScope::Complete);
     let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
     let uml = rows.uml.iter().map(|(_, outcome)| {
@@ -162,7 +169,7 @@ pub fn decide_run<'m>(
         .map(RuleResult::conformity)
         .chain(uml)
         .chain(builtins);
-    let status = run_verdict(rules, complete, unsupported);
+    let status = run_verdict(rules, complete, contract_gap || !named_checks.is_empty());
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => {
             let decisions = outcomes().map(Outcome::decision);
@@ -192,7 +199,7 @@ pub struct SystemOutcome<T> {
     pub scope: Option<Result<(), T>>,
 }
 
-/// Decide a system from each part's verdict and scope. Missing scope cannot support a pass.
+/// Decide a system from each part's verdict and scope. Only complete scope supports a pass.
 pub fn decide_system<T>(
     parts: impl IntoIterator<Item = (Option<Conformity>, Option<Result<(), T>>)>,
 ) -> SystemOutcome<T> {
@@ -201,12 +208,13 @@ pub fn decide_system<T>(
     let mut open = None;
     for (status, scope) in parts {
         let reported = status.unwrap_or(Conformity::Unknown);
-        verdicts.push(if scope.is_none() {
-            reported.max(Conformity::Unknown)
-        } else {
+        let complete = matches!(scope, Some(Ok(())));
+        verdicts.push(if complete {
             reported
+        } else {
+            reported.max(Conformity::Unknown)
         });
-        scope_complete &= matches!(scope, Some(Ok(())));
+        scope_complete &= complete;
         if let Some(Err(reason)) = scope {
             open = open.or(Some(reason));
         }
@@ -239,6 +247,15 @@ mod tests {
             ConditionalPass
         );
         assert_eq!(run_verdict([Pass], true, false), Pass);
+        let held = Reason::NoSubjects;
+        let fail = crate::decide::hold_pass(crate::Decision::fail(), Some(&held));
+        assert_eq!(Conformity::from(fail.verdict()), Fail);
+        let unknown = crate::Decision::unknown(archkeel_model::Cause::Runtime.into());
+        let unknown = crate::decide::hold_pass(unknown, Some(&held));
+        assert_eq!(
+            unknown.reason(),
+            Some(&archkeel_model::Cause::Runtime.into())
+        );
     }
 
     #[test]
@@ -263,12 +280,14 @@ mod tests {
         assert_eq!(fail.status, Fail);
         assert_eq!(fail.parts, vec![Unknown, Fail]);
         assert_eq!(fail.scope, Some(Err("open")));
-        for status in [Pass, ConditionalPass, Fail] {
-            let expected = status.max(Unknown);
-            let system = decide_system::<&str>([(Some(status), None)]);
-            assert_eq!(system.status, expected);
-            assert_eq!(system.parts, vec![expected]);
-            assert_eq!(system.scope, None);
+        for scope in [None, Some(Err("open"))] {
+            for status in [Pass, ConditionalPass, Fail] {
+                let expected = status.max(Unknown);
+                let system = decide_system([(Some(status), scope)]);
+                assert_eq!(system.status, expected);
+                assert_eq!(system.parts, vec![expected]);
+                assert_eq!(system.scope, scope);
+            }
         }
     }
 }

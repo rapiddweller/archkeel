@@ -6,19 +6,10 @@
 //! Eval decides from the model's coverage and findings (AD-2260, rule 13).
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_model::{Cause, FixedRuntimeLoad, ModelTree, Reason, Window};
+use archkeel_model::{FixedRuntimeLoad, ModelTree, Reason, Window};
 
-use crate::decide::{Conformity, RuleResult};
-use crate::verdict::{Decision, Verdict};
-
-fn contract_hold(decision: Decision, hold: Option<&str>) -> Decision {
-    match (decision.verdict(), hold) {
-        (Verdict::Pass(_), Some(why)) => {
-            Decision::unknown(Cause::ContractHold(why.to_owned()).into())
-        }
-        _ => decision,
-    }
-}
+use crate::decide::{hold_pass, Conformity, RuleResult};
+use crate::verdict::Decision;
 
 /// The fixed runtime load rule and its observed loads.
 pub struct RuntimeLoad<'m> {
@@ -34,7 +25,7 @@ pub struct RuntimeLoad<'m> {
 pub fn fixed_runtime_load<'m>(
     models: Result<&'m ModelTree, &Reason>,
     rule: &FixedRuntimeLoadRule,
-    hold: Option<&str>,
+    test_scope: Option<&Reason>,
 ) -> RuntimeLoad<'m> {
     let tree = match models {
         Ok(tree) => tree,
@@ -53,7 +44,10 @@ pub fn fixed_runtime_load<'m>(
     } else if let Some(reason) = model.runtime_load_hold() {
         Decision::unknown(reason)
     } else {
-        contract_hold(Decision::from_scope(model.prove_layout(rule.id())), hold)
+        hold_pass(
+            Decision::from_scope(model.prove_layout(rule.id())),
+            test_scope,
+        )
     };
     let result =
         RuleResult::new(decision.verdict().into()).linked(model, model.runtime_load_windows());
@@ -93,7 +87,7 @@ fn open_windows(findings: &[Window]) -> impl Iterator<Item = &Window> {
 pub fn windows_accepted(
     models: Result<&ModelTree, &Reason>,
     rule: &FixedRuntimeLoadRule,
-    hold: Option<&str>,
+    test_scope: Option<&Reason>,
 ) -> Inventory {
     let tree = match models {
         Ok(tree) => tree,
@@ -109,14 +103,14 @@ pub fn windows_accepted(
     let model = tree.root();
     let findings = model.window_findings();
     let proof = model.prove_window_inventory(rule);
-    let complete = proof.is_ok();
+    let complete = proof.is_ok() && test_scope.is_none();
     // An open window is a FAIL, whatever the inventory says.
     let decision = if open_windows(&findings).next().is_some() {
         Decision::fail()
     } else {
         Decision::from_scope(proof)
     };
-    let decision = contract_hold(decision, hold);
+    let decision = hold_pass(decision, test_scope);
     let result = RuleResult::new(decision.verdict().into())
         .approved(
             findings
@@ -129,21 +123,5 @@ pub fn windows_accepted(
         result,
         findings: Some(findings),
         complete,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_contract_hold_does_not_hide_a_failure_or_replace_an_unknown() {
-        let failure = contract_hold(Decision::fail(), Some("missing contract"));
-        assert!(matches!(failure.verdict(), Verdict::Fail));
-        let unknown = contract_hold(
-            Decision::unknown(Cause::Runtime.into()),
-            Some("missing contract"),
-        );
-        assert_eq!(unknown.reason(), Some(&Reason::from(Cause::Runtime)));
     }
 }

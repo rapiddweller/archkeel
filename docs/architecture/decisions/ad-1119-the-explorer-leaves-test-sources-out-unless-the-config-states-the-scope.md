@@ -16,9 +16,8 @@ naming rule takes for a test (`protocol.test.ts`, `test_result_exporter.py`) can
 
 1. For a Python or TypeScript scan that the Explorer requests, `archkeel-collect` sets `exclude_test_sources = true` when
    the config does not state the key (`Config::test_scope_set`). The scan keeps `Scanned::implicit_test_exclusion`.
-2. When that implicit scope removes at least one file, the core holds the whole contract (`Scanned::test_scope_hold`,
-   `hold_contract`): the run is UNKNOWN with the gap kind `implicit_test_exclusion` and the text "implicit test exclusion
-   hides N files (...)". The core decides, not the shell. The verdict never reads PASS where `validate` reads FAIL.
+2. When the implicit scope removes a file, eval records `implicit_test_exclusion` and holds incomplete source rules.
+   The run is UNKNOWN unless trusted observations already prove a FAIL. See [AD-2641](ad-2641-holds-preserve-proven-verdicts.md).
 3. A stated scope (`exclude_test_sources = true` or `false`) gives no hold. The view then has the ruling of the same scan that
    `validate` makes with that config.
 4. `validate`, `report` and `check` keep the config as it is: tests included by default.
@@ -28,9 +27,8 @@ naming rule takes for a test (`protocol.test.ts`, `test_result_exporter.py`) can
 
 ## Effect
 
-An Explorer on a project with test files and no stated scope shows UNKNOWN until the config states the scope. The held
-contract shows no violation rows. This is the price of a view that cannot read PASS by mistake. `archkeel init` writes the key,
-so an initialized project is not held.
+An Explorer on a project with test files and no stated scope shows the source coverage gap.
+Violations with evidence from scanned files remain visible. `archkeel init` writes the key, so an initialized project is not held.
 
 ## Not done yet
 

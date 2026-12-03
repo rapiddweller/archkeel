@@ -258,14 +258,21 @@ def test_the_uml_row_is_the_release_row_or_stricter(
         assert result["status"] == "PASS" and done.returncode == 0, result["frame"]
 
 
-def test_a_missing_provenance_file_of_the_target_refuses_the_contract(
+def test_a_missing_provenance_file_holds_hygiene_without_hiding_a_uml_failure(
     release_core: Path, tmp_path: Path
 ) -> None:
     uml = target(
-        entities=[{**module("one", ONE), "provenance": ["docs/missing.md"]}, module("t", T)]
+        entities=[{**module("one", ONE), "provenance": ["docs/missing.md"]}, module("t", T)],
+        relationships=[],
+        scopes=[scope("one", [], ["imports"])],
     )
     done = command(release_core, project(tmp_path, FILES, uml, None), "--json")
     result = json.loads(done.stdout)
-    refusal = result["frame"]["unsupported"]["rules"]
-    assert refusal.startswith("contract hygiene reference.provenance"), refusal
-    assert done.returncode == 2
+    frame = result["frame"]
+    assert frame["status"] == "FAIL", frame
+    assert frame["rules"][ROW] == ["uml_target", "FAIL"]
+    assert any(
+        gap["kind"] == "reference.provenance" and "docs/missing.md" in gap["reason"]
+        for gap in frame["gaps"]
+    )
+    assert done.returncode == 1
