@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import StrEnum, auto
+from enum import StrEnum
 from typing import Final
 
 from .core_baseline import BaselineResult, read_baseline
@@ -57,27 +57,24 @@ from .core_trojan_horses import (
 )
 
 
-class _SchemaStatus(StrEnum):
-    @staticmethod
-    def _generate_next_value_(name: str, _start: int, _count: int, _last_values: list[str]) -> str:
-        words = frame_variants("Conformity")
-        if name not in words:
-            raise CoreError(f"the frame schema has no rule verdict {name}")
-        return words[words.index(name)]
+class Status(StrEnum):
+    """The verdict of a run or a rule."""
 
-
-class Status(_SchemaStatus):
-    """The status of a run."""
-
-    PASS = auto()
-    CONDITIONAL_PASS = auto()
-    FAIL = auto()
-    UNKNOWN = auto()
+    PASS = "PASS"
+    CONDITIONAL_PASS = "CONDITIONAL_PASS"
+    FAIL = "FAIL"
+    UNKNOWN = "UNKNOWN"
 
     @property
     def word(self) -> str:
         """The word that a person reads: CONDITIONAL PASS."""
         return self.value.replace("_", " ")
+
+
+if set(frame_variants("Conformity")) != {status.value for status in Status}:
+    raise CoreError("the frame schema and the shell verdict words differ")
+
+RuleStatus = Status
 
 
 class RefusalKind(StrEnum):
@@ -120,20 +117,6 @@ class CheckKind(StrEnum):
     SELECTED_CHANGES = "selected changes and empty declaration"
     GIT = "Git order and accepted policy checks"
     HOST = "host publication order"
-
-
-class RuleStatus(_SchemaStatus):
-    """The status of a rule."""
-
-    PASS = auto()
-    CONDITIONAL_PASS = auto()
-    FAIL = auto()
-    UNKNOWN = auto()
-
-    @property
-    def word(self) -> str:
-        """The word that a person reads."""
-        return self.value.replace("_", " ")
 
 
 class _UnknownKind(StrEnum):

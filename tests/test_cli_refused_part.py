@@ -47,20 +47,27 @@ def test_the_shell_gap_words_equal_the_core_schema() -> None:
 
 
 @pytest.mark.parametrize("difference", ["missing", "extra"])
-def test_a_mismatched_gap_vocabulary_is_refused_at_load(difference: str) -> None:
+@pytest.mark.parametrize("vocabulary", ["GapKind", "Conformity"])
+def test_a_mismatched_frame_vocabulary_is_refused_at_load(vocabulary: str, difference: str) -> None:
     script = """
 import sys
 from archkeel.cli import core_schema
-words = core_schema.frame_variants("GapKind")
-changed = words[:-1] if sys.argv[1] == "missing" else (*words, "new_gap")
-core_schema.frame_variants = lambda name: changed
-from archkeel.cli import core_frame_gaps
+read = core_schema.frame_variants
+vocabulary, difference = sys.argv[1:]
+words = read(vocabulary)
+changed = words[:-1] if difference == "missing" else (*words, "UNKNOWN_TO_SHELL")
+core_schema.frame_variants = lambda name: changed if name == vocabulary else read(name)
+from archkeel.cli import core_frame
 """
     done = subprocess.run(
-        [sys.executable, "-c", script, difference], capture_output=True, text=True, check=False
+        [sys.executable, "-c", script, vocabulary, difference],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode != 0
-    assert "the frame schema and the shell gap kinds differ" in done.stderr
+    expected = "gap kinds" if vocabulary == "GapKind" else "verdict words"
+    assert f"the frame schema and the shell {expected} differ" in done.stderr
 
 
 @pytest.mark.parametrize("words", [[], ["other", "other"], [""], [3]])

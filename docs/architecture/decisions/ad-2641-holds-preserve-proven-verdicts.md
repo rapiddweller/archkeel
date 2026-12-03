@@ -33,3 +33,11 @@ The system frame supplies the missing-scope reason. A part that already
 reports UNKNOWN must still explain its own verdict. Keeping the reported
 PASS until after the fold would let the system claim a proof it lacks.
 The eval and system frame tests cover both verdicts with missing scope.
+
+## Shell vocabulary
+
+The shell checks its supported verdict words at import. The frame schema
+must have exactly those words. Accepting extra words would make a newer
+core appear usable until it returned a verdict the shell cannot handle.
+The run and rule readers share one enum. The vocabulary test adds and
+removes words and checks that the shell refuses to start.
