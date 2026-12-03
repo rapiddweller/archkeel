@@ -16,7 +16,7 @@ pub(super) type Origin<'m> = (&'m str, Option<&'m str>);
 /// The facts that the visitor reads about the scan.
 pub(super) struct Scan<'m> {
     pub(super) modules: HashSet<&'m str>,
-    pub(super) bounds: HashMap<&'m str, Bound>,
+    pub(super) bounds: HashMap<&'m str, &'m Bound>,
     /// The imports of each module by bound name: (target module, symbol).
     pub(super) imports: HashMap<(&'m str, &'m str), Vec<Origin<'m>>>,
 }
