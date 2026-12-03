@@ -9,13 +9,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::Lifecycle;
 use archkeel_eval::RunScope;
 use archkeel_facts::envelope::{Facts, Target};
-use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::Section;
-use archkeel_model::{claims, Graph, Model, ModelTree, Reason, Resolved};
+use archkeel_model::{claims, Graph, Model, ModelTree, Reason};
 use serde::Serialize;
 
 use crate::topology_declared::{self as declared, LayerOrder, Require};
+use edge_rows::{finish, Key, Resolution};
 
+#[path = "topology_edge_rows.rs"]
+mod edge_rows;
 #[path = "topology_join.rs"]
 mod system_join;
 
@@ -113,7 +115,10 @@ struct Edge {
     id: String,
     source: String,
     target: String,
-    resolution: &'static str,
+    resolution: Resolution,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    target_file: Option<String>,
     count: usize,
     evidence: Vec<Location>,
     evidence_total: usize,
@@ -129,8 +134,6 @@ struct Bucket {
     facts: BTreeSet<String>,
     rules: BTreeSet<String>,
 }
-
-type Key = (String, String, &'static str);
 
 /// Project the observed and declared topology within the publication budgets.
 pub fn project_topology(
@@ -229,7 +232,7 @@ fn require_rows(models: &ModelTree, components: &[Component], edges: &[Edge]) ->
         .collect();
     let observed = edges
         .iter()
-        .filter(|edge| edge.resolution == "resolved")
+        .filter(|edge| edge.resolution == Resolution::Resolved)
         .map(|edge| (edge.source.as_str(), edge.target.as_str(), edge.count));
     declared::requires(declared::pairs(models), &parents, observed)
 }
@@ -358,49 +361,43 @@ fn edge_rows(
         .iter()
         .filter(|import| !import.declared())
     {
-        // The typed target decides. A profile that reads each target by its module gives the
-        // rules `Resolved::Local` for a library or a platform module: it is no module of the
-        // scan, so the display calls it external (AD-482).
-        let outside = matches!(
-            targets.get(import.id()),
-            Some(Target::External { .. } | Target::Builtin { .. })
-        );
-        // A local target that is no listed module (a JSON or asset file that the import names, or
-        // a file beside the scan root) has no row to draw: the display calls it external, so
-        // that every `resolved` edge ends at a module of the list.
-        let resolution = match import.resolved() {
-            Resolved::Local if !outside && listed.contains(import.target_module()) => "resolved",
-            _ => "external",
+        let (target, resolution, target_file) = match targets.get(import.id()) {
+            Some(Target::Local { file, module, .. }) => {
+                let target = module.as_str();
+                (
+                    target,
+                    Resolution::Resolved,
+                    (!listed.contains(target)).then_some(file.as_str()),
+                )
+            }
+            Some(Target::External { .. }) => (import.target_module(), Resolution::External, None),
+            Some(Target::Builtin { name, .. }) => (name.as_str(), Resolution::Builtin, None),
+            Some(Target::Unresolved { .. }) | None => continue,
         };
         add(
             &mut buckets,
-            (import.source_module(), import.target_module(), resolution),
+            (import.source_module(), target, resolution, target_file),
             import.id(),
             import.evidence().iter().map(String::as_str),
             (&locations, links),
         );
     }
-    let unresolved: BTreeSet<_> = facts
-        .imports
-        .iter()
-        .filter_map(|target| match target {
-            Target::Unresolved { .. } => Some(target.import_id().as_str()),
-            _ => None,
-        })
-        .collect();
     for section in &facts.sections {
         if let Section::Imports(records) = section {
-            for record in records
-                .iter()
-                .filter(|r| unresolved.contains(r.id.as_str()))
-            {
+            for record in records.iter().filter(|row| {
+                matches!(
+                    targets.get(row.id.as_str()),
+                    Some(Target::Unresolved { .. })
+                )
+            }) {
                 let data = record.data.data();
                 add(
                     &mut buckets,
                     (
                         data.source_module.as_str(),
                         data.target_module.as_str(),
-                        "unresolved",
+                        Resolution::Unresolved,
+                        None,
                     ),
                     record.id.as_str(),
                     record.evidence_ids.iter().map(|id| id.as_str()),
@@ -411,19 +408,20 @@ fn edge_rows(
     }
     let owners: BTreeMap<_, _> = modules
         .iter()
-        .map(|m| {
-            (
-                m.name.as_str(),
-                m.component.as_deref().unwrap_or(m.ownership),
-            )
-        })
+        .filter_map(|m| Some((m.name.as_str(), m.component.as_deref()?)))
         .collect();
     let mut aggregated: BTreeMap<Key, Bucket> = BTreeMap::new();
-    for ((source, target, resolution), bucket) in &buckets {
-        let source = owners.get(source.as_str()).copied().unwrap_or("unowned");
-        let target = owners.get(target.as_str()).copied().unwrap_or(resolution);
+    for ((source, target, resolution, _), bucket) in &buckets {
+        if *resolution != Resolution::Resolved {
+            continue;
+        }
+        let (Some(&source), Some(&target)) =
+            (owners.get(source.as_str()), owners.get(target.as_str()))
+        else {
+            continue;
+        };
         let row = aggregated
-            .entry((source.to_owned(), target.to_owned(), *resolution))
+            .entry((source.to_owned(), target.to_owned(), *resolution, None))
             .or_default();
         row.count += bucket.count;
         row.evidence.extend(bucket.evidence.iter().cloned());
@@ -435,7 +433,7 @@ fn edge_rows(
 
 fn add<'a>(
     buckets: &mut BTreeMap<Key, Bucket>,
-    (source, target, resolution): (&str, &str, &'static str),
+    (source, target, resolution, target_file): (&str, &str, Resolution, Option<&str>),
     import: &str,
     evidence: impl Iterator<Item = &'a str>,
     (locations, links): (
@@ -444,7 +442,12 @@ fn add<'a>(
     ),
 ) {
     let bucket = buckets
-        .entry((source.to_owned(), target.to_owned(), resolution))
+        .entry((
+            source.to_owned(),
+            target.to_owned(),
+            resolution,
+            target_file.map(str::to_owned),
+        ))
         .or_default();
     bucket.count += 1;
     bucket.facts.insert(import.to_owned());
@@ -454,37 +457,6 @@ fn add<'a>(
     if let Some(rules) = links.get(import) {
         bucket.rules.extend(rules.iter().cloned());
     }
-}
-
-fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
-    buckets
-        .into_iter()
-        .map(|((source, target, resolution), bucket)| Edge {
-            id: stable_id(
-                "EDGE",
-                &[
-                    Part::Text(level),
-                    Part::Text(&source),
-                    Part::Text(&target),
-                    Part::Text(resolution),
-                ],
-            ),
-            source,
-            target,
-            resolution,
-            count: bucket.count,
-            evidence_total: bucket.evidence.len(),
-            evidence: bucket.evidence.into_iter().take(MAX_EVIDENCE).collect(),
-            facts_truncated: bucket.facts.len() > MAX_EVIDENCE,
-            facts: bucket
-                .facts
-                .into_iter()
-                .take(MAX_EVIDENCE)
-                .map(|id| EdgeFact { id, part: None })
-                .collect(),
-            rules: bucket.rules,
-        })
-        .collect()
 }
 
 #[cfg(test)]

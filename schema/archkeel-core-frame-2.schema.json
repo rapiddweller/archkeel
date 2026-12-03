@@ -3036,6 +3036,9 @@
           "type": "string"
         },
         "resolution": {
+          "$ref": "#/$defs/Resolution"
+        },
+        "target_file": {
           "type": "string"
         },
         "count": {
@@ -3084,6 +3087,15 @@
         "rules"
       ],
       "additionalProperties": false
+    },
+    "Resolution": {
+      "type": "string",
+      "enum": [
+        "builtin",
+        "external",
+        "resolved",
+        "unresolved"
+      ]
     },
     "Location": {
       "type": "object",

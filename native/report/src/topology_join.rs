@@ -4,9 +4,9 @@
 
 //! Join typed topology projections before a system is published.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
-use super::{Edge, Topology, MAX_EVIDENCE};
+use super::{Topology, MAX_EVIDENCE};
 
 impl Topology {
     /// The original import facts cited by the published edges.
@@ -70,6 +70,7 @@ impl Topology {
         self.requires.extend(part.requires);
         self.layers.extend(part.layers);
         self.total.edges += part.total.edges;
+        self.total.component_edges += part.total.component_edges;
         self.total.requires += part.total.requires;
         self.total.layers += part.total.layers;
     }
@@ -80,10 +81,8 @@ impl Topology {
             "component",
         )?;
         unique(self.modules.iter().map(|row| row.name.as_str()), "module")?;
-        self.component_edges = merge_edges(std::mem::take(&mut self.component_edges));
         self.total.components = self.components.len();
         self.total.modules = self.modules.len();
-        self.total.component_edges = self.component_edges.len();
         self.total.evidence_per_edge = self
             .edges
             .iter()
@@ -109,35 +108,6 @@ fn unique<'a>(ids: impl Iterator<Item = &'a str>, kind: &str) -> Result<(), Stri
         }
     }
     Ok(())
-}
-
-fn merge_edges(rows: Vec<Edge>) -> Vec<Edge> {
-    let mut merged: Vec<Edge> = Vec::new();
-    let mut places: HashMap<String, usize> = HashMap::new();
-    for edge in rows {
-        let Some(&at) = places.get(&edge.id) else {
-            places.insert(edge.id.clone(), merged.len());
-            merged.push(edge);
-            continue;
-        };
-        let held = &mut merged[at];
-        held.count += edge.count;
-        held.evidence_total += edge.evidence_total;
-        for location in edge.evidence {
-            if held.evidence.contains(&location) {
-                held.evidence_total -= 1;
-            } else if held.evidence.len() < MAX_EVIDENCE {
-                held.evidence.push(location);
-            }
-        }
-        held.rules.extend(edge.rules);
-        held.facts.extend(edge.facts);
-        held.facts.sort_unstable();
-        held.facts.dedup();
-        held.facts_truncated |= edge.facts_truncated || held.facts.len() > MAX_EVIDENCE;
-        held.facts.truncate(MAX_EVIDENCE);
-    }
-    merged
 }
 
 #[cfg(test)]

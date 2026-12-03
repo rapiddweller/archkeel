@@ -2,18 +2,19 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::super::{Component, Counts, Edge, Location, Module, Topology};
+use super::super::{Component, Counts, Edge, Location, Module, Resolution, Topology};
 use serde_json::json;
 
-fn edge(path: &str, count: usize, lines: usize) -> Edge {
+fn edge(component: &str, path: &str, count: usize, lines: usize) -> Edge {
     Edge {
-        id: "external".to_owned(),
-        source: "unowned".to_owned(),
-        target: "external".to_owned(),
-        resolution: "external",
+        id: format!("EDGE-{component}"),
+        source: component.to_owned(),
+        target: component.to_owned(),
+        resolution: Resolution::Resolved,
+        target_file: None,
         count,
         evidence_total: lines,
-        evidence: (1..=i64::try_from(lines).unwrap())
+        evidence: (1..=i64::try_from(lines.min(5)).unwrap())
             .map(|line| Location {
                 path: path.to_owned(),
                 line,
@@ -77,11 +78,17 @@ fn topology(id: &str, edge: Edge) -> Topology {
 }
 
 #[test]
-fn system_topology_keeps_real_parts_and_a_bounded_evidence_union() {
+fn system_topology_keeps_real_parts_and_their_bounded_evidence() {
     let result = Topology::join(
         [
-            ("one".to_owned(), Some(topology("a", edge("a.py", 3, 3)))),
-            ("two".to_owned(), Some(topology("b", edge("b.py", 4, 3)))),
+            (
+                "one".to_owned(),
+                Some(topology("a", edge("a", "a.py", 6, 6))),
+            ),
+            (
+                "two".to_owned(),
+                Some(topology("b", edge("b", "b.py", 4, 3))),
+            ),
         ],
         None,
     )
@@ -90,35 +97,25 @@ fn system_topology_keeps_real_parts_and_a_bounded_evidence_union() {
     assert_eq!(result.components[0].part.as_deref(), Some("one"));
     assert_eq!(result.components[1].part.as_deref(), Some("two"));
     assert_eq!(result.total.components, 2);
-    let [edge] = result.component_edges.as_slice() else {
-        panic!("expected one joined edge");
-    };
+    let edge = &result.component_edges[0];
     assert_eq!(
         (edge.count, edge.evidence_total, edge.evidence.len()),
-        (7, 6, 5)
+        (6, 6, 5)
     );
     assert!(result.truncated && !result.complete);
-    assert_eq!(json!(result)["total"]["component_edges"], 1);
+    assert_eq!(json!(result)["total"]["component_edges"], 2);
 }
 
 #[test]
-fn shared_edge_evidence_counts_once_and_duplicate_modules_refuse() {
-    let result = Topology::join(
-        [
-            ("one".to_owned(), Some(topology("a", edge("same.py", 1, 1)))),
-            ("two".to_owned(), Some(topology("b", edge("same.py", 1, 1)))),
-        ],
-        None,
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(result.component_edges[0].evidence_total, 1);
-    assert_eq!(result.component_edges[0].count, 2);
-    let mut second = topology("b", edge("same.py", 1, 1));
+fn duplicate_modules_refuse() {
+    let mut second = topology("b", edge("b", "same.py", 1, 1));
     second.modules[0].name = "a".to_owned();
     let error = Topology::join(
         [
-            ("one".to_owned(), Some(topology("a", edge("same.py", 1, 1)))),
+            (
+                "one".to_owned(),
+                Some(topology("a", edge("a", "same.py", 1, 1))),
+            ),
             ("two".to_owned(), Some(second)),
         ],
         None,
