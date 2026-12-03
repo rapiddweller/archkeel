@@ -213,6 +213,36 @@ fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
 }
 
 #[test]
+fn language_reply_must_name_and_stay_within_the_requested_scope() {
+    let root = repository("H-typescript");
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let request = scanned.request;
+    let reply = scanned.reply.reply().clone();
+    let mut alternate = reply.clone();
+    alternate.facts.source.scope = vec!["other/**".to_owned()];
+    let error = Prepared::new(request.clone())
+        .collect(
+            None::<&fn() -> Duration>,
+            move |_| Ok(alternate),
+            |_| Ok(()),
+        )
+        .err()
+        .expect("another scope must be refused");
+    assert!(error.reason.contains("scope"));
+    let mut outside = reply;
+    outside
+        .facts
+        .coverage
+        .selected_files
+        .push("other/file.ts".to_owned());
+    let error = Prepared::new(request)
+        .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
+        .err()
+        .expect("an outside selected file must be refused");
+    assert!(error.reason.contains("scope"));
+}
+
+#[test]
 fn discovery_collects_when_the_configured_contract_is_missing() {
     use archkeel_facts::envelope::CollectionState;
 

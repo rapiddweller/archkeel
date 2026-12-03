@@ -188,11 +188,27 @@ pub(crate) struct Prepared<R, S> {
 
 trait CollectRequest {
     fn check(&self) -> Result<(), String>;
+    fn roots(&self) -> &[String];
+    fn scope_matches(&self, scope: &[String]) -> bool;
 }
 
 impl CollectRequest for Request {
     fn check(&self) -> Result<(), String> {
         self.validate()
+    }
+
+    fn roots(&self) -> &[String] {
+        &self.scope.roots
+    }
+
+    fn scope_matches(&self, scope: &[String]) -> bool {
+        scope.len() == self.scope.roots.len()
+            && scope.iter().zip(&self.scope.roots).all(|(label, root)| {
+                label == root
+                    || label == &format!("{root}/**")
+                    || label == root.trim_end_matches('/')
+                    || label == &format!("{}/**", root.trim_end_matches('/'))
+            })
     }
 }
 
@@ -202,15 +218,28 @@ impl CollectRequest
     fn check(&self) -> Result<(), String> {
         self.validate()
     }
+
+    fn roots(&self) -> &[String] {
+        &self.scope.roots
+    }
+
+    fn scope_matches(&self, scope: &[String]) -> bool {
+        scope == self.scope.roots
+    }
 }
 
 trait CollectedFacts: archkeel_store::StoreFacts {
     fn source(&self) -> &Source;
+    fn selected_files(&self) -> &[String];
 }
 
 impl CollectedFacts for Facts {
     fn source(&self) -> &Source {
         &self.source
+    }
+
+    fn selected_files(&self) -> &[String] {
+        &self.coverage.selected_files
     }
 }
 
@@ -218,9 +247,13 @@ impl CollectedFacts for EvidenceFacts {
     fn source(&self) -> &Source {
         &self.source
     }
+
+    fn selected_files(&self) -> &[String] {
+        &self.coverage.selected_files
+    }
 }
 
-impl<R: Send, S: Send> Prepared<R, S>
+impl<R: Clone + Send, S: Clone + Send> Prepared<R, S>
 where
     Request<R, S>: CollectRequest,
 {
@@ -239,10 +272,29 @@ where
             move || {
                 self.request.check()?;
                 let snapshot = self.request.snapshot.clone();
+                let receipt = self.request.clone();
                 let reply = produce(self.request)?;
                 let source = reply.facts.source();
                 if source.git_head != snapshot.git_head || source.dirty != snapshot.dirty {
                     return Err("the reply names another snapshot".to_owned());
+                }
+                if !receipt.scope_matches(&source.scope) {
+                    return Err("the reply names another scope".to_owned());
+                }
+                if reply.facts.selected_files().iter().any(|file| {
+                    let parts: Vec<_> = file
+                        .split('/')
+                        .filter(|part| !part.is_empty() && *part != ".")
+                        .collect();
+                    !receipt.roots().iter().any(|root| {
+                        let prefix: Vec<_> = root
+                            .split('/')
+                            .filter(|part| !part.is_empty() && *part != ".")
+                            .collect();
+                        parts.starts_with(&prefix)
+                    })
+                }) {
+                    return Err("a selected file is outside the requested scope".to_owned());
                 }
                 Ok(reply)
             },

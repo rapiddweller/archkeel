@@ -149,6 +149,31 @@ mod source_port_tests {
             .expect("a reply for another snapshot must be refused");
         assert_eq!(refusal.part, "collector");
         assert!(refusal.reason.contains("snapshot"));
+        let mut alternate_scope = reply.clone();
+        alternate_scope.facts.source.scope = vec!["other".to_owned()];
+        alternate_scope.facts.inputs[0].path = "other/deployment.yaml".to_owned();
+        alternate_scope.facts.coverage.selected_files[0] = "other/deployment.yaml".to_owned();
+        alternate_scope.facts.evidence[0].file = "other/deployment.yaml".to_owned();
+        alternate_scope.facts.sources[0].rel_path = "other/deployment.yaml".to_owned();
+        let refusal = crate::Prepared::new(request.clone())
+            .collect(
+                None::<&fn() -> Duration>,
+                move |_| Ok(alternate_scope),
+                |_| Ok(()),
+            )
+            .err()
+            .expect("a reply for another scope must be refused");
+        assert!(refusal.reason.contains("scope"));
+        let mut outside = reply.clone();
+        outside.facts.inputs[0].path = "other/deployment.yaml".to_owned();
+        outside.facts.coverage.selected_files[0] = "other/deployment.yaml".to_owned();
+        outside.facts.evidence[0].file = "other/deployment.yaml".to_owned();
+        outside.facts.sources[0].rel_path = "other/deployment.yaml".to_owned();
+        let refusal = crate::Prepared::new(request.clone())
+            .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
+            .err()
+            .expect("a selected file outside the requested scope must be refused");
+        assert!(refusal.reason.contains("scope"));
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
         let refusal = crate::Prepared::new(request.clone())
@@ -166,6 +191,28 @@ mod source_port_tests {
             stored.reply().facts.entities[0].source_id.as_str(),
             "FILE-manifest"
         );
+        let mut partial = stored.reply().clone();
+        partial
+            .facts
+            .coverage
+            .selected_files
+            .push("ops/unread.yaml".to_owned());
+        partial.facts.coverage.full_scope = false;
+        let mut gap = archkeel_facts::Record::unknown(
+            archkeel_facts::ids::FactId::new("UNKNOWN-unread"),
+            "unread file",
+            None,
+            "",
+            archkeel_facts::GapFact::collection("unread file", ""),
+        );
+        if let archkeel_facts::GapFact::CollectionGap(data) = &mut gap.data {
+            data.file = Some("ops/unread.yaml".to_owned());
+        }
+        partial.facts.coverage.gaps.push(gap);
+        let (stored_partial, _, _) = crate::Prepared::new(request.clone())
+            .collect(None::<&fn() -> Duration>, move |_| Ok(partial), |_| Ok(()))
+            .expect("a valid partial scope must remain usable");
+        assert!(!stored_partial.reply().facts.coverage.full_scope);
         let mut invalid = request;
         invalid.scope.roots.clear();
         let refusal = crate::Prepared::new(invalid)
