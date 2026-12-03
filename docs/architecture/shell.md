@@ -80,21 +80,21 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 
 ## 5. Decision-authority matrix
 
-Every TARGET cell is a **PROPOSED TARGET** for the owner's joint decision.
+**STATIC.** This matrix records decision authority at `324580dcd`.
 
-| Decision | IS owner and evidence | TARGET owner |
-|---|---|---|
-| Response admission | STATIC — Shell checks semantic invariants, including passing rule rows and scope premise presence. It rejects a contradictory frame; no new verdict (`src/archkeel/cli/core_frame.py:171–185,270–389`). | Protocol owner defines invariants. Shell enforces them at the boundary. |
-| CLI exit and artifact result | STATIC — Shell maps PASS/CONDITIONAL PASS → 0, FAIL → 1, UNKNOWN → 2. A baseline can supply the comparison exit. A refusal or failed delivery is 2 normally and 1 in baseline mode (`src/archkeel/cli/core_exit.py:38–98`). | CLI owns operational outcome and process exit. Preserve the eval verdict and baseline outcome as separate values. |
-| Historical reply and freshness | STATIC — Explorer compares current fingerprints, saved file digests and required absences. `verify` can refuse a current claim without changing history (`src/archkeel/explorer_verdict.py:178–231,282–315`). | Snapshot service owns freshness. Eval continues to own the recorded verdict. |
-| Call and symbol class, component and finding basis | STATIC — Explorer checks target ID, status, candidate count and evidence class to recalculate call resolution. It infers symbol member kinds and ownership, constructs property rows, and maps finding basis and lineage. It assigns aggregate edge resolution by kind (`src/archkeel/explorer_queries.py:87–115`; `src/archkeel/explorer_symbols.py:19–94`; `src/archkeel/cli/core_explorer.py:81–134`; `src/archkeel/explorer_map.py:130–147`). | Model publishes normalized relations and ownership. Eval publishes finding basis. Indexes can filter, group and link those values. |
-| Rule view and labels | STATIC — CLI assembles premise IDs, status labels and open-window summaries. It keeps the frame's verdict status (`src/archkeel/cli/core_exit.py:118–180`). | Presentation owns labels and summaries of complete published lists. It does not decide the premise or window link. |
-| Story, direction and coverage class | STATIC — Explorer classifies checked story steps as proven, claim or unknown. Studio derives hop proof, map styling, direction labels and completeness wording from reply fields (`src/archkeel/explorer_stories.py:159–208`; `studio/src/explorer-story.ts:20–30`; `studio/src/explorer-map-view.ts:41–47`; `studio/src/explorer-map.ts:180–193`; `studio/src/explorer-story-routes.ts:78–102`; `studio/src/explorer.ts:39–54,174–191`). | Author owns claims. Collector and model publish evidence class and relations. Eval owns any policy verdict. Story and Studio show provenance and limits as published. |
-| Gate acceptance | STATIC — Gate separately judges whether the result meets CI policy. It accepts PASS or CONDITIONAL PASS and rejects unsupported rule statuses, UNKNOWN, FAIL, violations, or bad part membership. Its count mismatch check only tests counts above the number of listed rows (`tools/self_check_gate.py:27–33,56–144`; `src/archkeel/cli/core_exit.py:38–44`). | CI owns acceptance policy. Use one explicit policy on validated outcomes and delivery status. Keep it separate from architecture verdicts. |
+| Decision | IS owner and evidence |
+|---|---|
+| Response admission | STATIC — Shell checks semantic invariants, including passing rule rows and scope premise presence. It rejects a contradictory frame; no new verdict (`src/archkeel/cli/core_frame.py:171–185,270–389`). |
+| CLI exit and artifact result | STATIC — Shell maps PASS/CONDITIONAL PASS → 0, FAIL → 1, UNKNOWN → 2. A baseline can supply the comparison exit. A refusal or failed delivery is 2 normally and 1 in baseline mode (`src/archkeel/cli/core_exit.py:38–98`). |
+| Historical reply and freshness | STATIC — Explorer compares current fingerprints, saved file digests and required absences. `verify` can refuse a current claim without changing history (`src/archkeel/explorer_verdict.py:178–231,282–315`). |
+| Call and symbol class, component and finding basis | STATIC — Explorer checks target ID, status, candidate count and evidence class to recalculate call resolution. It infers symbol member kinds and ownership, constructs property rows, and maps finding basis and lineage. It assigns aggregate edge resolution by kind (`src/archkeel/explorer_queries.py:87–115`; `src/archkeel/explorer_symbols.py:19–94`; `src/archkeel/cli/core_explorer.py:81–134`; `src/archkeel/explorer_map.py:130–147`). |
+| Rule view and labels | STATIC — CLI assembles premise IDs, status labels and open-window summaries. It keeps the frame's verdict status (`src/archkeel/cli/core_exit.py:118–180`). |
+| Story, direction and coverage class | STATIC — Explorer classifies checked story steps as proven, claim or unknown. Studio derives hop proof, map styling, direction labels and completeness wording from reply fields (`src/archkeel/explorer_stories.py:159–208`; `studio/src/explorer-story.ts:20–30`; `studio/src/explorer-map-view.ts:41–47`; `studio/src/explorer-map.ts:180–193`; `studio/src/explorer-story-routes.ts:78–102`; `studio/src/explorer.ts:39–54,174–191`). |
+| Gate acceptance | STATIC — Gate separately judges whether the result meets CI policy. It accepts PASS or CONDITIONAL PASS and rejects unsupported rule statuses, UNKNOWN, FAIL, violations, or bad part membership. Its count mismatch check only tests counts above the number of listed rows (`tools/self_check_gate.py:27–33,56–144`; `src/archkeel/cli/core_exit.py:38–44`). |
 
 ## 6. Information contract: snapshot projection and acceptance
 
-**STATIC.** The [frame model and field assessment](native.md#6-information-contract-frame-entities-ids-and-fields) distinguish missing source links from losses in a client view.
+**STATIC.** The [frame model and field inventory](native.md#6-information-contract-frame-entities-ids-and-fields) distinguish missing source links from losses in a client view.
 
 | Mark | Frame information | SQLite and client output |
 |---|---|---|
@@ -104,39 +104,52 @@ Every TARGET cell is a **PROPOSED TARGET** for the owner's joint decision.
 
 **STATIC · acceptance scenario.** Ask MCP for all windows of a component, with approvals, premises, witnesses and source references. `map` and `children` give component identities and hierarchy. `rules` gives premise IDs and open-window counts. `unknowns(kind="window")` gives open-window summaries. `evidence` and `source` serve relationship locations. No tool returns the required window records (`src/archkeel/explorer_mcp.py:21–43,76–87,120–141`; `src/archkeel/explorer_verdict.py:386–415`).
 
-**PROPOSED TARGET.** Add an authoritative **`Window` → `Component.id`** relation, with explicit ambiguity or absence. Preserve window ID, approval, premise, witness and location references in the published index. Query those keys. Keep source origin and coverage visible. This requires work in the publisher, SQLite and MCP even after the frame supplies the missing owner link.
+## 7. Decided client and gate boundary
 
-## 7. Justified target architecture: client boundary
+**DECIDED · not implemented.** [The owner decisions](native.md#owner-decisions) and [binding round-4 handoffs](native.md#binding-round-4-handoffs) define the client boundary. D consumes and validates C's versioned frame. Preserve provenance, IDs and coverage. No fallback reconstruction. Studio and MCP share domain query semantics. A display group is never a real system component.
 
-1. **PROPOSED TARGET.** Let CLI, report, MCP, HTTP, Studio and the gate consume one checked, versioned frame. Keep snapshot indexing and freshness in Explorer. Retain the identity and coverage of the input frame.
-2. **PROPOSED TARGET.** Build a new view from published facts, IDs and classes. Add an index or route when the API does not expose them. Change the frame only when the domain owner must publish new information.
-3. **PROPOSED TARGET.** Deliver an HTML artifact from the same frame and distinguish artifact delivery from a verdict. Gate acceptance reads the command outcome and the frame without reclassifying the evidence.
+**DECIDED.** The CLI semantic check stays a boundary check. The gate reads status and run outcome; make gates on run outcome. A failed or refused run has no current verdict. No verdict is not UNKNOWN. Completed Discovery requires no contract and gives no verdict. Completed Verification binds its eval verdict to the confirmed contract. A missing required contract is a refusal. Bind mode and outcome so Discovery cannot satisfy Verification; transport failure can leave no frame.
 
-## 8. IS against TARGET: client evidence and open decisions
+**DECIDED · acceptance scenario.** For windows of a component, query the published owner relation and preserve each window's origin, approval, premises, witness and evidence references. Show explicitly unresolved owners. Studio and MCP use the same domain query. The [projection criteria](native.md#projection-versus-redundancy) apply to both.
 
-| Mark | IS finding or digest correction | PROPOSED TARGET |
+## 8. IS against DECIDED target: shell and client invariants
+
+| ID | DECIDED invariant | IS state at `324580dcd` and evidence |
 |---|---|---|
-| REFUTED | **E7/E8.** Clients do more than display frame decisions. Explorer derives call resolution, class membership and violation basis. Studio treats a resolved hop as proven. This is snapshot evidence, not proof of a runtime return. CLI operational exits also do not always equal the eval verdict ([decision matrix](#5-decision-authority-matrix); `src/archkeel/explorer_stories.py:193–208`). | Preserve source classes and qualifications. Give delivery its own outcome. |
-| STATIC | **E7 clarification.** Snapshot loss includes the layer list and budgets, not all layer data. Per-component layer survives. The production story checker uses snapshot calls; it does not parse source for subprocess arguments ([projection table](#6-information-contract-snapshot-projection-and-acceptance); `src/archkeel/explorer_stories.py:159–208`). | Keep adequate source rows and IDs for new views. Do not treat an omitted projection field as missing source evidence. |
-| STATIC | **E1/E8 corrections.** Git ignore launch errors and timeouts give an empty result. A nonzero process exit is not checked. `tools/report_gallery.py:94–109` summarizes the envelope; the subprocess code without a return-code check is at `tools/report_gallery.py:156–181,260–277`. The generic Studio API has no runtime decode; the source excerpt reader is an exception (`src/archkeel/cli/native_scan.py:147–173`; `studio/src/studio-api.ts:12–22,35–50`). | Read an explicit outcome at process and query boundaries. Keep client presentation separate from that outcome. |
-| REFUTED | **Gate comments and older shell text.** UNKNOWN alone is not green: the gate accepts PASS and CONDITIONAL PASS only. Gaps without a rejected status or another rejection condition do not automatically fail the gate. The violation-count check detects only counts above listed rows, not both directions (`tools/self_check_gate.py:27–33,70–86,97–144`; `src/archkeel/cli/core_exit.py:38–44`). | Specify acceptance once. Retain rejection of malformed or incomplete results without treating a count as an architecture decision. |
-| STATIC | Adding a Studio view can be Studio-only if the API already supplies its data. A new snapshot projection can need publisher, index, query and route changes. A missing source relation also needs its owner to publish it (`src/archkeel/cli/core_explorer.py:175–244`; `src/archkeel/explorer_queries.py:268–300,381–411`; `src/archkeel/cli/core_explorer_http.py:47–61,217–218`). | Make indexes and views replaceable. Prove the component-window query before claiming this boundary is complete. |
+| I1 | The shell projects the eval verdict as an exit only for a completed run. | **holds** — `exit_for` uses the verdict path only for `Outcome.VERDICT`, after successful delivery. The baseline uses its own comparison exit (`src/archkeel/cli/core_exit.py:47–59,74–98`). |
+| I2 | A crash or refusal is a distinct run outcome, never UNKNOWN or PASS. | **violated** — The envelope has a distinct outcome. Native execution failure has no status, but other refusal paths can publish UNKNOWN (`src/archkeel/cli/core_only.py:76–93,472–493`). |
+| I3 | The shell adds no observation. | **violated** — `_ignored_modules` adds Git observations from paths it derives from gap prose ([U6](native.md#u6)). |
+| Q1 | Clients filter, group, index, link and visualize. | **holds** — Indexed queries and Studio views perform these operations. The extra classifications violate Q2 (`src/archkeel/explorer_queries.py:268–300,381–411`; `studio/src/explorer-map.ts:175–197`). |
+| Q2 | Clients do not classify. | **violated** — Explorer recomputes call resolution and finding basis. Studio treats resolved hops as proven ([IS decision authority](#5-decision-authority-matrix)). |
+| Q3 | History and current are distinguishable. | **holds** — `verdict` labels history, and `verify` checks freshness without changing the historical verdict (`src/archkeel/explorer_verdict.py:207–231,282–315`). |
+| Q4 | Clients check transport without judging. | **violated** — The CLI checks the frame without judging, but Studio's generic JSON reader does not validate replies at runtime (`src/archkeel/cli/core_frame.py:290–327`; `studio/src/studio-api.ts:12–22,31–50`). |
+| Q5 | Studio and MCP use the same domain query semantics; synthetic display groups are typed as presentation. | **violated** — Shared operations call the same query function, but observed-only snapshot projection still stores layout groups as `component` rows (`src/archkeel/explorer_mcp.py:21–43`; `src/archkeel/cli/core_explorer_http.py:269–281`; `src/archkeel/cli/core_explorer.py:158–172,224–240`; `src/archkeel/explorer_queries.py:190–208`). |
 
-| UNKNOWN | What remains to decide or verify |
+**STATIC · [U7](native.md#u7).** Make accepts exit 2 before the gate reads the saved frame. That frame does not carry a later delivery failure. **UNKNOWN:** whether the self-check command can reach that combination (`Makefile:215–228`; `src/archkeel/cli/core_delivery.py:49–77`; `src/archkeel/cli/core_only.py:389–407`). The decided gate reads the run outcome as well as status.
+
+## 9. Removal and extension boundaries
+
+### Client removals and preconditions
+
+| DECIDED removal | Required condition |
 |---|---|
-| U8 — Gate delivery failure | The gate can read a saved frame after CLI exit 2. It cannot see a later artifact failure recorded only in the envelope. Whether the self-check command can reach that combination is unverified (`Makefile:215–228`; `src/archkeel/cli/core_delivery.py:49–77`; `src/archkeel/cli/core_only.py:389–407`). Confirm reachability before changing acceptance and delivery handling. |
-| U9 — Snapshot and report costs | Actual cache reuse, lock contention, retained-frame size and the cost of replacing the report rescan are unmeasured. Establish a budget and identity guarantees before removing the scan fallback or enlarging the snapshot. |
-| U10 — Client migration | Which client versions depend on synthetic rows, generated source references and history response shapes. Confirm parity, bounds and a versioning path before removing the old projections. |
+| Client classification, fallback reconstruction and lossy window/evidence projection | The publisher carries decisions, IDs, origin and ownership links, coverage and provenance. The component-window query reads those records, including an explicit unresolved owner. |
+| `_ignored_modules` shell observation | Remove it or publish the information as a collector fact with provenance. The CLI must not reconstruct it from gap text. |
+| Inline HTML, premise prose and duplicate gate inference | Render from the checked frame. The gate reads status and run outcome. Keep delivery failures separate from verdicts. |
 
-## 9. Removal candidates and preconditions
+**DECIDED.** One producer and one consumer path per semantic handoff. Coordinate a breaking contract change. No dual readers, dual writers or temporary compatibility path.
 
-| PROPOSED TARGET removal | Precondition |
-|---|---|
-| Explorer and Studio recomputation of evidence class, symbol kind, finding basis and ownership | Source owners publish the needed classes and links. MCP and Studio keep equivalent navigation, evidence, coverage and explicit unknowns. Keep layout and wording. |
-| Anonymous window gap projection and new location hashes | The index retains source window, fact and evidence IDs. It can resolve the MCP acceptance query and serve source safely, including references from old snapshots during migration. |
-| Shell Git ignore inference from gap prose | The collection owner supplies a typed ignore fact or an explicit unavailable result. The shell can keep the useful hint without reading the repository again. |
-| Explorer report fallback scan and inline HTML delivery | A checked artifact is bound to the same snapshot and frame identity. Preserve bounded storage, freshness checks and output failure reporting. |
-| Duplicate gate status or artifact inference and gallery acceptance by file presence | One validated outcome carries verdict, baseline and delivery separately. Establish U8 and keep an explicit CI acceptance policy. Check each system part against the intended inputs. |
+### Extension boundaries
+
+| Extension | STATIC today | DECIDED target boundary |
+|---|---|---|
+| New client | CLI uses the checked frame. Studio and MCP use the SQLite projection, which cannot expose all frame records ([snapshot projection](#6-information-contract-snapshot-projection-and-acceptance)). | Add a transport or presentation adapter to the same domain information. Do not add a new source of decisions. |
+| New MCP query | An operation is exposed through MCP registration and the SQLite query layer. Missing window links and rows need source and projection changes today (`src/archkeel/explorer_mcp.py:21–87,120–141`; `src/archkeel/explorer_queries.py:381–411`). | Query published IDs, relations and coverage through shared domain semantics. Do not reconstruct missing facts. |
+| New Studio view | A view can use existing HTTP rows. New data can require publisher, index, query and route changes (`src/archkeel/cli/core_explorer.py:175–244`; `src/archkeel/cli/core_explorer_http.py:47–61,217–218`; `studio/src/studio-api.ts:12–22`). | Add presentation over the same information as MCP. No core or model change for a view of existing information. Type synthetic groups as presentation. |
+| Agent story | The existing checker links snapshot definitions and calls. It can label a step proven from snapshot evidence. External systems are author claims (`src/archkeel/explorer_stories.py:159–208,211–248`; `src/archkeel/explorer_story_external.py:22–31`). | Agent text stays a claim. Link published evidence and provenance without changing its class. No new story feature in round 4. |
+| Interview agent proposing contract changes | CLI can produce a draft; current observed-only Explorer uses one as scan input in a temporary copy (`src/archkeel/cli/init_draft.py:391–413`; `src/archkeel/cli/core_explorer.py:41–68`). | An agent can ask and propose. A draft is typed apart from confirmed intent. Only the owner confirms the contract. No interview feature in round 4. |
+
+**DECIDED.** New evidence sources use [the producer boundary](native.md#extension-boundaries). No new client or query changes which component owns a fact, assignment or judgment.
 
 **STATIC.** The generated component graph below records imports. It does not show process calls or SQLite publication.
 

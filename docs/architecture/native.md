@@ -314,20 +314,20 @@ sequenceDiagram
 
 ## 5. Decision-authority matrix
 
-Every TARGET cell is a **PROPOSED TARGET** for the owner's joint decision.
+**STATIC.** This matrix records decision authority at `324580dcd`.
 
-| Decision | IS owner and evidence | TARGET owner |
-|---|---|---|
-| Grammar, bounds and valid tree | STATIC — Contract parser checks grammar; core owns bounded loading and refusal (`native/contract/src/json.rs:57–67`; `native/core/src/contract.rs:200–215`; `native/core/src/scan_contracts.rs:89–125`). | Contract owns validity. Core executes the load and reports the result. |
-| Capability, build permission and available evidence | STATIC — Core `Capability` admits by profile and `rust_facts_configured`; the operator enables builds. Rust prep checks the declared premise and actual toolchain evidence later (`native/core/src/capability.rs:53–82,95–158`; `native/collect/src/lib.rs:355–365`; `native/core/src/scan.rs:264–270`; `native/collect/src/rustc_facts_preparation.rs:57–84,104–136`). | Adapter reports supported evidence and limits. Contract admission uses one capability interface. Operator retains build permission. Eval judges actual coverage. |
-| Evidence class and written or runtime relation | STATIC — Collectors observe and resolve. Python also binds literal loaders, derives closed initialization and annotation sufficiency, and creates direct and constructed-call witnesses. Rust infers handovers. Model classifies gaps as windows (`native/python/src/survey/literal.rs:60–117`; `native/python/src/survey/mod.rs:154–208,309–350,422–475`; `tools/rustc-facts/src/written_handovers.rs:35–149`; `native/model/src/gaps.rs:113–136`). | Collector owns observations and language bindings. Model owns normalized relations and assignment. Eval owns policy conclusions about evidence. |
-| Producer trust, source scope and sufficiency | STATIC — Store validates facts and core controls trust. Collector supplies scope and exclusions; model issues rule-specific `ScopeComplete`. Eval applies holds. UML still uses a global exclusion hold for written completeness (`native/store/src/lib.rs:71–90`; `native/core/src/engine.rs:203–243`; `native/collect/src/lib.rs:326–350`; `native/model/src/scope_order.rs:65–132`; `native/model/src/scope.rs:49–80`; `native/eval/src/lib.rs:134–171`; `native/eval/src/uml.rs:64–73`). | Store and core keep admission and trust checks. Model supplies the read set, exclusions and evidence gaps. Eval decides sufficiency for that read set. |
-| Human approval and matching | STATIC — Contract stores reviewer metadata and digest. Model matches it to a window, assigns `Window.approval` and can remove a coverage hold. A pattern can contain multiple members; the anchor hashes the ordinal and the matcher hashes the copy count (`native/contract/src/window_patterns.rs:131–154,168–224`; `native/facts/src/data/gap_data.rs:171–197`; `native/model/src/window_patterns.rs:27–130`; `native/model/src/gaps.rs:137–171`; `native/model/src/gap_effects.rs:192–204`). | Independent human reviewer owns the individual decision. Collector supplies a witness. Eval decides applicability and scope effect once. Ambiguity stays unapproved; no ordinal or family approval. |
-| Premise and allowed effect | STATIC — Model selects rule premises and judges reach and permission. Eval applies them. Report computes `fail_from_declared_reach`. UML applies all graph approvals after its linked-window check (`native/model/src/premises.rs:76–151`; `native/model/src/door_reach.rs:297–495`; `native/model/src/window_effects.rs:16–159`; `native/eval/src/decide.rs:102–150,240–247`; `native/eval/src/uml.rs:35–61`; `native/report/src/assumed.rs:236–255`). | Contract records declared premises. Model publishes their relations and observed effects. Eval selects premises used by each decision and publishes the declared-reach basis. |
-| Declared-rule verdicts | STATIC — Eval decides and folds findings. Model also makes the `Unused::Fail` judgment. `forbidden_construct` can discard collected violations at the work limit; eval then returns UNKNOWN (`native/model/src/published.rs:454–493`; `native/eval/src/constructs.rs:15–68`; `native/eval/src/decide.rs:226–258`). | Eval owns all rule decisions. A known violation survives a work limit; an incomplete search cannot prove absence. |
-| UML and built-in verdicts | STATIC — Eval decides UML, fixed loads and window inventory. A fixed load can FAIL. An open window FAILs the inventory. Missing evidence can hold other results UNKNOWN. An applicable approval can qualify a pass (`native/eval/src/uml.rs:35–73`; `native/eval/src/builtin.rs:24–56,87–126`). | Eval retains these verdicts. Use only a linked, applicable approval to qualify a result. |
-| Run, system and baseline | STATIC — Eval folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. Core supplies the part summaries and builds a separate baseline comparison (`native/eval/src/conformity.rs:26–34`; `native/eval/src/run.rs:110–232`; `native/core/src/system.rs:35–55,274–287`; `native/core/src/dual_run.rs:314–324`; `native/core/src/baseline_frame.rs:275–302`). | Eval retains architecture verdicts. The baseline comparator owns its separate result. A typed join supplies complete part status and scope without a second policy. |
-| Reason and view classification | STATIC — Report classifies reasons and declared-reach links. Core classifies topology for display; clients classify again in the [shell authority matrix](shell.md#5-decision-authority-matrix) (`native/report/src/explain.rs:219–285`; `native/report/src/assumed.rs:236–255`; `native/core/src/topology_projection.rs:265–292,333–346`). | Eval publishes rule reasons and basis. Model publishes graph semantics. Presentation owns wording and layout only. |
+| Decision | IS owner and evidence |
+|---|---|
+| Grammar, bounds and valid tree | STATIC — Contract parser checks grammar; core owns bounded loading and refusal (`native/contract/src/json.rs:57–67`; `native/core/src/contract.rs:200–215`; `native/core/src/scan_contracts.rs:89–125`). |
+| Capability, build permission and available evidence | STATIC — Core `Capability` admits by profile and `rust_facts_configured`; the operator enables builds. Rust prep checks the declared premise and actual toolchain evidence later (`native/core/src/capability.rs:53–82,95–158`; `native/collect/src/lib.rs:355–365`; `native/core/src/scan.rs:264–270`; `native/collect/src/rustc_facts_preparation.rs:57–84,104–136`). |
+| Evidence class and written or runtime relation | STATIC — Collectors observe and resolve. Python also binds literal loaders, derives closed initialization and annotation sufficiency, and creates direct and constructed-call witnesses. Rust infers handovers. Model classifies gaps as windows (`native/python/src/survey/literal.rs:60–117`; `native/python/src/survey/mod.rs:154–208,309–350,422–475`; `tools/rustc-facts/src/written_handovers.rs:35–149`; `native/model/src/gaps.rs:113–136`). |
+| Producer trust, source scope and sufficiency | STATIC — Store validates facts and core controls trust. Collector supplies scope and exclusions; model issues rule-specific `ScopeComplete`. Eval applies holds. UML still uses a global exclusion hold for written completeness (`native/store/src/lib.rs:71–90`; `native/core/src/engine.rs:203–243`; `native/collect/src/lib.rs:326–350`; `native/model/src/scope_order.rs:65–132`; `native/model/src/scope.rs:49–80`; `native/eval/src/lib.rs:134–171`; `native/eval/src/uml.rs:64–73`). |
+| Human approval and matching | STATIC — Contract stores reviewer metadata and digest. Model matches it to a window, assigns `Window.approval` and can remove a coverage hold. A pattern can contain multiple members; the anchor hashes the ordinal and the matcher hashes the copy count (`native/contract/src/window_patterns.rs:131–154,168–224`; `native/facts/src/data/gap_data.rs:171–197`; `native/model/src/window_patterns.rs:27–130`; `native/model/src/gaps.rs:137–171`; `native/model/src/gap_effects.rs:192–204`). |
+| Premise and allowed effect | STATIC — Model selects rule premises and judges reach and permission. Eval applies them. Report computes `fail_from_declared_reach`. UML applies all graph approvals after its linked-window check (`native/model/src/premises.rs:76–151`; `native/model/src/door_reach.rs:297–495`; `native/model/src/window_effects.rs:16–159`; `native/eval/src/decide.rs:102–150,240–247`; `native/eval/src/uml.rs:35–61`; `native/report/src/assumed.rs:236–255`). |
+| Declared-rule verdicts | STATIC — Eval decides and folds findings. Model also makes the `Unused::Fail` judgment. `forbidden_construct` can discard collected violations at the work limit; eval then returns UNKNOWN (`native/model/src/published.rs:454–493`; `native/eval/src/constructs.rs:15–68`; `native/eval/src/decide.rs:226–258`). |
+| UML and built-in verdicts | STATIC — Eval decides UML, fixed loads and window inventory. A fixed load can FAIL. An open window FAILs the inventory. Missing evidence can hold other results UNKNOWN. An applicable approval can qualify a pass (`native/eval/src/uml.rs:35–73`; `native/eval/src/builtin.rs:24–56,87–126`). |
+| Run, system and baseline | STATIC — Eval folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. Core supplies the part summaries and builds a separate baseline comparison (`native/eval/src/conformity.rs:26–34`; `native/eval/src/run.rs:110–232`; `native/core/src/system.rs:35–55,274–287`; `native/core/src/dual_run.rs:314–324`; `native/core/src/baseline_frame.rs:275–302`). |
+| Reason and view classification | STATIC — Report classifies reasons and declared-reach links. Core classifies topology for display; clients classify again in the [shell authority matrix](shell.md#5-decision-authority-matrix) (`native/report/src/explain.rs:219–285`; `native/report/src/assumed.rs:236–255`; `native/core/src/topology_projection.rs:265–292,333–346`). |
 
 ## 6. Information contract: frame entities, IDs and fields
 
@@ -341,66 +341,174 @@ Every TARGET cell is a **PROPOSED TARGET** for the owner's joint decision.
 | STATIC | Site, evidence, definition and owner | `explorer[].{calls,imports,symbols}[].evidence_ids[]`, `Window.evidence[]` and `collection_gaps[].evidence[]` link to `locations` keys. Calls name `source_definition_id` and `target_definition_id` → symbol `id`, when present. `topology.modules[].component` and `components[].parent` link to `components[].id`. A window can carry `file` and `line` instead of evidence IDs (`native/core/src/explorer.rs:39–46,123–173,188–201,236–252`; `native/core/src/frame_parts.rs:117–131,249–282`; `native/model/src/gaps.rs:72–90,215–224,253–268`; `native/core/src/topology_projection.rs:55–84,220–230,265–292`). |
 | STATIC | Applied reach, system part, interface and baseline | `fail_from_declared_reach[rule_id][]` carries declaration IDs → `trojan_horse_reach[].id`. `system.interfaces[].source/target` link to `system.parts[].id`. `system.parts[].rules[]` names rules. `baseline` stores comparison plus optional output bytes (`native/report/src/assumed.rs:72–92,214–255`; `native/core/src/frame_parts.rs:368–416`; `native/core/src/baseline_frame.rs:55–62`). |
 
-The table covers every top-level schema field. An assessment applies to its information. It does not fix a new wire shape. Every keep, projection or removal is a **PROPOSED TARGET** unless marked **UNKNOWN**.
+**STATIC.** The table covers every top-level schema field at `324580dcd`. See the [decided projection boundary](#projection-versus-redundancy) for target treatment.
 
-| Frame field | STATIC origin and meaning | Assessment |
-|---|---|---|
-| `protocol`, `engine`, `contract_digest` | Frame version, producer name and contract identity (`native/report/src/ruling.rs:306–310`; `native/core/src/dual_run.rs:254–257,347–364`). | Keep each. |
-| `status`, `rules` | Eval verdict and rule results (`native/report/src/ruling.rs:306–311`; `native/core/src/rules.rs:79–128`). | Keep both. |
-| `details`, `violations` | Violation detail rows and their per-rule counts (`native/report/src/ruling.rs:108–116,323–327`; `native/report/src/ruling_rows.rs:156–175`). | Keep `details`. Remove `violations` counts only if details are complete and consumers can count them. |
-| `windows`, `window_inventory` | Model window rows and eval completeness; report adds a count (`native/report/src/ruling_rows.rs:156–189,195–216`). | Keep records and explicit completeness. Project the count only from a complete list of findings for that inventory. |
-| `rule_windows`, `window_patterns` | Rule links and expected/accepted pattern coverage (`native/report/src/ruling_rows.rs:46–76,195–215`). | Keep rule links, expected counts and accepted IDs while supported. Project `rule_windows.count` and `accepted.count` from complete ID lists. |
-| `premises`, `premise`, `assuming` | Applied rule premises; a collector scope premise; prose about premises (`native/report/src/assumed.rs:19–44,74–127`; `native/report/src/ruling.rs:265–266,328–332`). | Keep both structured inputs with stable identity. Render `assuming` in presentation. |
-| `trojan_horse_reach`, `fail_from_declared_reach` | Applied declarations and the basis links for failures (`native/report/src/assumed.rs:78–84,197–255`). | Keep both relations with their IDs. Project `covered_count` from the complete `covered` list. |
-| `rust_indirect_calls`, `platform_coverage` | Rust compiler inventory and coverage for other platforms. The separate indirect report always sets its `approval` field to `None` (`native/report/src/ruling.rs:145–177,316–321`). | Keep the measured inventory and coverage. Join real approval state by ID; retire the always-empty copy after migration. |
-| `explained`, `unknown_kinds`, `beyond` | Rule reasons, reason classes and historical comparison context (`native/report/src/ruling.rs:108–116,323–327`; `native/report/src/ruling_rows.rs:96–102,219–230`). | Keep each meaning. Give the class and reason one owner. |
-| `scope`, `scope_holds`, `excluded_sources` | Run scope, specific holds and excluded paths (`native/report/src/ruling.rs:120–130,328–332`). | Keep all three. Distinguish insufficiency from an observed open window. |
-| `notes`, `rule_rationales`, `explain` | Run notes, contract rationales, and structured reason and audit rows (`native/report/src/assumed.rs:74–79,98–105`; `native/core/src/dual_run.rs:310–311,335–346`; `native/report/src/explain.rs:207–217,233–258`). | Keep each. Publish reason links from their owners; render prose from those records. |
-| `explorer`, `topology` | Selected source and relationship records, and bounded module/component topology (`native/core/src/explorer.rs:19–30,216–265`; `native/core/src/topology_projection.rs:28–41,113–197`). | Keep each domain fact and relation. Move view labels, layout grouping, samples and budgets to an explicit projection. |
-| `measures`, `file_sizes`, `locations` | Measures, file-size inventory and evidence locations keyed by ID (`native/core/src/frame_parts.rs:29–47,135–146,249–282`; `native/core/src/scan_contracts.rs:61–87`). | Keep each. Preserve source evidence IDs across projections. |
-| `collection_gaps`, `gaps`, `unsupported` | Collector limits; rule or command gaps; reasons for unavailable rule, section or report output (`native/core/src/frame_parts.rs:43–50,105–133,149–152`; `native/core/src/baseline_frame.rs:64–99`; `native/report/src/engine_frame.rs:88–105`). | Keep all meanings. Retain the collector gap ID. Consolidate only overlapping `unsupported.rules` and `gaps` after mapping scope, kind, reason and action. |
-| `self_test`, `system` | Checked inputs and reply status; system parts, interfaces and status (`native/core/src/frame_parts.rs:88–103,154–178,368–416`; `native/core/src/dual_run.rs:359–364`). | Keep each. Keep part membership, capability and scope explicit. |
-| `baseline` | Comparison result and optional `file` bytes (`native/core/src/baseline_frame.rs:55–62`). | Keep comparison. Send `baseline.file` as an artifact when the write interface can carry it. |
-| `sections` | Named legacy rows. Live scan requests an empty list; harness can request rows (`native/core/src/scan.rs:345–352`; `native/core/src/dual_run.rs:105–110,310–313,354–358`). | **UNKNOWN U1.** Keep pending proof of consumer parity before selecting a replacement. |
-| `html` | Optional HTML generated from the frame (`native/report/src/engine_frame.rs:99–119`; `native/core/src/system.rs:130–136`). | Send as a separate artifact bound to the same frame. |
-
-## 7. Justified target architecture
-
-1. **PROPOSED TARGET.** Publish a typed frame with stable references. Model publishes assignment and normalized relations. Eval publishes verdict, reason and applied premise links. Keep explicit coverage and missing IDs so a query can return UNKNOWN without inventing a fact.
-2. **PROPOSED TARGET.** Match one human approval to one uniquely identified operation and measured effect. Reject ambiguous identity. Report rejected candidates and why. Retain the observation if the approval does not apply.
-3. **PROPOSED TARGET.** Keep adapters behind one typed collection interface. Put language settings and Rust syntax/receipt reconciliation with the adapter. Add a language by adding that adapter and registering it at the composition root. Keep contract validity, configured capability and evidence sufficiency distinct.
-4. **PROPOSED TARGET.** Join typed system parts before encoding. Retain one versioned frame and explicit additive or versioned migrations. Keep HTML, CLI and Explorer views downstream. New views of published data need no model registry, core dispatch or second scan.
-
-## 8. IS against TARGET: evidence and open decisions
-
-| Mark | IS finding or digest correction | PROPOSED TARGET |
-|---|---|---|
-| REFUTED | **E1/E2.** Collect is not the only crate that names a language. Core reads the Rust premise and copies the Rust report field. The capability refusal text says permission and premise, but admission reads `rust_type_reach || build_allowed`. Later legacy-check eligibility and actual receipt production are separate predicates, not a second invocation of the same admission check (`native/collect/src/lib.rs:7–13,355–360`; `native/core/src/scan.rs:264–270`; `native/core/src/system.rs:417–425`; `native/core/src/capability.rs:140–157`; `native/collect/src/rustc_facts_preparation.rs:104–136`). | Put language-specific policy behind the capability and adapter interface. Give each refusal the reason for the predicate it actually checked. |
-| REFUTED | **E3.** TypeScript and Dart headers name more sections than these replies write. Both write imports and unknowns. Dart also sets live fields. Version 10 identifies the Python request, not the native compressed reply, which uses 11 (`native/typescript/src/collect.rs:5–11`; `native/typescript/src/records.rs:38–48,92–110`; `native/dart/src/import_survey/reply.rs:5–6,53–105`; `native/facts/src/protocol.rs:24–48`). | Generate capability descriptions from the admitted reply contract. Keep live facts explicit. |
-| REFUTED | **E4/E5.** Central eval does not give eval sole approval authority. Model matches and changes scope. A pattern can approve several distinct members. B2 rejects duplicate anchors and invalidates a prior match when the copy count changes, but equal count with a replaced occurrence can preserve its ordinal and match. UML can qualify a pass with an unrelated graph approval ([authority evidence](#5-decision-authority-matrix)). | Use individual identity without ordinals. Move applicability and qualification to eval. |
-| REFUTED | **E5/E6.** A batch can lose known construct violations and become UNKNOWN. Report is not pure rendering: it interprets holds and declared reach. HTML row decoding defaults missing fields to empty values. The collector gap ID exists upstream and is dropped in the frame. The digest field list also omits `protocol`; it is a schema field (`native/eval/src/constructs.rs:15–68`; `native/eval/src/decide.rs:226–231`; `native/report/src/explain.rs:219–285`; `native/report/src/assumed.rs:236–255`; `native/report/src/html_frame.rs:17–24`; `native/core/src/frame_parts.rs:105–133`; `native/report/src/ruling.rs:83–85`). | Keep observed failures under limits. Publish explicit reason classes, IDs and coverage, then render. |
-| STATIC | **E2/E4 clarification.** The shared graph uses root reach and patterns. A mounted model reads its own patterns for page-boundary matching and its own inventory. Some gaps carry module evidence. That does not establish an owner or source fact for every window. The matcher also returns no typed candidate or rejection list (`native/core/src/contract.rs:129–164`; `native/model/src/graph.rs:103–116,140–158`; `native/model/src/model.rs:125–154,173–180`; `native/model/src/gaps.rs:45–65,72–97,232–272`; `native/model/src/window_patterns.rs:45–70,85–130`). | Publish supported owner relations and failed approval matches. Represent missing and ambiguous links explicitly. |
-
-| UNKNOWN | What remains to decide or verify |
+| Frame field | STATIC origin and meaning |
 |---|---|
-| U1 — Legacy sections and compatibility | Which harness and external consumers still need the old rows, and whether the frame replaces their IDs, ordering and semantics. Blocks removal of the section path and affected fields. |
-| U2 — Reviewer independence | The digest verifies entry content. The parser checks nonempty `approved_by`, not reviewer identity or independence (`native/contract/src/window_patterns.rs:168–224`). Blocks a decision on approval admission and migration. |
-| U3 — Mounted contract effect | Shared graph needs use root reach and patterns; mounted models add local page-pattern and inventory decisions. The verdict effect is unknown. Establish parity before moving those decisions. |
-| U4 — Baseline cost | Baseline settings can cause a second derivation. Its runtime cost and the cost of retaining typed relations were not measured (`native/core/src/dual_run.rs:263–275`). The cost of the second derivation blocks a performance-based removal decision. |
-| U5 — Identity and ownership coverage | Which non-ordinal witnesses distinguish observations across edits, and which outside, ambiguous or synthetic operations have a unique model owner. Blocks full window-query coverage and automatic approval migration. |
-| U6 — Record completeness and compatibility | Whether violation details and retained IDs cover all published counts, and which versioned clients need the old fields or present bounds. Blocks dropping counts or changing the contract. |
-| U7 — Collector decision boundary | Which current Python and Rust inference steps can reduce to observations without losing a written relation or making an open one appear closed. Blocks removing those proof paths. |
+| `protocol`, `engine`, `contract_digest` | Frame version, producer name and contract identity (`native/report/src/ruling.rs:306–310`; `native/core/src/dual_run.rs:254–257,347–364`). |
+| `status`, `rules` | Eval verdict and rule results (`native/report/src/ruling.rs:306–311`; `native/core/src/rules.rs:79–128`). |
+| `details`, `violations` | Violation detail rows and their per-rule counts (`native/report/src/ruling.rs:108–116,323–327`; `native/report/src/ruling_rows.rs:156–175`). |
+| `windows`, `window_inventory` | Model window rows and eval completeness; report adds a count (`native/report/src/ruling_rows.rs:156–189,195–216`). |
+| `rule_windows`, `window_patterns` | Rule links and expected/accepted pattern coverage (`native/report/src/ruling_rows.rs:46–76,195–215`). |
+| `premises`, `premise`, `assuming` | Applied rule premises; a collector scope premise; prose about premises (`native/report/src/assumed.rs:19–44,74–127`; `native/report/src/ruling.rs:265–266,328–332`). |
+| `trojan_horse_reach`, `fail_from_declared_reach` | Applied declarations and the basis links for failures (`native/report/src/assumed.rs:78–84,197–255`). |
+| `rust_indirect_calls`, `platform_coverage` | Rust compiler inventory and coverage for other platforms. The separate indirect report always sets its `approval` field to `None` (`native/report/src/ruling.rs:145–177,316–321`). |
+| `explained`, `unknown_kinds`, `beyond` | Rule reasons, reason classes and historical comparison context (`native/report/src/ruling.rs:108–116,323–327`; `native/report/src/ruling_rows.rs:96–102,219–230`). |
+| `scope`, `scope_holds`, `excluded_sources` | Run scope, specific holds and excluded paths (`native/report/src/ruling.rs:120–130,328–332`). |
+| `notes`, `rule_rationales`, `explain` | Run notes, contract rationales, and structured reason and audit rows (`native/report/src/assumed.rs:74–79,98–105`; `native/core/src/dual_run.rs:310–311,335–346`; `native/report/src/explain.rs:207–217,233–258`). |
+| `explorer`, `topology` | Selected source and relationship records, and bounded module/component topology (`native/core/src/explorer.rs:19–30,216–265`; `native/core/src/topology_projection.rs:28–41,113–197`). |
+| `measures`, `file_sizes`, `locations` | Measures, file-size inventory and evidence locations keyed by ID (`native/core/src/frame_parts.rs:29–47,135–146,249–282`; `native/core/src/scan_contracts.rs:61–87`). |
+| `collection_gaps`, `gaps`, `unsupported` | Collector limits; rule or command gaps; reasons for unavailable rule, section or report output (`native/core/src/frame_parts.rs:43–50,105–133,149–152`; `native/core/src/baseline_frame.rs:64–99`; `native/report/src/engine_frame.rs:88–105`). |
+| `self_test`, `system` | Checked inputs and reply status; system parts, interfaces and status (`native/core/src/frame_parts.rs:88–103,154–178,368–416`; `native/core/src/dual_run.rs:359–364`). |
+| `baseline` | Comparison result and optional `file` bytes (`native/core/src/baseline_frame.rs:55–62`). |
+| `sections` | Named legacy rows. Live scan requests an empty list; harness can request rows (`native/core/src/scan.rs:345–352`; `native/core/src/dual_run.rs:105–110,310–313,354–358`). |
+| `html` | Optional HTML generated from the frame (`native/report/src/engine_frame.rs:99–119`; `native/core/src/system.rs:130–136`). |
 
-## 9. Removal candidates and preconditions
+## 7. Decided target architecture
 
-| PROPOSED TARGET removal | Precondition |
+**DECIDED.** The owner approved D1–D10 at 09:41 UTC and D11–D15 with the D6 precision at 09:45 UTC on 2026-12-03 in `ArchKeel Owner Decisions.md`. The decisions bind round 4. They do not describe the frozen implementation.
+
+ArchQL means ArchKeel and its existing capabilities. It is not a query language or a query engine, and it adds no infrastructure. Discovery, Verification and Intelligence use one architecture.
+
+### Owner decisions
+
+| Decision | DECIDED requirement | Structural cause |
+|---|---|---|
+| <a id="d1"></a>D1 | Approval, scope, premise, `unused_public` and reach decisions move from model to eval. | [U1](#u1) |
+| <a id="d2"></a>D2 | Every eval check returns violations **AND** holds; no either type. | [U2](#u2) |
+| <a id="d3"></a>D3 | One approval equals one operation; there is no ordinal, count or group of members in the approval, and ambiguous operations stay unapproved. | [U2](#u2) |
+| <a id="d4"></a>D4 | Remove collector value-flow and closed-world proofs; a directly written literal stays a door. | [U1](#u1), [U5](#u5) |
+| <a id="d5"></a>D5 | Remove `html` and `assuming` from the frame, put IDs in, link each window to its origin and component or explicit `Unknown`, mark completeness or truncation, and keep derived counts as projections. | [U2](#u2), [U3](#u3), [U4](#u4) |
+| <a id="d6"></a>D6 | Client projection is lossless with no client classification; the gate reads status and run outcome, and the CLI semantic check stays a boundary check. | [U1](#u1), [U3](#u3), [U7](#u7) |
+| <a id="d6-precision"></a>D6 precision | Studio and MCP consume the same information and domain query semantics; different transport and presentation adapters are allowed, and synthetic display groups never appear as real system components. | [U1](#u1), [U3](#u3), [U4](#u4) |
+| <a id="d7"></a>D7 | The publisher builds topology and Explorer projections with truncation markers, clients own labels, and `model::Section` and `Rows` are removed. | [U4](#u4) |
+| <a id="d8"></a>D8 | Remove Rust knowledge from core and orchestration; use closed enum registration with no plugins. | [U5](#u5) |
+| <a id="d9"></a>D9 | Join system parts by type and remove `_ignored_modules` or make it a collector fact. | [U6](#u6) |
+| <a id="d10"></a>D10 | Reviewer identity stays a visible premise, and make gates on the run outcome. | [U7](#u7) |
+| <a id="d11"></a>D11 | Discovery runs without a contract and without a verdict; run outcome and architecture verdict are separate, “not evaluated” is not a fifth verdict, and Discovery never replaces requested Verification, which refuses without the required contract. | [U2](#u2), [U7](#u7) |
+| <a id="d12"></a>D12 | Observed information, declared intent and domain assignments stay distinguishable; every published relation carries the provenance and evidence needed to interpret it, a Helm chart proves a deployment declaration rather than an executed deployment, and no communication relations are invented. | [U3](#u3), [U6](#u6) |
+| <a id="d13"></a>D13 | Shared architecture does not assume every source is a programming language or every entity a module; language collectors are one group of evidence producers, with no generic adapter infrastructure or universal ontology now. | [U5](#u5) |
+| <a id="d14"></a>D14 | Collection may follow the use case and needed check scope; not collected, not supported, incompletely collected and completely collected with empty result are different states, with no collect-everything. | [U2](#u2), [U3](#u3) |
+| <a id="d15"></a>D15 | Agents may ask and propose contract changes; drafts are neither effective intent nor measured facts, the confirmed contract stays the one persisted source of intended architecture, and a `decided_by` string is no technical identity proof. | [U1](#u1), [U7](#u7) |
+
+### One information model
+
+**DECIDED.** The versioned frame is authoritative for the information it publishes. One authority originates each kind.
+
+| Kind | Authority | Meaning |
+|---|---|---|
+| Observation | Evidence producer | A measured fact or a stated collection limit. Language collectors form one group of evidence producers. |
+| Declaration | Owner, through the confirmed contract | Effective architectural intent. The confirmed contract is its only persisted source. |
+| Assignment | Model | A domain relation such as component ownership. Each relation cites its provenance and evidence. |
+| Judgment | Eval | A verdict, its basis, and any applied premise. Judgment is optional and present only when Verification is requested and the required contract exists. |
+| Proposal | Agent | A draft is a claim. It is never a measured fact or published as intent in the frame. Only human confirmation changes effective intent. |
+
+**DECIDED.** Run outcome and architecture verdict are separate. A completed Discovery run has no architecture verdict. “Not evaluated” is not a fifth verdict. Verification without the required contract is a refusal.
+
+| D14 collection state | DECIDED meaning |
 |---|---|
-| Ordinal/count approval identity and multi-member approval entries | An individual witness identifies a unique operation across allowed edits. Tests reject same-item copies and replacement occurrences. Migrate or review old approvals; do not broaden them. |
-| Model's verdict-shaped scope, permission and unused-public judgments; report's premise and hold classification | Eval consumes typed evidence and reproduces all justified decisions. Include mounts, open windows, declared effects, incomplete coverage and a found violation under a limit. |
-| `model::Section`, uninhabited `Rows`, core section dispatch and JSON-to-typed conversion | Establish U1. Preserve any used records in the frame or version the change. The live scan already asks for no sections (`native/model/src/section.rs:33–169`; `native/model/src/model.rs:26–30,373–377`; `native/core/src/sections.rs:22–105`; `native/core/src/topology.rs:30–165`; `native/core/src/frame_parts.rs:71–85`; `native/core/src/scan.rs:345–352`). |
-| Hand-listed JSON join, Rust-specific report keys in core, and shared orchestration rewriting Rust evidence | Typed joining retains part identity, refusals, coverage and every contract field. The Rust adapter produces the same verified evidence, including missing receipt behavior. |
-| Inline artifacts, prose, derived counts and duplicate gap shape | Meet the field preconditions in [Information contract](#6-information-contract-frame-entities-ids-and-fields). Bind artifacts to the producing frame. Version the contract and migrate readers first. |
-| Saved collector wire paths and legacy inference paths with no owner or consumer | Inventory all uses. Show a supported replacement for any harness or fixture. Prove U7 before removing a path that changes evidence or verdicts. |
+| Not collected | The use case or check did not request that information. |
+| Not supported | The evidence producer does not support that information. |
+| Incompletely collected | The requested scope was not covered; any observed results remain visible. |
+| Completely collected with empty result | The producer covered the requested scope and found no results. Empty requires coverage. |
+
+### Round-4 guardrails
+
+- **DECIDED.** No shared type assumes language is the only source or module is the only entity.
+- **DECIDED.** No code reads a missing contract as UNKNOWN.
+- **DECIDED.** Every relation published in round 4 carries provenance and the evidence needed to interpret it.
+- **DECIDED.** Empty only with coverage.
+
+**DECIDED.** Round 4 does not add Docker, Helm, interview or story features. It establishes the boundaries that keep those features from changing existing authorities.
+
+### Binding round-4 handoffs
+
+**DECIDED · not implemented.** The lane letters identify handoff owners, not new runtime parts.
+
+| Handoff | Required contract |
+|---|---|
+| B → A and B → C | B owns observations, scoped coverage and witnesses. Carry snapshot, producer, typed fact/site/gap IDs and evidence references. A limit retains measured facts and adds coverage gaps. Distinguish not requested, not supported, partial and complete, including complete with an empty result. Carry publication truncation separately. Source and entity kinds are not limited to languages and modules. Use existing concrete types where possible; no universal ontology. B emits a witness or explicit ambiguity. B emits no approval or ownership. Neither an ordinal nor an occurrence count identifies a witness. |
+| A → C | A's model owns assignments and relations to the confirmed contract. These include the window origin and an explicitly unresolved component owner when necessary. A's eval alone decides conformity, scope sufficiency, approval applicability and applied premises. Preserve violations and holds together, including LIMIT after a proven finding. Declaration authority stays with the confirmed, versioned Architecture Contract. |
+| C → D | C publishes the authoritative records and references in one versioned frame. C may derive checked projections. It does not invent or reinterpret relationships. D validates and consumes the frame and preserves provenance, IDs and coverage. Studio and MCP share domain query semantics. D never reconstructs missing facts or presents a display node as a real component. |
+
+**DECIDED · D11 end to end.** Bind request mode and run outcome so Discovery cannot satisfy Verification. Completed Discovery requires no contract and has no verdict. Completed Verification has an eval verdict and a confirmed contract binding. Refuse Verification when the required contract is missing. A failed or refused run has no current verdict. No verdict is not UNKNOWN. Transport failure can leave no frame.
+
+**DECIDED · transition.** Use one producer and one consumer path per semantic handoff. Coordinate any breaking contract change. No dual readers, dual writers or temporary compatibility path.
+
+## 8. IS against DECIDED target
+
+### Structural causes
+
+| Cause | STATIC at `324580dcd` | DECIDED correction |
+|---|---|---|
+| <a id="u1"></a>**U1. Decision authority is distributed.** | Model decides approval, scope, reach and unused-public inputs. Collectors apply value-flow and closed-world proofs. Report interprets holds and reach. Clients classify calls and findings. UML applies every graph approval ([native decisions](#5-decision-authority-matrix), [client decisions](shell.md#5-decision-authority-matrix); `native/eval/src/uml.rs:54–60`). | Producers measure, model assigns, eval judges and publisher copies. Clients do not classify. See [D1](#d1), [D4](#d4), [D6](#d6). |
+| <a id="u2"></a>**U2. Interfaces cannot carry the domain state.** | Constructs returns `Result<Vec<Violation>, Reason>` and drops proven violations at the row limit. Ordinal/count identify approvals and one pattern can approve several members. Missing HTML fields become empty. `serde(skip)` hides live-only facts from saved replies. The Rust indirect report always emits `approval: None` (`native/eval/src/constructs.rs:15–68`; `native/facts/src/data/gap_data.rs:171–197`; `native/model/src/window_patterns.rs:45–70`; `native/contract/src/window_patterns.rs:131–154`; `native/report/src/html_frame.rs:17–24`; `native/facts/src/envelope.rs:59–94`; `native/report/src/ruling.rs:154–175`). | Carry violations and holds together, individual approvals, optional judgment and explicit collection states. Preserve live state in the saved reply. See [D2](#d2), [D3](#d3), [D5](#d5), [D11](#d11), [D14](#d14). |
+| <a id="u3"></a>**U3. Known relations and IDs are lost.** | Windows lack general origin and component references; the matcher does not publish candidates and reasons. `collection_gaps` omits the gap ID. SQLite omits approved window objects ([frame references](#6-information-contract-frame-entities-ids-and-fields); `native/model/src/window_patterns.rs:45–70,85–130`; `native/core/src/frame_parts.rs:105–133`; `src/archkeel/cli/core_explorer.py:122–155`). | Preserve IDs and typed relations, including explicit unknowns. Publish candidate evidence and reasons. Keep the client projection lossless. See [D5](#d5), [D6](#d6), [D12](#d12). |
+| <a id="u4"></a>**U4. Presentation is coupled to core and model.** | Core builds view rows and display classes. Model owns `Section` and `Rows`. HTML and premise prose travel in the frame (`native/core/src/topology_projection.rs:325–351`; `native/model/src/section.rs:33–169`; `native/model/src/model.rs:26–30,373–377`; `native/report/src/engine_frame.rs:99–119`; `native/report/src/assumed.rs:85–92`). | The publisher builds topology and Explorer projections. Clients own labels. Remove `Section` and `Rows` from model. Remove HTML and premise prose from the frame. See [D5](#d5), [D7](#d7). |
+| <a id="u5"></a>**U5. Language knowledge leaks into shared parts.** | Core reads the Rust premise and carries Rust report fields. Shared requests name language resolver types. Shared collection orchestration edits Rust evidence (`native/core/src/scan.rs:264–270`; `native/core/src/system.rs:417–425`; `native/facts/src/request.rs:24–43`; `native/collect/src/run.rs:63–75`). | Keep Rust knowledge with the producer. Register producers with a closed enum; shared types are not language- or module-only. See [D4](#d4), [D8](#d8), [D13](#d13). |
+| <a id="u6"></a>**U6. Assembly uses string keys or facts from outside the frame.** | System join uses a hand-listed set of JSON keys and string scope. Shell `_ignored_modules` derives paths from gap prose and adds Git observations (`native/core/src/system.rs:19–83,156–172,274–287`; `src/archkeel/cli/core_only.py:180–208`). | Join typed parts. Remove the shell observation or make it a collector fact with provenance. See [D9](#d9), [D12](#d12). |
+| <a id="u7"></a>**U7. Premises are unestablished.** | The digest does not prove reviewer identity. The shared graph uses root declarations, while mounted models use local patterns for page matching. Make accepts exit 2 before checking the saved frame. **UNKNOWN:** the verdict effect of mounted declaration scope and whether that make path can accept a valid frame after a delivery failure (`native/contract/src/window_patterns.rs:168–224`; `native/core/src/contract.rs:129–164`; `native/model/src/model.rs:135–142,173–180`; `Makefile:215–228`; `src/archkeel/cli/core_only.py:389–407`). | Keep reviewer identity as a visible premise and declaration scope explicit. Gate on status and run outcome. Refuse Verification without the required contract. See [D6](#d6), [D10](#d10), [D11](#d11), [D15](#d15). |
+
+### Core component invariants
+
+The invariant column is **DECIDED**. The state applies only to the IS at `324580dcd`.
+
+| ID | DECIDED invariant | IS state and evidence |
+|---|---|---|
+| C1 | Contract parses each file once. | **holds** — Preflight reads and installs one prepared tree (`native/core/src/contract.rs:200–215`; `native/core/src/scan_contracts.rs:47–58,89–125`; `native/core/src/dual_run.rs:219–235`). |
+| C2 | Every declaration has explicit scope: whole scan or mount. | **violated** — Shared reach and pattern inputs come from the root; local page matching uses the mounted contract separately ([U7](#u7)). |
+| C3 | One approval equals one operation. | **violated** — One pattern entry and digest cover multiple members ([U2](#u2)). |
+| C4 | Draft and confirmed intent are distinct types. | **violated** — Observed-only Explorer writes a draft contract in a temporary copy and scans it through the same contract input (`src/archkeel/cli/core_explorer.py:41–68`; `native/core/src/contract.rs:200–215`). |
+| A1 | Admission makes one capability decision before collection. | **violated** — Preflight checks the configured flag; the Rust premise that controls legacy eligibility is read later (`native/core/src/scan_contracts.rs:47–54`; `native/core/src/scan.rs:264–270`; `native/collect/src/rustc_facts_preparation.rs:104–128`). |
+| A2 | The admission message states the predicate checked. | **violated** — The configured predicate is `rust_type_reach || build_allowed`; the refusal cites build permission and the declared premise (`native/collect/src/lib.rs:355–360`; `native/core/src/capability.rs:140–157`). |
+| A3 | A later failure is missing evidence, not a second admission. | **violated** — Compiler build failures can yield missing receipts, but Rust setup errors can still leave as a collection refusal (`native/collect/src/rustc_facts_preparation.rs:68–79,95–97,107–136`; `native/collect/src/lib.rs:217–229`; `native/core/src/scan.rs:271–299`). |
+| K1 | Evidence producers only measure; no value flow or closed-world decision. | **violated** — Python derives closed initialization and annotation sufficiency and builds constructed-call witnesses ([IS decision authority](#5-decision-authority-matrix)). |
+| K2 | Empty means covered; use the four D14 states. | **violated** — Live-only fields can disappear in saved replies. The output path can default absent data to empty ([U2](#u2)). |
+| K3 | An operation has one unique identity or explicit ambiguity, never an ordinal. | **violated** — The anchor hashes the ordinal; the matcher adds the copy count ([U2](#u2)). |
+| K4 | A saved reply equals a linked reply. | **violated** — Serialization omits live-only evidence and limits ([U2](#u2)). |
+| S1 | Store admits valid input only and does not judge. | **holds** — Store checks the envelope, records and bindings before returning `Ingested` (`native/store/src/lib.rs:68–90`). |
+| M1 | Model assigns and does not decide. | **violated** — Model issues scope receipts and makes the approval and unused-public judgments ([U1](#u1)). |
+| M2 | Every window has an origin and component, or explicit `Unknown` for a missing relation. | **violated** — The frame lacks general origin and component references ([U3](#u3)). |
+| M3 | Model publishes approval candidates and reasons; it does not apply the approval. | **violated** — Model assigns the approval and returns no typed list of candidates with rejection reasons (`native/model/src/gaps.rs:137–171`; `native/model/src/window_patterns.rs:45–70,85–130`). |
+| M4 | Every relation carries its provenance and evidence. | **violated** — Module-to-component topology publishes assignment but no provenance or supporting evidence for that relation (`native/core/src/topology_projection.rs:76–84,265–292`). |
+| E1 | Eval folds FAIL > UNKNOWN > CONDITIONAL PASS > PASS. | **holds** — The fold and system verdict preserve that order. This does not save findings lost before the fold (`native/eval/src/conformity.rs:17–34`; `native/eval/src/run.rs:110–119,202–232`). |
+| E2 | Every check returns violations AND holds; limits and gaps never erase a proven violation. | **violated** — Constructs can return a limit error after it found violations ([U2](#u2)). |
+| E3 | Approval applies only to its unique operation and rules whose read set contains it; ambiguous stays unapproved. | **violated** — UML also applies unrelated approvals; ordinal identity can preserve an old match for a replacement occurrence ([U1](#u1), [U2](#u2)). |
+| E4 | One place makes each judgment. | **violated** — Scope and approval decisions are split between model and eval; report interprets decision basis ([U1](#u1)). |
+| P1 | Publisher copies decisions without interpretation. | **violated** — Report classifies holds and calculates declared-reach basis ([U1](#u1)). |
+| P2 | Publisher keeps stable IDs and resolvable references. | **violated** — `collection_gaps` drops IDs and SQLite changes source reference keys ([U3](#u3), [snapshot projection](shell.md#6-information-contract-snapshot-projection-and-acceptance)). |
+| P3 | Every projection declares complete or truncated. | **violated** — Topology has explicit bounds, but `ExplorerPart` has no completeness or truncation marker for the projection (`native/core/src/topology_projection.rs:28–41,155–194`; `native/core/src/explorer.rs:19–30`). |
+| P4 | Only the publisher derives projection values. | **violated** — Core builds view classes and clients compute classification and counts ([U4](#u4), [client decisions](shell.md#5-decision-authority-matrix)). |
+
+## 9. Removal and extension boundaries
+
+### Projection versus redundancy
+
+**DECIDED.** A derived value is allowed when one producer derives it from the source, no consumer treats it as independent truth, and a contradiction is impossible or checked.
+
+| Class | DECIDED treatment |
+|---|---|
+| Needed projection | Publisher builds topology, Explorer rows and derived counts such as `violations`, `rule_windows.count`, `accepted.count` and `covered_count`. Counts stay projections. An authoritative total and a bounded sample are different information. Keep coverage and truncation explicit. |
+| Presentation inside the contract | Remove `html` and `assuming` from the frame. Bind any HTML artifact to its frame. Clients label and visualize published data, including typed display groups. |
+| Lossy projection | Replace omission of IDs, approved windows and approval links with lossless publication. Keep the same domain references for all clients; bounded query results identify truncation. |
+| Real redundancy | Remove the Rust indirect report's always-empty approval copy, the hand-listed system join and the legacy `model::Section`/`Rows` presentation path. Keep authoritative observations and decisions, including the measured Rust inventory. |
+| Boundary case | The CLI semantic check stays a boundary check. It rejects a contradictory or invalid response; it does not produce a verdict. |
+
+### Core removals and preconditions
+
+| DECIDED removal | Required condition |
+|---|---|
+| Ordinal/count identity and approval groups | Use one unambiguous operation per approval. Keep ambiguous operations unapproved. Do not migrate a group as authorization for its members. |
+| Model's scope, approval, premise, reach and unused-public judgments; collector value-flow and closed-world proofs | Eval makes each judgment once from published evidence. A directly written literal stays a door. A limit never discards a violation. |
+| `model::Section`, `Rows` and their presentation path; `html` and `assuming` in the frame | Publisher exposes required domain information with stable references. Consumers render labels and prose without model or core presentation dispatch. |
+| Rust knowledge in shared orchestration and the string-keyed system join | The Rust producer supplies checked evidence. Typed parts keep identity, outcome, status, scope and coverage before encoding. |
+
+### Extension boundaries
+
+| Extension | STATIC today | DECIDED target boundary |
+|---|---|---|
+| New evidence source: language, or later Docker or Helm | Shared `Request<R>` names language resolver types; core already carries Rust-specific premise and report paths. The current dispatcher selects a language collector (`native/facts/src/request.rs:24–43`; `native/collect/src/run.rs:145–184`; [U5](#u5)). | Add a producer and register it with a closed enum. No plugins, generic adapter infrastructure or universal ontology. A later Helm producer reports a deployment declaration, not execution or invented communication. Docker and Helm are outside round 4. |
+| New client, MCP query, Studio view, agent story or contract interview | The shell and client boundaries are traced in [Extension boundaries](shell.md#extension-boundaries). | All consume the one information model. An interview agent produces proposals only; the owner confirms the contract. |
 
 **STATIC.** The generated component graph below records imports. Use the diagrams above for execution.
 
