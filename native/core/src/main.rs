@@ -44,7 +44,6 @@ mod scan;
 mod scan_contracts;
 mod section_rows;
 mod sections;
-mod system;
 mod system_topology;
 mod topology;
 mod topology_declared;

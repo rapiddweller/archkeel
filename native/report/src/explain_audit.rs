@@ -84,6 +84,11 @@ fn gap_route(gap: &CoverageGap) -> Option<AuditRoute> {
 }
 
 impl Audit {
+    pub(super) fn append(&mut self, other: Self) {
+        self.total += other.total;
+        self.pages.extend(other.pages);
+    }
+
     pub(super) fn of(rows: Vec<AuditRow>) -> Option<Self> {
         let total = Vec::len(&rows);
         (total > 0).then(|| {

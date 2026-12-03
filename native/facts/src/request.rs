@@ -329,6 +329,17 @@ fn nested(left: &[&str], right: &[&str]) -> bool {
 }
 
 impl Resolver {
+    /// The language named by the resolver configuration.
+    pub fn language(&self) -> crate::language::Language {
+        use crate::language::Language;
+        match self {
+            Self::TypeScript(_) => Language::TypeScript,
+            Self::Rust(_) => Language::Rust,
+            Self::Python(_) => Language::Python,
+            Self::Dart(_) => Language::Dart,
+        }
+    }
+
     pub(crate) fn check(&self) -> Result<(), String> {
         match self {
             Resolver::TypeScript(settings) => relative(&settings.tsconfig, "resolver.tsconfig"),

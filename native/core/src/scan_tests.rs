@@ -130,7 +130,7 @@ pub(crate) fn repository(name: &str) -> Scratch {
     fixture_repository(name, "H-typescript")
 }
 
-fn fixture_repository(name: &str, fixture: &str) -> Scratch {
+pub(super) fn fixture_repository(name: &str, fixture: &str) -> Scratch {
     let root = Scratch(
         fs::canonicalize(std::env::temp_dir())
             .unwrap()

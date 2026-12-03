@@ -26,7 +26,6 @@ use crate::ingest::ReplyState;
 use crate::request::{self, Request};
 use archkeel_model::{Reason, Settings, Unsupported};
 use archkeel_report::Named;
-
 #[path = "collection_frame.rs"]
 mod collection_frame;
 #[path = "frame_parts.rs"]
@@ -38,9 +37,18 @@ pub(crate) use collection_frame::{Discovered, ScopedCoverage};
 pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan, COMPLETED};
 pub(crate) use frame_parts::{
     Answered, Collect, InterfaceProvenance, InterfaceRow, PartOf, PartRow, Phases, RunMode,
-    RunOutcome, RunStop, SystemFrame, Verification, CODE_DIGEST,
+    RunStop, SystemFrame, CODE_DIGEST,
 };
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
+
+#[path = "evaluated_scan.rs"]
+mod evaluated_scan;
+#[cfg(any(test, feature = "harness"))]
+pub(crate) use evaluated_scan::run;
+pub(crate) use evaluated_scan::EvaluatedScan;
+#[path = "system.rs"]
+mod system;
+pub(crate) use system::join as join_system;
 
 /// Version 2 adds the settings of the shell: `namespace` and `standard_library` (AD-372).
 /// Version 3 adds `insides`: the inside contracts that the shell read (AD-379).
@@ -209,18 +217,17 @@ pub(crate) struct Trust {
     pub(crate) gap: Option<String>,
 }
 
-/// Install the inputs and build the ruling and frame.
 #[expect(
     clippy::too_many_lines,
     reason = "the engine path of one request is one ordered sequence (AD-1090 adds two lines)"
 )]
-pub(crate) fn run(
+pub(crate) fn evaluate(
     run: Run<
         impl FnOnce(Option<&Ingested>, Shared) -> Option<String>,
         impl FnOnce(String, Option<&Ingested>) -> Trust,
     >,
     clock: Option<&impl Fn() -> Duration>,
-) -> Result<Answered, String> {
+) -> Result<EvaluatedScan, String> {
     let evaluating = clock.map(|now| now());
     let system_part = match &run.fixed_runtime_load {
         Some(FixedRuntimeLoadRule::SystemPart(id)) => Some(id.clone()),
@@ -310,7 +317,7 @@ pub(crate) fn run(
     named.rules.extend(hygiene.rules);
     named.notes.extend(hygiene.notes);
     let crate::rules::Ruled {
-        mut ruling,
+        ruling,
         links,
         sections,
     } = engine
@@ -362,6 +369,7 @@ pub(crate) fn run(
         engine: ENGINE,
         sections: frame_parts::typed_rows(rows)?,
         unsupported: UnsupportedParts {
+            rules: None,
             sections,
             report: report.err(),
         },
@@ -372,29 +380,21 @@ pub(crate) fn run(
         },
         locations,
     };
-    let rendering = clock.map(|now| now());
-    let mut verification = Verification::of(
+    let verification = frame_parts::Verification::of(
         &ruling,
         engine.reply(),
         &parts.self_test.collect,
         system_part.as_deref(),
     );
-    if system_part.is_some() {
-        verification.rule_rows = ruling.take_rule_publication();
-    }
-    let (frame, html) = ruling
-        .with_html(run.html)
-        .frame(&parts)
-        .map_err(|error| format!("{}: an inconsistent frame: {error}", run.case))?
-        .into_parts();
-    let timings = Phases::evaluation(evaluating, rendering, clock.map(|now| now()));
-    Ok(Answered {
-        frame,
-        outcome: RunOutcome::Completed(Box::new(verification)),
-        html,
+    let rendering = clock.map(|now| now());
+    Ok(EvaluatedScan {
+        ruling,
+        parts,
+        verification,
+        case: run.case,
+        html: run.html,
         names_a_gap,
-        timings: Some(timings),
-        timings_asked: false,
+        timings: Phases::evaluation(evaluating, rendering, rendering),
     })
 }
 

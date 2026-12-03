@@ -122,8 +122,8 @@ mod tests {
                 notes: [("decision.open", text.to_owned())].into(),
                 ..Default::default()
             };
-            let mut ruling = crate::run_tests::rule(Err(&reason), named).unwrap();
-            system.add_part(ruling.take_rule_publication()).unwrap();
+            let ruling = crate::run_tests::rule(Err(&reason), named).unwrap();
+            system.add_part(ruling.into_system_part().rules).unwrap();
         }
         assert_eq!(
             json!(system)["notes"],

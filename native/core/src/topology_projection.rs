@@ -17,6 +17,9 @@ use serde::Serialize;
 
 use crate::topology_declared::{self as declared, LayerOrder, Require};
 
+#[path = "topology_join.rs"]
+mod system_join;
+
 const MAX_COMPONENTS: usize = 4_096;
 const MAX_MODULES: usize = 10_000;
 const MAX_EDGES: usize = 20_000;

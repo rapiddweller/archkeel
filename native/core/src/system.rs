@@ -2,125 +2,350 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The frame of a system run (AD-616): one scan for each part of a system document, joined into
-//! one frame. The rows of each part stay as they are; a rule id that two parts use refuses the run.
-//! Eval supplies the system verdict and the verdict of each part. The part
-//! `system` names each part with its profile, which the Language view of the report reads.
+//! Assemble one system frame from evaluated scans before serialization.
 
-use std::collections::BTreeMap;
+use std::collections::{btree_map::Entry, BTreeMap};
 
 use archkeel_collect::{System, SystemPart};
 use archkeel_eval::Conformity;
-use serde_json::{json, Map, Value};
+use archkeel_report::{Explain, PartRuling, RulePublication, RuleReasons};
+use serde::Serialize;
+use serde_json::{Map, Value};
 
-use crate::dual_run::{InterfaceProvenance, InterfaceRow, PartRow, SystemFrame, Verification};
+use super::frame_parts::{
+    ContractCheck, ReplyCheck, SelfTest, UnsupportedParts, Verification, VerificationBinding,
+    ENGINE,
+};
+use super::{
+    Collect, EvaluatedScan, InterfaceProvenance, InterfaceRow, PartRow, Parts, SystemFrame,
+};
+use crate::topology_projection::Topology;
 
-/// Join the documents of the parts before the request writes a frame.
+#[derive(Serialize)]
+struct SystemPublication<'a> {
+    protocol: &'static str,
+    status: Conformity,
+    scope: &'a str,
+    #[serde(flatten)]
+    binding: VerificationBinding<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    premise: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    excluded_sources: Vec<String>,
+    #[serde(flatten)]
+    parts: Parts,
+    #[serde(flatten)]
+    rules: RulePublication,
+}
+
+/// Join evaluated scans in system document order and serialize the result once.
 pub(crate) fn join(
     system: &System,
-    frames: &[Map<String, Value>],
-    verifications: &mut [Verification],
+    scans: Vec<EvaluatedScan>,
     topology: bool,
-) -> Result<(Map<String, Value>, Verification), String> {
-    if frames.len() != system.parts.len() || verifications.len() != frames.len() {
+) -> Result<Map<String, Value>, String> {
+    if scans.len() != system.parts.len() || scans.is_empty() {
         return Err("system: each part must have exactly one verification".to_owned());
     }
-    let first = frames.first().ok_or("system: no part")?;
-    let mut frame = Map::new();
-    for key in ["engine", "protocol"] {
-        frame.insert(
-            key.to_owned(),
-            first.get(key).cloned().unwrap_or(Value::Null),
-        );
-    }
-    join_explorer(system, frames, &mut frame);
-    let outcome = archkeel_eval::decide_system(verifications.iter().map(|verification| {
+    let outcome = archkeel_eval::decide_system(scans.iter().map(|scan| {
         (
-            Some(verification.status),
-            Some(verification.scope.as_ref().copied()),
+            Some(scan.verification.status),
+            Some(scan.verification.scope.as_ref().copied()),
         )
     }));
-    let status = outcome.status;
-    frame.insert("status".to_owned(), json!(status));
-    let rationales = disjoint(frames, "rule_rationales")?;
-    if !rationales.is_empty() {
-        frame.insert("rule_rationales".to_owned(), Value::Object(rationales));
-    }
-    let file_sizes = disjoint(frames, "file_sizes")?;
-    if !file_sizes.is_empty() {
-        frame.insert("file_sizes".to_owned(), Value::Object(file_sizes));
-    }
-    frame.insert("locations".to_owned(), Value::Object(locations(frames)?));
-    frame.insert("sections".to_owned(), Value::Object(sections(frames)));
-    // A part that names its whole contract in one text makes it the text of the system (the
-    // first such part, as for the refused collect): its gap row is then the only one (AD-546).
-    let whole = frames.iter().find(|part| whole_contract(part).is_some());
-    let gaps = match whole {
-        Some(part) => list(part, "gaps").collect(),
-        None => frames.iter().flat_map(|part| list(part, "gaps")).collect(),
-    };
-    frame.insert("gaps".to_owned(), Value::Array(gaps));
-    let rows = frames.iter().flat_map(|part| list(part, "collection_gaps"));
-    frame.insert("collection_gaps".to_owned(), Value::Array(rows.collect()));
-    let excluded: Vec<Value> = frames
-        .iter()
-        .flat_map(|part| list(part, "excluded_sources"))
-        .collect();
-    if !excluded.is_empty() {
-        frame.insert("excluded_sources".to_owned(), Value::Array(excluded));
-    }
     let scope = outcome
         .scope
         .ok_or("system: the verification scope is missing")?
         .map_err(String::clone);
-    if !matches!(outcome.scope, Some(Err(_))) {
-        check_explanations(system, frames, verifications)?;
-    }
-    let open = scope.as_ref().err().map(String::as_str);
-    frame.insert("scope".to_owned(), json!(open.unwrap_or(COMPLETE)));
-    if let Some(premise) = premise(frames) {
-        frame.insert("premise".to_owned(), json!(premise));
-    }
-    frame.insert("measures".to_owned(), Value::Null);
+    let status = outcome.status;
+    let part_statuses = outcome.parts;
     let digest = archkeel_facts::identity::sha256_hex(&system.document.1);
-    frame.insert("contract_digest".to_owned(), json!(digest));
-    frame.insert("self_test".to_owned(), self_test(system, frames, &digest));
-    frame.insert("unsupported".to_owned(), unsupported(frames));
-    let rows = system
-        .parts
-        .iter()
-        .zip(frames)
-        .zip(outcome.parts)
-        .zip(verifications.iter());
-    let parts = rows
-        .map(|(((part, found), status), verification)| row(part, found, status, verification))
-        .collect();
-    let described = describe(system, &digest, scope.is_ok(), parts);
-    if topology {
-        let sources: Vec<_> = system.parts.iter().zip(frames).collect();
-        if let Some(found) = crate::system_topology::topology(&sources, open)? {
-            frame.insert("topology".to_owned(), found);
-        }
-        if let Some(found) = crate::system_topology::explain(frames) {
-            frame.insert("explain".to_owned(), found);
+    let mut joined = Assembly::new(digest.clone());
+    for ((part, scan), status) in system.parts.iter().zip(scans).zip(part_statuses) {
+        joined.add_part(part, scan, status, scope.is_ok())?;
+    }
+    joined.finish(system, status, scope, topology)
+}
+
+struct Assembly {
+    parts: Parts,
+    rules: RulePublication,
+    unsupported: RuleReasons,
+    rows: Vec<PartRow<Conformity>>,
+    topologies: Vec<(String, Option<Topology>)>,
+    explanations: Vec<Explain>,
+    coverage: Vec<super::collection_frame::ScopedCoverage>,
+    premises: Vec<String>,
+    excluded_sources: Vec<String>,
+}
+
+impl Assembly {
+    fn new(contract_digest: String) -> Self {
+        Self {
+            parts: Parts {
+                explorer: Vec::new(),
+                measures: None,
+                file_sizes: BTreeMap::new(),
+                topology: None,
+                explain: None,
+                rule_rationales: BTreeMap::new(),
+                engine: ENGINE,
+                sections: BTreeMap::new(),
+                unsupported: UnsupportedParts {
+                    rules: None,
+                    sections: BTreeMap::new(),
+                    report: None,
+                },
+                self_test: SelfTest {
+                    contract: ContractCheck::Rules(BTreeMap::new()),
+                    reply: ReplyCheck::Files(0),
+                    collect: None,
+                },
+                locations: BTreeMap::new(),
+                collection_gaps: Vec::new(),
+                contract_digest,
+                gaps: Vec::new(),
+                baseline: None,
+                system: None,
+                part_of: None,
+            },
+            rules: RulePublication::default(),
+            unsupported: RuleReasons::Each(BTreeMap::new()),
+            rows: Vec::new(),
+            topologies: Vec::new(),
+            explanations: Vec::new(),
+            coverage: Vec::new(),
+            premises: Vec::new(),
+            excluded_sources: Vec::new(),
         }
     }
-    let described = serde_json::to_value(described).map_err(|error| error.to_string())?;
-    frame.insert("system".to_owned(), described);
-    let coverage = verifications
-        .iter()
-        .flat_map(|part| part.coverage.iter().cloned())
-        .collect();
-    frame.extend(join_rules(verifications)?);
-    Ok((
-        frame,
-        Verification {
+
+    fn add_part(
+        &mut self,
+        part: &SystemPart,
+        scan: EvaluatedScan,
+        status: Conformity,
+        complete: bool,
+    ) -> Result<(), String> {
+        let report = scan.ruling.into_system_part();
+        let mut metadata = scan.parts;
+        if complete
+            && scan.verification.status == Conformity::Unknown
+            && !report.rules.has_explanation()
+            && report.unsupported.is_empty()
+            && metadata.gaps.is_empty()
+            && metadata.collection_gaps.is_empty()
+        {
+            return Err(format!(
+                "system: the part {} is UNKNOWN without an explaining row",
+                part.id
+            ));
+        }
+        let profile =
+            metadata
+                .self_test
+                .collect
+                .as_ref()
+                .map(|Collect::Derived { request, .. }| {
+                    request.resolver.language().as_str().to_owned()
+                });
+        self.add_ruling(part, status, profile, report, &mut metadata)?;
+        self.coverage.extend(scan.verification.coverage);
+        self.topologies
+            .push((part.id.clone(), metadata.topology.take()));
+        self.explanations.extend(metadata.explain.take());
+        self.add_metadata(part, metadata)
+    }
+
+    fn add_ruling(
+        &mut self,
+        part: &SystemPart,
+        status: Conformity,
+        profile: Option<String>,
+        report: PartRuling,
+        metadata: &mut Parts,
+    ) -> Result<(), String> {
+        self.rows.push(PartRow {
+            id: part.id.clone(),
+            title: part.title.clone(),
+            config: part.config.clone(),
+            responsibilities: part.responsibilities.clone(),
+            forbidden_responsibilities: part.forbidden_responsibilities.clone(),
+            provides: part.provides.clone(),
+            profile,
+            status,
+            rules: report.rules.rule_ids().cloned().collect(),
+            rust_indirect_calls: report.rust_indirect_calls,
+            platform_coverage: (!report.platform_coverage.is_empty())
+                .then_some(report.platform_coverage),
+        });
+        self.rules.add_part(report.rules)?;
+        self.excluded_sources.extend(report.excluded_sources);
+        if let Some(premise) = report.premise.filter(|text| !self.premises.contains(text)) {
+            self.premises.push(premise);
+        }
+        if let RuleReasons::Each(existing) = &mut self.unsupported {
+            match report.unsupported {
+                RuleReasons::Each(reasons) => {
+                    existing.extend(reasons);
+                    self.parts.gaps.append(&mut metadata.gaps);
+                }
+                RuleReasons::All(reason) => {
+                    self.unsupported = RuleReasons::All(reason);
+                    self.parts.gaps = std::mem::take(&mut metadata.gaps);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn add_metadata(&mut self, part: &SystemPart, metadata: Parts) -> Result<(), String> {
+        let joined = &mut self.parts;
+        for mut explorer in metadata.explorer {
+            explorer.set_part(part.id.clone());
+            joined.explorer.push(explorer);
+        }
+        disjoint(
+            &mut joined.rule_rationales,
+            metadata.rule_rationales,
+            "rule_rationales",
+        )?;
+        disjoint(&mut joined.file_sizes, metadata.file_sizes, "file_sizes")?;
+        for (id, place) in metadata.locations {
+            match joined.locations.entry(id) {
+                Entry::Vacant(slot) => {
+                    slot.insert(place);
+                }
+                Entry::Occupied(slot) if slot.get() == &place => {}
+                Entry::Occupied(slot) => {
+                    return Err(format!(
+                        "system: the evidence {} names two places",
+                        slot.key()
+                    ))
+                }
+            }
+        }
+        for (section, rows) in metadata.sections {
+            joined.sections.entry(section).or_default().extend(rows);
+        }
+        joined.collection_gaps.extend(metadata.collection_gaps);
+        joined
+            .unsupported
+            .sections
+            .extend(metadata.unsupported.sections);
+        if joined.unsupported.report.is_none() {
+            joined.unsupported.report = metadata.unsupported.report;
+        }
+        join_self_test(&mut joined.self_test, metadata.self_test)
+    }
+
+    fn finish(
+        mut self,
+        system: &System,
+        status: Conformity,
+        scope: Result<(), String>,
+        topology: bool,
+    ) -> Result<Map<String, Value>, String> {
+        let digest = &self.parts.contract_digest;
+        let Some(Collect::Derived { contract_files, .. }) = &mut self.parts.self_test.collect
+        else {
+            return Err("system: no part ran the collector".to_owned());
+        };
+        contract_files.insert(system.document.0.clone(), digest.clone());
+        self.parts.system = Some(describe(system, digest, scope.is_ok(), self.rows));
+        self.parts.unsupported.rules = Some(self.unsupported);
+        let verification = Verification {
             status,
             scope,
-            coverage,
-            rule_rows: Default::default(),
-        },
-    ))
+            coverage: self.coverage,
+        };
+        let open = verification.scope.as_ref().err().map(String::as_str);
+        if topology {
+            self.parts.topology = Topology::join(self.topologies, open)?;
+            self.parts.explain = Explain::join(self.explanations);
+        }
+        let published = SystemPublication {
+            protocol: "archkeel-core-frame-2",
+            status,
+            scope: open.unwrap_or("complete"),
+            binding: verification.binding(),
+            premise: joined_premise(&self.premises),
+            excluded_sources: self.excluded_sources,
+            parts: self.parts,
+            rules: self.rules,
+        };
+        let Value::Object(frame) =
+            serde_json::to_value(published).map_err(|error| error.to_string())?
+        else {
+            return Err("system: publication is not an object".to_owned());
+        };
+        Ok(frame)
+    }
+}
+
+fn join_self_test(joined: &mut SelfTest, part: SelfTest) -> Result<(), String> {
+    if let ContractCheck::Rules(existing) = &mut joined.contract {
+        match part.contract {
+            ContractCheck::Rules(rules) => existing.extend(rules),
+            other => joined.contract = other,
+        }
+    }
+    if let ReplyCheck::Files(existing) = &mut joined.reply {
+        match part.reply {
+            ReplyCheck::Files(count) => {
+                *existing = existing
+                    .checked_add(count)
+                    .ok_or("system: file count overflow")?
+            }
+            other => joined.reply = other,
+        }
+    }
+    if let Some(Collect::Derived {
+        request,
+        contract_files,
+        ..
+    }) = part.collect
+    {
+        match &mut joined.collect {
+            Some(Collect::Derived {
+                contract_files: all,
+                ..
+            }) => all.extend(contract_files),
+            None => {
+                joined.collect = Some(Collect::Derived {
+                    request,
+                    contract_files,
+                    target: None,
+                })
+            }
+        }
+    }
+    Ok(())
+}
+
+fn disjoint<T>(
+    target: &mut BTreeMap<String, T>,
+    source: BTreeMap<String, T>,
+    kind: &str,
+) -> Result<(), String> {
+    for (id, row) in source {
+        if target.insert(id.clone(), row).is_some() {
+            return Err(format!("system: two parts name the rule {id} ({kind})"));
+        }
+    }
+    Ok(())
+}
+
+fn joined_premise(premises: &[String]) -> Option<String> {
+    let (last, prefixes) = premises.split_last()?;
+    Some(
+        prefixes
+            .iter()
+            .map(|text| text.trim_end_matches('.'))
+            .chain(std::iter::once(last.as_str()))
+            .collect::<Vec<_>>()
+            .join("; "),
+    )
 }
 
 fn describe(
@@ -150,263 +375,6 @@ fn describe(
                 },
             })
             .collect(),
-    }
-}
-
-fn join_rules(verifications: &mut [Verification]) -> Result<Map<String, Value>, String> {
-    let mut rule_rows = archkeel_report::RulePublication::default();
-    for verification in verifications {
-        rule_rows.add_part(std::mem::take(&mut verification.rule_rows))?;
-    }
-    match serde_json::to_value(rule_rows).map_err(|error| error.to_string())? {
-        Value::Object(published) => Ok(published),
-        _ => Err("system: published rule rows are not an object".to_owned()),
-    }
-}
-
-fn join_explorer(system: &System, frames: &[Map<String, Value>], frame: &mut Map<String, Value>) {
-    let explorer: Vec<_> = system
-        .parts
-        .iter()
-        .zip(frames)
-        .flat_map(|(part, frame)| {
-            list(frame, "explorer").map(|mut rows| {
-                rows["part"] = json!(part.id);
-                rows
-            })
-        })
-        .collect();
-    if !explorer.is_empty() {
-        frame.insert("explorer".to_owned(), Value::Array(explorer));
-    }
-}
-
-fn map<'a>(
-    part: &'a Map<String, Value>,
-    key: &str,
-) -> impl Iterator<Item = (&'a String, &'a Value)> {
-    part.get(key)
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-}
-
-fn list<'a>(part: &'a Map<String, Value>, key: &str) -> impl Iterator<Item = Value> + 'a {
-    part.get(key)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .cloned()
-}
-
-/// The map `key` of all parts: a rule id names one rule of one part.
-fn disjoint(frames: &[Map<String, Value>], key: &str) -> Result<Map<String, Value>, String> {
-    let mut joined = Map::new();
-    for (name, value) in frames.iter().flat_map(|part| map(part, key)) {
-        if joined.insert(name.clone(), value.clone()).is_some() {
-            return Err(format!("system: two parts name the rule {name} ({key})"));
-        }
-    }
-    Ok(joined)
-}
-
-/// The locations of all parts. An evidence id is a digest of its place, so one id names one place.
-fn locations(frames: &[Map<String, Value>]) -> Result<Map<String, Value>, String> {
-    let mut joined = Map::new();
-    for (id, place) in frames.iter().flat_map(|part| map(part, "locations")) {
-        match joined.insert(id.clone(), place.clone()) {
-            Some(other) if other != *place => {
-                return Err(format!("system: the evidence {id} names two places"))
-            }
-            _ => {}
-        }
-    }
-    Ok(joined)
-}
-
-/// The rows of each section, of all parts.
-fn sections(frames: &[Map<String, Value>]) -> Map<String, Value> {
-    let mut joined: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    for (name, rows) in frames.iter().flat_map(|part| map(part, "sections")) {
-        let rows = rows.as_array().into_iter().flatten().cloned();
-        joined.entry(name.clone()).or_default().extend(rows);
-    }
-    joined
-        .into_iter()
-        .map(|(name, rows)| (name, Value::Array(rows)))
-        .collect()
-}
-
-/// The assumptions that the collectors of the parts state (AD-540), each once in the order of the
-/// parts: a part whose proofs rest on a premise keeps it in the system frame.
-fn premise(frames: &[Map<String, Value>]) -> Option<String> {
-    let mut found: Vec<&str> = Vec::new();
-    for text in frames
-        .iter()
-        .filter_map(|part| part.get("premise")?.as_str())
-    {
-        if !found.contains(&text) {
-            found.push(text);
-        }
-    }
-    let (_, prefixes) = found.split_last_mut()?;
-    for text in prefixes {
-        *text = text.trim_end_matches('.');
-    }
-    Some(found.join("; "))
-}
-
-const COMPLETE: &str = "complete";
-
-/// The first explaining row of a part frame: an UNKNOWN rule (by rule id), a rule without a
-/// decision, or a gap. A part that is UNKNOWN has one, or the frame is unsound.
-fn has_explanation(part: &Map<String, Value>) -> bool {
-    map(part, "explained").any(|(_, why)| why.is_string())
-        || part
-            .get("unsupported")
-            .and_then(|value| value.get("rules"))
-            .is_some_and(|rules| match rules {
-                Value::Object(rules) => rules.values().any(Value::is_string),
-                other => other.is_string(),
-            })
-        || ["gaps", "collection_gaps"]
-            .into_iter()
-            .flat_map(|key| list(part, key))
-            .any(|gap| gap.get("reason").is_some_and(Value::is_string))
-}
-
-fn check_explanations(
-    system: &System,
-    frames: &[Map<String, Value>],
-    verifications: &[Verification],
-) -> Result<(), String> {
-    for ((part, frame), verification) in system.parts.iter().zip(frames).zip(verifications) {
-        if verification.status == Conformity::Unknown
-            && !verification.rule_rows.has_explanation()
-            && !has_explanation(frame)
-        {
-            return Err(format!(
-                "system: the part {} is UNKNOWN without an explaining row",
-                part.id
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// The self-test of the system: the rule kinds of all parts, the files of all replies, and the
-/// contract files of all parts with the system document. The collection request is the one of the
-/// first part: each part reads the same snapshot, and the shell binds its identity (AD-438).
-fn self_test(system: &System, frames: &[Map<String, Value>], digest: &str) -> Value {
-    let tests: Vec<&Map<String, Value>> = frames
-        .iter()
-        .filter_map(|part| part.get("self_test").and_then(Value::as_object))
-        .collect();
-    let rules: Map<String, Value> = tests
-        .iter()
-        .flat_map(|test| test.get("contract").and_then(|c| c.get("rules")))
-        .flat_map(|rules| rules.as_object().into_iter().flatten())
-        .map(|(id, kind)| (id.clone(), kind.clone()))
-        .collect();
-    let other = |key: &str, word: &str| {
-        let found = tests.iter().filter_map(|test| test.get(key));
-        found
-            .into_iter()
-            .find(|value| value.get(word).is_none())
-            .cloned()
-    };
-    let contract = other("contract", "rules").unwrap_or_else(|| json!({ "rules": rules }));
-    let files: u64 = tests
-        .iter()
-        .filter_map(|test| test.get("reply").and_then(|r| r.get("files")))
-        .filter_map(Value::as_u64)
-        .sum();
-    let reply = other("reply", "files").unwrap_or_else(|| json!({ "files": files }));
-    let collects: Vec<&Value> = tests
-        .iter()
-        .filter_map(|test| test.get("collect"))
-        .collect();
-    let refused = collects.iter().find(|c| c.get("refused").is_some());
-    let collect = match (refused, collects.first()) {
-        (Some(refused), _) => (*refused).clone(),
-        (None, Some(first)) => {
-            let mut files: Map<String, Value> = collects
-                .iter()
-                .filter_map(|c| c.get("contract_files").and_then(Value::as_object))
-                .flatten()
-                .map(|(name, digest)| (name.clone(), digest.clone()))
-                .collect();
-            files.insert(system.document.0.clone(), json!(digest));
-            let joined = json!({ "request": first.get("request"), "contract_files": files });
-            joined
-        }
-        (None, None) => json!({ "refused": "system: no part ran the collector" }),
-    };
-    json!({ "contract": contract, "reply": reply, "collect": collect })
-}
-
-/// The text of a part that holds its whole contract (`unsupported.rules` is one text).
-fn whole_contract(part: &Map<String, Value>) -> Option<&Value> {
-    part.get("unsupported")?
-        .get("rules")
-        .filter(|rules| rules.is_string())
-}
-
-/// What the parts leave unsupported: the rules and sections of all parts, and a report reason.
-/// A part that holds its whole contract names it in one text: the system keeps the first one.
-fn unsupported(frames: &[Map<String, Value>]) -> Value {
-    let parts: Vec<&Map<String, Value>> = frames
-        .iter()
-        .filter_map(|part| part.get("unsupported").and_then(Value::as_object))
-        .collect();
-    let mut joined = Map::new();
-    for key in ["rules", "sections"] {
-        let mut found = Map::new();
-        let mut whole = None;
-        for part in &parts {
-            match part.get(key) {
-                Some(Value::Object(entries)) => found.extend(entries.clone()),
-                Some(text @ Value::String(_)) => whole = whole.or(Some(text)),
-                _ => {}
-            }
-        }
-        let value = whole.cloned().unwrap_or(Value::Object(found));
-        joined.insert(key.to_owned(), value);
-    }
-    let report = parts
-        .iter()
-        .find_map(|part| part.get("report").filter(|r| !r.is_null()));
-    joined.insert("report".to_owned(), report.cloned().unwrap_or(Value::Null));
-    Value::Object(joined)
-}
-
-fn row(
-    part: &SystemPart,
-    frame: &Map<String, Value>,
-    status: Conformity,
-    verification: &Verification,
-) -> PartRow<Conformity> {
-    let request = frame
-        .get("self_test")
-        .and_then(|test| test.get("collect"))
-        .and_then(|collect| collect.get("request"));
-    let profile = request
-        .and_then(|request| request.get("resolver"))
-        .and_then(|resolver| resolver.get("language"))
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    PartRow {
-        id: part.id.clone(),
-        title: part.title.clone(),
-        config: part.config.clone(),
-        responsibilities: part.responsibilities.clone(),
-        forbidden_responsibilities: part.forbidden_responsibilities.clone(),
-        provides: part.provides.clone(),
-        profile,
-        status,
-        rules: verification.rule_rows.rule_ids().cloned().collect(),
-        rust_indirect_calls: frame.get("rust_indirect_calls").cloned(),
-        platform_coverage: frame.get("platform_coverage").cloned(),
     }
 }
 

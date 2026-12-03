@@ -104,7 +104,7 @@ pub(crate) use head::RuleVerdict;
 pub use head::Status;
 pub use html::HtmlPage;
 pub use ruling::{
-    render_ruling, Explain, IndirectReport, Named, RulePublication, RuleReasons, Ruling,
+    render_ruling, Explain, IndirectReport, Named, PartRuling, RulePublication, RuleReasons, Ruling,
 };
 pub use run_scope::RunScope;
 #[cfg(test)]
