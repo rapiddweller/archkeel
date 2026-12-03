@@ -361,6 +361,72 @@ def test_import_evidence_uses_only_published_fact_ids(
         assert first["next_cursor"] is None
 
 
+@pytest.mark.parametrize(("complete", "missing"), [(True, False), (False, False), (True, True)])
+def test_origin_evidence_uses_frame_ids_and_part(
+    tmp_path: Path, complete: bool, missing: bool
+) -> None:
+    (tmp_path / "a.rs").write_text("a\n" * 7)
+    locations = {f"EVD-{line}": {"path": "a.rs", "line": line} for line in range(1, 8)}
+    if missing:
+        del locations["EVD-7"]
+    origins = [
+        {
+            "id": "SITE-same" if line <= 2 else f"SITE-{line}",
+            "part": "two" if line == 2 else "one",
+            "provenance": "compiler",
+            "evidence_ids": [f"EVD-{line}"],
+        }
+        for line in range(1, 8)
+    ]
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [
+            {
+                "id": "edge",
+                "source": "a",
+                "target": "b",
+                "resolution": "resolved",
+                "evidence": [dict(locations["EVD-1"], evidence_id="EVD-1")],
+                "evidence_total": 7,
+                "facts": [{"id": "SITE-same", "part": "one"}],
+                "facts_truncated": True,
+                "origin_facts": origins,
+                "origin_facts_complete": complete,
+            }
+        ],
+        "system_part_ids": ["one", "two"],
+        "locations": locations,
+    }
+    path = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "partial",
+    )
+    first = query(
+        path, tmp_path, "evidence", {"relation": "relation:module_import:edge", "limit": 2}
+    )
+    assert [(row["evidence_id"], row["part"]) for row in first["items"]] == [
+        ("EVD-1", "one"),
+        ("EVD-2", "two"),
+    ]
+    assert first["evidence_total"] == 7
+    assert first["evidence_truncated"] is (not complete or missing)
+    second = query(
+        path,
+        tmp_path,
+        "evidence",
+        {"relation": "relation:module_import:edge", "cursor": first["next_cursor"]},
+    )
+    assert [(row["evidence_id"], row["part"]) for row in second["items"]] == [
+        (f"EVD-{line}", "one") for line in range(3, 7 if missing else 8)
+    ]
+    assert second["next_cursor"] is None
+
+
 @pytest.mark.parametrize(
     ("binding", "trust"),
     [({"kind": "import", "import_id": "import-1"}, "linked"), ({"kind": "module"}, "unverified")],

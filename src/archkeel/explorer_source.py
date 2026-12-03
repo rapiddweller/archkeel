@@ -6,7 +6,6 @@
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterator
 from pathlib import Path
 
 Row = dict[str, object]
@@ -70,45 +69,27 @@ def _text(args: Row, name: str, default: str | None = None) -> str:
     return value
 
 
-def _import_evidence(db: sqlite3.Connection, relation: Row) -> Iterator[Row]:
-    for row in db.execute(
-        "WITH inputs AS ("
-        "SELECT id FROM element WHERE id=? OR (kind='module' AND parent=?)"
-        "), outputs AS ("
-        "SELECT id FROM element WHERE id=? OR (kind='module' AND parent=?)"
-        ") "
-        "SELECT location.value FROM relation JOIN json_each(relation.body, '$.evidence') location "
-        "WHERE relation.source IN (SELECT id FROM inputs) "
-        "AND relation.target IN (SELECT id FROM outputs) "
-        "AND relation.id IN ("
-        "SELECT 'relation:import_site:' || json_extract(value,'$.id') FROM json_each(?)"
-        ") "
-        "AND relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local' "
-        "AND json_extract(relation.body,'$.evidence_class')='FACT' "
-        "ORDER BY json_extract(location.value,'$.path'),json_extract(location.value,'$.line')",
-        (
-            relation["source"],
-            relation["source"],
-            relation["target"],
-            relation["target"],
-            json.dumps(relation.get("facts", [])),
-        ),
-    ):
-        yield json.loads(row[0])
-
-
 def _relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
     row = db.execute("SELECT body FROM relation WHERE id=?", (_text(args, "relation"),)).fetchone()
     if not row:
         raise ValueError("unknown relation")
     body = json.loads(row[0])
     items = body["evidence"]
-    total = body.get("evidence_total", len(items))
-    if body["kind"] == "import" and body["resolution"] == "resolved" and total > len(items):
-        locations = {item["reference"]: item for item in items}
-        for item in _import_evidence(db, body):
-            locations.setdefault(item["reference"], item)
-        items = sorted(locations.values(), key=lambda item: (item["path"], item["line"]))
+    if "origin_facts" not in body and body["kind"] == "import":
+        rows = db.execute(
+            "SELECT relation.body FROM relation JOIN json_each(?) fact "
+            "ON json_extract(relation.body,'$.fact_id')=json_extract(fact.value,'$.id') "
+            "AND json_extract(relation.body,'$.part') IS json_extract(fact.value,'$.part') "
+            "WHERE relation.kind='import_site' "
+            "AND json_extract(relation.body,'$.resolution')='local' "
+            "AND json_extract(relation.body,'$.evidence_class')='FACT'",
+            (json.dumps(body.get("facts", [])),),
+        )
+        known = {item["reference"]: item for item in items}
+        for row in rows:
+            for item in json.loads(row[0])["evidence"]:
+                known.setdefault(item["reference"], item)
+        items = sorted(known.values(), key=lambda item: (item["path"], item["line"]))
     cursor = _text(args, "cursor", "")
     if cursor and not (cursor.isascii() and cursor.isdecimal()):
         raise ValueError("invalid evidence cursor")
@@ -121,6 +102,7 @@ def _relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
         "relation": dict(body, evidence=items[offset : offset + limit]),
         "total": total,
         "evidence_total": evidence_total,
-        "evidence_truncated": evidence_total > total,
+        "evidence_truncated": evidence_total > total
+        or body.get("origin_evidence_incomplete", False),
         "next_cursor": str(offset + limit) if offset + limit < total else None,
     }

@@ -126,13 +126,16 @@ def _source_calls(topology: Row) -> Iterator[Row]:
 
 def _imports(topology: Row) -> Iterator[Row]:
     locations = _object(topology.get("locations", {}))
-    for row in _rows(topology, "imports"):
-        yield dict(
-            row,
-            source=row["source_module"],
-            target=row.get("target_module"),
-            evidence=_fact_locations(row, locations),
-        )
+    for part in _records(topology.get("explorer")):
+        for row in _records(part.get("imports")):
+            yield dict(
+                row,
+                fact_id=row["id"],
+                part=part.get("part"),
+                source=row["source_module"],
+                target=row.get("target_module"),
+                evidence=_fact_locations(row, locations),
+            )
 
 
 def _part_coverage(part: Row) -> Row:
@@ -295,6 +298,8 @@ def _relations(
     reference: _Reference,
 ) -> None:
     interfaces = _records(topology.get("interfaces"))
+    locations = _object(topology.get("locations", {}))
+    parts = topology.get("system_part_ids")
     sections: tuple[tuple[str, str, str | None, Iterable[Row]], ...] = (
         ("call", "call", None, (row for group in calls for row in group)),
         ("source_call", "source_call", "module", _source_calls(topology)),
@@ -331,6 +336,44 @@ def _relations(
                 )
                 for loc in _records(row.get("evidence"))
             ]
+            incomplete = False
+            if "origin_facts" in row:
+                complete = row.get("origin_facts_complete") is True
+                origins: dict[tuple[str | None, str], Row] = {}
+                for origin in _records(row["origin_facts"]):
+                    part = origin.get("part")
+                    if (parts is None and part is not None) or (
+                        parts is not None and (not isinstance(parts, list) or part not in parts)
+                    ):
+                        incomplete = True
+                        continue
+                    if part is not None and not isinstance(part, str):
+                        incomplete = True
+                        continue
+                    evidence_ids = _strings(origin, "evidence_ids")
+                    if not evidence_ids:
+                        incomplete = True
+                    for evidence_id in evidence_ids:
+                        place = locations.get(evidence_id)
+                        if not isinstance(place, dict):
+                            incomplete = True
+                            continue
+                        name, line = place.get("path"), place.get("line")
+                        if not isinstance(name, str) or type(line) is not int or line < 1:
+                            incomplete = True
+                            continue
+                        item = dict(place, evidence_id=evidence_id, reference=reference(name, line))
+                        if part is not None:
+                            item["part"] = part
+                        origins[part, evidence_id] = item
+                found = {(item["evidence_id"], item["reference"]) for item in origins.values()}
+                refs = [
+                    item
+                    for item in refs
+                    if (item.get("evidence_id"), item["reference"]) not in found
+                ] + list(origins.values())
+                refs.sort(key=lambda item: (item["path"], item["line"], item.get("part", "")))
+                incomplete |= not complete
             body = dict(
                 row,
                 id=key,
@@ -340,6 +383,8 @@ def _relations(
                 evidence=refs,
                 resolution=row.get("resolution", "declared"),
             )
+            if incomplete:
+                body["origin_evidence_incomplete"] = True
             if domain is not None:
                 body.update(source_name=source_name, target_name=target_name)
             if kind == "call":
