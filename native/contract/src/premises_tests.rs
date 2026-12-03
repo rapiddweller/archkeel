@@ -91,7 +91,7 @@ fn the_type_reach_premise_needs_contract_3_22_and_has_its_own_words() -> Result<
         return Err("one premise".to_owned());
     };
     assert_eq!(*premise.name(), PremiseName::RustTypeReach);
-    assert!(assumption_words(*premise.name()).contains("type reach"));
+    assert!(assumption_words(*premise.name()).contains("written Rust inventory"));
     let old = read(&contract("3.19.0", &reach)).err().unwrap_or_default();
     assert!(
         old.contains("requires contract schema_version 3.22.0"),

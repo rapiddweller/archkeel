@@ -34,7 +34,8 @@ pub(crate) use system_scan::in_process;
 use system_scan::{baseline_input, part_of, PartOfRequest};
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
-pub(crate) const PRODUCER_NOT_VERIFIED: &str = system_scan::PRODUCER_NOT_VERIFIED;
+#[cfg(any(test, feature = "harness"))]
+pub(crate) use system_scan::PRODUCER_NOT_VERIFIED;
 /// The protocol of the scan request.
 const PROTOCOL: &str = "archkeel-core-scan-2";
 /// The byte bound for scan inputs.

@@ -368,17 +368,6 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
     assert!(unsupported.premises().is_empty());
     assert_eq!(unsupported.holds().len(), 1);
     assert!(format!("{:?}", unsupported.holds()[0]).contains("rust_type_reach"));
-    let static_page = RuleResult::new(Conformity::Pass).with_declared(|| {
-        vec![UsedPremise {
-            kind: PremiseKind::Declared(
-                archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
-            ),
-            subject: "P-pages".to_owned(),
-        }]
-    });
-    assert_eq!(static_page.conformity(), Conformity::Unknown);
-    assert!(format!("{:?}", static_page.holds()[0])
-        .contains("static_pages_served_from_their_directory"));
     let failed = RuleResult::new(Conformity::Fail)
         .approved([&approval])
         .with_declared(declared);
@@ -394,4 +383,20 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
     assert_eq!(unknown.conformity(), Conformity::Unknown);
     assert_eq!(unknown.holds().len(), 2);
     assert!(format!("{:?}", unknown.holds()[1]).contains("rust_type_reach"));
+}
+
+#[cfg(test)]
+#[test]
+fn a_static_page_premise_cannot_make_a_conditional_pass() {
+    let static_page = RuleResult::new(Conformity::Pass).with_declared(|| {
+        vec![UsedPremise {
+            kind: PremiseKind::Declared(
+                archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+            ),
+            subject: "P-pages".to_owned(),
+        }]
+    });
+    assert_eq!(static_page.conformity(), Conformity::Unknown);
+    assert!(format!("{:?}", static_page.holds()[0])
+        .contains("static_pages_served_from_their_directory"));
 }

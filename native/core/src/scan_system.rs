@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 use crate::baseline_frame;
 use crate::dual_run::{self, Trust, CODE_DIGEST};
-pub(super) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
+pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]

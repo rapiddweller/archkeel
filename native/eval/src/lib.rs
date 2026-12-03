@@ -243,7 +243,7 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
 thread_local! {
     static RULE_EXECUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static RULE_EXECUTIONS_BY_ID: std::cell::RefCell<std::collections::BTreeMap<String, usize>> =
-        std::cell::RefCell::new(std::collections::BTreeMap::new());
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
 }
 
 /// Count the declared rules executed on the current thread.
