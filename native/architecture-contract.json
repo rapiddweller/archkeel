@@ -2257,6 +2257,7 @@
       ],
       "public": [
         "native.archkeel_core.capability:Capability",
+        "native.archkeel_core.capability:Catalog",
         "native.archkeel_core.capability:ContractLimit",
         "native.archkeel_core.capability:RuleSupport",
         "native.archkeel_core.engine:Answer",
