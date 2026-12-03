@@ -1,7 +1,9 @@
 # The Python shell
 
-The Python shell in `src/archkeel` starts the core binary and presents its frame. The core decides architecture verdicts
-([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md)).
+The Python shell in `src/archkeel` starts the core binary and presents its frame.
+The core calls eval, the only authority for architecture verdicts
+([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md),
+[AD-2610](decisions/ad-2610-eval-owns-rule-verdicts.md)).
 Archkeel checks the shell with its own core and the contract in
 `docs/architecture/target/shell-contract.json` (AD-478). Run `make self-check` to check it.
 The target checks the shell, `native/` and the Studio UI in one run. The gate fails only on a missing, malformed or
@@ -44,7 +46,7 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 
 ## Validate and Explorer at runtime
 
-This trace is **static only**. See the [native execution diagrams](native.md#execution-architecture)
+This trace is **static only** at `6bbf20b13`. See the [native execution diagrams](native.md#execution-architecture)
 for collection, model binding, eval and report. Both component graphs show imports. The steps
 below show calls, process traffic and file access.
 
@@ -52,74 +54,113 @@ below show calls, process traffic and file access.
 
 1. **Select the run.** The CLI parses `validate`, resolves the project and config, and locates
    the binary. First-run preparation can draft missing files or refuse before the scan
-   (`src/archkeel/cli/core_only.py:50–81,272–303`).
+   (`src/archkeel/cli/core_only.py:50–84,273–311`).
 2. **Start the core.** The shell asks a separate Git process for HEAD and dirty state.
    Git writes porcelain v2 text to stdout; the shell decodes it as UTF-8. The shell
-   confirms the binary and starts it with `scan` in argv. A shell thread writes a
-   UTF-8 JSON request to stdin and closes the pipe. The core reads the bounded payload.
-   The core also checks the repository with Git
-   (`src/archkeel/cli/core_only.py:139–157,332–352`, `src/archkeel/cli/native_scan.py:47–79,190–227`,
-   `native/core/src/main.rs:117–137`, `native/collect/src/git.rs:27–83`).
-3. **Read the reply.** The shell drains stdout and stderr in separate threads while the stdin
+   confirms the bundled binary and starts the core with `scan` in argv. A shell thread
+   writes a UTF-8 JSON request to stdin and closes the pipe. The core reads the bounded
+   payload. It also checks the repository with Git
+   (`src/archkeel/cli/core_only.py:142–158,340–360`, `src/archkeel/cli/core_binary.py:42–59`,
+   `src/archkeel/cli/native_scan.py:47–79,190–227`, `native/core/src/main.rs:117–148`,
+   `native/collect/src/git.rs:30–91`).
+3. **Produce the frame document.** The core preflights every system part before collection.
+   It checks the contract and capability for each prepared part. It uses the same
+   prepared tree for evidence binding.
+   The linked collector returns typed facts. Eval decides the rules once per live part.
+   Report assembles the part document. For a system, core joins these documents in memory
+   and uses eval's system decision
+   (`native/core/src/scan.rs:144–178,240–270,312–352`, `native/collect/src/run.rs:41–91`,
+   `native/core/src/rules.rs:78–121`, `native/core/src/system.rs:35–55,79–105`).
+4. **Read the reply.** The shell drains stdout and stderr in separate threads while the stdin
    thread sends the request. The core writes one JSON frame to stdout. Its heartbeat thread
    writes a plain-text progress marker to stderr at start and when it sees progress. The shell also reads
    optional timing lines on stderr. It waits for the process and joins the pipe threads.
    The shell stops a silent run after 600 seconds or a run that exceeds two hours
-   (`src/archkeel/cli/native_scan.py:32–38,204–267`, `native/core/src/main.rs:136–142,201–246,248–273`).
-4. **Check and present the frame.** The shell checks the protocol, schema and verdict consistency.
-   It binds the frame to the request and its contract inputs. It presents text or a JSON envelope
-   and delivers requested files, such as the HTML that the core rendered. The shell does not
-   rerun architecture rules. A native exit of 2 means no frame; the shell reads the typed
-   stderr refusal when present. A collection refusal can instead arrive as a gap in a frame.
-   A release collector panic aborts the core. The shell reports execution failure and publishes
-   no frame or verdict. Bytes from an abnormal exit cannot replace a report
-   (`src/archkeel/cli/core_frame.py`, `src/archkeel/cli/core_only.py`, AD-406).
-5. **Return the CLI exit.** The native exit reports transport status: 0 with a frame, 3 with
+   (`src/archkeel/cli/native_scan.py:32–38,204–267`, `native/core/src/main.rs:142–148,189–228,236–267`).
+5. **Check and present the frame.** The shell decodes `archkeel-core-frame-1` once. It checks
+   the protocol, schema and verdict consistency, and binds the frame to the request and contract.
+   It uses the checked document for text, the JSON envelope and requested files. The core owns
+   the [frame contract](native.md#step-owners-and-frame-contract). A contract or capability
+   refusal arrives on stderr with native exit 2 and no frame. A handled collection error can
+   arrive as a gap in a frame. A release panic aborts the core. The shell rejects
+   bytes from the abnormal exit before delivery and reports failed execution with no verdict
+   (`native/core/src/refusal.rs:43–70`, `native/core/src/scan.rs:260–263,295–298,420–424`,
+   `native/Cargo.toml:62–66`, `src/archkeel/cli/native_scan.py:258–267`,
+   `src/archkeel/cli/core_frame.py:245–257,290–327,359–379`,
+   `src/archkeel/cli/core_only.py:76–84,296–311,340–417`).
+6. **Return the CLI exit.** The native exit reports transport status: 0 with a frame, 3 with
    a frame that names a gap, or 2 for a typed refusal with no frame. A write error can
    return 1. The CLI exit uses a separate table: PASS and CONDITIONAL PASS return 0,
    FAIL returns 1, and UNKNOWN returns 2. A refusal or delivery failure returns 2.
    Baseline mode copies the core comparison exit and returns 1 on refusal or delivery failure
-   (`native/core/src/main.rs:53,248–273`, `src/archkeel/cli/core_exit.py:38–43,74–98`).
+   (`native/core/src/main.rs:53,243–261`, `src/archkeel/cli/core_exit.py:38–43,74–98`).
 
-### Explorer: publish, read and check freshness
+### Explorer: publish, read history and verify current inputs
 
 `archkeel explore` uses a separate path. A normal `validate` does not publish an Explorer
 snapshot. Explorer requests topology and Explorer rows through the same scan exchange.
 It fingerprints the project, config and binary. It reuses a snapshot for the matching key
 or runs a cold scan. With no config, Explorer scans a disposable copy using a drafted
 contract. It removes the draft contract from the projection and keeps no verdict for that scan
-(`src/archkeel/cli/core_only.py:306–329`, `src/archkeel/cli/core_explorer_identity.py:43–84`,
+(`src/archkeel/cli/core_only.py:314–337`, `src/archkeel/cli/core_explorer_identity.py:43–82`,
 `src/archkeel/cli/core_explorer.py:41–68,217–244,255–289`).
 
-The shell projects the core frame into a SQLite database. It copies the configured run's
-status, exit, rule rows, premises, findings and missing evidence. Before it publishes,
+The Explorer publisher takes the checked frame from the same shell reader. It projects
+topology, rule rows, premises, findings and missing evidence into SQLite. It also stores
+the configured run's status and CLI exit. Before it publishes,
 it checks that the project fingerprint still matches. SQLite commits the private build;
 the shell renames it to `<cache>/<repo-key>/<snapshot-key>.sqlite3`. Here `<cache>` is
 `$XDG_CACHE_HOME/archkeel/explorer`, or `~/.cache/archkeel/explorer`
-(`src/archkeel/cli/core_explorer.py:71–155,217–252`, `src/archkeel/explorer_store.py:37–40,139–165,184–211`).
+(`src/archkeel/cli/core_explorer.py:71–155,175–244,247–252`,
+`src/archkeel/explorer_store.py:37–40,139–165,184–211`).
+
+**Evidence stays tied to core IDs.** The Explorer query layer uses frame definition IDs
+for resolved calls and evidence IDs for source locations. Name matches supply candidates.
+A resolved target needs one complete, untruncated candidate and fact evidence. Source-call
+candidates stay candidates. The projection preserves coverage and truncation
+(`src/archkeel/explorer_queries.py:72–115,118–135,149–187,268–277`).
 
 | Lock file | Holder and release | Waiter |
 |---|---|---|
 | `<cache>/<repo-key>/.scanner` | The cold-scan caller holds an exclusive lock across scan and publication. It rechecks for an existing snapshot after acquire. The connection closes on scope exit. | Another cold-scan caller for the repository waits up to 30 seconds (`src/archkeel/cli/core_explorer.py:264–277`, `src/archkeel/explorer_store.py:53–69`). |
 | `<cache>/.publisher` | The publisher holds an exclusive lock across the private `.building.sqlite3` build, eviction and rename. The connection closes on scope exit. | A publisher for any repository in the cache waits up to 30 seconds (`src/archkeel/explorer_store.py:53–60,181–211`). |
-| `<cache>/.lease-<slot>` | Host and query readers hold a shared lock while the immutable database is open. Eviction takes an exclusive lock for removal. Each connection closes on scope exit. | Readers can wait up to five seconds. Eviction skips a busy slot without waiting (`src/archkeel/explorer_store.py:47–60,73–106,113–136`, `src/archkeel/cli/core_explorer.py:323–333`, `src/archkeel/explorer_queries.py:383–435`). |
+| `<cache>/.lease-<slot>` | Host and query readers hold a shared lock while the immutable database is open. Eviction takes an exclusive lock for removal. Each connection closes on scope exit. | Readers can wait up to five seconds. Eviction skips a busy slot without waiting (`src/archkeel/explorer_store.py:47–60,73–106,113–136`, `src/archkeel/cli/core_explorer.py:323–333`, `src/archkeel/explorer_queries.py:381–396`). |
 
-The browser sends HTTP requests to the local Python host, which reads the pinned snapshot
-and serializes query results as JSON. The separate MCP process opens the same snapshot
-read-only and returns query rows through MCP. The host can request HTML from a separate
-core scan on demand. A report handler holds an in-memory lock during the request. Another
-report handler waits until the first leaves the lock scope. Serving the report does not
-publish another snapshot
-(`src/archkeel/cli/core_explorer_http.py:67–102,242–292`, `src/archkeel/explorer_mcp.py:97–105,159–184`,
-`src/archkeel/cli/core_explorer.py:301–331`).
+The query layer reads the pinned snapshot. The HTTP host sends its replies as JSON to
+Studio. The MCP host serves the same query layer and opens the snapshot read-only. Each
+client uses a view of the same versioned frame. The query layer owns freshness; it cannot
+issue a rule verdict
+(`src/archkeel/explorer_queries.py:381–396`, `src/archkeel/cli/core_explorer_http.py:269–292`,
+`src/archkeel/explorer_mcp.py:97–109,180–188`, `src/archkeel/explorer_verdict.py:207–231,282–315`).
 
-**Recorded verdict and freshness are separate.** A verdict query returns the recorded core
-status and checks freshness for that request. It compares current source and contract
-identities and checks saved file digests and required absences. A match is `fresh`. An input
-change or mismatch is `stale`. If identity is unavailable, freshness is `UNKNOWN` and the
-recorded status remains. If the snapshot has no recorded verdict, the query returns no status
-and an `UNKNOWN` basis. A fresh snapshot can still hold an UNKNOWN verdict
-(`src/archkeel/explorer_verdict.py:178–231,282–305`, `src/archkeel/cli/core_explorer_identity.py:87–100`).
+**History and current verification are separate** ([AD-2997](decisions/ad-2997-keep-historical-verdicts-separate-from-current-verification.md)).
+History and verification read the pinned snapshot. The cache key includes the revision.
+Freshness checks source and contract fingerprints, recorded file digests and required
+absences. It does not compare the revision separately. A mismatch is stale. Unavailable identity
+yields UNKNOWN. A fresh snapshot can still record an UNKNOWN verdict
+(`src/archkeel/explorer_store.py:23–40`, `src/archkeel/cli/core_explorer_identity.py:43–98`,
+`src/archkeel/explorer_verdict.py:178–231`).
+
+| Client | History | Current verification |
+|---|---|---|
+| MCP | `verdict` returns the stored status and exit with independent freshness. An observed-only snapshot has no stored status and an UNKNOWN basis (`src/archkeel/explorer_mcp.py:103–105`, `src/archkeel/explorer_verdict.py:282–305`). | `verify` returns the stored exit only if fresh. Stale or unavailable freshness or a missing verdict gives `exit_code: 2` (`src/archkeel/explorer_mcp.py:107–109`, `src/archkeel/explorer_verdict.py:309–315`). |
+| HTTP | `rules` returns the historical label and freshness. The allow-list has no separate `verdict` route (`src/archkeel/cli/core_explorer_http.py:47–61`, `src/archkeel/explorer_verdict.py:339–346,399–415`). | `verify` passes the current identity to the same query as MCP (`src/archkeel/cli/core_explorer_http.py:47–61,269–281`). |
+| Studio | The rules panel displays `Historical: <label> · <freshness>` (`src/archkeel/cli/assets/explorer.js:373–394`). | The panel uses freshness from `rules`. HTTP `verify` is available separately. |
+
+`verify` checks the current inputs against the recorded verdict. It does not rerun eval
+or change history (`src/archkeel/explorer_verdict.py:282–315`).
+
+**[3] Explorer paths outside the snapshot.** Story playback checks call locations from
+the snapshot. For a process request or response, it also parses the Python source to
+check the arguments to `subprocess.run`. It leaves the process target and runtime
+unverified. Story playback also uses its own package and call catalogue to label
+external systems. The catalogue and syntax check are outside the frame contract
+(`src/archkeel/explorer_stories.py:160–221,234–257,298–305`,
+`src/archkeel/explorer_story_external.py:49–62,87–120`). On the first report request, the
+HTTP host can also run a separate identity-checked scan to get HTML. It caches the report
+and does not publish a second snapshot. An in-memory lock serializes report requests
+(`src/archkeel/cli/core_only.py:325–337`, `src/archkeel/cli/core_explorer.py:301–331`,
+`src/archkeel/cli/core_explorer_http.py:243–263`).
 
 Actual lock contention, query latency and the reuse rate of the snapshot and HTML caches
 at this commit are UNKNOWN. The diagram of imports cannot answer those questions.
