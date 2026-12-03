@@ -6,9 +6,8 @@
 
 use archkeel_model::{ModelTree, Reason};
 
-use crate::decide::Conformity;
+use crate::decide::{Conformity, Outcome, RuleResult};
 use crate::run_proof::{pass_run, RunGap, RunPass};
-use crate::verdict::Decision;
 
 /// Whether the model covers the run, with the first reason when it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,16 +99,23 @@ fn run_verdict(
 
 /// Decide a run. A passing result requires a proof from the observed model.
 pub fn decide_run<'a>(
-    rules: impl IntoIterator<Item = Conformity>,
-    decisions: impl IntoIterator<Item = &'a Decision>,
+    outcomes: impl IntoIterator<Item = &'a Outcome>,
+    supplemental: impl IntoIterator<Item = &'a RuleResult>,
     models: Option<&ModelTree>,
     scope: &RunScope,
     unsupported: bool,
 ) -> Result<RunOutcome, Option<RunGap>> {
     let complete = matches!(scope, RunScope::Complete);
+    let outcomes: Vec<_> = outcomes.into_iter().collect();
+    let rules = outcomes
+        .iter()
+        .map(|outcome| outcome.result())
+        .chain(supplemental)
+        .map(RuleResult::conformity);
     let status = run_verdict(rules, complete, unsupported);
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => {
+            let decisions = outcomes.iter().map(|outcome| outcome.decision());
             Some(pass_run(models.ok_or(None)?, decisions).map_err(Some)?)
         }
         Conformity::Unknown | Conformity::Fail => None,

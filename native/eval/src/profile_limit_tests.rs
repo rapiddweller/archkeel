@@ -39,22 +39,22 @@ fn found(
     let outcomes = evaluate(&model);
     let rules = outcomes
         .iter()
-        .filter_map(|outcome| {
-            let decision = outcome.decision()?;
+        .map(|outcome| {
+            let decision = outcome.decision();
             let word = match decision.verdict() {
                 Verdict::Pass(_) => "PASS",
                 Verdict::Fail => "FAIL",
                 Verdict::Unknown => "UNKNOWN",
             };
             let row = (word.to_owned(), decision.reason().cloned());
-            Some((outcome.rule().to_owned(), row))
+            (outcome.rule().to_owned(), row)
         })
         .collect();
     let run = model.scope(|scope| scope.run());
     let passed = |d: &&Decision| matches!(d.verdict(), Verdict::Pass(_));
     let decisions: Vec<_> = outcomes
         .iter()
-        .filter_map(|o| o.decision())
+        .map(crate::Outcome::decision)
         .filter(passed)
         .collect();
     let proof = crate::run_proof::run_proof(&model, &decisions).err();

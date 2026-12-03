@@ -277,7 +277,7 @@ fn a_contract_source_of_other_bytes_is_no_source() {
     let reason = outcomes
         .iter()
         .find(|o| o.rule() == "LAYERS")
-        .and_then(|o| o.decision()?.reason().cloned());
+        .and_then(|o| o.decision().reason().cloned());
     assert_eq!(reason, unread(Part::ContractSource));
 }
 

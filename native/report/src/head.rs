@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 macro_rules! verdicts {
     ($($variant:ident => $word:literal, $status_doc:literal, $rule_doc:literal;)+) => {
-        /// The status of a run or of its observation: the three verdicts of the Decision.
+        /// The status of a run or of its observation.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
         pub enum Status {
             $(#[doc = $status_doc] #[serde(rename = $word)] $variant),+
@@ -22,7 +22,7 @@ macro_rules! verdicts {
         }
 
         /// The encoded verdict of one rule row. It is the wire form only: a built report writes it from
-        /// a `Decision` of the model, and a decoded report holds it as read bytes (AD-363 point 4).
+        /// an outcome of eval, and a decoded report holds it as read bytes (AD-2610).
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
         pub(crate) enum RuleVerdict {
             $(#[doc = $rule_doc] #[serde(rename = $word)] $variant),+

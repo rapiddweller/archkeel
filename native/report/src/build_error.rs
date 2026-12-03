@@ -19,16 +19,6 @@ pub enum BuildError {
     },
     /// A PASS has no run proof.
     PassWithoutProof(Option<RunGap>),
-    /// A PASS belongs to another rule or model.
-    ForeignPass {
-        /// The rule id.
-        rule: String,
-    },
-    /// A declaration does not belong to the model.
-    ForeignDeclaration {
-        /// The rule id.
-        rule: String,
-    },
     /// The status has no row that explains it.
     Unexplained(Vec<Unexplained>),
     /// Two outcomes have the same rule id.
@@ -45,18 +35,9 @@ impl fmt::Display for BuildError {
                 formatter,
                 "rule {rule} has a reason that its verdict cannot have"
             ),
-            Self::PassWithoutProof(gap) => write!(
-                formatter,
-                "the rows give PASS and the model gives no run proof: {gap:?}"
-            ),
-            Self::ForeignDeclaration { rule } => write!(
-                formatter,
-                "rule {rule} is no permission declaration of the model"
-            ),
-            Self::ForeignPass { rule } => write!(
-                formatter,
-                "rule {rule} holds a PASS of another rule or model"
-            ),
+            Self::PassWithoutProof(gap) => {
+                write!(formatter, "eval could not prove the passing run: {gap:?}")
+            }
             Self::Unexplained(found) => write!(formatter, "{found:?}"),
             Self::DuplicateRule { rule } => write!(formatter, "rule {rule} occurs twice"),
         }

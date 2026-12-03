@@ -31,7 +31,7 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
     let passes: Vec<_> = archkeel_eval::evaluate(foreign.root())
         .into_iter()
         .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
-        .filter_map(|outcome| outcome.decision().cloned())
+        .map(|outcome| outcome.decision().clone())
         .collect();
     assert!(passes[0].passes(foreign.root(), "EXTERNAL-COMPLETE"));
     assert!(!passes[0].passes(model.root(), "EXTERNAL-COMPLETE"));
@@ -135,9 +135,9 @@ fn a_repeated_outcome_is_refused_before_a_frame_can_be_made() {
     for outcome in archkeel_eval::evaluate(model) {
         let mut rows = super::Rows::default();
         let mut gaps = Default::default();
-        rows.add(&outcome, model, None, &mut gaps).unwrap();
+        rows.add(&outcome, model, &mut gaps).unwrap();
         assert_eq!(
-            rows.add(&outcome, model, None, &mut gaps),
+            rows.add(&outcome, model, &mut gaps),
             Err(BuildError::DuplicateRule {
                 rule: outcome.rule().to_owned()
             })

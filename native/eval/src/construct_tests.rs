@@ -73,22 +73,19 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
 fn construct_absence_needs_the_receipt_and_a_complete_scope() -> Result<(), String> {
     let pass = run(json!({}), false, "partial", false)?;
     assert!(
-        matches!(pass.decision().map(|d| d.verdict()), Some(Verdict::Unknown)),
+        matches!(pass.decision().verdict(), Verdict::Unknown),
         "{:?}",
         pass.decision()
     );
     let gap = run(json!({}), false, "partial", true)?;
     assert!(
-        matches!(gap.decision().map(|d| d.verdict()), Some(Verdict::Unknown)),
+        matches!(gap.decision().verdict(), Verdict::Unknown),
         "{:?}",
         gap.decision()
     );
     let empty = run(json!({"source": "missing"}), false, "partial", false)?;
     assert!(
-        matches!(
-            empty.decision().map(|d| d.verdict()),
-            Some(Verdict::Unknown)
-        ),
+        matches!(empty.decision().verdict(), Verdict::Unknown),
         "{:?}",
         empty.decision()
     );
@@ -100,7 +97,7 @@ fn construct_fail_comes_before_a_gap_and_exemptions_do_not_drop_neighbors() -> R
     for gap in [false, true] {
         let fail = run(json!({}), true, "partial", gap)?;
         assert!(
-            matches!(fail.decision().map(|d| d.verdict()), Some(Verdict::Fail)),
+            matches!(fail.decision().verdict(), Verdict::Fail),
             "{:?}",
             fail.decision()
         );
@@ -122,7 +119,7 @@ fn construct_fail_comes_before_a_gap_and_exemptions_do_not_drop_neighbors() -> R
     for key in ["allowed_sources", "exact_sources"] {
         let pass = run(json!({key: [OWNER]}), true, "partial", false)?;
         assert!(
-            matches!(pass.decision().map(|d| d.verdict()), Some(Verdict::Unknown)),
+            matches!(pass.decision().verdict(), Verdict::Unknown),
             "{:?}",
             pass.decision()
         );
@@ -133,16 +130,13 @@ fn construct_fail_comes_before_a_gap_and_exemptions_do_not_drop_neighbors() -> R
             false,
         )?;
         assert!(
-            matches!(fail.decision().map(|d| d.verdict()), Some(Verdict::Fail)),
+            matches!(fail.decision().verdict(), Verdict::Fail),
             "{:?}",
             fail.decision()
         );
         let unknown = run(json!({key: [OWNER]}), true, "partial", true)?;
         assert!(
-            matches!(
-                unknown.decision().map(|d| d.verdict()),
-                Some(Verdict::Unknown)
-            ),
+            matches!(unknown.decision().verdict(), Verdict::Unknown),
             "{:?}",
             unknown.decision()
         );
@@ -155,14 +149,11 @@ fn a_partial_or_unsupported_inventory_never_proves_absence() -> Result<(), Strin
     for constructs in [json!(["string_literal_compare"]), json!(["eval"])] {
         let result = run(json!({"constructs": constructs}), false, "partial", false)?;
         assert!(
-            matches!(
-                result.decision().map(|d| d.verdict()),
-                Some(Verdict::Unknown)
-            ),
+            matches!(result.decision().verdict(), Verdict::Unknown),
             "{:?}",
             result.decision()
         );
-        assert!(result.decision().and_then(|d| d.reason()).is_some());
+        assert!(result.decision().reason().is_some());
     }
     Ok(())
 }

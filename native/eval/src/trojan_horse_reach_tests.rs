@@ -131,9 +131,7 @@ fn run_in(
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
     for outcome in evaluate(&model) {
-        let Some(decision) = outcome.decision() else {
-            continue;
-        };
+        let decision = outcome.decision();
         let word = match decision.verdict() {
             Verdict::Pass(_) => "PASS",
             Verdict::Fail => "FAIL",

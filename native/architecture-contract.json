@@ -1310,7 +1310,7 @@
         },
         {
           "component": "model-proof",
-          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module)."
+          "rationale": "Read the scope information of the model."
         },
         {
           "component": "eval-violation",
@@ -1340,12 +1340,16 @@
         "native.archkeel_eval:OversizedFile",
         "native.archkeel_eval:PlacedClass",
         "native.archkeel_eval:Published",
+        "native.archkeel_eval:RulePremise",
+        "native.archkeel_eval:RuleResult",
         "native.archkeel_eval:RunGap",
         "native.archkeel_eval:RunOutcome",
         "native.archkeel_eval:RunPass",
         "native.archkeel_eval:RunScope",
+        "native.archkeel_eval:RuntimeLoad",
         "native.archkeel_eval:SystemOutcome",
         "native.archkeel_eval:UmlOutcome",
+        "native.archkeel_eval:UmlResult",
         "native.archkeel_eval:Verdict",
         "native.archkeel_eval:Violation",
         "native.archkeel_eval:decide_run",
@@ -1353,6 +1357,7 @@
         "native.archkeel_eval:decide_uml",
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
+        "native.archkeel_eval:evaluate_with_hold",
         "native.archkeel_eval:fixed_runtime_load",
         "native.archkeel_eval:indirect_report",
         "native.archkeel_eval:run_scope",
@@ -1538,6 +1543,11 @@
           "decided_by": "architect"
         },
         {
+          "component": "model-graph",
+          "rationale": "Read the observed windows and fixed loads before qualifying a rule result (AD-2610).",
+          "decided_by": "architect"
+        },
+        {
           "component": "eval-violation",
           "rationale": "Write a violation of the rule."
         },
@@ -1550,10 +1560,14 @@
       "public": [
         "native.archkeel_eval.builtin:IndirectReport",
         "native.archkeel_eval.builtin:Inventory",
+        "native.archkeel_eval.builtin:RuntimeLoad",
         "native.archkeel_eval.builtin:fixed_runtime_load",
         "native.archkeel_eval.builtin:indirect_report",
         "native.archkeel_eval.builtin:windows_accepted",
         "native.archkeel_eval.decide:Conformity",
+        "native.archkeel_eval.decide:Outcome",
+        "native.archkeel_eval.decide:RulePremise",
+        "native.archkeel_eval.decide:RuleResult",
         "native.archkeel_eval.decide:decide",
         "native.archkeel_eval.run:RunOutcome",
         "native.archkeel_eval.run:RunScope",
@@ -1564,6 +1578,7 @@
         "native.archkeel_eval.run_proof:RunGap",
         "native.archkeel_eval.run_proof:RunPass",
         "native.archkeel_eval.uml:UmlOutcome",
+        "native.archkeel_eval.uml:UmlResult",
         "native.archkeel_eval.uml:decide_uml",
         "native.archkeel_eval.verdict:Decision",
         "native.archkeel_eval.verdict:Verdict"
@@ -1595,7 +1610,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Copy rule decisions, scope blockers and referring import sites into the report (AD-363, AD-1930)."
+          "rationale": "Copy scope blockers and referring import sites into the report (AD-363, AD-1930)."
         },
         {
           "component": "eval",
@@ -1695,7 +1710,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Hold the Decision and the run proof that a PASS of the frame needs (AD-381)."
+          "rationale": "Read the typed reason for the observation (AD-381)."
         },
         {
           "component": "eval",
@@ -1743,7 +1758,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363)."
+          "rationale": "Name the slice of a table that is not produced (AD-363)."
         },
         {
           "component": "eval",
@@ -1865,11 +1880,11 @@
         "native.archkeel_report.violation_detail"
       ],
       "responsibilities": [
-        "Decide the head of the engine frame: evaluate the model once and give the status, the rule verdicts, the violation evidence and the explain part (AD-388, AD-484).",
+        "Write the status and rule verdicts supplied by eval, with the violation evidence and the explain part (AD-2610, AD-484).",
         "Name each PASS that holds only under a declared trojan horse reach, with the trojan horse sites, and each applied declaration (AD-664)."
       ],
       "forbidden_responsibilities": [
-        "Rendering markup and checking a payload."
+        "Deciding rule or run verdicts, rendering markup and checking a payload."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1879,7 +1894,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Write the direction word from the rule shape. Copy gap IDs from the typed scope reason into the audit. Write the declared UML counts when the comparison did not run. Read the held pairs and their origins for the rule explanation (AD-2200). Copy the Decision of each rule and of the run, and name the slice of a table that is not produced (AD-363)."
+          "rationale": "Write rule shapes and UML counts. Copy gap IDs, held pairs and their origins into the explanation (AD-2200)."
         },
         {
           "component": "eval",
@@ -1895,7 +1910,12 @@
         },
         {
           "component": "model-proof",
-          "rationale": "Call the methods of the scope, the verdict and the run proof: read the verdict and the reason of each decision (#953, AD-804)."
+          "rationale": "Copy model scope evidence into the audit."
+        },
+        {
+          "component": "eval-decide",
+          "rationale": "Read the status, scope hold and premises from the rule result that eval supplies (AD-2610).",
+          "decided_by": "architect"
         },
         {
           "component": "report-payload",

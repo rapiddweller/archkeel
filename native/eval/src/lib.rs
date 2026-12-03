@@ -75,60 +75,33 @@ mod layout_citation_tests;
 
 use archkeel_contract::{head_of, kind_of, FileSize, Rule, RuleKind};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{Model, ModelTree, Part, Reason, Unsupported};
+use archkeel_model::{Model, ModelTree, Reason, Unsupported};
 
 pub use builtin::{
-    fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory,
+    fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory, RuntimeLoad,
 };
-pub use decide::Conformity;
+pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use placement_row::PlacedClass;
 pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
-pub use uml::{decide_uml, UmlOutcome};
+pub use uml::{decide_uml, UmlOutcome, UmlResult};
 pub use verdict::{Decision, Verdict};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
-
-/// The result of one rule.
-pub struct Outcome {
-    rule: String,
-    kind: RuleKind,
-    /// `None` for a permission declaration, which has no verdict.
-    decision: Option<Decision>,
-    violations: Vec<Violation>,
-}
-
-impl Outcome {
-    /// The rule id.
-    pub fn rule(&self) -> &str {
-        &self.rule
-    }
-
-    /// The rule kind.
-    pub fn kind(&self) -> RuleKind {
-        self.kind
-    }
-
-    /// The decision: the verdict, and the reason of an UNKNOWN. A permission declaration
-    /// (`allowed_dependency`) has none: it is neither PASS, FAIL nor UNKNOWN.
-    pub fn decision(&self) -> Option<&Decision> {
-        self.decision.as_ref()
-    }
-
-    /// The violations of the rule, in the order of their ids.
-    pub fn violations(&self) -> &[Violation] {
-        &self.violations
-    }
-}
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
 /// rule of another contract cannot change a verdict (AD-381, B1 of the review of #1080).
 pub fn evaluate(model: &Model) -> Vec<Outcome> {
+    evaluate_with_hold(model, None)
+}
+
+/// Evaluate each rule and keep a named gap where a tree hold prevents a rule row.
+pub fn evaluate_with_hold(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
     let rules = model.contract().rules();
     rules
         .iter()
-        .map(|rule| outcome(rule, rules, model))
+        .map(|rule| outcome(rule, rules, model, hold))
         .collect()
 }
 
@@ -138,7 +111,7 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
     tree.models().flat_map(evaluate).collect()
 }
 
-fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
+fn outcome(rule: &Rule, rules: &[Rule], model: &Model, hold: Option<&Reason>) -> Outcome {
     let id = head_of(rule).id().as_text();
     let kind = kind_of(rule);
     let found = match rule {
@@ -174,17 +147,7 @@ fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
         | Rule::BoundaryTypes(_) => unported(kind),
         Rule::UnusedPublic(rule) => Ok(unused_public::check(id, rule, model)), // AD-670
     };
-    let violations = match found {
-        Ok(found) => found,
-        Err(reason) => return outcome_of(id, kind, Some(Decision::unknown(reason)), Vec::new()),
-    };
-    let mut decision = decide::decide(model, rule, &violations);
-    // AD-378: a PASS must name this rule of this model; a type cannot stop a value of another
-    // rule or model from moving here, so the identity is checked.
-    if matches!(decision.verdict(), Verdict::Pass(_)) && !decision.passes(model, id) {
-        decision = Decision::unknown(Part::ForeignRule.into());
-    }
-    outcome_of(id, kind, Some(decision), violations)
+    decide::decide(model, rule, found, hold)
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
@@ -211,20 +174,6 @@ fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violati
 /// The reason of a kind that no slice decides yet.
 fn unported(kind: RuleKind) -> Result<Vec<Violation>, Reason> {
     Err(Reason::Unsupported(Unsupported::Rule(kind)))
-}
-
-fn outcome_of(
-    id: &str,
-    kind: RuleKind,
-    decision: Option<Decision>,
-    violations: Vec<Violation>,
-) -> Outcome {
-    Outcome {
-        rule: id.to_owned(),
-        kind,
-        decision,
-        violations,
-    }
 }
 
 #[cfg(test)]

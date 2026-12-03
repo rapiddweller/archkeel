@@ -11,17 +11,15 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::Verdict;
-
     use crate::Conformity;
     use crate::Conformity::{ConditionalPass, Fail, Pass, Unknown};
 
     #[test]
     fn a_premise_never_softens_a_fail_or_an_unknown() {
-        assert_eq!(Conformity::of(&Verdict::Fail, 1), Fail);
-        assert_eq!(Conformity::of(&Verdict::Unknown, 1), Unknown);
-        assert_eq!(Conformity::passing(0), Pass);
-        assert_eq!(Conformity::passing(2), ConditionalPass);
+        assert_eq!(Fail.under_approval(), Fail);
+        assert_eq!(Unknown.under_approval(), Unknown);
+        assert_eq!(Pass.under_approval(), ConditionalPass);
+        assert_eq!(ConditionalPass.under_approval(), ConditionalPass);
     }
 
     #[test]

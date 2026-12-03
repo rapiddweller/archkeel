@@ -95,7 +95,7 @@ fn outcome<'a>(outcomes: &'a [Outcome], rule: &str) -> Option<&'a Outcome> {
 }
 
 pub(crate) fn decision(outcomes: &[Outcome], rule: &str) -> Option<Decision> {
-    outcome(outcomes, rule).and_then(|outcome| outcome.decision().cloned())
+    outcome(outcomes, rule).map(|outcome| outcome.decision().clone())
 }
 
 fn names(outcomes: &[Outcome], rule: &str) -> Vec<String> {
@@ -168,7 +168,7 @@ fn a_clean_run_passes_with_the_scope_proof() {
     let outcomes = run(unchanged, unchanged);
     assert_eq!(outcomes.len(), 2);
     for outcome in &outcomes {
-        let decision = outcome.decision().unwrap();
+        let decision = outcome.decision();
         assert!(matches!(decision.verdict(), Verdict::Pass(_)));
         assert_eq!(decision.reason(), None);
         assert!(outcome.violations().is_empty());
@@ -405,7 +405,7 @@ fn a_cycle_rule_without_the_scan_roots_names_them() {
     let cycles = outcomes
         .iter()
         .find(|outcome| outcome.rule() == "MODULE-CYCLES");
-    let reason = cycles.and_then(|outcome| outcome.decision()?.reason().cloned());
+    let reason = cycles.and_then(|outcome| outcome.decision().reason().cloned());
     // Slice S7 decides the kind; its receipt reads the roots, which these settings lack.
     assert_eq!(
         reason,

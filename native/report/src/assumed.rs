@@ -8,13 +8,12 @@
 //! window is a CONDITIONAL PASS (AD-2260 rule 9): the frame names each premise of the rule once, in
 //! `premises`. `trojan_horse_reach` holds the applied declarations as evidence of those premises, and
 //! `assuming` holds the premises of the run in words. The text and the page print
-//! "CONDITIONAL PASS under <assuming>". The model decides which premises a rule rests on
-//! (`archkeel_model::rule_premises`).
+//! "CONDITIONAL PASS under <assuming>". Eval supplies the premises of each rule.
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::head_of;
-use archkeel_model::{Applied, Model, ModelTree, PremiseKind, UsedPremise};
+use archkeel_eval::RulePremise;
+use archkeel_model::{Applied, ModelTree, PremiseKind};
 use serde::Serialize;
 
 /// One premise of a PASS rule as the frame writes it: its kind word and its subject.
@@ -30,28 +29,20 @@ pub(crate) struct Premise {
 }
 
 impl Premise {
-    pub(super) fn declared(premise: UsedPremise) -> Self {
-        Self {
-            kind: archkeel_model::kind_word(premise.kind).to_owned(),
-            subject: premise.subject,
-            approval: None,
+    pub(super) fn of(premise: &RulePremise) -> Self {
+        match premise {
+            RulePremise::Declared(premise) => Self {
+                kind: archkeel_model::kind_word(premise.kind).to_owned(),
+                subject: premise.subject.clone(),
+                approval: None,
+            },
+            RulePremise::Approved(approval) => Self {
+                kind: archkeel_model::kind_word(PremiseKind::ApprovedWindow).to_owned(),
+                subject: approval.premise_id.clone(),
+                approval: Some(approval.clone()),
+            },
         }
     }
-}
-
-/// The premises on which the PASS of the rule `id` of `model` rests.
-pub(crate) fn of(model: &Model, id: &str) -> Vec<Premise> {
-    let mut found: Vec<Premise> = Vec::new();
-    for rule in model.contract().rules() {
-        if head_of(rule).id().as_text() != id {
-            continue;
-        }
-        let used: Vec<UsedPremise> = archkeel_model::rule_premises(model, rule);
-        for premise in used {
-            found.push(Premise::declared(premise));
-        }
-    }
-    found
 }
 
 /// For each rule and each violation row of it, the (importer, imported) pairs that rest on a

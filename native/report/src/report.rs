@@ -5,14 +5,13 @@
 //! The decided mark of the engine ruling.
 
 use crate::head::Status;
-use archkeel_eval::RunOutcome;
-use archkeel_eval::{Decision, RunPass};
+use archkeel_eval::{Decision, RunOutcome, RunPass};
 
 /// The mark of a report built from the Decision of the evaluator. It keeps that Decision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decided {
     pub(crate) run: RunOutcome,
-    pub(crate) rules: Vec<(String, Option<Decision>)>,
+    pub(crate) rules: Vec<(String, Decision)>,
 }
 
 impl Decided {
@@ -31,11 +30,11 @@ impl Decided {
         self.run.observation().into()
     }
 
-    /// The Decision of one rule by id; `None` inside for a permission declaration.
-    pub fn rule(&self, id: &str) -> Option<Option<&Decision>> {
+    /// The decision of one rule by id.
+    pub fn rule(&self, id: &str) -> Option<&Decision> {
         self.rules
             .iter()
             .find(|(rule, _)| rule == id)
-            .map(|(_, decision)| decision.as_ref())
+            .map(|(_, decision)| decision)
     }
 }
