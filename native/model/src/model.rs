@@ -12,7 +12,7 @@ use archkeel_facts::envelope::ExcludedSource;
 use archkeel_store::Ingested;
 
 use crate::domain::Domain;
-use crate::gaps::{CoverageGap, Window};
+use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
 use crate::ownership;
@@ -276,9 +276,9 @@ impl Model {
     }
 
     /// The unique observed module at the window's source, if the evidence names one.
-    pub fn window_source(&self, window: &crate::Window) -> Option<ModuleId> {
+    pub fn window_source(&self, window: &Window) -> Option<ModuleId> {
         let owner_file = match &window.origin {
-            crate::WindowOrigin::IndirectCall { site } => Some(site.owner_file.as_str()),
+            WindowOrigin::IndirectCall { site } => Some(site.owner_file.as_str()),
             _ => window.file.as_deref(),
         };
         let mut candidates =
@@ -295,8 +295,7 @@ impl Model {
     }
 
     /// Assign a window from its observed source and the model's unique ownership relation.
-    pub fn window_component(&self, window: &crate::Window) -> crate::WindowComponent<'_> {
-        use crate::WindowComponent;
+    pub fn window_component(&self, window: &Window) -> WindowComponent<'_> {
         let Some(id) = self.window_source(window) else {
             return WindowComponent::Unresolved;
         };
