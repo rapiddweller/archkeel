@@ -6,12 +6,14 @@
 // planted difference between the reply and the files refuses the reply.
 
 use std::fs;
+use std::time::Duration;
 
 use archkeel_facts::envelope::{Profile, Reply};
 use archkeel_snapshot::test_tree::Tree;
 use serde_json::json;
 
 use super::*;
+use crate::Prepared;
 
 /// The canonical root of a tree, as the composition requires it.
 fn root(tree: &Tree) -> Root {
@@ -76,6 +78,47 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
 }
 
 #[test]
+fn a_shop_window_holds_direct_witnesses_but_keeps_written_calls() {
+    use archkeel_facts::{CallFact, Section};
+
+    let root = crate::tests::repository("F-architecture");
+    let scan = || {
+        let identity = crate::tests::identity(root.to_str().unwrap());
+        let clock = None::<&fn() -> Duration>;
+        Prepared::prepare(&identity, Some(1 << 26), clock, true)
+            .unwrap()
+            .collect(clock, true)
+            .unwrap()
+    };
+    let clean = scan();
+    let clean = &clean.reply.reply().facts;
+    assert!(clean.coverage.full_scope);
+    assert!(!clean.direct_calls.as_ref().unwrap().is_empty());
+
+    let entities = root.join("shop/model/entities.py");
+    let text = fs::read_to_string(&entities).unwrap();
+    fs::write(&entities, format!("{text}value = eval(\"1\")\n")).unwrap();
+    let partial = scan();
+    let partial = &partial.reply.reply().facts;
+    assert!(!partial.coverage.full_scope);
+    assert!(partial.coverage.gaps.iter().any(|gap| {
+        gap.data
+            .data()
+            .runtime_site
+            .as_ref()
+            .is_some_and(|site| site.path == "shop/model/entities.py")
+    }));
+    assert!(partial.direct_calls.as_ref().unwrap().is_empty());
+    assert!(partial.sections.iter().any(|section| {
+        matches!(section, Section::Calls(rows) if rows.iter().any(|row| {
+            matches!(&row.data, CallFact::Calls(call) if call.expression == "read_option"
+                && call.targets == ["shop.app.catalog.read_option"]
+                && !row.evidence_ids.is_empty())
+        }))
+    }));
+}
+
+#[test]
 fn a_reply_of_the_snapshot_is_bound_to_it() {
     let tree = project();
     let root = root(&tree);
@@ -116,6 +159,13 @@ fn a_constructed_receiver_keeps_its_written_call_without_a_runtime_target() {
     assert_eq!(call.1.source_scope, "app.client.run");
     assert!(call.1.targets.is_empty());
     assert!(!call.0.evidence_ids.is_empty());
+    assert!(reply
+        .facts
+        .direct_calls
+        .as_ref()
+        .unwrap()
+        .iter()
+        .all(|(id, _, _)| id != &call.0.id));
     assert!(archkeel_store::ingest_typed(reply).is_ok());
 }
 
