@@ -188,17 +188,17 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
             continue;
         }
         let (parsed, loader, mirrors) = parser.directives(&source.content);
-        if let Some(span) = loader.as_ref() {
+        for operation in &loader {
             gaps.named(
                 GapName::Isolate,
-                Place::Span(source, span),
+                Place::Operation(source, operation),
                 "spawnUri can run another library",
             );
         }
-        if let Some(span) = mirrors.as_ref() {
+        for operation in &mirrors {
             gaps.named(
                 GapName::Mirrors,
-                Place::Span(source, span),
+                Place::Operation(source, operation),
                 "mirror access can reach code without an import",
             );
         }

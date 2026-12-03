@@ -20,6 +20,7 @@ pub(crate) struct Span {
     pub end_line: i64,
     pub column: i64,
     pub excerpt: String,
+    pub bytes: std::ops::Range<usize>,
 }
 
 /// The file and start position of an import statement.
@@ -111,6 +112,7 @@ impl<'a> Source<'a> {
             end_line: self.line_of(node.end_byte()) as i64,
             column: self.column(line, first.start_byte()),
             excerpt: self.excerpt(first),
+            bytes: first.start_byte()..node.end_byte(),
         }
     }
 }
