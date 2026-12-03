@@ -39,6 +39,7 @@ class _CheckedStep(TypedDict):
     status: str
     reason: str
     evidence: list[_Location]
+    calls: list[dict[str, object]]
 
 
 class _CheckedStory(TypedDict):
@@ -159,8 +160,9 @@ def _module(db: sqlite3.Connection, parent: str) -> tuple[str, str] | None:
 
 def _call_evidence(
     db: sqlite3.Connection, root: Path, snapshot: Path, source: str, target: str
-) -> list[_Location]:
+) -> tuple[list[_Location], list[dict[str, object]]]:
     evidence: list[_Location] = []
+    calls: list[dict[str, object]] = []
     cursor = ""
     while True:
         page = query(
@@ -173,6 +175,8 @@ def _call_evidence(
         if not isinstance(items, list):
             raise ValueError("invalid shared relation page")
         for relation in items:
+            if not isinstance(relation, dict):
+                raise ValueError("invalid shared call relation")
             data = _relation(json.dumps(relation))
             if data.get("target") != target or data.get("resolution") != "resolved":
                 continue
@@ -183,11 +187,12 @@ def _call_evidence(
             ]
             if sites and all(sites):
                 evidence.extend(site for site in sites if site is not None)
+                calls.append(relation)
         next_cursor = page["next_cursor"]
         if not isinstance(next_cursor, str):
             break
         cursor = next_cursor
-    return evidence
+    return evidence, calls
 
 
 def _step_evidence(
@@ -199,8 +204,9 @@ def _step_evidence(
     location: _Location | None,
     previous: str | None,
     first: bool,
-) -> tuple[str, str, list[_Location]]:
+) -> tuple[str, str, list[_Location], list[dict[str, object]]]:
     evidence: list[_Location] = []
+    calls: list[dict[str, object]] = []
     transition = step.get("transition", "call")
     status, reason = "unknown", "Definition or call evidence is unavailable."
     if node and location and previous is None and first:
@@ -208,7 +214,7 @@ def _step_evidence(
     elif step.get("claim"):
         status, reason = "claim", "The author claims this step."
     elif transition == "return" and node and location and previous:
-        evidence = _call_evidence(db, root, snapshot, node, previous)
+        evidence, calls = _call_evidence(db, root, snapshot, node, previous)
         reason = (
             "The caller-to-callee call is recorded; the runtime return is not observed."
             if evidence
@@ -219,10 +225,10 @@ def _step_evidence(
     elif step.get("kind") not in (None, "calls"):
         reason = "This relationship kind is not checked by the Explorer."
     elif node and location and previous and step.get("kind") in (None, "calls"):
-        evidence = _call_evidence(db, root, snapshot, previous, node)
+        evidence, calls = _call_evidence(db, root, snapshot, previous, node)
         if evidence:
             status, reason = "resolved", "The snapshot records a resolved call."
-    return status, reason, evidence
+    return status, reason, evidence, calls
 
 
 def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec) -> _CheckedStory:
@@ -258,7 +264,7 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
         location = _location(db, root, row.get("source") if row else None)
         module = _module(db, parent) if isinstance(parent, str) else None
         transition = step.get("transition", "call")
-        status, reason, evidence = _step_evidence(
+        status, reason, evidence, calls = _step_evidence(
             db, root, snapshot, step, node, location, previous, not checked
         )
         checked.append(
@@ -277,6 +283,7 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
                 "status": status,
                 "reason": reason,
                 "evidence": evidence,
+                "calls": calls,
             }
         )
         previous = node if location else None
