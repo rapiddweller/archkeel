@@ -30,6 +30,21 @@ pub(super) struct EdgeFact {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum OriginProvenance {
+    Compiler,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct OriginFact {
+    pub(super) id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) part: Option<String>,
+    pub(super) provenance: OriginProvenance,
+    pub(super) evidence_ids: Vec<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct Edge {
     pub(super) id: String,
     pub(super) source: String,
@@ -43,6 +58,10 @@ pub(super) struct Edge {
     pub(super) evidence_total: usize,
     pub(super) facts: Vec<EdgeFact>,
     pub(super) facts_truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) origin_facts: Option<Vec<OriginFact>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) origin_facts_complete: Option<bool>,
     pub(super) rules: BTreeSet<String>,
 }
 
@@ -51,6 +70,8 @@ pub(super) struct Bucket {
     pub(super) count: usize,
     pub(super) evidence: BTreeSet<Location>,
     pub(super) facts: BTreeSet<String>,
+    pub(super) origins: Option<BTreeMap<String, Vec<String>>>,
+    pub(super) origins_complete: Option<bool>,
     pub(super) rules: BTreeSet<String>,
 }
 
@@ -126,6 +147,18 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
                 evidence_total: bucket.evidence.len(),
                 evidence: bucket.evidence.into_iter().take(MAX_EVIDENCE).collect(),
                 facts_truncated: bucket.facts.len() > MAX_EVIDENCE,
+                origin_facts_complete: bucket.origins_complete,
+                origin_facts: bucket.origins.map(|origins| {
+                    origins
+                        .into_iter()
+                        .map(|(id, evidence_ids)| OriginFact {
+                            id,
+                            part: None,
+                            provenance: OriginProvenance::Compiler,
+                            evidence_ids,
+                        })
+                        .collect()
+                }),
                 facts: bucket
                     .facts
                     .into_iter()

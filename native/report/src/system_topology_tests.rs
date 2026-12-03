@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::super::edge_rows::EdgeFact;
+use super::super::edge_rows::{EdgeFact, OriginFact, OriginProvenance};
 use super::super::{Component, Counts, Edge, Location, Module, Resolution, Topology};
 use serde_json::json;
 
@@ -25,6 +25,8 @@ fn edge(component: &str, path: &str, count: usize, lines: usize) -> Edge {
         rules: Default::default(),
         facts: Vec::new(),
         facts_truncated: false,
+        origin_facts: None,
+        origin_facts_complete: None,
     }
 }
 
@@ -151,6 +153,13 @@ fn joining_keeps_edge_identity_evidence_and_fact_coverage() {
         part: None,
     });
     row.facts_truncated = true;
+    row.origin_facts = Some(vec![OriginFact {
+        id: "SITE-1".to_owned(),
+        part: None,
+        provenance: OriginProvenance::Compiler,
+        evidence_ids: vec!["EVD-1".to_owned()],
+    }]);
+    row.origin_facts_complete = Some(true);
     let result = Topology::join(
         [("part-a".to_owned(), Some(topology("a", row)))],
         Some("open coverage"),
@@ -165,6 +174,9 @@ fn joining_keeps_edge_identity_evidence_and_fact_coverage() {
     assert_eq!(row.evidence[0].evidence_id, "a.py:1");
     assert_eq!(row.facts[0].id, "original-import");
     assert_eq!(row.facts[0].part.as_deref(), Some("part-a"));
+    let origin = &row.origin_facts.as_ref().unwrap()[0];
+    assert_eq!(origin.part.as_deref(), Some("part-a"));
+    assert!(origin.evidence_ids.contains(&"EVD-1".to_owned()));
     assert!(row.facts_truncated && result.truncated && !result.complete);
     assert_eq!(result.gaps, ["open coverage"]);
 }

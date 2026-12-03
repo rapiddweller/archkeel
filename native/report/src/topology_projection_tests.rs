@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{edge_rows, finish, module_rows, Bucket, Key, Resolution};
+use super::{add, edge_rows, finish, module_rows, Bucket, Key, Location, Resolution};
 
 fn bucket() -> Bucket {
     Bucket {
@@ -61,7 +61,7 @@ fn component_edges_project_model_relationships_and_original_links() {
     let import = relationship.imports.first().expect("an observed import");
     let links = BTreeMap::from([(import.id().to_owned(), BTreeSet::from(["RULE".to_owned()]))]);
     let modules = module_rows(&model, model.root().graph().language());
-    let (_, edges) = edge_rows(&model, facts, &links, &modules);
+    let (_, edges) = edge_rows(&model, facts, &links, &modules, true);
     let edge = edges
         .iter()
         .find(|edge| edge.source == relationship.source && edge.target == relationship.target)
@@ -81,4 +81,58 @@ fn component_edges_project_model_relationships_and_original_links() {
             || edge.evidence_total > edge.evidence.len()
     }));
     assert_eq!(edges.len(), relationships.len());
+}
+
+#[test]
+fn origin_facts_keep_all_evidence_and_count_each_site_once() {
+    let ids = ["e1", "e2", "e3", "e4", "e5", "e6"];
+    let locations = ids
+        .iter()
+        .map(|id| {
+            (
+                *id,
+                Location {
+                    path: "src/a.rs".to_owned(),
+                    line: 1,
+                    evidence_id: (*id).to_owned(),
+                },
+            )
+        })
+        .collect();
+    let links = BTreeMap::new();
+    let mut buckets = BTreeMap::new();
+    let key = ("a", "b", Resolution::Resolved, None);
+    add(
+        &mut buckets,
+        key,
+        "SITE-1",
+        ids.into_iter(),
+        (&locations, &links),
+        Some(true),
+    );
+    add(
+        &mut buckets,
+        key,
+        "SITE-1",
+        ["e1"].into_iter(),
+        (&locations, &links),
+        Some(true),
+    );
+    add(
+        &mut buckets,
+        key,
+        "SITE-2",
+        ["e1"].into_iter(),
+        (&locations, &links),
+        Some(true),
+    );
+    let edge = finish(buckets, "module").remove(0);
+    assert_eq!(edge.count, 2);
+    assert_eq!((edge.evidence.len(), edge.evidence_total), (5, 6));
+    assert_eq!(edge.origin_facts_complete, Some(true));
+    let origins = edge.origin_facts.unwrap();
+    assert_eq!(origins.len(), 2);
+    assert_eq!(origins[0].id, "SITE-1");
+    assert_eq!(origins[0].evidence_ids.len(), 7);
+    assert_eq!(origins[1].id, "SITE-2");
 }

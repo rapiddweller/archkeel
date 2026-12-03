@@ -104,6 +104,15 @@ impl Topology {
             {
                 fact.part = Some(part.clone());
             }
+            for fact in topology
+                .edges
+                .iter_mut()
+                .chain(&mut topology.component_edges)
+                .filter_map(|edge| edge.origin_facts.as_mut())
+                .flatten()
+            {
+                fact.part = Some(part.clone());
+            }
             for layer in &mut topology.layers {
                 layer.part = Some(part.clone());
             }

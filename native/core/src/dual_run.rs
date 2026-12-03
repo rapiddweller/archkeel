@@ -259,9 +259,10 @@ pub(crate) fn evaluate(
     });
     let namespace = run.namespace.clone();
     let trust = (run.trust)(run.namespace, engine.reply());
+    let explorer_enabled = run.explorer && trust.gap.is_none();
     let explorer = archkeel_report::explorer_parts(
         engine.reply().map(|reply| &reply.reply().facts),
-        run.explorer && trust.gap.is_none(),
+        explorer_enabled,
         run.entry_points,
     );
     let settings = settings_of(trust.settings, &input, run.roots)
@@ -325,7 +326,13 @@ pub(crate) fn evaluate(
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
     let topology = run.topology.then(|| {
         let facts = engine.reply().map(|reply| &reply.reply().facts);
-        archkeel_report::project_topology(engine.models(), facts, ruling.scope(), &links)
+        archkeel_report::project_topology(
+            engine.models(),
+            facts,
+            ruling.scope(),
+            &links,
+            explorer_enabled,
+        )
     });
     let explain = Some(engine.explain(&ruling));
     let (rows, sections) = archkeel_report::split_sections(sections);

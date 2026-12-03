@@ -34,6 +34,7 @@ pub fn project_topology(
     facts: Option<&Facts>,
     scope: &RunScope,
     links: &BTreeMap<String, BTreeSet<String>>,
+    explorer: bool,
 ) -> Topology {
     let mut gaps = BTreeSet::new();
     // The scope is the one the frame carries: read it from the ruling, not decide it again.
@@ -53,7 +54,7 @@ pub fn project_topology(
         (Ok(models), Some(facts)) => {
             components = component_rows(models);
             modules = module_rows(models, models.root().graph().language());
-            (edges, component_edges) = edge_rows(models, facts, links, &modules);
+            (edges, component_edges) = edge_rows(models, facts, links, &modules, explorer);
             requires = require_rows(models, &components, &component_edges);
             layers = declared::layers(models);
         }
@@ -214,6 +215,7 @@ fn edge_rows(
     facts: &Facts,
     links: &BTreeMap<String, BTreeSet<String>>,
     modules: &[Module],
+    explorer: bool,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let locations: BTreeMap<_, _> = facts
         .evidence
@@ -256,6 +258,7 @@ fn edge_rows(
             import.id(),
             import.evidence().iter().map(String::as_str),
             (&locations, links),
+            (explorer && written_sites).then(|| models.root().has_written_coverage()),
         );
     }
     for section in &facts.sections {
@@ -278,6 +281,7 @@ fn edge_rows(
                     record.id.as_str(),
                     record.evidence_ids.iter().map(|id| id.as_str()),
                     (&locations, links),
+                    None,
                 );
             }
         }
@@ -296,6 +300,7 @@ fn edge_rows(
                 import.id(),
                 import.evidence().iter().map(String::as_str),
                 (&locations, links),
+                (explorer && written_sites).then(|| models.root().has_written_coverage()),
             );
         }
     }
@@ -311,6 +316,7 @@ fn add<'a>(
         &BTreeMap<&str, Location>,
         &BTreeMap<String, BTreeSet<String>>,
     ),
+    origins_complete: Option<bool>,
 ) {
     let bucket = buckets
         .entry((
@@ -320,11 +326,27 @@ fn add<'a>(
             target_file.map(str::to_owned),
         ))
         .or_default();
-    bucket.count += 1;
-    bucket.facts.insert(import.to_owned());
-    bucket
-        .evidence
-        .extend(evidence.filter_map(|id| locations.get(id).cloned()));
+    if bucket.facts.insert(import.to_owned()) {
+        bucket.count += 1;
+    }
+    let evidence: Vec<_> = evidence.collect();
+    if let Some(complete) = origins_complete {
+        let complete = complete
+            && !evidence.is_empty()
+            && evidence.iter().all(|id| locations.contains_key(id));
+        *bucket.origins_complete.get_or_insert(true) &= complete;
+        bucket
+            .origins
+            .get_or_insert_with(BTreeMap::new)
+            .entry(import.to_owned())
+            .or_default()
+            .extend(evidence.iter().map(|id| (*id).to_owned()));
+    }
+    bucket.evidence.extend(
+        evidence
+            .into_iter()
+            .filter_map(|id| locations.get(id).cloned()),
+    );
     if let Some(rules) = links.get(import) {
         bucket.rules.extend(rules.iter().cloned());
     }
