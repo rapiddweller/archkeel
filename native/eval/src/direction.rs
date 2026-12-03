@@ -36,6 +36,29 @@ pub(crate) fn forbidden(id: &str, rule: &ForbiddenDependency, model: &Model) -> 
         .flatten()
         .filter_map(|chain| chained(id, &chain));
     direct.extend(chains);
+    if direct.is_empty() {
+        return direct;
+    }
+    let owners: HashMap<_, _> = model
+        .graph()
+        .module_rows()
+        .filter_map(|(id, module)| {
+            let component = model.component_by_id(model.owner(id)?)?;
+            Some((module.name(), component.id().as_text()))
+        })
+        .collect();
+    let owner = |name: &str| owners.get(name).map(|id| (*id).to_owned());
+    for violation in &mut direct {
+        let Violation::Forbidden { cited, chain, .. } = violation else {
+            continue;
+        };
+        cited.source_component = owner(&cited.source_module);
+        cited.target_component = owner(&cited.target_module);
+        for step in chain {
+            step.from_component = owner(&step.from);
+            step.to_component = owner(&step.to);
+        }
+    }
     sorted(direct)
 }
 

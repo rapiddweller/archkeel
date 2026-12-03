@@ -236,6 +236,41 @@ pub struct Cyclic {
     pub path: Vec<CycleStep>,
 }
 
+/// What supports a cycle's cited closed path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EvidenceOrigin {
+    /// Each hop has an observed import.
+    Observed,
+    /// At least one hop needs a declared possible import.
+    Declared,
+    /// The cited path is absent, open, or lacks source evidence.
+    Unspecified,
+}
+
+impl Cyclic {
+    /// Classify the cited proof independently of the verdict.
+    pub fn evidence_origin(&self) -> EvidenceOrigin {
+        let closed = self
+            .path
+            .first()
+            .zip(self.path.last())
+            .is_some_and(|(first, last)| first.from == last.to)
+            && self.path.windows(2).all(|pair| pair[0].to == pair[1].from);
+        if !closed
+            || self
+                .path
+                .iter()
+                .any(|step| step.imports.is_empty() || step.evidence.is_empty())
+        {
+            EvidenceOrigin::Unspecified
+        } else if self.path.iter().any(|step| step.possible) {
+            EvidenceOrigin::Declared
+        } else {
+            EvidenceOrigin::Observed
+        }
+    }
+}
+
 /// One step of the path of a cycle: two members and the imports that make the step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CycleStep {
@@ -291,6 +326,10 @@ pub struct Cited {
     pub source_module: String,
     /// The module that the import reaches.
     pub target_module: String,
+    /// The contract ID assigned to the source module in the evaluated model.
+    pub source_component: Option<String>,
+    /// The contract ID assigned to the target module in the evaluated model.
+    pub target_component: Option<String>,
     /// The evidence rows that back the violation.
     pub evidence: Vec<String>,
 }
@@ -304,6 +343,8 @@ impl Cited {
             import: import.id().to_owned(),
             source_module: import.source_module().to_owned(),
             target_module: import.target_module().to_owned(),
+            source_component: None,
+            target_component: None,
             evidence: import.evidence().to_vec(),
         };
         (id, rule.to_owned(), cited)
