@@ -25,11 +25,6 @@ impl Decided {
         self.run.pass()
     }
 
-    /// The completeness of the observation: PASS only for a complete scope of the model.
-    pub fn observation(&self) -> Status {
-        self.run.observation()
-    }
-
     /// The decision of one rule by id.
     pub fn rule(&self, id: &str) -> Option<&Decision> {
         self.rules

@@ -55,7 +55,6 @@ pub fn dependency_sides<'a>(
                 .filter(|component| component.packages().iter().any(|p| p.as_text() == name))
                 .map(|component| component.label().as_text())
                 .collect();
-            labels.dedup();
             labels.sort_unstable();
             labels.dedup();
             labels
