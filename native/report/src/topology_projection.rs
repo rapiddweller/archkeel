@@ -10,6 +10,7 @@ use archkeel_contract::Lifecycle;
 use archkeel_eval::RunScope;
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::Section;
+use archkeel_model::tree::ComponentRelationship;
 use archkeel_model::{claims, Graph, Model, ModelTree, Reason};
 
 use crate::topology_declared as declared;
@@ -52,12 +53,14 @@ pub fn project_topology(
     let mut layers = Vec::new();
     match (models, facts) {
         (Ok(models), Some(facts)) => {
+            let relationships = models.observed_component_relationships(facts);
             components = component_rows(models);
             modules = module_rows(models, models.root().graph().language());
-            (edges, component_edges) = edge_rows(models, facts, links, &modules, explorer);
+            (edges, component_edges) =
+                edge_rows(models, facts, links, &modules, &relationships, explorer);
             requires = declared::requires(
                 declared::pairs(models),
-                &models.observed_component_relationship_counts(facts),
+                &models.observed_component_relationship_counts(&relationships),
             );
             layers = declared::layers(models);
         }
@@ -110,23 +113,18 @@ pub fn project_topology(
 }
 
 fn component_rows(models: &ModelTree) -> Vec<Component> {
-    let mut keys = BTreeMap::new();
+    let parents = models.component_parents();
     let mut rows = Vec::new();
     for model in models.models() {
-        let mount = model.contract().mount();
-        let parent = mount.as_ref().and_then(|key| keys.get(key)).cloned();
         for component in Model::component_rows(model) {
             let id = component.id().as_text().to_owned();
             let name = component.label().as_text().to_owned();
-            let key = mount
-                .as_ref()
-                .map_or_else(|| name.clone(), |key| format!("{key}:{name}"));
-            keys.insert(key, id.clone());
+            let parent = parents.get(id.as_str()).map(|parent| (*parent).to_owned());
             rows.push(Component {
                 id,
                 contract_digest: model.contract().digest().as_text().to_owned(),
                 name,
-                parent: parent.clone(),
+                parent,
                 part: None,
                 packages: component
                     .packages()
@@ -204,6 +202,7 @@ fn edge_rows(
     facts: &Facts,
     links: &BTreeMap<String, BTreeSet<String>>,
     modules: &[Module],
+    relationships: &[ComponentRelationship<'_>],
     explorer: bool,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let locations: BTreeMap<_, _> = facts
@@ -276,8 +275,8 @@ fn edge_rows(
         }
     }
     let mut aggregated: BTreeMap<Key, Bucket> = BTreeMap::new();
-    for relationship in models.observed_component_relationships(facts) {
-        for import in relationship.imports {
+    for relationship in relationships {
+        for import in &relationship.imports {
             add(
                 &mut aggregated,
                 (

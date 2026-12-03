@@ -264,11 +264,8 @@ impl ModelTree {
             .collect()
     }
 
-    /// Count observed imports for each component pair and its distinct ancestor pairs.
-    pub fn observed_component_relationship_counts<'a>(
-        &'a self,
-        facts: &Facts,
-    ) -> BTreeMap<(&'a str, &'a str), usize> {
+    /// The parent component of each component in an inside contract.
+    pub fn component_parents(&self) -> BTreeMap<&str, &str> {
         let mut keys = BTreeMap::new();
         let mut parents = BTreeMap::new();
         for model in self.models() {
@@ -286,10 +283,19 @@ impl ModelTree {
                 }
             }
         }
+        parents
+    }
+
+    /// Count observed imports for each component pair and its distinct ancestor pairs.
+    pub fn observed_component_relationship_counts<'a>(
+        &'a self,
+        relationships: &[ComponentRelationship<'a>],
+    ) -> BTreeMap<(&'a str, &'a str), usize> {
+        let parents = self.component_parents();
         let chain =
             |start: &'a str| std::iter::successors(Some(start), |id| parents.get(id).copied());
         let mut counts = BTreeMap::new();
-        for relationship in self.observed_component_relationships(facts) {
+        for relationship in relationships {
             let count = relationship.count();
             for source in chain(relationship.source) {
                 for target in chain(relationship.target).filter(|target| *target != source) {

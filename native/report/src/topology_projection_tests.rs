@@ -61,12 +61,12 @@ fn component_edges_project_model_relationships_and_original_links() {
     let import = relationship.imports.first().expect("an observed import");
     let links = BTreeMap::from([(import.id().to_owned(), BTreeSet::from(["RULE".to_owned()]))]);
     let modules = module_rows(&model, model.root().graph().language());
-    let (_, edges) = edge_rows(&model, facts, &links, &modules, true);
+    let (_, edges) = edge_rows(&model, facts, &links, &modules, &relationships, true);
     let edge = edges
         .iter()
         .find(|edge| edge.source == relationship.source && edge.target == relationship.target)
         .expect("the published relationship");
-    assert_eq!(edge.count, relationship.imports.len());
+    assert_eq!(edge.count, relationship.count());
     assert!(edge.rules.contains("RULE"));
     assert!(edge.facts.iter().any(|fact| fact.id == import.id()) || edge.facts_truncated);
     assert!(import.evidence().iter().all(|id| {
@@ -81,6 +81,28 @@ fn component_edges_project_model_relationships_and_original_links() {
             || edge.evidence_total > edge.evidence.len()
     }));
     assert_eq!(edges.len(), relationships.len());
+}
+
+#[test]
+fn component_edge_budget_does_not_remove_declared_counts() {
+    let reply = crate::run_tests::reply();
+    let facts = &reply.reply().facts;
+    let model = crate::run_tests::model_of(&crate::run_tests::contract(&[]), &reply, true);
+    let mut topology = super::project_topology(
+        Ok(&model),
+        Some(facts),
+        &archkeel_eval::RunScope::Complete,
+        &BTreeMap::new(),
+        false,
+    );
+    assert!(!topology.component_edges.is_empty());
+    assert!(topology.requires.iter().any(|row| row.imports > 0));
+    let counts = serde_json::to_value(&topology.requires).unwrap();
+    topology.budgets.component_edges = 0;
+    topology.apply_budgets();
+    assert!(topology.truncated);
+    assert!(topology.component_edges.is_empty());
+    assert_eq!(serde_json::to_value(&topology.requires).unwrap(), counts);
 }
 
 #[test]

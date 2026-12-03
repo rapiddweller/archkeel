@@ -124,21 +124,21 @@ fn mounted_relationship_counts_match_the_report_rollup() {
     facts.profile = Profile::Rust;
     facts.adapter.name = facts.profile.as_str().to_owned();
     for (index, module, package) in [
-        (0, "shop.app.worker", "shop.app"),
+        (0, "shop.app.worker.leaf", "shop.app.worker"),
         (1, "shop.store.db", "shop.store"),
         (2, "shop.other", "shop"),
     ] {
         facts.files[index].module = ModuleName::new(module);
         facts.files[index].package = PackageName::new(package);
     }
-    let site = |source: &str| Site {
+    let site = |source: &str, target: &str, identity: &str| Site {
         source: source.to_owned(),
         target_kind: None,
         other_crate: false,
         evidence: "EVD-site".to_owned(),
-        identity: None,
+        identity: Some(identity.to_owned()),
         used: Use::Entry {
-            module: "shop.store.db".to_owned(),
+            module: target.to_owned(),
             name: None,
             identity: "db".to_owned(),
             prefix: false,
@@ -146,7 +146,12 @@ fn mounted_relationship_counts_match_the_report_rollup() {
         },
     };
     let config = || Configuration {
-        sites: vec![site("shop.app.worker"), site("shop.other")],
+        sites: vec![
+            site("shop.app.worker.leaf", "shop.store.db", "one"),
+            site("shop.app.worker.leaf", "shop.store.db", "two"),
+            site("shop.app.worker.leaf", "shop.app.worker.leaf", "self"),
+            site("shop.other", "shop.store.db", "unowned"),
+        ],
         ..Configuration::default()
     };
     facts.written_sites = Some(WrittenSites {
@@ -168,16 +173,27 @@ fn mounted_relationship_counts_match_the_report_rollup() {
         "components": [app, component("COMP-STORE", "store", vec!["shop.store"])],
         "rules": []
     });
+    let mut worker = component("COMP-WORKER", "worker", vec!["shop.app.worker"]);
+    worker["inside"] = serde_json::json!("nested.json");
     let inside = serde_json::json!({
         "schema_version": "3.26.0",
-        "components": [component("COMP-WORKER", "worker", vec!["shop.app.worker"])],
+        "components": [worker],
+        "rules": []
+    });
+    let nested = serde_json::json!({
+        "schema_version": "3.26.0",
+        "components": [component("COMP-LEAF", "leaf", vec!["shop.app.worker.leaf"])],
         "rules": []
     });
     let inside_bytes = serde_json::to_vec(&inside).expect("inside bytes");
+    let nested_bytes = serde_json::to_vec(&nested).expect("nested bytes");
     let contracts = archkeel_contract::policy::assemble_tree(
         "architecture-contract.json",
         archkeel_contract::parse(root.to_string().as_bytes()).expect("root contract"),
-        &[("inside.json", "inside.json", &inside_bytes)],
+        &[
+            ("inside.json", "inside.json", &inside_bytes),
+            ("nested.json", "nested.json", &nested_bytes),
+        ],
     )
     .expect("contract tree");
     let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
@@ -185,18 +201,38 @@ fn mounted_relationship_counts_match_the_report_rollup() {
     let graph = Graph::recorded(&facts, settings).expect("graph");
     let tree = ModelTree::tree(&contracts, graph, None, |_| None).expect("model tree");
     let direct = tree.observed_component_relationships(&facts);
-    assert_eq!(direct.len(), 1);
-    assert_eq!(direct[0].imports.len(), 2);
-    assert_eq!(direct[0].imports[0].id(), direct[0].imports[1].id());
-    assert_eq!(direct[0].count(), 1);
-    let parents = BTreeMap::from([("app:COMP-WORKER", "COMP-APP")]);
+    assert_eq!(tree.root().graph().imports().len(), 8);
+    assert_eq!(direct.len(), 2);
+    assert_eq!(
+        direct.iter().map(|edge| edge.imports.len()).sum::<usize>(),
+        6
+    );
+    let outward = direct
+        .iter()
+        .find(|edge| edge.target == "COMP-STORE")
+        .unwrap();
+    assert_eq!(outward.imports.len(), 4);
+    assert_eq!(outward.count(), 2);
+    assert_eq!(outward.imports[0].id(), outward.imports[2].id());
+    assert_ne!(outward.imports[0].id(), outward.imports[1].id());
+    assert_eq!(outward.imports[0].evidence(), outward.imports[1].evidence());
+    let parents = BTreeMap::from([
+        ("app:COMP-WORKER", "COMP-APP"),
+        ("app:worker:COMP-LEAF", "app:COMP-WORKER"),
+    ]);
+    assert_eq!(tree.component_parents(), parents);
     let mut old = BTreeMap::new();
+    fn chain<'a>(id: &'a str, parents: &BTreeMap<&'a str, &'a str>) -> [Option<&'a str>; 3] {
+        let parent = parents.get(id).copied();
+        [
+            Some(id),
+            parent,
+            parent.and_then(|id| parents.get(id).copied()),
+        ]
+    }
     for edge in &direct {
-        for source in [Some(edge.source), parents.get(edge.source).copied()]
-            .into_iter()
-            .flatten()
-        {
-            for target in [Some(edge.target), parents.get(edge.target).copied()]
+        for source in chain(edge.source, &parents).into_iter().flatten() {
+            for target in chain(edge.target, &parents)
                 .into_iter()
                 .flatten()
                 .filter(|target| *target != source)
@@ -208,9 +244,16 @@ fn mounted_relationship_counts_match_the_report_rollup() {
     assert_eq!(
         old,
         BTreeMap::from([
-            (("COMP-APP", "COMP-STORE"), 1),
-            (("app:COMP-WORKER", "COMP-STORE"), 1)
+            (("COMP-APP", "COMP-STORE"), 2),
+            (("app:COMP-WORKER", "COMP-STORE"), 2),
+            (("app:worker:COMP-LEAF", "COMP-STORE"), 2),
+            (("app:worker:COMP-LEAF", "app:COMP-WORKER"), 1),
+            (("app:worker:COMP-LEAF", "COMP-APP"), 1),
+            (("app:COMP-WORKER", "app:worker:COMP-LEAF"), 1),
+            (("app:COMP-WORKER", "COMP-APP"), 1),
+            (("COMP-APP", "app:worker:COMP-LEAF"), 1),
+            (("COMP-APP", "app:COMP-WORKER"), 1),
         ])
     );
-    assert_eq!(tree.observed_component_relationship_counts(&facts), old);
+    assert_eq!(tree.observed_component_relationship_counts(&direct), old);
 }
