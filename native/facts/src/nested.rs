@@ -458,4 +458,42 @@ pub struct SourceCallCandidate {
     pub call_evidence: EvidenceId,
     /// Location of the name in the class or function definition.
     pub declaration_evidence: EvidenceId,
+    /// The observed call record at the written site.
+    pub call_id: FactId,
+    /// The declaration record chosen by the producer.
+    pub declaration_id: FactId,
+    /// The producer's binding witness. This does not claim a runtime callee.
+    pub binding: NavigationBinding,
+    /// An archive cannot carry the linked producer's authority.
+    #[serde(default)]
+    pub trust: NavigationTrust,
+}
+
+/// Whether the producer accompanies this source navigation observation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NavigationTrust {
+    /// An archive has no linked producer.
+    #[default]
+    Unverified,
+    /// The in-process producer checked the binding.
+    Linked,
+}
+
+/// The Python producer's measured binding, not a runtime-callee claim.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NavigationBinding {
+    /// A declaration in the caller's module scope.
+    Module,
+    /// A resolved import binds the written name or attribute.
+    Import {
+        /// The observed import record.
+        import_id: FactId,
+    },
+    /// The call reads a method of its containing class.
+    Receiver {
+        /// The class declaration of the caller and target method.
+        class_id: FactId,
+    },
 }

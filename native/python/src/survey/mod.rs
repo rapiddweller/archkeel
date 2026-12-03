@@ -320,21 +320,22 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         writes.shadows("typing") || writes.shadows("typing_extensions"),
         &mut evidence,
     );
-    let source_call_candidates = if prepared.navigation {
+    let (source_call_candidates, navigation_complete) = if prepared.navigation {
         call_navigation::collect(
             modules,
             &binders,
             &imports,
             (&resolved.targets, &ambiguous),
             (&symbols.sites.calls, &symbols.sites.direct),
+            &symbols.records,
             &mut evidence,
         )
     } else {
-        Vec::new()
+        (Vec::new(), false)
     };
     let source_call_coverage = if !prepared.navigation {
         CollectionState::NotRequested
-    } else if read && !uncertain && selected.len() == modules.len() {
+    } else if read && !uncertain && selected.len() == modules.len() && navigation_complete {
         CollectionState::Complete
     } else {
         CollectionState::Partial

@@ -21,14 +21,14 @@ use crate::pyminor::PythonVersion;
 /// has it, or the settings of one language after the collector has chosen it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Request<R = Resolver> {
+pub struct Request<R = Resolver, S = Scope> {
     /// The protocol version that the reply must use.
     #[serde(deserialize_with = "version")]
     pub protocol_version: Version,
     /// The tree that the collector reads.
     pub snapshot: Snapshot,
     /// The files that the collector reads.
-    pub scope: Scope,
+    pub scope: S,
     /// The resolver settings of the language.
     pub resolver: R,
 }
@@ -67,6 +67,36 @@ pub struct Scope {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "bool")]
     pub exclude_test_sources: Option<bool>,
+}
+
+/// Paths in a selected source that need no language namespace.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SourceScope {
+    /// Nonempty repository-relative paths that do not overlap.
+    pub roots: Vec<String>,
+}
+
+/// A bounded source kind that does not imply a language module.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SourceKind {
+    /// A manifest with named entities.
+    Manifest,
+}
+
+impl Request<SourceKind, SourceScope> {
+    /// Validate source paths without applying language namespace rules.
+    pub fn validate(&self) -> Result<(), String> {
+        self.snapshot.check()?;
+        if self.protocol_version.is_python() {
+            return Err("protocol 10.0.0 requires the Python resolver".to_owned());
+        }
+        if self.scope.roots.is_empty() {
+            return Err("scope.roots must be a nonempty array".to_owned());
+        }
+        check_roots(&self.scope.roots)
+    }
 }
 
 /// The settings of one language. The tag is the language that the collector reads.

@@ -33,17 +33,20 @@ macro_rules! object {
     };
 }
 
-object! {
-    /// One reply of a collector.
-    pub struct Reply {
-        /// The protocol version of the reply.
-        pub protocol_version: ProtocolVersion,
-        /// Reserved; always empty.
-        pub provider_sources: NoEntries,
-        /// The facts of the reply.
-        pub facts: Facts,
-    }
+/// One reply of a collector. The default facts are those of language producers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reply<F = Facts> {
+    /// The protocol version of the reply.
+    pub protocol_version: ProtocolVersion,
+    /// Reserved; always empty.
+    pub provider_sources: NoEntries,
+    /// The facts of the reply.
+    pub facts: F,
 }
+
+mod source;
+pub use source::{EntityFact, EntityKind, EvidenceFacts, SourceFileFact};
 
 object! {
     /// The facts of a reply.

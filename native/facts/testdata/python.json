@@ -773,7 +773,6 @@
        "class_body_control_flow": false,
        "class_header_static": true,
        "class_kind": "class",
-       "class_members": [],
        "declared_in_all": false,
        "decorators": [],
        "default_instance_result": true,
@@ -921,12 +920,6 @@
        "class_body_control_flow": false,
        "class_header_static": false,
        "class_kind": "dataclass",
-       "class_members": [
-        "builtin",
-        "npm_package",
-        "relative",
-        "relative_path"
-       ],
        "declared_in_all": false,
        "decorators": [
         "dataclass"

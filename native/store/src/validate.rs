@@ -13,9 +13,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{Facts, Role};
+use archkeel_facts::envelope::{Coverage, Evidence, EvidenceFacts, Facts, Role};
 use archkeel_facts::identity::inside;
-use archkeel_facts::Section;
+use archkeel_facts::{CallFact, FactData, Section, SymbolFact};
 
 /// `_unique` of the Python checks: no duplicate and no empty value.
 pub(crate) fn unique<'a, I: IntoIterator<Item = &'a str>>(
@@ -106,8 +106,7 @@ pub(crate) fn invariants(facts: &Facts) -> Result<(), String> {
         .map_err(str::to_owned)
 }
 
-fn coverage_checks(facts: &Facts) -> Result<HashSet<&str>, String> {
-    let coverage = &facts.coverage;
+fn coverage_checks(coverage: &Coverage) -> Result<HashSet<&str>, String> {
     let selected = unique(
         coverage.selected_files.iter().map(String::as_str),
         "selected file",
@@ -163,7 +162,7 @@ pub(crate) fn index(facts: &Facts) -> Envelope<'_> {
 /// `names` are the section names of the reply, in reply order.
 pub(crate) fn envelope(facts: &Facts, names: &[&str]) -> Result<(), String> {
     decoder_checks(facts)?;
-    let selected = coverage_checks(facts)?;
+    let selected = coverage_checks(&facts.coverage)?;
     let inputs = unique(
         facts.inputs.iter().map(|item| item.path.as_str()),
         "resolution input",
@@ -250,25 +249,76 @@ fn evidence_checks(facts: &Facts, inputs: &HashSet<&str>) -> Result<(), String> 
             return Err("invalid evidence range".to_owned());
         }
     }
-    let by_id: HashMap<&str, &str> = facts
+    let by_id: HashMap<&str, &Evidence> = facts
         .evidence
         .iter()
-        .map(|item| (item.id.as_str(), item.file.as_str()))
+        .map(|item| (item.id.as_str(), item))
         .collect();
     for file in &facts.files {
         match by_id.get(file.evidence_id.as_str()) {
             None => return Err("file has dangling evidence reference".to_owned()),
-            Some(path) if *path != file.rel_path => {
+            Some(evidence) if evidence.file != file.rel_path => {
                 return Err("module evidence disagrees with source file".to_owned())
             }
             Some(_) => {}
         }
     }
-    if facts.source_call_candidates.iter().any(|candidate| {
-        !by_id.contains_key(candidate.call_evidence.as_str())
-            || !by_id.contains_key(candidate.declaration_evidence.as_str())
-    }) {
-        return Err("dangling source navigation evidence".to_owned());
+    navigation_checks(facts, &by_id)
+}
+
+fn navigation_checks(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<(), String> {
+    if facts.source_call_candidates.is_empty() {
+        return Ok(());
+    }
+    let files: HashMap<_, _> = facts
+        .files
+        .iter()
+        .map(|file| (file.module.as_str(), file.rel_path.as_str()))
+        .collect();
+    let mut calls = HashMap::new();
+    let mut symbols = HashMap::new();
+    for section in &facts.sections {
+        match section {
+            Section::Calls(rows) => calls.extend(rows.iter().map(|row| (&row.id, row))),
+            Section::Symbols(rows) => symbols.extend(rows.iter().map(|row| (&row.id, row))),
+            _ => {}
+        }
+    }
+    for candidate in &facts.source_call_candidates {
+        let valid = (|| {
+            let call = calls.get(&candidate.call_id)?;
+            let CallFact::Calls(data) = &call.data else {
+                return None;
+            };
+            let symbol = symbols.get(&candidate.declaration_id)?;
+            let declaration = symbol.data.fields();
+            let call_site = by_id.get(candidate.call_evidence.as_str())?;
+            let declaration_site = by_id.get(candidate.declaration_evidence.as_str())?;
+            let source_file = files.get(data.source_module.as_str())?;
+            let target_module = declaration.module??;
+            let target_file = files.get(target_module)?;
+            let symbol_site = symbol
+                .evidence_ids
+                .first()
+                .and_then(|id| by_id.get(id.as_str()))?;
+            let record = matches!(
+                &symbol.data,
+                SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
+            ) && call.evidence_ids.contains(&candidate.call_evidence)
+                && data.source_module.as_str() == candidate.source_module
+                && data.expression == candidate.expression
+                && declaration.qualified_name == Some(candidate.target.as_str())
+                && target_module == candidate.target_module
+                && call_site.file == *source_file
+                && declaration_site.file == *target_file
+                && symbol_site.file == declaration_site.file
+                && symbol_site.line == declaration_site.line;
+            record.then_some(())
+        })()
+        .is_some();
+        if !valid {
+            return Err("invalid source navigation evidence".to_owned());
+        }
     }
     Ok(())
 }
@@ -293,6 +343,95 @@ fn capability_checks(facts: &Facts, names: &[&str]) -> Result<(), String> {
     )?;
     if names != declared {
         return Err("source sections disagree with declared capabilities".to_owned());
+    }
+    Ok(())
+}
+
+/// Admit a non-language observation without inventing a module or language profile.
+pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
+    digest(&facts.source.source_digest, "source.source_digest")?;
+    for gap in &facts.coverage.gaps {
+        gap.invariants().map_err(str::to_owned)?;
+    }
+    for input in &facts.inputs {
+        digest(&input.digest, "input.digest")?;
+    }
+    let selected = coverage_checks(&facts.coverage)?;
+    let inputs = unique(
+        facts.inputs.iter().map(|input| input.path.as_str()),
+        "resolution input",
+    )?;
+    let selected_inputs: HashSet<_> = facts
+        .inputs
+        .iter()
+        .filter(|input| input.role == Role::Selected)
+        .map(|input| input.path.as_str())
+        .collect();
+    if !selected_inputs.is_subset(&selected) {
+        return Err("selected input is outside selected coverage".to_owned());
+    }
+    let observed = unique(
+        facts.sources.iter().map(|source| source.rel_path.as_str()),
+        "source path",
+    )?;
+    unique(
+        facts.sources.iter().map(|source| source.id.as_str()),
+        "source id",
+    )?;
+    let evidence = unique(
+        facts.evidence.iter().map(|site| site.id.as_str()),
+        "evidence id",
+    )?;
+    unique(
+        facts.entities.iter().map(|entity| entity.id.as_str()),
+        "entity id",
+    )?;
+    if facts.coverage.files_parsed != facts.sources.len() as u64
+        || facts.coverage.files_read < facts.coverage.files_parsed
+        || facts.inputs.iter().any(|input| !inside(&input.path))
+    {
+        return Err("invalid source coverage".to_owned());
+    }
+    if observed != selected {
+        return Err("source paths disagree with selected coverage".to_owned());
+    }
+    let by_id: HashMap<_, _> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
+    let files: HashMap<_, _> = facts
+        .sources
+        .iter()
+        .map(|source| (&source.id, source))
+        .collect();
+    for source in &facts.sources {
+        if !selected.contains(source.rel_path.as_str())
+            || !inputs.contains(source.rel_path.as_str())
+            || !selected_inputs.contains(source.rel_path.as_str())
+            || by_id
+                .get(&source.evidence_id)
+                .is_none_or(|site| site.file != source.rel_path)
+        {
+            return Err("source needs a selected input and file evidence".to_owned());
+        }
+    }
+    for site in &facts.evidence {
+        if !inputs.contains(site.file.as_str())
+            || site.line < 0
+            || site.end_line < site.line
+            || site.column < 0
+        {
+            return Err("invalid source evidence".to_owned());
+        }
+    }
+    for entity in &facts.entities {
+        let Some(file) = files.get(&entity.source_id) else {
+            return Err("entity needs an observed source".to_owned());
+        };
+        if !evidence.contains(entity.evidence_id.as_str())
+            || by_id
+                .get(&entity.evidence_id)
+                .is_none_or(|site| site.file != file.rel_path)
+        {
+            return Err("entity evidence disagrees with its source".to_owned());
+        }
     }
     Ok(())
 }

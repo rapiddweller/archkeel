@@ -18,6 +18,8 @@ mod decode;
 mod features;
 mod record_identity;
 mod records;
+#[cfg(test)]
+mod source_tests;
 mod standard;
 mod stored;
 mod validate;
@@ -30,6 +32,7 @@ mod construct_tests;
 #[cfg(test)]
 mod construct_consistency_tests;
 
+use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply};
 use archkeel_facts::Section;
 
 pub use crate::standard::{
@@ -39,14 +42,14 @@ use crate::stored::Store;
 
 /// A reply that the store decoded and validated once, for a library of the core (WP6, AD-363).
 /// The records stay in their typed form; nothing outside the store can make one.
-pub struct Ingested {
-    store: Store,
+pub struct Ingested<F = Facts> {
+    store: Store<F>,
     linked: bool,
 }
 
-impl Ingested {
+impl<F> Ingested<F> {
     /// The typed reply: the model reads its records through the types of `archkeel-facts`.
-    pub fn reply(&self) -> &archkeel_facts::envelope::Reply {
+    pub fn reply(&self) -> &Reply<F> {
         self.store.reply()
     }
 
@@ -54,7 +57,9 @@ impl Ingested {
     pub fn linked(&self) -> bool {
         self.linked
     }
+}
 
+impl Ingested {
     /// The fixed capabilities of this reply's validated profile.
     pub fn analysis_capabilities(&self) -> archkeel_facts::profile_traits::AnalysisCapabilities {
         self.reply().facts.analysis_capabilities()
@@ -63,30 +68,58 @@ impl Ingested {
 
 /// Decode and validate one compressed reply (protocol 11) for a library of the core.
 pub fn ingest_reply(payload: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
-    validated(decode::reply(payload, inflate_limit)?, false)
+    let mut reply = decode::reply(payload, inflate_limit)?;
+    for candidate in &mut reply.facts.source_call_candidates {
+        candidate.trust = archkeel_facts::nested::NavigationTrust::Unverified;
+    }
+    if let Some(states) = &mut reply.facts.coverage.scope_states {
+        if states.source_calls == archkeel_facts::envelope::CollectionState::Complete {
+            states.source_calls = archkeel_facts::envelope::CollectionState::Partial;
+        }
+    }
+    validated(reply, false)
+}
+
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for archkeel_facts::envelope::Facts {}
+    impl Sealed for archkeel_facts::envelope::EvidenceFacts {}
+}
+
+/// The two closed fact shapes that the Store admits through its typed door.
+pub trait StoreFacts: sealed::Sealed {
+    /// Validate the shape and links before storing the reply.
+    fn admit(&self) -> Result<(), String>;
+}
+
+impl StoreFacts for Facts {
+    fn admit(&self) -> Result<(), String> {
+        validate::invariants(self)?;
+        let names: Vec<&str> = self.sections.iter().map(Section::name).collect();
+        validate::envelope(self, &names)?;
+        validation::check(self)?;
+        records::records(self, &validate::index(self))?;
+        records::direct_calls(self)
+    }
+}
+
+impl StoreFacts for EvidenceFacts {
+    fn admit(&self) -> Result<(), String> {
+        validate::source(self)
+    }
 }
 
 /// Validate one typed reply of a collector that runs in the process of the core (AD-406). It is
 /// the second front door of the same validation: `validated` runs every check that a decoded
 /// reply gets, and nothing else makes an `Ingested`.
-pub fn ingest_typed(reply: archkeel_facts::envelope::Reply) -> Result<Ingested, String> {
+pub fn ingest_typed<F: StoreFacts>(reply: Reply<F>) -> Result<Ingested<F>, String> {
     validated(reply, true)
 }
 
 /// The one validation of a reply after its decode: the version, the envelope, the registered
 /// sets, the records and their bindings. Both front doors (`ingest_reply`, `ingest_typed`) end here.
-fn validated(reply: archkeel_facts::envelope::Reply, linked: bool) -> Result<Ingested, String> {
-    validate::invariants(&reply.facts)?;
-    let names: Vec<&str> = reply
-        .facts
-        .sections
-        .iter()
-        .map(|section: &Section| section.name())
-        .collect();
-    validate::envelope(&reply.facts, &names)?;
-    validation::check(&reply.facts)?;
-    records::records(&reply.facts, &validate::index(&reply.facts))?;
-    records::direct_calls(&reply.facts)?;
+fn validated<F: StoreFacts>(reply: Reply<F>, linked: bool) -> Result<Ingested<F>, String> {
+    reply.facts.admit()?;
     Ok(Ingested {
         store: Store::new(reply),
         linked,

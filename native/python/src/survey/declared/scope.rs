@@ -20,7 +20,7 @@ use super::reader::Reader;
 use crate::survey::bound::Bound;
 
 /// The names of every parameter of the function and of each lambda and def inside it.
-pub(super) fn parameters(node: &StmtFunctionDef) -> HashSet<String> {
+pub(in crate::survey) fn parameters(node: &StmtFunctionDef) -> HashSet<String> {
     let mut found = Params::default();
     if let Some(params) = &node.type_params {
         found.visit_type_params(params);
