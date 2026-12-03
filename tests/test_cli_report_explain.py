@@ -4,12 +4,14 @@
 """AD-484: the frame names the shape of each rule, the path of each cycle and the gaps that hold
 each rule, so that a page needs no rule text. Each test runs the default CLI on a real project."""
 
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 import python_interface_plants as plants
 from core_support import ROOT, run
+from corpus_support import Case, materialized
 from frozen_native import frozen_root as frozen_root
 from planted_cycle import cycle_root as cycle_root
 
@@ -51,6 +53,64 @@ def test_a_planted_cycle_gives_one_closed_path(
             assert set(step["evidence"]) <= set(frame["locations"])
             assert set(step["evidence"]) <= set(row["evidence"])
     assert [item["index"] for item in cycles["items"]] == list(range(1))
+
+
+def test_root_and_mount_publish_owners_of_the_same_module_cycle(
+    release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = FIXTURES / "F-architecture"
+    root_path = "architecture-contract.json"
+    mount_path = "shop/store/architecture-contract.json"
+    sqlite_path = "shop/store/sqlite.py"
+    entities_path = "shop/model/entities.py"
+    sqlite, entities = "shop.store.sqlite", "shop.model.entities"
+    root_contract = json.loads((fixture / root_path).read_text())
+    mount_contract = json.loads((fixture / mount_path).read_text())
+    module_rule = next(
+        rule for rule in root_contract["rules"] if rule["id"] == "COMPONENT-NO-CYCLES"
+    ) | {"id": "MODULE-CYCLE-PROBE", "level": "module"}
+    root_contract["rules"].append(module_rule)
+    mount_contract["rules"].append(module_rule)
+    api = next(
+        component for component in mount_contract["components"] if component["label"] == "api"
+    )
+    api["exact_modules"] = [entities]
+    files = {
+        root_path: json.dumps(root_contract),
+        mount_path: json.dumps(mount_contract),
+        sqlite_path: (fixture / sqlite_path).read_text() + f"\nimport {entities}\n",
+        entities_path: (fixture / entities_path).read_text() + f"\nimport {sqlite}\neval('1')\n",
+    }
+    with materialized(Case("mounted-cycle", "fixtures/F-architecture", files=files)) as root:
+        _, frame = frame_of(release_core, monkeypatch, root, "archkeel.toml")
+
+    root_rule = "MODULE-CYCLE-PROBE"
+    mount_rule = "store:MODULE-CYCLE-PROBE"
+    assert frame["rules"][root_rule][1] == frame["rules"][mount_rule][1] == "FAIL"
+    [root_cycle] = frame["details"][root_rule]
+    [mount_cycle] = frame["details"][mount_rule]
+    assert root_cycle["evidence_origin"] == mount_cycle["evidence_origin"] == "observed"
+    assert root_cycle["fact_ids"] == mount_cycle["fact_ids"]
+    assert root_cycle["evidence"] == mount_cycle["evidence"]
+    assert frame["rule_windows"][root_rule] == frame["rule_windows"][mount_rule]
+    assert frame["rule_windows"][mount_rule]["count"] == 1
+    for rule in (root_rule, mount_rule):
+        assert {hold["reason"].split(": ")[-1] for hold in frame["rule_holds"][rule]} == {
+            "a component inside store claims a module outside its parent",
+            "an unapproved window can change what the rule reads",
+        }
+    for cycle, owners in (
+        (root_cycle, {sqlite: "COMP-STORE", entities: "COMP-MODEL"}),
+        (mount_cycle, {sqlite: "store:COMP-STORE-API", entities: None}),
+    ):
+        for step in cycle["path"]:
+            assert step["source_component"] == owners[step["from"]]
+            assert step["target_component"] == owners[step["to"]]
+    [component_cycle] = frame["details"]["COMPONENT-NO-CYCLES"]
+    assert {(step["from"], step["source_component"]) for step in component_cycle["path"]} == {
+        ("store", "COMP-STORE"),
+        ("model", "COMP-MODEL"),
+    }
 
 
 LIB = "mod a;\nmod b;\nmod c;\n"

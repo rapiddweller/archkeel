@@ -4,10 +4,13 @@
 
 //! AD-2260 rule 12: an unresolved written site stays listed when the same rule has a violation.
 
+use std::sync::Arc;
+
 use archkeel_facts::door::{Binding, Configuration, Site, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::ids::{ModuleName, PackageName};
 
 use super::Policy;
+use crate::domain::Domain;
 use crate::{Cause, Graph, Model, Producer, Reason, Settings};
 
 const APP: &str = "shop.app.orders";
@@ -107,8 +110,43 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
                 .count(),
             expected,
         );
-        let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+        let held = graph
+            .module_rows()
+            .find(|(_, module)| module.name() == STORE)
+            .map(|(id, _)| id)
+            .ok_or("store module")?;
+        let graph = Arc::new(graph);
+        let components = Model::components_of(&contract).map_err(|reason| reason.to_string())?;
+        let model = Model::made(
+            contract.clone(),
+            components.clone(),
+            Arc::clone(&graph),
+            None,
+            None,
+            None,
+        );
         assert_eq!(crate::cycles_of_components(&model).len(), expected);
+        // Keep the claims and the imports fixed. Only the held modules change.
+        let domain = Domain::new(
+            vec![held],
+            [STORE.to_owned()].into(),
+            (vec!["shop.store".to_owned()], Vec::new()),
+        );
+        let mounted = Model::made(
+            contract.clone(),
+            components,
+            graph,
+            None,
+            Some(domain),
+            None,
+        );
+        assert!(model.module_owners().contains_key(APP));
+        assert!(!mounted.module_owners().contains_key(APP));
+        assert_eq!(
+            mounted.module_owners().get(STORE),
+            model.module_owners().get(STORE)
+        );
+        assert!(crate::cycles_of_components(&mounted).is_empty());
     }
     Ok(())
 }
