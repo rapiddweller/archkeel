@@ -22,3 +22,8 @@ shell reads the words from this definition. The separate Rust indirect-call
 inventory records sites and coverage. It has no verdict. The Rust callback
 and coverage tests read the inventory. The window rule still decides whether
 the compiled sites violate the contract.
+
+The core calls eval for the ordinary rules, UML target, built-in rules and
+run. It supplies named gaps, including the reason for an empty contract.
+The report receives the finished results. It no longer needs to build rows
+before eval can decide the run.

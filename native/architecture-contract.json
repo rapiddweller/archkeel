@@ -1311,6 +1311,7 @@
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
         "native.archkeel_eval:Decision",
+        "native.archkeel_eval:Evaluated",
         "native.archkeel_eval:Inventory",
         "native.archkeel_eval:Layered",
         "native.archkeel_eval:Outcome",
@@ -1321,6 +1322,7 @@
         "native.archkeel_eval:RunGap",
         "native.archkeel_eval:RunOutcome",
         "native.archkeel_eval:RunPass",
+        "native.archkeel_eval:RunRows",
         "native.archkeel_eval:RunScope",
         "native.archkeel_eval:RuntimeLoad",
         "native.archkeel_eval:SystemOutcome",
@@ -1334,7 +1336,6 @@
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:fixed_runtime_load",
-        "native.archkeel_eval:run_scope",
         "native.archkeel_eval:windows_accepted"
       ],
       "decided_by": "architect"
@@ -1535,12 +1536,13 @@
         "native.archkeel_eval.decide:RulePremise",
         "native.archkeel_eval.decide:RuleResult",
         "native.archkeel_eval.decide:decide",
+        "native.archkeel_eval.run:Evaluated",
         "native.archkeel_eval.run:RunOutcome",
+        "native.archkeel_eval.run:RunRows",
         "native.archkeel_eval.run:RunScope",
         "native.archkeel_eval.run:SystemOutcome",
         "native.archkeel_eval.run:decide_run",
         "native.archkeel_eval.run:decide_system",
-        "native.archkeel_eval.run:run_scope",
         "native.archkeel_eval.run_proof:RunGap",
         "native.archkeel_eval.run_proof:RunPass",
         "native.archkeel_eval.uml:UmlOutcome",
@@ -1623,8 +1625,7 @@
         "native.archkeel_report:construct_row",
         "native.archkeel_report:page",
         "native.archkeel_report:premise_words",
-        "native.archkeel_report:rule",
-        "native.archkeel_report:rule_with_edge_links"
+        "native.archkeel_report:render_ruling"
       ],
       "decided_by": "architect"
     },
@@ -1929,14 +1930,13 @@
         }
       ],
       "public": [
-        "native.archkeel_report.ruling:IndirectReport",
         "native.archkeel_report.assumed:words",
         "native.archkeel_report.ruling:Explain",
+        "native.archkeel_report.ruling:IndirectReport",
         "native.archkeel_report.ruling:Named",
         "native.archkeel_report.ruling:RuleReasons",
         "native.archkeel_report.ruling:Ruling",
-        "native.archkeel_report.ruling:rule",
-        "native.archkeel_report.ruling:rule_with_edge_links",
+        "native.archkeel_report.ruling:render_ruling",
         "native.archkeel_report.run_scope:RunScope"
       ],
       "decided_by": "architect"
@@ -2079,7 +2079,7 @@
         "Publish Capability so scan and catalogue requests use the same capability decision."
       ],
       "forbidden_responsibilities": [
-        "Reading a file and writing a verdict that the ruling of the report did not give."
+        "Reading a file and deciding a verdict."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -2097,14 +2097,14 @@
         },
         {
           "component": "report",
-          "rationale": "Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
+          "rationale": "Pass the results that eval supplies to the report (AD-2610).",
           "through": [
             "native.archkeel_report:Explain",
             "native.archkeel_report:Named",
             "native.archkeel_report:Ruling",
             "native.archkeel_report:RunScope",
             "native.archkeel_report:construct_row",
-            "native.archkeel_report:rule_with_edge_links"
+            "native.archkeel_report:render_ruling"
           ]
         },
         {
@@ -2355,8 +2355,7 @@
             "native.archkeel_report:Ruling",
             "native.archkeel_report:Explain",
             "native.archkeel_report:Named",
-            "native.archkeel_report:Status",
-            "native.archkeel_report:rule"
+            "native.archkeel_report:Status"
           ]
         },
         {

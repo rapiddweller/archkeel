@@ -185,6 +185,21 @@ fn the_engine_reads_the_rules_of_a_structural_contract() {
     }
 }
 
+#[test]
+fn a_contract_without_rules_is_unknown_and_names_the_contract() {
+    let mut engine = Engine::default();
+    let mut contract = golden_import_contract();
+    contract["rules"] = json!([]);
+    let _ = engine.answer(Request::Contract(ContractInput::root(
+        contract.to_string().into_bytes(),
+    )));
+    let _ = ingest(&mut engine);
+    let (frame, reasons) = ruled(&mut engine, Named::default());
+    assert_eq!(frame["status"], "UNKNOWN");
+    assert_eq!(frame["rules"], json!({}));
+    assert_eq!(reasons["*"], "unsupported: contract has no decided rule");
+}
+
 /// The H-typescript contract with the packages of `data` moved away: two modules lose their owner.
 fn unowned_contract() -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

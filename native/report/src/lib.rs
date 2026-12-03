@@ -4,39 +4,30 @@
 
 //! The engine ruling and frame of ArchKeel (AD-388).
 //!
-//! The ruling evaluates the model, carries each decision and builds the engine frame.
+//! The ruling carries eval's decisions and builds the engine frame.
 //! A PASS needs the model and the run proof. The HTML page presents the same frame.
 //!
 //! # The barrier of the engine frame (AD-388)
 //!
-//! The core cannot write a status or a rule verdict without a `Ruling`, and only `rule` makes
-//! one, from the model. The twin that compiles:
+//! The core passes the results of evaluation to `render_ruling`. A run outcome can come only
+//! from eval. The twin that compiles:
 //!
 //! ```
-//! use archkeel_model::{ModelTree, Reason};
-//! use archkeel_report::{rule, Named, Ruling};
-//! fn ruling(models: Result<&ModelTree, &Reason>) -> Option<Ruling> {
-//!     rule(models, Named::default()).ok()
+//! use archkeel_model::ModelTree;
+//! use archkeel_eval::Evaluated;
+//! use archkeel_report::{render_ruling, Named, Ruling};
+//! fn ruling(models: Option<&ModelTree>, evaluated: Evaluated<'_>) -> Option<Ruling> {
+//!     render_ruling(models, Named::default(), evaluated, false).ok().map(|(ruling, _)| ruling)
 //! }
 //! ```
 //!
-//! R5. A ruling from a bare verdict: `rule` takes the model, not a `Verdict` (E0308).
+//! R5. A ruling from a bare verdict: `render_ruling` takes the results of eval (E0308).
 //!
 //! ```compile_fail,E0308
 //! use archkeel_eval::Verdict;
-//! use archkeel_report::{rule, Named, Ruling};
-//! fn ruling(pass: Verdict) -> Option<Ruling> { rule(pass, Named::default()).ok() }
-//! ```
-//!
-//! R6. A ruling from the outcomes of another model: `rule` evaluates its models itself and takes
-//! no outcome (E0061).
-//!
-//! ```compile_fail,E0061
-//! use archkeel_eval::Outcome;
-//! use archkeel_model::{ModelTree, Reason};
-//! use archkeel_report::{rule, Named, Ruling};
-//! fn ruling(other: Vec<Outcome>, models: &ModelTree) -> Option<Ruling> {
-//!     rule(other, Ok(models), Named::default()).ok()
+//! use archkeel_report::{render_ruling, Named, Ruling};
+//! fn ruling(pass: Verdict) -> Option<Ruling> {
+//!     render_ruling(None, Named::default(), pass, false).ok().map(|(ruling, _)| ruling)
 //! }
 //! ```
 //!
@@ -64,20 +55,11 @@
 //! fn named() -> Named { Named { status: Status::Pass, ..Named::default() } }
 //! ```
 //!
-//! R10. A status changed after `rule`: a ruling has no setter (E0599).
+//! R10. A status changed after rendering: a ruling has no setter (E0599).
 //!
 //! ```compile_fail,E0599
 //! use archkeel_report::{Ruling, Status};
 //! fn pass(ruling: Ruling) -> Ruling { ruling.with_status(Status::Pass) }
-//! ```
-//!
-//! R12. A ruling from one model of a tree: `rule` takes the whole `ModelTree`, so the run proof
-//! of a tree comes from eval (AD-385) (E0308).
-//!
-//! ```compile_fail,E0308
-//! use archkeel_model::{Model, Reason};
-//! use archkeel_report::{rule, Named, Ruling};
-//! fn ruling(mount: &Model) -> Option<Ruling> { rule(Ok(mount), Named::default()).ok() }
 //! ```
 //!
 //! R11. Frame bytes with a hand-made status: only `Ruling::frame` makes an `EngineFrame`, and
@@ -121,7 +103,7 @@ pub use engine_frame::{page, EngineFrame};
 #[cfg(test)]
 pub(crate) use head::RuleVerdict;
 pub use head::Status;
-pub use ruling::{rule, rule_with_edge_links, Explain, IndirectReport, Named, RuleReasons, Ruling};
+pub use ruling::{render_ruling, Explain, IndirectReport, Named, RuleReasons, Ruling};
 pub use run_scope::RunScope;
 #[cfg(test)]
 pub(crate) use status::Unexplained;

@@ -15,10 +15,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_eval::{evaluate, Outcome, RuleResult};
+use archkeel_eval::{Evaluated, Outcome};
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Model, ModelTree, Reason, UmlTarget, Unsupported};
+use archkeel_model::{Model, ModelTree, Reason, UmlTarget};
 use serde::Serialize;
 
 #[path = "ruling_rows.rs"]
@@ -255,23 +255,16 @@ impl Ruling {
     }
 }
 
-/// The ruling of a run: the outcomes of each model of the tree (the root, then each mount,
-/// AD-385), the gaps of the core, the status and its proof. A frame that breaks the explaining
-/// rows of AD-361 point 5 is an error, never a ruling.
-pub fn rule(models: Result<&ModelTree, &Reason>, named: Named) -> Result<Ruling, BuildError> {
-    rule_with_edge_links(models, named, false).map(|(ruling, _)| ruling)
-}
-
-/// Evaluate once and also give the rules whose FAIL rows cite each import identity; the map is
-/// empty unless `keep_links` is set.
-pub fn rule_with_edge_links(
-    models: Result<&ModelTree, &Reason>,
+/// Encode the verdicts and gaps. Include the rules whose FAIL rows cite each import identity
+/// when `keep_links` is set.
+pub fn render_ruling(
+    observed: Option<&ModelTree>,
     named: Named,
+    evaluated: Evaluated<'_>,
     keep_links: bool,
 ) -> Result<(Ruling, BTreeMap<String, BTreeSet<String>>), BuildError> {
-    let observed = models.ok();
+    let (evaluated, run) = evaluated.into_parts();
     let premise = observed.and_then(|tree| tree.models().find_map(Model::scope_premise));
-    let (scope, scope_reasons, holds_complete) = archkeel_eval::run_scope(models);
     let mut rows = Rows::default();
     let mut gaps = named.rules;
     let mut doors = BTreeMap::new();
@@ -279,63 +272,38 @@ pub fn rule_with_edge_links(
         .fixed_runtime_load
         .as_ref()
         .map(FixedRuntimeLoadRule::windows_id);
-    // Each row reads the model whose contract holds its rule; a reason for the whole contract
-    // leaves no row.
-    let decided = models.ok().filter(|_| named.contract.is_none());
-    let evaluated: Vec<_> = decided
-        .into_iter()
-        .flat_map(ModelTree::models)
-        .map(|model| (model, evaluate(model, named.hold.as_ref())))
-        .collect();
-    let edge_links = collect_rules(&mut rows, &evaluated, &mut gaps, &mut doors, keep_links)?;
-    let uml_result = decided
-        .zip(named.uml.as_ref())
-        .map(|(tree, (_, target))| archkeel_eval::decide_uml(tree, target));
-    let uml = rows.uml(named.uml, uml_result.as_ref(), models.err(), &mut gaps)?;
-    let builtins = collect_builtins(
+    let edge_links = collect_rules(
         &mut rows,
-        named.fixed_runtime_load.as_ref(),
-        models,
-        named.contract.as_deref(),
+        &evaluated.rules,
+        &mut gaps,
+        &mut doors,
+        keep_links,
     )?;
-    let fixed_runtime_load = builtins.as_ref().map(|(load, _)| *load);
+    if let Some((id, uml)) = evaluated.uml {
+        rows.uml(id, uml, &mut gaps)?;
+    }
+    let mut fixed_runtime_load = None;
+    if let Some((rule, (inventory, load))) = named.fixed_runtime_load.zip(evaluated.builtins) {
+        rows.windows_accepted(&rule, observed, inventory)?;
+        fixed_runtime_load = Some(rows.fixed_runtime_load(&rule, &load)?);
+    }
     let reasons = record_gaps(&mut rows, gaps);
-    let given = named.contract.is_some();
-    let contract = contract_reason(named.contract, models.is_ok(), uml, &rows, &reasons);
-    let supplemental = uml_result
-        .iter()
-        .map(|uml| &uml.result)
-        .chain(builtins.iter().flat_map(|(_, results)| results));
-    let run = archkeel_eval::decide_run(
-        evaluated.iter().flat_map(|(_, outcomes)| outcomes),
-        supplemental,
-        models.ok(),
-        &scope,
-        contract.is_some() || !reasons.is_empty(),
-    )
-    .map_err(BuildError::PassWithoutProof)?;
+    let scope = run.scope().clone();
+    let scope_holds = scope_holds(inventory, run.scope_holds(), observed, &rows, &doors);
     let decided = Decided {
         run,
         rules: std::mem::take(&mut rows.decisions),
     };
-    let contract_kind = if given {
-        Some(named.contract_kind.unwrap_or(GapKind::Other))
-    } else {
-        contract.as_ref().map(|_| GapKind::NoDecidedRule)
-    };
-    let unsupported = match contract {
+    let contract_kind = named
+        .contract
+        .as_ref()
+        .map(|_| named.contract_kind.unwrap_or(GapKind::Other));
+    let unsupported = match named.contract {
         Some(reason) => RuleReasons::All(reason),
         None => RuleReasons::Each(reasons),
     };
     let fails = rows.explain.declared(&rows.details);
-    let scope_holds = scope_holds(
-        inventory,
-        (scope_reasons, holds_complete),
-        observed,
-        &rows,
-        &doors,
-    );
-    let premises = crate::assumed::Premises::of(rows.premises, models.ok(), &fails, named.notes);
+    let premises = crate::assumed::Premises::of(rows.premises, observed, &fails, named.notes);
     let ruling = Ruling {
         protocol: "archkeel-core-frame-1",
         html: false,
@@ -371,22 +339,6 @@ pub fn rule_with_edge_links(
     Ok((ruling, edge_links))
 }
 
-fn collect_builtins(
-    rows: &mut Rows,
-    rule: Option<&FixedRuntimeLoadRule>,
-    models: Result<&ModelTree, &Reason>,
-    hold: Option<&str>,
-) -> Result<Option<(RuleVerdict, [RuleResult; 2])>, BuildError> {
-    let Some(rule) = rule else {
-        return Ok(None);
-    };
-    let mut inventory = archkeel_eval::windows_accepted(models, rule, hold);
-    let load = archkeel_eval::fixed_runtime_load(models, rule, hold);
-    rows.windows_accepted(rule, models, &mut inventory)?;
-    let encoded = rows.fixed_runtime_load(rule, &load)?;
-    Ok(Some((encoded, [inventory.result, load.result])))
-}
-
 fn record_gaps(rows: &mut Rows, gaps: BTreeMap<String, Reason>) -> BTreeMap<String, String> {
     let mut reasons = BTreeMap::new();
     for (id, reason) in gaps {
@@ -396,22 +348,9 @@ fn record_gaps(rows: &mut Rows, gaps: BTreeMap<String, Reason>) -> BTreeMap<Stri
     reasons
 }
 
-fn contract_reason(
-    reason: Option<String>,
-    observed: bool,
-    uml: bool,
-    rows: &Rows,
-    reasons: &BTreeMap<String, String>,
-) -> Option<String> {
-    reason.or_else(|| {
-        (observed && !uml && rows.decisions.is_empty() && reasons.is_empty())
-            .then(|| Reason::Unsupported(Unsupported::NoRules).to_string())
-    })
-}
-
 fn scope_holds(
     inventory: Option<String>,
-    (reasons, complete): (Vec<Reason>, bool),
+    (reasons, complete): (&[Reason], bool),
     models: Option<&ModelTree>,
     rows: &Rows,
     doors: &BTreeMap<String, String>,
@@ -428,7 +367,7 @@ fn scope_holds(
     });
     BTreeMap::from([(
         id,
-        ScopeHolds::of(&reasons, gaps, &rows.windows, doors, complete),
+        ScopeHolds::of(reasons, gaps, &rows.windows, doors, complete),
     )])
 }
 

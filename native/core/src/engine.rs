@@ -176,12 +176,7 @@ impl Engine {
             named.contract = core.contract;
             named.contract_kind = core.contract_kind;
         }
-        archkeel_report::rule_with_edge_links(
-            models.as_ref().map(|models| *models),
-            named,
-            keep_links,
-        )
-        .map_err(|error| error.to_string())
+        crate::rules::ruling(models.as_ref().map(|models| *models), named, keep_links)
     }
 
     fn take_contract(&mut self, input: ContractInput) -> Answer {

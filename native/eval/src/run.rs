@@ -4,10 +4,12 @@
 
 //! Decide runs and systems from the results of their rules and parts.
 
-use archkeel_model::{ModelTree, Reason};
+use archkeel_model::{Model, ModelTree, Reason};
 
+use crate::builtin::{Inventory, RuntimeLoad};
 use crate::decide::{Conformity, Outcome, RuleResult};
 use crate::run_proof::{pass_run, RunGap, RunPass};
+use crate::uml::UmlResult;
 
 /// Whether the model covers the run, with the first reason when it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,7 +44,7 @@ impl serde::Serialize for RunScope {
 }
 
 /// Decide run scope and give its hold reasons and whether they account for every gap.
-pub fn run_scope(models: Result<&ModelTree, &Reason>) -> (RunScope, Vec<Reason>, bool) {
+fn run_scope(models: Result<&ModelTree, &Reason>) -> (RunScope, Vec<Reason>, bool) {
     let models = match models {
         Ok(models) => models,
         Err(reason) => return (RunScope::Open(reason.clone()), vec![reason.clone()], false),
@@ -65,7 +67,9 @@ pub fn run_scope(models: Result<&ModelTree, &Reason>) -> (RunScope, Vec<Reason>,
 pub struct RunOutcome {
     status: Conformity,
     pass: Option<RunPass>,
-    observation: Conformity,
+    scope: RunScope,
+    holds: Vec<Reason>,
+    holds_complete: bool,
 }
 
 impl RunOutcome {
@@ -81,7 +85,20 @@ impl RunOutcome {
 
     /// The coverage verdict, independent of rule violations.
     pub fn observation(&self) -> Conformity {
-        self.observation
+        match self.scope {
+            RunScope::Complete => Conformity::Pass,
+            RunScope::Open(_) => Conformity::Unknown,
+        }
+    }
+
+    /// The scope of the run and its first hold, if open.
+    pub fn scope(&self) -> &RunScope {
+        &self.scope
+    }
+
+    /// The scope holds and whether they account for every gap.
+    pub fn scope_holds(&self) -> (&[Reason], bool) {
+        (&self.holds, self.holds_complete)
     }
 }
 
@@ -97,39 +114,69 @@ fn run_verdict(
     )
 }
 
-/// Decide a run. A passing result requires a proof from the observed model.
-pub fn decide_run<'a>(
-    outcomes: impl IntoIterator<Item = &'a Outcome>,
-    supplemental: impl IntoIterator<Item = &'a RuleResult>,
-    models: Option<&ModelTree>,
-    scope: &RunScope,
+/// The rule results that the core collects for the run decision.
+pub struct RunRows<'m> {
+    /// The outcomes of each model of the tree: root first, then each mount.
+    pub rules: Vec<(&'m Model, Vec<Outcome>)>,
+    /// The result of the UML comparison, or the gap that prevented it.
+    pub uml: Option<(String, Result<UmlResult, Reason>)>,
+    /// The window inventory and fixed runtime load decisions.
+    pub builtins: Option<(Inventory, RuntimeLoad<'m>)>,
+}
+
+/// One run verdict bound to the exact rule results that eval aggregated.
+pub struct Evaluated<'m> {
+    rows: RunRows<'m>,
+    run: RunOutcome,
+}
+
+impl<'m> Evaluated<'m> {
+    /// Give the presenter the finished results together.
+    pub fn into_parts(self) -> (RunRows<'m>, RunOutcome) {
+        (self.rows, self.run)
+    }
+}
+
+/// Decide a run and keep the rule results that supplied its verdict. A PASS requires a proof
+/// from the observed model.
+pub fn decide_run<'m>(
+    rows: RunRows<'m>,
+    models: Result<&ModelTree, &Reason>,
     unsupported: bool,
-) -> Result<RunOutcome, Option<RunGap>> {
+) -> Result<Evaluated<'m>, Option<RunGap>> {
+    let (scope, holds, holds_complete) = run_scope(models);
     let complete = matches!(scope, RunScope::Complete);
-    let outcomes: Vec<_> = outcomes.into_iter().collect();
-    let rules = outcomes
+    let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
+    let supplemental = rows
+        .uml
         .iter()
-        .map(|outcome| outcome.result())
+        .filter_map(|(_, outcome)| outcome.as_ref().ok())
+        .map(|outcome| &outcome.result)
+        .chain(
+            rows.builtins
+                .iter()
+                .flat_map(|(inventory, load)| [&inventory.result, &load.result]),
+        );
+    let rules = outcomes()
+        .map(Outcome::result)
         .chain(supplemental)
         .map(RuleResult::conformity);
     let status = run_verdict(rules, complete, unsupported);
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => {
-            let decisions = outcomes.iter().map(|outcome| outcome.decision());
-            Some(pass_run(models.ok_or(None)?, decisions).map_err(Some)?)
+            let decisions = outcomes().map(Outcome::decision);
+            Some(pass_run(models.map_err(|_| None)?, decisions).map_err(Some)?)
         }
         Conformity::Unknown | Conformity::Fail => None,
     };
-    let observation = if complete {
-        Conformity::Pass
-    } else {
-        Conformity::Unknown
-    };
-    Ok(RunOutcome {
+    let run = RunOutcome {
         status,
         pass,
-        observation,
-    })
+        scope,
+        holds,
+        holds_complete,
+    };
+    Ok(Evaluated { rows, run })
 }
 
 /// The verdict and coverage of a system, with each part's verdict in input order.
