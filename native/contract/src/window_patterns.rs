@@ -346,8 +346,7 @@ mod refused_patterns {
             "declarations": {"window_approvals": [{"path": "outside/boot.js"}]}
         });
         let error = crate::contract::parse_file(contract.to_string().as_bytes())
-            .err()
-            .expect("legacy file approvals must be refused");
+            .expect_err("legacy file approvals must be refused");
         assert!(
             error.message.contains("window_approvals are retired"),
             "{}",
@@ -368,8 +367,7 @@ mod refused_patterns {
             }]}
         });
         let error = crate::contract::parse_file(contract.to_string().as_bytes())
-            .err()
-            .expect("the contract must be refused");
+            .expect_err("the contract must be refused");
         assert!(error.message.contains(message), "{}", error.message);
     }
 
@@ -410,8 +408,7 @@ mod refused_patterns {
             }]}
         });
         let error = crate::contract::parse_file(contract.to_string().as_bytes())
-            .err()
-            .expect("an unbounded target cannot be approved");
+            .expect_err("an unbounded target cannot be approved");
         assert!(
             error.message.contains("target-bound witness"),
             "{}",
