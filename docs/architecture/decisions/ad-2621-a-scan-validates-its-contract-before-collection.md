@@ -15,6 +15,9 @@ The engine and provenance reader use the tree that the core validated. Rebuildin
 it from bytes would repeat work and could use a different input. A partial tree
 can omit rules, so it cannot enter the engine.
 
+The core also reads the legacy `RustTypeReach` premise from the validated root.
+It passes the result to collection. Only the operator can grant build permission.
+
 The supplied-bytes harness keeps its own input and missing-path response. The scan
 does not lock the repository while it reads the tree.
 

@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::tests::{identity, repository, scan};
+use serde_json::json;
 
 // The two limits of AD-420 as the tests state them. A drift of the real limit fails the tests that
 // run a scan to the exact byte below and above the cap.
@@ -30,7 +31,7 @@ fn a_typescript_corpus_project_below_both_bounds_keeps_byte_equal_reply() {
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
     assert_eq!(
-        crate::tests::binary_bytes(&request),
+        crate::tests::public_typescript_bytes(&request),
         serde_json::to_vec(scanned.reply.reply()).unwrap()
     );
 }
@@ -48,7 +49,7 @@ fn a_file_just_below_the_byte_cap_keeps_every_fact() {
     std::fs::write(&path, &source).unwrap();
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
-    let before = crate::tests::binary_bytes(&request);
+    let before = crate::tests::public_typescript_bytes(&request);
     assert_eq!(before, serde_json::to_vec(scanned.reply.reply()).unwrap());
     std::fs::write(path, above).unwrap();
     let refusal = scan(&identity(root.to_str().unwrap()), 1 << 26)
@@ -76,9 +77,11 @@ fn measure_scan_input_from_public_corpus_roots() {
             config: &config_path,
             ..identity(&path)
         };
-        let request = serde_json::to_vec(&request(&identity, &config)).unwrap();
+        let prepared =
+            Prepared::prepare(&identity, 1 << 26, None::<&fn() -> Duration>, false).unwrap();
+        let request = serde_json::to_vec(&prepared.request).unwrap();
         let profile = config.profile;
-        let reply = run::isolated(move || reply_of(profile, &request).unwrap()).unwrap();
+        let reply = reply_of(profile, &request).unwrap();
         let distinct = input_bytes(&path, &reply);
         println!(
             "SCAN_INPUT {}",
@@ -92,8 +95,7 @@ fn measure_scan_input_from_public_corpus_roots() {
 }
 
 fn guarded_rust(root: &str, request: &[u8]) -> (archkeel_facts::envelope::Reply, u64) {
-    let request = request.to_vec();
-    let reply = run::isolated(move || reply_of(Profile::Rust, &request).unwrap()).unwrap();
+    let reply = reply_of(Profile::Rust, request).unwrap();
     let charged = input_bytes(root, &reply);
     (reply, charged)
 }

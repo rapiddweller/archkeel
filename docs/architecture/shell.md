@@ -44,7 +44,7 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 
 ## Validate and Explorer at runtime
 
-This trace describes `ccfdb8ca1`. It is **static only**. See the [native execution diagrams](native.md#execution-architecture-at-ccfdb8ca1)
+This trace is **static only**. See the [native execution diagrams](native.md#execution-architecture)
 for collection, model binding, eval and report. Both component graphs show imports. The steps
 below show calls, process traffic and file access.
 
@@ -70,9 +70,10 @@ below show calls, process traffic and file access.
    It binds the frame to the request and its contract inputs. It presents text or a JSON envelope
    and delivers requested files, such as the HTML that the core rendered. The shell does not
    rerun architecture rules. A native exit of 2 means no frame; the shell reads the typed
-   stderr refusal when present. A collection refusal can instead arrive as a gap in a frame
-   (`src/archkeel/cli/core_frame.py:163–177,298–364`, `src/archkeel/cli/core_only.py:356–409`,
-   `src/archkeel/cli/core_delivery.py:44–88`, `native/core/src/scan.rs:285–289,418–423`).
+   stderr refusal when present. A collection refusal can instead arrive as a gap in a frame.
+   A release collector panic aborts the core. The shell reports execution failure and publishes
+   no frame or verdict. Bytes from an abnormal exit cannot replace a report
+   (`src/archkeel/cli/core_frame.py`, `src/archkeel/cli/core_only.py`, AD-406).
 5. **Return the CLI exit.** The native exit reports transport status: 0 with a frame, 3 with
    a frame that names a gap, or 2 for a typed refusal with no frame. A write error can
    return 1. The CLI exit uses a separate table: PASS and CONDITIONAL PASS return 0,

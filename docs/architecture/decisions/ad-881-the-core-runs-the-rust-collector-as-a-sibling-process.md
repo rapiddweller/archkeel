@@ -1,7 +1,11 @@
 # AD-881 The core runs the Rust collector as a sibling process
 
-**Status.** Draft for review. Epic #880. It amends AD-406 (point 2: the Rust collector is no
-longer linked into the core) and AD-436 (point 1: the wheel carries two binaries). No merge.
+**Status.** Superseded by the 5.0 amendment to [AD-406](ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md).
+The process split removed a linked dependency and isolated a Rust collector crash.
+The owner accepted loss of partial system results on a crash in exchange for one typed path.
+The Rust collector now links into the core. Cargo and the compiler driver remain separate processes.
+
+The original decision follows for historical reference.
 
 **Decision.**
 1. `archkeel-collect` has no dependency on `archkeel-rust-collector`. The core starts the

@@ -216,44 +216,39 @@ fn a_directory_is_read_for_the_expected_units_only() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-fn descriptor(text: &str) -> Result<Vec<Facts>, FactsRefusal> {
-    let dir = std::env::temp_dir().join(format!(
-        "archkeel-descriptor-{}-{}",
-        std::process::id(),
-        text.len()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("descriptor.json");
-    std::fs::write(&path, text).unwrap();
-    let found = read_descriptor(&path, &scan(), false);
-    std::fs::remove_dir_all(&dir).unwrap();
-    found.map(|(facts, _)| facts)
+fn receipts(runs: Vec<archkeel_facts::type_reach::CompilerRun>) -> CompilerReceipts {
+    CompilerReceipts {
+        rustc: RUSTC.to_owned(),
+        driver_sha256: "d".repeat(64),
+        target_triple: "aarch64-apple-darwin".to_owned(),
+        cargo_lock_sha256: "c".repeat(64),
+        members: vec!["a/".to_owned()],
+        runs,
+        release: ReleaseReceipts {
+            runs: Vec::new(),
+            complete: false,
+            milliseconds: None,
+        },
+    }
 }
 
 #[test]
-fn a_descriptor_that_names_no_facts_says_why_and_never_gives_empty_facts() {
-    let why =
-        descriptor(&json!({"unavailable": Unavailable::ToolchainMissing.refusal()}).to_string());
+fn missing_receipts_say_why_and_never_give_empty_facts() {
+    let unavailable = Unavailable::ToolchainMissing.refusal();
+    let hashed = std::cell::Cell::new(false);
+    let why = announced(Some(Err(&unavailable)), false, || {
+        hashed.set(true);
+        scan()
+    });
+    assert!(!hashed.get());
     assert_eq!(
-        why.err().unwrap().message,
+        why.unwrap().err().unwrap().message,
         "the pinned Rust toolchain is not installed"
     );
-    assert!(descriptor("not json")
+    let why = read_receipts(&receipts(Vec::new()), &scan(), false)
         .err()
-        .unwrap()
-        .message
-        .contains("no JSON"));
-    assert!(descriptor("{\"configs\": []}")
-        .err()
-        .unwrap()
-        .message
-        .contains("no configuration"));
-    let unknown = "{\"configs\": [{\"name\": \"other\", \"dir\": \"x\", \"units\": []}]}";
-    assert!(descriptor(unknown)
-        .err()
-        .unwrap()
-        .message
-        .contains("unknown configuration"));
+        .unwrap();
+    assert_eq!(why.cause, RefusalCause::NoConfiguration);
 }
 
 #[test]
@@ -266,12 +261,14 @@ fn a_descriptor_whose_facts_do_not_match_the_scan_names_the_field() {
         file("a-1", |v| v["files"][0][1] = json!("h-old")).1,
     )
     .unwrap();
-    let text = format!(
-        "{{\"rustc\": {}, \"driver_sha256\": \"d1\", \"target_triple\": \"aarch64-apple-darwin\", \"cargo_lock_sha256\": \"c1\", \"members\": [\"a/\"], \"configs\": [{{\"name\": \"default\", \"dir\": {}, \"units\": [\"a-1\"]}}]}}",
-        json!(RUSTC),
-        json!(dir.display().to_string())
-    );
-    let why = descriptor(&text).err().unwrap();
+    let mut input = receipts(vec![archkeel_facts::type_reach::CompilerRun {
+        config: Config::Default,
+        dir: dir.clone(),
+        units: vec!["a-1".to_owned()],
+    }]);
+    input.driver_sha256 = "d1".to_owned();
+    input.cargo_lock_sha256 = "c1".to_owned();
+    let why = read_receipts(&input, &scan(), false).err().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(why.message.contains("file a/src/lib.rs"), "{why:?}");
 }
@@ -284,7 +281,7 @@ fn a_descriptor_needs_each_fixed_configuration_before_it_can_supply_written_fact
     let driver = "d".repeat(64);
     let lock = "c".repeat(64);
     let configs: Vec<_> = archkeel_facts::type_reach::matrix()
-        .iter()
+        .into_iter()
         .map(|config| {
             let name = config.cfg_name();
             let unit = format!("a-{name}");
@@ -294,20 +291,17 @@ fn a_descriptor_needs_each_fixed_configuration_before_it_can_supply_written_fact
                 build["cargo_lock_sha256"] = json!(lock);
             });
             std::fs::write(dir.join(format!("{unit}.jsonl")), text).unwrap();
-            json!({"name": name, "dir": dir, "units": [unit]})
+            archkeel_facts::type_reach::CompilerRun {
+                config,
+                dir: dir.clone(),
+                units: vec![unit],
+            }
         })
         .collect();
-    let mut input = json!({
-        "rustc": RUSTC,
-        "driver_sha256": driver,
-        "target_triple": "aarch64-apple-darwin",
-        "cargo_lock_sha256": lock,
-        "members": ["a/"],
-        "configs": configs,
-    });
-    assert_eq!(descriptor(&input.to_string()).unwrap().len(), 3);
-    input["configs"].as_array_mut().unwrap().pop();
-    let why = descriptor(&input.to_string()).err().unwrap();
+    let mut input = receipts(configs);
+    assert_eq!(read_receipts(&input, &scan(), false).unwrap().0.len(), 3);
+    input.runs.pop();
+    let why = read_receipts(&input, &scan(), false).err().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(why.cause, RefusalCause::BindingMismatch);
     assert_eq!(why.site.as_deref(), Some("cfg"));
@@ -327,16 +321,10 @@ fn a_scanned_file_under_no_member_is_a_refusal() {
 }
 
 #[test]
-fn a_feature_alone_is_a_configuration_with_a_name_that_reads_back() {
+fn a_feature_configuration_names_the_package_and_feature() {
     let config = Config::Feature {
         package: "app".to_string(),
         feature: "fb".to_string(),
     };
     assert_eq!(config.cfg_name(), "feature:app/fb");
-    assert_eq!(
-        Config::named("feature:app/fb").unwrap().cfg_name(),
-        "feature:app/fb"
-    );
-    assert!(Config::named("feature:app").is_none());
-    assert!(Config::named("nothing").is_none());
 }

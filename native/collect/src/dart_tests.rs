@@ -37,7 +37,7 @@ fn reply(tree: &Tree) -> Reply {
         "protocol_version": "8.0.0",
         "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
-        "resolver": resolver(),
+        "resolver": {"language": "dart"},
     });
     crate::run::reply_of(Profile::Dart, request.to_string().as_bytes()).unwrap()
 }

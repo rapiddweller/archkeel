@@ -59,7 +59,7 @@ const SCAN_REQUEST_LIMIT: u64 = 1 << 20;
 const REPLY_REQUEST_LIMIT: u64 = 1 << 30;
 
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 // The request kinds that carry a reply (#1095): test builds and the feature `harness` only.
@@ -99,7 +99,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // For a scan, the core runs the collector in its own process (AD-406).
+    // For a scan, the core calls the linked collector (AD-406).
     // The `dual-run` and `check` kinds carry a collector
     // reply and trust it, so they exist in test builds and with the feature `harness` only
     // (#1095): no caller of a release binary can make a producer trusted.
@@ -143,16 +143,7 @@ fn main() -> ExitCode {
 }
 
 fn check_build_tree(native: &Path) -> ExitCode {
-    let checked = std::env::current_exe()
-        .map_err(|error| error.to_string())
-        .and_then(|core| {
-            let binaries = core.parent().ok_or("the core has no parent directory")?;
-            archkeel_build_support::check_tree(
-                native,
-                &worker_paths(binaries),
-                env!("ARCHKEEL_CODE_DIGEST"),
-            )
-        });
+    let checked = archkeel_build_support::check_tree(native, env!("ARCHKEEL_CODE_DIGEST"));
     match checked {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -160,11 +151,6 @@ fn check_build_tree(native: &Path) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-fn worker_paths(directory: &Path) -> [PathBuf; 2] {
-    ["archkeel-rust-collector", "archkeel-typescript-collector"]
-        .map(|name| directory.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
 }
 
 fn scan_answer(input: &[u8]) -> Result<dual_run::Answered, refusal::Error> {

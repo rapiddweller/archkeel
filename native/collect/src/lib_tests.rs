@@ -25,12 +25,10 @@ fn each_collector_profile_names_its_language() {
 
 #[test]
 fn request_version_and_test_scope_match_the_profile() {
-    let identity = Identity {
-        root: "/repo",
-        config: "archkeel.toml",
-        discover_root: false,
-        git_head: None,
-        dirty: None,
+    let snapshot = Snapshot {
+        root: "/repo".to_owned(),
+        git_head: "fixture".to_owned(),
+        dirty: Dirty::Known(false),
     };
     for profile in [
         Profile::Python,
@@ -52,7 +50,13 @@ fn request_version_and_test_scope_match_the_profile() {
                 import_roots_ambiguous: false,
                 rust_type_reach: false,
             };
-            let request = request(&identity, &config);
+            let request = serde_json::to_value(request(snapshot.clone(), &config)).unwrap();
+            if profile == Profile::Python {
+                assert_eq!(
+                    request["resolver"],
+                    serde_json::json!({"language": "python", "phase": "imports"})
+                );
+            }
             let expected = match (profile, excluded) {
                 (Profile::Python, _) => "10.0.0",
                 (_, true) => "9.0.0",
@@ -153,9 +157,19 @@ fn refusal(root: &Path) -> Refusal {
         .expect("the scan is refused")
 }
 
-/// The reply of the producer of the binary (`reply`), decoded, as JSON bytes.
-pub(super) fn binary_bytes(request: &[u8]) -> Vec<u8> {
-    let wire = public_output(crate::worker::Worker::TypeScript, request);
+/// The public TypeScript reply as JSON bytes for comparison with the live facts.
+pub(super) fn public_typescript_bytes(request: &[u8]) -> Vec<u8> {
+    let request: Request = serde_json::from_slice(request).unwrap();
+    request.validate().unwrap();
+    let request = request.typescript().unwrap();
+    let mut wire = Vec::new();
+    archkeel_typescript_collector::reply(
+        &request,
+        archkeel_typescript_collector::provenance(),
+        archkeel_facts::protocol::reply_version(request.protocol_version),
+        &mut wire,
+    )
+    .unwrap();
     let mut plain = Vec::new();
     ZlibDecoder::new(wire.as_slice())
         .read_to_end(&mut plain)
@@ -164,22 +178,8 @@ pub(super) fn binary_bytes(request: &[u8]) -> Vec<u8> {
     serde_json::to_vec(&reply).unwrap()
 }
 
-pub(super) fn public_output(worker: crate::worker::Worker, request: &[u8]) -> Vec<u8> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let mut child = Command::new(crate::worker::executable(&worker).unwrap())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(request).unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(out.status.success());
-    out.stdout
-}
-
 #[test]
-fn each_fixture_scans_in_the_worker_and_equals_the_public_reply() {
+fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
     for fixture in FIXTURES {
         let root = repository(fixture);
         let text = root.to_str().unwrap();
@@ -191,7 +191,9 @@ fn each_fixture_scans_in_the_worker_and_equals_the_public_reply() {
         assert_eq!(scanned.request["resolver"]["language"], "typescript");
         let bytes = serde_json::to_vec(&scanned.request).unwrap();
         let typed = serde_json::to_vec(&reply_of(scanned.profile, &bytes).unwrap()).unwrap();
-        assert_eq!(typed, binary_bytes(&bytes), "{fixture}");
+        assert_eq!(typed, public_typescript_bytes(&bytes), "{fixture}");
+        assert!(scanned.reply.reply().facts.profile_limits.is_some());
+        assert!(scanned.reply.reply().facts.scope_premise.is_some());
         assert_eq!(
             serde_json::to_vec(scanned.reply.reply()).unwrap(),
             typed,
@@ -328,7 +330,7 @@ fn a_contract_over_its_budget_is_refused() {
 }
 
 #[test]
-fn the_profile_selects_its_strict_decoder_and_refuses_unlinked_collectors() {
+fn the_profile_refuses_a_request_for_another_resolver() {
     let root = repository("H-typescript");
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();

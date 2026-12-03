@@ -24,7 +24,7 @@ fn reply(tree: &Tree) -> Reply {
         "protocol_version": "10.0.0",
         "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["src"], "namespace": "app", "exclude_test_sources": false},
-        "resolver": resolver(),
+        "resolver": {"language": "python", "phase": "imports"},
     });
     crate::run::reply_of(Profile::Python, request.to_string().as_bytes()).unwrap()
 }
@@ -69,12 +69,6 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     let archived = serde_json::to_vec(&original).unwrap();
     let decoded: Reply = serde_json::from_slice(&archived).unwrap();
     assert!(decoded.facts.direct_calls.is_none());
-}
-
-#[test]
-fn the_request_leaves_the_target_to_the_collector() {
-    let request = resolver();
-    assert_eq!(request, json!({"language": "python", "phase": "imports"}));
 }
 
 #[test]

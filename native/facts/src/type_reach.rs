@@ -4,14 +4,7 @@
 
 //! Compiler receipt configuration and refusal types.
 //!
-//! The compiler inputs are plain Rust values. The private worker descriptor carries refusals.
-
-/// The environment variable that names the descriptor of the facts for the Rust worker (AD-1047).
-pub const ENV: &str = "ARCHKEEL_TYPE_REACH";
-
-/// The environment variable that gives the Rust worker the Cargo workspace members of the scan (#1989). The
-/// worker starts no process, so the core runs `cargo metadata` and passes its answer as JSON text.
-pub const MEMBERS_ENV: &str = "ARCHKEEL_WORKSPACE_MEMBERS";
+use std::path::PathBuf;
 
 /// The name of the contract premise that the use of the facts needs. The contract crate has the same word
 /// (`premise_word`); a test of the model crate holds them equal.
@@ -22,6 +15,7 @@ pub const PREMISE: &str = "rust_type_reach";
 pub const MAX_FEATURES: usize = 16;
 
 /// One Cargo configuration of the matrix that the facts cover.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Config {
     /// No feature flag.
     Default,
@@ -36,6 +30,56 @@ pub enum Config {
         /// The name of the feature.
         feature: String,
     },
+}
+
+/// One verified-input candidate from Cargo and the external compiler driver.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct CompilerRun {
+    /// The Cargo configuration used to build the units.
+    pub config: Config,
+    /// The private directory of this run's receipt files.
+    pub dir: PathBuf,
+    /// The units expected to have receipt files.
+    pub units: Vec<String>,
+}
+
+/// One release build and whether its unit list is complete.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct ReleaseRun {
+    /// The release receipts.
+    pub run: CompilerRun,
+    /// Cargo and the receipt files account for the same units.
+    pub complete: bool,
+}
+
+/// The release configurations available for the indirect call inventory.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct ReleaseReceipts {
+    /// The observed release builds.
+    pub runs: Vec<ReleaseRun>,
+    /// The configuration matrix was available.
+    pub complete: bool,
+    /// Time spent producing the release inventory.
+    pub milliseconds: Option<u64>,
+}
+
+/// Compiler receipt locations and the identity that each receipt must prove.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct CompilerReceipts {
+    /// The pinned compiler version and host.
+    pub rustc: String,
+    /// The host target of the build.
+    pub target_triple: String,
+    /// The digest of the external driver source.
+    pub driver_sha256: String,
+    /// The digest of the workspace lockfile.
+    pub cargo_lock_sha256: String,
+    /// Workspace member directories relative to the scan root, with a trailing slash.
+    pub members: Vec<String>,
+    /// Receipts from the check configurations.
+    pub runs: Vec<CompilerRun>,
+    /// Receipts from the release configurations.
+    pub release: ReleaseReceipts,
 }
 
 /// The three fixed configurations, in the order that the producer runs them. Each feature alone follows.
@@ -56,18 +100,6 @@ impl Config {
             Config::AllFeatures => "all-features".to_string(),
             Config::Feature { package, feature } => format!("feature:{package}/{feature}"),
         }
-    }
-
-    /// The configuration of a name that `cfg_name` gave.
-    pub fn named(name: &str) -> Option<Config> {
-        if let Some(found) = matrix().into_iter().find(|c| c.cfg_name() == name) {
-            return Some(found);
-        }
-        let (package, feature) = name.strip_prefix("feature:")?.split_once('/')?;
-        Some(Config::Feature {
-            package: package.to_string(),
-            feature: feature.to_string(),
-        })
     }
 
     /// A name that is safe as a directory name.
@@ -144,14 +176,8 @@ closed! {
         OperatorNotAllowed = "operator_not_allowed",
         /// The contract did not declare the compiler premise.
         MissingPremise = "missing_premise",
-        /// The worker cannot read the descriptor.
-        DescriptorUnreadable = "descriptor_unreadable",
-        /// The descriptor does not have the expected structure.
-        DescriptorInvalid = "descriptor_invalid",
         /// The descriptor does not name a configuration.
         NoConfiguration = "no_configuration",
-        /// The descriptor names an unrecognized configuration.
-        UnknownConfiguration = "unknown_configuration",
         /// A verified configuration does not give readable facts.
         FactsUnreadable = "facts_unreadable",
         /// The pinned toolchain is unavailable.
@@ -171,8 +197,8 @@ closed! {
     }
 }
 
-/// A compiler facts refusal on the private descriptor channel.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+/// A compiler facts refusal that the collector can record as a gap.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FactsRefusal {
     /// The typed cause that the gap identity reads.
@@ -223,7 +249,7 @@ pub enum Unavailable {
 }
 
 impl Unavailable {
-    /// Carry the typed cause and stable site to the worker with the display text.
+    /// Carry the typed cause and stable site with the display text.
     pub fn refusal(&self) -> FactsRefusal {
         let (cause, site) = match self {
             Self::ToolchainMissing => (RefusalCause::ToolchainMissing, None),

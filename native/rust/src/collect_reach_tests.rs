@@ -46,7 +46,7 @@ fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Re
         resolver: RustSettings {},
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    crate::collect::collect_with(&request, provenance, |_, _| announce)
+    crate::collect::collect_with(&request, provenance, None, |_, _| announce)
         .typed(Version::V8)
         .unwrap()
 }
