@@ -98,15 +98,20 @@ def unknown_causes(frames: dict[str, dict[str, Any]]) -> list[str]:
 def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
     """The distinct unresolved Rust written sites by cause, whatever the verdict (AD-2260).
 
-    A site is its evidence and its cause. Each rule that reads it has its own audit row, so the
-    rows are counted apart.
+    A site uses its ID when it has no span of its own. Each rule that reads the site has its own
+    audit row.
     """
     sites: dict[tuple[tuple[str, ...], str], set[str]] = {}
     for frame in frames.values():
         for page in ((frame.get("explain") or {}).get("audit") or {}).get("pages") or ():
             for row in page:
                 if cause := row.get("written_cause"):
-                    key = (tuple(sorted(row.get("evidence") or [row["blocker"]])), cause)
+                    identity = (
+                        (row["id"],)
+                        if row.get("id")
+                        else tuple(sorted(row.get("evidence") or [row["blocker"]]))
+                    )
+                    key = (identity, cause)
                     sites.setdefault(key, set()).add(row["rule"])
     causes = Counter(cause for _, cause in sites)
     rows = sum(len(rules) for rules in sites.values())

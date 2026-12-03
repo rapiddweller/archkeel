@@ -90,7 +90,7 @@ impl Facts {
             .map(|kind| serde_json::from_value(kind.clone()))
             .transpose()
             .ok()?;
-        let test_unit = build.get("test")?.as_bool()?;
+        let test_unit = build.get("test")?.as_bool()? || target_kind == Some(SourceTarget::Test);
         let table: Value = serde_json::from_str(lines.get(1)?).ok()?;
         // A test unit that was merged into its library file has `merged` here and no records.
         if table.get("k")?.as_str()? == "merged" {
@@ -173,9 +173,7 @@ impl Facts {
         let kind = v.get("k")?.as_str()?;
         let one = |k: &str| one(v, k, names);
         match kind {
-            "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate"
-                if !test_unit && target_kind != Some(SourceTarget::Test) =>
-            {
+            "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" if !test_unit => {
                 self.written.read(kind, v, names, target_kind)?;
             }
             "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {}

@@ -143,6 +143,16 @@ def test_a_written_site_read_by_two_rules_counts_once(tmp_path: Path) -> None:
     assert "unresolved written sites (measured, 0 distinct): none (0 rule rows)" in found
 
 
+def test_unlocated_written_sites_can_share_module_evidence() -> None:
+    rows = [
+        {"rule": "R", "id": site, "evidence": ["EVD-module"], "written_cause": "unlocated_span"}
+        for site in ("SITE-1", "SITE-2")
+    ]
+    assert tool.written_sites({"system": {"explain": {"audit": {"pages": [rows]}}}}) == [
+        "unresolved written sites (measured, 2 distinct): unlocated_span 2 (2 rule rows)"
+    ]
+
+
 def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) -> None:
     inner = frame(status="UNKNOWN")
     inner["collection_gaps"] = [

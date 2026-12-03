@@ -1,19 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#1004: a trait impl in a third module gives no false PASS (AD-516).
-
-Consumer: `archkeel validate` with the native Rust collector. Module `a` runs code of module `b`
-without a `use`, a path or a method name that the scan can read: `b` holds an impl of a trait for a
-type, and `b` defines neither. Cargo fails in `a` when `mod b;` is deleted (E0277, E0369, E0599),
-so the edge `a -> b` is real. Each plant is one use form. On the code before AD-516 each plant
-gave PASS for the rule `a` must not use `b`. Now each gives UNKNOWN: the pair gap `a -> b`.
-
-- Control: an impl in the module of its type or of its trait keeps its verdict (PASS).
-- Control: the contract allows `a -> b`: the core drops the gap (PASS).
-- A value of a type of `b` that `a` gets from another module, and a trait of `b` that `a` reaches
-  through a bound, a supertrait or a re-export: `a` reaches `b`, so it gets the pair gap (AD-806).
-"""
+"""Written operations follow the compiler's owner, even for an impl in a third module."""
 
 from __future__ import annotations
 
@@ -198,14 +186,6 @@ PLANTS["an impl that a macro of b generates"] = {
 }
 
 
-def _verdict(result: dict[str, Any], identifier: str) -> str:
-    """The status of the rule. A scan with a gap decides no rule: the verdict is UNKNOWN then."""
-    status = statuses(result).get(identifier)
-    if status is None and result["status"] == "UNKNOWN":
-        return "UNKNOWN"
-    return str(status)
-
-
 def _sources(files: dict[str, str]) -> dict[str, str]:
     return {f"crates/app/src/{name}": text for name, text in files.items()}
 
@@ -214,17 +194,41 @@ def _check(
     tmp_path: Path, binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
 ) -> tuple[dict[str, Any], str]:
     rules = (*CRATE_RULES, NO_A_TO_B)
-    result = validate(repository(tmp_path, binary, _sources(files), rules=rules), capsys)
-    return result, _verdict(result, "NO-A-TO-B")
+    result = validate(
+        repository(tmp_path, binary, _sources(files), rules=rules, type_reach=True), capsys
+    )
+    return result, statuses(result)["NO-A-TO-B"]
 
 
-@pytest.mark.parametrize("files", PLANTS.values(), ids=PLANTS.keys())
-def test_a_trait_impl_in_a_third_module_gives_a_pair_gap(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
+# AD-2260 replaces the holder-reach gaps of AD-516. Indirect execution and an
+# unselected implementation do not add a direct door to the implementation.
+NO_IMPL_DOOR = {
+    "From and into",
+    "the question mark",
+    "Display and to_string",
+    "IntoIterator in for",
+    "PartialEq",
+    "Drop",
+    "TryFrom",
+    "generic dispatch",
+    "a type alias in b",
+    "a type that a glob brings into b",
+    "a type argument of the trait is local",
+    "an impl that a macro of b generates",
+}
+
+
+@pytest.mark.parametrize("name", PLANTS)
+def test_a_trait_impl_in_a_third_module_needs_a_bound_written_operation(
+    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
+    result, verdict = _check(tmp_path, core_binary, capsys, PLANTS[name])
 
-    assert verdict == "UNKNOWN", claims(result)
+    if name == "a block type behind an inline mod":
+        assert verdict == "UNKNOWN", claims(result)
+        assert "Missing Rust written site coverage" in result["frame"]["explained"]["NO-A-TO-B"]
+        return
+    assert verdict == ("PASS" if name in NO_IMPL_DOOR else "FAIL"), claims(result)
 
 
 CONTROLS: dict[str, dict[str, str]] = {
@@ -302,28 +306,28 @@ OBSERVED = "    a --> base\n    b --> base\n    root --> a\n    root --> b\n    
 
 
 @pytest.mark.parametrize(
-    ("requires", "expected"),
+    "requires",
     [
-        pytest.param((), "UNKNOWN", id="the contract forbids a -> b and c -> b"),
-        pytest.param(("b",), "PASS", id="the contract allows a -> b and c -> b"),
+        pytest.param((), id="the contract forbids a -> b and c -> b"),
+        pytest.param(("b",), id="the contract allows a -> b and c -> b"),
     ],
 )
-def test_the_gap_of_a_pair_is_dropped_only_when_the_contract_allows_the_pair(
+def test_an_unselected_impl_does_not_create_a_dependency(
     tmp_path: Path,
     core_binary: Path,
     capsys: pytest.CaptureFixture[str],
     requires: tuple[str, ...],
-    expected: str,
 ) -> None:
-    drawn = OBSERVED if expected == "PASS" else None
     components = _modules(requires)
-    root = repository(tmp_path, core_binary, BASE_TYPE, components=components, drawn=drawn)
+    root = repository(
+        tmp_path, core_binary, BASE_TYPE, components=components, drawn=OBSERVED, type_reach=True
+    )
     result = validate(root, capsys)
 
-    assert _verdict(result, "REQUIRES") == expected, claims(result)
+    assert statuses(result)["REQUIRES"] == "PASS", claims(result)
 
 
-def test_a_trait_impl_in_a_module_of_a_crate_gives_a_pair_gap_to_a_crate_that_depends_on_it(
+def test_a_blanket_method_does_not_add_a_door_to_the_impl_that_runs_inside_it(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # `app` depends on `base-crate`; `a` runs the Display impl of `base_crate::b` for its `S`.
@@ -340,26 +344,36 @@ def test_a_trait_impl_in_a_module_of_a_crate_gives_a_pair_gap_to_a_crate_that_de
         target="native.base_crate.b",
         include_type_checking=True,
     )
-    root = repository(tmp_path, core_binary, files, rules=(*CRATE_RULES, cross))
+    root = repository(tmp_path, core_binary, files, rules=(*CRATE_RULES, cross), type_reach=True)
     result = validate(root, capsys)
 
-    assert _verdict(result, "NO-A-TO-B") == "UNKNOWN", claims(result)
+    # AD-2260: the selected blanket method `to_string` does not add its internal calls.
+    assert statuses(result)["NO-A-TO-B"] == "PASS", claims(result)
 
 
-# #1515, #1516 (AD-806): `a` gets a value of a type of `b` from `c`, or reaches a trait of `b`
-# through `c`. The impl is in the module of its type or trait, so no module is an orphan, and `a`
-# never names `b`. Before AD-806 each form gave a false PASS. `a` reaches `b` over `c`, and `b`
-# holds a trait impl that runs code: the pair gap `a -> b`.
+# AD-2260 supersedes AD-806: a factory does not transfer its dependencies to its caller.
 OPEN: dict[str, dict[str, str]] = {
     **{f"a value of a type of b: {name}": files for name, files in OPEN_VALUE_FORMS.items()},
     **{f"the trait is defined in b: {name}": files for name, files in OPEN_TRAIT_FORMS.items()},
 }
+NO_DIRECT_DOOR = {
+    "a value of a type of b: Display",
+    "a value of a type of b: Drop",
+    "a value of a type of b: for",
+    "a value of a type of b: ?",
+    "a value of a type of b: impl Trait",
+    "a value of a type of b: dyn",
+    "a value of a type of b: into() into a sink of c",
+    "the trait is defined in b: a generic bound on the trait",
+}
 
 
-@pytest.mark.parametrize("files", OPEN.values(), ids=OPEN.keys())
-def test_a_dispatch_through_another_module_never_passes(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
+@pytest.mark.parametrize("name", OPEN)
+def test_a_dispatch_through_a_factory_needs_its_own_door(
+    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
+    result, verdict = _check(tmp_path, core_binary, capsys, OPEN[name])
 
-    assert verdict in {"FAIL", "UNKNOWN"}, claims(result)
+    assert verdict == ("PASS" if name in NO_DIRECT_DOOR else "FAIL"), claims(result)
+    if name == "a value of a type of b: dyn":
+        assert statuses(result)["WINDOWS-ACCEPTED"] == "FAIL", claims(result)

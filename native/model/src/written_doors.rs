@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{Component, Rule};
-use archkeel_facts::door::{Binding, Use};
+use archkeel_facts::door::{Binding, UnresolvedCause, Use};
 
 use crate::causes::Cause;
 use crate::causes_interface::{HeldImport, InterfaceGap};
@@ -35,6 +35,7 @@ impl DoorInventory {
                 site.import.id(),
                 site.judged == Judged::Pass,
                 site.judged == Judged::Fail,
+                site.written_cause,
             ))
         };
         let mut owners = BTreeMap::<&str, Option<ComponentId>>::new();
@@ -166,9 +167,8 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
             name: site.import.symbol().map(str::to_owned),
             cause: None,
             written_cause: site.written_cause,
-            site_id: (site.written_cause
-                == Some(archkeel_facts::door::UnresolvedCause::UnlocatedSpan))
-            .then(|| site.import.id().to_owned()),
+            site_id: (site.written_cause == Some(UnresolvedCause::UnlocatedSpan))
+                .then(|| site.import.id().to_owned()),
             evidence: site.import.evidence().to_vec(),
         })
         .collect();
@@ -182,6 +182,7 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
 }
 
 fn dependency_receipt(doors: &DoorInventory, model: &Model, rule: &Rule) -> Result<(), Reason> {
+    let mut seen = BTreeSet::new();
     let unresolved: Vec<_> = doors
         .sites()
         .filter_map(|(used, imports)| match used {
@@ -205,6 +206,7 @@ fn dependency_receipt(doors: &DoorInventory, model: &Model, rule: &Rule) -> Resu
                     _ => true,
                 }
         })
+        .filter(|(cause, import)| seen.insert((*cause, import.id())))
         .map(|(cause, import)| HeldImport {
             gap: InterfaceGap::UnreadBinding,
             source: import.source_module().to_owned(),
@@ -212,7 +214,7 @@ fn dependency_receipt(doors: &DoorInventory, model: &Model, rule: &Rule) -> Resu
             name: None,
             cause: None,
             written_cause: Some(*cause),
-            site_id: None,
+            site_id: (*cause == UnresolvedCause::UnlocatedSpan).then(|| import.id().to_owned()),
             evidence: import.evidence().to_vec(),
         })
         .collect();
