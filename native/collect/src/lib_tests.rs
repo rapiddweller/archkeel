@@ -411,7 +411,11 @@ fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_
     commit(&root);
     for (setting, expected) in [(None, None), (Some(false), None), (Some(true), Some(true))] {
         if let Some(excluded) = setting {
-            fs::write(&config, format!("{text}exclude_test_sources = {excluded}\n")).unwrap();
+            fs::write(
+                &config,
+                format!("{text}exclude_test_sources = {excluded}\n"),
+            )
+            .unwrap();
             commit(&root);
         }
         let scans: Vec<_> = [false, true]

@@ -53,7 +53,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
     write = "" if written is None else f"printf '%s' '{written}' > \"$out\"; "
     uv.write_text(
         '#!/bin/sh\ncase "$*" in\n'
-        '  *tools/self_check_gate.py*) shift 4; '
+        "  *tools/self_check_gate.py*) shift 4; "
         f'FAKE_UV="$0" exec "{sys.executable}" "{runner}" "$@";;\n'
         '  *archkeel\\ report*) for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '

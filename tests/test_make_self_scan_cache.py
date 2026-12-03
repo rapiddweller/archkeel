@@ -72,7 +72,7 @@ def repo(tmp_path: Path) -> Path:
     ).replace("SCAN_DIGEST_VALUE", "'\"$CURRENT_DIGEST\"'")
     uv.write_text(
         '#!/bin/sh\ncase "$*" in\n'
-        '  *tools/self_check_gate.py*) shift 4; '
+        "  *tools/self_check_gate.py*) shift 4; "
         f'FAKE_UV="$0" exec "{sys.executable}" "{runner}" "$@";;\n'
         '  *archkeel\\ report*) echo scan >> "$SCAN_LOG"; for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '
