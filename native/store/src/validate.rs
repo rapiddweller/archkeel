@@ -392,7 +392,8 @@ pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
     {
         return Err("invalid source coverage".to_owned());
     }
-    if observed != selected {
+    if observed.len() as u64 != facts.coverage.files_parsed || !observed.is_subset(&selected_inputs)
+    {
         return Err("source paths disagree with selected coverage".to_owned());
     }
     let by_id: HashMap<_, _> = facts.evidence.iter().map(|site| (&site.id, site)).collect();

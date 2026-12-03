@@ -151,6 +151,7 @@ fn binding_matches(
             source_module == target_module
                 && caller.lexical_parent_id.as_ref() == Some(class_id)
                 && target.lexical_parent_id.as_ref() == Some(class_id)
+                && candidate.expression.rsplit('.').next() == Some(target.name.as_str())
                 && matches!(symbols.get(class_id), Some(SymbolFact::Class(_)))
         }
     }
