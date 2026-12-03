@@ -25,10 +25,19 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
         Ok(observed) => observed,
         Err(cause) => return vec![Assessed::Unknown(cause)],
     };
-    if *item.mode() == CompletenessMode::Open {
-        return vec![Assessed::Pass];
-    }
     let module = *owner.kind() == EntityKind::Module;
+    let imports = item
+        .relationship_kinds()
+        .contains(&RelationshipKind::Imports);
+    let import_hold = || {
+        imports
+            .then(|| facts.unresolved_import_gap(|source| within(name, module, source)))
+            .flatten()
+            .map(Assessed::Unknown)
+    };
+    if *item.mode() == CompletenessMode::Open {
+        return vec![import_hold().unwrap_or(Assessed::Pass)];
+    }
     let symbol_kinds: Vec<EntityKind> = item
         .entity_kinds()
         .iter()
@@ -55,9 +64,6 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
             module,
         ));
     }
-    let imports = item
-        .relationship_kinds()
-        .contains(&RelationshipKind::Imports);
     if imports && !symbol_owner {
         extras.extend(extra_edges(
             facts,
@@ -81,7 +87,8 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
         }
     }
     if extras.is_empty() {
-        return vec![complete(facts, item, symbol_owner.then_some(&observed))];
+        return vec![import_hold()
+            .unwrap_or_else(|| complete(facts, item, symbol_owner.then_some(&observed)))];
     }
     extras.into_iter().map(Assessed::Fail).collect()
 }

@@ -21,7 +21,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::rustc_facts_cache as cache;
-use crate::rustc_facts_command::{sealed, Job};
+use crate::rustc_facts_command::{sealed, WorkspaceMetadata};
+use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
 
 #[path = "rustc_facts_indirect.rs"]
@@ -55,7 +56,6 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "src/windows.rs",
     "src/written.rs",
     "src/written_bindings.rs",
-    "src/written_callbacks.rs",
     "src/written_cause.rs",
     "src/written_handovers.rs",
     "src/written_ops.rs",
@@ -167,30 +167,20 @@ impl FactsTools {
         cache: &Path,
     ) -> Result<CompilerReceipts, Unavailable> {
         let published = cache::receipt_dir(cache).map_err(Unavailable::Cache)?;
-        let (receipts, failure) =
-            self.produce_for_scan(scan_root, manifest, cache, &published, Some(false))?;
-        match failure {
-            Some(cause) => Err(cause),
-            None => Ok(receipts),
-        }
-    }
-
-    pub(crate) fn produce_for_scan(
-        &self,
-        scan_root: &Path,
-        manifest: &Path,
-        cache: &Path,
-        published: &Path,
-        legacy_excludes_tests: Option<bool>,
-    ) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
-        produce(
+        let mut metadata = WorkspaceMetadata::new(&self.rustup, channel());
+        let (receipts, failure) = produce_for_scan(
             self,
             scan_root,
             manifest,
             cache,
-            published,
-            legacy_excludes_tests,
-        )
+            &published,
+            Some(false),
+            &mut metadata,
+        )?;
+        match failure {
+            Some(cause) => Err(cause),
+            None => Ok(receipts),
+        }
     }
 }
 
@@ -372,13 +362,14 @@ fn check(job: &Job<'_>, config: Config) -> Result<CompilerRun, Unavailable> {
     Ok(CompilerRun { config, dir, units })
 }
 
-fn produce(
+pub(super) fn produce_for_scan(
     tools: &FactsTools,
     scan_root: &Path,
     manifest: &Path,
     cache: &Path,
     published: &Path,
     legacy_excludes_tests: Option<bool>,
+    metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
     let excludes_tests = legacy_excludes_tests.unwrap_or_default();
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
@@ -400,24 +391,10 @@ fn produce(
     let lock = std::fs::read(manifest.with_file_name("Cargo.lock"))
         .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
     let lock_sha256 = sha256_hex(&lock);
-    let metadata = sealed(&tools.rustup, channel, "metadata")
-        .args([
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--locked",
-            "--manifest-path",
-        ])
-        .arg(manifest)
-        .output()
-        .map_err(|error| Unavailable::SpawnFailed {
-            cause: Box::new(Unavailable::MetadataFailed),
-            error,
-        })?;
-    if !metadata.status.success() {
-        return Err(Unavailable::MetadataFailed);
-    }
-    let members = members(&metadata.stdout, scan_root)?;
+    let answer = metadata
+        .read(manifest)
+        .map_err(|_| Unavailable::MetadataFailed)?;
+    let members = members(answer, scan_root)?;
     // Cargo keeps a unit fresh when only `Cargo.lock` changed, and its raw file would carry the old hash. A
     // fresh member does not run the driver, so its registry entry (its crate id) must be of this member set:
     // one lock and one member set, one work directory.
@@ -450,7 +427,7 @@ fn produce(
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let release = indirect::build(&job);
+    let release = indirect::build(&job, !runs.is_empty());
     drop(work_guard);
     cache::prune_work(&work);
     let target_triple = rustc

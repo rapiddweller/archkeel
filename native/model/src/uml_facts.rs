@@ -49,6 +49,16 @@ impl<'m> UmlFacts<'m> {
         (!doors.complete()).then(|| "missing Rust written site coverage".to_owned())
     }
 
+    /// An unresolved written site in a source that the import comparison reads.
+    pub fn unresolved_import_gap(&self, reads: impl Fn(&str) -> bool) -> Option<String> {
+        let doors = self.model.graph().written_doors()?;
+        crate::written_doors::unresolved_receipt(doors, |source| {
+            self.model.selects(source) && reads(source)
+        })
+        .err()
+        .map(|reason| reason.to_string())
+    }
+
     /// The admitted symbol table of the run, or the reason that it is unavailable (AD-512).
     pub fn symbols(&self) -> Result<&'m Symbols, String> {
         if !self.model.graph().observed().analysis.symbol_facts {

@@ -768,8 +768,8 @@ written edges and can add separate runtime-effect evidence (`native/dart/src/dis
 
 ### Problems the diagrams show
 
-- **Release door rows have a conditional consumer.** The indirect reader skips them. The linked Rust collector reads them when it verifies the matching release configuration (`native/rust/src/type_reach.rs`, `linked_written`).
-- **Rust derives workspace inputs twice.** Compiler preparation and workspace membership both start from Cargo metadata. Their root choice and output differ. No phase measurement establishes the cost of a repeated query for the same manifest.
+- **Release door rows have a conditional consumer.** The indirect reader skips them. The linked Rust collector reads them when it verifies the matching release configuration (`native/rust/src/type_reach.rs`, `linked_written`). The producer omits the rows when it has no check runs. Both paths measure handovers and MIR windows ([AD-2618](decisions/ad-2618-emit-linked-rust-doors-only-for-a-reader.md)).
+- **Rust shares one workspace member query per manifest.** Compiler preparation and member selection use the same pinned `cargo metadata --no-deps` answer when they select the same manifest. A separate query supplies the resolved dependency graph for outside-code coverage ([AD-2619](decisions/ad-2619-share-the-rust-workspace-member-query.md)).
 - **The Python outside walk does not prove application reach.** It reuses the import resolver but repeats binding for an extended set. It uses text to select some outside files and a whole-module-set fallback for import-system effects (`native/python/src/survey/outside.rs:183–199,295–337,404–437`). Do not interpret that fallback as a measured target set.
 - **The shell decodes the JSON again for delivery.** The first read checks and binds the frame; a second read supplies a raw document for output. No reason found to require a second decode rather than a shared decoded document (`src/archkeel/cli/core_only.py:332–381`). Explorer also transforms the frame into a SQLite projection; that store has query and freshness consumers, so it is not shown as dead.
 - **Limits of this trace.** Exact Cargo scheduling is UNKNOWN.

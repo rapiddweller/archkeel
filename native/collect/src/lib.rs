@@ -35,6 +35,7 @@ mod run;
 mod rustc_facts;
 mod rustc_facts_cache;
 mod rustc_facts_command;
+mod rustc_facts_job;
 mod rustc_facts_members;
 mod rustc_facts_preparation;
 mod rustc_facts_records;
@@ -57,7 +58,7 @@ pub use crate::run::check;
 pub(crate) use crate::run::reply_of;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use crate::rustc_facts_preparation::{build_allowed, facts_cache, prepare_compiler_receipts};
+use crate::rustc_facts_preparation::{build_allowed, facts_cache, prepare_rust_inputs};
 use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
@@ -197,12 +198,7 @@ impl Prepared {
             rust_type_reach_premise,
             ..
         } = self;
-        let receipts = (config.rust_type_reach
-            || (config.profile == Profile::Rust && build_allowed()))
-        .then(|| prepare_compiler_receipts(&root, &config, rust_type_reach_premise))
-        .transpose()?;
-        let members = matches!(config.profile, Profile::Rust)
-            .then(|| rustc_facts_members::for_scan(root.path(), &config.roots, build_allowed()));
+        let rust = prepare_rust_inputs(&root, &config, rust_type_reach_premise)?;
         let receipt = serde_json::to_value(&request)
             .map_err(|error| refused("request", error.to_string()))?;
         let collected_reply = run::collect_timed(
@@ -210,8 +206,8 @@ impl Prepared {
             request,
             clock,
             explorer,
-            receipts.as_ref(),
-            members,
+            rust.receipts.as_ref(),
+            rust.members,
             config.rust_type_reach,
         );
         let (reply, collected, validated) = collected_reply?;

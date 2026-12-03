@@ -5,8 +5,11 @@
 //! Prepare compiler facts for a Rust scan.
 
 use crate::refusal::{refused, Refusal};
-use crate::{config, repository, rustc_facts, rustc_facts_cache};
+use crate::rustc_facts_command::WorkspaceMetadata;
+use crate::{config, repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
+use archkeel_facts::envelope::Profile;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal, RefusalCause, PREMISE};
+use archkeel_rust_collector::WorkspaceMembers;
 use std::path::PathBuf;
 
 /// AD-1130: the one operator permission to compile the scanned repository. Only the process
@@ -45,10 +48,49 @@ impl Drop for ScanReceipts {
     }
 }
 
-pub(crate) fn prepare_compiler_receipts(
+#[derive(Default)]
+pub(crate) struct RustInputs {
+    pub(crate) receipts: Option<ScanReceipts>,
+    pub(crate) members: Option<Result<WorkspaceMembers, String>>,
+}
+
+pub(crate) fn prepare_rust_inputs(
     root: &repository::Root,
     config: &config::Config,
     rust_type_reach_premise: bool,
+) -> Result<RustInputs, Refusal> {
+    if config.profile != Profile::Rust {
+        return Ok(RustInputs::default());
+    }
+    let tools = rustc_facts::FactsTools::system();
+    let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
+    let build = build_allowed();
+    let receipts = (config.rust_type_reach || build)
+        .then(|| {
+            prepare_compiler_receipts(
+                root,
+                config,
+                rust_type_reach_premise,
+                &tools,
+                build,
+                &mut metadata,
+            )
+        })
+        .transpose()?;
+    let members = rustc_facts_members::for_scan(root.path(), &config.roots, build, &mut metadata);
+    Ok(RustInputs {
+        receipts,
+        members: Some(members),
+    })
+}
+
+fn prepare_compiler_receipts(
+    root: &repository::Root,
+    config: &config::Config,
+    rust_type_reach_premise: bool,
+    tools: &rustc_facts::FactsTools,
+    build: bool,
+    metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<ScanReceipts, Refusal> {
     let base = facts_cache()?;
     let directory = rustc_facts_cache::receipt_dir(&base)
@@ -62,9 +104,16 @@ pub(crate) fn prepare_compiler_receipts(
     let missing = config.rust_type_reach && !rust_type_reach_premise;
     let legacy =
         (config.rust_type_reach && rust_type_reach_premise).then_some(config.exclude_test_sources);
-    let (receipts, check_refusal) = if build_allowed() {
-        let tools = rustc_facts::FactsTools::system();
-        let produced = tools.produce_for_scan(root.path(), &manifest, &base, &directory, legacy);
+    let (receipts, check_refusal) = if build {
+        let produced = rustc_facts::produce_for_scan(
+            tools,
+            root.path(),
+            &manifest,
+            &base,
+            &directory,
+            legacy,
+            metadata,
+        );
         let (receipts, failure) = match produced {
             Ok((made, failure)) => (Some(made), failure),
             Err(cause) => (None, Some(cause)),

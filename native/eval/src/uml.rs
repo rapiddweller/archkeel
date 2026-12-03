@@ -208,6 +208,9 @@ fn relationship(facts: &UmlFacts<'_>, target: &Target, edge: &Relationship) -> A
     let ([from], [to]) = (modules.0.as_slice(), modules.1.as_slice()) else {
         return Assessed::Unknown("imports relationship endpoint".to_owned());
     };
+    if let Some(gap) = facts.unresolved_import_gap(|source| source == from.name()) {
+        return Assessed::Unknown(gap);
+    }
     if facts.has_edge(from.name(), to.name()) {
         return Assessed::Pass;
     }

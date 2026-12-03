@@ -4,7 +4,8 @@
 
 //! Collect a separate production receipt for Rust indirect call sites (AD-2260).
 
-use crate::rustc_facts_command::{sealed, Job};
+use crate::rustc_facts_command::sealed;
+use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::load;
 use archkeel_facts::data::RuntimeSite;
@@ -19,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-pub(super) fn build(job: &Job<'_>) -> ReleaseReceipts {
+pub(super) fn build(job: &Job<'_>, keep_written: bool) -> ReleaseReceipts {
     let start = Instant::now();
     // The window inventory reads the same configurations as the written facts (AD-2260, rule 12).
     // More features than the cap give no configurations, and the receipt is then incomplete.
@@ -29,7 +30,8 @@ pub(super) fn build(job: &Job<'_>) -> ReleaseReceipts {
         .into_iter()
         .flatten()
         .map(|config| {
-            let (dir, units, complete) = build_receipt(job, &config).unwrap_or_default();
+            let (dir, units, complete) =
+                build_receipt(job, &config, keep_written).unwrap_or_default();
             ReleaseRun {
                 run: CompilerRun { config, dir, units },
                 complete,
@@ -43,7 +45,11 @@ pub(super) fn build(job: &Job<'_>) -> ReleaseReceipts {
     }
 }
 
-fn build_receipt(job: &Job<'_>, config: &Config) -> Option<(PathBuf, Vec<String>, bool)> {
+fn build_receipt(
+    job: &Job<'_>,
+    config: &Config,
+    keep_written: bool,
+) -> Option<(PathBuf, Vec<String>, bool)> {
     let base = job.work.join("indirect-release");
     let raw = job.published.join("indirect").join(config.dir_name());
     let target = base.join("target");
@@ -86,6 +92,10 @@ fn build_receipt(job: &Job<'_>, config: &Config) -> Option<(PathBuf, Vec<String>
             ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
             ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
             ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
+            (
+                "AK_FACTS_LINKED_WRITTEN",
+                u8::from(keep_written).to_string(),
+            ),
         ],
     )?;
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
