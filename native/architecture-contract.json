@@ -576,6 +576,7 @@
         "native.archkeel_model:ModuleId",
         "native.archkeel_model:Need",
         "native.archkeel_model:Needs",
+        "native.archkeel_model:Observed",
         "native.archkeel_model:PairOrigin",
         "native.archkeel_model:Part",
         "native.archkeel_model:PremiseKind",
