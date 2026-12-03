@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::Verdict;
+use crate::{Verdict, Violation};
 use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem};
 use serde_json::{json, Value};
 
@@ -102,6 +102,7 @@ struct Found {
     problems: Vec<(String, TrojanHorseProblem)>,
     assumed: BTreeMap<String, Vec<String>>,
     attributed: BTreeMap<String, Vec<String>>,
+    violations: BTreeMap<String, Vec<Violation>>,
 }
 
 fn run(declarations: Vec<Value>) -> Found {
@@ -134,6 +135,7 @@ fn run_in(
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
     let mut attributed = BTreeMap::new();
+    let mut violations = BTreeMap::new();
     for outcome in evaluate(&model, None) {
         let decision = outcome.decision();
         let word = match decision.verdict() {
@@ -164,9 +166,13 @@ fn run_in(
         if !outcome.declared_reach().is_empty() {
             attributed.insert(outcome.rule().to_owned(), outcome.declared_reach().to_vec());
             let mut without_edges = model.graph().trojan_horses().applied().to_vec();
-            for site in &mut without_edges {
-                site.edges.clear();
-            }
+            let supplier = &outcome.declared_reach()[0];
+            without_edges
+                .iter_mut()
+                .find(|site| &site.id == supplier)
+                .expect("an applied supplier")
+                .edges
+                .clear();
             assert!(
                 crate::premises::declared_reach(outcome.violations(), &without_edges).is_empty()
             );
@@ -175,6 +181,9 @@ fn run_in(
             outcome.rule().to_owned(),
             (word, decision.reason().cloned()),
         );
+        if !outcome.violations().is_empty() {
+            violations.insert(outcome.rule().to_owned(), outcome.violations().to_vec());
+        }
     }
     let trojan_horses = model.graph().trojan_horses();
     Found {
@@ -192,6 +201,7 @@ fn run_in(
             .collect(),
         assumed,
         attributed,
+        violations,
     }
 }
 
@@ -265,6 +275,67 @@ fn a_cycle_needs_the_supplier_of_its_declared_hop() {
     )]);
     assert_eq!(word(&missing, "MODULE-CYCLES"), "UNKNOWN");
     assert!(!missing.attributed.contains_key("MODULE-CYCLES"));
+}
+
+#[test]
+fn reach_reports_all_cited_suppliers_across_findings_and_alternatives() -> Result<(), &'static str>
+{
+    let two_sites = |reply: &mut Value| {
+        trojan_horse(reply);
+        let first = reply["facts"]["coverage"]["gaps"][0].clone();
+        let mut second = first.clone();
+        second["id"] = json!("UNKNOWN-00000000000000de");
+        second["data"]["trojan_horse"]["line"] = json!(8);
+        trojan_horses(reply, vec![first, second]);
+    };
+    let two_declarations = |first, second| {
+        vec![
+            declared("D-FIRST", json!({"line": 7}), &[first]),
+            declared("D-SECOND", json!({"line": 8}), &[second]),
+        ]
+    };
+    let independent = run_with(
+        two_declarations(LOCAL, "shop.src.data.remote_x2e_ts"),
+        two_sites,
+    );
+    assert_eq!(word(&independent, "DOMAIN-NO-DATA"), "FAIL");
+    assert_eq!(
+        independent.attributed["DOMAIN-NO-DATA"],
+        ["D-FIRST", "D-SECOND"]
+    );
+    let [Violation::Forbidden { cited: first, .. }, Violation::Forbidden { cited: second, .. }] =
+        independent.violations["DOMAIN-NO-DATA"].as_slice()
+    else {
+        return Err("expected two separately cited forbidden imports");
+    };
+    assert!(first.possible && second.possible);
+    assert_ne!(first.import, second.import);
+    assert_ne!(first.target_module, second.target_module);
+
+    let alternatives = run_with(two_declarations(PAGE, PAGE), two_sites);
+    assert_eq!(word(&alternatives, "MODULE-CYCLES"), "FAIL");
+    assert_eq!(
+        alternatives.attributed["MODULE-CYCLES"],
+        ["D-FIRST", "D-SECOND"]
+    );
+    let [Violation::Cycle(cycle)] = alternatives.violations["MODULE-CYCLES"].as_slice() else {
+        return Err("expected one cited module cycle");
+    };
+    let possible: Vec<_> = cycle.path.iter().filter(|hop| hop.possible).collect();
+    assert_eq!(possible.len(), 1);
+    assert_eq!(possible[0].imports.len(), 2);
+    assert_ne!(possible[0].imports[0], possible[0].imports[1]);
+
+    let mixed = run_with(two_declarations(LOCAL, LOCAL), |reply| {
+        two_sites(reply);
+        crate::direction_tests::point(2, LOCAL, "src/data/local.ts", false)(reply);
+    });
+    assert_eq!(word(&mixed, "DOMAIN-NO-DATA"), "FAIL");
+    assert!(mixed.violations["DOMAIN-NO-DATA"]
+        .iter()
+        .any(|finding| matches!(finding, Violation::Forbidden { cited, .. } if !cited.possible)));
+    assert!(!mixed.attributed.contains_key("DOMAIN-NO-DATA"));
+    Ok(())
 }
 
 #[test]

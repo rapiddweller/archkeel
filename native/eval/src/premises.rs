@@ -17,7 +17,7 @@ use archkeel_model::{
 
 use crate::violation::{EvidenceOrigin, Violation};
 
-/// Attribute the cited FAIL proof, before Report truncates any of its paths.
+/// Collect the union of suppliers for the cited FAIL proof before Report truncates its paths.
 pub(crate) fn declared_reach(violations: &[Violation], applied: &[Applied]) -> Vec<String> {
     if violations.is_empty() || applied.is_empty() {
         return Vec::new();

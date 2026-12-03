@@ -236,7 +236,8 @@ impl Outcome {
         &self.violations
     }
 
-    /// Applied declarations needed by every cited violation, in ID order.
+    /// IDs of declarations that supply cited declared-only edges, in ID order.
+    /// Every finding must cite such an edge. A hop can cite alternative suppliers.
     pub fn declared_reach(&self) -> &[String] {
         &self.declared_reach
     }
