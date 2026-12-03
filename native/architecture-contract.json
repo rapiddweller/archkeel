@@ -2048,6 +2048,7 @@
         "native.archkeel_core.contract:MAX_INSIDE_FILES",
         "native.archkeel_core.contract:Usable",
         "native.archkeel_core.contract:answer",
+        "native.archkeel_core.contract:load",
         "native.archkeel_core.contract:missing_reason",
         "native.archkeel_core.contract:uml_row"
       ],

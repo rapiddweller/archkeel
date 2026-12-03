@@ -5,8 +5,8 @@
 //! The scan request of the shell: the core selects and runs the collector (AD-406, AD-881).
 //!
 //! The shell sends the repository and config paths with the Git state. The request cannot
-//! supply collector facts or trust. After collection, the core reads the inside contracts
-//! in rounds (AD-379) and sends the typed reply to `dual_run::run`.
+//! supply collector facts or trust. The core validates the contract tree before collection
+//! and sends the typed reply to `dual_run::run`.
 //!
 //! `Producer::Trusted` requires a collector run with verified provenance. If the core cannot
 //! run a collector, the frame gives the reason and the shell gives UNKNOWN without a fallback.
@@ -25,7 +25,7 @@ use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 
 use crate::baseline_frame;
-use crate::contract::{ContractInput, ContractState};
+use crate::contract::{InsideFile, Usable};
 use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared, Trust, CODE_DIGEST};
 use crate::scan_contracts;
 
@@ -227,46 +227,23 @@ fn one(
             }
             Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
         };
-    let (insides, contract) = scan_contracts::prepared_tree(&prepared, MAX_BYTES)?;
-    if let Some(reason) = contract.as_ref().and_then(|contract| {
-        crate::capability::Capability::refusal_for(
-            Some(prepared.language),
-            !prepared.rust_facts_configured,
-            contract,
-        )
-    }) {
-        return Err(crate::refusal::Error::Refused(Refusal {
-            part: "contract",
-            reason,
-            kind: RefusalKind::Unsupported,
-        }));
+    let contracts = scan_contracts::prepared_tree(&prepared, MAX_BYTES, request.root_only)?;
+    if let Some(reason) = crate::capability::Capability::refusal_for(
+        Some(prepared.language),
+        !prepared.rust_facts_configured,
+        &contracts.1,
+    ) {
+        return Err(crate::refusal::Error::contract(reason));
     }
     let scanned = prepared.collect(clock, request.explorer);
     match scanned {
         Ok(scanned) => {
-            if request.root_only {
-                let input = ContractInput {
-                    path: scanned.contract.0.clone(),
-                    bytes: scanned.contract.1.clone(),
-                    insides: Vec::new(),
-                };
-                if let ContractState::Missing(paths) = crate::contract::answer(input).0 {
-                    return dual_run::refused_scan(
-                        &format!(
-                            "collect: unsupported: inside contracts: {}",
-                            paths.join(", ")
-                        ),
-                        request.html,
-                    )
-                    .map_err(Into::into);
-                }
-            }
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
             let answered = decide(
                 scanned,
-                (insides, contract),
+                contracts,
                 request,
                 accept,
                 part_of,
@@ -293,10 +270,7 @@ fn one(
 /// The run of a scan that `archkeel-collect` completed.
 fn decide(
     scanned: Scanned,
-    contracts: (
-        Vec<crate::contract::InsideFile>,
-        Option<crate::contract::Usable>,
-    ),
+    contracts: (Vec<InsideFile>, Usable),
     options: &ScanRequest,
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
@@ -323,9 +297,7 @@ fn decide(
     .chain(documents.bound())
     .collect();
     let collector = scanned.collector();
-    let file_sizes = tree.as_ref().map_or_else(Default::default, |contract| {
-        scan_contracts::file_sizes(&scanned, contract, MAX_BYTES)
-    });
+    let file_sizes = scan_contracts::file_sizes(&scanned, &tree, MAX_BYTES);
     let scope_hold = scanned.test_scope_hold();
     let entry_points = options.explorer.then(|| scanned.entry_points()).flatten();
     let Scanned {

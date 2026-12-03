@@ -40,6 +40,17 @@ impl From<String> for Error {
     }
 }
 
+impl Error {
+    /// The scan cannot use its contract.
+    pub(crate) fn contract(reason: String) -> Self {
+        Self::Refused(archkeel_collect::Refusal {
+            part: "contract",
+            reason,
+            kind: archkeel_collect::RefusalKind::Unsupported,
+        })
+    }
+}
+
 impl std::fmt::Display for Error {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

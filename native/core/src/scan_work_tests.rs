@@ -7,6 +7,56 @@
 use super::tests::{repository, request};
 
 #[test]
+fn invalid_contracts_do_not_start_a_collector() {
+    let root = repository("invalid-before-collector");
+    let missing = serde_json::json!({
+        "id": "C-A", "label": "a", "packages": ["shop.a"],
+        "responsibilities": ["Own a."], "forbidden_responsibilities": [],
+        "provenance": ["README.md"], "inside": "missing.json"
+    });
+    for (field, value, expected) in [
+        (
+            "rules",
+            serde_json::json!([{"kind": "unknown_rule"}]),
+            "rules[0].kind",
+        ),
+        (
+            "declarations",
+            serde_json::json!({"window_approvals": []}),
+            "window_approvals",
+        ),
+        ("components", serde_json::json!([missing]), "missing.json"),
+    ] {
+        let mut contract = serde_json::json!({
+            "schema_version": "3.26.0", "components": [], "rules": []
+        });
+        contract[field] = value;
+        std::fs::write(
+            root.join("architecture-contract.json"),
+            contract.to_string(),
+        )
+        .unwrap();
+        let before = archkeel_collect::steps();
+        let mut out = Vec::new();
+        let (code, reason) = crate::respond_with(
+            crate::scan_answer,
+            request(&root).to_string().as_bytes(),
+            &mut out,
+        );
+        assert_eq!(code, 2, "{reason:?}");
+        let reason: serde_json::Value = serde_json::from_str(&reason.unwrap().to_string()).unwrap();
+        assert_eq!(reason["kind"], "unsupported", "{reason}");
+        assert_eq!(reason["subject"], "contract", "{reason}");
+        assert!(
+            reason["reason"].as_str().unwrap().contains(expected),
+            "{reason}"
+        );
+        assert!(out.is_empty());
+        assert_eq!(archkeel_collect::steps(), before);
+    }
+}
+
+#[test]
 fn a_parse_work_refusal_is_exit_two_without_frame_bytes() {
     let root = repository("parse-work");
     let text = format!("{}0{};", "(".repeat(50_000), ")".repeat(50_000));

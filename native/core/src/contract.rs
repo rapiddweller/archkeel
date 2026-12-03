@@ -91,6 +91,18 @@ pub(crate) struct Usable {
 }
 
 impl Usable {
+    /// The scoped rules of the validated contract tree.
+    pub(crate) fn state(&self) -> ContractState {
+        let rules = self
+            .root
+            .rules()
+            .iter()
+            .map(|rule| (head_of(rule).id().as_text().to_owned(), kind_of(rule)))
+            .chain(self.inside.iter().cloned())
+            .collect();
+        ContractState::Parsed(rules)
+    }
+
     /// The rationale of each rule in the validated tree, keyed by its scoped id.
     pub(crate) fn rationales(&self) -> std::collections::BTreeMap<String, String> {
         std::iter::once(&self.root)
@@ -147,8 +159,16 @@ impl Usable {
 
 /// The state of the contract input, and the contract when the core can use it.
 pub(crate) fn answer(input: ContractInput) -> (ContractState, Option<Usable>) {
+    match load(&input) {
+        Ok(usable) => (usable.state(), Some(usable)),
+        Err(state) => (state, None),
+    }
+}
+
+/// Load the root and the inside files supplied with the request.
+pub(crate) fn load(input: &ContractInput) -> Result<Usable, ContractState> {
     if let Err(message) = bounded(&input.insides) {
-        return (ContractState::Refused(message), None);
+        return Err(ContractState::Refused(message));
     }
     let parsed = match archkeel_contract::parse(&input.bytes) {
         Ok(parsed) => parsed,
@@ -158,33 +178,22 @@ pub(crate) fn answer(input: ContractInput) -> (ContractState, Option<Usable>) {
             } else {
                 ContractState::Refused(error.message)
             };
-            return (state, None);
+            return Err(state);
         }
     };
-    let usable = match parsed {
+    match parsed {
         ParsedContract::Complete(contract) if input.insides.is_empty() => {
             let uml = uml_target(&contract, std::iter::empty());
-            Usable {
+            Ok(Usable {
                 root: contract,
                 tree: None,
                 inside: Vec::new(),
                 uml,
-            }
+            })
         }
         // A root with mounts, or a complete root with files that it does not mount (`Unmounted`).
-        parsed => match tree(&input, parsed) {
-            Ok(usable) => usable,
-            Err(state) => return (state, None),
-        },
-    };
-    let rules = usable
-        .root
-        .rules()
-        .iter()
-        .map(|rule| (head_of(rule).id().as_text().to_owned(), kind_of(rule)))
-        .chain(usable.inside.iter().cloned())
-        .collect();
-    (ContractState::Parsed(rules), Some(usable))
+        parsed => tree(input, parsed),
+    }
 }
 
 /// The count and size bounds of the inside contracts, checked before any parse.
