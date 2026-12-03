@@ -3,9 +3,13 @@
 ## Decision
 
 The Explorer reads the stored verdict, its original exit code and its freshness as history.
-It marks that answer as historical. The `verify` operation is separate from historical reading.
+It marks that answer as historical. A historical query can succeed without verifying the project.
+The `verify` operation is separate from historical reading.
 For a saved snapshot, `verify` always returns exit code 2 and directs the user to a new `validate`.
 This also applies when the snapshot is fresh. The stored verdict does not change.
+
+An existing verification cache hit can be reused when its required inputs and result integrity
+are proven bound. This decision does not claim that Explorer snapshots provide such a cache.
 
 The Explorer binds a call to a definition only when the collector supplies the definition ID.
 Otherwise the call stays unresolved and retains its candidates.
@@ -13,15 +17,15 @@ Stories use only resolved call relations as proof.
 
 ## Reason
 
-A fresh snapshot alone does not establish a current verification. A unique name does not prove
-a call target.
+Explorer snapshot freshness does not establish the binding required for a verification cache hit.
+A unique name does not prove a call target.
 The Explorer presents evidence and does not create it.
 
 ## Alternatives and limits
 
 Changing the stored verdict loses history. Returning its exit code as current verification
-accepts a saved result without a new validation. Binding a unique name can claim a call without
-collector evidence. Saved-snapshot verification does not run a new scan.
+accepts an Explorer snapshot without the required binding. Binding a unique name can claim a call
+without collector evidence. Saved-snapshot verification does not run a new scan.
 
 ## Checks
 
