@@ -129,13 +129,14 @@ class Installed:
         return self.run("validate", "--root", str(root), form, cwd=cwd, path=path)
 
     def refusal(self, root: Path) -> dict[str, Any]:
-        """The typed refusal of `validate`: exit 2, UNKNOWN, no frame and no verdict."""
+        """The typed refusal of `validate`: exit 2, null status, and no frame."""
         done = self.validate(root)
         assert done.returncode == 2, (done.stdout, done.stderr)
         assert "Traceback" not in done.stderr, done.stderr
         result = json.loads(done.stdout)
         assert set(result) == {"command", "outcome", "status", "exit_code", "refusal"}, result
-        assert result["status"] == "UNKNOWN" and result["exit_code"] == 2, result
+        assert result["command"] == "validate" and result["outcome"] == "command_refused", result
+        assert result["status"] is None and result["exit_code"] == 2, result
         text = self.validate(root, "--text")
         assert text.returncode == 2, (text.stdout, text.stderr)
         assert "REFUSED -> exit 2" in text.stdout.splitlines()[0], text.stdout
@@ -239,6 +240,7 @@ def _compare_wheel_and_core(
 ) -> None:
     request: dict[str, object] = {
         "protocol": SCAN_PROTOCOL,
+        "mode": "verification",
         "root": str(root.resolve()),
         "config": "archkeel.toml",
         "discover_root": False,
@@ -256,7 +258,10 @@ def _compare_wheel_and_core(
         encoding="utf-8",
         check=False,
     )
-    frame = json.loads(core.stdout)
+    assert core.stdout, core.stderr
+    response = json.loads(core.stdout)
+    assert set(response) == {"frame"}, response
+    frame = response["frame"]
     done = installed.validate(root)
     result = json.loads(done.stdout)
     assert (frame["status"], result["status"], done.returncode, result["exit_code"]) == (
