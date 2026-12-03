@@ -147,10 +147,15 @@ def test_a_failed_baseline_write_on_a_drifting_run_keeps_exit_1(built: Path) -> 
 
 def test_a_failed_report_write_without_a_baseline_still_exits_2(built: Path) -> None:
     with case_root(HONEST) as root:
+        code, control = _core(built, root)
+        assert code == 0 and control["status"] == "PASS"
         flags = ("--output", "missing/r.json", "--format", "json")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json", *flags, verb="report")
     result = json.loads(done.stdout)
     assert done.returncode == 2, result
+    assert result["outcome"] == "delivery_failed"
+    assert result["status"] is None
+    assert "label" not in result and "rule_verdicts" not in result
     assert result["refusal"]["kind"] == "io_error"
 
 

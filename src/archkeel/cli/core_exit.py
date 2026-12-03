@@ -193,10 +193,10 @@ def envelope(
     result: dict[str, object] = {
         "command": command,
         "outcome": outcome,
-        "status": status,
+        "status": status if outcome is Outcome.VERDICT else None,
         "exit_code": code,
     }
-    if frame is not None:
+    if outcome is Outcome.VERDICT and frame is not None:
         result.update(verdict_view(frame), rule_verdicts=rule_views(frame))
     return result
 

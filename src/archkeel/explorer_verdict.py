@@ -393,7 +393,7 @@ def _findings(
         marks = ",".join("?" * len(rules))
         text = dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
         return {
-            "items": items,
+            "items": [{key: item[key] for key in item if key != "components"} for item in items],
             "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
         }
 

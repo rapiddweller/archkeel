@@ -328,7 +328,6 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
             server.shutdown()
             running.result(timeout=3)
     [item] = answer["items"]
-    assert "COMP-MODEL" in item["components"]
     with sqlite3.connect(broken.snapshot) as db:
         frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
     assert item["detail"] == frame["details"][rule][0]
