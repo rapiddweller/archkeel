@@ -6,11 +6,43 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ruff_python_ast::Expr;
+use ruff_text_size::{Ranged, TextSize};
+
 /// The named gaps of the sites.
 pub(in crate::survey) const DYNAMIC: &str = "dynamic_import";
 pub(in crate::survey) const IMPORT_SYSTEM: &str = "import_system_change";
 /// A proven literal import call: a static edge, not a gap (AD-472, `literal.rs`).
 pub(in crate::survey) const LITERAL: &str = "literal_import";
+
+const FILE_CONFIG: &str = "logging.config.fileConfig";
+pub(super) const FILE_CONFIG_MEMBER: &str = "fileConfig";
+
+/// This import binds a function. Reading or calling it can hand control to logging configuration.
+pub(super) fn deferred_import(name: &str) -> bool {
+    name == FILE_CONFIG
+}
+
+/// Keep an open call when the binding names `fileConfig` but the walk has no hazard origin.
+pub(super) fn unresolved_file_config(
+    callee: &Expr,
+    bound: &HashMap<String, Vec<String>>,
+    local_end: Option<TextSize>,
+) -> bool {
+    match callee {
+        Expr::Name(name) => {
+            let id = name.id.as_str();
+            (id == FILE_CONFIG_MEMBER && local_end.is_none_or(|end| callee.start() < end))
+                || bound.get(id).is_some_and(|origins| {
+                    origins
+                        .iter()
+                        .any(|origin| origin.rsplit('.').next() == Some(FILE_CONFIG_MEMBER))
+                })
+        }
+        Expr::Attribute(attr) => attr.attr.as_str() == FILE_CONFIG_MEMBER,
+        _ => false,
+    }
+}
 
 /// The gap of a qualified name: a trojan horse, the import state, or a name below one of them.
 pub(in crate::survey) fn hazard(name: &str) -> Option<&'static str> {
@@ -93,6 +125,9 @@ pub(super) fn module_hazard(name: &str) -> Option<&'static str> {
 /// The first hazard on a qualified attribute chain.
 pub(super) fn first_hazard(origin: String, attributes: &[&str]) -> Option<(&'static str, String)> {
     let mut name = origin;
+    if deferred_import(&name) {
+        return Some((DYNAMIC, name));
+    }
     for attribute in attributes {
         name = format!("{name}.{attribute}");
         if let Some(kind) = hazard(&name) {

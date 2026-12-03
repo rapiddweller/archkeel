@@ -14,11 +14,12 @@ use super::{Construct, Seen, Support};
 use crate::survey::targets::tests::surveyed;
 
 /// The constructs whose support depends on the code: the run states them `supported` and each
-/// module with a hiding form carries a gap (#1537), except `string_literal_compare`.
-const PER_MODULE: [Construct; 12] = [
+/// module with a hiding form carries a gap (#1537).
+const PER_MODULE: [Construct; 13] = [
     Construct::BroadExcept,
     Construct::DunderDict,
     Construct::Vars,
+    Construct::StringLiteralCompare,
     Construct::Getattr,
     Construct::Hasattr,
     Construct::Setattr,
@@ -35,10 +36,7 @@ fn downgrade_and_meet_keep_the_worse_support_of_each_construct() {
     let start = Support::start();
     assert_eq!(start.of(Construct::Assert), Seen::Supported);
     assert_eq!(start.of(Construct::AnyAnnotation), Seen::Supported);
-    for construct in PER_MODULE
-        .into_iter()
-        .chain([Construct::StringLiteralCompare])
-    {
+    for construct in PER_MODULE {
         assert_eq!(start.of(construct), Seen::Supported, "{construct:?}");
         let mut one = Support::start();
         one.downgrade(construct);
@@ -66,8 +64,7 @@ fn the_run_states_each_construct_of_a_module_supported() {
     run.meet(&one);
     run.settle();
     assert_eq!(run.of(Construct::Cast), Seen::Supported);
-    // `string_literal_compare` stays run-wide: it needs the type of an operand.
-    assert_eq!(run.of(Construct::StringLiteralCompare), Seen::Partial);
+    assert_eq!(run.of(Construct::StringLiteralCompare), Seen::Supported);
 }
 
 #[test]
@@ -237,15 +234,19 @@ fn each_form_that_can_hide_a_construct_is_a_record_of_its_module() {
             );
         }
     }
-    let compare = survey("value = item in ('ready', 'done')\n");
-    assert_eq!(
-        compare
-            .construct_capabilities
-            .iter()
-            .find(|(name, _)| *name == Construct::StringLiteralCompare.word())
-            .map(|(_, status)| *status),
-        Some(Seen::Partial.word())
-    );
+    let compare = survey("clean = helper()\nvalue = item in ('ready', 'done')\n");
+    let gap = compare
+        .constructs
+        .iter()
+        .find(|row| {
+            matches!(&row.data, ConstructFact::UnseenForm(data)
+            if data.construct == Construct::StringLiteralCompare.word())
+        })
+        .expect("unread comparison");
+    assert!(compare
+        .evidence
+        .iter()
+        .any(|evidence| { gap.evidence_ids.contains(&evidence.id) && evidence.line == 2 }));
 }
 
 #[test]
@@ -266,7 +267,7 @@ fn a_site_that_a_record_states_is_no_hidden_form_and_a_clean_module_has_no_gap()
         "BANNED = {'__builtins__', 'eval', 'builtins'}\n",
         "GLOBALS = {'__builtins__': {}}\n",
         "import sys\nsys.modules['x'] = 1\n",
-        "def refused(node):\n    return node.value == '__builtins__' or node.id in {'eval'}\n",
+        "def refused(node):\n    return node.value == '__builtins__'\n",
         "key = '__dict__'\n",
         "import ast\nvalue = ast.parse('x', mode='eval')\n",
     ] {

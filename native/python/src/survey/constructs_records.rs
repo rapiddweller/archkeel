@@ -23,8 +23,6 @@ pub(in crate::survey) struct Findings {
     pub records: Vec<Record<ConstructFact>>,
     pub signals: Vec<Record<SignalFact>>,
     pub support: Support,
-    /// The standard Protocol checks before the caller accounts for initialization.
-    pub protocol_if_declared: bool,
     /// The names that the module binds to a construct callable, for its importers: `c` in
     /// `from typing import cast as c`, `get` in `get = getattr`.
     pub exports: BTreeMap<String, BTreeSet<Construct>>,
@@ -56,7 +54,6 @@ impl<'a> Records<'a> {
             records: self.records,
             signals: self.signals,
             support: self.support,
-            protocol_if_declared: false,
             exports,
         }
     }
@@ -68,6 +65,9 @@ impl<'a> Records<'a> {
         }
         if let Some(at) = aliases.importlib_star {
             self.hide(Construct::DynamicImport, &at);
+        }
+        if let Some(at) = aliases.operator_star {
+            self.hide(Construct::StringLiteralCompare, &at);
         }
     }
 

@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use super::binders::Binders;
 use super::hazards::{
-    bindings, comprehension_trojans, sites, table, Site, BUILTINS, DYNAMIC, LITERAL,
+    bindings, comprehension_trojans, sites_with_bindings, table, Site, BUILTINS, DYNAMIC, LITERAL,
 };
 use super::literal::{Load, Loader, Proof};
 use crate::module::Module;
@@ -30,7 +30,17 @@ pub(super) fn split(
     let (mut literals, mut found) = (Vec::new(), Vec::new());
     let bindings: Vec<_> = modules
         .iter()
-        .map(|module| bindings(&module.tree))
+        .map(|module| {
+            let package = if module.is_init() {
+                module.name.as_str()
+            } else {
+                module
+                    .name
+                    .rsplit_once('.')
+                    .map_or("", |(package, _)| package)
+            };
+            bindings(&module.tree, package)
+        })
         .collect();
     let reexports = table(bindings.iter());
     for (index, (module, binders)) in modules.iter().zip(binders).enumerate() {
@@ -38,11 +48,12 @@ pub(super) fn split(
         let mut proof = Proof::of(&module.tree, binders).without_replacements(replaced);
         proof.prove_local(&module.tree, local_literals);
         let start = literals.len();
-        let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports);
+        let bound = &bindings[index];
+        let named = comprehension_trojans((&module.tree, &module.name), &facts, &reexports, bound);
         let named = named
             .into_iter()
             .map(|(name, at)| Site::plain(DYNAMIC, name, at));
-        for site in sites(&module.tree, proof, binders, &reexports)
+        for site in sites_with_bindings(&module.tree, proof, &reexports, bound)
             .into_iter()
             .chain(named)
         {

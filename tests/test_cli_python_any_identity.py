@@ -293,6 +293,27 @@ def test_a_name_without_a_binder_is_unknown(release_core: Path, tmp_path: Path) 
 
 SHOP = ROOT / "fixtures/F-architecture"
 SHOP_RULE = "CONSTRUCT-NO-ANY"
+COMPARE_RULE = "CONSTRUCT-NO-STRING-LITERAL-COMPARE"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("", ("PASS", "PASS")),
+        ("from typing import Any\nitem: Any = None\n", ("FAIL", "PASS")),
+        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("PASS", "FAIL")),
+    ],
+)
+def test_shop_construct_absence_and_each_written_violation(
+    release_core: Path, source: str, expected: tuple[str, str]
+) -> None:
+    compile(source, "shop/app/probe.py", "exec")
+    with fixture_tree(SHOP) as root:
+        if source:
+            (root / "shop/app/probe.py").write_text(source)
+        frame = verdict(release_core, root)["frame"]
+    actual = (frame["rules"][SHOP_RULE][1], frame["rules"][COMPARE_RULE][1])
+    assert actual == expected, frame["explained"]
 
 
 @pytest.mark.parametrize(

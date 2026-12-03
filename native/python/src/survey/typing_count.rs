@@ -7,7 +7,7 @@
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Alias, Expr, ExprAttribute, ExprContext, Stmt, StmtClassDef};
 use ruff_text_size::{Ranged, TextSize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::binders::Binders;
 use super::class_writes::{future_annotations, ClassWrites};
@@ -232,13 +232,13 @@ struct Source<'a> {
     classes: HashMap<&'a str, &'a StmtClassDef>,
 }
 
-pub(super) fn any_complete(
-    (modules, binders): (&[Module], &[Binders]),
-    writes: &ClassWrites,
+pub(super) fn complete_any_modules<'m>(
+    (modules, binders): (&'m [Module], &'m [Binders]),
+    writes: &'m ClassWrites,
     comments: impl Fn(&str) -> Vec<std::ops::Range<usize>>,
-) -> bool {
+) -> HashSet<&'m str> {
     if !writes.typing_unchanged() || !writes.annotation_classes_unchanged() {
-        return false;
+        return HashSet::new();
     }
     let sources: HashMap<&str, Source<'_>> = modules
         .iter()
@@ -246,21 +246,24 @@ pub(super) fn any_complete(
         .map(|(module, binders)| (module.name.as_str(), Source::of(module, binders)))
         .collect();
     let proof = Proof { sources, writes };
-    HashMap::values(&proof.sources).all(|source| {
-        let module = source.module;
-        let text = Module::text(module);
-        let mut walk = AnyWalk {
-            proof: &proof,
-            source,
-            complete: true,
-        };
-        walk.visit_body(&module.tree.body);
-        walk.complete
-            && Binders::count(source.binders, "__getattr__") == Some(0)
-            && !comments(text)
-                .into_iter()
-                .any(|range| type_comment(&text[range]))
-    })
+    HashMap::values(&proof.sources)
+        .filter_map(|source| {
+            let module = source.module;
+            let text = Module::text(module);
+            let mut walk = AnyWalk {
+                proof: &proof,
+                source,
+                complete: true,
+            };
+            walk.visit_body(&module.tree.body);
+            let complete = walk.complete
+                && Binders::count(source.binders, "__getattr__") == Some(0)
+                && !comments(text)
+                    .into_iter()
+                    .any(|range| type_comment(&text[range]));
+            complete.then_some(module.name.as_str())
+        })
+        .collect()
 }
 
 impl<'a> Source<'a> {

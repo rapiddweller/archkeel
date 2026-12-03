@@ -15,28 +15,28 @@ use ruff_python_ast::{Expr, ExprCall, Identifier, ModModule, Stmt};
 use crate::module::Module;
 
 use super::reflect;
-use crate::survey::hazards_names::star;
+use crate::survey::hazards_names::{deferred_import, star};
+use crate::survey::package_body::anchor;
 
 /// The qualified names that the import statements of a module bind, in any scope.
-pub(in crate::survey) fn bindings(tree: &ModModule) -> HashMap<String, Vec<String>> {
-    struct Imports(HashMap<String, Vec<String>>);
-    impl<'a> Visitor<'a> for Imports {
+pub(in crate::survey) fn bindings(tree: &ModModule, package: &str) -> HashMap<String, Vec<String>> {
+    struct Imports<'p>(HashMap<String, Vec<String>>, &'p str);
+    impl<'a> Visitor<'a> for Imports<'_> {
         fn visit_stmt(&mut self, stmt: &'a Stmt) {
-            for (name, origin) in bound(stmt) {
+            for (name, origin) in bound(stmt, self.1) {
                 self.0.entry(name).or_default().push(origin);
             }
             visitor::walk_stmt(self, stmt);
         }
     }
-    let mut walk = Imports(HashMap::new());
+    let mut walk = Imports(HashMap::new(), package);
     walk.visit_body(&tree.body);
     reflect::aliases(tree, &mut walk.0);
     walk.0
 }
 
-/// The names that one import statement binds and their qualified origins. A relative import
-/// names a module of the project and binds nothing here.
-fn bound(stmt: &Stmt) -> Vec<(String, String)> {
+/// The names that one import statement binds and their qualified origins.
+fn bound(stmt: &Stmt, package: &str) -> Vec<(String, String)> {
     match stmt {
         Stmt::Import(node) => node
             .names
@@ -52,8 +52,10 @@ fn bound(stmt: &Stmt) -> Vec<(String, String)> {
                 }
             })
             .collect(),
-        Stmt::ImportFrom(node) if node.level == 0 => {
-            let module = node.module.as_ref().map_or("", |module| module.as_str());
+        Stmt::ImportFrom(node) => {
+            let Some(module) = anchor(node, package) else {
+                return Vec::new();
+            };
             node.names
                 .iter()
                 .map(|alias| {
@@ -87,6 +89,7 @@ pub(super) fn imported(stmt: &Stmt) -> Vec<String> {
                     "*" => star(module),
                     name => format!("{module}.{name}"),
                 })
+                .filter(|name| !deferred_import(name))
                 .collect()
         }
         _ => Vec::new(),

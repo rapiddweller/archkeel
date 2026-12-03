@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use archkeel_facts::{ImportFact, Record};
 
 use super::binders::Binders;
-use super::class_writes::ClassWrites;
 use super::declared::placeholder as declarations;
 use super::support::{Construct, Support};
 use crate::module::{EvidenceMap, Module};
@@ -37,17 +36,13 @@ use records::Findings;
 pub(super) fn collect(
     (modules, binders, imports): (&[Module], &[Binders], &[Record<ImportFact>]),
     sets: (&HashSet<String>, &HashSet<String>),
-    (writes, closed_initialization, all_inputs_read): (&ClassWrites, bool, bool),
-    stdlib: &HashSet<&str>,
+    (protocol_unchanged, all_inputs_read): (bool, bool),
+    (typing_shadowed, any_complete): (bool, &HashSet<&str>),
     evidence: &mut EvidenceMap,
 ) -> Findings {
-    let protocol_if_declared =
-        all_inputs_read && declarations::standard_protocol(modules, imports, stdlib, writes);
-    let protocol_unchanged = closed_initialization && protocol_if_declared;
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
-    let typing_shadowed = writes.shadows("typing") || writes.shadows("typing_extensions");
     let by_module = declarations::by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
     for (module, binders) in modules.iter().zip(binders) {
@@ -56,7 +51,12 @@ pub(super) fn collect(
             .map_or(&[][..], Vec::as_slice);
         let decisions =
             declarations::decisions(module, binders, source_imports, sets, protocol_unchanged);
-        let mut found = nodes::one(module, binders, typing_shadowed, evidence);
+        let mut found = nodes::one(
+            module,
+            binders,
+            (typing_shadowed, any_complete.contains(module.name.as_str())),
+            evidence,
+        );
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
         found.support.observe_placeholder(coverage);
@@ -74,7 +74,6 @@ pub(super) fn collect(
         records,
         signals,
         support,
-        protocol_if_declared,
         exports: BTreeMap::new(),
     }
 }
