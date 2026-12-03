@@ -132,6 +132,32 @@ fn declarations_and_a_python_only_rule_parse() {
 }
 
 #[test]
+fn retired_kinds_are_refused_before_rule_fields_and_version_gates() {
+    for (kind, hint) in [
+        ("allowed_dependency", "requires and public"),
+        ("symbol_placement", "declare module ownership"),
+        ("boundary_types", "type checker"),
+        ("call_owner", "restrict written dependencies"),
+        ("forbidden_call_argument", "lint rule"),
+        ("protocol_declarations", "lint rule"),
+        ("bounded_numeric_operand", "check numeric bounds"),
+        ("catalog_argument", "check catalog values"),
+        ("catalog_use", "check catalog values"),
+        ("source_ownership", "declare module ownership"),
+        ("forbidden_effect_under_condition", "check conditional effects"),
+    ] {
+        let raw = serde_json::json!({
+            "schema_version": "2.1.0", "components": [],
+            "rules": [{"kind": kind}]
+        });
+        let error = crate::parse(raw.to_string().as_bytes()).unwrap_err();
+        assert!(error.is_retired(), "{kind}: {error}");
+        assert!(error.message.contains(kind), "{error}");
+        assert!(error.message.contains(hint), "{error}");
+    }
+}
+
+#[test]
 fn context_roots_are_refused_even_when_empty() {
     for field in ["context_roots", "context_roots_provenance"] {
         for value in ["[]", "null", r#"["src"]"#] {

@@ -15,7 +15,7 @@ use std::fmt;
 pub enum ErrorKind {
     /// The bytes are not a valid contract (Python `ValueError`).
     Invalid,
-    /// The contract names a field that the product no longer supports.
+    /// The contract names a field or rule that the product no longer supports.
     Retired,
     /// The schema version is not a known contract version (the deleted Python `ContractVersionError`).
     Version,

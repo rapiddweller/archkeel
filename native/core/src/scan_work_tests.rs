@@ -44,7 +44,7 @@ fn refused_rules_do_not_start_any_collector() {
         contract.to_string(),
     )
     .unwrap();
-    for language in ["python", "typescript", "rust"] {
+    for language in ["python", "typescript", "dart", "rust"] {
         std::fs::write(
             root.join("archkeel.toml"),
             format!(
@@ -60,10 +60,10 @@ fn refused_rules_do_not_start_any_collector() {
             &mut out,
         );
         assert_eq!(code, 2, "{language}: {reason:?}");
-        assert!(
-            reason.unwrap().to_string().contains("REFUSED"),
-            "{language}"
-        );
+        let reason = reason.unwrap().to_string();
+        assert!(reason.contains("REFUSED"), "{language}: {reason}");
+        assert!(reason.contains("allowed_dependency"), "{language}: {reason}");
+        assert!(reason.contains("requires and public"), "{language}: {reason}");
         assert!(out.is_empty(), "{language}");
         assert_eq!(archkeel_collect::steps(), before, "{language}");
     }

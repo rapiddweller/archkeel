@@ -7,7 +7,7 @@
 use crate::boundary::{boundary_types, protocol_declarations};
 use crate::construct::forbidden_construct;
 use crate::dependency::{allowed_dependency, external_dependency_scope, forbidden_dependency};
-use crate::error::{invalid, Parsed};
+use crate::error::{invalid, ErrorKind, ParseError, Parsed};
 use crate::json::{field, has, Json};
 use crate::model::RuleKind;
 use crate::python_rules::{
@@ -25,11 +25,37 @@ use crate::words::value_of;
 
 /// `_rule_kind`.
 pub(crate) fn rule_kind(raw: &Json, label: &str) -> Parsed<RuleKind> {
-    match field(object(raw, label)?, "kind") {
-        Some(Json::Text(value)) => value_of(value),
-        _ => None,
+    let rule = object(raw, label)?;
+    let Some(Json::Text(word)) = field(rule, "kind") else {
+        return Err(invalid(format!("{label}.kind is unsupported")));
+    };
+    if let Some(hint) = retired_rule_hint(word) {
+        let site = match field(rule, "id") {
+            Some(Json::Text(id)) => format!("{label} ({id})"),
+            _ => label.to_owned(),
+        };
+        return Err(ParseError {
+            kind: ErrorKind::Retired,
+            message: format!("{site}.kind {word}: removed in 5.0; {hint}"),
+        });
     }
-    .ok_or_else(|| invalid(format!("{label}.kind is unsupported")))
+    value_of(word).ok_or_else(|| invalid(format!("{label}.kind is unsupported")))
+}
+
+fn retired_rule_hint(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "allowed_dependency" => "declare written dependencies with requires and public",
+        "symbol_placement" => "use component packages and exact_modules to declare module ownership",
+        "boundary_types" => "use public to declare the interface and a type checker to check its types",
+        "call_owner" => "use requires and public to restrict written dependencies across components",
+        "forbidden_call_argument" => "check arguments with a language-specific lint rule",
+        "protocol_declarations" => "check protocol declarations with a language-specific lint rule",
+        "bounded_numeric_operand" => "check numeric bounds in the code and its tests",
+        "catalog_argument" | "catalog_use" => "check catalog values in the code and its tests",
+        "source_ownership" => "use component packages and exact_modules to declare module ownership",
+        "forbidden_effect_under_condition" => "check conditional effects in the code and its tests",
+        _ => return None,
+    })
 }
 
 /// A rule kind that needs a feature, and the message when the version lacks it.

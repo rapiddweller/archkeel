@@ -61,7 +61,7 @@ pub(crate) enum ContractState {
     Missing(Vec<String>),
     /// The bytes are not a valid contract, or the tree has a named error.
     Refused(String),
-    /// The contract names a retired field.
+    /// The contract names a retired field or rule.
     Retired(String),
 }
 
