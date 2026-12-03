@@ -9,8 +9,15 @@ const SCRIPT_TAG: usize = 7;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum PageScript {
-    Source { module: bool, url: String },
-    Inline { module: bool, code: Vec<u8> },
+    Source {
+        module: bool,
+        url: String,
+    },
+    Inline {
+        module: bool,
+        code: Vec<u8>,
+        body: std::ops::Range<usize>,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -184,7 +191,11 @@ fn script_element(
             .filter(|b| *b == b'\n')
             .collect();
         code.extend_from_slice(&data[close + 1..end]);
-        PageScript::Inline { module, code }
+        PageScript::Inline {
+            module,
+            code,
+            body: close + 1..end,
+        }
     };
     result.loaded.push((start, script));
     Some(end_tag)
@@ -395,6 +406,17 @@ mod tests {
             [(_, PageScript::Inline { module: false, .. })]
         ));
         assert!(scripts.gaps.is_empty());
+    }
+
+    #[test]
+    fn inline_script_body_is_the_exact_page_byte_range() {
+        let page = b"<script\n type='text/javascript'>let x = 1;</script>";
+        let scripts = script_sources(page);
+        let [(_, PageScript::Inline { code, body, .. })] = scripts.loaded.as_slice() else {
+            panic!("expected one inline script");
+        };
+        assert_eq!(&page[body.clone()], b"let x = 1;");
+        assert_eq!(code, b"\nlet x = 1;");
     }
 
     #[test]

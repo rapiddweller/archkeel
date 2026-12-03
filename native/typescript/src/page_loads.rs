@@ -97,9 +97,13 @@ impl Collection<'_> {
                     page.pending
                         .push((LoadSite::new(path, line, Some(url)), module, false))
                 }
-                PageScript::Inline { module, code } => {
+                PageScript::Inline { module, code, body } => {
                     let site = LoadSite::new(path, line, None);
-                    let target = self.inline_target(&mut page, &site, offset, &code, module);
+                    let target = if data.get(body).is_some_and(|body| code.ends_with(body)) {
+                        self.inline_target(&mut page, &site, offset, &code, module)
+                    } else {
+                        unresolved("cannot verify the inline script byte range")
+                    };
                     self.page_loads.push(site.fact(path, target));
                 }
             }
