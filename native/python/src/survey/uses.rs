@@ -30,7 +30,7 @@ use ruff_python_ast::visitor::Visitor;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::uses_scan::{Origin, Scan};
+use super::uses_scan::{Origin, Scan, WrittenImport};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Site, Uses, NAMESPACE};
 
@@ -101,7 +101,7 @@ fn origin<'a>(data: &'a ImportData, binding: &str) -> Origin<'a> {
     }
 }
 
-fn origins(imports: &[Record<ImportFact>]) -> HashMap<(&str, &str), Vec<Origin<'_>>> {
+fn origins(imports: &[Record<ImportFact>]) -> HashMap<(&str, &str), Vec<WrittenImport<'_>>> {
     let mut origins: HashMap<_, Vec<_>> = HashMap::new();
     for record in imports {
         let data = record.data.data();
@@ -109,7 +109,7 @@ fn origins(imports: &[Record<ImportFact>]) -> HashMap<(&str, &str), Vec<Origin<'
             origins
                 .entry((data.source_module.as_str(), binding))
                 .or_default()
-                .push(origin(data, binding));
+                .push((origin(data, binding), written_site(record)));
         }
     }
     origins
@@ -156,12 +156,10 @@ fn read(
                 scan.below(target),
             );
         }
+        let site = written_site(record);
         let kind = match symbol {
-            None => Binding::Module(
-                target.to_owned(),
-                (data.written_binding != Some(false)).then(|| record.id.as_str()),
-            ),
-            Some(name) => Binding::Attribute(target.to_owned(), name.to_owned()),
+            None => Binding::Module(target, site),
+            Some(name) => Binding::Attribute(target, name, site),
         };
         bindings.entry(binding).or_default().push(kind);
     }
@@ -176,6 +174,10 @@ fn read(
         in_class: false,
     }
     .visit_body(&module.tree.body);
+}
+
+fn written_site(record: &Record<ImportFact>) -> Option<&str> {
+    (record.data.data().written_binding != Some(false)).then(|| record.id.as_str())
 }
 
 #[cfg(test)]

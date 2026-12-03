@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from corpus_support import commit_tree
 from test_cli_native_python_imports import BASE, project, rows, verdict
 
@@ -35,10 +36,10 @@ def test_write_through_a_local_module_alias_has_its_own_window(
     assert writer["runtime_site"]["witness"]["python_writer"]["modules"] == ["app.service"]
 
 
-def _writer_evidence(source: str) -> list[str]:
-    line = source.splitlines()[1]
-    columns = [line.index("service"), line.index("service", 1)]
-    location = "src/app/client.py\x1f2\x1f2\x1f"
+def _writer_evidence(source: str, receiver: str = "service", line: int = 2) -> list[str]:
+    statement = source.splitlines()[line - 1]
+    columns = [statement.index(receiver), statement.index(receiver, 1)]
+    location = f"src/app/client.py\x1f{line}\x1f{line}\x1f"
     return [
         "EVD-" + hashlib.sha256(f"{location}{column}".encode()).hexdigest()[:16]
         for column in columns
@@ -68,17 +69,35 @@ def test_two_writes_on_one_line_have_distinct_windows(release_core: Path, tmp_pa
     assert {window["evidence"][0] for window in windows} == set(_writer_evidence(source))
 
 
-def test_approving_writer_one_leaves_writer_two_failed(release_core: Path, tmp_path: Path) -> None:
-    source = "from app import service\nservice.VALUE = 2; service.VALUE = 2\n"
-    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
+@pytest.mark.parametrize("reexport", [False, True])
+def test_approving_writer_one_leaves_writer_two_failed(
+    release_core: Path, tmp_path: Path, reexport: bool
+) -> None:
+    if reexport:
+        source = "from app.facade import pub\np = pub\np.VALUE = 2; p.VALUE = 2\n"
+        keys = _writer_evidence(source, "p", 3)
+    else:
+        source = "from app import service\nservice.VALUE = 2; service.VALUE = 2\n"
+        keys = _writer_evidence(source)
+    files = {
+        **BASE,
+        "src/app/client.py": source,
+        "src/app/facade.py": "import app.service as pub\n",
+    }
+    root = project(tmp_path, files, contract_rules=[])
     subprocess.run([sys.executable, "-c", source], cwd=root / "src", check=True)
     frame = verdict(release_core, root)["frame"]
-    by_evidence = {window["evidence"][0]: window for window in frame["windows"]["WINDOWS-ACCEPTED"]}
+    by_evidence = {
+        window["evidence"][0]: window
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        if window.get("window_kind") == "python_writer"
+    }
     assert len(by_evidence) == 2
-    writer_one, writer_two = (by_evidence[key] for key in _writer_evidence(source))
+    writer_one, writer_two = (by_evidence[key] for key in keys)
     site = writer_one["runtime_site"]
     witness = site["witness"]["python_writer"]
     assert witness["site_id"] == writer_one["id"]
+    assert witness["modules"] == ["app.service"]
     other_witness = writer_two["runtime_site"]["witness"]["python_writer"]
     assert witness["statement"] == other_witness["statement"]
     pattern = {
