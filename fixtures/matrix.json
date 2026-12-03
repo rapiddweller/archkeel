@@ -111,7 +111,7 @@
     "K-python-realworld": {
       "language": "python",
       "runs": [
-      {"name": "K-python-realworld", "section": "unknown", "intent": "UNKNOWN", "blocked_by": [], "about": "Real project: the FastAPI RealWorld app, pinned. A Python inventory is always partial, so a closed scope stays UNKNOWN.", "root": "K-python-realworld", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "K-python-realworld", "section": "violation", "intent": "FAIL", "expect": {"rules": {"WINDOWS-ACCEPTED": "FAIL"}, "windows": {"WINDOWS-ACCEPTED": {"path": "app/db/migrations/env.py", "line": 8}}}, "blocked_by": [], "about": "The pinned FastAPI RealWorld app changes sys.path and uses runtime loading and frame reflection.", "root": "K-python-realworld", "command": "report", "contract": ["architecture-contract.json"]}
       ]
     },
     "L-nest-realworld": {
