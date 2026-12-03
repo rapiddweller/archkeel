@@ -4,6 +4,7 @@
 
 //! Each supported system part is evaluated once without losing a held Rust failure.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -50,6 +51,7 @@ fn paired_held_failure_system_parts_once() {
     );
     let mut asked = request(&root);
     asked["config"] = json!("system.json");
+    super::system_scan::take_part_rule_executions();
     let before = archkeel_eval::rule_execution_count();
     let answered = crate::scan_answer(asked.to_string().as_bytes()).unwrap();
     let frame = Value::Object(answered.frame);
@@ -57,22 +59,25 @@ fn paired_held_failure_system_parts_once() {
     let declared = frame["self_test"]["contract"]["rules"].as_object().unwrap();
     let parts = frame["system"]["parts"].as_array().unwrap();
     assert_eq!(parts.len(), 2);
-    let per_part: Vec<_> = parts
-        .iter()
-        .map(|part| {
-            part["rules"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|rule| declared.contains_key(rule.as_str().unwrap()))
-                .count()
-        })
-        .collect();
-    assert!(per_part.iter().all(|count| *count > 0));
-    assert_eq!(per_part.iter().sum::<usize>(), declared.len());
+    let observed = super::system_scan::take_part_rule_executions();
+    assert_eq!(observed.len(), parts.len());
+    for (part, (id, counts)) in parts.iter().zip(&observed) {
+        assert_eq!(part["id"].as_str(), Some(id.as_str()));
+        let expected: BTreeMap<_, _> = part["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|rule| {
+                let name = rule.as_str().unwrap();
+                declared.contains_key(name).then_some((name.to_owned(), 1))
+            })
+            .collect();
+        assert!(!expected.is_empty(), "{id}");
+        assert_eq!(*counts, expected, "{id}");
+    }
     assert_eq!(
         archkeel_eval::rule_execution_count() - before,
-        per_part.iter().sum::<usize>()
+        declared.len()
     );
     assert_eq!(frame["status"], "FAIL");
     assert_eq!(parts[0]["status"], "FAIL");

@@ -242,12 +242,20 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
 #[cfg(feature = "test-rule-count")]
 thread_local! {
     static RULE_EXECUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static RULE_EXECUTIONS_BY_ID: std::cell::RefCell<std::collections::BTreeMap<String, usize>> =
+        std::cell::RefCell::new(std::collections::BTreeMap::new());
 }
 
 /// Count the declared rules executed on the current thread.
 #[cfg(feature = "test-rule-count")]
 pub fn rule_execution_count() -> usize {
     RULE_EXECUTIONS.get()
+}
+
+/// Count the declared executions of each rule on the current thread in test builds.
+#[cfg(feature = "test-rule-count")]
+pub fn rule_execution_counts() -> std::collections::BTreeMap<String, usize> {
+    RULE_EXECUTIONS_BY_ID.with(|counts| counts.borrow().clone())
 }
 
 fn outcome(
@@ -262,6 +270,10 @@ fn outcome(
     #[cfg(feature = "test-rule-count")]
     RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
     let id = head_of(rule).id().as_text();
+    #[cfg(feature = "test-rule-count")]
+    RULE_EXECUTIONS_BY_ID.with(|counts| {
+        *counts.borrow_mut().entry(id.to_owned()).or_default() += 1;
+    });
     let test_scope = test_scope.filter(|_| gap_effects::reads_excluded_sources(model, rule));
     let public = match rule {
         Rule::UnusedPublic(rule) => published::judge(model, rule),

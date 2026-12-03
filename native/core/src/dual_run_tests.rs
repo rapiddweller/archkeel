@@ -2,13 +2,17 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use std::time::Duration;
+
+use archkeel_collect::Identity;
+use archkeel_report::Section;
 use serde_json::{json, Value};
 
 use super::{answer, hex};
+use crate::contract::RunTree;
+use crate::dual_run::{ReplyInput, Run, Shared};
 use crate::engine::import_level::{import_level_contract, import_level_rule_count};
-use crate::engine::tests::{
-    golden_import_contract, golden_profile, golden_reply, unowned_contract,
-};
+use crate::engine::tests::{golden_import_contract, golden_profile, golden_reply};
 
 fn request(reply: Option<&[u8]>, sections: &[&str]) -> Value {
     request_with(&import_level_contract(), reply, sections)
@@ -387,35 +391,97 @@ fn a_layer_row_cites_the_contract_file() {
 }
 
 #[test]
+#[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
 fn paired_held_failure_empty_and_named_sections_once() {
-    let contract = String::from_utf8(unowned_contract()).unwrap();
-    let reply = golden_reply();
-    for sections in [&[][..], &["violations"][..]] {
-        let mut asked = request_with(&contract, Some(&reply), sections);
-        asked["collector_argv"] = json!(["external"]);
+    let root = crate::scan::tests::fixture_repository("paired-held-sections", "P-rust-story");
+    let identity = Identity {
+        root: root.to_str().unwrap(),
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let prepared = crate::scan_contracts::preflight(
+        &identity,
+        1 << 30,
+        false,
+        false,
+        None::<&fn() -> Duration>,
+    )
+    .unwrap()
+    .unwrap();
+    let scanned = prepared
+        .collector
+        .collect(None::<&fn() -> Duration>, false)
+        .unwrap();
+    let contract = std::fs::read(root.join("architecture-contract.json")).unwrap();
+    let rule = "RESERVATION-NO-STOCK";
+    let mut frames = Vec::new();
+    for sections in [vec![], vec![Section::Violations]] {
+        let file_sizes =
+            crate::scan_contracts::file_sizes(&scanned, &prepared.contracts.0, 1 << 30);
+        let collector = scanned.collector();
+        let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
         let before = archkeel_eval::rule_execution_count();
-        let got = frame(&asked);
+        let answered = crate::dual_run::run(
+            Run {
+                case: "paired-held-sections".to_owned(),
+                path: "architecture-contract.json".to_owned(),
+                contract: contract.clone(),
+                tree: RunTree::Supplied(Vec::new()),
+                reply: ReplyInput::Collected(Box::new(Ok(reply))),
+                sections: sections.clone(),
+                namespace: scanned.namespace.clone(),
+                roots: scanned.roots.clone(),
+                baseline: false,
+                accept: None,
+                report: true,
+                html: false,
+                part_of: None,
+                fixed_runtime_load: None,
+                topology: false,
+                explorer: false,
+                base: None::<fn(Option<&archkeel_store::Ingested>, Shared) -> Option<String>>,
+                trust: crate::scan::in_process(collector, file_sizes),
+                collect: None,
+                documents: None,
+                sdk_libraries: Vec::new(),
+                scope_hold: None,
+                entry_points: None,
+            },
+            None::<&fn() -> Duration>,
+        )
+        .unwrap();
+        let got = Value::Object(answered.frame);
         let rules = got["self_test"]["contract"]["rules"].as_object().unwrap();
-        assert_eq!(archkeel_eval::rule_execution_count() - before, rules.len());
         assert_eq!(
-            got["rules"]["ASSIGNMENT"],
-            json!(["complete_assignment", "FAIL"])
+            archkeel_eval::rule_execution_count() - before,
+            rules.len(),
+            "{got}"
         );
+        assert_eq!(got["rules"][rule], json!(["forbidden_dependency", "FAIL"]));
         assert_eq!(got["status"], "FAIL");
-        assert!(got["rule_holds"]["ASSIGNMENT"]
-            .as_array()
-            .is_some_and(|rows| rows.iter().any(|row| row["reason"]
-                .as_str()
-                .is_some_and(|reason| reason.contains("bundled collector")))));
-        let details = got["details"]["ASSIGNMENT"].as_array().unwrap();
-        assert_eq!(got["violations"]["ASSIGNMENT"], details.len());
+        assert!(got["unsupported"]["rules"]["hygiene:request"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("provenance documents")));
+        let holds = got["rule_holds"][rule].as_array().unwrap();
+        assert!(holds
+            .iter()
+            .any(|row| row["reason"].as_str().is_some_and(|reason| reason
+                .contains("rust_type_reach is declared but has no approved decision"))));
+        let details = got["details"][rule].as_array().unwrap();
+        assert_eq!(got["violations"][rule], details.len());
         let cited = details
             .iter()
-            .find(|row| row["fact_ids"] == json!(["FILE-18a1182dc796d79c"]))
+            .find(|row| row["fact_ids"] == json!(["SITE-12b092a0fa92d7ce"]))
             .unwrap();
         if !sections.is_empty() {
             let rows = got["sections"]["violations"].as_array().unwrap();
             assert!(rows.iter().any(|row| row["id"] == cited["id"]));
         }
+        frames.push(got);
     }
+    assert_eq!(frames[0]["rules"][rule], frames[1]["rules"][rule]);
+    assert_eq!(frames[0]["rule_holds"][rule], frames[1]["rule_holds"][rule]);
+    assert_eq!(frames[0]["details"][rule], frames[1]["details"][rule]);
 }

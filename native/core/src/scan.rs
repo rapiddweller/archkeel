@@ -373,7 +373,7 @@ fn refused(request: &ScanRequest, reason: &str) -> Result<Answered, String> {
 /// The trust of the scan request: the reply comes from the collector that this process ran.
 /// The reply must still name the collector of the profile that ran and the code digest of this
 /// build; anything else names the whole contract.
-fn in_process(
+pub(crate) fn in_process(
     collector: &'static str,
     file_sizes: FileSizeInventory,
 ) -> impl FnOnce(String, Option<&Ingested>) -> Trust {

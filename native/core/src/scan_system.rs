@@ -9,6 +9,18 @@ use super::{
     Phases, ScanRequest, MAX_BYTES,
 };
 
+#[cfg(test)]
+thread_local! {
+    static PART_RULE_EXECUTIONS: std::cell::RefCell<Vec<(String, std::collections::BTreeMap<String, usize>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_part_rule_executions() -> Vec<(String, std::collections::BTreeMap<String, usize>)>
+{
+    PART_RULE_EXECUTIONS.with(|rows| std::mem::take(&mut *rows.borrow_mut()))
+}
+
 pub(super) fn system_run(
     request: &ScanRequest,
     identity: &Identity<'_>,
@@ -46,7 +58,20 @@ pub(super) fn system_run(
     let mut scans = Vec::with_capacity(prepared.len());
     let (mut names_a_gap, mut timings) = (false, Phases::default());
     for (id, part) in prepared {
+        #[cfg(test)]
+        let before = archkeel_eval::rule_execution_counts();
         let scan = collect_scan(&part_request, Ok(part), None, Some(id), clock)?;
+        #[cfg(test)]
+        PART_RULE_EXECUTIONS.with(|rows| {
+            let counts = archkeel_eval::rule_execution_counts()
+                .into_iter()
+                .filter_map(|(rule, count)| {
+                    let delta = count - before.get(&rule).copied().unwrap_or(0);
+                    (delta > 0).then_some((rule, delta))
+                })
+                .collect();
+            rows.borrow_mut().push((id.to_owned(), counts));
+        });
         names_a_gap |= scan.names_a_gap;
         timings = Phases::plus(timings, scan.timings);
         scans.push(scan);
