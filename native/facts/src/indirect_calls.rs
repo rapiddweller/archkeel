@@ -17,7 +17,7 @@ pub enum IndirectKind {
     Virtual,
     /// rustc calls a function pointer.
     FnPointer,
-    /// The project hands a callback to an outside or unresolved callee.
+    /// The project hands over a callback whose target is unknown.
     CallbackHandover,
 }
 

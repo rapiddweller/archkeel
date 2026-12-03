@@ -35,6 +35,7 @@ mod run;
 mod rustc_facts;
 mod rustc_facts_cache;
 mod rustc_facts_command;
+mod rustc_facts_job;
 mod rustc_facts_members;
 mod rustc_facts_preparation;
 mod rustc_facts_records;

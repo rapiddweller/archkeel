@@ -203,7 +203,7 @@ pub(crate) fn indirect_windows(inventory: &IndirectCalls) -> Vec<(String, Window
                 .kinds
                 .contains(&archkeel_facts::indirect_calls::IndirectKind::CallbackHandover)
             {
-                "Rust hands a callback to an outside or unresolved callee"
+                "Rust hands over a callback whose target is unknown"
             } else {
                 "A Rust call chooses its callee at run time"
             };

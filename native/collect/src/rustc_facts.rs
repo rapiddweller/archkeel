@@ -22,7 +22,8 @@ use std::process::{Command, Stdio};
 
 use crate::rustc_facts_cache as cache;
 use crate::rustc_facts_command::{sealed, WorkspaceMetadata};
-use crate::rustc_facts_members::{configs, flags, members, set_driver_vars, Members};
+use crate::rustc_facts_job::Job;
+use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
 
 #[path = "rustc_facts_indirect.rs"]
 mod indirect;
@@ -202,22 +203,6 @@ pub(crate) struct FactsProduced {
     pub(crate) runs: Vec<FactsRun>,
     pub(crate) legacy_failure: Option<Unavailable>,
     pub(crate) indirect: Value,
-}
-
-struct Job<'a> {
-    rustup: &'a Path,
-    channel: &'a str,
-    manifest: &'a Path,
-    driver: &'a Path,
-    root: &'a str,
-    driver_sha256: &'a str,
-    lock_sha256: &'a str,
-    identity: &'a str,
-    work: &'a Path,
-    published: &'a Path,
-    donors: Vec<PathBuf>,
-    members: &'a Members,
-    excludes_tests: bool,
 }
 
 fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {
