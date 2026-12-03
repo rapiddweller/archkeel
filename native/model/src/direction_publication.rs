@@ -9,13 +9,13 @@ use std::collections::HashMap;
 use archkeel_contract::{CompleteRequires, Component};
 use archkeel_facts::envelope::LimitSupport;
 
-use crate::direction_types::{Crossing, Judged};
+use crate::direction_types::Crossing;
 use crate::ids::ComponentId;
 use crate::imports::Import;
 use crate::model::Model;
 use crate::ownership::{in_scope, may_publish, owner_of, symbol_port};
 
-/// The judgement of each import between two owned components, in reply order.
+/// Each import between owned components and the grant that covers it, in reply order.
 ///
 /// Without the symbol feature a profile does not judge an import whose target has a `through`
 /// entry with a symbol (`dependency_symbols` is false): the import is left out, and the profile
@@ -68,28 +68,26 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
             && (!import.under_type_checking() || import.symbol().is_none())
             && import.symbol() != Some("*");
         let (module, symbol) = (import.target_module(), import.symbol());
-        let mut judged = assessment(source, target, module, symbol, named);
+        let mut permission = grant_covers(source, target, module, symbol, named);
         let assess = |publisher, module, symbol| {
-            components
-                .get(publisher)
-                .map_or(Judged::Undecided, |publisher| {
-                    assessment(source, publisher, module, Some(symbol), symbols)
-                })
+            components.get(publisher).and_then(|publisher| {
+                grant_covers(source, publisher, module, Some(symbol), symbols)
+            })
         };
-        if judged != Judged::Pass && import.selected_impl() {
+        if permission != Some(true) && import.selected_impl() {
             if let Some(port) = operand_port(import, &mut owner, (from, to), assess) {
-                judged = port;
-            } else if judged == Judged::Fail
+                permission = port;
+            } else if permission == Some(false)
                 && may_publish(source, target, module, (components, &reexports))
             {
-                judged = Judged::Undecided;
+                permission = None;
             }
         }
         found.push(Crossing {
             import,
             source,
             target,
-            judged,
+            permission,
             written_cause: None,
         });
     }
@@ -97,38 +95,39 @@ pub fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Crossing<
 }
 
 /// The first crossing is the actual port. The last hop must belong to the owner of the impl.
+/// A located port can still lack the symbol evidence for a grant.
 fn operand_port<'a>(
     import: &'a Import,
     owner: &mut impl FnMut(&'a str) -> Option<ComponentId>,
     (source, implementation): (ComponentId, ComponentId),
-    assess: impl FnOnce(ComponentId, &'a str, &'a str) -> Judged,
-) -> Option<Judged> {
+    grant: impl FnOnce(ComponentId, &'a str, &'a str) -> Option<bool>,
+) -> Option<Option<bool>> {
     if !import.route_complete() {
         return None;
     }
     let chain = import.reexport_chain();
     let (definition, _) = chain.last()?.rsplit_once('.')?;
     if owner(definition)? != implementation {
-        return Some(Judged::Fail);
+        return Some(Some(false));
     }
     for hop in chain {
         let (module, symbol) = hop.rsplit_once('.')?;
         let publisher = owner(module)?;
         if publisher != source {
-            return Some(assess(publisher, module, symbol));
+            return Some(grant(publisher, module, symbol));
         }
     }
     None
 }
 
-/// Assess a known import or a possible edge without a proven symbol.
-pub(crate) fn assessment(
+/// Whether a requirement covers a known import or a possible edge without a proven symbol.
+pub(crate) fn grant_covers(
     source: &Component,
     target: &Component,
     module: &str,
     symbol: Option<&str>,
     named: bool,
-) -> Judged {
+) -> Option<bool> {
     let entries = || {
         source
             .requires()
@@ -139,53 +138,46 @@ pub(crate) fn assessment(
     let covered = entries().any(|entry| {
         entry.through().is_empty()
             || entry.through().iter().any(|port| {
-                port_judged(
+                port_matches(
                     port.as_text(),
                     module,
                     if named { symbol } else { None },
                     true,
-                ) == Judged::Pass
+                ) == Some(true)
             })
     });
     if covered {
-        return Judged::Pass;
+        return Some(true);
     }
     let undecided = !named
         && entries().any(|entry| {
             entry
                 .through()
                 .iter()
-                .any(|port| port_judged(port.as_text(), module, symbol, false) == Judged::Undecided)
+                .any(|port| port_matches(port.as_text(), module, symbol, false).is_none())
         });
-    if undecided {
-        Judged::Undecided
-    } else {
-        Judged::Fail
-    }
+    (!undecided).then_some(false)
 }
 
 /// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
-pub(crate) fn port_judged(port: &str, module: &str, symbol: Option<&str>, known: bool) -> Judged {
+pub(crate) fn port_matches(
+    port: &str,
+    module: &str,
+    symbol: Option<&str>,
+    known: bool,
+) -> Option<bool> {
     let Some((port_module, port_symbol)) = port.split_once(':') else {
-        return if in_scope(module, port) {
-            Judged::Pass
-        } else {
-            Judged::Fail
-        };
+        return Some(in_scope(module, port));
     };
     if module != port_module {
-        Judged::Fail
-    } else if !known {
-        Judged::Undecided
-    } else if symbol == Some(port_symbol) {
-        Judged::Pass
+        Some(false)
     } else {
-        Judged::Fail
+        known.then_some(symbol == Some(port_symbol))
     }
 }
 
 /// True when a selected impl is undecided: a port of its component can publish the type (AD-1136, #2069).
 pub(crate) fn published_impl(found: &[Crossing<'_>]) -> bool {
-    let selected = |c: &Crossing<'_>| c.judged == Judged::Undecided && c.import.selected_impl();
+    let selected = |c: &Crossing<'_>| c.permission.is_none() && c.import.selected_impl();
     found.iter().any(selected)
 }

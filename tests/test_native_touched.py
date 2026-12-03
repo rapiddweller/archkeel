@@ -87,3 +87,17 @@ def _make(
 def test_the_recipe_runs_nothing_when_native_is_unchanged(tmp_path: Path) -> None:
     code, calls = _make(tmp_path, "")
     assert (code, calls) == (0, [])
+
+
+def test_hosted_native_lint_does_not_repeat_clippy(tmp_path: Path) -> None:
+    code, calls = _make(tmp_path, "-p archkeel-core", hosted=True)
+    assert (code, calls) == (0, [])
+
+
+def test_local_native_lint_checks_format_and_the_touched_crate(tmp_path: Path) -> None:
+    code, calls = _make(tmp_path, "-p archkeel-core")
+    assert code == 0
+    assert calls == [
+        "fmt --all -- --check",
+        "clippy --locked --all-targets -p archkeel-core -- -D warnings",
+    ]

@@ -7,8 +7,8 @@ use archkeel_model::{Input, Reason};
 use serde_json::{json, Value};
 
 use super::RunScope;
-use crate::ruling::{rule, Named};
-use crate::run_tests::{contract, model_of, reply_with};
+use crate::ruling::Named;
+use crate::run_tests::{contract, model_of, reply_with, rule};
 
 #[test]
 fn the_scope_of_a_run_writes_the_word_complete_or_the_text_of_its_reason() {

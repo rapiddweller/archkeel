@@ -18,7 +18,16 @@ use crate::violation::Violation;
 
 /// The result of a rule, a part or a system, ordered by strength of finding.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
 )]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Conformity {
@@ -43,6 +52,16 @@ impl From<&Verdict> for Conformity {
 }
 
 impl Conformity {
+    /// The verdict as a person reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Pass => "PASS",
+            Self::ConditionalPass => "CONDITIONAL PASS",
+            Self::Unknown => "UNKNOWN",
+            Self::Fail => "FAIL",
+        }
+    }
+
     pub(crate) fn under_approval(self) -> Self {
         match self {
             Self::Pass => Self::ConditionalPass,

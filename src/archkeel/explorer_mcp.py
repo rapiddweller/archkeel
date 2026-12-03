@@ -101,8 +101,12 @@ def _verdict_tools(
     fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
 ) -> None:
     def verdict() -> Row:
-        """Show the contract verdict, its exit code, its counts and whether the files changed."""
+        """Read the historical contract verdict and its freshness."""
         return query(path, root, "verdict", {}, current=fingerprint() if fingerprint else None)
+
+    def verify() -> Row:
+        """Verify the current inputs against the snapshot, or return a non-zero exit code."""
+        return query(path, root, "verify", {}, current=fingerprint() if fingerprint else None)
 
     def findings(rule: str = "", component: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List one page of violations. Each row has a rule, a subject, a place and a basis."""
@@ -134,7 +138,7 @@ def _verdict_tools(
             current=fingerprint() if fingerprint else None,
         )
 
-    for operation in (verdict, findings, unknowns, rules):
+    for operation in (verdict, verify, findings, unknowns, rules):
         server.tool(operation)
     server.tool(rule_catalog)
 

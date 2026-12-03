@@ -210,6 +210,9 @@ def test_an_inside_contract_is_refused_by_its_path(built: Path) -> None:
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
     assert "inside contracts" in done.stdout and "inside.json" in done.stdout
+    result = json.loads(done.stdout)
+    assert result["outcome"] == "command_refused"
+    assert "frame" not in result
 
 
 def test_subdirectory_and_selected_config_use_the_repository_root(built: Path) -> None:

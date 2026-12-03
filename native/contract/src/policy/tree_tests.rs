@@ -77,6 +77,30 @@ fn leaf(label: &str) -> Value {
 }
 
 #[test]
+fn a_reader_loads_each_path_once_even_when_a_mount_is_invalid() {
+    let root = contract(vec![
+        component("a", Some("outer.json")),
+        component("b", Some("nested.json")),
+    ]);
+    let outer = one_mount("nested.json");
+    let mut reads = Vec::new();
+    let result = super::assemble_tree_from(ROOT, parse(&bytes(&root)).unwrap(), |path| {
+        reads.push(path.to_owned());
+        let body = if path == "outer.json" {
+            bytes(&outer)
+        } else {
+            b"{".to_vec()
+        };
+        Some((path.to_owned(), body))
+    });
+    assert_eq!(reads, ["outer.json", "nested.json"]);
+    assert!(matches!(
+        kinds(result).as_slice(),
+        [IssueKind::Contract(_), IssueKind::DuplicateMount]
+    ));
+}
+
+#[test]
 fn a_tree_scopes_the_ids_of_a_mount_and_binds_both_digests() {
     let tree = run(&one_mount("a/inside.json"), &[("a/inside.json", leaf("x"))]).unwrap();
     let mount = &tree.mounts()[0];

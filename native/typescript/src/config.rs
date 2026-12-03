@@ -69,12 +69,8 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         "" => ".",
         directory => directory,
     };
-    let layer = read_layer(snapshot, tsconfig, own, &mut problems, &[]);
+    let (layer, references) = read_layer(snapshot, tsconfig, own, &mut problems, &[]);
     let layer_reason = problems.first().cloned();
-    let raw = read_json(snapshot, tsconfig).0;
-    let references = raw
-        .as_ref()
-        .is_some_and(|raw| raw.contains_key("references"));
     if references {
         problems.push("Project references require separately observed projects".to_owned());
     }
@@ -229,7 +225,7 @@ fn read_layer(
     own: &str,
     problems: &mut Vec<String>,
     stack: &[String],
-) -> Layer {
+) -> (Layer, bool) {
     let (raw, error) = read_json(snapshot, rel);
     let directory = match dirname(rel) {
         "" => ".",
@@ -238,8 +234,9 @@ fn read_layer(
     .to_owned();
     let Some(raw) = raw else {
         problems.push(error);
-        return Layer::unread(&directory);
+        return (Layer::unread(&directory), false);
     };
+    let references = raw.contains_key("references");
     let mut layer = Layer {
         paths_directory: directory.clone(),
         ..Layer::default()
@@ -323,9 +320,9 @@ fn read_layer(
             inherited = inherited.overlay(Layer::unread(&directory));
             continue;
         }
-        inherited = inherited.overlay(read_layer(snapshot, &path, own, problems, &chain));
+        inherited = inherited.overlay(read_layer(snapshot, &path, own, problems, &chain).0);
     }
-    inherited.overlay(layer)
+    (inherited.overlay(layer), references)
 }
 
 /// `config._extended`: the TSConfig file an `extends` entry names; a package is not looked up.

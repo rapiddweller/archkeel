@@ -59,8 +59,7 @@ pub(crate) fn gap_scope<'id>(model: &Model, rule: &Rule) -> Result<GapScope<'id>
             let Some((source, target)) = components.get(source).zip(components.get(target)) else {
                 return true;
             };
-            direction::assessment(source, target, &gap.target, None, false)
-                != direction::Judged::Pass
+            direction::grant_covers(source, target, &gap.target, None, false) != Some(true)
         })
         .filter(|gap| gap.holds(&reading));
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
@@ -199,7 +198,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
             if direction::published_impl(&found) {
                 return Err(Reason::NotComplete(Cause::published_impl()));
             }
-            undecided(direction::undecided(found.iter().map(|c| c.judged)))?;
+            undecided(found.iter().filter(|c| c.permission.is_none()).count())?;
             true
         }
         // AD-670: an item that another component may use without a proven import holds it back.

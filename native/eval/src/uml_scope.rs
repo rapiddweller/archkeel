@@ -9,13 +9,14 @@ use archkeel_contract::{
     CompletenessMode, Entity, EntityKind, RelationshipKind, Target, TargetScope,
 };
 
-use crate::symbols::module_id;
+use archkeel_model::{symbol_module_id, Resolved, UmlFacts};
+
 use crate::uml_scope_symbols::Observed;
 
-use crate::uml_facts::{entity, Assessed, Facts, UmlDiff};
+use crate::uml::{entity, Assessed, UmlDiff};
 
 /// The assessments of one scope.
-pub(crate) fn scope(facts: &Facts<'_>, target: &Target, item: &TargetScope) -> Vec<Assessed> {
+pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -> Vec<Assessed> {
     let Some(owner) = entity(target, item.scope_id().as_text()) else {
         return vec![Assessed::Unknown("scope entity".to_owned())];
     };
@@ -87,7 +88,7 @@ pub(crate) fn scope(facts: &Facts<'_>, target: &Target, item: &TargetScope) -> V
 
 /// A closed scope without an unlisted element: PASS when the facts show that no other element
 /// can exist (AD-747), else UNKNOWN with the cause.
-fn complete(facts: &Facts<'_>, item: &TargetScope, owner: Option<&Observed>) -> Assessed {
+fn complete(facts: &UmlFacts<'_>, item: &TargetScope, owner: Option<&Observed>) -> Assessed {
     let owner = match owner {
         Some(Observed::Parent(id)) => Some(id.as_str()),
         Some(Observed::Prefix(_)) | None => None,
@@ -105,13 +106,13 @@ fn complete(facts: &Facts<'_>, item: &TargetScope, owner: Option<&Observed>) -> 
 }
 
 /// `_scope`: the one observed entity of a scope, or the cause that there is not one.
-fn observed(facts: &Facts<'_>, owner: &Entity) -> Result<Observed, String> {
+fn observed(facts: &UmlFacts<'_>, owner: &Entity) -> Result<Observed, String> {
     let name = owner.qualified_name();
     let module = match owner.kind() {
         EntityKind::Module => true,
         EntityKind::Component | EntityKind::Package => false,
         _ => {
-            let found = crate::uml_symbols::matches(facts, owner)?;
+            let found = facts.matching(owner)?;
             return match found.as_slice() {
                 [actual] => Ok(Observed::Parent(actual.id.clone())),
                 _ => Err("scope without one definition".to_owned()),
@@ -121,26 +122,25 @@ fn observed(facts: &Facts<'_>, owner: &Entity) -> Result<Observed, String> {
     if found(facts, owner, module) != 1 {
         return Err("scope without one module or package".to_owned());
     }
-    let graph = facts.model.graph();
+    let graph = facts.graph();
     let package = !module && graph.package_names().any(|package| package == name);
     Ok(if package {
         Observed::Prefix(name.to_owned())
     } else {
-        Observed::Parent(module_id(name))
+        Observed::Parent(symbol_module_id(name))
     })
 }
 
 /// `_scope`: the number of observed entities of a scope. A module scope counts the modules of
 /// its name and a package scope the packages. Only a component scope falls back to the modules
 /// when no package has its name.
-fn found(facts: &Facts<'_>, owner: &Entity, module: bool) -> usize {
+fn found(facts: &UmlFacts<'_>, owner: &Entity, module: bool) -> usize {
     let (name, language) = (owner.qualified_name(), owner.language());
     let modules = facts.modules(name, language).len();
-    if module || language != facts.language {
+    if module || language != facts.language() {
         return modules;
     }
     let named = facts
-        .model
         .graph()
         .package_names()
         .filter(|package| *package == name)
@@ -164,7 +164,7 @@ fn within(scope: &str, module_scope: bool, name: &str) -> bool {
 
 /// The modules in the scope that the target does not list as module entities.
 fn extra_modules(
-    facts: &Facts<'_>,
+    facts: &UmlFacts<'_>,
     target: &Target,
     subject: &str,
     scope: &str,
@@ -177,7 +177,6 @@ fn extra_modules(
             .any(|item| *item.kind() == EntityKind::Module && item.qualified_name() == name)
     };
     facts
-        .model
         .graph()
         .module_rows()
         .map(|(_, module)| module)
@@ -194,7 +193,7 @@ fn extra_modules(
 
 /// The resolved import edges from the scope that no `imports` relationship of the target lists.
 fn extra_edges(
-    facts: &Facts<'_>,
+    facts: &UmlFacts<'_>,
     target: &Target,
     subject: &str,
     scope: &str,
@@ -214,22 +213,21 @@ fn extra_edges(
         })
         .collect();
     facts
-        .model
         .graph()
         .imports()
         .iter()
-        .filter(|import| import.resolved == crate::imports::Resolved::Local)
-        .filter(|import| within(scope, module_scope, &import.source_module))
+        .filter(|import| *import.resolved() == Resolved::Local)
+        .filter(|import| within(scope, module_scope, import.source_module()))
         .filter(|import| {
             !listed
                 .iter()
-                .any(|(from, to)| *from == import.source_module && *to == import.target_module)
+                .any(|(from, to)| *from == import.source_module() && *to == import.target_module())
         })
         .map(|import| UmlDiff {
             subject: subject.to_owned(),
-            fact: format!("{} -> {}", import.source_module, import.target_module),
+            fact: format!("{} -> {}", import.source_module(), import.target_module()),
             cause: "closed scope holds an unlisted import",
-            evidence: import.evidence.clone(),
+            evidence: import.evidence().to_vec(),
         })
         .collect()
 }

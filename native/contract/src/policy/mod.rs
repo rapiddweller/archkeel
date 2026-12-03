@@ -4,10 +4,8 @@
 
 //! The contract policy that spans more than one contract file (AD-366, epic #880).
 //!
-//! `assemble_tree` builds the tree of a root contract and its inside contracts from bytes that the
-//! shell sends and checks each mount. It returns the whole tree or
-//! no tree. The comparison digest of the tree is the digest that an amendment binds.
-//!
+//! The walk checks each mount from supplied bytes or a bounded reader (AD-2621).
+//! It returns the whole tree or no tree. An amendment binds the comparison digest.
 
 mod baseline;
 mod baseline_entries;
@@ -40,4 +38,4 @@ pub use baseline_write::{baseline_bytes, budget_word};
 pub use clip::{clip_inside, Clipped};
 pub use issue::{IssueKind, SourceProblem, TreeError, TreeIssue};
 pub use scope::{declared_budgets, provenance_paths};
-pub use tree::{assemble_tree, ContractTree, InsideMount};
+pub use tree::{assemble_tree, assemble_tree_from, ContractTree, InsideMount};
