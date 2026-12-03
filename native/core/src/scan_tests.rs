@@ -184,7 +184,15 @@ fn published_windows_keep_the_model_assignment_and_eval_approval() {
     fs::write(&path, contract.to_string()).unwrap();
     let (rejected, _) = frame(&request);
     let inventory = &rejected["windows"]["WINDOWS-ACCEPTED"][0];
+    let finding = &rejected["details"]["WINDOWS-ACCEPTED"][0];
     assert_eq!(rejected["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
+    assert_eq!(finding["window_id"], inventory["id"]);
+    assert_eq!(finding["source_component"], "COMP-SERVICE");
+    assert_eq!(
+        finding["source_component"],
+        inventory["component"]["component_id"]
+    );
+    assert!(finding["target_component"].is_null());
     assert!(inventory.get("approval").is_none());
     assert_eq!(
         inventory["rejected_approvals"][0],

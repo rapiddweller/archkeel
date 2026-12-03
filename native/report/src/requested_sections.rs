@@ -6,11 +6,7 @@
 
 /// One compared section of `architecture.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(
-    not(any(test, feature = "harness")),
-    expect(dead_code, reason = "only the harness requests named sections")
-)]
-pub(crate) enum Section {
+pub enum Section {
     /// `metrics`
     Metrics,
     /// `declarations`
@@ -55,8 +51,7 @@ pub(crate) enum Section {
 
 impl Section {
     /// Every section, in the order of the schema.
-    #[cfg(any(test, feature = "harness"))]
-    pub(crate) const ALL: &'static [Section] = &[
+    pub const ALL: &'static [Section] = &[
         Section::Metrics,
         Section::Declarations,
         Section::ScopeObservations,
@@ -80,7 +75,7 @@ impl Section {
     ];
 
     /// The name of the section in `architecture.json`.
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Section::Metrics => "metrics",
             Section::Declarations => "declarations",
@@ -105,7 +100,16 @@ impl Section {
         }
     }
 
-    pub(crate) fn unavailable(self) -> String {
+    /// True for a section derived from the topology graph.
+    pub fn is_topology(self) -> bool {
+        matches!(
+            self,
+            Self::DependencyEdges | Self::Modules | Self::Packages | Self::Cycles
+        )
+    }
+
+    /// The reason text for a requested section that has no rows.
+    pub fn unavailable(self) -> String {
         let why = match self {
             Section::Metrics => "slice S10 ports it",
             Section::Declarations => "no slice owns it yet; its module targets need the language of the shell and its public API types the symbols",
@@ -127,8 +131,7 @@ impl Section {
     }
 
     /// The section of a name, or `None` for a name outside the schema.
-    #[cfg(any(test, feature = "harness"))]
-    pub(crate) fn of_name(name: &str) -> Option<Section> {
+    pub fn of_name(name: &str) -> Option<Section> {
         Section::ALL
             .iter()
             .copied()

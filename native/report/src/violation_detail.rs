@@ -24,8 +24,8 @@ pub(crate) struct ViolationDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     receipt_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    window_id: Option<String>,
-    source_component: Option<String>,
+    pub(super) window_id: Option<String>,
+    pub(super) source_component: Option<String>,
     target_component: Option<String>,
     evidence_origin: FindingOrigin,
     source: String,

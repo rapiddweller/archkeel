@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 
 use std::collections::BTreeMap;
 
-use crate::requested_sections::Section;
 use archkeel_model::{Input, Reason, Settings, Unsupported};
+use archkeel_report::Section;
 use archkeel_report::{Named, RuleReasons};
 
 use super::{Answer, Engine};
@@ -304,7 +304,7 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
     let rows = run_sections(&mut engine, Section::ALL).sections;
     assert_eq!(rows.len(), Section::ALL.len());
     // Each row that the builders write is a row of a typed kind (AD-600).
-    let (found, _) = crate::sections::split(rows.clone());
+    let (found, _) = archkeel_report::split_sections(rows.clone());
     let typed = crate::dual_run::typed_rows(found);
     assert!(typed.is_ok(), "{:?}", typed.err());
     for (section, rows) in rows {
@@ -313,7 +313,7 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
             assert!(rows.is_ok_and(|rows| rows.is_empty()));
             continue;
         }
-        if crate::topology::owns(section) {
+        if section.is_topology() {
             // The rows of slice S3; the golden reply has no cycle.
             let empty = section == Section::Cycles;
             assert!(

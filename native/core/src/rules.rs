@@ -6,14 +6,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::requested_sections::Section;
 use archkeel_contract::{head_of, Contract, RuleKind};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, ModelTree, Reason, Unsupported};
+use archkeel_report::Section;
 use archkeel_report::{Named, Ruling};
 
 use crate::contract::Usable;
-use crate::sections::{self, SectionAnswer};
+use archkeel_report::{answer_sections, SectionAnswer};
 
 /// What an inside-contract tree adds to the root rules: the scoped id and kind of each rule of
 /// its mounts, and the number of mounts. Each contract of the tree has its own model (AD-385);
@@ -84,7 +84,7 @@ pub(crate) fn ruling(
         uml.as_ref().map(|(id, target)| (id.clone(), target)),
         named.fixed_runtime_load.as_ref(),
     );
-    let sections = sections::answer(
+    let sections = answer_sections(
         (graph, models.map(ModelTree::root).map_err(Clone::clone)),
         &evaluated.rules,
         requested,

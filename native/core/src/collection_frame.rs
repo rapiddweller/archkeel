@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use super::frame_parts::{collection_gaps, CollectionGap, Location, ENGINE};
 use super::{Answered, Phases, RunMode};
-use crate::explorer::ObservedFile;
+use archkeel_report::{explorer_parts, ExplorerPart, ObservedFile};
 
 pub(super) fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
     reply
@@ -161,7 +161,7 @@ pub(crate) struct Discovered {
     #[schemars(extend("const" = "completed"))]
     outcome: &'static str,
     coverage: Vec<ScopedCoverage>,
-    explorer: Vec<crate::explorer::ExplorerPart>,
+    explorer: Vec<ExplorerPart>,
     collection_gaps: Vec<CollectionGap>,
     locations: BTreeMap<String, Location>,
 }
@@ -175,7 +175,7 @@ pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, Stri
         mode: RunMode::Discovery,
         outcome: super::frame_parts::COMPLETED,
         coverage: vec![ScopedCoverage::of(reply, &scanned.request.snapshot, None)],
-        explorer: crate::explorer::parts(Some(reply), true, scanned.entry_points()),
+        explorer: explorer_parts(Some(&reply.reply().facts), true, scanned.entry_points()),
         collection_gaps: collection_gaps(Some(reply)),
         locations: recorded_locations(Some(reply)),
     })

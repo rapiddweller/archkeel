@@ -23,7 +23,6 @@ mod contract;
 mod decode;
 mod dual_run;
 mod engine;
-mod explorer;
 mod gap_key;
 mod hygiene;
 mod hygiene_entries;
@@ -36,17 +35,12 @@ mod provenance;
 mod refusal;
 mod report;
 mod request;
-mod requested_sections;
 mod rule_catalog;
 mod rules;
 mod scan;
 mod scan_contracts;
 mod section_rows;
-mod sections;
 mod system_topology;
-mod topology;
-mod topology_declared;
-mod topology_projection;
 
 /// The exit code of a frame that names an unsupported or refused part.
 const NAMES_A_GAP: u8 = 3;

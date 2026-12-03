@@ -11,15 +11,13 @@ use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Input, ModelTree, Needs, Reason, Settings};
 use archkeel_store::Ingested;
-use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(any(test, feature = "harness"))]
 use crate::contract::ContractInput;
 use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
 use crate::request::Request;
-use crate::requested_sections::Section;
-use archkeel_report::{Named, Ruling};
+use archkeel_report::{Named, Ruling, Section};
 
 /// The answer to one request.
 #[derive(Debug)]
@@ -76,19 +74,6 @@ impl Derived {
 }
 
 impl Engine {
-    pub(crate) fn topology(
-        &mut self,
-        ruling: &Ruling,
-        links: &BTreeMap<String, BTreeSet<String>>,
-    ) -> crate::topology_projection::Topology {
-        self.derived();
-        let models = self
-            .derived
-            .as_ref()
-            .map_or_else(|| Err(Reason::MissingInput(Input::Reply)), Derived::models);
-        crate::topology_projection::project(models, self.reply(), ruling, links)
-    }
-
     /// The `explain` part of the frame (AD-484): the ruling copies the shape of each rule, the
     /// path of each cycle and the holds; the coverage gaps of the reply come from its graph.
     pub(crate) fn explain(&mut self, ruling: &Ruling) -> archkeel_report::Explain {
@@ -251,9 +236,13 @@ impl Engine {
     /// The usable contract and the models of the run, derived one time (AD-466).
     pub(crate) fn inputs(&mut self) -> (Option<&Usable>, Result<&ModelTree, Reason>) {
         self.derived();
+        (self.contract.as_ref(), self.models())
+    }
+
+    /// Read the models already derived for this run.
+    pub(crate) fn models(&self) -> Result<&ModelTree, Reason> {
         let missing = Reason::MissingInput(Input::Contract);
-        let models = self.derived.as_ref().map_or(Err(missing), Derived::models);
-        (self.contract.as_ref(), models)
+        self.derived.as_ref().map_or(Err(missing), Derived::models)
     }
 
     /// The graph of the root model, when the run derived models (AD-546: the budgets read it).

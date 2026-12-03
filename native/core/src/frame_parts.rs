@@ -30,12 +30,12 @@ pub(super) const ENGINE: &str = concat!("archkeel-core ", env!("ARCHKEEL_CODE_DI
 #[derive(Serialize, schemars::JsonSchema)]
 pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) explorer: Vec<crate::explorer::ExplorerPart>,
+    pub(super) explorer: Vec<archkeel_report::ExplorerPart>,
     pub(super) measures: Option<archkeel_model::Measures>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) file_sizes: archkeel_facts::data::file_sizes::FileSizeInventory,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) topology: Option<crate::topology_projection::Topology>,
+    pub(super) topology: Option<archkeel_report::Topology>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) explain: Option<archkeel_report::Explain>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -309,7 +309,7 @@ impl Verification {
     pub(super) fn of(
         ruling: &archkeel_report::Ruling,
         reply: Option<&Ingested>,
-        topology: Option<&crate::topology_projection::Topology>,
+        topology: Option<&archkeel_report::Topology>,
         collect: &Option<Collect>,
         part: Option<&str>,
     ) -> Self {
@@ -322,7 +322,7 @@ impl Verification {
                 let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
                 let topology_facts = topology
                     .into_iter()
-                    .flat_map(crate::topology_projection::Topology::cited_facts);
+                    .flat_map(archkeel_report::Topology::cited_facts);
                 coverage.cite(reply, ruling.cited_facts().chain(topology_facts));
                 vec![coverage]
             }

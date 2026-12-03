@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use archkeel_facts::data::entry_points::EntryPoints;
-use archkeel_facts::envelope::{FileFact, SourceCallCandidate, Target};
+use archkeel_facts::envelope::{Facts, FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{DirectCall, MemberInventory};
 use archkeel_facts::nullable::Nullable;
@@ -16,8 +16,10 @@ use archkeel_facts::{CallFact, FactData, ImportFact, Record, Section, SymbolFact
 use schemars::JsonSchema;
 use serde::Serialize;
 
+/// The Explorer records that one collection supplies.
 #[derive(Serialize, JsonSchema)]
-pub(crate) struct ExplorerPart {
+#[schemars(description = "")]
+pub struct ExplorerPart {
     part: Option<String>,
     language: &'static str,
     files: Vec<ObservedFile>,
@@ -31,13 +33,16 @@ pub(crate) struct ExplorerPart {
 }
 
 impl ExplorerPart {
-    pub(crate) fn set_part(&mut self, part: String) {
+    /// Bind the collected records to their containing system part.
+    pub fn set_part(&mut self, part: String) {
         self.part = Some(part);
     }
 }
 
+/// A file observation with the original fact and evidence IDs.
 #[derive(Clone, Serialize, JsonSchema)]
-pub(crate) struct ObservedFile {
+#[schemars(description = "")]
+pub struct ObservedFile {
     id: FactId,
     module: String,
     path: String,
@@ -278,20 +283,19 @@ fn import(row: &Record<ImportFact>, target: Option<&Target>, files: &Files<'_>) 
 }
 
 /// Project only collected sections. A missing section stays null even when another was read.
-pub(crate) fn parts(
-    reply: Option<&archkeel_store::Ingested>,
+pub fn explorer_parts(
+    facts: Option<&Facts>,
     enabled: bool,
     entry_points: Option<EntryPoints>,
 ) -> Vec<ExplorerPart> {
-    let found = reply
+    let found = facts
         .filter(|_| enabled)
-        .map(|reply| project(reply, entry_points));
+        .map(|facts| project(facts, entry_points));
     found.into_iter().collect()
 }
 
-fn project(reply: &archkeel_store::Ingested, entry_points: Option<EntryPoints>) -> ExplorerPart {
-    let facts = &reply.reply().facts;
-    let language = reply.analysis_capabilities().language;
+fn project(facts: &Facts, entry_points: Option<EntryPoints>) -> ExplorerPart {
+    let language = facts.analysis_capabilities().language;
     let mut part = ExplorerPart {
         part: None,
         language,

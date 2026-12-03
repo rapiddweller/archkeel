@@ -17,12 +17,11 @@ use crate::requested_sections::Section;
 #[path = "interface_row_tests.rs"]
 mod interface_row_tests;
 /// One requested section and its rows or the reason that it has none.
-pub(crate) type SectionAnswer = (Section, Result<Vec<Value>, String>);
-/// The derivation of a run: its reply part and its model, or the reason of each missing part.
-pub(crate) type Derivation<'a> = (Result<&'a Graph, Reason>, Result<&'a Model, Reason>);
+pub type SectionAnswer = (Section, Result<Vec<Value>, String>);
 
-pub(crate) fn answer(
-    (graph, model): Derivation<'_>,
+/// Project the sections requested by the harness from the available derivation.
+pub fn answer_sections(
+    (graph, model): (Result<&Graph, Reason>, Result<&Model, Reason>),
     outcomes: &[(&Model, Vec<Outcome>)],
     sections: &[Section],
 ) -> Vec<SectionAnswer> {
@@ -41,7 +40,7 @@ pub(crate) fn answer(
                 .map(|graph| crate::topology::rows(graph, section));
             let rows = match (graph_rows, model.clone()) {
                 (Ok(Some(rows)), _) => Ok(rows),
-                (Err(reason), _) if crate::topology::owns(section) => Err(reason.to_string()),
+                (Err(reason), _) if section.is_topology() => Err(reason.to_string()),
                 (_, Ok(_)) if section == Section::Violations => Ok(violation_rows(outcomes)),
                 (_, Ok(_)) => Err(section.unavailable()),
                 (_, Err(reason)) => Err(reason.to_string()),
@@ -50,7 +49,8 @@ pub(crate) fn answer(
         })
         .collect()
 }
-pub(crate) fn split(
+/// Separate the projected rows from reasons for unavailable sections.
+pub fn split_sections(
     answers: Vec<SectionAnswer>,
 ) -> (
     BTreeMap<&'static str, Vec<Value>>,
@@ -158,7 +158,7 @@ fn row(violation: &Violation) -> Value {
         | Violation::Unrequired { .. } => direction_record(violation),
         Violation::OuterLayer(layered) => layer_record(layered),
         Violation::Cycle(cyclic) => cycle_record(cyclic),
-        Violation::Construct(row) => archkeel_report::construct_row(row),
+        Violation::Construct(row) => crate::construct::construct_row(row),
         Violation::UnusedPublic(found) => {
             let item = format!("{}:{}", found.module, found.name);
             let data = json!({"module": found.module, "name": found.name, "item_kind": found.kind});

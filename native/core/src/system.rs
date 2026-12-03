@@ -8,7 +8,7 @@ use std::collections::{btree_map::Entry, BTreeMap};
 
 use archkeel_collect::{System, SystemPart};
 use archkeel_eval::Conformity;
-use archkeel_report::{Explain, PartRuling, RulePublication, RuleReasons};
+use archkeel_report::{Explain, PartRuling, RulePublication, RuleReasons, Topology};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -19,7 +19,6 @@ use super::frame_parts::{
 use super::{
     Collect, EvaluatedScan, InterfaceProvenance, InterfaceRow, PartRow, Parts, SystemFrame,
 };
-use crate::topology_projection::Topology;
 
 #[derive(Serialize)]
 struct SystemPublication<'a> {

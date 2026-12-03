@@ -6,9 +6,9 @@
 //! system: it sends bytes, and the core reads no file. The scan request (AD-406) is the one
 //! exception: `archkeel-collect` reads the repository for it, and the core still reads no file.
 
-#[cfg(any(test, feature = "harness"))]
-use crate::requested_sections::Section;
 use archkeel_model::Settings;
+#[cfg(any(test, feature = "harness"))]
+use archkeel_report::Section;
 use archkeel_store::Ingested;
 
 #[cfg(test)]

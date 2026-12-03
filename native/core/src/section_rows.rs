@@ -5,7 +5,7 @@
 //! The typed rows of a section: the envelope that each row has, and one closed variant for each
 //! row kind (AD-600).
 //!
-//! The builders in `sections.rs`, `topology.rs` and the report crate write the rows as JSON. The
+//! The report crate writes the rows as JSON. The
 //! frame holds them as `SectionRow`, so a row of an unknown kind, a row without a field and a row
 //! with a foreign field never reach a frame, and the generated schema of the frame names each
 //! field of each kind.

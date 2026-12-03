@@ -7,12 +7,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::Lifecycle;
-use archkeel_facts::envelope::Target;
+use archkeel_eval::RunScope;
+use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::Section;
 use archkeel_model::{claims, Graph, Model, ModelTree, Reason, Resolved};
-use archkeel_report::{Ruling, RunScope};
-use archkeel_store::Ingested;
 use serde::Serialize;
 
 use crate::topology_declared::{self as declared, LayerOrder, Require};
@@ -27,8 +26,10 @@ const MAX_EVIDENCE: usize = 5;
 const MAX_REQUIRES: usize = 20_000;
 const MAX_LAYER_ORDERS: usize = 4_096;
 
+/// The bounded topology projection and its coverage markers.
 #[derive(Serialize, schemars::JsonSchema)]
-pub(crate) struct Topology {
+#[schemars(description = "")]
+pub struct Topology {
     version: u8,
     complete: bool,
     gaps: Vec<String>,
@@ -131,15 +132,16 @@ struct Bucket {
 
 type Key = (String, String, &'static str);
 
-pub(crate) fn project(
+/// Project the observed and declared topology within the publication budgets.
+pub fn project_topology(
     models: Result<&ModelTree, Reason>,
-    reply: Option<&Ingested>,
-    ruling: &Ruling,
+    facts: Option<&Facts>,
+    scope: &RunScope,
     links: &BTreeMap<String, BTreeSet<String>>,
 ) -> Topology {
     let mut gaps = BTreeSet::new();
     // The scope is the one the frame carries: read it from the ruling, not decide it again.
-    match ruling.scope() {
+    match scope {
         RunScope::Complete => {}
         RunScope::Open(reason) => {
             gaps.insert(reason.to_string());
@@ -151,11 +153,11 @@ pub(crate) fn project(
     let mut component_edges = Vec::new();
     let mut requires = Vec::new();
     let mut layers = Vec::new();
-    match (models, reply) {
-        (Ok(models), Some(reply)) => {
+    match (models, facts) {
+        (Ok(models), Some(facts)) => {
             components = component_rows(models);
             modules = module_rows(models, models.root().graph().language());
-            (edges, component_edges) = edge_rows(models, reply, links, &modules);
+            (edges, component_edges) = edge_rows(models, facts, links, &modules);
             requires = require_rows(models, &components, &component_edges);
             layers = declared::layers(models);
         }
@@ -324,11 +326,10 @@ fn module_rows(models: &ModelTree, language: &'static str) -> Vec<Module> {
 
 fn edge_rows(
     models: &ModelTree,
-    reply: &Ingested,
+    facts: &Facts,
     links: &BTreeMap<String, BTreeSet<String>>,
     modules: &[Module],
 ) -> (Vec<Edge>, Vec<Edge>) {
-    let facts = &reply.reply().facts;
     let locations: BTreeMap<_, _> = facts
         .evidence
         .iter()

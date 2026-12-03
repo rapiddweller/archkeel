@@ -84,13 +84,19 @@ mod beyond;
 mod build_error;
 mod edge_links;
 mod engine_frame;
+mod explorer;
 mod head;
 mod html;
 mod kind;
 mod report;
+mod requested_sections;
 mod ruling;
 mod run_scope;
+mod sections;
 mod status;
+mod topology;
+mod topology_declared;
+mod topology_projection;
 mod violation_detail;
 mod why;
 
@@ -99,16 +105,20 @@ pub(crate) use build_error::BuildError;
 #[cfg(test)]
 pub(crate) use engine_frame::FrameError;
 pub use engine_frame::{page, EngineFrame};
+pub use explorer::{explorer_parts, ExplorerPart, ObservedFile};
 #[cfg(test)]
 pub(crate) use head::RuleVerdict;
 pub use head::Status;
 pub use html::HtmlPage;
+pub use requested_sections::Section;
 pub use ruling::{
     render_ruling, Explain, IndirectReport, Named, PartRuling, RulePublication, RuleReasons, Ruling,
 };
 pub use run_scope::RunScope;
+pub use sections::{answer_sections, split_sections, SectionAnswer};
 #[cfg(test)]
 pub(crate) use status::Unexplained;
+pub use topology_projection::{project_topology, Topology};
 
 #[cfg(test)]
 mod run_tests;

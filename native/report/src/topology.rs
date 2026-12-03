@@ -16,19 +16,6 @@ use serde_json::{json, Value};
 
 use crate::requested_sections::Section;
 
-/// The sections of slice S3.
-const OWNED: [Section; 4] = [
-    Section::DependencyEdges,
-    Section::Modules,
-    Section::Packages,
-    Section::Cycles,
-];
-
-/// True for a section of slice S3.
-pub(crate) fn owns(section: Section) -> bool {
-    OWNED.contains(&section)
-}
-
 /// The rows of a section of slice S3, or `None` for another section.
 pub(crate) fn rows(graph: &Graph, section: Section) -> Option<Vec<Value>> {
     let mut rows = match section {
