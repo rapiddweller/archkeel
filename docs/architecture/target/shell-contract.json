@@ -527,6 +527,7 @@
         "archkeel.cli.core_frame:GapKind",
         "archkeel.cli.core_frame:RefusalKind",
         "archkeel.cli.core_frame:Status",
+        "archkeel.cli.core_frame:read_discovery",
         "archkeel.cli.core_frame:read_frame",
         "archkeel.cli.core_frame:read_refusal",
         "archkeel.cli.core_frame:RuleStatus"
@@ -716,6 +717,7 @@
         "archkeel.cli.core_json:CoreError",
         "archkeel.cli.core_json:CoreExecutionError",
         "archkeel.cli.core_json:CoreExit",
+        "archkeel.cli.core_json:CoreStopped",
         "archkeel.cli.core_json:Gap",
         "archkeel.cli.core_json:GapAction",
         "archkeel.cli.core_json:GapKind",
@@ -959,7 +961,8 @@
         "archkeel.explorer_store:cache_path",
         "archkeel.explorer_store:open_snapshot",
         "archkeel.explorer_store:publish_snapshot",
-        "archkeel.explorer_store:repository_writer"
+        "archkeel.explorer_store:repository_writer",
+        "archkeel.explorer_store:snapshot_lease"
       ],
       "decided_by": "architect"
     },
