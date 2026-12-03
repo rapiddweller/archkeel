@@ -8,11 +8,13 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::RuleKind;
 use archkeel_facts::identity::{evidence_id, sha256_hex};
+use archkeel_facts::request::Request;
 use archkeel_model::Settings;
 use archkeel_store::Ingested;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use super::collection_frame::{recorded_locations, ScopedCoverage};
 use crate::section_rows::SectionRow;
 
 /// The code digest of this build: the digest of each native collector of the same source. It is
@@ -90,8 +92,7 @@ pub(crate) fn typed_rows(
 #[serde(untagged)]
 pub(crate) enum Collect {
     Derived {
-        #[schemars(with = "archkeel_facts::request::Request")]
-        request: serde_json::Value,
+        request: Request,
         contract_files: BTreeMap<String, String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         target: Option<String>,
@@ -139,8 +140,8 @@ pub(super) fn collection_metadata(
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct Location {
-    path: String,
-    line: i64,
+    pub(super) path: String,
+    pub(super) line: i64,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -163,6 +164,19 @@ pub(super) enum ContractCheck {
     Rules(#[schemars(with = "BTreeMap<String, String>")] BTreeMap<String, RuleKind>),
     Missing(Vec<String>),
     Refused(String),
+}
+
+impl ContractCheck {
+    pub(super) fn of(state: crate::contract::ContractState) -> Self {
+        use crate::contract::ContractState;
+        match state {
+            ContractState::Parsed(rules) => Self::Rules(rules),
+            ContractState::Missing(paths) => Self::Missing(paths),
+            ContractState::Refused(message) | ContractState::Retired(message) => {
+                Self::Refused(message)
+            }
+        }
+    }
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -231,6 +245,17 @@ pub(super) fn refusals(
     found
 }
 
+pub(super) fn report_check(
+    engine: &mut crate::engine::Engine,
+    requested: bool,
+) -> Result<(), String> {
+    match engine.answer(crate::request::Request::Report) {
+        _ if !requested => Ok(()),
+        crate::engine::Answer::Report(reason) => Err(reason.to_string()),
+        other => Err(format!("unexpected answer {other:?}")),
+    }
+}
+
 /// The frame document and whether it names an unsupported or refused part.
 pub(crate) struct Answered {
     pub(crate) frame: Map<String, Value>,
@@ -246,7 +271,8 @@ pub(crate) struct Answered {
 }
 
 pub(crate) enum RunOutcome {
-    Completed(Verification),
+    Completed(Box<Verification>),
+    Discovered,
     Refused,
     Failed,
 }
@@ -257,17 +283,32 @@ pub(crate) const COMPLETED: &str = "completed";
 pub(crate) struct Verification {
     pub(crate) status: archkeel_report::Status,
     pub(crate) scope: Result<(), String>,
+    pub(crate) coverage: Vec<ScopedCoverage>,
+    pub(crate) rule_rows: archkeel_report::RulePublication,
 }
 
 impl Verification {
-    pub(super) fn of(ruling: &archkeel_report::Ruling) -> Self {
+    pub(super) fn of(
+        ruling: &archkeel_report::Ruling,
+        reply: Option<&Ingested>,
+        collect: &Option<Collect>,
+        part: Option<&str>,
+    ) -> Self {
         let scope = match ruling.scope() {
             archkeel_report::RunScope::Complete => Ok(()),
             archkeel_report::RunScope::Open(reason) => Err(reason.to_string()),
         };
+        let coverage = match (reply, collect) {
+            (Some(reply), Some(Collect::Derived { request, .. })) => {
+                vec![ScopedCoverage::of(reply, &request.snapshot, part)]
+            }
+            _ => Vec::new(),
+        };
         Self {
             status: ruling.decided().status(),
             scope,
+            coverage,
+            rule_rows: archkeel_report::RulePublication::default(),
         }
     }
 }
@@ -276,6 +317,7 @@ impl Verification {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RunMode {
     Verification,
+    Discovery,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -297,11 +339,19 @@ pub(crate) struct StoppedScan {
 
 impl Answered {
     /// Bind an evaluated scan to Verification without changing eval's verdict.
-    pub(crate) fn bind_verification(&mut self, mode: RunMode) {
+    pub(crate) fn bind_verification(&mut self) -> Result<(), String> {
+        let RunOutcome::Completed(verification) = &self.outcome else {
+            return Ok(());
+        };
         self.frame
-            .insert("mode".to_owned(), serde_json::json!(mode));
+            .insert("mode".to_owned(), serde_json::json!(RunMode::Verification));
         self.frame
             .insert("outcome".to_owned(), serde_json::json!(COMPLETED));
+        self.frame.insert(
+            "coverage".to_owned(),
+            serde_json::to_value(&verification.coverage).map_err(|error| error.to_string())?,
+        );
+        Ok(())
     }
 
     /// Publish why a request stopped. No ruling is made for this result.
@@ -343,19 +393,7 @@ pub(super) fn locations(
     bytes: &[u8],
     settings: &Settings,
 ) -> BTreeMap<String, Location> {
-    let mut found: BTreeMap<String, Location> = reply
-        .into_iter()
-        .flat_map(|reply| &reply.reply().facts.evidence)
-        .map(|evidence| {
-            (
-                evidence.id.as_str().to_owned(),
-                Location {
-                    path: evidence.file.clone(),
-                    line: evidence.line.max(0),
-                },
-            )
-        })
-        .collect();
+    let mut found = recorded_locations(reply);
     if let Some(cite) = settings.contract_evidence(&sha256_hex(bytes)) {
         if let Some(line) = [0, 1]
             .into_iter()
@@ -378,42 +416,8 @@ pub(super) fn locations(
 mod phases_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::{evidence_id, locations, Answered, RunMode, RunStop};
-
-    #[test]
-    fn a_failed_verification_has_no_current_verdict_in_its_frame_or_page() {
-        let failed = Answered::stopped_scan(
-            RunStop::Failed("the system join rejected duplicate rules".to_owned()),
-            RunMode::Verification,
-            true,
-        )
-        .unwrap();
-        assert_eq!(failed.frame["mode"], "verification");
-        assert_eq!(failed.frame["outcome"], "failed");
-        assert!(failed.frame.get("status").is_none());
-        assert!(failed.frame.get("contract_digest").is_none());
-        let page = failed.html.unwrap();
-        assert_eq!(page.status, None);
-        assert!(page
-            .document
-            .contains("the system join rejected duplicate rules"));
-    }
-
-    #[test]
-    fn a_contract_location_has_the_citation_and_line_of_its_settings() {
-        for (bytes, line) in [(b"{}\n".as_slice(), 1), (b"\n{}\n".as_slice(), 0)] {
-            let settings = archkeel_model::Settings::new(String::new(), String::new(), Vec::new())
-                .with_contract_source("contract.json", bytes);
-            let found = locations(None, "contract.json", bytes, &settings);
-            let cite = evidence_id("contract.json", line, line, 0);
-            assert_eq!(found[&cite].path, "contract.json");
-            assert_eq!(found[&cite].line, line);
-            assert!(locations(None, "elsewhere.json", bytes, &settings).is_empty());
-            assert!(locations(None, "contract.json", b"[]", &settings).is_empty());
-        }
-    }
-}
+#[path = "frame_parts_tests.rs"]
+mod tests;
 
 /// The part `system` of a frame (AD-616): `crate::system::join` writes it.
 #[derive(Serialize, schemars::JsonSchema)]
@@ -467,6 +471,12 @@ pub(crate) struct PartRow<Status> {
     pub(crate) title: String,
     /// The repository path of the configuration of the part.
     pub(crate) config: String,
+    /// What the system document assigns to this part.
+    pub(crate) responsibilities: Vec<String>,
+    /// What the system document excludes from this part.
+    pub(crate) forbidden_responsibilities: Vec<String>,
+    /// What the part provides to the rest of the system.
+    pub(crate) provides: Vec<String>,
     /// The profile of the collector that read the part, from its collection request.
     pub(crate) profile: Option<String>,
     pub(crate) status: Status,

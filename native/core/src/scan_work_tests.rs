@@ -37,6 +37,45 @@ fn write_contract(root: &Path, path: &str, body: &Value) {
     std::fs::write(root.join(path), body.to_string()).unwrap();
 }
 
+#[test]
+fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verification() {
+    let root = repository("discovery-without-contract");
+    let before = COLLECTION_STARTS.get();
+    let request = request(&root);
+    std::fs::rename(
+        root.join("architecture-contract.json"),
+        root.join("unused.json"),
+    )
+    .unwrap();
+    assert_refusal(&request, "contract", "cannot read the contract");
+
+    let mut discovery = request;
+    discovery["mode"] = json!("discovery");
+    discovery["explorer"] = json!(true);
+    let parses = archkeel_contract::parse_count();
+    let rules = archkeel_eval::rule_execution_count();
+    let answer = crate::scan_answer(discovery.to_string().as_bytes()).unwrap();
+    let frame = Value::Object(answer.frame);
+    assert_eq!(frame["mode"], "discovery");
+    assert_eq!(frame["outcome"], "completed");
+    assert!(frame.get("status").is_none());
+    assert!(frame.get("rules").is_none());
+    assert!(frame.get("contract_digest").is_none());
+    assert!(frame["explorer"][0]["files"]
+        .as_array()
+        .is_some_and(|files| !files.is_empty()));
+    let coverage = &frame["coverage"][0];
+    assert_eq!(coverage["states"]["source_calls"], "unsupported");
+    assert_eq!(coverage["linked"], true);
+    assert!(coverage["source_digest"].is_string());
+    assert!(coverage["inputs"]
+        .as_array()
+        .is_some_and(|inputs| !inputs.is_empty()));
+    assert_eq!(COLLECTION_STARTS.get(), before + 1);
+    assert_eq!(archkeel_contract::parse_count(), parses);
+    assert_eq!(archkeel_eval::rule_execution_count(), rules);
+}
+
 fn empty_contract() -> Value {
     json!({"schema_version": "3.26.0", "components": [], "rules": []})
 }
@@ -151,6 +190,8 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
         frame["frame"]["system"]["parts"].as_array().unwrap().len(),
         2
     );
+    assert_eq!(frame["frame"]["coverage"][0]["part"], "one");
+    assert_eq!(frame["frame"]["coverage"][1]["part"], "two");
     assert_eq!(
         frame["frame"]["system"]["interfaces"][0]["provenance"],
         json!({

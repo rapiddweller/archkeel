@@ -15,27 +15,11 @@ use serde_json::{json, Map, Value};
 
 use crate::dual_run::{InterfaceProvenance, InterfaceRow, PartRow, SystemFrame, Verification};
 
-/// The keys whose maps of all parts the system frame holds; a key that two parts use refuses it.
-const RULE_MAPS: [&str; 12] = [
-    "rules",
-    "rule_rationales",
-    "explained",
-    "violations",
-    "details",
-    "unknown_kinds",
-    "beyond",
-    "windows",
-    "window_inventory",
-    "rule_windows",
-    "window_patterns",
-    "scope_holds",
-];
-
 /// Join the documents of the parts before the request writes a frame.
 pub(crate) fn join(
     system: &System,
     frames: &[Map<String, Value>],
-    verifications: &[Verification],
+    verifications: &mut [Verification],
     topology: bool,
 ) -> Result<(Map<String, Value>, Verification), String> {
     if frames.len() != system.parts.len() || verifications.len() != frames.len() {
@@ -58,8 +42,9 @@ pub(crate) fn join(
     }));
     let status = outcome.status;
     frame.insert("status".to_owned(), json!(status));
-    for key in RULE_MAPS {
-        frame.insert(key.to_owned(), Value::Object(disjoint(frames, key)?));
+    let rationales = disjoint(frames, "rule_rationales")?;
+    if !rationales.is_empty() {
+        frame.insert("rule_rationales".to_owned(), Value::Object(rationales));
     }
     let file_sizes = disjoint(frames, "file_sizes")?;
     if !file_sizes.is_empty() {
@@ -84,7 +69,6 @@ pub(crate) fn join(
     if !excluded.is_empty() {
         frame.insert("excluded_sources".to_owned(), Value::Array(excluded));
     }
-    join_premises(frames, &mut frame)?;
     let scope = outcome
         .scope
         .ok_or("system: the verification scope is missing")?
@@ -102,14 +86,53 @@ pub(crate) fn join(
     frame.insert("contract_digest".to_owned(), json!(digest));
     frame.insert("self_test".to_owned(), self_test(system, frames, &digest));
     frame.insert("unsupported".to_owned(), unsupported(frames));
-    let rows = system.parts.iter().zip(frames).zip(outcome.parts);
+    let rows = system
+        .parts
+        .iter()
+        .zip(frames)
+        .zip(outcome.parts)
+        .zip(verifications.iter());
     let parts = rows
-        .map(|((part, found), status)| row(part, found, status))
+        .map(|(((part, found), status), verification)| row(part, found, status, verification))
         .collect();
-    let described = SystemFrame {
+    let described = describe(system, &digest, scope.is_ok(), parts);
+    if topology {
+        let sources: Vec<_> = system.parts.iter().zip(frames).collect();
+        if let Some(found) = crate::system_topology::topology(&sources, open)? {
+            frame.insert("topology".to_owned(), found);
+        }
+        if let Some(found) = crate::system_topology::explain(frames) {
+            frame.insert("explain".to_owned(), found);
+        }
+    }
+    let described = serde_json::to_value(described).map_err(|error| error.to_string())?;
+    frame.insert("system".to_owned(), described);
+    let coverage = verifications
+        .iter()
+        .flat_map(|part| part.coverage.iter().cloned())
+        .collect();
+    frame.extend(join_rules(verifications)?);
+    Ok((
+        frame,
+        Verification {
+            status,
+            scope,
+            coverage,
+            rule_rows: Default::default(),
+        },
+    ))
+}
+
+fn describe(
+    system: &System,
+    digest: &str,
+    scope_complete: bool,
+    parts: Vec<PartRow<Conformity>>,
+) -> SystemFrame<Conformity> {
+    SystemFrame {
         title: system.title.clone(),
         document: system.document.0.clone(),
-        scope_complete: Some(matches!(outcome.scope, Some(Ok(())))),
+        scope_complete: Some(scope_complete),
         parts,
         interfaces: system
             .interfaces
@@ -122,24 +145,23 @@ pub(crate) fn join(
                 schema: i.schema.clone(),
                 provenance: InterfaceProvenance::Declared {
                     document: system.document.0.clone(),
-                    contract_digest: digest.clone(),
+                    contract_digest: digest.to_owned(),
                     declaration_id: i.id.clone(),
                 },
             })
             .collect(),
-    };
-    if topology {
-        let sources: Vec<_> = system.parts.iter().zip(frames).collect();
-        if let Some(found) = crate::system_topology::topology(&sources, open)? {
-            frame.insert("topology".to_owned(), found);
-        }
-        if let Some(found) = crate::system_topology::explain(frames) {
-            frame.insert("explain".to_owned(), found);
-        }
     }
-    let described = serde_json::to_value(described).map_err(|error| error.to_string())?;
-    frame.insert("system".to_owned(), described);
-    Ok((frame, Verification { status, scope }))
+}
+
+fn join_rules(verifications: &mut [Verification]) -> Result<Map<String, Value>, String> {
+    let mut rule_rows = archkeel_report::RulePublication::default();
+    for verification in verifications {
+        rule_rows.add_part(std::mem::take(&mut verification.rule_rows))?;
+    }
+    match serde_json::to_value(rule_rows).map_err(|error| error.to_string())? {
+        Value::Object(published) => Ok(published),
+        _ => Err("system: published rule rows are not an object".to_owned()),
+    }
 }
 
 fn join_explorer(system: &System, frames: &[Map<String, Value>], frame: &mut Map<String, Value>) {
@@ -175,30 +197,6 @@ fn list<'a>(part: &'a Map<String, Value>, key: &str) -> impl Iterator<Item = Val
         .into_iter()
         .flatten()
         .cloned()
-}
-
-/// The premises of the parts (AD-664, #1549): a PASS under a declared trojan horse reach or a stated
-/// external user stays qualified in the system frame.
-fn join_premises(
-    frames: &[Map<String, Value>],
-    frame: &mut Map<String, Value>,
-) -> Result<(), String> {
-    let notes: Vec<Value> = frames.iter().flat_map(|part| list(part, "notes")).collect();
-    if !notes.is_empty() {
-        frame.insert("notes".to_owned(), Value::Array(notes));
-    }
-    let trojan_horses: Vec<Value> = frames
-        .iter()
-        .flat_map(|part| list(part, "trojan_horse_reach"))
-        .collect();
-    if !trojan_horses.is_empty() {
-        frame.insert("trojan_horse_reach".to_owned(), Value::Array(trojan_horses));
-    }
-    let premises = disjoint(frames, "premises")?;
-    if !premises.is_empty() {
-        frame.insert("premises".to_owned(), Value::Object(premises));
-    }
-    Ok(())
 }
 
 /// The map `key` of all parts: a rule id names one rule of one part.
@@ -283,7 +281,10 @@ fn check_explanations(
     verifications: &[Verification],
 ) -> Result<(), String> {
     for ((part, frame), verification) in system.parts.iter().zip(frames).zip(verifications) {
-        if verification.status == Conformity::Unknown && !has_explanation(frame) {
+        if verification.status == Conformity::Unknown
+            && !verification.rule_rows.has_explanation()
+            && !has_explanation(frame)
+        {
             return Err(format!(
                 "system: the part {} is UNKNOWN without an explaining row",
                 part.id
@@ -379,7 +380,12 @@ fn unsupported(frames: &[Map<String, Value>]) -> Value {
     Value::Object(joined)
 }
 
-fn row(part: &SystemPart, frame: &Map<String, Value>, status: Conformity) -> PartRow<Conformity> {
+fn row(
+    part: &SystemPart,
+    frame: &Map<String, Value>,
+    status: Conformity,
+    verification: &Verification,
+) -> PartRow<Conformity> {
     let request = frame
         .get("self_test")
         .and_then(|test| test.get("collect"))
@@ -393,9 +399,12 @@ fn row(part: &SystemPart, frame: &Map<String, Value>, status: Conformity) -> Par
         id: part.id.clone(),
         title: part.title.clone(),
         config: part.config.clone(),
+        responsibilities: part.responsibilities.clone(),
+        forbidden_responsibilities: part.forbidden_responsibilities.clone(),
+        provides: part.provides.clone(),
         profile,
         status,
-        rules: map(frame, "rules").map(|(id, _)| id.clone()).collect(),
+        rules: verification.rule_rows.rule_ids().cloned().collect(),
         rust_indirect_calls: frame.get("rust_indirect_calls").cloned(),
         platform_coverage: frame.get("platform_coverage").cloned(),
     }

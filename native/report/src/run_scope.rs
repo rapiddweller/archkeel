@@ -7,9 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use archkeel_eval::RunScope;
-use archkeel_model::{Cause, CoverageGap, Reason, Window};
+use archkeel_model::{Cause, CoverageGap, Reason};
 use serde::Serialize;
 
+use crate::ruling::PublishedWindow;
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ScopeLink {
@@ -60,17 +61,46 @@ pub(crate) struct ScopeHolds {
     holds: Vec<ScopeHold>,
 }
 
+/// One hold from an evaluated rule, independent of its verdict.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub(crate) struct RuleHold {
+    kind: archkeel_facts::reason::GapKind,
+    reason: String,
+    gap_ids: Vec<String>,
+}
+
+impl RuleHold {
+    pub(crate) fn of(reason: &Reason) -> Self {
+        Self {
+            kind: archkeel_model::gap_kind(reason),
+            reason: reason.to_string(),
+            gap_ids: gap_ids(reason).cloned().collect(),
+        }
+    }
+}
+
+fn gap_ids(reason: &Reason) -> impl Iterator<Item = &String> {
+    let pairs = match reason {
+        Reason::NotComplete(Cause::PairGaps(pairs) | Cause::AllowedPairGaps(pairs)) => {
+            Some(pairs.ids())
+        }
+        _ => None,
+    };
+    let scoped = match reason {
+        Reason::NotComplete(Cause::ScopedGaps(scoped)) => Some(scoped.ids()),
+        _ => None,
+    };
+    pairs
+        .into_iter()
+        .flatten()
+        .flatten()
+        .chain(scoped.into_iter().flatten())
+}
+
 /// Link a known gap only to a rule that holds its exact identity.
 pub(crate) fn link_door(doors: &mut BTreeMap<String, String>, rule: &str, reason: &Reason) {
-    let mut add = |id: &String| {
+    for id in gap_ids(reason) {
         doors.entry(id.clone()).or_insert_with(|| rule.to_owned());
-    };
-    match reason {
-        Reason::NotComplete(Cause::PairGaps(pairs) | Cause::AllowedPairGaps(pairs)) => {
-            pairs.ids().iter().flatten().for_each(&mut add);
-        }
-        Reason::NotComplete(Cause::ScopedGaps(scoped)) => scoped.ids().iter().for_each(add),
-        _ => {}
     }
 }
 
@@ -78,14 +108,14 @@ impl ScopeHolds {
     pub(crate) fn of<'a>(
         reasons: &[Reason],
         gaps: impl IntoIterator<Item = &'a CoverageGap>,
-        windows: &BTreeMap<String, Vec<Window>>,
+        windows: &BTreeMap<String, Vec<PublishedWindow>>,
         doors: &BTreeMap<String, String>,
         complete: bool,
     ) -> Self {
         let gaps: BTreeMap<_, _> = gaps.into_iter().map(|gap| (gap.id.as_str(), gap)).collect();
         let inventory: BTreeMap<_, _> = windows
             .iter()
-            .flat_map(|(rule, rows)| rows.iter().map(move |window| (&window.id, rule)))
+            .flat_map(|(rule, rows)| rows.iter().map(move |window| (&window.observed.id, rule)))
             .collect();
         let mut holds = BTreeSet::new();
         for reason in reasons {

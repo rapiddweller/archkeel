@@ -27,8 +27,13 @@ use crate::request::{self, Request};
 use archkeel_model::{Reason, Settings, Unsupported};
 use archkeel_report::Named;
 
+#[path = "collection_frame.rs"]
+mod collection_frame;
 #[path = "frame_parts.rs"]
 mod frame_parts;
+pub(crate) use collection_frame::discovered;
+#[cfg(test)]
+pub(crate) use collection_frame::{Discovered, ScopedCoverage};
 #[cfg(test)]
 pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan, COMPLETED};
 pub(crate) use frame_parts::{
@@ -217,6 +222,10 @@ pub(crate) fn run(
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let evaluating = clock.map(|now| now());
+    let system_part = match &run.fixed_runtime_load {
+        Some(FixedRuntimeLoadRule::SystemPart(id)) => Some(id.clone()),
+        _ => None,
+    };
     let mut engine = Engine::default();
     let reply = ingest(&mut engine, run.reply);
     let input = ContractInput {
@@ -273,7 +282,7 @@ pub(crate) fn run(
     if !compared.is_empty() {
         engine.answer(Request::Settings(settings.with_compared_budgets(compared)));
     }
-    let report = report_check(&mut engine, run.report);
+    let report = frame_parts::report_check(&mut engine, run.report);
     // AD-466: a request without documents names the hygiene that it cannot check.
     let hygiene = frame_parts::hygiene_of(
         &mut engine,
@@ -301,7 +310,7 @@ pub(crate) fn run(
     named.rules.extend(hygiene.rules);
     named.notes.extend(hygiene.notes);
     let crate::rules::Ruled {
-        ruling,
+        mut ruling,
         links,
         sections,
     } = engine
@@ -357,14 +366,22 @@ pub(crate) fn run(
             report: report.err(),
         },
         self_test: SelfTest {
-            contract: contract_check(contract),
+            contract: ContractCheck::of(contract),
             reply,
             collect: run.collect,
         },
         locations,
     };
     let rendering = clock.map(|now| now());
-    let verification = Verification::of(&ruling);
+    let mut verification = Verification::of(
+        &ruling,
+        engine.reply(),
+        &parts.self_test.collect,
+        system_part.as_deref(),
+    );
+    if system_part.is_some() {
+        verification.rule_rows = ruling.take_rule_publication();
+    }
     let (frame, html) = ruling
         .with_html(run.html)
         .frame(&parts)
@@ -373,31 +390,12 @@ pub(crate) fn run(
     let timings = Phases::evaluation(evaluating, rendering, clock.map(|now| now()));
     Ok(Answered {
         frame,
-        outcome: RunOutcome::Completed(verification),
+        outcome: RunOutcome::Completed(Box::new(verification)),
         html,
         names_a_gap,
         timings: Some(timings),
         timings_asked: false,
     })
-}
-
-/// What the self-test says of the contract: its rules, the inside files it misses, or why it is refused.
-fn contract_check(state: ContractState) -> ContractCheck {
-    match state {
-        ContractState::Parsed(rules) => ContractCheck::Rules(rules),
-        ContractState::Missing(paths) => ContractCheck::Missing(paths),
-        ContractState::Refused(message) | ContractState::Retired(message) => {
-            ContractCheck::Refused(message)
-        }
-    }
-}
-
-fn report_check(engine: &mut Engine, requested: bool) -> Result<(), String> {
-    match engine.answer(Request::Report) {
-        _ if !requested => Ok(()),
-        Answer::Report(reason) => Err(reason.to_string()),
-        other => Err(format!("unexpected answer {other:?}")),
-    }
 }
 
 /// The settings of a run: the trusted settings, bound to the root contract and to the scan roots.

@@ -27,15 +27,14 @@
             ],
             "minItems": 2,
             "maxItems": 2
-          },
-          "description": "The kind word and the verdict of each decided rule."
+          }
         },
         "windows": {
           "type": "object",
           "additionalProperties": {
             "type": "array",
             "items": {
-              "$ref": "#/$defs/Window"
+              "$ref": "#/$defs/PublishedWindow"
             }
           }
         },
@@ -51,6 +50,15 @@
             "$ref": "#/$defs/RuleWindows"
           }
         },
+        "rule_holds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/RuleHold"
+            }
+          }
+        },
         "window_patterns": {
           "type": "object",
           "additionalProperties": {
@@ -60,29 +68,11 @@
             }
           }
         },
-        "rust_indirect_calls": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/IndirectReport"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "platform_coverage": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/PlatformGap"
-          },
-          "description": "Items that only another platform builds: listed, holding no rule (AD-2406)."
-        },
         "explained": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          },
-          "description": "The reason of each UNKNOWN rule."
+          }
         },
         "violations": {
           "type": "object",
@@ -90,8 +80,7 @@
             "type": "integer",
             "format": "uint",
             "minimum": 0
-          },
-          "description": "The number of violations of each FAIL rule."
+          }
         },
         "details": {
           "type": "object",
@@ -112,8 +101,13 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          },
-          "description": "Each PASS rule of a run with kept pair gaps: the reference engine gives it UNKNOWN, and\nthe model proves that no kept gap can change it (AD-384 point 4)."
+          }
+        },
+        "scope_holds": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ScopeHolds"
+          }
         },
         "notes": {
           "type": "array",
@@ -149,16 +143,26 @@
           },
           "description": "Each PASS rule that rests on a premise of the contract, with each premise (AD-764): never\na plain PASS."
         },
+        "rust_indirect_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndirectReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlatformGap"
+          },
+          "description": "Items that only another platform builds: listed, holding no rule (AD-2406)."
+        },
         "scope": {
           "type": "string",
           "description": "Why the scope of the run is not complete, or `complete`."
-        },
-        "scope_holds": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/ScopeHolds"
-          },
-          "description": "The complete scope reasons, with the exact gap ID when one exists."
         },
         "premise": {
           "type": [
@@ -287,6 +291,12 @@
         },
         "outcome": {
           "const": "completed"
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopedCoverage"
+          }
         }
       },
       "required": [
@@ -309,20 +319,76 @@
         "unsupported",
         "violations",
         "mode",
-        "outcome"
+        "outcome",
+        "coverage"
       ],
       "additionalProperties": false
+    },
+    {
+      "$ref": "#/$defs/Discovered"
     },
     {
       "$ref": "#/$defs/StoppedScan"
     }
   ],
   "$defs": {
-    "RunMode": {
-      "type": "string",
-      "enum": [
-        "verification"
-      ]
+    "IndirectCall": {
+      "type": "object",
+      "properties": {
+        "site": {
+          "$ref": "#/$defs/IndirectSite",
+          "description": "The exact caller and span."
+        },
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scan module proved to own the caller, when available."
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/IndirectKind"
+          },
+          "description": "The kinds seen at the site across monomorphizations."
+        },
+        "operations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/CompilerOperation"
+          },
+          "description": "The compiler facts, kept even when other facts at the site are incomplete."
+        },
+        "witness": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
+        },
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The observed expression that an approval can bind to, if the compiler located it."
+        }
+      },
+      "required": [
+        "site",
+        "module",
+        "kinds",
+        "witness"
+      ],
+      "description": "One runtime choice. No implementation target is implied.",
+      "additionalProperties": false
     },
     "Conformity": {
       "oneOf": [
@@ -349,7 +415,7 @@
       ],
       "description": "The result of a rule, a part or a system, ordered by strength of finding."
     },
-    "Window": {
+    "PublishedWindow": {
       "type": "object",
       "properties": {
         "id": {
@@ -408,16 +474,9 @@
           ],
           "description": "The exact runtime site available for review."
         },
-        "approval": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WindowDecision"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The decision that closed this window."
+        "origin": {
+          "$ref": "#/$defs/WindowOrigin",
+          "description": "The measured observation from which the model derives this window."
         },
         "diagnosis": {
           "anyOf": [
@@ -429,6 +488,25 @@
             }
           ],
           "description": "The kind of evidence that keeps this window open."
+        },
+        "component": {
+          "$ref": "#/$defs/ComponentAssignment"
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rejected_approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RejectedApproval"
+          }
         }
       },
       "required": [
@@ -437,7 +515,9 @@
         "action",
         "evidence",
         "file",
-        "line"
+        "line",
+        "origin",
+        "component"
       ],
       "description": "A runtime effect that the scan cannot bound.",
       "additionalProperties": false
@@ -507,12 +587,9 @@
           "$ref": "#/$defs/RuntimeWitness",
           "description": "The measured effect of the site."
         },
-        "operation_family": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The observed item and operation text, shared by copies. Only observations carry it."
+        "ambiguous": {
+          "type": "boolean",
+          "description": "More than one observed source site has this operation anchor."
         }
       },
       "required": [
@@ -592,228 +669,86 @@
       ],
       "description": "A typed fact that identifies a runtime effect."
     },
-    "WindowDecision": {
-      "type": "object",
-      "properties": {
-        "premise_id": {
-          "type": "string",
-          "description": "The premise of the decision."
-        },
-        "decided_by": {
-          "type": "string",
-          "description": "The role that made the decision."
-        },
-        "authored_by": {
-          "type": "string",
-          "description": "The role of the author."
-        },
-        "approved_by": {
-          "type": "string",
-          "description": "The person or agent role that approved the decision."
-        },
-        "pattern_id": {
-          "type": "string",
-          "description": "The ID of the pattern that accepted the site."
-        },
-        "runtime_site": {
-          "$ref": "#/$defs/RuntimeSite",
-          "description": "The reviewed runtime key."
-        },
-        "site_kind": {
-          "$ref": "#/$defs/RuntimeSiteKind",
-          "description": "The kind of the reviewed runtime operation."
-        },
-        "match_count": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "description": "The number of current sites with the reviewed key."
-        }
-      },
-      "required": [
-        "premise_id",
-        "decided_by",
-        "authored_by",
-        "approved_by",
-        "pattern_id",
-        "runtime_site",
-        "site_kind",
-        "match_count"
-      ],
-      "description": "The approved contract decision that a finding or a passing row uses.",
-      "additionalProperties": false
-    },
-    "WindowDiagnosis": {
+    "WindowOrigin": {
       "oneOf": [
         {
-          "type": "string",
-          "const": "runtime_selection",
-          "description": "The evidence permits selection at run time without proving the target."
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "id": {
+              "type": "string",
+              "description": "The observed record ID."
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "A record in the coverage gap inventory.",
+          "additionalProperties": false
         },
         {
-          "type": "string",
-          "const": "unchecked_first_hop",
-          "description": "The record has no evidence that classifies the first hop."
-        }
-      ],
-      "description": "The evidence behind an open window. It is not a rule input (AD-1900)."
-    },
-    "InventoryCoverage": {
-      "type": "object",
-      "properties": {
-        "count": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
-        },
-        "complete": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "count",
-        "complete"
-      ],
-      "additionalProperties": false
-    },
-    "RuleWindows": {
-      "type": "object",
-      "properties": {
-        "count": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
-        },
-        "ids": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "count",
-        "ids"
-      ],
-      "additionalProperties": false
-    },
-    "PatternCoverage": {
-      "type": "object",
-      "properties": {
-        "expected": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
-        },
-        "accepted": {
-          "$ref": "#/$defs/RuleWindows"
-        }
-      },
-      "required": [
-        "expected",
-        "accepted"
-      ],
-      "additionalProperties": false
-    },
-    "IndirectReport": {
-      "type": "object",
-      "properties": {
-        "complete": {
-          "type": "boolean"
-        },
-        "milliseconds": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint64",
-          "minimum": 0
-        },
-        "external_sites": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "windows": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/IndirectWindow"
-          }
-        }
-      },
-      "required": [
-        "complete",
-        "milliseconds",
-        "external_sites",
-        "windows"
-      ],
-      "description": "The compiler inventory shown in a scan frame or a system part.",
-      "additionalProperties": false
-    },
-    "IndirectWindow": {
-      "type": "object",
-      "properties": {
-        "site": {
-          "$ref": "#/$defs/IndirectSite",
-          "description": "The exact caller and span."
-        },
-        "module": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The scan module proved to own the caller, when available."
-        },
-        "kinds": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/IndirectKind"
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "dynamic_import"
+            },
+            "id": {
+              "type": "string",
+              "description": "The observed record ID."
+            }
           },
-          "description": "The kinds seen at the site across monomorphizations."
-        },
-        "witness": {
-          "type": [
-            "string",
-            "null"
+          "required": [
+            "kind",
+            "id"
           ],
-          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
+          "description": "A dynamic import recorded outside the coverage gap inventory.",
+          "additionalProperties": false
         },
-        "runtime_site": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RuntimeSite"
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "indirect_call"
             },
-            {
-              "type": "null"
+            "site": {
+              "$ref": "#/$defs/IndirectSite",
+              "description": "The compiler site within its receipt."
             }
+          },
+          "required": [
+            "kind",
+            "site"
           ],
-          "description": "The observed expression that an approval can bind to, if the compiler located it."
+          "description": "An indirect call measured by the compiler.",
+          "additionalProperties": false
         },
-        "anchor": {
-          "type": "string"
-        },
-        "approval": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WindowDecision"
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "page_write"
             },
-            {
-              "type": "null"
+            "id": {
+              "type": "string",
+              "description": "The collector's write ID."
             }
-          ]
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "A write measured in a script reached from a page.",
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "site",
-        "module",
-        "kinds",
-        "witness",
-        "anchor",
-        "approval"
       ],
-      "description": "One runtime choice. No implementation target is implied.",
-      "additionalProperties": false
+      "description": "The source observation cited by a runtime window."
     },
     "IndirectSite": {
       "type": "object",
@@ -867,49 +802,274 @@
       "description": "The caller and full source span that identify one indirect site.",
       "additionalProperties": false
     },
-    "IndirectKind": {
+    "WindowDiagnosis": {
       "oneOf": [
         {
           "type": "string",
-          "const": "virtual",
-          "description": "rustc calls through a vtable. This includes `dyn Fn`."
+          "const": "runtime_selection",
+          "description": "The evidence permits selection at run time without proving the target."
         },
         {
           "type": "string",
-          "const": "fn_pointer",
-          "description": "rustc calls a function pointer."
-        },
-        {
-          "type": "string",
-          "const": "callback_handover",
-          "description": "The project hands over a callback whose target is unknown."
+          "const": "unchecked_first_hop",
+          "description": "The record has no evidence that classifies the first hop."
         }
       ],
-      "description": "What makes a compiler site a runtime window."
+      "description": "The evidence behind an open window. It is not a rule input (AD-1900)."
     },
-    "PlatformGap": {
+    "ComponentAssignment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "assigned"
+            },
+            "component_id": {
+              "type": "string"
+            },
+            "module_fact_id": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "component_id",
+            "module_fact_id",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unresolved"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "WindowDecision": {
       "type": "object",
       "properties": {
-        "file": {
+        "premise_id": {
           "type": "string",
-          "description": "The source file of the item."
+          "description": "The premise of the decision."
         },
-        "line": {
-          "type": "integer",
-          "format": "int64",
-          "description": "The first line of the item."
-        },
-        "cfg": {
+        "decided_by": {
           "type": "string",
-          "description": "The condition that removes the item."
+          "description": "The role that made the decision."
+        },
+        "authored_by": {
+          "type": "string",
+          "description": "The role of the author."
+        },
+        "approved_by": {
+          "type": "string",
+          "description": "The person or agent role that approved the decision."
+        },
+        "pattern_id": {
+          "type": "string",
+          "description": "The ID of the contract approval."
         }
       },
       "required": [
-        "file",
-        "line",
-        "cfg"
+        "premise_id",
+        "decided_by",
+        "authored_by",
+        "approved_by",
+        "pattern_id"
       ],
-      "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
+      "description": "The approved contract decision that a finding or a passing row uses.",
+      "additionalProperties": false
+    },
+    "RejectedApproval": {
+      "type": "object",
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "description": "The approval declaration ID."
+        },
+        "reason": {
+          "$ref": "#/$defs/ApprovalRejection",
+          "description": "The reason that the approval cannot apply."
+        }
+      },
+      "required": [
+        "approval_id",
+        "reason"
+      ],
+      "description": "An approval candidate that eval did not apply.",
+      "additionalProperties": false
+    },
+    "ApprovalRejection": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "ambiguous_operation",
+          "description": "More than one operation shares the observed content key."
+        },
+        {
+          "type": "string",
+          "const": "witness_changed",
+          "description": "The observed effect does not match the reviewed effect."
+        },
+        {
+          "type": "string",
+          "const": "digest_changed",
+          "description": "The current contract text does not match the recorded review."
+        }
+      ],
+      "description": "Why an approval candidate does not apply to a window."
+    },
+    "InventoryCoverage": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "count",
+        "complete"
+      ],
+      "additionalProperties": false
+    },
+    "RuleWindows": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "count",
+        "ids"
+      ],
+      "additionalProperties": false
+    },
+    "RuleHold": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/GapKind"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "gap_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "reason",
+        "gap_ids"
+      ],
+      "description": "One hold from an evaluated rule, independent of its verdict.",
+      "additionalProperties": false
+    },
+    "GapKind": {
+      "type": "string",
+      "enum": [
+        "producer_not_verified",
+        "implicit_test_exclusion",
+        "reply_refused",
+        "reply_absent",
+        "missing_source",
+        "rule_kind_not_ported",
+        "base",
+        "baseline",
+        "inside_contract_missing",
+        "inside_rule",
+        "tree_scope",
+        "scope_proof",
+        "contract_refused",
+        "section",
+        "report",
+        "other",
+        "python_incomplete",
+        "replies",
+        "external_collector",
+        "no_decided_rule",
+        "collect",
+        "request_differs",
+        "parse_work_limit",
+        "reference.provenance",
+        "reference.namespace",
+        "reference.public_owner",
+        "reference.public_underscore",
+        "reference.package_unscanned",
+        "graph.count",
+        "graph.drift",
+        "graph.needs_facts",
+        "closed_world.observed_forbidden",
+        "closed_world.duplicate",
+        "decision.conflict",
+        "rationale.placeholder",
+        "rationale.repeated",
+        "responsibility.missing",
+        "api_surface.missing",
+        "interface.undeclared",
+        "interface.usage_unknown",
+        "interface.planned_built",
+        "boundary_type_position",
+        "boundary_type_allowance_stale",
+        "unused_allowance",
+        "unused_public_undecided",
+        "unused_public_missing_item",
+        "trojan_horse_reach.unmatched",
+        "trojan_horse_reach.ambiguous",
+        "trojan_horse_reach.repeated",
+        "trojan_horse_reach.invalid",
+        "trojan_horse_reach.inside",
+        "budget.unknown",
+        "contract_hygiene_not_ported",
+        "contract_hygiene_not_read"
+      ]
+    },
+    "PatternCoverage": {
+      "type": "object",
+      "properties": {
+        "expected": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "accepted": {
+          "$ref": "#/$defs/RuleWindows"
+        }
+      },
+      "required": [
+        "expected",
+        "accepted"
+      ],
       "additionalProperties": false
     },
     "ViolationDetail": {
@@ -1039,138 +1199,6 @@
       ],
       "description": "Why the evaluator left a rule UNKNOWN. The builder derives the reason of every other verdict\nfrom the `Decision`: PASS is `evaluated`, FAIL `violations`, a declaration `declaration`."
     },
-    "Note": {
-      "type": "object",
-      "properties": {
-        "code": {
-          "type": "string",
-          "description": "The stable code of the note, such as `deprecated.trojan_horse_reach`."
-        },
-        "text": {
-          "type": "string",
-          "description": "The note in words."
-        }
-      },
-      "required": [
-        "code",
-        "text"
-      ],
-      "description": "A note of the run: a fact that the reader must see and that changes no verdict (AD-1054).",
-      "additionalProperties": false
-    },
-    "TrojanHorseRow": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "The id of the declaration."
-        },
-        "rationale": {
-          "type": "string",
-          "description": "Why the reach holds, as the declaration words it."
-        },
-        "module": {
-          "type": "string",
-          "description": "The module of the trojan horse."
-        },
-        "line": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "description": "The line of the trojan horse site."
-        },
-        "trojan_horse": {
-          "type": "string",
-          "description": "The form of the trojan horse."
-        },
-        "loads": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The declared module prefixes that the trojan horse may import."
-        },
-        "constant": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The scanned binding and template for a constant-bound premise."
-        },
-        "possible_loads": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The scanned targets of the possible dependency edges, not observed imports."
-        },
-        "covered": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The modules that can reach the bound name and that `covers` names (AD-1056)."
-        },
-        "covered_count": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0,
-          "description": "The number of modules in `covered`: the modules that the contract trusts not to hand the\nbound name to an uncovered module (AD-1056). Absent without covered modules."
-        },
-        "changes": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The declared module prefixes whose names the trojan horse may change."
-        },
-        "user_code": {
-          "type": "boolean",
-          "description": "The site runs user input under the premise `user_code_outside_product` (#2239)."
-        }
-      },
-      "required": [
-        "id",
-        "rationale",
-        "module",
-        "line",
-        "trojan_horse",
-        "loads",
-        "changes"
-      ],
-      "description": "One applied declaration as the frame writes it.",
-      "additionalProperties": false
-    },
-    "Premise": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "type": "string",
-          "description": "`trojan_horse_reach`, `external_user`, or the name of a declared premise (AD-764)."
-        },
-        "subject": {
-          "type": "string",
-          "description": "The site, the item or the scope that the premise covers."
-        },
-        "approval": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WindowDecision"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The roles and premise ID of an approved window."
-        }
-      },
-      "required": [
-        "kind",
-        "subject"
-      ],
-      "description": "One premise of a PASS rule as the frame writes it: its kind word and its subject.",
-      "additionalProperties": false
-    },
     "ScopeHolds": {
       "type": "object",
       "properties": {
@@ -1291,70 +1319,477 @@
         }
       ]
     },
-    "StoppedScan": {
+    "Note": {
       "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code of the note, such as `deprecated.trojan_horse_reach`."
+        },
+        "text": {
+          "type": "string",
+          "description": "The note in words."
+        }
+      },
+      "required": [
+        "code",
+        "text"
+      ],
+      "description": "A note of the run: a fact that the reader must see and that changes no verdict (AD-1054).",
+      "additionalProperties": false
+    },
+    "TrojanHorseRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The id of the declaration."
+        },
+        "rationale": {
+          "type": "string",
+          "description": "Why the reach holds, as the declaration words it."
+        },
+        "module": {
+          "type": "string",
+          "description": "The module of the trojan horse."
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The line of the trojan horse site."
+        },
+        "trojan_horse": {
+          "type": "string",
+          "description": "The form of the trojan horse."
+        },
+        "loads": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The declared module prefixes that the trojan horse may import."
+        },
+        "possible_loads": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The scanned targets of the possible dependency edges, not observed imports."
+        },
+        "covered": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The modules that can reach the bound name and that `covers` names (AD-1056)."
+        },
+        "covered_count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "The number of modules in `covered`: the modules that the contract trusts not to hand the\nbound name to an uncovered module (AD-1056). Absent without covered modules."
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The declared module prefixes whose names the trojan horse may change."
+        },
+        "user_code": {
+          "type": "boolean",
+          "description": "The site runs user input under the premise `user_code_outside_product` (#2239)."
+        }
+      },
+      "required": [
+        "id",
+        "rationale",
+        "module",
+        "line",
+        "trojan_horse",
+        "loads",
+        "changes"
+      ],
+      "description": "One applied declaration as the frame writes it.",
+      "additionalProperties": false
+    },
+    "Premise": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "`trojan_horse_reach`, `external_user`, or the name of a declared premise (AD-764)."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The site, the item or the scope that the premise covers."
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The roles and premise ID of an approved window."
+        }
+      },
+      "required": [
+        "kind",
+        "subject"
+      ],
+      "description": "One premise of a PASS rule as the frame writes it: its kind word and its subject.",
+      "additionalProperties": false
+    },
+    "IndirectReport": {
+      "type": "object",
+      "properties": {
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompilerProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "milliseconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "external_sites": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IndirectWindow"
+          }
+        }
+      },
+      "required": [
+        "complete",
+        "milliseconds",
+        "external_sites",
+        "windows"
+      ],
+      "description": "The compiler inventory shown in a scan frame or a system part.",
+      "additionalProperties": false
+    },
+    "CompilerProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rustc": {
+          "type": "string",
+          "description": "The compiler version and host."
+        },
+        "target_triple": {
+          "type": "string",
+          "description": "The host target of the build."
+        },
+        "driver_sha256": {
+          "type": "string",
+          "description": "The digest of the driver source."
+        },
+        "cargo_lock_sha256": {
+          "type": "string",
+          "description": "The digest of the workspace lockfile."
+        }
+      },
+      "required": [
+        "rustc",
+        "target_triple",
+        "driver_sha256",
+        "cargo_lock_sha256"
+      ],
+      "description": "Identity checked on the compiler receipt before the producer uses its records."
+    },
+    "IndirectWindow": {
+      "type": "object",
+      "properties": {
+        "site": {
+          "$ref": "#/$defs/IndirectSite",
+          "description": "The exact caller and span."
+        },
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scan module proved to own the caller, when available."
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/IndirectKind"
+          },
+          "description": "The kinds seen at the site across monomorphizations."
+        },
+        "operations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/CompilerOperation"
+          },
+          "description": "The compiler facts, kept even when other facts at the site are incomplete."
+        },
+        "witness": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
+        },
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The observed expression that an approval can bind to, if the compiler located it."
+        },
+        "anchor": {
+          "type": "string"
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "site",
+        "module",
+        "kinds",
+        "witness",
+        "anchor",
+        "approval"
+      ],
+      "description": "One runtime choice. No implementation target is implied.",
+      "additionalProperties": false
+    },
+    "IndirectKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "virtual",
+          "description": "rustc calls through a vtable. This includes `dyn Fn`."
+        },
+        {
+          "type": "string",
+          "const": "fn_pointer",
+          "description": "rustc calls a function pointer."
+        },
+        {
+          "type": "string",
+          "const": "callback_handover",
+          "description": "The project hands over a callback whose target is unknown."
+        }
+      ],
+      "description": "What makes a compiler site a runtime window."
+    },
+    "CompilerOperation": {
       "oneOf": [
         {
           "type": "object",
           "properties": {
-            "protocol": {
-              "type": "string",
-              "const": "archkeel-core-frame-2"
-            },
-            "engine": {
-              "type": "string"
-            },
-            "mode": {
-              "$ref": "#/$defs/RunMode"
-            },
-            "outcome": {
-              "type": "string",
-              "const": "refused"
-            },
-            "reason": {
-              "type": "string"
+            "virtual": {
+              "type": "object",
+              "properties": {
+                "receiver": {
+                  "description": "Compiler-observed receiver type.",
+                  "type": "string"
+                },
+                "method": {
+                  "description": "Compiler-observed trait method.",
+                  "type": "string"
+                },
+                "signature": {
+                  "description": "Normalized method signature.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "receiver",
+                "method",
+                "signature"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
-            "protocol",
-            "engine",
-            "mode",
-            "outcome",
-            "reason"
+            "virtual"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "A vtable call."
         },
         {
           "type": "object",
           "properties": {
-            "protocol": {
-              "type": "string",
-              "const": "archkeel-core-frame-2"
-            },
-            "engine": {
-              "type": "string"
-            },
-            "mode": {
-              "$ref": "#/$defs/RunMode"
-            },
-            "outcome": {
-              "type": "string",
-              "const": "failed"
-            },
-            "reason": {
-              "type": "string"
+            "fn_pointer": {
+              "type": "object",
+              "properties": {
+                "signature": {
+                  "description": "Normalized pointer signature.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "signature"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
-            "protocol",
-            "engine",
-            "mode",
-            "outcome",
-            "reason"
+            "fn_pointer"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "A function pointer call."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "callback_handover": {
+              "type": "object",
+              "properties": {
+                "arguments": {
+                  "description": "The argument indices and adjusted types.",
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                }
+              },
+              "required": [
+                "arguments"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "callback_handover"
+          ],
+          "additionalProperties": false,
+          "description": "A handover of erased callbacks."
         }
-      ]
+      ],
+      "description": "Compiler evidence at a runtime choice. These fields do not identify a runtime target."
+    },
+    "PlatformGap": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The source file of the item."
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The first line of the item."
+        },
+        "cfg": {
+          "type": "string",
+          "description": "The condition that removes the item."
+        }
+      },
+      "required": [
+        "file",
+        "line",
+        "cfg"
+      ],
+      "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
+      "additionalProperties": false
+    },
+    "IndirectCalls": {
+      "type": "object",
+      "properties": {
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompilerProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The verified producer and inputs, when any unit bound to the scan."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "Every unit completed, and each dynamic site was classified and bound to its owner."
+        },
+        "milliseconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Elapsed release build time, when the build yielded a receipt."
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IndirectCall"
+          },
+          "description": "The distinct workspace sites observed, even if part of the production inventory is missing."
+        },
+        "external_sites": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Indirect calls inside library code that inlining placed in workspace units. A count only."
+        }
+      },
+      "required": [
+        "complete",
+        "milliseconds",
+        "sites",
+        "external_sites"
+      ],
+      "description": "The receipt of the default production build, separate from the live rule inventory.",
+      "additionalProperties": false
     },
     "ExplorerPart": {
       "type": "object",
@@ -1675,6 +2110,9 @@
         "id": {
           "$ref": "#/$defs/FactId"
         },
+        "provenance": {
+          "$ref": "#/$defs/RelationProvenance"
+        },
         "evidence_class": {
           "type": "string"
         },
@@ -1735,6 +2173,7 @@
       },
       "required": [
         "id",
+        "provenance",
         "evidence_class",
         "source_module",
         "source_definition_id",
@@ -1749,11 +2188,20 @@
       ],
       "additionalProperties": false
     },
+    "RelationProvenance": {
+      "type": "string",
+      "enum": [
+        "observed"
+      ]
+    },
     "Import": {
       "type": "object",
       "properties": {
         "id": {
           "$ref": "#/$defs/FactId"
+        },
+        "provenance": {
+          "$ref": "#/$defs/RelationProvenance"
         },
         "evidence_class": {
           "type": "string"
@@ -1797,6 +2245,7 @@
       },
       "required": [
         "id",
+        "provenance",
         "evidence_class",
         "source_module",
         "target_module",
@@ -1945,6 +2394,7 @@
     },
     "SourceCallCandidate": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "source_module": {
           "type": "string",
@@ -1979,8 +2429,7 @@
         "call_evidence",
         "declaration_evidence"
       ],
-      "description": "A written callee and its matching declaration. These locations provide source navigation only.",
-      "additionalProperties": false
+      "description": "A written callee and its matching declaration. These locations provide source navigation only."
     },
     "Measures": {
       "type": "object",
@@ -2257,6 +2706,12 @@
           "type": "string"
         },
         "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "part": {
           "type": [
             "string",
             "null"
@@ -5754,65 +6209,6 @@
       "description": "One gap of the result, with the word that the shell reads (AD-546).",
       "additionalProperties": false
     },
-    "GapKind": {
-      "type": "string",
-      "enum": [
-        "producer_not_verified",
-        "implicit_test_exclusion",
-        "reply_refused",
-        "reply_absent",
-        "missing_source",
-        "rule_kind_not_ported",
-        "base",
-        "baseline",
-        "inside_contract_missing",
-        "inside_rule",
-        "tree_scope",
-        "scope_proof",
-        "contract_refused",
-        "section",
-        "report",
-        "other",
-        "python_incomplete",
-        "replies",
-        "external_collector",
-        "no_decided_rule",
-        "collect",
-        "request_differs",
-        "parse_work_limit",
-        "reference.provenance",
-        "reference.namespace",
-        "reference.public_owner",
-        "reference.public_underscore",
-        "reference.package_unscanned",
-        "graph.count",
-        "graph.drift",
-        "graph.needs_facts",
-        "closed_world.observed_forbidden",
-        "closed_world.duplicate",
-        "decision.conflict",
-        "rationale.placeholder",
-        "rationale.repeated",
-        "responsibility.missing",
-        "api_surface.missing",
-        "interface.undeclared",
-        "interface.usage_unknown",
-        "interface.planned_built",
-        "boundary_type_position",
-        "boundary_type_allowance_stale",
-        "unused_allowance",
-        "unused_public_undecided",
-        "unused_public_missing_item",
-        "trojan_horse_reach.unmatched",
-        "trojan_horse_reach.ambiguous",
-        "trojan_horse_reach.repeated",
-        "trojan_horse_reach.invalid",
-        "trojan_horse_reach.inside",
-        "budget.unknown",
-        "contract_hygiene_not_ported",
-        "contract_hygiene_not_read"
-      ]
-    },
     "Part": {
       "type": "object",
       "properties": {
@@ -5995,6 +6391,27 @@
           "type": "string",
           "description": "The repository path of the configuration of the part."
         },
+        "responsibilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the system document assigns to this part."
+        },
+        "forbidden_responsibilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the system document excludes from this part."
+        },
+        "provides": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the part provides to the rest of the system."
+        },
         "profile": {
           "type": [
             "string",
@@ -6038,6 +6455,9 @@
         "id",
         "title",
         "config",
+        "responsibilities",
+        "forbidden_responsibilities",
+        "provides",
         "profile",
         "status",
         "rules"
@@ -6128,6 +6548,1385 @@
         }
       ],
       "description": "The reasons of the rules without a decision: one for each rule, or one for the contract."
+    },
+    "StoppedScan": {
+      "type": "object",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "type": "string",
+              "const": "archkeel-core-frame-2"
+            },
+            "engine": {
+              "type": "string"
+            },
+            "mode": {
+              "$ref": "#/$defs/RunMode"
+            },
+            "outcome": {
+              "type": "string",
+              "const": "refused"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "protocol",
+            "engine",
+            "mode",
+            "outcome",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "type": "string",
+              "const": "archkeel-core-frame-2"
+            },
+            "engine": {
+              "type": "string"
+            },
+            "mode": {
+              "$ref": "#/$defs/RunMode"
+            },
+            "outcome": {
+              "type": "string",
+              "const": "failed"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "protocol",
+            "engine",
+            "mode",
+            "outcome",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RunMode": {
+      "type": "string",
+      "enum": [
+        "verification",
+        "discovery"
+      ]
+    },
+    "Discovered": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "archkeel-core-frame-2"
+        },
+        "engine": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/RunMode",
+          "const": "discovery"
+        },
+        "outcome": {
+          "type": "string",
+          "const": "completed"
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopedCoverage"
+          }
+        },
+        "explorer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplorerPart"
+          }
+        },
+        "collection_gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CollectionGap"
+          }
+        },
+        "locations": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Location2"
+          }
+        },
+        "rust_indirect_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndirectCalls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "engine",
+        "mode",
+        "outcome",
+        "coverage",
+        "explorer",
+        "collection_gaps",
+        "locations"
+      ],
+      "description": "The frame of a completed Discovery. It has no contract or architecture verdict.",
+      "additionalProperties": false
+    },
+    "ScopedCoverage": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "producer": {
+          "$ref": "#/$defs/Adapter"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/Snapshot"
+        },
+        "source_digest": {
+          "type": "string"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Input"
+          }
+        },
+        "selected_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "states": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScopeStates"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "An older archive without states carries no measurement for these streams."
+        },
+        "gap_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "linked": {
+          "type": "boolean"
+        },
+        "dynamic_imports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Record_GapFact"
+          }
+        },
+        "page_loads": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PageLoad"
+          }
+        }
+      },
+      "required": [
+        "part",
+        "producer",
+        "snapshot",
+        "source_digest",
+        "roots",
+        "inputs",
+        "selected_files",
+        "states",
+        "gap_ids",
+        "linked"
+      ],
+      "description": "The producer, snapshot and selected inputs of one collection.",
+      "additionalProperties": false
+    },
+    "Adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code_digest": {
+          "type": "string",
+          "description": "The digest of the code of the adapter."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name as written."
+        },
+        "version": {
+          "type": "string",
+          "description": "The version of the adapter."
+        }
+      },
+      "required": [
+        "code_digest",
+        "name",
+        "version"
+      ],
+      "description": "The adapter that wrote the reply."
+    },
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "type": "string",
+          "description": "The digest of the content."
+        },
+        "path": {
+          "type": "string",
+          "description": "The path of the input."
+        },
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The role of the input."
+        }
+      },
+      "required": [
+        "digest",
+        "path",
+        "role"
+      ],
+      "description": "One input that the scan digests."
+    },
+    "Role": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "selected",
+          "description": "A file that the scan selects."
+        },
+        {
+          "type": "string",
+          "const": "resolution",
+          "description": "A file that only the resolution reads."
+        }
+      ],
+      "description": "The role of a digested input."
+    },
+    "ScopeStates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/CollectionState",
+          "description": "Coverage of the selected source and its dependencies."
+        },
+        "windows": {
+          "$ref": "#/$defs/CollectionState",
+          "description": "Coverage of observed runtime windows."
+        },
+        "source_calls": {
+          "$ref": "#/$defs/CollectionState",
+          "description": "Coverage of optional source call navigation."
+        }
+      },
+      "required": [
+        "source",
+        "windows",
+        "source_calls"
+      ],
+      "description": "Coverage of the evidence streams that have separate collection conditions."
+    },
+    "CollectionState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "not_requested",
+          "description": "The caller did not request this stream."
+        },
+        {
+          "type": "string",
+          "const": "unsupported",
+          "description": "The producer does not support this stream."
+        },
+        {
+          "type": "string",
+          "const": "partial",
+          "description": "The producer did not cover all requested inputs. Observations still apply."
+        },
+        {
+          "type": "string",
+          "const": "complete",
+          "description": "The producer covered the requested inputs, including when there are no observations."
+        }
+      ],
+      "description": "How much of a requested evidence stream the producer collected."
+    },
+    "Record_GapFact": {
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/FactId"
+            },
+            "evidence_class": {
+              "$ref": "#/$defs/EvidenceClass2"
+            },
+            "area": {
+              "$ref": "#/$defs/Area2"
+            },
+            "kind": {
+              "const": "collection_gap"
+            },
+            "title": {
+              "type": "string"
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              }
+            },
+            "rule_ids": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FactId"
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "id",
+            "evidence_class",
+            "area",
+            "kind",
+            "title",
+            "subjects",
+            "evidence_ids",
+            "rule_ids",
+            "fact_ids",
+            "provenance",
+            "data",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/FactId"
+            },
+            "evidence_class": {
+              "$ref": "#/$defs/EvidenceClass2"
+            },
+            "area": {
+              "$ref": "#/$defs/Area2"
+            },
+            "kind": {
+              "const": "source_resolution_gap"
+            },
+            "title": {
+              "type": "string"
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              }
+            },
+            "rule_ids": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FactId"
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "id",
+            "evidence_class",
+            "area",
+            "kind",
+            "title",
+            "subjects",
+            "evidence_ids",
+            "rule_ids",
+            "fact_ids",
+            "provenance",
+            "data",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/FactId"
+            },
+            "evidence_class": {
+              "$ref": "#/$defs/EvidenceClass2"
+            },
+            "area": {
+              "$ref": "#/$defs/Area2"
+            },
+            "kind": {
+              "const": "dynamic_import_limit"
+            },
+            "title": {
+              "type": "string"
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              }
+            },
+            "rule_ids": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FactId"
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "id",
+            "evidence_class",
+            "area",
+            "kind",
+            "title",
+            "subjects",
+            "evidence_ids",
+            "rule_ids",
+            "fact_ids",
+            "provenance",
+            "data",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/FactId"
+            },
+            "evidence_class": {
+              "$ref": "#/$defs/EvidenceClass2"
+            },
+            "area": {
+              "$ref": "#/$defs/Area2"
+            },
+            "kind": {
+              "const": "private_attribute_access_limit"
+            },
+            "title": {
+              "type": "string"
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              }
+            },
+            "rule_ids": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FactId"
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "id",
+            "evidence_class",
+            "area",
+            "kind",
+            "title",
+            "subjects",
+            "evidence_ids",
+            "rule_ids",
+            "fact_ids",
+            "provenance",
+            "data",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/FactId"
+            },
+            "evidence_class": {
+              "$ref": "#/$defs/EvidenceClass2"
+            },
+            "area": {
+              "$ref": "#/$defs/Area2"
+            },
+            "kind": {
+              "enum": [
+                "SyntaxError",
+                "IndentationError",
+                "TabError",
+                "UnicodeDecodeError",
+                "ValueError",
+                "TooDeepError",
+                "OSError",
+                "FileNotFoundError",
+                "PermissionError",
+                "IsADirectoryError",
+                "NotADirectoryError",
+                "TimeoutError",
+                "InterruptedError",
+                "DirectiveError",
+                "UnsupportedDeclaration",
+                "UnsupportedMember",
+                "UnsupportedParameter",
+                "LanguageVersionError",
+                "SdkConstraintError",
+                "DuplicateDeclaration",
+                "PartError",
+                "PartOwnershipConflict",
+                "DartSourceLink",
+                "SnapshotError",
+                "DartModuleError",
+                "DartModuleCollision",
+                "SelectedRootError",
+                "ContainmentError",
+                "ExcludedTreeError",
+                "PubspecMissing",
+                "syntax_error",
+                "invalid_encoding"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              }
+            },
+            "rule_ids": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FactId"
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "data": {
+              "$ref": "#/$defs/GapData"
+            }
+          },
+          "required": [
+            "id",
+            "evidence_class",
+            "area",
+            "kind",
+            "title",
+            "subjects",
+            "evidence_ids",
+            "rule_ids",
+            "fact_ids",
+            "provenance",
+            "data",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "additionalProperties": false
+    },
+    "GapData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The exact runtime site, when the collector can identify it."
+        },
+        "runtime_site_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSiteKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The typed runtime window kind of the site."
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasonCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The closed code of the reason."
+        },
+        "runtime_hazard": {
+          "type": "boolean",
+          "description": "A linked collector observed a runtime hazard at this site."
+        },
+        "window_inventory_incomplete": {
+          "type": "boolean",
+          "description": "The gap can hide a runtime window."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The reason as written."
+        },
+        "module": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModuleName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The module that the gap is about."
+        },
+        "resolution_dimension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResolutionDimension"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The dimension of the resolution that the collector does not prove."
+        },
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The annotation that the collector does not read."
+        },
+        "attribute": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The attribute that the gap is about."
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The path of the file, relative to the root."
+        },
+        "function": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The function that the gap is about."
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "The line of the place, counted from 1."
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The message of the failure."
+        },
+        "parameter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The parameter that the gap is about."
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The path that the gap is about."
+        },
+        "source_module": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModuleName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The module whose import the gap is about."
+        },
+        "under_type_checking": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True when the import sits under `TYPE_CHECKING`."
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GapEffect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The facts that the gap leaves unknown (AD-564). A gap without an effect leaves the whole\nscope unknown."
+        },
+        "trojan_horse": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrojanHorseSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The trojan horse of the site, when the gap is a trojan horse whose reach a contract can declare\n(AD-664). A stored facts 11 file spells the key `door`; it reads as an alias (AD-1054)."
+        }
+      },
+      "description": "An UNKNOWN gap of the coverage or of the `unknowns` section."
+    },
+    "ReasonCode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "syntax_error",
+          "description": "The parser cannot read a construct of the file."
+        },
+        {
+          "type": "string",
+          "const": "analyzer_exception",
+          "description": "The analyzer stopped on the file with an exception (`ExceptionGap`)."
+        },
+        {
+          "type": "string",
+          "const": "unreadable_source",
+          "description": "The file cannot be read, or it is over the size limit."
+        },
+        {
+          "type": "string",
+          "const": "no_module_identity",
+          "description": "The path of the file gives no module identity."
+        },
+        {
+          "type": "string",
+          "const": "unresolved_module",
+          "description": "The specifier resolves to no file and no package."
+        },
+        {
+          "type": "string",
+          "const": "computed_specifier",
+          "description": "The specifier is computed, so it cannot be resolved."
+        },
+        {
+          "type": "string",
+          "const": "unobserved_setting",
+          "description": "A setting that decides resolution is not observed."
+        },
+        {
+          "type": "string",
+          "const": "unobserved_package_metadata",
+          "description": "Package metadata that decides resolution is not observed."
+        },
+        {
+          "type": "string",
+          "const": "unproven_runtime_target",
+          "description": "The file that the runtime loads is not proven."
+        },
+        {
+          "type": "string",
+          "const": "unproven_require",
+          "description": "A `require` call is shadowed or not proven."
+        },
+        {
+          "type": "string",
+          "const": "outside_scope",
+          "description": "The target is outside the selected source scope, or it is an excluded test source."
+        },
+        {
+          "type": "string",
+          "const": "not_examined",
+          "description": "The collector does not examine this kind of dependency, for example script globals."
+        }
+      ],
+      "description": "Why a fact is UNKNOWN. One code covers one cause; the message names the file or the value."
+    },
+    "ModuleName": {
+      "type": "string",
+      "description": "A module identity: a dotted name (Python, Dart) or `identity::module_identity` (TypeScript)."
+    },
+    "ResolutionDimension": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "imports",
+          "description": "The imports are not resolved."
+        },
+        {
+          "type": "string",
+          "const": "runtime_effects",
+          "description": "The effects at run time are not known."
+        },
+        {
+          "type": "string",
+          "const": "signature",
+          "description": "The signature is not read."
+        }
+      ],
+      "description": "What a source resolution gap leaves unknown."
+    },
+    "GapEffect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "edges": {
+              "type": "object",
+              "properties": {
+                "sources": {
+                  "description": "The modules whose outgoing edges are not complete.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "sources"
+              ]
+            }
+          },
+          "required": [
+            "edges"
+          ],
+          "additionalProperties": false,
+          "description": "The import edges that leave each module of `sources` are not complete: an edge to any\nmodule or package can be absent. The code of each module is known."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "modules": {
+              "type": "object",
+              "properties": {
+                "modules": {
+                  "description": "The modules whose code is not known.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "modules"
+          ],
+          "additionalProperties": false,
+          "description": "The code of each module of `modules` is not known: its import edges, its members, its\npositions and its constructs."
+        },
+        {
+          "type": "string",
+          "const": "every_module",
+          "description": "The code of every module is not known: an import of any module can give another module\nthan the one that it names."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "symbols": {
+              "type": "object",
+              "properties": {
+                "modules": {
+                  "description": "The modules whose symbol records are withheld.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "symbols"
+          ],
+          "additionalProperties": false,
+          "description": "The symbol records of each module of `modules` are withheld: its routes, its names and its\ndeclarations. Its files, its import edges and its layout are known, so only a rule that\nreads symbols is held."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "layout": {
+              "type": "object",
+              "properties": {
+                "modules": {
+                  "description": "The modules whose file and place in the layout are not proven.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ModuleName"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "layout"
+          ],
+          "additionalProperties": false,
+          "description": "The file and the place in the layout of each module of `modules` are not proven: a rule\non the files of the scan cannot judge them. Their code is read and known."
+        }
+      ],
+      "description": "The facts that one gap leaves unknown. Each variant leaves the files of the scan and the\nnames of their modules known."
+    },
+    "TrojanHorseSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrojanHorseForm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The form of the trojan horse. A site of no form has none and a contract names it by `name`."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The qualified name that the gap of the site prints (`pickle.load`, `__self__`). A\ncontract names a site by it (AD-1052)."
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The line of the site in the file of the module, counted from 1; 0 when the collector has\nno line for it."
+        },
+        "line_only": {
+          "type": "boolean",
+          "description": "True when the collector can identify the site by line but cannot state its scope."
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The dotted names of the classes and functions that hold the site, outermost first. The\nmodule level has none."
+        },
+        "statement": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A short hash of the statement that holds the site, whitespace- and comment-insensitive\n(AD-1480). A contract that states it applies only while the code of the site is the same."
+        },
+        "binding": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name that an import statement binds to the trojan horse in its module, when the site is such\na statement. Another module can import that name, so the model checks that none does."
+        },
+        "exposed_to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The modules that can reach the bound name of the module of the site: an import of the\nname, a star import, or a use of an attribute or a text of that name (AD-1052)."
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "description": "The trojan horse of a gap: its form or its name, the line of the site and the scope that holds it."
+    },
+    "TrojanHorseForm": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "eval",
+          "description": "A reference to the builtin that evaluates a text as an expression."
+        },
+        {
+          "type": "string",
+          "const": "exec",
+          "description": "A reference to the builtin that runs a text as statements."
+        },
+        {
+          "type": "string",
+          "const": "compile",
+          "description": "A reference to the builtin that compiles a text to code."
+        },
+        {
+          "type": "string",
+          "const": "unpickle",
+          "description": "A function that loads objects from bytes and imports the module that the bytes name."
+        },
+        {
+          "type": "string",
+          "const": "loader",
+          "description": "A loader function that imports the module of a name that the scan does not know."
+        },
+        {
+          "type": "string",
+          "const": "dunder_import",
+          "description": "A reference to the builtin import function."
+        },
+        {
+          "type": "string",
+          "const": "computed_key",
+          "description": "A call through a key that the scan does not know and that can name the constructor."
+        }
+      ],
+      "description": "The form of a trojan horse whose reach a contract can declare. A site of another form has no trojan horse\nrecord: its gap stays as it is."
+    },
+    "EvidenceClass2": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "FACT",
+          "description": "A record that the collector proves."
+        },
+        {
+          "type": "string",
+          "const": "UNKNOWN",
+          "description": "A gap that the collector names."
+        }
+      ],
+      "description": "The evidence class of a source record. A source record is a fact or an UNKNOWN gap."
+    },
+    "Area2": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "source",
+          "description": "Source facts such as imports."
+        },
+        {
+          "type": "string",
+          "const": "dependencies",
+          "description": "Dependency facts of the language."
+        },
+        {
+          "type": "string",
+          "const": "repository_topology",
+          "description": "The layout of the repository."
+        },
+        {
+          "type": "string",
+          "const": "call_hierarchy",
+          "description": "Calls and references."
+        },
+        {
+          "type": "string",
+          "const": "constructs",
+          "description": "Written constructs that a rule can forbid."
+        },
+        {
+          "type": "string",
+          "const": "type_architecture",
+          "description": "Types and their relations."
+        },
+        {
+          "type": "string",
+          "const": "analysis_coverage",
+          "description": "What the analysis does not cover."
+        }
+      ],
+      "description": "The area of a record. One concept can have two areas: an import is `source` in TypeScript\nand Rust, and `dependencies` in Python and Dart."
+    },
+    "PageLoad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "type": "string",
+          "description": "The page that starts the load graph."
+        },
+        "source": {
+          "type": "string",
+          "description": "The file and line that request the load."
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The line in `source`."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written URL, absent for inline code or a site without a literal URL."
+        },
+        "target": {
+          "$ref": "#/$defs/PageLoadTarget",
+          "description": "The result of examining the written load."
+        }
+      },
+      "required": [
+        "page",
+        "source",
+        "line",
+        "url",
+        "target"
+      ],
+      "description": "One script entry or import reached from a page."
+    },
+    "PageLoadTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "File": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "description": "The snapshot-relative URL path.",
+                  "type": "string"
+                },
+                "outside_writes": {
+                  "description": "The operations if the file lies outside the scan roots.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PageWrite"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "outside_writes"
+              ]
+            }
+          },
+          "required": [
+            "File"
+          ],
+          "additionalProperties": false,
+          "description": "A snapshot file at the written relative URL."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Inline": {
+              "type": "object",
+              "properties": {
+                "writes": {
+                  "description": "The operations in this inline script.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PageWrite"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "writes"
+              ]
+            }
+          },
+          "required": [
+            "Inline"
+          ],
+          "additionalProperties": false,
+          "description": "A script in the page itself. No URL mapping is necessary."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unresolved": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Unresolved"
+          ],
+          "additionalProperties": false,
+          "description": "The collector cannot decide what the site loads or inspect its code."
+        }
+      ],
+      "description": "What a site can load. A file mapping holds under static serving."
+    },
+    "PageWrite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The identity of the operation in the external file or inline script."
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The line of the operation."
+        },
+        "site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The exact operation, absent where the collector lacks evidence."
+        }
+      },
+      "required": [
+        "id",
+        "line",
+        "site"
+      ],
+      "description": "One global operation of a loaded script (AD-2460)."
     }
   }
 }

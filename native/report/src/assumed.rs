@@ -24,7 +24,7 @@ pub(crate) struct Premise {
     pub(super) subject: String,
     /// The roles and premise ID of an approved window.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) approval: Option<archkeel_model::WindowDecision>,
+    pub(super) approval: Option<archkeel_eval::WindowDecision>,
 }
 
 impl Premise {
@@ -88,6 +88,14 @@ pub(crate) struct Premises {
 }
 
 impl Premises {
+    pub(crate) fn add_part(&mut self, other: Self) {
+        self.notes.extend(other.notes);
+        self.trojan_horse_reach.extend(other.trojan_horse_reach);
+        self.fail_from_declared_reach
+            .extend(other.fail_from_declared_reach);
+        self.premises.extend(other.premises);
+    }
+
     /// The premises of the PASS rules and the applied trojan horse declarations of the run.
     pub(crate) fn of(
         premises: BTreeMap<String, Vec<Premise>>,
@@ -123,9 +131,6 @@ pub(crate) struct TrojanHorseRow {
     trojan_horse: String,
     /// The declared module prefixes that the trojan horse may import.
     loads: Vec<String>,
-    /// The scanned binding and template for a constant-bound premise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    constant: Option<String>,
     /// The scanned targets of the possible dependency edges, not observed imports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     possible_loads: Vec<String>,
@@ -183,7 +188,6 @@ fn row(trojan_horse: &Applied) -> TrojanHorseRow {
         line: trojan_horse.line,
         trojan_horse: trojan_horse.trojan_horse().to_owned(),
         loads: trojan_horse.loads.clone(),
-        constant: trojan_horse.constant.clone(),
         possible_loads: trojan_horse
             .edges
             .iter()

@@ -103,7 +103,9 @@ pub use engine_frame::{page, EngineFrame};
 pub(crate) use head::RuleVerdict;
 pub use head::Status;
 pub use html::HtmlPage;
-pub use ruling::{render_ruling, Explain, IndirectReport, Named, RuleReasons, Ruling};
+pub use ruling::{
+    render_ruling, Explain, IndirectReport, Named, RulePublication, RuleReasons, Ruling,
+};
 pub use run_scope::RunScope;
 #[cfg(test)]
 pub(crate) use status::Unexplained;

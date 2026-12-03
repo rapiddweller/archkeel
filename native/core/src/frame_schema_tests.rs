@@ -75,6 +75,12 @@ fn the_frame_schema_is_closed_and_names_the_ruling_and_the_parts() {
         .is_some());
     assert!(verification["properties"].get("html").is_none());
     assert!(verification["properties"].get("assuming").is_none());
+    let discovery = &value["$defs"]["Discovered"];
+    assert_eq!(discovery["properties"]["mode"]["const"], "discovery");
+    assert_eq!(discovery["additionalProperties"], false);
+    assert!(discovery["properties"].get("coverage").is_some());
+    assert!(discovery["properties"].get("status").is_none());
+    assert!(discovery["properties"].get("contract_digest").is_none());
     let stopped = value["$defs"]["StoppedScan"]["oneOf"].as_array().unwrap();
     assert_eq!(stopped.len(), 2);
     for branch in stopped {

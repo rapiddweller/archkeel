@@ -54,10 +54,12 @@ fn join_fixture(
     parts: &[Map<String, Value>],
     topology: bool,
 ) -> Result<Map<String, Value>, String> {
-    let verifications: Vec<_> = parts
+    let mut verifications: Vec<_> = parts
         .iter()
         .map(|part| Verification {
             status: serde_json::from_value(part["status"].clone()).unwrap(),
+            coverage: Vec::new(),
+            rule_rows: Default::default(),
             scope: match part.get("scope").and_then(Value::as_str) {
                 Some(COMPLETE) => Ok(()),
                 Some(reason) => Err(reason.to_owned()),
@@ -65,7 +67,7 @@ fn join_fixture(
             },
         })
         .collect();
-    join(system, parts, &verifications, topology).map(|(frame, _)| frame)
+    join(system, parts, &mut verifications, topology).map(|(frame, _)| frame)
 }
 
 #[test]
@@ -74,8 +76,10 @@ fn the_join_uses_eval_status_instead_of_the_rendered_part_status() {
     let evaluated = Verification {
         status: Conformity::Fail,
         scope: Ok(()),
+        coverage: Vec::new(),
+        rule_rows: Default::default(),
     };
-    let (frame, joined) = join(&system(&["p"]), &[part], &[evaluated], false).unwrap();
+    let (frame, joined) = join(&system(&["p"]), &[part], &mut [evaluated], false).unwrap();
     assert_eq!(frame["status"], "FAIL");
     assert_eq!(joined.status, Conformity::Fail);
 }
@@ -117,25 +121,6 @@ fn the_system_frame_keeps_the_premise_of_each_part_once() {
         (json!("a; b"), json!("FAIL"))
     );
     assert_eq!(joined(&[part("PASS", None)]).get("premise"), None);
-}
-
-#[test]
-fn the_system_keeps_notes_from_each_part_without_changing_the_verdict() {
-    let make = |text| {
-        document(json!({
-            "engine": "e", "protocol": "p", "status": "PASS", "scope": "complete",
-            "notes": [{"code": "decision.open", "text": text}]
-        }))
-    };
-    let frame = joined(&[make("first"), make("second")]);
-    assert_eq!(frame["status"], "PASS");
-    assert_eq!(
-        frame["notes"],
-        json!([
-            {"code": "decision.open", "text": "first"},
-            {"code": "decision.open", "text": "second"}
-        ])
-    );
 }
 
 #[test]
@@ -238,7 +223,6 @@ fn an_unknown_rule_does_not_open_the_topology_of_a_complete_system() {
     let ids = ["p0"];
     let frame = join_fixture(&system(&ids), &[topology_part(why)], true).unwrap();
     assert_eq!(frame["scope"], json!("complete"));
-    assert_eq!(frame["explained"]["R1"], json!(why));
     assert_eq!(frame["topology"]["gaps"], json!([]));
     assert_eq!(frame["topology"]["complete"], json!(true));
 }

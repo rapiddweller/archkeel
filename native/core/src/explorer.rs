@@ -120,8 +120,15 @@ fn symbol(row: &Record<SymbolFact>) -> Symbol {
 }
 
 #[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum RelationProvenance {
+    Observed,
+}
+
+#[derive(Serialize, JsonSchema)]
 struct Call {
     id: FactId,
+    provenance: RelationProvenance,
     evidence_class: &'static str,
     source_module: String,
     source_definition_id: Option<FactId>,
@@ -138,6 +145,7 @@ struct Call {
 #[derive(Serialize, JsonSchema)]
 struct Import {
     id: FactId,
+    provenance: RelationProvenance,
     evidence_class: &'static str,
     source_module: String,
     target_module: String,
@@ -157,6 +165,7 @@ fn call(row: &Record<CallFact>, target: Option<&FactId>) -> Call {
     | CallFact::UnresolvedCall(d)) = &row.data;
     Call {
         id: row.id.clone(),
+        provenance: RelationProvenance::Observed,
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
         source_definition_id: match &d.source_definition_id {
@@ -189,6 +198,7 @@ fn import(row: &Record<ImportFact>, target: Option<&Target>) -> Import {
     };
     Import {
         id: row.id.clone(),
+        provenance: RelationProvenance::Observed,
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
         target_module: target.to_owned(),

@@ -7,8 +7,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_eval::{Decision, Inventory, Outcome, RuleResult, RuntimeLoad, UmlOutcome, UmlResult};
-use archkeel_model::{Model, ModelTree, Reason, Window};
+use archkeel_eval::{
+    Decision, Inventory, Outcome, RejectedApproval, RuleResult, RuntimeLoad, UmlOutcome, UmlResult,
+    WindowApprovals, WindowDecision,
+};
+use archkeel_model::{Model, Reason, Window, WindowComponent};
 
 use crate::{
     build_error::BuildError, head::RuleVerdict, status::Unexplained,
@@ -31,10 +34,58 @@ pub(super) struct Rows {
     pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
     pub(super) decisions: Vec<(String, Decision)>,
     pub(super) explain: explain::Collected,
-    pub(super) windows: BTreeMap<String, Vec<Window>>,
+    pub(super) windows: BTreeMap<String, Vec<PublishedWindow>>,
     pub(super) window_inventory: BTreeMap<String, InventoryCoverage>,
     pub(super) rule_windows: BTreeMap<String, RuleWindows>,
+    pub(super) rule_holds: BTreeMap<String, Vec<crate::run_scope::RuleHold>>,
     pub(super) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub(crate) struct PublishedWindow {
+    #[serde(flatten)]
+    pub(crate) observed: Window,
+    component: ComponentAssignment,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) approval: Option<WindowDecision>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rejected_approvals: Vec<RejectedApproval>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ComponentAssignment {
+    Assigned {
+        component_id: String,
+        module_fact_id: String,
+        evidence: String,
+    },
+    Unresolved,
+}
+
+impl PublishedWindow {
+    fn of(observed: Window, model: &Model, approvals: &WindowApprovals) -> Self {
+        let component = match model.window_component(&observed) {
+            WindowComponent::Assigned {
+                component_id,
+                module_fact_id,
+                evidence,
+            } => ComponentAssignment::Assigned {
+                component_id: component_id.to_owned(),
+                module_fact_id: module_fact_id.to_owned(),
+                evidence: evidence.to_owned(),
+            },
+            WindowComponent::Unresolved => ComponentAssignment::Unresolved,
+        };
+        let approval = approvals.get(&observed.id).cloned();
+        let rejected_approvals = approvals.rejected(&observed.id).to_vec();
+        Self {
+            observed,
+            component,
+            approval,
+            rejected_approvals,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
@@ -57,6 +108,16 @@ pub(super) struct PatternCoverage {
 
 impl Rows {
     fn evidence(&mut self, rule: &str, result: &RuleResult) {
+        if !result.holds().is_empty() {
+            self.rule_holds.insert(
+                rule.to_owned(),
+                result
+                    .holds()
+                    .iter()
+                    .map(crate::run_scope::RuleHold::of)
+                    .collect(),
+            );
+        }
         let windows = result.windows();
         if !windows.is_empty() {
             self.rule_windows.insert(
@@ -156,7 +217,7 @@ impl Rows {
     pub(super) fn windows_accepted(
         &mut self,
         rule: &FixedRuntimeLoadRule,
-        models: Option<&ModelTree>,
+        model: Option<(&Model, &WindowApprovals)>,
         outcome: Inventory,
     ) -> Result<(), BuildError> {
         let id = rule.windows_id();
@@ -173,7 +234,7 @@ impl Rows {
             self.violations.insert(id.clone(), open.len());
             self.details.insert(id.clone(), open);
         }
-        if let (Some(tree), Some(findings)) = (models, outcome.findings) {
+        if let (Some((model, approvals)), Some(findings)) = (model, outcome.findings) {
             self.window_inventory.insert(
                 id.clone(),
                 InventoryCoverage {
@@ -181,7 +242,7 @@ impl Rows {
                     complete: outcome.complete,
                 },
             );
-            self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
+            self.window_inventory(&id, model, approvals, findings);
         }
         if let Some(why) = outcome.decision.reason() {
             self.unknown(&id, why)?;
@@ -192,20 +253,37 @@ impl Rows {
         Ok(())
     }
 
-    fn window_inventory(&mut self, id: &str, patterns: Vec<(&str, usize)>, findings: Vec<Window>) {
-        for (pattern_id, expected) in patterns {
-            let ids: Vec<_> = findings
-                .iter()
-                .filter(|window| window.approved_pattern_id() == Some(pattern_id))
-                .map(|window| window.id.clone())
-                .collect();
+    fn window_inventory(
+        &mut self,
+        id: &str,
+        model: &Model,
+        approvals: &WindowApprovals,
+        findings: Vec<Window>,
+    ) {
+        let mut accepted: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for window in &findings {
+            if let Some(decision) = approvals.get(&window.id) {
+                accepted
+                    .entry(&decision.pattern_id)
+                    .or_default()
+                    .push(window.id.clone());
+            }
+        }
+        let patterns = model
+            .contract()
+            .declarations()
+            .iter()
+            .flat_map(|declaration| declaration.window_patterns());
+        for pattern in patterns {
+            let pattern_id = pattern.id();
+            let ids = accepted.remove(pattern_id).unwrap_or_default();
             self.window_patterns
                 .entry(id.to_owned())
                 .or_default()
                 .insert(
                     pattern_id.to_owned(),
                     PatternCoverage {
-                        expected,
+                        expected: 1,
                         accepted: RuleWindows {
                             count: ids.len(),
                             ids,
@@ -213,7 +291,13 @@ impl Rows {
                     },
                 );
         }
-        self.windows.insert(id.to_owned(), findings);
+        self.windows.insert(
+            id.to_owned(),
+            findings
+                .into_iter()
+                .map(|window| PublishedWindow::of(window, model, approvals))
+                .collect(),
+        );
     }
 
     fn unknown(&mut self, id: &str, reason: &Reason) -> Result<(), BuildError> {

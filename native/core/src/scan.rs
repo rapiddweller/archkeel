@@ -30,6 +30,10 @@ use crate::contract::{RunTree, Usable};
 use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared, Trust, CODE_DIGEST};
 use crate::scan_contracts::{self, Preflight, PreparedScan};
 
+#[path = "scan_system.rs"]
+mod system_scan;
+use system_scan::{part_of, system_run};
+
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
 pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 /// The protocol of the scan request.
@@ -106,9 +110,8 @@ pub(crate) fn answer(
             Answered::stopped_scan(stop, request.mode, request.html)?
         }
     };
-    if matches!(answered.outcome, dual_run::RunOutcome::Completed(_)) {
-        answered.bind_verification(request.mode);
-    } else if request.html && answered.html.is_none() {
+    answered.bind_verification()?;
+    if request.html && answered.html.is_none() {
         answered.html = Some(archkeel_report::page(&answered.frame));
     }
     answered.timings_asked = request.timings;
@@ -132,6 +135,9 @@ fn of_request(
         git_head: request.git_head.as_deref(),
         dirty: request.dirty,
     };
+    if let dual_run::RunMode::Discovery = request.mode {
+        return discover(request, &identity, clock);
+    }
     match archkeel_collect::read_system(&identity) {
         Ok(Some(_)) if request.part_of.is_some() => {
             let reason = "collect: unsupported: --part-of names the system of one part; this configuration is a system document";
@@ -144,113 +150,32 @@ fn of_request(
     one(request, &identity, clock)
 }
 
-/// The run of a system document (AD-616): one scan for each part, joined into one frame. A part
-/// is a scan with the identity of the request and the configuration of the part. The page, the
-/// topology and the baseline belong to one part, so a system run refuses them.
-fn system_run(
+fn discover(
     request: &ScanRequest,
     identity: &Identity<'_>,
-    system: &archkeel_collect::System,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    if request.baseline.is_some() || request.write_baseline {
-        let reason = "collect: unsupported: a system run has no baseline";
-        return refused(request, reason).map_err(Into::into);
+    if request.baseline.is_some() || request.write_baseline || request.part_of.is_some() {
+        return refused(
+            request,
+            "Discovery does not read a baseline or a system contract",
+        )
+        .map_err(Into::into);
     }
-    // Each part gives its topology to the page of the system; the page is one for all parts.
-    let part_request = ScanRequest {
-        html: false,
-        part_of: None,
-        topology: request.topology || request.html,
-        ..request.clone()
-    };
-    let mut prepared = Vec::with_capacity(system.parts.len());
-    for part in &system.parts {
-        let part_identity = Identity {
-            config: &part.config,
-            ..*identity
-        };
-        let part_scan = scan_contracts::preflight(
-            &part_identity,
-            MAX_BYTES,
-            request.root_only,
-            request.explorer,
-            clock,
-        )?;
-        match part_scan {
-            Ok(ready) => prepared.push((&part.id, ready)),
-            Err(error) => return refused(request, &error.to_string()).map_err(Into::into),
-        }
-    }
-    // A part that the core refused has no timings, so the system has none: never a partial sum.
-    let (mut frames, mut verifications) = (Vec::new(), Vec::new());
-    let (mut names_a_gap, mut timings) = (false, Some(Phases::default()));
-    for (id, part) in prepared {
-        let answered = collect_scan(&part_request, Ok(part), None, Some(id), clock)?;
-        let dual_run::RunOutcome::Completed(verification) = answered.outcome else {
-            return Ok(answered);
-        };
-        names_a_gap |= answered.names_a_gap;
-        timings = timings
-            .zip(answered.timings)
-            .map(|(sum, part)| Phases::plus(sum, part));
-        frames.push(answered.frame);
-        verifications.push(verification);
-    }
-    let joining = clock.map(|now| now());
-    let (frame, verification) = crate::system::join(
-        system,
-        &frames,
-        &verifications,
-        request.html || request.topology,
-    )?;
-    let html = request.html.then(|| archkeel_report::page(&frame));
-    Ok(Answered {
-        frame,
-        outcome: dual_run::RunOutcome::Completed(verification),
-        html,
-        names_a_gap,
-        timings: timings.map(|sum| Phases {
-            join: clock
-                .zip(joining)
-                .map_or(Duration::ZERO, |(now, start)| now() - start),
-            ..sum
-        }),
-        timings_asked: false,
-    })
-}
-
-/// The titles of the system of this part, read from the system document of the request (E4).
-fn part_of(asked: &PartOfRequest, identity: &Identity<'_>) -> Result<dual_run::PartOf, String> {
-    let document = Identity {
-        config: &asked.document,
-        ..*identity
-    };
-    let refused = |why: &str| format!("collect: unsupported: --part-of {}: {why}", asked.document);
-    let system = match archkeel_collect::read_system(&document) {
-        Ok(Some(system)) => system,
-        Ok(None) => {
-            return Err(refused(
-                "not a system document (a .json file of kind system)",
-            ))
-        }
-        Err(refusal) => return Err(refused(&refusal.reason)),
-    };
-    let part = system
-        .parts
-        .iter()
-        .find(|part| part.config == identity.config)
-        .ok_or_else(|| {
-            refused(&format!(
-                "no part names the configuration {}; name the system document of this part",
-                identity.config
-            ))
+    let prepared = archkeel_collect::Prepared::prepare(identity, None, clock, request.explorer)
+        .map_err(|error| {
+            let refusal = match error {
+                archkeel_collect::PrepareError::Input(refusal)
+                | archkeel_collect::PrepareError::Configuration { refusal, .. } => refusal,
+            };
+            crate::refusal::Error::Refused(refusal)
         })?;
-    Ok(dual_run::PartOf {
-        system: system.title.clone(),
-        part: part.title.clone(),
-        href: asked.href.clone(),
-    })
+    #[cfg(test)]
+    COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
+    let scanned = prepared
+        .collect(clock, request.explorer)
+        .map_err(crate::refusal::Error::Refused)?;
+    dual_run::discovered(&scanned, request.html).map_err(Into::into)
 }
 
 /// The frame of the scan of one configuration.
@@ -337,7 +262,7 @@ fn decide(
     part_of: Option<dual_run::PartOf>,
     system_part: Option<&str>,
     clock: Option<&impl Fn() -> Duration>,
-) -> Result<Answered, String> {
+) -> Result<Answered, crate::refusal::Error> {
     let reading = clock.map(|now| now());
     let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.

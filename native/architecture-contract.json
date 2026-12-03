@@ -1627,6 +1627,7 @@
         "native.archkeel_report:HtmlPage",
         "native.archkeel_report:IndirectReport",
         "native.archkeel_report:Named",
+        "native.archkeel_report:RulePublication",
         "native.archkeel_report:RuleReasons",
         "native.archkeel_report:Ruling",
         "native.archkeel_report:RunScope",
@@ -1952,6 +1953,7 @@
         "native.archkeel_report.ruling:Explain",
         "native.archkeel_report.ruling:IndirectReport",
         "native.archkeel_report.ruling:Named",
+        "native.archkeel_report.ruling:RulePublication",
         "native.archkeel_report.ruling:RuleReasons",
         "native.archkeel_report.ruling:Ruling",
         "native.archkeel_report.ruling:render_ruling",
@@ -2366,6 +2368,11 @@
       ],
       "requires": [
         {
+          "component": "collect",
+          "rationale": "Publish the typed scope and observations of a completed collection.",
+          "decided_by": "agent"
+        },
+        {
           "component": "core-decode",
           "rationale": "Decode the shared request protocol and byte fields."
         },
@@ -2381,6 +2388,7 @@
             "native.archkeel_report:HtmlPage",
             "native.archkeel_report:page",
             "native.archkeel_report:IndirectReport",
+            "native.archkeel_report:RulePublication",
             "native.archkeel_report:RuleReasons",
             "native.archkeel_report:Ruling",
             "native.archkeel_report:RunScope",
@@ -2431,6 +2439,7 @@
         "native.archkeel_core.dual_run:RunOutcome",
         "native.archkeel_core.dual_run:RunStop",
         "native.archkeel_core.dual_run:Verification",
+        "native.archkeel_core.dual_run:discovered",
         "native.archkeel_core.dual_run:InterfaceProvenance",
         "native.archkeel_core.dual_run:InterfaceRow",
         "native.archkeel_core.dual_run:PartOf",
@@ -2442,7 +2451,6 @@
         "native.archkeel_core.dual_run:SystemFrame",
         "native.archkeel_core.dual_run:Trust",
         "native.archkeel_core.dual_run:answer",
-        "native.archkeel_core.dual_run:refused_scan",
         "native.archkeel_core.dual_run:run",
         "native.archkeel_core.dual_run:settings_of"
       ],
