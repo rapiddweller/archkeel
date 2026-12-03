@@ -278,9 +278,7 @@ impl ModelTree {
                     .as_ref()
                     .map_or_else(|| name.to_owned(), |key| format!("{key}:{name}"));
                 keys.insert(key, id);
-                if let Some(parent) = parent {
-                    parents.insert(id, parent);
-                }
+                parents.extend(parent.map(|parent| (id, parent)));
             }
         }
         parents
@@ -297,10 +295,11 @@ impl ModelTree {
         let mut counts = BTreeMap::new();
         for relationship in relationships {
             let count = relationship.count();
-            for source in chain(relationship.source) {
-                for target in chain(relationship.target).filter(|target| *target != source) {
-                    *counts.entry((source, target)).or_default() += count;
-                }
+            let pairs = chain(relationship.source)
+                .flat_map(|source| chain(relationship.target).map(move |target| (source, target)))
+                .filter(|(source, target)| source != target);
+            for pair in pairs {
+                *counts.entry(pair).or_default() += count;
             }
         }
         counts
