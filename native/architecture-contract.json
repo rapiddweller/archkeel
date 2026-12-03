@@ -79,6 +79,7 @@
         "native.archkeel_facts.envelope:DirectCall",
         "native.archkeel_facts.envelope:Dirty",
         "native.archkeel_facts.envelope:Evidence",
+        "native.archkeel_facts.envelope:ExcludedSource",
         "native.archkeel_facts.envelope:Facts",
         "native.archkeel_facts.envelope:FileFact",
         "native.archkeel_facts.envelope:Input",
@@ -1163,6 +1164,7 @@
         }
       ],
       "public": [
+        "native.archkeel_model.gap_effects:Model",
         "native.archkeel_model.gap_effects:ProtocolMemberViolation",
         "native.archkeel_model.gap_effects:WindowKind",
         "native.archkeel_model.gap_effects:protocol_violations",

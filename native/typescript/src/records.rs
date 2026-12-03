@@ -130,7 +130,7 @@ pub(crate) fn typed_reply(
     pending: &Pending,
 ) -> Result<archkeel_facts::envelope::Reply, String> {
     use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
-    let excluded_sources = facts.excluded_sources.clone();
+    let excluded_sources = std::mem::take(&mut facts.excluded_sources);
     let page_loads = std::mem::take(&mut facts.page_loads);
     let (head, plan) = plan(facts, pending);
     let mut reply = archkeel_wire::typed::assemble(version, head, |sink| plan.write(sink))?;

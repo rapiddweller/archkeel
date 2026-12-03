@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, Facts, ProfileLimits, RequirementState, Role, Runtime as RuntimeFact,
-    TargetSource,
+    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState, Role,
+    Runtime as RuntimeFact, TargetSource,
 };
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
@@ -59,7 +59,7 @@ pub(crate) struct Observed {
     pub(crate) scope_premise: Option<String>,
     pub(crate) page_loads: Option<Vec<archkeel_facts::page_load::PageLoad>>,
     pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
-    pub(crate) excluded_sources: Vec<String>,
+    pub(crate) excluded_sources: Vec<ExcludedSource>,
     pub(crate) namespace_packages: Vec<String>,
     /// Each pair's source, target, dispatch flag, two scope proofs and gap identity.
     pub(crate) pair_gaps: Vec<ObservedPairGap>,

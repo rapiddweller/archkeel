@@ -401,6 +401,8 @@ def test_implicit_test_exclusion_holds_coverage_but_keeps_proven_failures(
         assert bool(verdict["violations"]) is observed_break
         rows = {row["rule"]: row["status"] for row in scan.ask("rules", limit=100)["items"]}
         assert rows["DEP-MODEL-NO-STORE"] == ("FAIL" if observed_break else "UNKNOWN")
+        assert rows["STORE-PEERS-ISOLATED"] == "PASS"
+        assert rows["ROOT-LAYOUT"] == "UNKNOWN"
         assert rows["FILE-SIZE"] == "PASS"
         assert "validate" in verdict["scope"]
         kinds = {item["kind"] for item in scan.ask("unknowns", limit=100)["items"]}

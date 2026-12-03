@@ -87,7 +87,11 @@ pub fn typed_reply(
         publication_surface: LimitSupport::Supported,
     });
     reply.facts.scope_premise = Some(VALID_PREMISE.to_owned());
-    reply.facts.excluded_sources = found.excluded;
+    reply.facts.excluded_sources = found
+        .excluded
+        .into_iter()
+        .map(|path| archkeel_facts::envelope::ExcludedSource { path, module: None })
+        .collect();
     // The wire counts a parsed file for each module; a part is a parsed file too (AD-468).
     reply.facts.coverage.files_parsed = parsed;
     reply.facts.owned_files = parts

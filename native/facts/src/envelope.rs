@@ -73,7 +73,7 @@ object! {
         pub scope_premise: Option<String>,
         /// Paths intentionally excluded from the linked collector's source scope.
         #[serde(skip)]
-        pub excluded_sources: Vec<String>,
+        pub excluded_sources: Vec<ExcludedSource>,
         /// Namespace package names found by the linked resolver.
         #[serde(skip)]
         pub namespace_packages: Vec<String>,
@@ -123,6 +123,15 @@ object! {
         /// Reserved; always empty.
         pub provider_bindings: NoEntries,
     }
+}
+
+/// An excluded file and the module identity the linked collector assigns to its path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExcludedSource {
+    /// The repository-relative path.
+    pub path: String,
+    /// None when the collector cannot name a module for this path.
+    pub module: Option<ModuleName>,
 }
 
 /// A selected file with no module of its own: its facts belong to `owner` (AD-468).

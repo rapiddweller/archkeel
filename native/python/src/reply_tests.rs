@@ -67,8 +67,21 @@ fn linked_reply_names_excluded_tests_but_keeps_production_names() {
     let survey = crate::survey::survey(&prepared).unwrap();
     let reply = typed(&prepared, survey, &BUILD).unwrap();
     assert_eq!(
-        reply.facts.excluded_sources,
-        ["src/app/test_api.py", "src/app/tests/helper.py"]
+        reply
+            .facts
+            .excluded_sources
+            .iter()
+            .map(|file| {
+                (
+                    file.path.as_str(),
+                    file.module.as_ref().map(|name| name.as_str()),
+                )
+            })
+            .collect::<Vec<_>>(),
+        [
+            ("src/app/test_api.py", Some("app.test_api")),
+            ("src/app/tests/helper.py", Some("app.tests.helper")),
+        ]
     );
     assert_eq!(reply.facts.coverage.selected_files, ["src/app/latest.py"]);
 }
@@ -93,7 +106,11 @@ fn test_scope_is_explicit_and_crossing_into_it_is_unknown() {
     request.scope.exclude_test_sources = Some(true);
     let prepared = Prepared::of(&request).unwrap();
     let excluded = typed(&prepared, crate::survey::survey(&prepared).unwrap(), &BUILD).unwrap();
-    assert_eq!(excluded.facts.excluded_sources, ["src/app/test_api.py"]);
+    assert_eq!(excluded.facts.excluded_sources.len(), 1);
+    assert_eq!(
+        excluded.facts.excluded_sources[0].path,
+        "src/app/test_api.py"
+    );
     assert!(!excluded.facts.coverage.full_scope);
     assert!(excluded
         .facts

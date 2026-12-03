@@ -11,12 +11,13 @@ and its evidence. One gap on the whole contract hid every rule result.
 | Unverified producer | The reply supplies no evidence. All rules that read it are UNKNOWN. |
 | Unread base reply | The base comparison is UNKNOWN. Candidate rules still use their own evidence. |
 | Unread provenance | The provenance check is UNKNOWN. Other hygiene checks and parsed contract rules can still run. |
-| Implicit test exclusion | The source inventory is open. Rules that read source facts cannot pass on that inventory. |
+| Implicit test exclusion | The source inventory is open. A rule cannot pass if the excluded modules meet its read set ([AD-2646](ad-2646-use-rule-read-sets-for-excluded-test-sources.md)). |
 
 File size uses a separate inventory. Excluded tests do not hold that rule.
 Eval keeps observed violations. It cannot prove that a public item has no
 user or that a UML relationship is absent when the source inventory is open.
-The exclusion paths do not prove which dependency sites or symbols are missing.
+The excluded module identities constrain the affected rules. They supply no
+dependency sites or symbols.
 
 The existing Explorer fixture checks a violation in a hidden test and a
 violation in a scanned file. It also checks the independent file size rule.

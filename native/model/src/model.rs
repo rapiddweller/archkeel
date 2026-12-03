@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use archkeel_contract::{Component, Contract, PremiseName};
+use archkeel_facts::envelope::ExcludedSource;
 use archkeel_store::Ingested;
 
 use crate::domain::Domain;
@@ -359,8 +360,8 @@ impl Model {
         self.graph().observed().scope_premise.as_deref()
     }
 
-    /// The paths intentionally excluded from the source scope.
-    pub fn excluded_sources(&self) -> &[String] {
+    /// The files intentionally excluded from the source scope.
+    pub(crate) fn excluded_sources(&self) -> &[ExcludedSource] {
         &self.graph().observed().excluded_sources
     }
 
