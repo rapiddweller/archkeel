@@ -259,8 +259,7 @@ def test_observed_instances_do_not_close_a_generic_callback_site(
         (frame["locations"][key]["path"], frame["locations"][key]["line"])
         for page in frame["explain"]["audit"]["pages"]
         for row in page
-        if row["rule"] == "EXTERNALS-DECLARED"
-        and row.get("written_cause") == "generic_or_virtual"
+        if row["rule"] == "EXTERNALS-DECLARED" and row.get("written_cause") == "generic_or_virtual"
         for key in row["evidence"]
     }
     assert locations == {("crates/app/src/lib.rs", 1)}
