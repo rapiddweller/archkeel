@@ -67,7 +67,7 @@ fn import_records(reply: &mut Reply) -> Option<&mut Vec<Record<ImportFact>>> {
 #[test]
 fn supported_profile_does_not_remove_the_per_import_symbol_check(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use crate::{Cause, Decision, Graph, Model, Producer, Reason, Settings, Verdict};
+    use crate::{Cause, Graph, Model, Producer, Reason, Settings};
     use archkeel_contract::ParsedContract;
     use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
@@ -128,21 +128,10 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check(
         let graph = Graph::recorded(&reply.facts, settings).map_err(|r| r.to_string())?;
         let model = Model::of(&contract, graph).map_err(|r| r.1.to_string())?;
         let rule = contract.rules().first().ok_or("the selector rule")?;
-        let decision = model.scope(|scope| match scope.complete(rule) {
-            Ok(proof) => scope.pass(proof),
-            Err(reason) => Decision::unknown(reason),
-        });
-        assert_eq!(
-            matches!(decision.verdict(), Verdict::Pass(_)),
-            known,
-            "{decision:?}"
-        );
+        let receipt = model.prove_scope(rule);
+        assert_eq!(receipt.is_ok(), known, "{receipt:?}");
         if !known {
-            assert_eq!(decision.verdict(), &Verdict::Unknown);
-            assert_eq!(
-                decision.reason(),
-                Some(&Reason::NotComplete(Cause::Undecided(1)))
-            );
+            assert_eq!(receipt, Err(Reason::NotComplete(Cause::Undecided(1))));
         }
     }
     Ok(())

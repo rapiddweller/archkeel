@@ -4,7 +4,8 @@
 
 //! The external rule kinds of S2 over the frozen H-typescript reply with retargeted imports.
 
-use archkeel_model::{Decision, Incomplete, Model, Reason, RunGap, Settings, Verdict};
+use crate::{Decision, RunGap, Verdict};
+use archkeel_model::{Incomplete, Model, Reason, Settings};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply, shop_profile, shop_settings};
@@ -372,6 +373,6 @@ fn a_sibling_rule_comes_only_from_the_contract_of_the_model() {
     let pass = complete(&evaluate(&other)).unwrap();
     assert!(pass.passes(&other, "EXTERNAL-COMPLETE"));
     assert!(!pass.passes(&model, "EXTERNAL-COMPLETE"));
-    let run = model.scope(|s| s.run_complete([&pass]).map(|p| s.pass_run(p)));
+    let run = crate::run_proof::run_proof(&model, &[&pass]);
     assert_eq!(run.err(), Some(RunGap::NotPass(0)));
 }

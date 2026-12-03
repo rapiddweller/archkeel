@@ -7,7 +7,7 @@
 use std::fmt;
 
 use crate::status::Unexplained;
-use archkeel_model::RunGap;
+use archkeel_eval::RunGap;
 
 /// Why the engine ruling cannot be built.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -61,8 +61,10 @@ mod interface;
 mod layout;
 mod placement_row;
 mod run;
+mod run_proof;
 mod uml;
 mod unused_public;
+mod verdict;
 mod violation;
 
 #[cfg(test)]
@@ -73,7 +75,7 @@ mod layout_citation_tests;
 
 use archkeel_contract::{head_of, kind_of, FileSize, Rule, RuleKind};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{Decision, Model, ModelTree, Part, Reason, Unsupported, Verdict};
+use archkeel_model::{Model, ModelTree, Part, Reason, Unsupported};
 
 pub use builtin::{
     fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory,
@@ -82,7 +84,9 @@ pub use decide::Conformity;
 pub use file_size::OversizedFile;
 pub use placement_row::PlacedClass;
 pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
+pub use run_proof::{RunGap, RunPass};
 pub use uml::{decide_uml, UmlOutcome};
+pub use verdict::{Decision, Verdict};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
 
 /// The result of one rule.

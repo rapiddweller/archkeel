@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Cause, Model, Reason, Settings, Verdict};
+use crate::Verdict;
+use archkeel_model::{Cause, Model, Reason, Settings};
 use serde_json::{json, Value};
 
 use crate::direction_tests::{both, point, unchanged, MAIN, PAGE_IMPORT};

@@ -155,7 +155,7 @@ impl Model {
     }
 
     /// The serial of this model, distinct for each model of the process.
-    pub(crate) fn serial(&self) -> u64 {
+    pub fn serial(&self) -> u64 {
         self.serial
     }
 

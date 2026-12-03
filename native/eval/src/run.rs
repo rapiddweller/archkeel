@@ -4,9 +4,11 @@
 
 //! Decide runs and systems from the results of their rules and parts.
 
-use archkeel_model::{Decision, ModelTree, Reason, RunGap, RunPass};
+use archkeel_model::{ModelTree, Reason};
 
 use crate::decide::Conformity;
+use crate::run_proof::{pass_run, RunGap, RunPass};
+use crate::verdict::Decision;
 
 /// Whether the model covers the run, with the first reason when it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,7 +110,7 @@ pub fn decide_run<'a>(
     let status = run_verdict(rules, complete, unsupported);
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => {
-            Some(models.ok_or(None)?.pass_run(decisions).map_err(Some)?)
+            Some(pass_run(models.ok_or(None)?, decisions).map_err(Some)?)
         }
         Conformity::Unknown | Conformity::Fail => None,
     };

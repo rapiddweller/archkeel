@@ -4,50 +4,17 @@
 
 //! The proof that a rule saw the whole domain of its model (AD-363, AD-378).
 //!
-//! `Model::scope` gives a `Scope` with a brand: a lifetime that only this call has. The proof
-//! `ScopeComplete` carries the brand of its model, and `Scope::pass` takes only a proof of the
-//! same brand. So a proof cannot be used with another model, cannot outlive its scope, and no
-//! other module or crate can make one. A proof is not `Clone`: `pass` uses it up, so one proof
-//! gives one PASS.
-//!
-//! `Scope::complete` makes the proof for one rule of the contract of the model (slice S4). It
+//! `Model::prove_scope` makes a receipt for one rule of the contract of the model (slice S4). It
 //! reads the state of the scope that the model made one time (`proof.rs`), then what only the
 //! rule has: its receipt (the rule selects a module of the reply) and its undecided positions (a
 //! dynamic import that reaches it). A rule kind whose receipt the model does not know gives no
-//! proof (`Unsupported::Rule`): the slice of that kind adds its receipt here.
-//!
-//! The use that compiles:
-//!
-//! ```
-//! fn decide(model: &archkeel_model::Model, rule: &archkeel_contract::Rule)
-//!     -> Option<archkeel_model::Decision> {
-//!     model.scope(|scope| scope.complete(rule).ok().map(|proof| scope.pass(proof)))
-//! }
-//! ```
-//!
-//! A proof of one model cannot decide a rule of another model:
-//!
-//! ```compile_fail,E0521
-//! fn decide(a: &archkeel_model::Model, b: &archkeel_model::Model, rule: &archkeel_contract::Rule) {
-//!     a.scope(|a| b.scope(|b| a.complete(rule).ok().map(|proof| b.pass(proof))));
-//! }
-//! ```
-//!
-//! A proof cannot leave its scope:
-//!
-//! ```compile_fail,E0521
-//! fn keep(model: &archkeel_model::Model, rule: &archkeel_contract::Rule) {
-//!     let mut proof = None;
-//!     model.scope(|scope| proof = scope.complete(rule).ok());
-//!     drop(proof);
-//! }
-//! ```
+//! receipt (`Unsupported::Rule`). The receipt binds the checked scope to its model and rule.
 //!
 //! A crate outside the model cannot make the proof:
 //!
-//! ```compile_fail,E0603
-//! fn forge<'id>() -> archkeel_model::scope::ScopeComplete<'id> {
-//!     archkeel_model::scope::ScopeComplete { brand: std::marker::PhantomData, rule: String::new() }
+//! ```compile_fail,E0451
+//! fn forge() -> archkeel_model::ScopeComplete {
+//!     archkeel_model::ScopeComplete { serial: 0, rule: String::new() }
 //! }
 //! ```
 
@@ -64,7 +31,6 @@ use crate::model::Model;
 use crate::reason::Reason;
 use crate::receipts::{GapScope, ScanProof};
 use crate::scope_order::RunCoverage;
-use crate::verdict::Decision;
 use crate::window_effects;
 
 use crate::brand::Brand;
@@ -80,11 +46,18 @@ pub fn rule_window_kinds(kind: RuleKind) -> Vec<WindowKind> {
         .collect()
 }
 
-/// The proof that the model of the brand `'id` saw the whole scope of one rule of its run.
-#[derive(Debug)]
-pub struct ScopeComplete<'id> {
-    brand: Brand<'id>,
+/// The receipt that one model saw the whole scope of one rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScopeComplete {
+    serial: u64,
     rule: String,
+}
+
+impl ScopeComplete {
+    /// True when this receipt covers the given rule of the given model.
+    pub fn covers(&self, model: &Model, rule: &str) -> bool {
+        self.serial == model.serial() && self.rule == rule
+    }
 }
 
 /// The model of one `Model::scope` call, with its brand.
@@ -95,10 +68,17 @@ pub struct Scope<'id, 'm> {
 }
 
 impl Model {
-    /// The PASS of a rule with no observed violations, or the reason it has none. Only the model
-    /// can mint the PASS; `eval` turns the reason into an UNKNOWN (AD-2260, rule 13).
-    pub fn prove_scope(&self, rule: &Rule) -> Result<Decision, Reason> {
-        self.scope(|scope| scope.complete(rule).map(|proof| scope.pass(proof)))
+    /// The coverage receipt for the rule, or the first reason that holds its scope.
+    pub fn prove_scope(&self, rule: &Rule) -> Result<ScopeComplete, Reason> {
+        crate::scope_order::rule(self, rule)?;
+        Ok(self.scope_receipt(head_of(rule).id().as_text().to_owned()))
+    }
+
+    fn scope_receipt(&self, rule: String) -> ScopeComplete {
+        ScopeComplete {
+            serial: self.serial(),
+            rule,
+        }
     }
 
     /// The ordered causes that hold a rule.
@@ -147,15 +127,10 @@ impl Model {
         .map(|held| Cause::ScopedGaps(held).into())
     }
 
-    /// The PASS of a rule that reads only the layout, or the reason it has none.
-    pub fn prove_layout(&self, rule: String) -> Result<Decision, Reason> {
+    /// The layout coverage receipt, or the reason that holds it.
+    pub fn prove_layout(&self, rule: String) -> Result<ScopeComplete, Reason> {
         match self.layout_state() {
-            crate::proof::State::Complete => Ok(self.scope(|scope| {
-                scope.pass(ScopeComplete {
-                    brand: PhantomData,
-                    rule,
-                })
-            })),
+            crate::proof::State::Complete => Ok(self.scope_receipt(rule)),
             crate::proof::State::Incomplete(reason) => Err(reason.clone()),
             crate::proof::State::Unread(part) => Err(part.clone().into()),
         }
@@ -172,15 +147,13 @@ impl Model {
             .collect()
     }
 
-    /// The PASS of the window inventory, or why the inventory is not complete.
-    pub fn prove_window_inventory(&self, rule: &FixedRuntimeLoadRule) -> Result<Decision, Reason> {
+    /// The coverage receipt for the window inventory, or the reason that holds it.
+    pub fn prove_window_inventory(
+        &self,
+        rule: &FixedRuntimeLoadRule,
+    ) -> Result<ScopeComplete, Reason> {
         self.window_inventory()?;
-        Ok(self.scope(|scope| {
-            scope.pass(ScopeComplete {
-                brand: PhantomData,
-                rule: rule.windows_id(),
-            })
-        }))
+        Ok(self.scope_receipt(rule.windows_id()))
     }
 
     /// Every window of the run, approved or open.
@@ -290,18 +263,6 @@ impl<'id, 'm> Scope<'id, 'm> {
         self.model
     }
 
-    /// The scope proof of one rule of the contract of this model, or the reason that it has
-    /// none. The causes are read in the one order of `scope_order.rs`: a fact that makes the scope
-    /// incomplete comes before a part that the core cannot read (with a fact, the reference
-    /// engine gives UNKNOWN too).
-    pub fn complete(&self, rule: &Rule) -> Result<ScopeComplete<'id>, Reason> {
-        crate::scope_order::rule(self.model, rule)?;
-        Ok(ScopeComplete {
-            brand: PhantomData,
-            rule: head_of(rule).id().as_text().to_owned(),
-        })
-    }
-
     /// Every cause that holds `rule`, the first one first (AD-1330). Empty when the scope of the rule is complete.
     pub fn causes(&self, rule: &Rule) -> Vec<Reason> {
         crate::scope_order::rule_causes(self.model, rule)
@@ -314,7 +275,7 @@ impl<'id, 'm> Scope<'id, 'm> {
 
     /// The scope state of the whole run: `Ok` only when the model has no cause and no unread
     /// part. The status of a frame reads it (lead decision L-35b): a run whose scope is not
-    /// complete is never PASS, also with zero rules. It reads the same sources as `complete`, in
+    /// complete is never PASS, also with zero rules. It reads the same sources as `prove_scope`, in
     /// the run order of `scope_order.rs`.
     ///
     /// Slice S7 (AD-384): each kept pair gap holds the run. AD-418: a gap that the drop rule
@@ -342,13 +303,6 @@ impl<'id, 'm> Scope<'id, 'm> {
             Some(held) => Err(Reason::NotComplete(Cause::AllowedPairGaps(held))),
             None => Ok(()),
         }
-    }
-
-    /// PASS, with a proof of this scope.
-    /// The PASS names the rule of the proof and the serial of the model.
-    pub fn pass(&self, proof: ScopeComplete<'id>) -> Decision {
-        let ScopeComplete { brand: _, rule } = proof;
-        Decision::passed(rule, self.model.serial())
     }
 }
 

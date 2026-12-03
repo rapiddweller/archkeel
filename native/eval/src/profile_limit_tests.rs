@@ -11,8 +11,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::{Decision, RunGap, Verdict};
 use archkeel_contract::RuleKind;
-use archkeel_model::{Cause, Model, Part, Reason, RunGap, Unsupported, Verdict};
+use archkeel_model::{Cause, Model, Part, Reason, Unsupported};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -50,9 +51,13 @@ fn found(
         })
         .collect();
     let run = model.scope(|scope| scope.run());
-    let passed = |d: &&archkeel_model::Decision| matches!(d.verdict(), Verdict::Pass(_));
-    let decisions = outcomes.iter().filter_map(|o| o.decision()).filter(passed);
-    let proof = model.scope(|scope| scope.run_complete(decisions).err());
+    let passed = |d: &&Decision| matches!(d.verdict(), Verdict::Pass(_));
+    let decisions: Vec<_> = outcomes
+        .iter()
+        .filter_map(|o| o.decision())
+        .filter(passed)
+        .collect();
+    let proof = crate::run_proof::run_proof(&model, &decisions).err();
     Some(Found { rules, run, proof })
 }
 

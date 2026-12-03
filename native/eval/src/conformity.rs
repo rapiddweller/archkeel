@@ -11,7 +11,7 @@
 
 #[cfg(test)]
 mod tests {
-    use archkeel_model::Verdict;
+    use crate::Verdict;
 
     use crate::Conformity;
     use crate::Conformity::{ConditionalPass, Fail, Pass, Unknown};

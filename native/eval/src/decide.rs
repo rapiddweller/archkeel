@@ -6,13 +6,14 @@
 //!
 //! Reference engine: `ir/decisions.py` `_rule_status` and `rule_assessments`. The order is its
 //! order: violations give FAIL (a violation is a fact also in an incomplete scope); else the
-//! scope proof of the model decides (`Scope::complete`, AD-378): an incomplete observation, a
+//! evaluator reads the coverage receipt (`Model::prove_scope`, AD-378): an incomplete observation, a
 //! rule without a receipt and a rule with an undecided position give UNKNOWN with the reason;
 //! a complete scope gives PASS.
 
 use archkeel_contract::Rule;
-use archkeel_model::{Decision, Model, Verdict};
+use archkeel_model::Model;
 
+use crate::verdict::{Decision, Verdict};
 use crate::violation::Violation;
 
 /// The result of a rule, a part or a system, ordered by strength of finding.
@@ -61,5 +62,5 @@ pub(crate) fn decide(model: &Model, rule: &Rule, violations: &[Violation]) -> De
     if !violations.is_empty() {
         return Decision::fail();
     }
-    model.prove_scope(rule).unwrap_or_else(Decision::unknown)
+    Decision::from_scope(model.prove_scope(rule))
 }

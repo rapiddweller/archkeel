@@ -5,7 +5,8 @@
 //! The receipt and the rule check of `Scope::complete` (slice S4, AD-378): a proof is only for a
 //! rule of the contract of the model, of a kind whose receipt the model knows.
 
-use archkeel_model::{Decision, Model, Part, Reason, Unsupported, Verdict};
+use crate::{Decision, Verdict};
+use archkeel_model::{Model, Part, Reason, Unsupported};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, decision, reply, set_component, set_rule, shop_settings};
@@ -45,10 +46,10 @@ fn a_rule_of_another_contract_gets_no_proof() {
         return assert_eq!("the model derives", "");
     };
     let rule = &other.rules()[1];
-    let reason = model.scope(|scope| scope.complete(rule).err());
+    let reason = model.prove_scope(rule).err();
     assert_eq!(reason, Some(unread(Part::ForeignRule)));
     let own_rule = &own.rules()[1];
-    assert!(model.scope(|scope| scope.complete(own_rule).is_ok()));
+    assert!(model.prove_scope(own_rule).is_ok());
 }
 
 #[test]
@@ -61,7 +62,7 @@ fn a_kind_whose_receipt_the_model_does_not_know_gets_no_proof() {
     };
     for rule in own.rules() {
         let kind = archkeel_contract::kind_of(rule);
-        let reason = model.scope(|scope| scope.complete(rule).err());
+        let reason = model.prove_scope(rule).err();
         use archkeel_contract::RuleKind as K;
         let expected = match kind {
             K::CompleteAssignment
@@ -111,11 +112,9 @@ fn a_pass_names_its_rule_and_its_model() {
         return assert_eq!("the models derive", "");
     };
     let rule = &own.rules()[1];
-    let pass = a.scope(|scope| scope.complete(rule).ok().map(|proof| scope.pass(proof)));
-    let Some(pass) = pass else {
-        return assert_eq!("the rule passes", "");
-    };
+    let pass = Decision::from_scope(a.prove_scope(rule));
     assert!(pass.passes(&a, "ASSIGNMENT"));
+    assert_eq!(pass.reason(), None);
     assert!(!pass.passes(&b, "ASSIGNMENT"));
     assert!(!pass.passes(&a, "LAYOUT"));
     assert!(!Decision::fail().passes(&a, "ASSIGNMENT"));

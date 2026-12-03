@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_model::{Model, Verdict};
+use crate::Verdict;
+use archkeel_model::Model;
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply_or_refusal, shop_settings};

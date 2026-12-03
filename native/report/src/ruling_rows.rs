@@ -7,11 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_eval::Outcome;
-use archkeel_model::{
-    Decision, Model, ModelTree, Reason, UmlGap, UmlTarget, Verdict as ModelVerdict, Window,
-    WindowDecision,
-};
+use archkeel_eval::{Decision, Outcome, Verdict as ModelVerdict};
+use archkeel_model::{Model, ModelTree, Reason, UmlGap, UmlTarget, Window, WindowDecision};
 
 use crate::{
     build_error::BuildError, head::RuleVerdict, status::Unexplained,

@@ -10,7 +10,7 @@ use archkeel_contract::{Contract, ParsedContract, Rule};
 use archkeel_facts::envelope::{Facts, Profile};
 use serde_json::{json, Value};
 
-use crate::{Decision, Graph, Model, Producer, Reason, Settings, Verdict};
+use crate::{Graph, Model, Producer, Reason, Settings};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const OWNER: &str = "shop.src.data.local_x2e_ts";
@@ -64,19 +64,26 @@ fn of(contract: &Contract, facts: &Facts) -> Result<Model, Box<dyn std::error::E
     Model::of(contract, graph).map_err(|r| r.1.to_string().into())
 }
 
-fn decide(model: &Model) -> Result<Decision, String> {
+#[derive(Debug)]
+enum Evidence {
+    Match,
+    Covered,
+    Held(Reason),
+}
+
+fn observe(model: &Model) -> Result<Evidence, String> {
     let rule = model.contract().rules().first().ok_or("no rule")?;
     let Rule::ForbiddenConstruct(construct) = rule else {
         return Err("wrong rule".to_owned());
     };
     let matched = crate::construct_matches(model, construct).map_err(|r| r.to_string())?;
     if matched.iter().any(|m| m.known) {
-        return Ok(Decision::fail());
+        return Ok(Evidence::Match);
     }
-    Ok(model.scope(|scope| match scope.complete(rule) {
-        Ok(proof) => scope.pass(proof),
-        Err(reason) => Decision::unknown(reason),
-    }))
+    Ok(match model.prove_scope(rule) {
+        Ok(_) => Evidence::Covered,
+        Err(reason) => Evidence::Held(reason),
+    })
 }
 
 fn record(reply: &mut Value, kind: &str, data: Value) {
@@ -105,13 +112,10 @@ fn selector_capabilities(status: Option<&str>) -> Value {
 fn complete_absence_passes_only_through_the_scope_proof() -> Result<(), Box<dyn std::error::Error>>
 {
     let model = model(json!({}), |_| {})?;
-    assert!(matches!(decide(&model)?.verdict(), Verdict::Pass(_)));
+    assert!(matches!(observe(&model)?, Evidence::Covered));
     let missing = self::model(json!({"source": "absent"}), |_| {})?;
-    let decision = decide(&missing)?;
-    assert!(matches!(decision.verdict(), Verdict::Unknown));
-    assert!(decision
-        .reason()
-        .is_some_and(|r| r.to_string().contains("selects no module")));
+    assert!(matches!(observe(&missing)?, Evidence::Held(reason)
+        if reason.to_string().contains("selects no module")));
     Ok(())
 }
 
@@ -145,10 +149,10 @@ fn a_signal_payload_cannot_change_the_record_kind_or_borrow_its_allowance(
                 }
             },
         )?;
-        let decision = decide(&model)?;
+        let evidence = observe(&model)?;
         assert!(
-            matches!(decision.verdict(), Verdict::Fail),
-            "{kind}/{signal}: {decision:?}"
+            matches!(evidence, Evidence::Match),
+            "{kind}/{signal}: {evidence:?}"
         );
     }
     Ok(())
@@ -169,13 +173,13 @@ fn exact_and_prefix_exemptions_have_pass_fail_and_unknown_cases(
                     json!({"owner": OWNER, "construct": "assert"}),
                 );
             })?;
-            let decision = decide(&model)?;
+            let evidence = observe(&model)?;
             assert_eq!(
-                matches!(decision.verdict(), Verdict::Pass(_)),
+                matches!(evidence, Evidence::Covered),
                 pass,
-                "{key} {decision:?}"
+                "{key} {evidence:?}"
             );
-            assert_eq!(matches!(decision.verdict(), Verdict::Fail), !pass);
+            assert_eq!(matches!(evidence, Evidence::Match), !pass);
         }
         let incomplete = model(json!({key: [OWNER]}), |v| {
             record(
@@ -188,7 +192,7 @@ fn exact_and_prefix_exemptions_have_pass_fail_and_unknown_cases(
             v["facts"]["coverage"]["full_scope"] = json!(false);
             v["facts"]["coverage"]["gaps"] = json!([{"id": "UNKNOWN-gap", "evidence_class": "UNKNOWN", "area": "source", "kind": "collection_gap", "title": "gap", "subjects": [], "evidence_ids": [], "fact_ids": [], "rule_ids": [], "provenance": [], "data": {"reason": "gap"}}]);
         })?;
-        assert!(matches!(decide(&incomplete)?.verdict(), Verdict::Unknown));
+        assert!(matches!(observe(&incomplete)?, Evidence::Held(_)));
     }
     Ok(())
 }
@@ -238,21 +242,18 @@ fn each_selector_role_matches_identity_and_never_passes_an_empty_inventory(
                     "operation": "compare", "receiver_binding": null, "receiver_parameter": null}),
                 );
             })?;
-            let result = decide(&model)?;
+            let result = observe(&model)?;
             assert_eq!(
-                matches!(result.verdict(), Verdict::Pass(_)),
+                matches!(result, Evidence::Covered),
                 expected == "PASS",
                 "{role} {result:?}"
             );
-            assert_eq!(
-                matches!(result.verdict(), Verdict::Fail),
-                expected == "FAIL"
-            );
+            assert_eq!(matches!(result, Evidence::Match), expected == "FAIL");
         }
         let empty = model(options, |v| {
             v["facts"]["capabilities"]["constructs"] = selector_capabilities(Some("supported"));
         })?;
-        assert!(matches!(decide(&empty)?.verdict(), Verdict::Unknown));
+        assert!(matches!(observe(&empty)?, Evidence::Held(_)));
     }
     Ok(())
 }
@@ -263,13 +264,13 @@ fn a_selector_receipt_needs_complete_capability_and_producer_evidence(
     let options = json!({"constructs": ["string_literal_compare"], "selector": {
         "receiver": "shop.Connection", "member": "backend", "role": "equality", "literal": "forbidden"}});
     let producer = Profile::Python.as_str();
-    for (status, adapter, literal, expected) in [
-        (None, producer, "other", Verdict::Unknown),
-        (Some("partial"), producer, "other", Verdict::Unknown),
-        (Some("unsupported"), producer, "other", Verdict::Unknown),
-        (Some("decided"), producer, "other", Verdict::Unknown),
-        (Some("supported"), "external", "other", Verdict::Unknown),
-        (None, producer, "forbidden", Verdict::Fail),
+    for (status, adapter, literal, matched) in [
+        (None, producer, "other", false),
+        (Some("partial"), producer, "other", false),
+        (Some("unsupported"), producer, "other", false),
+        (Some("decided"), producer, "other", false),
+        (Some("supported"), "external", "other", false),
+        (None, producer, "forbidden", true),
     ] {
         let model = model(options.clone(), |v| {
             v["facts"]["profile"] = json!(producer);
@@ -284,16 +285,18 @@ fn a_selector_receipt_needs_complete_capability_and_producer_evidence(
                        "receiver_parameter": null}),
             );
         })?;
-        let decision = decide(&model)?;
-        assert_eq!(
-            decision.verdict(),
-            &expected,
-            "{status:?} {adapter} {literal}"
+        let evidence = observe(&model)?;
+        assert!(
+            matches!(
+                (&evidence, matched),
+                (Evidence::Match, true) | (Evidence::Held(_), false)
+            ),
+            "{status:?} {adapter} {literal}: {evidence:?}"
         );
         if adapter != producer {
             assert!(matches!(
-                decision.reason(),
-                Some(Reason::NotComplete(crate::Cause::Producer))
+                evidence,
+                Evidence::Held(Reason::NotComplete(crate::Cause::Producer))
             ));
         }
     }
@@ -332,13 +335,13 @@ fn type_ignore_allowances_bind_each_field_and_cannot_hide_an_unread_file(
                 }
             },
         )?;
-        let decision = decide(&model)?;
+        let evidence = observe(&model)?;
         assert_eq!(
-            matches!(decision.verdict(), Verdict::Pass(_)),
+            matches!(evidence, Evidence::Covered),
             field.is_none(),
-            "{field:?} {decision:?}"
+            "{field:?} {evidence:?}"
         );
-        assert_eq!(matches!(decision.verdict(), Verdict::Fail), field.is_some());
+        assert_eq!(matches!(evidence, Evidence::Match), field.is_some());
     }
     let unknown = model(
         json!({"constructs": ["type_ignore"], "allowed_type_ignores": [allowance]}),
@@ -354,7 +357,7 @@ fn type_ignore_allowances_bind_each_field_and_cannot_hide_an_unread_file(
                 "evidence_ids": [], "fact_ids": [], "rule_ids": [], "provenance": [], "data": {"reason": "unread file", "module": OWNER}}]);
         },
     )?;
-    assert!(matches!(decide(&unknown)?.verdict(), Verdict::Unknown));
+    assert!(matches!(observe(&unknown)?, Evidence::Held(_)));
     Ok(())
 }
 
@@ -397,12 +400,11 @@ fn selectors_with_wrong_or_missing_identity_are_unknown() -> Result<(), Box<dyn 
                 "status": status, "operation": "compare", "receiver_binding": null, "receiver_parameter": null}),
             );
         })?;
-        let decision = decide(&model)?;
+        let evidence = observe(&model)?;
         assert!(
-            matches!(decision.verdict(), Verdict::Unknown),
-            "{role} {receiver:?} {decision:?}"
+            matches!(evidence, Evidence::Held(_)),
+            "{role} {receiver:?} {evidence:?}"
         );
-        assert!(decision.reason().is_some());
     }
     Ok(())
 }
@@ -412,9 +414,9 @@ fn actual_symbol_subjects_do_not_widen_to_the_containing_module(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let owner = "shop.src.presentation.page_x2e_ts.page";
     let present = model(json!({"source": owner}), |_| {})?;
-    assert!(matches!(decide(&present)?.verdict(), Verdict::Pass(_)));
+    assert!(matches!(observe(&present)?, Evidence::Covered));
     let missing = model(json!({"source": format!("{owner}.missing")}), |_| {})?;
-    assert!(matches!(decide(&missing)?.verdict(), Verdict::Unknown));
+    assert!(matches!(observe(&missing)?, Evidence::Held(_)));
     let not_selected = model(json!({"source": owner}), |v| {
         record(
             v,
@@ -422,6 +424,6 @@ fn actual_symbol_subjects_do_not_widen_to_the_containing_module(
             json!({"owner": OWNER, "construct": "assert"}),
         );
     })?;
-    assert!(matches!(decide(&not_selected)?.verdict(), Verdict::Pass(_)));
+    assert!(matches!(observe(&not_selected)?, Evidence::Covered));
     Ok(())
 }

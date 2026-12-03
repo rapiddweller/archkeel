@@ -34,9 +34,7 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
         .filter_map(|outcome| outcome.decision().cloned())
         .collect();
     assert!(passes[0].passes(foreign.root(), "EXTERNAL-COMPLETE"));
-    assert!(model
-        .root()
-        .scope(|scope| scope.run_complete(&passes).is_err()));
+    assert!(!passes[0].passes(model.root(), "EXTERNAL-COMPLETE"));
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     assert_eq!(ruling.decided().status(), Status::Fail);
 }

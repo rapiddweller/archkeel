@@ -3,16 +3,17 @@
 // SPDX-License-Identifier: MIT
 
 //! The verdicts of the two built-in rows: the fixed runtime load rule and the window inventory.
-//! Only `eval` makes a FAIL or an UNKNOWN (AD-2260, rule 13). The model mints the PASS.
+//! Eval decides from the model's coverage and findings (AD-2260, rule 13).
 
 use std::collections::BTreeSet;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
 use archkeel_model::{
-    indirect_anchor, Cause, Decision, FixedRuntimeLoad, ModelTree, Reason, Verdict, Window,
-    WindowDecision,
+    indirect_anchor, Cause, FixedRuntimeLoad, ModelTree, Reason, Window, WindowDecision,
 };
+
+use crate::verdict::{Decision, Verdict};
 
 fn contract_hold(decision: Decision, hold: Option<&str>) -> Decision {
     match (decision.verdict(), hold) {
@@ -41,15 +42,13 @@ pub fn fixed_runtime_load<'m>(
     if let Some(reason) = model.runtime_load_hold() {
         return (Decision::unknown(reason), loads);
     }
-    let decision = model
-        .prove_layout(rule.id())
-        .unwrap_or_else(Decision::unknown);
+    let decision = Decision::from_scope(model.prove_layout(rule.id()));
     (contract_hold(decision, hold), loads)
 }
 
 /// The window inventory: every finding, whether the inventory is complete, and the decision.
 pub struct Inventory {
-    /// FAIL for an open window, UNKNOWN for an incomplete inventory, else the PASS of the model.
+    /// FAIL for an open window, UNKNOWN for an incomplete inventory, else PASS.
     pub decision: Decision,
     /// Every window of the run.
     pub findings: Vec<Window>,
@@ -72,7 +71,7 @@ pub fn windows_accepted(
     let decision = if findings.iter().any(|window| window.approval.is_none()) {
         Decision::fail()
     } else {
-        proof.unwrap_or_else(Decision::unknown)
+        Decision::from_scope(proof)
     };
     Ok(Inventory {
         decision: contract_hold(decision, hold),

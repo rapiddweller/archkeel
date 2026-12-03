@@ -548,7 +548,7 @@
         },
         {
           "component": "model-proof",
-          "rationale": "Take the scope proof, a receipt or the verdict that only the proof gives (AD-363)."
+          "rationale": "Publish coverage receipts and observations for eval (AD-2260, rule 13)."
         },
         {
           "component": "model-uml",
@@ -563,7 +563,6 @@
         "native.archkeel_model:ComponentId",
         "native.archkeel_model:CoverageGap",
         "native.archkeel_model:Cycle",
-        "native.archkeel_model:Decision",
         "native.archkeel_model:Direction",
         "native.archkeel_model:Edge",
         "native.archkeel_model:ExactCall",
@@ -594,8 +593,7 @@
         "native.archkeel_model:PublicItem",
         "native.archkeel_model:Reason",
         "native.archkeel_model:Resolved",
-        "native.archkeel_model:RunGap",
-        "native.archkeel_model:RunPass",
+        "native.archkeel_model:ScopeComplete",
         "native.archkeel_model:Scoped",
         "native.archkeel_model:Section",
         "native.archkeel_model:Settings",
@@ -615,7 +613,6 @@
         "native.archkeel_model:Unsupported",
         "native.archkeel_model:Unused",
         "native.archkeel_model:UsedPremise",
-        "native.archkeel_model:Verdict",
         "native.archkeel_model:Window",
         "native.archkeel_model:WindowDecision",
         "native.archkeel_model:WindowDiagnosis",
@@ -1132,11 +1129,9 @@
         "native.archkeel_model.gap_effects",
         "native.archkeel_model.premises",
         "native.archkeel_model.receipts",
-        "native.archkeel_model.run",
         "native.archkeel_model.scope",
         "native.archkeel_model.scope_order",
         "native.archkeel_model.scope_receipt",
-        "native.archkeel_model.verdict",
         "native.archkeel_model.window_effects"
       ],
       "responsibilities": [
@@ -1195,18 +1190,13 @@
         "native.archkeel_model.premises:premise_words",
         "native.archkeel_model.premises:rule_premises",
         "native.archkeel_model.receipts:forbidden_argument_violations",
-        "native.archkeel_model.run:Model",
-        "native.archkeel_model.run:ModelTree",
-        "native.archkeel_model.run:RunGap",
-        "native.archkeel_model.run:RunPass",
         "native.archkeel_model.scope:Model",
+        "native.archkeel_model.scope:ScopeComplete",
         "native.archkeel_model.scope:rule_window_kinds",
         "native.archkeel_model.scope:uml_coverage",
         "native.archkeel_model.scope:uml_run",
         "native.archkeel_model.scope_receipt:call_owner_violations",
-        "native.archkeel_model.scope_receipt:unused_allowances",
-        "native.archkeel_model.verdict:Decision",
-        "native.archkeel_model.verdict:Verdict"
+        "native.archkeel_model.scope_receipt:unused_allowances"
       ],
       "decided_by": "architect"
     },
@@ -1342,6 +1332,7 @@
         "native.archkeel_eval:ConstructViolation",
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
+        "native.archkeel_eval:Decision",
         "native.archkeel_eval:IndirectReport",
         "native.archkeel_eval:Inventory",
         "native.archkeel_eval:Layered",
@@ -1349,10 +1340,13 @@
         "native.archkeel_eval:OversizedFile",
         "native.archkeel_eval:PlacedClass",
         "native.archkeel_eval:Published",
+        "native.archkeel_eval:RunGap",
         "native.archkeel_eval:RunOutcome",
+        "native.archkeel_eval:RunPass",
         "native.archkeel_eval:RunScope",
         "native.archkeel_eval:SystemOutcome",
         "native.archkeel_eval:UmlOutcome",
+        "native.archkeel_eval:Verdict",
         "native.archkeel_eval:Violation",
         "native.archkeel_eval:decide_run",
         "native.archkeel_eval:decide_system",
@@ -1510,7 +1504,9 @@
         "native.archkeel_eval.builtin",
         "native.archkeel_eval.decide",
         "native.archkeel_eval.run",
-        "native.archkeel_eval.uml"
+        "native.archkeel_eval.run_proof",
+        "native.archkeel_eval.uml",
+        "native.archkeel_eval.verdict"
       ],
       "responsibilities": [
         "Fold the violations and the scope proof of one rule into its decision (AD-363).",
@@ -1534,7 +1530,12 @@
         },
         {
           "component": "model-proof",
-          "rationale": "Call the methods of the scope, the verdict and the run proof (#953: a method of another module is a use of that module)."
+          "rationale": "Read the coverage receipt and check that it covers the model and rule."
+        },
+        {
+          "component": "model-run",
+          "rationale": "Bind the run proof to the identities of the models that supplied the evidence (AD-2260, rule 13).",
+          "decided_by": "architect"
         },
         {
           "component": "eval-violation",
@@ -1560,8 +1561,12 @@
         "native.archkeel_eval.run:decide_run",
         "native.archkeel_eval.run:decide_system",
         "native.archkeel_eval.run:run_scope",
+        "native.archkeel_eval.run_proof:RunGap",
+        "native.archkeel_eval.run_proof:RunPass",
         "native.archkeel_eval.uml:UmlOutcome",
-        "native.archkeel_eval.uml:decide_uml"
+        "native.archkeel_eval.uml:decide_uml",
+        "native.archkeel_eval.verdict:Decision",
+        "native.archkeel_eval.verdict:Verdict"
       ],
       "decided_by": "architect"
     },

@@ -8,9 +8,10 @@
 //! `data` import `repository` too. A rule of a mount must read only the imports and the modules
 //! of its domain, the owners of its clipped contract, and the proof of its own model.
 
+use crate::Verdict;
 use archkeel_contract::policy::{assemble_tree, ContractTree};
 use archkeel_contract::ParsedContract;
-use archkeel_model::{Cause, Graph, ModelTree, Reason, Verdict};
+use archkeel_model::{Cause, Graph, ModelTree, Reason};
 use serde_json::{json, Value};
 
 use crate::tests::{reply, shop_settings};

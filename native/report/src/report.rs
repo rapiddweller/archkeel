@@ -6,7 +6,7 @@
 
 use crate::head::Status;
 use archkeel_eval::RunOutcome;
-use archkeel_model::{Decision, RunPass};
+use archkeel_eval::{Decision, RunPass};
 
 /// The mark of a report built from the Decision of the evaluator. It keeps that Decision.
 #[derive(Clone, Debug, PartialEq, Eq)]

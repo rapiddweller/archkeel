@@ -11,7 +11,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem, Verdict};
+use crate::Verdict;
+use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem};
 use serde_json::{json, Value};
 
 use crate::evaluate;

@@ -23,7 +23,7 @@
 //! R5. A ruling from a bare verdict: `rule` takes the model, not a `Verdict` (E0308).
 //!
 //! ```compile_fail,E0308
-//! use archkeel_model::Verdict;
+//! use archkeel_eval::Verdict;
 //! use archkeel_report::{rule, Named, Ruling};
 //! fn ruling(pass: Verdict) -> Option<Ruling> { rule(pass, Named::default()).ok() }
 //! ```
@@ -72,7 +72,7 @@
 //! ```
 //!
 //! R12. A ruling from one model of a tree: `rule` takes the whole `ModelTree`, so the run proof
-//! of a tree has one maker, `ModelTree::pass_run` (AD-385) (E0308).
+//! of a tree comes from eval (AD-385) (E0308).
 //!
 //! ```compile_fail,E0308
 //! use archkeel_model::{Model, Reason};

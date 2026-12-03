@@ -6,10 +6,9 @@
 
 use std::io::{Read, Write};
 
+use crate::{Decision, Verdict};
 use archkeel_contract::{Contract, ParsedContract};
-use archkeel_model::{
-    Cause, Decision, Incomplete, Model, Producer, Reason, Settings, Unsupported, Verdict,
-};
+use archkeel_model::{Cause, Incomplete, Model, Producer, Reason, Settings, Unsupported};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
