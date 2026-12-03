@@ -163,11 +163,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (&outside.modules, &outside.binders, &outside_imports),
         &bounds,
     );
-    let outside_gaps =
-        outside.escape_gaps(outside_escapes, &outside_imports.records, &mut evidence);
+    let outside_gaps = outside.escape_gaps(outside_escapes, &mut evidence);
     let mut written = outside.written;
     written.extend(escapes.modules.iter().cloned());
-    let uses = module_uses::find(modules, &binders, &collected.records, |record| {
+    let uses = module_uses::find(modules, &collected.guards, &collected.records, |record| {
         collected.bound_modules(record)
     });
     collected.add_uses(
@@ -289,12 +288,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(found.into_iter().chain(outside::gaps(&outside.withheld)));
     unknowns.extend(outside.unread);
     unknowns.extend(outside_gaps);
-    unknowns.extend(escapes.gaps(
-        &covered,
-        (&uses::unproved_imports(&imports), &written),
-        &mut evidence,
-        None,
-    ));
+    unknowns.extend(escapes.gaps(&covered, &mut evidence, None));
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();

@@ -10,8 +10,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from core_support import EMPTY_GRAPH
 from corpus_support import commit_tree
-from test_cli_native_python_imports import BASE, project, rows, verdict
+from test_cli_native_python_imports import BASE, RULE, project, rows, verdict
 
 
 def test_write_through_a_local_module_alias_has_its_own_window(
@@ -24,7 +25,10 @@ def test_write_through_a_local_module_alias_has_its_own_window(
         "p.f = secret\n"
         "assert pub.f() == 42\n"
     )
-    root = project(tmp_path, {**BASE, "src/app/client.py": source})
+    rules = [{**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"}]
+    graph = EMPTY_GRAPH.replace("flowchart LR\n", "flowchart LR\n    client --> service\n")
+    files = {**BASE, "src/app/client.py": source, "p": graph}
+    root = project(tmp_path, files, contract_rules=rules)
     subprocess.run([sys.executable, "-c", source], cwd=root / "src", check=True)
     result = verdict(release_core, root)
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
@@ -33,7 +37,14 @@ def test_write_through_a_local_module_alias_has_its_own_window(
     assert len(writers) == 1, windows
     writer = writers[0]
     assert (writer["file"], writer["line"]) == ("src/app/client.py", 4)
-    assert writer["runtime_site"]["witness"]["python_writer"]["modules"] == ["app.service"]
+    assert writer["runtime_site"]["witness"]["python_writer"]["modules"] == []
+    [escape] = [window for window in windows if window.get("window_kind") == "python_runtime"]
+    _approve(root, escape)
+    assert rows(verdict(release_core, root))["WINDOWS-ACCEPTED"] == "FAIL"
+    _approve(root, writer)
+    result = verdict(release_core, root)
+    assert rows(result)["WINDOWS-ACCEPTED"] == "CONDITIONAL_PASS", result
+    assert result["status"] == "CONDITIONAL_PASS" and result["exit_code"] == 0
 
 
 def _writer_evidence(source: str, receiver: str = "service", line: int = 2) -> list[str]:
@@ -96,29 +107,11 @@ def test_approving_writer_one_leaves_writer_two_failed(
     writer_one, writer_two = (by_evidence[key] for key in keys)
     site = writer_one["runtime_site"]
     witness = site["witness"]["python_writer"]
-    assert witness["site_id"] == writer_one["id"]
-    assert witness["modules"] == ["app.service"]
+    assert witness["modules"] == ([] if reexport else ["app.service"])
     other_witness = writer_two["runtime_site"]["witness"]["python_writer"]
+    assert site != writer_two["runtime_site"]
     assert witness["statement"] == other_witness["statement"]
-    pattern = {
-        "id": "REVIEW-WRITER",
-        "premise_id": "P-WRITER",
-        "window_kind": "python_writer",
-        "bound": {"paths": [site["path"]]},
-        "members": [{**site, "count": 1}],
-        "decided_by": "architect",
-        "authored_by": "agent",
-        "approved_by": "fixture reviewer",
-        "rationale": "Accept the first write only.",
-    }
-    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.25.0"
-    contract["declarations"] = {"window_patterns": [pattern]}
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
+    _approve(root, writer_one)
 
     result = verdict(release_core, root)
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
@@ -131,3 +124,28 @@ def test_approving_writer_one_leaves_writer_two_failed(
     result = verdict(release_core, root)
     windows = {window["id"]: window for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]}
     assert "approval" not in windows[writer_one["id"]]
+
+
+def _approve(root: Path, window: dict) -> None:
+    site = window["runtime_site"]
+    kind = window["window_kind"]
+    name = "WRITER" if kind == "python_writer" else "ESCAPE"
+    pattern = {
+        "id": f"REVIEW-{name}",
+        "premise_id": f"P-{name}",
+        "window_kind": kind,
+        "bound": {"paths": [site["path"]]},
+        "members": [{**site, "count": 1}],
+        "decided_by": "architect",
+        "authored_by": "agent",
+        "approved_by": "fixture reviewer",
+        "rationale": "Accept this operation only.",
+    }
+    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.25.0"
+    contract.setdefault("declarations", {}).setdefault("window_patterns", []).append(pattern)
+    path.write_text(json.dumps(contract))
+    commit_tree(root)

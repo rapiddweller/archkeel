@@ -153,7 +153,7 @@ pub enum RuntimeWitness {
         /// The digest of the normalized operation.
         digest: String,
     },
-    /// One observed Python module writer and its measured effect.
+    /// One observed Python writer and the modules it names, if known.
     PythonWriter {
         /// The gap identity of the writer (AD-2471).
         site_id: String,

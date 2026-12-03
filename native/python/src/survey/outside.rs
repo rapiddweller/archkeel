@@ -29,7 +29,7 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
-use archkeel_facts::{GapFact, ImportFact, Record};
+use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::paths::{is_cache_tag, join, CACHE_TAG};
 use archkeel_snapshot::{Entry, Snapshot};
 use ruff_text_size::TextRange;
@@ -179,13 +179,10 @@ impl Outside {
     pub(super) fn escape_gaps(
         &mut self,
         escapes: Vec<Escapes>,
-        imports: &[Record<ImportFact>],
         evidence: &mut EvidenceMap,
     ) -> Vec<Record<GapFact>> {
         let mut gaps = Vec::new();
         let covered = HashMap::new();
-        let written = HashSet::new();
-        let ambiguous = super::uses::unproved_imports(imports);
         for (module, escape) in self.modules.iter().zip(escapes) {
             if escape.modules.is_empty() {
                 continue;
@@ -201,7 +198,7 @@ impl Outside {
                     operation: None,
                 });
             }
-            gaps.extend(escape.gaps(&covered, (&ambiguous, &written), evidence, Some(OUTSIDE)));
+            gaps.extend(escape.gaps(&covered, evidence, Some(OUTSIDE)));
         }
         gaps
     }

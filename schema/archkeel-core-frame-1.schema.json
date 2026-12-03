@@ -604,7 +604,7 @@
             "python_writer"
           ],
           "additionalProperties": false,
-          "description": "One observed Python module writer and its measured effect."
+          "description": "One observed Python writer and the modules it names, if known."
         }
       ],
       "description": "A typed fact that identifies a runtime effect."
