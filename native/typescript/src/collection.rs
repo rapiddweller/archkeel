@@ -43,7 +43,10 @@ pub(crate) struct Collection<'a> {
     pub(crate) page_loads: Vec<archkeel_facts::page_load::PageLoad>,
     pub(crate) page_scripts: BTreeMap<
         (String, bool),
-        Option<(Option<archkeel_facts::page_load::PageWrite>, Vec<crate::references::Reference>)>,
+        Option<(
+            Option<archkeel_facts::page_load::PageWrite>,
+            Vec<crate::references::Reference>,
+        )>,
     >,
     /// What reaches an installed-package directory other than a `node_modules` search (AD-488).
     pub(crate) reach: BTreeSet<String>,

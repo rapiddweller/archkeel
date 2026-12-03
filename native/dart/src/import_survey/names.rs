@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 
 use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::Evidence;
-use archkeel_facts::ids::{EvidenceId, ModuleName};
 #[cfg(any(test, feature = "dump"))]
 use archkeel_facts::ids::FactId;
+use archkeel_facts::ids::{EvidenceId, ModuleName};
 use archkeel_facts::vocab::ExceptionName;
 use archkeel_facts::GapFact;
 use archkeel_facts::Record;

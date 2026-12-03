@@ -344,8 +344,14 @@ mod tests {
         let tree = Tree::new(&[
             ("tsconfig.json", "{}"),
             ("src/app.ts", "export {};"),
-            ("src/a.html", "<script type='module' src='../boot.js'></script>"),
-            ("src/b.html", "<script type='module' src='../boot.js'></script>"),
+            (
+                "src/a.html",
+                "<script type='module' src='../boot.js'></script>",
+            ),
+            (
+                "src/b.html",
+                "<script type='module' src='../boot.js'></script>",
+            ),
             ("boot.js", "import './dep.js';"),
             ("dep.js", "window.value = 1;"),
         ]);

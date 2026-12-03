@@ -26,9 +26,9 @@ pub(crate) mod uri;
 mod workspace;
 
 use archkeel_facts::envelope::{Coverage, Evidence, FileFact, Input, Target};
-use archkeel_facts::ids::ModuleName;
 #[cfg(any(test, feature = "dump"))]
 use archkeel_facts::ids::FactId;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{GapFact, ImportFact, Record};
 use archkeel_snapshot::Snapshot;
@@ -39,9 +39,9 @@ use crate::pytext::is_blank;
 use crate::records::{discovery_gaps, file_evidence, inputs, parse_gaps};
 use crate::syntax::DirectiveKind;
 use index::{Index, Kind};
-use names::{GapName, Gaps, Place};
 #[cfg(any(test, feature = "dump"))]
 use names::NamedGap;
+use names::{GapName, Gaps, Place};
 
 #[cfg(test)]
 use budget::PARSE_BUDGET_BYTES;
