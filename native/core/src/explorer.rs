@@ -40,7 +40,6 @@ struct File {
 struct Symbol {
     id: FactId,
     kind: String,
-    evidence_class: &'static str,
     evidence_ids: Vec<EvidenceId>,
     module: Option<String>,
     qualified_name: Option<String>,
@@ -70,8 +69,6 @@ struct Attribute {
 struct Inventory {
     definition_ids: Vec<FactId>,
     kind: MemberKind,
-    reason: Option<String>,
-    schema_version: String,
     status: InventoryStatus,
 }
 
@@ -79,8 +76,6 @@ fn inventory(data: &MemberInventory) -> Inventory {
     Inventory {
         definition_ids: data.definition_ids.clone(),
         kind: data.kind,
-        reason: data.reason.clone(),
-        schema_version: data.schema_version.clone(),
         status: data.status,
     }
 }
@@ -98,7 +93,6 @@ fn symbol(row: &Record<SymbolFact>) -> Symbol {
     Symbol {
         id: row.id.clone(),
         kind: FactData::wire_kind(&row.data).to_owned(),
-        evidence_class: EvidenceClass::as_str(row.evidence_class),
         module: fields.module.flatten().map(str::to_owned),
         qualified_name: fields.qualified_name.map(str::to_owned),
         lexical_parent_id: fields.lexical_parent_id.map(str::to_owned),
@@ -128,10 +122,8 @@ fn symbol(row: &Record<SymbolFact>) -> Symbol {
 #[derive(Serialize, JsonSchema)]
 struct Call {
     id: FactId,
-    kind: String,
     evidence_class: &'static str,
     source_module: String,
-    source_scope: String,
     source_definition_id: Option<FactId>,
     target_definition_id: Option<FactId>,
     expression: String,
@@ -216,10 +208,8 @@ fn call(
     | CallFact::UnresolvedCall(d)) = &row.data;
     let mut projected = Call {
         id: row.id.clone(),
-        kind: FactData::wire_kind(&row.data).to_owned(),
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
-        source_scope: d.source_scope.clone(),
         source_definition_id: match &d.source_definition_id {
             Nullable::Value(id) => Some(id.clone()),
             _ => None,
