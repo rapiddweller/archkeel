@@ -62,7 +62,7 @@ impl CollectRequest<archkeel_facts::request::SourceScope>
 
 pub(crate) trait CollectedFacts: archkeel_store::StoreFacts {
     fn source(&self) -> &Source;
-    fn selected_files(&self) -> &[String];
+    fn scope_paths(&self) -> impl Iterator<Item = &str>;
 }
 
 impl CollectedFacts for Facts {
@@ -70,8 +70,8 @@ impl CollectedFacts for Facts {
         &self.source
     }
 
-    fn selected_files(&self) -> &[String] {
-        &self.coverage.selected_files
+    fn scope_paths(&self) -> impl Iterator<Item = &str> {
+        self.coverage.selected_files.iter().map(String::as_str)
     }
 }
 
@@ -80,8 +80,13 @@ impl CollectedFacts for EvidenceFacts {
         &self.source
     }
 
-    fn selected_files(&self) -> &[String] {
-        &self.coverage.selected_files
+    fn scope_paths(&self) -> impl Iterator<Item = &str> {
+        self.coverage
+            .selected_files
+            .iter()
+            .map(String::as_str)
+            .chain(self.inputs.iter().map(|input| input.path.as_str()))
+            .chain(self.evidence.iter().map(|site| site.file.as_str()))
     }
 }
 
@@ -114,7 +119,7 @@ where
                 if !Request::<R, S>::scope_matches(&scope, &source.scope) {
                     return Err("the reply names another scope".to_owned());
                 }
-                if reply.facts.selected_files().iter().any(|file| {
+                if reply.facts.scope_paths().any(|file| {
                     !archkeel_facts::identity::inside(file)
                         || !Request::<R, S>::roots(&scope).iter().any(|root| {
                             archkeel_snapshot::paths::within(
@@ -123,7 +128,7 @@ where
                             )
                         })
                 }) {
-                    return Err("a selected file is outside the requested scope".to_owned());
+                    return Err("a source path is outside the requested scope".to_owned());
                 }
                 Ok(reply)
             },
@@ -295,6 +300,41 @@ mod source_port_tests {
                 .expect("a selected file outside the requested scope must be refused");
             assert!(refusal.reason.contains("scope"), "{path}: {refusal}");
         }
+        let mut outside_evidence = reply.clone();
+        let mut input = outside_evidence.facts.inputs[0].clone();
+        input.path = "other/secret.yaml".to_owned();
+        input.role = archkeel_facts::envelope::Role::Resolution;
+        outside_evidence.facts.inputs.push(input);
+        let mut site = outside_evidence.facts.evidence[0].clone();
+        site.id = archkeel_facts::ids::EvidenceId::new("EVD-secret");
+        site.file = "other/secret.yaml".to_owned();
+        outside_evidence.facts.evidence.push(site);
+        assert!(archkeel_store::ingest_typed(outside_evidence.clone()).is_ok());
+        let refusal = crate::Prepared::new(request.clone())
+            .collect(
+                None::<&fn() -> Duration>,
+                move |_| Ok(outside_evidence),
+                |_| Ok(()),
+            )
+            .err()
+            .expect("evidence outside the requested scope must be refused");
+        assert!(refusal.reason.contains("scope"));
+        let mut inside_evidence = reply.clone();
+        let mut input = inside_evidence.facts.inputs[0].clone();
+        input.path = "ops/other.yaml".to_owned();
+        input.role = archkeel_facts::envelope::Role::Resolution;
+        inside_evidence.facts.inputs.push(input);
+        let mut site = inside_evidence.facts.evidence[0].clone();
+        site.id = archkeel_facts::ids::EvidenceId::new("EVD-other");
+        site.file = "ops/other.yaml".to_owned();
+        inside_evidence.facts.evidence.push(site);
+        crate::Prepared::new(request.clone())
+            .collect(
+                None::<&fn() -> Duration>,
+                move |_| Ok(inside_evidence),
+                |_| Ok(()),
+            )
+            .expect("resolution evidence within the scope must remain usable");
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
         let refusal = crate::Prepared::new(request.clone())

@@ -229,6 +229,22 @@ fn language_reply_must_name_and_stay_within_the_requested_scope() {
         .err()
         .expect("another scope must be refused");
     assert!(error.reason.contains("scope"));
+    let mut resolution = reply.clone();
+    let mut input = resolution.facts.inputs[0].clone();
+    input.path = "outside-resolution.json".to_owned();
+    input.role = archkeel_facts::envelope::Role::Resolution;
+    resolution.facts.inputs.push(input);
+    let mut site = resolution.facts.evidence[0].clone();
+    site.id = archkeel_facts::ids::EvidenceId::new("EVD-outside-resolution");
+    site.file = "outside-resolution.json".to_owned();
+    resolution.facts.evidence.push(site);
+    Prepared::new(request.clone())
+        .collect(
+            None::<&fn() -> Duration>,
+            move |_| Ok(resolution),
+            |_| Ok(()),
+        )
+        .expect("language resolution evidence outside the roots remains valid");
     let mut outside = reply;
     outside
         .facts
