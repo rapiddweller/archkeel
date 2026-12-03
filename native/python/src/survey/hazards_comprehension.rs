@@ -93,7 +93,7 @@ struct Trojans<'n> {
     /// The attributes that a call or a longer chain reads further: they are no value (AD-1152).
     bases: HashSet<TextRange>,
     reexports: &'n HashMap<String, Vec<String>>,
-    imports: HashMap<String, Vec<String>>,
+    imports: &'n HashMap<String, Vec<String>>,
     single: &'n HashSet<String>,
     visible: &'n HashSet<String>,
     taken: HashSet<String>,
@@ -108,6 +108,7 @@ pub(in crate::survey) fn trojans(
     (tree, module): (&ModModule, &str),
     names: &(HashSet<String>, HashSet<String>, HashSet<String>),
     reexports: &HashMap<String, Vec<String>>,
+    imports: &HashMap<String, Vec<String>>,
 ) -> Vec<(&'static str, TextRange)> {
     // The premise of the run: code outside the scan roots writes no binding of the scan (AD-1053).
     // The name of such a file starts with `<`, which no module of the scan can (`outside.rs`).
@@ -118,7 +119,7 @@ pub(in crate::survey) fn trojans(
     let mut walk = Trojans {
         bases: HashSet::new(),
         reexports,
-        imports: super::bind::bindings(tree),
+        imports,
         single,
         visible,
         taken: HashSet::new(),
