@@ -174,8 +174,10 @@ impl Collection<'_> {
             let Some(data) = self.snapshot.read(&path) else {
                 return unresolved("cannot read the script at its static URL");
             };
-            let parsed = inspect(&mut self.parsers, &data, module, || outside_script_id(&path))
-                .map(|(write, imports)| Script { write, imports });
+            let parsed = inspect(&mut self.parsers, &data, module, || {
+                outside_script_id(&path)
+            })
+            .map(|(write, imports)| Script { write, imports });
             self.page_scripts.insert(key.clone(), parsed);
         }
         let Some(script) = self.page_scripts[&key].clone() else {
