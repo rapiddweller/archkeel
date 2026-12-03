@@ -7,7 +7,8 @@
 use crate::outside_reach::{dependents, Runs};
 use crate::rustc_facts_command::{WorkspaceMetadata, KEPT_ENV};
 use archkeel_facts::type_reach::{matrix, Config, Unavailable, MAX_FEATURES};
-use serde_json::{json, Value};
+use archkeel_rust_collector::WorkspaceMembers;
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -225,30 +226,18 @@ pub(crate) fn set_driver_vars(
     Some(())
 }
 
-// The members of the scan for the Rust worker (#1989, AD-1097): the answer of `cargo metadata` as JSON text.
 /// The members of the workspace of each scan root that has a `Cargo.toml` at or above it. `roots` lists those scan roots and
 /// `members` the directory of each member, relative to the repository root, without a closing slash.
-pub(crate) fn for_worker(
+pub(crate) fn for_scan(
     repository: &Path,
     scan_roots: &[String],
     build: bool,
     metadata: &mut WorkspaceMetadata<'_>,
-) -> String {
-    read(repository, scan_roots, build, metadata)
-        .unwrap_or_else(|why| json!({ "unavailable": why }))
-        .to_string()
-}
-
-fn read(
-    repository: &Path,
-    scan_roots: &[String],
-    build: bool,
-    metadata: &mut WorkspaceMetadata<'_>,
-) -> Result<Value, String> {
+) -> Result<WorkspaceMembers, String> {
     let real = repository
         .canonicalize()
         .map_err(|why| format!("cannot read the repository root: {why}"))?;
-    let (mut roots, mut found, mut names) = (Vec::new(), Vec::new(), BTreeSet::new());
+    let (mut roots, mut found, mut names) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let mut held = BTreeSet::new();
     // A member below no scan root is not read: the scan treats it as code outside.
     let scanned: Vec<String> = (scan_roots.iter())
@@ -285,7 +274,7 @@ fn read(
         // A member that is a symlink has two paths: Cargo builds the one it names, and the walk lists the real one.
         for real_dir in all.roots.keys() {
             if let Ok(relative) = Path::new(real_dir).strip_prefix(&real) {
-                found.push(relative.to_string_lossy().replace('\\', "/"));
+                found.insert(relative.to_string_lossy().replace('\\', "/"));
             }
         }
         found.extend(
@@ -294,9 +283,12 @@ fn read(
                 .map(|d| d.replace('\\', "/").trim_end_matches('/').to_owned()),
         );
     }
-    found.sort();
-    found.dedup();
-    Ok(json!({ "roots": roots, "members": found, "names": names, "held": held }))
+    Ok(WorkspaceMembers {
+        roots,
+        dirs: found,
+        names,
+        held,
+    })
 }
 
 /// The `Cargo.toml` in the scan root, else in the nearest directory above it, up to the repository root. A

@@ -14,7 +14,7 @@
 //! configuration persist together. The descriptor lists only the units that Cargo reported.
 
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::type_reach::{Config, Unavailable};
+use archkeel_facts::type_reach::{CompilerReceipts, CompilerRun, Config, Unavailable};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -100,9 +100,8 @@ pub(super) fn ensure(
         return Ok(binary);
     }
     std::fs::create_dir_all(cache).map_err(Unavailable::Cache)?;
-    // Driver revisions share one Cargo target, but a scan with a published driver never waits here.
-    let _driver =
-        crate::facts_lock::acquire(&cache.join("work.lock")).map_err(Unavailable::Cache)?;
+    std::fs::create_dir_all(&dir).map_err(Unavailable::Cache)?;
+    let _driver = crate::facts_lock::acquire(&dir.join("work.lock")).map_err(Unavailable::Cache)?;
     if binary.is_file() {
         return Ok(binary);
     }
@@ -112,7 +111,7 @@ pub(super) fn ensure(
         std::fs::create_dir_all(file.parent().unwrap_or(&dir)).map_err(fail)?;
         std::fs::write(&file, text).map_err(fail)?;
     }
-    let target = cache.join("driver-target");
+    let target = dir.join("driver-target");
     let mut command = sealed(rustup, channel, "build");
     command
         .args([
@@ -166,10 +165,10 @@ impl FactsTools {
         scan_root: &Path,
         manifest: &Path,
         cache: &Path,
-    ) -> Result<FactsProduced, Unavailable> {
+    ) -> Result<CompilerReceipts, Unavailable> {
         let published = cache::receipt_dir(cache).map_err(Unavailable::Cache)?;
         let mut metadata = WorkspaceMetadata::new(&self.rustup, channel());
-        let mut made = produce_for_scan(
+        let (receipts, failure) = produce_for_scan(
             self,
             scan_root,
             manifest,
@@ -178,31 +177,11 @@ impl FactsTools {
             Some(false),
             &mut metadata,
         )?;
-        match made.legacy_failure.take() {
+        match failure {
             Some(cause) => Err(cause),
-            None => Ok(made),
+            None => Ok(receipts),
         }
     }
-}
-
-/// The facts of one configuration.
-pub(crate) struct FactsRun {
-    pub(crate) config: Config,
-    pub(crate) dir: PathBuf,
-    pub(crate) units: Vec<String>,
-}
-
-/// What the producer made, with the binding values that the reader expects.
-pub(crate) struct FactsProduced {
-    pub(crate) rustc: String,
-    pub(crate) target_triple: String,
-    pub(crate) driver_sha256: String,
-    pub(crate) cargo_lock_sha256: String,
-    /// The directory of each workspace member, relative to the scan root, with a closing slash.
-    pub(crate) members: Vec<String>,
-    pub(crate) runs: Vec<FactsRun>,
-    pub(crate) legacy_failure: Option<Unavailable>,
-    pub(crate) indirect: Value,
 }
 
 fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {
@@ -364,7 +343,7 @@ fn run_check(
 }
 
 /// Run `cargo check` for one configuration.
-fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
+fn check(job: &Job<'_>, config: Config) -> Result<CompilerRun, Unavailable> {
     let base = job.work.join(config.dir_name());
     let raw = base.join("raw");
     let units = match run_check(job, &config, &raw) {
@@ -380,7 +359,7 @@ fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
     let units: Vec<_> = units.into_iter().collect();
     let dir = job.published.join(config.dir_name());
     cache::copy_units(&raw, &dir, &units)?;
-    Ok(FactsRun { config, dir, units })
+    Ok(CompilerRun { config, dir, units })
 }
 
 pub(super) fn produce_for_scan(
@@ -391,7 +370,7 @@ pub(super) fn produce_for_scan(
     published: &Path,
     legacy_excludes_tests: Option<bool>,
     metadata: &mut WorkspaceMetadata<'_>,
-) -> Result<FactsProduced, Unavailable> {
+) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
     let excludes_tests = legacy_excludes_tests.unwrap_or_default();
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
     let real = |path: &Path| {
@@ -448,7 +427,7 @@ pub(super) fn produce_for_scan(
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let indirect = indirect::build(&job, !runs.is_empty());
+    let release = indirect::build(&job, !runs.is_empty());
     drop(work_guard);
     cache::prune_work(&work);
     let target_triple = rustc
@@ -456,16 +435,16 @@ pub(super) fn produce_for_scan(
         .find_map(|l| l.strip_prefix("host: "))
         .unwrap_or_default()
         .to_string();
-    Ok(FactsProduced {
+    let receipts = CompilerReceipts {
         rustc,
         target_triple,
         driver_sha256: sha,
         cargo_lock_sha256: lock_sha256,
         members: members.dirs,
         runs,
-        legacy_failure,
-        indirect,
-    })
+        release,
+    };
+    Ok((receipts, legacy_failure))
 }
 
 #[cfg(test)]

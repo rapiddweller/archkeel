@@ -2,24 +2,24 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Run a worker or a linked collector and validate the reply (AD-406, AD-881).
+//! Run the linked collector and validate its typed reply (AD-406).
 //!
-//! The request goes through the decode of the wire, the same check that the binary runs on its
-//! stdin, so the in-process collector reads exactly the request that the binary would read. The
-//! collector runs on a thread with a large stack. A panic of the collector ends that thread: in an
+//! A linked collector takes a validated request on a thread with a large stack. A panic ends that thread: in an
 //! unwind build the join gives a refusal with fixed text. In the
-//! release build `panic = "abort"` ends the worker or the core for a linked collector.
-//! Both failures give UNKNOWN (exit 2), never a PASS.
+//! release build `panic = "abort"` ends the core without a verdict.
 
 use std::time::Duration;
 
 use crate::refusal::{refused, Refusal, RefusalKind};
-use crate::worker::{self, Worker};
+use crate::rustc_facts_preparation::ScanReceipts;
 use archkeel_facts::envelope::{Facts, Profile, Reply};
+use archkeel_facts::protocol::reply_version;
+use archkeel_facts::request::Request;
+use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
+use archkeel_rust_collector::WorkspaceMembers;
 use archkeel_store::Ingested;
-use archkeel_wire::protocol::reply_version;
 
-/// The stack of the collector thread, as the Rust collector binary has it.
+/// The Rust syntax walk needs more stack than the default thread stack.
 const STACK_BYTES: usize = 256 << 20;
 
 /// The typed reply of the request bytes, validated by the store, or why there is none.
@@ -27,9 +27,11 @@ const STACK_BYTES: usize = 256 << 20;
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
     collect_timed(
         profile,
-        request,
+        serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?,
         None::<&fn() -> Duration>,
-        (false, None, None),
+        false,
+        None,
+        None,
         false,
     )
     .map(|(ingested, _, _)| ingested)
@@ -38,29 +40,29 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
 /// The typed reply, and the time of the collector and of the validation of its reply (#659).
 pub(crate) fn collect_timed(
     profile: Profile,
-    request: &[u8],
+    request: Request,
     clock: Option<&impl Fn() -> Duration>,
-    (explorer, facts, members): (bool, Option<&std::path::Path>, Option<&str>),
+    explorer: bool,
+    facts: Option<&ScanReceipts>,
+    members: Option<Result<WorkspaceMembers, String>>,
     legacy_reach: bool,
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
-    let mut reply = match profile {
-        Profile::Rust => {
-            let descriptor = if legacy_reach { facts } else { None };
-            worker::read(Worker::Rust, request, descriptor, members)?
+    let check_receipts = facts.filter(|_| legacy_reach).and_then(|facts| {
+        if let Some(refusal) = &facts.check_refusal {
+            Some(Err(refusal))
+        } else {
+            facts.receipts.as_ref().map(Ok)
         }
-        Profile::TypeScript => worker::read(Worker::TypeScript, request, None, None)?,
-        Profile::Python | Profile::Dart => {
-            let request = request.to_vec();
-            crate::progress::step();
-            let reply = isolated(move || linked_reply(profile, &request, explorer))?
-                .map_err(|why| refused("collector", why.reason()))?;
-            crate::progress::step();
-            reply
-        }
-    };
+    });
+    crate::progress::step();
+    let mut reply =
+        isolated(move || linked_reply(profile, request, explorer, check_receipts, members))?
+            .map_err(|why| refused("collector", why))?;
+    crate::progress::step();
     if profile == Profile::Rust {
-        let (calls, configured) = crate::rustc_facts::read_indirect(facts, &reply.facts);
+        let receipts = facts.and_then(|facts| facts.receipts.as_ref());
+        let (calls, configured) = crate::rustc_facts::read_indirect(receipts, &reply.facts);
         if let Some(written) = reply.facts.written_sites.as_mut() {
             crate::rustc_facts_windowed::drop_windowed(
                 written,
@@ -109,56 +111,49 @@ pub fn check(facts: &Facts) -> Result<(), String> {
 
 /// Run `work` on its own thread. A panic is a named error of an unwind build; see the module text
 /// for the release build.
-pub(crate) fn isolated<T: Send + 'static>(
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, Refusal> {
-    let handle = std::thread::Builder::new()
-        .name("archkeel-collect".to_owned())
-        .stack_size(STACK_BYTES)
-        .spawn(move || archkeel_snapshot::work::bounded(work))
-        .map_err(|error| {
-            refused(
-                "collector",
-                format!("cannot start the collector thread: {error}"),
-            )
-        })?;
-    handle
-        .join()
-        .map_err(|_| refused("collector", "the collector stopped with a panic"))?
-        .map_err(|limit| Refusal {
-            part: "parse work",
-            reason: limit.to_string(),
-            kind: RefusalKind::ParseWork,
-        })
+pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Refusal> {
+    std::thread::scope(|scope| {
+        let handle = std::thread::Builder::new()
+            .name("archkeel-collect".to_owned())
+            .stack_size(STACK_BYTES)
+            .spawn_scoped(scope, move || archkeel_snapshot::work::bounded(work))
+            .map_err(|error| {
+                refused(
+                    "collector",
+                    format!("cannot start the collector thread: {error}"),
+                )
+            })?;
+        handle
+            .join()
+            .map_err(|_| refused("collector", "the collector stopped with a panic"))?
+            .map_err(|limit| Refusal {
+                part: "parse work",
+                reason: limit.to_string(),
+                kind: RefusalKind::ParseWork,
+            })
+    })
 }
 
 /// The typed reply without the store, for the comparison with the bytes of the binary.
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
-    linked_reply(profile, request, false).map_err(LinkedError::reason)
+    let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
+    isolated(move || linked_reply(profile, request, false, None, None))
+        .map_err(|why| why.to_string())?
 }
 
-enum LinkedError {
-    Refused(String),
-    WorkLimit(String),
-}
-
-impl LinkedError {
-    fn reason(self) -> String {
-        match self {
-            Self::Refused(reason) | Self::WorkLimit(reason) => reason,
-        }
-    }
-}
-
-fn linked_reply(profile: Profile, request: &[u8], explorer: bool) -> Result<Reply, LinkedError> {
-    archkeel_snapshot::work::bounded(|| match profile {
-        Profile::Rust => worker::read(Worker::Rust, request, None, None).map_err(|e| e.to_string()),
-        Profile::TypeScript => {
-            worker::read(Worker::TypeScript, request, None, None).map_err(|e| e.to_string())
-        }
+fn linked_reply(
+    profile: Profile,
+    request: Request,
+    explorer: bool,
+    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
+    members: Option<Result<WorkspaceMembers, String>>,
+) -> Result<Reply, String> {
+    request.validate()?;
+    let version = reply_version(request.protocol_version);
+    match profile {
         Profile::Python => {
-            let request = archkeel_wire::request::decode_python(request)?;
+            let request = request.python()?;
             let build = &archkeel_python_collector::BUILD;
             if explorer {
                 archkeel_python_collector::typed_reply_with_navigation(&request, build, true)
@@ -167,27 +162,24 @@ fn linked_reply(profile: Profile, request: &[u8], explorer: bool) -> Result<Repl
             }
         }
         Profile::Dart => {
-            let request = archkeel_wire::request::decode_dart(request)?;
+            let request = request.dart()?;
             archkeel_dart_collector::typed_reply(
                 &request,
                 archkeel_dart_collector::provenance(),
-                reply_version(request.protocol_version),
+                version,
             )
         }
-    })
-    .map_err(|limit| LinkedError::WorkLimit(limit.to_string()))?
-    .map_err(LinkedError::Refused)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{linked_reply, LinkedError, Profile};
-
-    #[test]
-    fn a_bad_request_is_a_typed_refusal() {
-        assert!(matches!(
-            linked_reply(Profile::Python, b"invalid", false),
-            Err(LinkedError::Refused(_))
-        ));
+        Profile::Rust => archkeel_rust_collector::typed_reply(
+            &request.rust()?,
+            archkeel_rust_collector::provenance(),
+            version,
+            receipts,
+            members,
+        ),
+        Profile::TypeScript => archkeel_typescript_collector::typed_reply(
+            &request.typescript()?,
+            archkeel_typescript_collector::provenance(),
+            version,
+        ),
     }
 }

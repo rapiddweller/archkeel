@@ -315,37 +315,6 @@ def test_a_wheel_with_a_wrong_digest_refuses(changed: Installed, crate: Path) ->
     assert refusal["kind"] == "core_error" and "digest does not match" in refusal["message"]
 
 
-@pytest.mark.parametrize("worker", ["missing", "wrong-profile"])
-def test_a_wheel_with_a_missing_or_wrong_typescript_worker_refuses(
-    changed: Installed, worker: str
-) -> None:
-    ts = changed.core.with_name(f"archkeel-typescript-collector{SUFFIX}")
-    if worker == "missing":
-        ts.rename(ts.with_suffix(".set-aside"))
-    else:
-        rust = ts.with_name(f"archkeel-rust-collector{SUFFIX}")
-        shutil.copyfile(rust, ts)
-        ts.with_name(ts.name + ".sha256").write_text(
-            hashlib.sha256(ts.read_bytes()).hexdigest(), encoding="ascii"
-        )
-    with case_root("fixture/H-typescript") as root:
-        contract = root / "architecture-contract.json"
-        data = json.loads(contract.read_text())
-        data.pop("declarations")
-        contract.write_text(json.dumps(data))
-        done = changed.validate(root)
-    result = json.loads(done.stdout)
-    assert done.returncode == result["exit_code"] == 2
-    assert result["status"] == "UNKNOWN"
-    assert not result.get("frame", {}).get("rules")
-    refusal = result["refusal"]
-    if worker == "missing":
-        assert refusal["kind"] == "core_binary_not_found"
-    else:
-        assert refusal["kind"] == "collection_refused"
-        assert "TypeScript worker" in refusal["message"]
-
-
 @pytest.mark.skipif(WINDOWS, reason="Windows has no executable bit")
 def test_a_wheel_with_a_binary_that_cannot_start_refuses(changed: Installed, crate: Path) -> None:
     changed.core.chmod(0o644)

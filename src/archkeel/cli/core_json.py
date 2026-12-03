@@ -51,6 +51,10 @@ class CoreError(Exception):
         return Exception.__str__(self)
 
 
+class CoreExecutionError(CoreError):
+    """The core exited abnormally. No frame from that execution is valid."""
+
+
 class RequestMismatch(CoreError):
     """The frame does not bind to the request or its current contract bytes."""
 

@@ -32,7 +32,11 @@ LOST = (
 def dump_rust_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The Rust collector built with the test-only `dump` feature, for its plants."""
     return build_native_copy(
-        tmp_path_factory, "native-rust-dump", ("dump",), binary="archkeel-rust-collector"
+        tmp_path_factory,
+        "native-rust-dump",
+        ("dump",),
+        binary="archkeel-rust-collector",
+        example="rust-facts-oracle",
     )
 
 

@@ -40,10 +40,7 @@ impl Shown {
 
     /// The word of the status, as the frame writes it.
     pub(super) fn word(self) -> &'static str {
-        match self {
-            Shown::Conditional => "CONDITIONAL PASS",
-            Shown::Pass | Shown::Unknown | Shown::Fail => self.status().wire(),
-        }
+        self.status().label()
     }
 
     /// The class word of the status in the design system.

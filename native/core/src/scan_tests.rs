@@ -19,9 +19,6 @@ fn answer(input: &[u8]) -> Result<Answered, crate::refusal::Error> {
 #[path = "scan_explorer_tests.rs"]
 mod explorer_tests;
 
-#[path = "scan_workers_tests.rs"]
-mod workers;
-
 #[path = "scan_hostile_tests.rs"]
 mod hostile_review;
 
@@ -37,6 +34,7 @@ mod trust_tests;
 #[test]
 fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
     let root = repository("provenance");
+    import_only(&root);
     let mut request = request(&root);
     request.as_object_mut().unwrap().remove("git_head");
     request.as_object_mut().unwrap().remove("dirty");
@@ -60,6 +58,38 @@ fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
         .unwrap()
         .contains("dirty"));
     assert!(refused["self_test"]["contract"].get("refused").is_none());
+}
+
+/// Keep the TypeScript fixture within the import-level profile.
+fn import_only(root: &Path) {
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    contract.as_object_mut().unwrap().remove("declarations");
+    fs::write(path, contract.to_string()).unwrap();
+    assert!(git_at(root)
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qam",
+            "Import-level contract"
+        ])
+        .status()
+        .unwrap()
+        .success());
+}
+
+fn git_at(root: &Path) -> std::process::Command {
+    let git = if cfg!(windows) {
+        "C:/Program Files/Git/cmd/git.exe"
+    } else {
+        "/usr/bin/git"
+    };
+    let mut command = std::process::Command::new(git);
+    command.current_dir(root);
+    command
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -98,7 +128,6 @@ impl Drop for Scratch {
 }
 
 pub(crate) fn repository(name: &str) -> Scratch {
-    workers::ensure();
     let root = Scratch(
         fs::canonicalize(std::env::temp_dir())
             .unwrap()
@@ -120,17 +149,7 @@ pub(crate) fn repository(name: &str) -> Scratch {
             "fixture",
         ],
     ] {
-        let git = if cfg!(windows) {
-            "C:/Program Files/Git/cmd/git.exe"
-        } else {
-            "/usr/bin/git"
-        };
-        assert!(std::process::Command::new(git)
-            .args(args)
-            .current_dir(&root)
-            .status()
-            .unwrap()
-            .success());
+        assert!(git_at(&root).args(args).status().unwrap().success());
     }
     root
 }
@@ -411,30 +430,47 @@ fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
 }
 
 #[test]
-fn the_core_reads_the_inside_contracts_itself_and_names_a_missing_one() {
+fn the_core_loads_a_nested_contract_tree_once_before_collection() {
     let root = repository("inside");
     let path = root.join("architecture-contract.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    contract.as_object_mut().unwrap().remove("declarations");
     for item in contract["components"].as_array_mut().unwrap() {
         if item["label"] == "domain" {
             item["inside"] = json!("inside.json");
         }
     }
     fs::write(&path, contract.to_string()).unwrap();
-    let (missing, names_a_gap) = frame(&request(&root));
-    assert!(names_a_gap);
-    let wanted = missing["self_test"]["contract"]["missing"][0]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let starts = super::COLLECTION_STARTS.get();
+    let missing = answer(request(&root).to_string().as_bytes()).err().unwrap();
+    assert!(missing.to_string().contains("inside.json"), "{missing}");
+    assert_eq!(super::COLLECTION_STARTS.get(), starts);
     let component = json!({"id": "C-0", "label": "c0",
         "packages": ["shop.src.domain"], "responsibilities": ["Own it."],
-        "forbidden_responsibilities": [], "provenance": ["docs/a.md"]});
+        "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"],
+        "inside": "nested.json"});
     let rule = json!({"id": "IN", "kind": "complete_assignment", "source": "shop.src.domain",
-        "rationale": "r", "provenance": ["docs/a.md"], "decided_by": "architect"});
+        "rationale": "r", "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"});
     let inside = json!({"schema_version": "2.2.0", "components": [component], "rules": [rule]});
-    fs::write(root.join(&wanted), inside.to_string()).unwrap();
+    let nested = json!({"schema_version": "2.2.0", "components": [], "rules": []});
+    fs::write(root.join("inside.json"), inside.to_string()).unwrap();
+    fs::write(root.join("nested.json"), nested.to_string()).unwrap();
+
+    let mut root_only = request(&root);
+    root_only["root_only"] = json!(true);
+    let refused = answer(root_only.to_string().as_bytes()).err().unwrap();
+    assert!(refused.to_string().contains("inside.json"), "{refused}");
+    assert_eq!(super::COLLECTION_STARTS.get(), starts);
+
+    let parses = crate::contract::ROOT_PARSES.get();
     let (read, _) = frame(&request(&root));
+    assert_eq!(crate::contract::ROOT_PARSES.get(), parses + 1);
+    assert_eq!(super::COLLECTION_STARTS.get(), starts + 1);
     let rules = read["self_test"]["contract"]["rules"].as_object().unwrap();
     assert!(rules.keys().any(|rule| rule.ends_with("IN")), "{read}");
+    let files = &read["self_test"]["collect"]["contract_files"];
+    for (path, body) in [("inside.json", inside), ("nested.json", nested)] {
+        let digest = archkeel_facts::identity::sha256_hex(body.to_string().as_bytes());
+        assert_eq!(files[path], digest, "{read}");
+    }
 }

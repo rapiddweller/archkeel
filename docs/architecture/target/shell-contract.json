@@ -420,7 +420,6 @@
       "public": [
         "archkeel.cli.core_binary:CoreBinaryNotFound",
         "archkeel.cli.core_binary:confirm",
-        "archkeel.cli.core_binary:collector_workers",
         "archkeel.cli.core_binary:installed_version",
         "archkeel.cli.core_binary:locate_core"
       ]
@@ -715,6 +714,7 @@
       "decided_by": "architect",
       "public": [
         "archkeel.cli.core_json:CoreError",
+        "archkeel.cli.core_json:CoreExecutionError",
         "archkeel.cli.core_json:CoreExit",
         "archkeel.cli.core_json:Gap",
         "archkeel.cli.core_json:GapAction",

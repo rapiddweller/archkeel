@@ -1,0 +1,78 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Current verification keeps the historical verdict when snapshot inputs change."""
+
+import hashlib
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from test_explorer_verdict import Scan, _rows, _synthetic
+
+from archkeel import explorer_mcp
+from archkeel.explorer_queries import query
+from archkeel.explorer_store import SnapshotIdentity
+
+
+@pytest.mark.parametrize("conditional", [False, True])
+def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
+    tmp_path: Path, conditional: bool
+) -> None:
+    status = "CONDITIONAL_PASS" if conditional else "PASS"
+    ids = ["approval-1"] if conditional else []
+    presentation = {"status": status, "label": status, "premise_ids": ids}
+    rule = {"rule": "R", **presentation}
+    rows = replace(
+        _rows(tmp_path),
+        status=status,
+        exit_code=0,
+        sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
+        presentation=presentation,
+        rules=(rule,),
+    )
+    scan = _synthetic(tmp_path, rows)
+    assert scan.ask("verdict")["freshness"] == "fresh"
+    (tmp_path / "scanned.txt").write_text("changed")
+
+    answer = scan.ask("verdict")
+    assert (answer["status"], answer["exit_code"], answer["premise_ids"]) == (status, 0, ids)
+    assert answer["freshness"] == "stale"
+    assert answer["changed_inputs"] == ["scanned.txt"]
+    assert "run a new scan" in answer["action"]
+    rules = scan.ask("rules")
+    assert rules["verdict"] == presentation
+    assert rules["items"] == [rule]
+    assert rules["changed_inputs"] == ["scanned.txt"]
+    assert "run a new scan" in rules["action"]
+    registered: dict[str, object] = {}
+
+    class Server:
+        def tool(self, operation: object) -> None:
+            registered[operation.__name__] = operation
+
+    explorer_mcp._verdict_tools(Server(), scan.snapshot, tmp_path, scan.fingerprint)
+    assert registered["verdict"]() == answer
+    verified = registered["verify"]()
+    assert verified["exit_code"] != 0
+    assert verified["verdict"] == answer
+
+
+def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> None:
+    rows = replace(
+        _rows(tmp_path),
+        status="PASS",
+        exit_code=0,
+        sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
+    )
+    scan = _synthetic(tmp_path, rows)
+    current = SnapshotIdentity("revision", "changed", "source")
+    answer = query(scan.snapshot, tmp_path, "verdict", {}, current=current)
+    assert (answer["status"], answer["exit_code"], answer["freshness"]) == ("PASS", 0, "stale")
+    assert "run a new scan" in answer["action"]
+    verification = query(scan.snapshot, tmp_path, "verify", {}, current=current)
+    assert verification["exit_code"] != 0
+    assert verification["verdict"] == answer
+    assert answer["historical"] is True
+    assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
+    assert scan.ask("verify")["exit_code"] == 0

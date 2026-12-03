@@ -11,7 +11,7 @@ use archkeel_facts::door::{Binding, UnresolvedCause, Use};
 
 use crate::causes::Cause;
 use crate::causes_interface::{HeldImport, InterfaceGap};
-use crate::direction_types::{Crossing, Judged, Publication};
+use crate::direction_types::{Crossing, Publication};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
 use crate::imports::Import;
@@ -40,12 +40,7 @@ impl DoorInventory {
         let mut found = Vec::new();
         let mut seen = BTreeSet::new();
         let mut first = |site: &Crossing<'m>| {
-            seen.insert((
-                site.import.id(),
-                site.judged == Judged::Pass,
-                site.judged == Judged::Fail,
-                site.written_cause,
-            ))
+            seen.insert((site.import.id(), site.permission, site.written_cause))
         };
         let mut owners = BTreeMap::<&str, Option<ComponentId>>::new();
         let mut owner = |module: &'m str| {
@@ -106,12 +101,12 @@ impl DoorInventory {
                     let entry = entry.as_text();
                     entry == module || entry.split_once(':') == Some((module, name.as_str()))
                 });
-                let judged = if listed { Judged::Pass } else { Judged::Fail };
                 Some(Publication {
                     import,
                     component,
                     name,
-                    judged,
+                    listed,
+                    name_known: true,
                 })
             })
             .collect()
@@ -168,7 +163,7 @@ pub(crate) fn written_receipt(model: &Model, rule: &Rule) -> Result<(), Reason> 
     let unresolved: Vec<_> = doors
         .crossings(model, policy)
         .into_iter()
-        .filter(|site| site.judged == Judged::Undecided)
+        .filter(|site| site.permission.is_none())
         .map(|site| HeldImport {
             gap: InterfaceGap::UnreadBinding,
             source: site.import.source_module().to_owned(),
@@ -286,16 +281,11 @@ impl Policy {
             Use::Unresolved(_) => (false, false),
             Use::External { .. } | Use::Publication { .. } => return None,
         };
-        let judged = match (resolved || unpublished, allowed && !unpublished) {
-            (false, _) => Judged::Undecided,
-            (true, true) => Judged::Pass,
-            (true, false) => Judged::Fail,
-        };
         Some(Crossing {
             import,
             source,
             target,
-            judged,
+            permission: (resolved || unpublished).then_some(allowed && !unpublished),
             written_cause: match used {
                 Use::Unresolved(cause) => Some(*cause),
                 _ => None,

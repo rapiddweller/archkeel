@@ -148,7 +148,7 @@ impl ViolationDetail {
     }
 
     /// The evidence of one differing assessment of a UML target row (AD-494).
-    pub(crate) fn uml(diff: &archkeel_model::UmlDiff) -> Self {
+    pub(crate) fn uml(diff: &archkeel_eval::UmlDiff) -> Self {
         detail(
             diff.subject.clone(),
             Some(diff.fact.clone()),

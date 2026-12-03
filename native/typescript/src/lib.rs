@@ -4,10 +4,7 @@
 
 //! The native TypeScript collector of Archkeel as a library (AD-406).
 //!
-//! Two callers run one collection: the binary `archkeel-typescript-collector` (`main.rs`), which
-//! the public channel starts for a compressed reply (`reply`). The same binary also serves the
-//! installed core on a private channel (`typed_reply`). Both use the same record producer
-//! (`records::plan`); only the sink differs.
+//! The core reads the typed reply. The encoded reply uses the same record producer.
 
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
@@ -55,7 +52,7 @@ use archkeel_wire::protocol::Version;
 
 pub use crate::collect::reply;
 
-/// Test features read planted faults, so the private worker refuses a build with one (AD-406).
+/// Test features read planted faults, so the core refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(false);
 
 /// The provenance of this build: the collector of its profile with the code digest of the workspace.

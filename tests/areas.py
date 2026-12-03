@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Test areas. Each CI test job runs one area."""
 
+import ast
 import json
 import subprocess
 from fnmatch import fnmatchcase
@@ -187,20 +188,18 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("uv.lock", ALL),
 )
 
-# The fast gate excludes slow and native_wheel tests. Workers are process dependencies,
-# so Cargo does not link them to the core. None marks a direct read of the whole workspace.
-CORE_AND_WORKERS = frozenset(
-    {"archkeel-core", "archkeel-rust-collector", "archkeel-typescript-collector"}
-)
+# The fast gate excludes slow and native_wheel tests. Cargo tracks the linked collectors.
+# None marks a direct read of the whole workspace.
+CORE = frozenset({"archkeel-core"})
 NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
-    "core scans": CORE_AND_WORKERS,
-    "CLI and core": CORE_AND_WORKERS,
+    "core scans": CORE,
+    "CLI and core": CORE,
     "native impl oracle": frozenset(),  # The fast area runs only the text-difference tests.
     "native collector evidence": None,  # The Rust oracle scans native/ itself.
     "native collectors": None,  # The build-digest tests read the whole native tree.
-    "collectors": CORE_AND_WORKERS,
-    "reports": CORE_AND_WORKERS | {"archkeel-report"},  # Also reads the report assets.
-    "self-check and CI": CORE_AND_WORKERS
+    "collectors": CORE,
+    "reports": CORE | {"archkeel-report"},  # Also reads the report assets.
+    "self-check and CI": CORE
     | {
         "archkeel-build-support",
         "archkeel-facts",
@@ -292,15 +291,71 @@ def _native_areas(paths: list[str], root: Path) -> set[str]:
     }
 
 
+def _python_users(changed: list[str], root: Path) -> set[str]:
+    """The areas of tests that import the changed test or tool, directly or through a helper."""
+    modules: dict[str, set[str]] = {}
+    files = [
+        path
+        for folder in ("tests", "tools")
+        for path in (root / folder).rglob("*.py")
+        if "__pycache__" not in path.parts
+    ]
+    for path in files:
+        relative = path.relative_to(root).as_posix()
+        module = relative.removesuffix(".py").replace("/", ".")
+        modules.setdefault(module, set()).add(relative)
+        if path.parent.name in ("tests", "tools"):
+            modules.setdefault(path.stem, set()).add(relative)
+    if any(not (root / path).is_file() for path in changed):
+        return set(AREAS)
+    users: dict[str, set[str]] = {}
+    try:
+        for path in files:
+            relative = path.relative_to(root).as_posix()
+            tree = ast.parse(path.read_bytes(), filename=relative)
+            for node in ast.walk(tree):
+                names: list[str] = []
+                if isinstance(node, ast.Import):
+                    names.extend(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom):
+                    if node.level:
+                        return set(AREAS)
+                    if node.module:
+                        names.append(node.module)
+                        names.extend(f"{node.module}.{alias.name}" for alias in node.names)
+                for name in names:
+                    for target in modules.get(name, ()):
+                        users.setdefault(target, set()).add(relative)
+    except (OSError, SyntaxError, ValueError):
+        return set(AREAS)
+    found = set(changed)
+    pending = list(changed)
+    while pending:
+        more = users.get(pending.pop(), set()) - found
+        found.update(more)
+        pending.extend(more)
+    selected = set()
+    for path in found:
+        if path.startswith("tests/test_"):
+            area = area_of(Path(path).name)
+            if area is None:
+                return set(AREAS)
+            selected.add(area)
+    return selected
+
+
 def areas_of_change(paths: list[str], *, root: Path = ROOT) -> list[str]:
     """The areas that the changed paths select, in the order of AREAS (AD-674)."""
     chosen: set[str] = set()
     native = []
+    python = []
     for path in paths:
         if path.startswith("native/"):
             native.append(path)
             continue
         name = path.rsplit("/", 1)[-1]
+        if path.endswith(".py") and path.startswith(("tests/", "tools/")):
+            python.append(path)
         if path.startswith("tests/test_") and path.endswith(".py"):
             area = area_of(name)
             if area is None:
@@ -313,6 +368,8 @@ def areas_of_change(paths: list[str], *, root: Path = ROOT) -> list[str]:
         chosen.update(rule)
     if native:
         chosen.update(_native_areas(native, root))
+    if python:
+        chosen.update(_python_users(python, root))
     return [area for area in AREAS if area in chosen]
 
 

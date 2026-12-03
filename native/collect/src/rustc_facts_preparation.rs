@@ -8,31 +8,9 @@ use crate::refusal::{refused, Refusal};
 use crate::rustc_facts_command::WorkspaceMetadata;
 use crate::{config, repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
 use archkeel_facts::envelope::Profile;
-use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
-use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
-
-/// The descriptor of produced facts: what the Rust worker verifies (`ARCHKEEL_TYPE_REACH`).
-pub(crate) fn descriptor_of(made: &rustc_facts::FactsProduced) -> Value {
-    let configs: Vec<Value> = made
-        .runs
-        .iter()
-        .map(|run| json!({"name": run.config.cfg_name(), "dir": run.dir, "units": run.units}))
-        .collect();
-    json!({"rustc": made.rustc, "target_triple": made.target_triple, "driver_sha256": made.driver_sha256, "cargo_lock_sha256": made.cargo_lock_sha256, "members": made.members, "configs": configs, "indirect": made.indirect})
-}
-
-/// The written inventory requested by `scan.rust_type_reach` needs the premise.
-fn premise_missing(root: &Path, contract: &str) -> Option<String> {
-    let word = archkeel_facts::type_reach::PREMISE;
-    let read = std::fs::read(root.join(contract)).ok();
-    let parsed = read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    let premises = parsed
-        .as_ref()
-        .and_then(|c| c["declarations"]["premises"].as_array());
-    let declared = premises.is_some_and(|all| all.iter().any(|p| p["name"] == word));
-    (!declared).then(|| format!("the contract does not declare the premise {word}"))
-}
+use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal, RefusalCause, PREMISE};
+use archkeel_rust_collector::WorkspaceMembers;
+use std::path::PathBuf;
 
 /// AD-1130: the one operator permission to compile the scanned repository. Only the process
 /// environment can grant it. No file of the repository can, and the sealed Cargo run does not inherit it.
@@ -58,86 +36,109 @@ pub(crate) fn facts_cache() -> Result<PathBuf, Refusal> {
         .map_err(|why| refused("type reach", format!("cannot open cache: {why}")))
 }
 
-pub(crate) struct ScanReceipts(PathBuf);
-
-impl ScanReceipts {
-    pub(crate) fn descriptor(&self) -> PathBuf {
-        self.0.join("descriptor.json")
-    }
+pub(crate) struct ScanReceipts {
+    directory: PathBuf,
+    pub(crate) receipts: Option<CompilerReceipts>,
+    pub(crate) check_refusal: Option<FactsRefusal>,
 }
 
 impl Drop for ScanReceipts {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.directory);
     }
+}
+
+#[derive(Default)]
+pub(crate) struct RustInputs {
+    pub(crate) receipts: Option<ScanReceipts>,
+    pub(crate) members: Option<Result<WorkspaceMembers, String>>,
 }
 
 pub(crate) fn prepare_rust_inputs(
     root: &repository::Root,
     config: &config::Config,
-) -> Result<(Option<ScanReceipts>, Option<String>), Refusal> {
+    rust_type_reach_premise: bool,
+) -> Result<RustInputs, Refusal> {
     if config.profile != Profile::Rust {
-        return Ok((None, None));
+        return Ok(RustInputs::default());
     }
     let tools = rustc_facts::FactsTools::system();
     let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
     let build = build_allowed();
-    let descriptor = (config.rust_type_reach || build)
-        .then(|| rust_facts_descriptor(root, config, &tools, build, &mut metadata))
+    let receipts = (config.rust_type_reach || build)
+        .then(|| {
+            prepare_compiler_receipts(
+                root,
+                config,
+                rust_type_reach_premise,
+                &tools,
+                build,
+                &mut metadata,
+            )
+        })
         .transpose()?;
-    let members = rustc_facts_members::for_worker(root.path(), &config.roots, build, &mut metadata);
-    Ok((descriptor, Some(members)))
+    let members = rustc_facts_members::for_scan(root.path(), &config.roots, build, &mut metadata);
+    Ok(RustInputs {
+        receipts,
+        members: Some(members),
+    })
 }
 
-fn rust_facts_descriptor(
+fn prepare_compiler_receipts(
     root: &repository::Root,
     config: &config::Config,
+    rust_type_reach_premise: bool,
     tools: &rustc_facts::FactsTools,
     build: bool,
     metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<ScanReceipts, Refusal> {
     let base = facts_cache()?;
-    let receipts = ScanReceipts(
-        rustc_facts_cache::receipt_dir(&base)
-            .map_err(|why| refused("type reach", format!("cannot reserve receipts: {why}")))?,
-    );
+    let directory = rustc_facts_cache::receipt_dir(&base)
+        .map_err(|why| refused("type reach", format!("cannot reserve receipts: {why}")))?;
     let manifest = config
         .roots
         .iter()
         .map(|r| root.path().join(r).join("Cargo.toml"))
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let missing = config
-        .rust_type_reach
-        .then(|| premise_missing(root.path(), &config.contract))
-        .flatten();
+    let missing = config.rust_type_reach && !rust_type_reach_premise;
     let legacy =
-        (config.rust_type_reach && missing.is_none()).then_some(config.exclude_test_sources);
-    let text = if build {
+        (config.rust_type_reach && rust_type_reach_premise).then_some(config.exclude_test_sources);
+    let (receipts, check_refusal) = if build {
         let produced = rustc_facts::produce_for_scan(
             tools,
             root.path(),
             &manifest,
             &base,
-            &receipts.0,
+            &directory,
             legacy,
             metadata,
         );
-        let (mut text, failure) = match produced {
-            Ok(made) => (descriptor_of(&made), made.legacy_failure),
-            Err(cause) => (json!({}), Some(cause)),
+        let (receipts, failure) = match produced {
+            Ok((made, failure)) => (Some(made), failure),
+            Err(cause) => (None, Some(cause)),
         };
-        if let Some(refusal) = missing
-            .map(|why| FactsRefusal::new(RefusalCause::MissingPremise, why))
-            .or_else(|| failure.map(|cause| cause.refusal()))
-        {
-            text["unavailable"] = json!(refusal);
-        }
-        text
+        let refusal = missing
+            .then(|| {
+                FactsRefusal::new(
+                    RefusalCause::MissingPremise,
+                    format!("the contract does not declare the premise {PREMISE}"),
+                )
+            })
+            .or_else(|| failure.map(|cause| cause.refusal()));
+        (receipts, refusal)
     } else {
-        json!({"unavailable": FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)})
+        (
+            None,
+            Some(FactsRefusal::new(
+                RefusalCause::OperatorNotAllowed,
+                NOT_ALLOWED,
+            )),
+        )
     };
-    std::fs::write(receipts.descriptor(), text.to_string())
-        .map_err(|why| refused("type reach", format!("cannot write the descriptor: {why}")))?;
-    Ok(receipts)
+    Ok(ScanReceipts {
+        directory,
+        receipts,
+        check_refusal,
+    })
 }

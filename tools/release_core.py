@@ -24,10 +24,6 @@ import zipfile
 from pathlib import Path
 
 MEMBER = "archkeel/_native/archkeel-core"
-WORKERS = (
-    "archkeel/_native/archkeel-rust-collector",
-    "archkeel/_native/archkeel-typescript-collector",
-)
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/H-typescript"
 
 
@@ -41,14 +37,13 @@ def carries_core(wheel: Path) -> bool:
     """Whether the wheel holds the binary and its digest, as `cli/core_binary.py` reads them."""
     try:
         with zipfile.ZipFile(wheel) as archive:
-            names = set(archive.namelist())
+            names = {name for name in archive.namelist() if name.startswith("archkeel/_native/")}
             suffix = ".exe" if wheel.name.endswith("win_amd64.whl") else ""
-            binaries = (name + suffix for name in (MEMBER, *WORKERS))
-            return all(
-                {name, name + ".sha256"} <= names
-                and archive.read(name + ".sha256")
-                == hashlib.sha256(archive.read(name)).hexdigest().encode()
-                for name in binaries
+            core = MEMBER + suffix
+            return (
+                names == {core, core + ".sha256"}
+                and archive.read(core + ".sha256")
+                == hashlib.sha256(archive.read(core)).hexdigest().encode()
             )
     except (OSError, zipfile.BadZipFile):
         return False
@@ -96,7 +91,10 @@ def problems(dist: Path, host: Path) -> list[str]:
     wheels = sorted(dist.glob("*.whl"))
     if not wheels:
         return [f"{dist} holds no wheel"]
-    found = [f"{wheel.name} does not carry {MEMBER} and its digest" for wheel in wheels]
+    found = [
+        f"{wheel.name} does not carry {MEMBER} and its digest as its only native files"
+        for wheel in wheels
+    ]
     found = [line for line, wheel in zip(found, wheels, strict=True) if not carries_core(wheel)]
     tags = sorted(wheel.stem.split("-", 2)[2] for wheel in wheels)
     if tags != sorted(platform_tags()):

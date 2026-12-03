@@ -10,6 +10,66 @@ use archkeel_facts::type_reach::{Config, Field, Unavailable};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+#[test]
+fn driver_revisions_build_in_parallel_and_the_same_revision_waits() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let _fake_tool_guard = FAKE_TOOL_LOCK.lock().unwrap();
+    let dir = scratch("driver-build-concurrency");
+    let fake = dir.join("rustup");
+    std::fs::write(
+        &fake,
+        r#"#!/bin/sh
+mkdir -p "$CARGO_TARGET_DIR/release"
+echo build >> "$CARGO_TARGET_DIR/started"
+while [ ! -f "$(dirname "$0")/release" ]; do sleep 0.02; done
+printf complete > "$CARGO_TARGET_DIR/release/archkeel-rustc-facts"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cache = dir.join("cache");
+    let (sent, received) = mpsc::channel();
+    let mut threads = Vec::new();
+    for sha in ["first", "first", "second"] {
+        let fake = fake.clone();
+        let cache = cache.clone();
+        let sent = sent.clone();
+        threads.push(std::thread::spawn(move || {
+            let result = crate::rustc_facts::ensure(&fake, "channel", sha, &cache);
+            sent.send(result).unwrap();
+        }));
+    }
+    let first = cache.join("channel-first/driver-target/started");
+    let second = cache.join("channel-second/driver-target/started");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while (!first.is_file() || !second.is_file()) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let parallel = first.is_file() && second.is_file();
+    let unpublished = !cache
+        .join("channel-first/target/release/archkeel-rustc-facts")
+        .exists();
+    let waiting = received.try_recv().is_err();
+    std::fs::write(dir.join("release"), b"").unwrap();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    assert!(parallel, "different revisions did not build in parallel");
+    assert!(
+        unpublished && waiting,
+        "a driver was published before its build finished"
+    );
+    assert_eq!(std::fs::read_to_string(first).unwrap(), "build\n");
+    for result in received.try_iter() {
+        let binary = result.map_err(|error| diagnostic(&error)).unwrap();
+        assert_eq!(std::fs::read(binary).unwrap(), b"complete");
+    }
+}
+
 // A child forked during a fake script write can keep its write handle and cause Linux exec to fail with ETXTBSY.
 #[cfg(unix)]
 static FAKE_TOOL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

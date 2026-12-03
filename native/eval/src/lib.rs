@@ -61,6 +61,11 @@ mod layout;
 mod run;
 mod run_proof;
 mod uml;
+mod uml_details;
+mod uml_inventory;
+mod uml_scope;
+mod uml_scope_symbols;
+mod uml_symbols;
 mod unused_public;
 mod verdict;
 mod violation;
@@ -75,14 +80,12 @@ use archkeel_contract::{head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_model::{Model, ModelTree, Reason};
 
-pub use builtin::{
-    fixed_runtime_load, indirect_report, windows_accepted, IndirectReport, Inventory, RuntimeLoad,
-};
+pub use builtin::{fixed_runtime_load, windows_accepted, Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
-pub use run::{decide_run, decide_system, run_scope, RunOutcome, RunScope, SystemOutcome};
+pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
-pub use uml::{decide_uml, UmlOutcome, UmlResult};
+pub use uml::{decide_uml, UmlDiff, UmlOutcome, UmlResult};
 pub use verdict::{Decision, Verdict};
 pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
 

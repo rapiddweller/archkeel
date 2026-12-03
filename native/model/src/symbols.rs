@@ -24,65 +24,90 @@ mod inventory;
 
 /// The visibility of an entity, as the record states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Visibility {
-    pub(crate) kind: VisibilityKind,
-    pub(crate) basis: VisibilityBasis,
-    pub(crate) spelling: Option<String>,
+pub struct Visibility {
+    /// The observed visibility.
+    pub kind: VisibilityKind,
+    /// How the record establishes the visibility.
+    pub basis: VisibilityBasis,
+    /// The visibility spelling in the source.
+    pub spelling: Option<String>,
 }
 
 /// One parameter of an operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Param {
-    pub(crate) name: String,
-    pub(crate) annotation: Option<String>,
-    pub(crate) kind: ParameterKind,
-    pub(crate) default: Option<String>,
-    pub(crate) default_known: bool,
+pub struct Param {
+    /// The name in the declaration.
+    pub name: String,
+    /// The written type annotation.
+    pub annotation: Option<String>,
+    /// The calling convention of the parameter.
+    pub kind: ParameterKind,
+    /// The written default expression.
+    pub default: Option<String>,
+    /// Whether the record establishes the presence or absence of a default.
+    pub default_known: bool,
 }
 
 /// The recorded signature of an operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Signature {
-    pub(crate) parameters: Vec<Param>,
-    pub(crate) returns: Option<String>,
+pub struct Signature {
+    /// The parameters in declaration order.
+    pub parameters: Vec<Param>,
+    /// The written return annotation.
+    pub returns: Option<String>,
 }
 
 /// One observed entity: a module, a symbol, a member, a binding or a referenced name.
 #[derive(Clone, Debug)]
-pub(crate) struct Entity {
-    pub(crate) id: String,
-    pub(crate) kind: EntityKind,
-    pub(crate) name: String,
+pub struct Entity {
+    /// The identity of the observed entity.
+    pub id: String,
+    /// The recorded entity kind.
+    pub kind: EntityKind,
+    /// The qualified name.
+    pub name: String,
     /// The id of the lexical parent entity.
-    pub(crate) parent: Option<String>,
+    pub parent: Option<String>,
     /// False for a name that a site refers to and no record defines.
-    pub(crate) defined: bool,
-    pub(crate) visibility: Visibility,
-    pub(crate) signature: Option<Signature>,
-    pub(crate) annotation: Option<String>,
-    pub(crate) inferred_builtin_type: Option<(String, BTreeMap<String, String>)>,
-    pub(crate) inferred_type: Option<String>,
-    pub(crate) modifiers: Vec<ModifierKind>,
+    pub defined: bool,
+    /// The visibility of the entity.
+    pub visibility: Visibility,
+    /// The recorded signature of an operation.
+    pub signature: Option<Signature>,
+    /// The written annotation.
+    pub annotation: Option<String>,
+    /// A proved built-in type and the written names that resolve to built-in types.
+    pub inferred_builtin_type: Option<(String, BTreeMap<String, String>)>,
+    /// The written type of a resolved constructor.
+    pub inferred_type: Option<String>,
+    /// The recorded modifiers.
+    pub modifiers: Vec<ModifierKind>,
     /// The definition lies under control flow (`definition_contexts`).
-    pub(crate) conditional: bool,
-    pub(crate) initializer: Option<String>,
-    pub(crate) evidence: Vec<String>,
+    pub conditional: bool,
+    /// The written initializer expression.
+    pub initializer: Option<String>,
+    /// The evidence locations of the entity.
+    pub evidence: Vec<String>,
 }
 
 /// One observed site: a directed edge between two entities.
 #[derive(Clone, Debug)]
-pub(crate) struct Edge {
-    pub(crate) kind: RelationshipKind,
-    pub(crate) source: String,
+pub struct Edge {
+    /// The relationship that the site names.
+    pub kind: RelationshipKind,
+    /// The source entity ID.
+    pub source: String,
     /// The one target of a resolved site.
-    pub(crate) target: Option<String>,
-    pub(crate) resolution: ResolutionKind,
-    pub(crate) evidence: Vec<String>,
+    pub target: Option<String>,
+    /// How the site identifies its target.
+    pub resolution: ResolutionKind,
+    /// The evidence locations of the site.
+    pub evidence: Vec<String>,
 }
 
 /// The symbol table of one reply.
 #[derive(Debug, Default)]
-pub(crate) struct Symbols {
+pub struct Symbols {
     pub(crate) entities: Vec<Entity>,
     pub(crate) edges: Vec<Edge>,
     /// The entities of each qualified name, in the order of the table.
@@ -100,7 +125,7 @@ pub(crate) struct Symbols {
 }
 
 /// The id of the entity of a module.
-pub(crate) fn module_id(name: &str) -> String {
+pub fn module_id(name: &str) -> String {
     format!("module:{name}")
 }
 
@@ -133,7 +158,7 @@ impl Symbols {
     }
 
     /// The ids of an entity and of each of its lexical parents (`_ancestors`).
-    pub(crate) fn ancestors(&self, id: &str) -> Vec<String> {
+    pub fn ancestors(&self, id: &str) -> Vec<String> {
         let mut result = Vec::new();
         let mut next = Some(id.to_owned());
         while let Some(current) = next {
@@ -160,7 +185,7 @@ impl Symbols {
     }
 
     /// The entity with the id `id`.
-    pub(crate) fn get(&self, id: &str) -> Option<&Entity> {
+    pub fn get(&self, id: &str) -> Option<&Entity> {
         self.by_id.get(id).map(|index| &self.entities[*index])
     }
 

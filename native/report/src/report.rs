@@ -17,7 +17,7 @@ pub struct Decided {
 impl Decided {
     /// The verdict of the run.
     pub fn status(&self) -> Status {
-        self.run.status().into()
+        self.run.status()
     }
 
     /// The run proof of the model; only a PASS status has one.
@@ -27,7 +27,7 @@ impl Decided {
 
     /// The completeness of the observation: PASS only for a complete scope of the model.
     pub fn observation(&self) -> Status {
-        self.run.observation().into()
+        self.run.observation()
     }
 
     /// The decision of one rule by id.

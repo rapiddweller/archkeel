@@ -5,8 +5,8 @@
 //! The scan request of the shell: the core selects and runs the collector (AD-406, AD-881).
 //!
 //! The shell sends the repository and config paths with the Git state. The request cannot
-//! supply collector facts or trust. After collection, the core reads the inside contracts
-//! in rounds (AD-379) and sends the typed reply to `dual_run::run`.
+//! supply collector facts or trust. The core validates the contract tree before collection
+//! and sends the typed reply to `dual_run::run`.
 //!
 //! `Producer::Trusted` requires a collector run with verified provenance. If the core cannot
 //! run a collector, the frame gives the reason and the shell gives UNKNOWN without a fallback.
@@ -19,13 +19,14 @@ use serde_json::Value;
 
 use archkeel_collect::{Identity, Over, Refusal, RefusalKind, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_contract::{declared_premise_id, PremiseName};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
 use archkeel_store::Ingested;
 
 use crate::baseline_frame;
-use crate::contract::{ContractInput, ContractState};
+use crate::contract::{RunTree, Usable};
 use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared, Trust, CODE_DIGEST};
 use crate::scan_contracts;
 
@@ -35,6 +36,11 @@ pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 const PROTOCOL: &str = "archkeel-core-scan-1";
 /// The byte bound for scan inputs.
 const MAX_BYTES: u64 = 64 << 20;
+
+#[cfg(test)]
+thread_local! {
+    static COLLECTION_STARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ScanRequest {
@@ -227,46 +233,29 @@ fn one(
             }
             Err(refusal) => return refused(&refusal, request.html).map_err(Into::into),
         };
-    let (insides, contract) = scan_contracts::prepared_tree(&prepared, MAX_BYTES)?;
-    if let Some(reason) = contract.as_ref().and_then(|contract| {
-        crate::capability::Capability::refusal_for(
-            Some(prepared.language),
-            !prepared.rust_facts_configured,
-            contract,
-        )
-    }) {
-        return Err(crate::refusal::Error::Refused(Refusal {
-            part: "contract",
-            reason,
-            kind: RefusalKind::Unsupported,
-        }));
+    let contracts = scan_contracts::prepared_tree(&prepared, MAX_BYTES, request.root_only)?;
+    if let Some(reason) = crate::capability::Capability::refusal_for(
+        prepared.language,
+        !prepared.rust_facts_configured,
+        &contracts.0,
+    ) {
+        return Err(crate::refusal::Error::contract(reason));
     }
-    let scanned = prepared.collect(clock, request.explorer);
+    #[cfg(test)]
+    COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
+    let rust_type_reach_premise =
+        declared_premise_id(&contracts.0.root, PremiseName::RustTypeReach).is_some();
+    let scanned = prepared
+        .with_rust_type_reach_premise(rust_type_reach_premise)
+        .collect(clock, request.explorer);
     match scanned {
         Ok(scanned) => {
-            if request.root_only {
-                let input = ContractInput {
-                    path: scanned.contract.0.clone(),
-                    bytes: scanned.contract.1.clone(),
-                    insides: Vec::new(),
-                };
-                if let ContractState::Missing(paths) = crate::contract::answer(input).0 {
-                    return dual_run::refused_scan(
-                        &format!(
-                            "collect: unsupported: inside contracts: {}",
-                            paths.join(", ")
-                        ),
-                        request.html,
-                    )
-                    .map_err(Into::into);
-                }
-            }
             let accept = baseline_input(&scanned, request.baseline.clone(), request.write_baseline);
             let (prepared, collected, validated) =
                 (scanned.prepared, scanned.collected, scanned.validated);
             let answered = decide(
                 scanned,
-                (insides, contract),
+                contracts,
                 request,
                 accept,
                 part_of,
@@ -293,10 +282,7 @@ fn one(
 /// The run of a scan that `archkeel-collect` completed.
 fn decide(
     scanned: Scanned,
-    contracts: (
-        Vec<crate::contract::InsideFile>,
-        Option<crate::contract::Usable>,
-    ),
+    contracts: (Usable, u64),
     options: &ScanRequest,
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
@@ -304,28 +290,26 @@ fn decide(
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, String> {
     let reading = clock.map(|now| now());
-    let (insides, tree) = contracts;
+    let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
-    let documents = crate::provenance::read(&scanned, &insides, MAX_BYTES)?;
+    let documents = crate::provenance::read(&scanned, &tree, inside_bytes, MAX_BYTES)?;
     let read = clock
         .zip(reading)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
     let contract_files: std::collections::BTreeMap<_, _> = std::iter::once((
         scanned.contract.0.clone(),
-        archkeel_facts::identity::sha256_hex(&scanned.contract.1),
+        tree.root.digest().as_text().to_owned(),
     ))
-    .chain(insides.iter().map(|file| {
-        (
-            file.reference.clone(),
-            archkeel_facts::identity::sha256_hex(&file.bytes),
-        )
-    }))
+    .chain(
+        tree.tree
+            .iter()
+            .flat_map(|tree| tree.mounts())
+            .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
+    )
     .chain(documents.bound())
     .collect();
     let collector = scanned.collector();
-    let file_sizes = tree.as_ref().map_or_else(Default::default, |contract| {
-        scan_contracts::file_sizes(&scanned, contract, MAX_BYTES)
-    });
+    let file_sizes = scan_contracts::file_sizes(&scanned, &tree, MAX_BYTES);
     let scope_hold = scanned.test_scope_hold();
     let entry_points = options.explorer.then(|| scanned.entry_points()).flatten();
     let Scanned {
@@ -343,7 +327,7 @@ fn decide(
             case: "scan".to_owned(),
             path,
             contract,
-            insides,
+            tree: RunTree::Prepared(Box::new(tree)),
             reply: ReplyInput::Collected(Box::new(Ok(reply))),
             sections: Vec::new(),
             namespace,

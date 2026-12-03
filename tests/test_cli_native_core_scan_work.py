@@ -190,7 +190,6 @@ def input_measurement(root: Path, manifest: Path) -> dict:
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("built")  # The measurement helper needs the matching debug worker.
 def test_release_scan_at_64_mib_keeps_a_full_frame_under_300_mib(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:

@@ -39,7 +39,7 @@ from .core_frame import (
 )
 from .core_help import help_for
 from .core_init import Created, InitOutcome, _prepare, _run_init
-from .core_json import Gap, RequestMismatch
+from .core_json import CoreExecutionError, Gap, RequestMismatch
 from .core_output import read_timings
 from .core_text import header, refusal, render, summary
 from .core_words import NOT_FOUND_PREFIX, fix_for, plain
@@ -78,7 +78,10 @@ def run(argv: Sequence[str]) -> int:
         message = _message(error, output=output)
         kind = _refusal_kind(error)
         fix = error.fix if isinstance(error, NotOnThisLine) else None
-        return _refused(_command_or_none(argv), kind, message, mode, baseline=baseline, fix=fix)
+        status = None if isinstance(error, CoreExecutionError) else Status.UNKNOWN
+        return _refused(
+            _command_or_none(argv), kind, message, mode, baseline=baseline, fix=fix, status=status
+        )
     except Exception as error:
         traceback.print_exc()
         return _refused(
@@ -146,8 +149,6 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
     }
     if (claim := identity(project.path)) is not None:
         request["git_head"], request["dirty"] = claim
-    # AD-496: the page draws the architecture, so the core also builds the topology for it. The
-    # section is transport for the page: stdout shows it only when the user asked for it.
     page = options.output is not None and options.format == "html"
     if options.topology or page:
         request["topology"] = True
@@ -271,7 +272,6 @@ def _print_text(
 
 def _decide(options: Options, mode: OutputMode) -> int:
     """Draft the files of a first run, then scan. A failure after a write still names the files."""
-    # AD-735, AD-776: one root and one configuration for the draft, the scan and the files.
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
     options = copy.copy(options)
     options.config = project.config
@@ -298,8 +298,16 @@ def _decide(options: Options, mode: OutputMode) -> int:
             raise
         message = _message(error, output=options.output is not None)
         kind = _refusal_kind(error)
+        status = None if isinstance(error, CoreExecutionError) else Status.UNKNOWN
         return _refused(
-            options.command, kind, message, mode, baseline=baseline, init=init, project=project
+            options.command,
+            kind,
+            message,
+            mode,
+            baseline=baseline,
+            init=init,
+            project=project,
+            status=status,
         )
 
 
@@ -471,16 +479,13 @@ def _refused(
     fix: str | None = None,
     init: InitOutcome | None = None,
     project: ProjectRoot | None = None,
+    status: Status | None = Status.UNKNOWN,
 ) -> int:
-    """The refusal of a command that could not run: JSON, or the problem and the fix as text.
-
-    `fix` replaces the fix of the kind. `init` is the draft step: the files that it wrote come
-    first, so that a refusal after a write still names them (AD-735).
-    """
+    """Report a refused command and include any draft files it wrote (AD-735)."""
     code = exit_for(Outcome.COMMAND_REFUSED, None, baseline=baseline)
     created = init.created if init is not None else None
     if mode is OutputMode.JSON:
-        document = envelope(command, Outcome.COMMAND_REFUSED, Status.UNKNOWN, code)
+        document = envelope(command, Outcome.COMMAND_REFUSED, status, code)
         document |= project.as_json() if project is not None else {}
         document["refusal"] = {"kind": kind, "message": message}
         if init is not None:

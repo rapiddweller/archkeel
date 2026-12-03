@@ -19,7 +19,6 @@ use archkeel_contract::{bare_reference, merge_targets, Entity, EntityKind, Prese
 
 use crate::reason::UmlGap;
 use crate::tree::ModelTree;
-use crate::uml::UmlReading;
 use crate::uml_declared::{UmlDeclared, UmlPart};
 
 fn key(item: &Entity) -> (String, String) {
@@ -137,8 +136,8 @@ fn outside(tree: &ModelTree, parts: &[UmlPart]) -> Option<String> {
     None
 }
 
-/// Read the declared intent of the tree against the facts of the run.
-pub fn read_tree(tree: &ModelTree, declared: &UmlDeclared) -> Result<UmlReading, UmlGap> {
+/// Resolve the declared intent of the tree to one target.
+pub fn read_tree(tree: &ModelTree, declared: &UmlDeclared) -> Result<Target, UmlGap> {
     if let Some(reason) = conflict(&declared.parts)
         .or_else(|| link(&declared.parts))
         .or_else(|| outside(tree, &declared.parts))
@@ -146,8 +145,5 @@ pub fn read_tree(tree: &ModelTree, declared: &UmlDeclared) -> Result<UmlReading,
         return Err(UmlGap::Nested(reason));
     }
     let targets: Vec<&Target> = declared.parts.iter().map(|part| &part.target).collect();
-    match merge_targets(&targets) {
-        Some(merged) => Ok(crate::uml::read(tree.root(), &merged)),
-        None => Err(UmlGap::NothingCompared),
-    }
+    merge_targets(&targets).ok_or(UmlGap::NothingCompared)
 }

@@ -203,14 +203,7 @@ def clean_typescript_project(root: Path) -> None:
 def commands() -> None:
     native = Path(str(files("archkeel").joinpath("_native")))
     held = sorted(item.name.replace(".exe", "") for item in native.iterdir())
-    assert held == [
-        "archkeel-core",
-        "archkeel-core.sha256",
-        "archkeel-rust-collector",
-        "archkeel-rust-collector.sha256",
-        "archkeel-typescript-collector",
-        "archkeel-typescript-collector.sha256",
-    ], held
+    assert held == ["archkeel-core", "archkeel-core.sha256"], held
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
         clean_typescript_project(root)
