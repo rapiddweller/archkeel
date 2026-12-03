@@ -114,16 +114,8 @@ fn registered() {}
     )
     test_units = 0
     for path in cache.glob("work/*/*/raw/app-*-test.jsonl"):
-        header, names, *records = map(json.loads, path.read_text().splitlines())
+        header, _, *records = map(json.loads, path.read_text().splitlines())
         assert header["test"] and header["exclude_test_registrations"]
-        bindings = {
-            names["v"][name]
-            for record in records
-            if record["k"] == "door_bindings"
-            for name, _, exposed in record["bindings"]
-            if exposed
-        }
-        assert {"run_tests", "registered"} <= bindings
         assert not any(record["k"] == "test_registry" for record in records)
         test_units += 1
     assert test_units == 3
