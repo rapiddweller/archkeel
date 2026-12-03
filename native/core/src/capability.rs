@@ -14,6 +14,11 @@ use archkeel_store::Ingested;
 
 use crate::contract::Usable;
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CAPABILITY_DECISIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) struct Capability;
 
 impl Capability {
@@ -43,6 +48,8 @@ impl Capability {
         not_configured: bool,
         contract: &Usable,
     ) -> Option<String> {
+        #[cfg(test)]
+        CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
         if profile == Language::Rust {
             let unsupported: Vec<_> = std::iter::once(&contract.root)
                 .chain(
