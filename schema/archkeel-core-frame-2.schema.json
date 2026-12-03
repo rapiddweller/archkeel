@@ -932,6 +932,11 @@
           "type": "string",
           "const": "digest_changed",
           "description": "The current contract text does not match the recorded review."
+        },
+        {
+          "type": "string",
+          "const": "human_authorization_missing",
+          "description": "No trusted evidence establishes an eligible independent human approval."
         }
       ],
       "description": "Why an approval candidate does not apply to a window."
