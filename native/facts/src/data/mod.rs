@@ -24,7 +24,9 @@ pub use constructs::PlaceholderData;
 pub use constructs::PlainConstructData;
 pub use constructs::SelectorData;
 pub use constructs::SignalData;
-pub use gap_data::{GapData, RuntimeSite, RuntimeSiteKind, RuntimeWitness};
+pub use gap_data::{
+    GapData, OperationAnchor, OperationAnchors, RuntimeSite, RuntimeSiteKind, RuntimeWitness,
+};
 pub use gap_effect::GapEffect;
 pub use imports::ImportData;
 pub use sites::BindingData;

@@ -90,6 +90,7 @@ struct Trojans<'n> {
     imports: &'n HashMap<String, Vec<String>>,
     binders: &'n Binders,
     statement: Option<TextRange>,
+    item: super::super::statement::ItemPath,
     found: Vec<Site>,
 }
 
@@ -111,6 +112,7 @@ pub(in crate::survey) fn trojans(
         imports,
         binders,
         statement: None,
+        item: Default::default(),
         found: Vec::new(),
     };
     walk.visit_body(&tree.body);
@@ -189,8 +191,13 @@ fn dict_view(expr: &Expr) -> bool {
 impl Trojans<'_> {
     fn record(&mut self, kind: &str, range: TextRange) {
         let statement = self.statement.unwrap_or(range);
-        self.found
-            .push(Site::plain(DYNAMIC, kind, range, statement));
+        self.found.push(Site::plain(
+            DYNAMIC,
+            kind,
+            range,
+            statement,
+            self.item.snapshot(),
+        ));
     }
 
     /// A literal key that names a re-exported module (`getattr(util, 'cp')`, `vars(util)['cp']`):
@@ -289,6 +296,7 @@ impl<'a> Trojans<'_> {
 impl<'a> Visitor<'a> for Trojans<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         let enclosing = self.statement.replace(stmt.range());
+        let entered = self.item.enter(stmt);
         if let Stmt::ImportFrom(node) = stmt {
             // `from inspect import getmembers as gm`: the alias hides each later use.
             let named = node
@@ -300,6 +308,9 @@ impl<'a> Visitor<'a> for Trojans<'_> {
             }
         }
         visitor::walk_stmt(self, stmt);
+        if entered {
+            self.item.leave();
+        }
         self.statement = enclosing;
     }
 

@@ -109,7 +109,7 @@ def test_approving_writer_one_leaves_writer_two_failed(
     witness = site["witness"]["python_writer"]
     assert witness["modules"] == ([] if reexport else ["app.service"])
     other_witness = writer_two["runtime_site"]["witness"]["python_writer"]
-    assert site != writer_two["runtime_site"]
+    assert witness["anchor"] != other_witness["anchor"]
     assert witness["statement"] == other_witness["statement"]
     _approve(root, writer_one)
 

@@ -2,6 +2,9 @@
 
 Status: accepted. Implements the owner's round 2 decision for #39.
 
+For the current anchor and compiler witness, see
+[AD-2648](ad-2648-window-approvals-follow-the-operation-not-the-line.md).
+
 A contract approves one observed operation per member. Require an exact path and a count of one.
 Keep the matcher in the model. A name set cannot identify a write, and a receipt cannot identify
 which part of a build changed a call.

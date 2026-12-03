@@ -100,6 +100,7 @@ impl DartParser {
 pub(crate) struct Operation {
     pub(crate) site: Span,
     pub(crate) expression: Range<usize>,
+    pub(crate) item: (String, usize),
 }
 
 fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Operation>) {
@@ -123,9 +124,55 @@ fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Oper
         sites.push(Operation {
             site: source.span(node),
             expression: expression.byte_range(),
+            item: enclosing_item(node, source.data),
         });
     }
     (loader, mirrors)
+}
+
+fn enclosing_item(mut node: Node<'_>, data: &[u8]) -> (String, usize) {
+    let mut items = Vec::new();
+    let mut instance = None;
+    while let Some(parent) = node.parent() {
+        node = parent;
+        let Some(item) = containing_declaration(node) else {
+            continue;
+        };
+        if let Some(name) = item
+            .child_by_field_name("name")
+            .and_then(|name| name.utf8_text(data).ok())
+        {
+            instance.get_or_insert(item.start_byte() + 1);
+            items.push((item.kind(), name));
+        }
+    }
+    items.reverse();
+    (
+        serde_json::to_string(&items).unwrap_or_default(),
+        instance.unwrap_or_default(),
+    )
+}
+
+fn containing_declaration(node: Node<'_>) -> Option<Node<'_>> {
+    match node.kind() {
+        "function_body" | "constructor_body" => {
+            let mut previous = node.prev_named_sibling()?;
+            while previous.is_extra() {
+                previous = previous.prev_named_sibling()?;
+            }
+            if previous.kind() == "method_signature" {
+                previous.named_child(0)
+            } else {
+                Some(previous)
+            }
+        }
+        "class_definition"
+        | "extension_declaration"
+        | "extension_type_declaration"
+        | "enum_declaration"
+        | "mixin_declaration" => Some(node),
+        _ => None,
+    }
 }
 
 fn expression_of(mut node: Node<'_>) -> Node<'_> {

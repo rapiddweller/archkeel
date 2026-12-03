@@ -11,23 +11,36 @@ use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{FileName, Span};
 use std::collections::BTreeSet;
 
-use crate::{body, items, names::Names, state::State, written::module_of};
+use crate::{
+    body, items,
+    names::{self, Names},
+    state::State,
+    written::{module_of, Handover},
+};
 
-enum Call {
+enum Call<'tcx> {
     Direct,
-    Virtual,
-    Pointer,
+    Virtual {
+        receiver: Ty<'tcx>,
+        method: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+    },
+    Pointer(Ty<'tcx>),
     Unread,
 }
 
 /// Classify a call before monomorphization. A trait method whose `Self` is `dyn Trait` is a vtable call, and
 /// `dyn Fn*` is one of them. A generic `T: Trait` call is a door: the written bound names it.
-fn classify<'tcx>(tcx: TyCtxt<'tcx>, operand: Ty<'tcx>) -> Call {
+fn classify<'tcx>(tcx: TyCtxt<'tcx>, operand: Ty<'tcx>) -> Call<'tcx> {
     match *operand.kind() {
-        ty::FnPtr(..) => Call::Pointer,
+        ty::FnPtr(..) => Call::Pointer(operand),
         ty::FnDef(def, args) if tcx.trait_of_assoc(def).is_some() => {
             match args.first().and_then(|arg| arg.as_type()) {
-                Some(own) if matches!(own.kind(), ty::Dynamic(..)) => Call::Virtual,
+                Some(receiver) if matches!(receiver.kind(), ty::Dynamic(..)) => Call::Virtual {
+                    receiver,
+                    method: def,
+                    args,
+                },
                 _ => Call::Direct,
             }
         }
@@ -54,7 +67,7 @@ fn site(tcx: TyCtxt<'_>, root: &str, span: Span, names: &mut Names) -> Option<St
     ))
 }
 
-pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<(DefId, Span)>) -> Vec<String> {
+pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<Handover>) -> Vec<String> {
     let mut sites = BTreeSet::new();
     let mut complete = true;
     // Every local body, instantiated or not: an unused generic function still holds its call sites.
@@ -66,8 +79,16 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<(DefId, Span)
             complete &= add_body(tcx, st, owner.to_def_id(), &mut sites);
         }
     }
-    for (owner, span) in handovers {
-        complete &= add_site(tcx, st, owner, span, "callback_handover", &mut sites);
+    for (owner, span, callbacks) in handovers {
+        let callbacks = st.names.text(&format!("{callbacks:?}"));
+        complete &= add_site(
+            tcx,
+            st,
+            owner,
+            span,
+            ("callback_handover", format!(",\"callbacks\":{callbacks}")),
+            &mut sites,
+        );
     }
     let mut rows = vec![format!(
         "{{\"k\":\"indirect_inventory\",\"complete\":{complete}}}"
@@ -91,14 +112,37 @@ fn add_body(
             TerminatorKind::TailCall { func, .. } => (func, term.source_info.span),
             _ => continue,
         };
-        let kind = match classify(tcx, func.ty(mir, tcx)) {
+        let operation = match classify(tcx, func.ty(mir, tcx)) {
             Call::Direct => continue,
             Call::Unread => {
                 complete = false;
                 continue;
             }
-            Call::Virtual => "virtual",
-            Call::Pointer => "fn_pointer",
+            Call::Virtual {
+                receiver,
+                method,
+                args,
+            } => {
+                let receiver = st.names.text(&names::type_path(receiver));
+                let signature = tcx.fn_sig(method).instantiate(tcx, args);
+                let env = ty::TypingEnv::post_analysis(tcx, body_def);
+                let Ok(signature) = tcx.try_normalize_erasing_regions(env, signature) else {
+                    complete = false;
+                    continue;
+                };
+                let signature = st.names.text(&names::type_path(signature));
+                let method = st.names.text(&names::path(tcx, method));
+                (
+                    "virtual",
+                    format!(
+                        ",\"receiver\":{receiver},\"method\":{method},\"signature\":{signature}"
+                    ),
+                )
+            }
+            Call::Pointer(pointer) => {
+                let signature = st.names.text(&names::type_path(pointer));
+                ("fn_pointer", format!(",\"signature\":{signature}"))
+            }
         };
         let origin = term
             .source_info
@@ -107,7 +151,7 @@ fn add_body(
             .map(|inlined| inlined.def_id())
             .filter(|&def| body::inside(st, tcx, def))
             .unwrap_or(body_def);
-        complete &= add_site(tcx, st, origin, span, kind, sites);
+        complete &= add_site(tcx, st, origin, span, operation, sites);
     }
     complete
 }
@@ -117,7 +161,7 @@ fn add_site(
     st: &mut State,
     origin: DefId,
     span: Span,
-    kind: &str,
+    (kind, operation): (&str, String),
     sites: &mut BTreeSet<String>,
 ) -> bool {
     let expression = tcx.sess.source_map().span_to_snippet(span).ok();
@@ -129,6 +173,17 @@ fn add_site(
         return false;
     };
     let module = st.names.def(tcx, module_of(tcx, origin));
+    let item = st.names.text(&names::path(tcx, origin));
+    let item_span = tcx.def_span(origin).source_callsite();
+    if item_span.is_dummy() {
+        return false;
+    }
+    let instance = tcx
+        .sess
+        .source_map()
+        .lookup_byte_offset(item_span.lo())
+        .pos
+        .0;
     let owner_file = match origin.as_local() {
         Some(local) => {
             let (hir, _, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
@@ -140,7 +195,7 @@ fn add_site(
     let expression =
         expression.map_or_else(|| "null".to_owned(), |text| st.names.text(text).to_string());
     sites.insert(format!(
-        "{{\"k\":\"indirect_call\",\"module\":{module},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}}}"
+        "{{\"k\":\"indirect_call\",\"module\":{module},\"item\":{item},\"instance\":{instance},\"owner_file\":{owner_file},{span},\"kind\":{kind},\"expression\":{expression}{operation}}}"
     ));
     true
 }

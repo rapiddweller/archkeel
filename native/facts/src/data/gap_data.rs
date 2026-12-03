@@ -112,23 +112,88 @@ pub struct RuntimeSite {
     pub caller: String,
     /// The measured effect of the site.
     pub witness: RuntimeWitness,
+    /// The observed item and operation text, shared by copies. Only observations carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_family: Option<String>,
 }
 
 impl RuntimeSite {
-    /// Bind an observed operation to its source position and the bytes of its normalized expression.
-    pub fn exact(path: &str, caller: &str, position: &str, expression: &str) -> Option<Self> {
+    /// Bind an anchored operation to the evidence that describes its effect.
+    pub fn exact(
+        path: &str,
+        caller: &str,
+        anchor: OperationAnchor,
+        evidence: &str,
+    ) -> Option<Self> {
         use crate::identity::sha256_hex;
 
-        if expression.is_empty() || position.is_empty() {
+        if evidence.is_empty() {
             return None;
         }
-        let digest = sha256_hex(expression.as_bytes());
-        let anchor = sha256_hex(format!("{position}\0{digest}").as_bytes());
         Some(Self {
             path: path.to_owned(),
             caller: caller.to_owned(),
-            witness: RuntimeWitness::ExactOperation { anchor, digest },
+            witness: RuntimeWitness::ExactOperation {
+                digest: sha256_hex(evidence.as_bytes()),
+                anchor: anchor.digest,
+            },
+            operation_family: Some(anchor.family),
         })
+    }
+
+    /// Bind one observed Python writer and its measured module set.
+    pub fn writer(
+        path: &str,
+        caller: &str,
+        anchor: OperationAnchor,
+        statement: String,
+        modules: Vec<String>,
+    ) -> Self {
+        Self {
+            path: path.to_owned(),
+            caller: caller.to_owned(),
+            witness: RuntimeWitness::PythonWriter {
+                anchor: anchor.digest,
+                statement,
+                modules,
+            },
+            operation_family: Some(anchor.family),
+        }
+    }
+}
+
+/// The content identity of an operation within its enclosing item.
+pub struct OperationAnchor {
+    digest: String,
+    family: String,
+}
+
+/// Assign an ordinal to each occurrence of the same operation in an item, in source order.
+#[derive(Default)]
+pub struct OperationAnchors(std::collections::BTreeMap<(String, usize, String), usize>);
+
+impl OperationAnchors {
+    /// Bind the item path, normalized operation and its ordinal without using source coordinates.
+    /// Keep separate ordinal counters for distinct declarations that share an item name.
+    /// The instance locates an item in this scan and is never part of the approval.
+    pub fn next(
+        &mut self,
+        path: &str,
+        (item, instance): (&str, usize),
+        expression: &str,
+    ) -> Option<OperationAnchor> {
+        if expression.is_empty() {
+            return None;
+        }
+        use crate::identity::sha256_hex;
+        let family = sha256_hex(&serde_json::to_vec(&(item, expression)).ok()?);
+        let ordinal = self
+            .0
+            .entry((path.to_owned(), instance, family.clone()))
+            .or_default();
+        *ordinal += 1;
+        let digest = sha256_hex(&serde_json::to_vec(&(&family, *ordinal)).ok()?);
+        Some(OperationAnchor { digest, family })
     }
 }
 
@@ -148,15 +213,15 @@ impl RuntimeSite {
 pub enum RuntimeWitness {
     /// One observed operation. Its witness says nothing about a run-time target.
     ExactOperation {
-        /// The content anchor at this source position.
+        /// The content anchor of the observed operation.
         anchor: String,
         /// The digest of the normalized operation.
         digest: String,
     },
     /// One observed Python writer and the modules it names, if known.
     PythonWriter {
-        /// The gap identity of the writer (AD-2471).
-        site_id: String,
+        /// The content anchor of the writer.
+        anchor: String,
         /// The token-normalized statement at the writer.
         statement: String,
         /// The sorted unique modules whose symbols the writer can change.

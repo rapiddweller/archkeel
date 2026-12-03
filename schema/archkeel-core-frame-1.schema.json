@@ -530,6 +530,13 @@
         "witness": {
           "$ref": "#/$defs/RuntimeWitness",
           "description": "The measured effect of the site."
+        },
+        "operation_family": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The observed item and operation text, shared by copies. Only observations carry it."
         }
       },
       "required": [
@@ -549,7 +556,7 @@
               "type": "object",
               "properties": {
                 "anchor": {
-                  "description": "The content anchor at this source position.",
+                  "description": "The content anchor of the observed operation.",
                   "type": "string"
                 },
                 "digest": {
@@ -576,8 +583,8 @@
             "python_writer": {
               "type": "object",
               "properties": {
-                "site_id": {
-                  "description": "The gap identity of the writer (AD-2471).",
+                "anchor": {
+                  "description": "The content anchor of the writer.",
                   "type": "string"
                 },
                 "statement": {
@@ -593,7 +600,7 @@
                 }
               },
               "required": [
-                "site_id",
+                "anchor",
                 "statement",
                 "modules"
               ],
@@ -794,7 +801,7 @@
             "string",
             "null"
           ],
-          "description": "The fingerprint of the observed call and the verified source at its span."
+          "description": "The fingerprint of the operation text, enclosing item and compiler call facts."
         },
         "runtime_site": {
           "anyOf": [

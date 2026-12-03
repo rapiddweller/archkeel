@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use archkeel_facts::data::GapData;
+use archkeel_facts::data::{GapData, OperationAnchors};
 use archkeel_facts::envelope::{FileFact, Target};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, ImportFact, Record};
@@ -55,6 +55,7 @@ pub(super) fn hazard_gap(
     site: super::hazards::Site,
     module: &crate::module::Module,
     (id, exposed, statement): (&str, Vec<String>, Option<String>),
+    anchors: &mut OperationAnchors,
 ) -> (String, Record<GapFact>) {
     use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, TrojanHorseForm};
 
@@ -79,12 +80,9 @@ pub(super) fn hazard_gap(
             .and_then(|range| module.source_of(&range))
             .and_then(|text| {
                 let operation = super::statement::normalize(text);
-                RuntimeSite::exact(
-                    &module.rel,
-                    site.scope.as_deref().unwrap_or(&module.name),
-                    &key,
-                    &operation,
-                )
+                let anchor = anchors.next(&module.rel, site.scope.item(), &operation)?;
+                let caller = site.scope.named().unwrap_or(&module.name);
+                RuntimeSite::exact(&module.rel, caller, anchor, &operation)
             });
         if let Some(runtime_site) = witness {
             data.runtime_site = Some(runtime_site);
@@ -100,8 +98,12 @@ pub(super) fn hazard_gap(
             site_name: Some(site.detail),
             line: u32::try_from(module.location(&site.range).line).unwrap_or(0),
             // A site that the walk did not scope is named by its line only (AD-1480).
-            line_only: site.scope.is_none(),
-            scope: site.scope.filter(|scope| !scope.is_empty()),
+            line_only: site.scope.named().is_none(),
+            scope: site
+                .scope
+                .named()
+                .filter(|scope| !scope.is_empty())
+                .map(str::to_owned),
             statement,
             binding: site.binding,
             exposed_to: exposed,

@@ -45,15 +45,17 @@ struct Written<'a, 'tcx> {
     enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
     unlocated: HashMap<DefId, u32>,
     linked: bool,
-    handovers: Vec<(DefId, Span)>,
+    handovers: Vec<Handover>,
 }
+
+pub(crate) type Handover = (DefId, Span, Vec<(usize, String)>);
 
 pub(crate) fn write(
     tcx: TyCtxt<'_>,
     state: &mut State,
     lines: &mut Vec<String>,
     linked: bool,
-) -> Vec<(DefId, Span)> {
+) -> Vec<Handover> {
     let mut walk = Written {
         tcx,
         state,

@@ -87,7 +87,7 @@ def _writer_pattern(site: dict) -> dict:
     [
         ("none", "CONDITIONAL_PASS", 1),
         ("value", "FAIL", 0),
-        ("same_global", "FAIL", 1),
+        ("same_global", "FAIL", 0),
         ("other_script", "FAIL", 1),
     ],
 )

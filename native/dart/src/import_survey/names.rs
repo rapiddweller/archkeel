@@ -157,6 +157,7 @@ pub(crate) struct Gaps {
     #[cfg(any(test, feature = "dump"))]
     pub(crate) named: BTreeMap<String, GapName>,
     pub(crate) evidence: BTreeMap<String, Evidence>,
+    anchors: archkeel_facts::data::OperationAnchors,
 }
 
 impl Gaps {
@@ -235,9 +236,12 @@ impl Gaps {
             );
             record.id = FactId::new(id.clone());
         }
+        if self.records.contains_key(&id) {
+            return;
+        }
         if let GapFact::ExceptionGap { data, .. } = &mut record.data {
             if let Some(kind) = runtime_kind {
-                data.runtime_site = at.runtime_site(&id);
+                data.runtime_site = at.runtime_site(&mut self.anchors);
                 data.runtime_hazard = data.runtime_site.is_some();
                 data.runtime_site_kind = data.runtime_site.as_ref().map(|_| kind);
                 data.window_inventory_incomplete = data.runtime_site.is_none();
@@ -263,14 +267,22 @@ pub(crate) enum Place<'a> {
 }
 
 impl Place<'_> {
-    fn runtime_site(self, id: &str) -> Option<RuntimeSite> {
-        let (source, range) = match self {
-            Self::Span(source, span) => (source, span.start_byte..span.end_byte),
-            Self::Operation(source, operation) => (source, operation.expression.clone()),
+    fn runtime_site(
+        self,
+        anchors: &mut archkeel_facts::data::OperationAnchors,
+    ) -> Option<RuntimeSite> {
+        let (source, range, item) = match self {
+            Self::Span(source, span) => (source, span.start_byte..span.end_byte, ("", 0)),
+            Self::Operation(source, operation) => (
+                source,
+                operation.expression.clone(),
+                (operation.item.0.as_str(), operation.item.1),
+            ),
             Self::File(_) => return None,
         };
         let expression = std::str::from_utf8(source.content.get(range)?).ok()?.trim();
-        RuntimeSite::exact(&source.rel_path, &source.module, id, expression)
+        let anchor = anchors.next(&source.rel_path, item, expression)?;
+        RuntimeSite::exact(&source.rel_path, &source.module, anchor, expression)
     }
 }
 

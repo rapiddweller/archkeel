@@ -24,7 +24,7 @@ the scan roots to look for scripts. It reads a file outside the scan roots only 
 load from a scanned page, or when the TypeScript resolver reaches that file independently.
 
 A writer fact names one written operation and its exact witness under
-[AD-2639](ad-2639-bind-window-approvals-to-the-observed-operation.md).
+[AD-2648](ad-2648-window-approvals-follow-the-operation-not-the-line.md).
 A computed global name does not prevent approval of the written operation. Missing operation
 evidence leaves a coverage gap. A passing window inventory names the static serving premise ID
 and the approval premise ID.

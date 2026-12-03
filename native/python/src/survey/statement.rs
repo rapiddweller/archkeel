@@ -8,10 +8,86 @@
 
 use std::collections::HashMap;
 
+use archkeel_facts::data::{OperationAnchor, OperationAnchors, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::identity::sha256_hex;
+use ruff_python_ast::Stmt;
+use ruff_text_size::Ranged;
 
 use super::hazards::Site;
 use crate::module::Module;
+
+#[derive(Default)]
+pub(super) struct ItemPath(Vec<(String, usize)>);
+
+impl ItemPath {
+    pub(super) fn enter(&mut self, stmt: &Stmt) -> bool {
+        let name = match stmt {
+            Stmt::ClassDef(node) => &node.name,
+            Stmt::FunctionDef(node) => &node.name,
+            _ => return false,
+        };
+        self.0.push((name.to_string(), stmt.start().to_usize() + 1));
+        true
+    }
+
+    pub(super) fn leave(&mut self) {
+        self.0.pop();
+    }
+
+    pub(super) fn snapshot(&self) -> (String, usize) {
+        let item = self
+            .0
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>()
+            .join(".");
+        let instance = self.0.last().map_or(0, |(_, instance)| *instance);
+        (item, instance)
+    }
+}
+
+pub(super) struct AnchoredStatement {
+    anchor: OperationAnchor,
+    statement: String,
+}
+
+pub(super) fn namespace_site(
+    writer: bool,
+    path: &str,
+    caller: &str,
+    AnchoredStatement { anchor, statement }: AnchoredStatement,
+    targets: &std::collections::BTreeSet<String>,
+) -> (RuntimeSiteKind, Option<RuntimeSite>) {
+    if writer {
+        return (
+            RuntimeSiteKind::PythonWriter,
+            Some(RuntimeSite::writer(
+                path,
+                caller,
+                anchor,
+                statement,
+                targets.iter().cloned().collect(),
+            )),
+        );
+    }
+    let effect = serde_json::to_string(&(statement, targets)).ok();
+    (
+        RuntimeSiteKind::PythonRuntime,
+        effect.and_then(|effect| RuntimeSite::exact(path, caller, anchor, &effect)),
+    )
+}
+
+pub(super) fn anchored(
+    anchors: &mut OperationAnchors,
+    module: &Module,
+    item: &ItemPath,
+    statement: &impl Ranged,
+) -> Option<AnchoredStatement> {
+    let statement = normalize(module.source_of(statement)?);
+    let (item, instance) = item.snapshot();
+    let anchor = anchors.next(&module.rel, (&item, instance), &statement)?;
+    Some(AnchoredStatement { anchor, statement })
+}
 
 /// The hashes of the statements of a scan, one for each module and range: a statement with many
 /// sites is lexed once.

@@ -20,8 +20,8 @@ use crate::module::Module;
 /// The gap of such a call: the edges that leave its module are not complete.
 pub(super) const EXTERNAL_LOADER: &str = "external_loader";
 
-/// One call: the module index, the range, and the module of the scan that its string names.
-pub(super) type Site = (usize, TextRange, String);
+/// One call: the module index, the range, its item and the module its string names.
+pub(super) type Site = (usize, TextRange, (String, usize), String);
 
 /// The calls of each module whose callee comes from a module outside the scan and the standard
 /// library, with a string that names another module of the scan.
@@ -38,6 +38,7 @@ pub(super) fn find(
             names: &names,
             own: &module.name,
             calls: Vec::new(),
+            item: Default::default(),
         };
         let mut binds = Binds {
             stdlib,
@@ -52,7 +53,7 @@ pub(super) fn find(
         found.extend(
             walk.calls
                 .into_iter()
-                .map(|(range, target)| (index, range, target)),
+                .map(|(range, item, target)| (index, range, item, target)),
         );
     }
     found
@@ -103,7 +104,8 @@ struct Walk<'s> {
     external: HashMap<String, ()>,
     names: &'s HashSet<&'s str>,
     own: &'s str,
-    calls: Vec<(TextRange, String)>,
+    calls: Vec<(TextRange, (String, usize), String)>,
+    item: super::statement::ItemPath,
 }
 
 impl Walk<'_> {
@@ -156,12 +158,23 @@ impl Walk<'_> {
             _ => None,
         });
         let modules: Vec<String> = texts.filter_map(|text| self.target(text)).collect();
-        self.calls
-            .extend(modules.into_iter().map(|module| (range, module)));
+        self.calls.extend(
+            modules
+                .into_iter()
+                .map(|module| (range, self.item.snapshot(), module)),
+        );
     }
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        let entered = self.item.enter(stmt);
+        visitor::walk_stmt(self, stmt);
+        if entered {
+            self.item.leave();
+        }
+    }
+
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Call(node) = expr {
             self.call(node, expr.range());

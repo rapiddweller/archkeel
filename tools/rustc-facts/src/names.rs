@@ -5,7 +5,10 @@
 //! The string table of one facts file: each distinct text has one integer id (AD-1047).
 
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::TyCtxt;
+use rustc_middle::ty::{
+    print::{with_no_trimmed_paths, with_no_visible_paths},
+    TyCtxt,
+};
 use std::collections::HashMap;
 
 /// Texts with their ids. An id is the index in the table that the file writes first.
@@ -24,6 +27,10 @@ pub(crate) fn path(tcx: TyCtxt<'_>, d: DefId) -> String {
         tcx.crate_name(d.krate),
         tcx.def_path(d).to_string_no_crate_verbose()
     )
+}
+
+pub(crate) fn type_path(ty: impl std::fmt::Display) -> String {
+    with_no_trimmed_paths!(with_no_visible_paths!(ty.to_string()))
 }
 
 impl Names {

@@ -21,6 +21,7 @@ use crate::module::Module;
 /// A written target of a runtime load. A finite table can name targets without a fixed call.
 #[derive(Clone)]
 pub(super) struct Load {
+    pub scope: (String, usize),
     pub range: TextRange,
     pub target: String,
     pub fixed: bool,

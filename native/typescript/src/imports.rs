@@ -59,7 +59,7 @@ impl Collection<'_> {
         }
         for span in &parsed.global_writes {
             let evidence = self.cite(rel, span);
-            let site = exact_site(rel, module, &evidence, text, span);
+            let site = parsed.runtime_site(span, module);
             self.gap(
                 "Global write in a scanned module",
                 Some(&evidence),
@@ -78,7 +78,7 @@ impl Collection<'_> {
         }
         for span in &parsed.syntax.exports.runtime_exports {
             let evidence = self.cite(rel, span);
-            let site = exact_site(rel, module, &evidence, text, span);
+            let site = parsed.runtime_site(span, module);
             self.gap(
                 "Runtime export value is not bounded",
                 Some(&evidence),
@@ -99,7 +99,7 @@ impl Collection<'_> {
         let mut handled = 0usize;
         for reference in &parsed.references {
             let evidence = self.cite(rel, &reference.span);
-            let site = || exact_site(rel, module, &evidence, text, &reference.span);
+            let site = || parsed.runtime_site(&reference.span, module);
             if reference.form == Form::Require && (!cjs || parsed.shadows_require) {
                 let reason = "Unproven or shadowed require call";
                 let kind = runtime_gap(reference, parsed.shadows_require, site());
@@ -215,20 +215,4 @@ impl Collection<'_> {
             self.gap(&reason, Some(evidence), module, GapKind::Collection);
         }
     }
-}
-
-fn exact_site(
-    rel: &str,
-    module: &str,
-    evidence: &str,
-    source: &str,
-    span: &crate::source::Span,
-) -> Option<RuntimeSite> {
-    let position = format!("{evidence}:{}:{}", span.bytes.start, span.bytes.end);
-    RuntimeSite::exact(
-        rel,
-        module,
-        &position,
-        source.get(span.bytes.clone())?.trim(),
-    )
 }
