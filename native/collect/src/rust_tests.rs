@@ -9,7 +9,7 @@ use std::path::Path;
 
 use super::*;
 use crate::tests::{commit, copy, identity, scan};
-use archkeel_facts::envelope::LimitSupport;
+use archkeel_facts::envelope::{CollectionState, LimitSupport};
 use serde_json::Value;
 
 pub(super) fn repository() -> crate::repository::tests::Scratch {
@@ -46,9 +46,10 @@ pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
 fn equal(request: &[u8]) {
     let binary = public_reply(request);
     let linked = run::collect(Profile::Rust, request).unwrap();
-    // AD-604: only the linked reply states its routes (as the Python survey of AD-504); each
-    // record and every other fact of both doors is the same.
+    // Linked-only route and scope states have no archive witness; all other facts remain equal.
     let mut stated = linked.reply().clone();
+    let states = stated.facts.coverage.scope_states.take().unwrap();
+    assert_eq!(states.source, CollectionState::Complete);
     let limits = stated.facts.profile_limits.take().unwrap();
     assert_eq!(limits.interface_boundary, LimitSupport::Supported);
     assert_eq!(limits.dependency_symbols, LimitSupport::Supported);

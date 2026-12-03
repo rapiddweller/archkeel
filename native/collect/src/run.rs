@@ -11,14 +11,12 @@
 use std::time::Duration;
 
 use crate::refusal::{refused, Refusal, RefusalKind};
-use crate::rustc_facts_preparation::RustInputs;
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
-use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
-use archkeel_facts::page_load::PageLoadTarget;
-use archkeel_facts::protocol::reply_version;
-use archkeel_facts::request::Request;
-use archkeel_facts::{GapFact, Section};
-use archkeel_store::Ingested;
+#[cfg(test)]
+use archkeel_facts::envelope::Profile;
+use archkeel_facts::envelope::Reply;
+use archkeel_store::{Ingested, StoreFacts};
+
+pub use crate::producer::check;
 
 /// The Rust syntax walk needs more stack than the default thread stack.
 const STACK_BYTES: usize = 256 << 20;
@@ -26,54 +24,26 @@ const STACK_BYTES: usize = 256 << 20;
 /// The typed reply of the request bytes, validated by the store, or why there is none.
 #[cfg(test)]
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
+    let request =
+        serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
     collect_timed(
-        profile,
-        serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?,
         None::<&fn() -> Duration>,
-        false,
-        None,
+        move || crate::producer::language(profile, request, false, None),
+        check,
     )
     .map(|(ingested, _, _)| ingested)
 }
 
 /// The typed reply, and the time of the collector and of the validation of its reply (#659).
-pub(crate) fn collect_timed(
-    profile: Profile,
-    request: Request,
+pub(crate) fn collect_timed<F: StoreFacts + Send>(
     clock: Option<&impl Fn() -> Duration>,
-    explorer: bool,
-    rust: Option<RustInputs>,
-) -> Result<(Ingested, Duration, Duration), Refusal> {
+    produce: impl FnOnce() -> Result<Reply<F>, String> + Send,
+    check: impl FnOnce(&F) -> Result<(), String>,
+) -> Result<(Ingested<F>, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
     crate::progress::step();
-    let (mut reply, producer_windows, source_calls) =
-        isolated(move || linked_reply(profile, request, explorer, rust))?
-            .map_err(|why| refused("collector", why))?;
+    let reply = isolated(produce)?.map_err(|why| refused("collector", why))?;
     crate::progress::step();
-    let incomplete_windows = mark_ambiguity(&mut reply.facts);
-    let facts = &mut reply.facts;
-    let source = if facts.coverage.full_scope {
-        CollectionState::Complete
-    } else {
-        CollectionState::Partial
-    };
-    let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
-    let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
-        || facts.coverage.files_read != facts.coverage.files_parsed;
-    let windows = match producer_windows {
-        Some(
-            state @ (CollectionState::NotRequested
-            | CollectionState::Unsupported
-            | CollectionState::Partial),
-        ) => state,
-        _ if incomplete_windows || unread_source => CollectionState::Partial,
-        _ => CollectionState::Complete,
-    };
-    facts.coverage.scope_states = Some(ScopeStates {
-        source,
-        windows,
-        source_calls,
-    });
     let collected = clock
         .zip(started)
         .map_or(Duration::ZERO, |(now, start)| now() - start);
@@ -97,66 +67,6 @@ pub(crate) fn collect_timed(
             .zip(validating)
             .map_or(Duration::ZERO, |(now, start)| now() - start),
     ))
-}
-
-fn mark_ambiguity(facts: &mut Facts) -> bool {
-    let gaps = facts
-        .coverage
-        .gaps
-        .iter_mut()
-        .chain(facts.sections.iter_mut().flat_map(|section| match section {
-            Section::Unknowns(gaps) => gaps.as_mut_slice(),
-            _ => &mut [],
-        }));
-    let mut incomplete = false;
-    RuntimeSite::mark_copies(gaps.filter_map(|gap| {
-        let data = match &mut gap.data {
-            GapFact::CollectionGap(data)
-            | GapFact::SourceResolutionGap(data)
-            | GapFact::DynamicImportLimit(data)
-            | GapFact::PrivateAttributeAccessLimit(data)
-            | GapFact::ExceptionGap { data, .. } => data,
-        };
-        incomplete |= data.window_inventory_incomplete;
-        Some((
-            gap.evidence_ids
-                .first()
-                .map_or_else(|| gap.id.as_str(), |id| id.as_str()),
-            data.runtime_site_kind?,
-            data.runtime_site.as_mut()?,
-        ))
-    }));
-    let page_writes = facts.page_loads.iter_mut().flatten().flat_map(|load| {
-        let writes = match &mut load.target {
-            PageLoadTarget::File { outside_writes, .. } => outside_writes.as_mut_slice(),
-            PageLoadTarget::Inline { writes } => writes.as_mut_slice(),
-            PageLoadTarget::Unresolved(_) => {
-                incomplete = true;
-                &mut []
-            }
-        };
-        incomplete |= writes.iter().any(|write| write.site.is_none());
-        writes
-    });
-    RuntimeSite::mark_copies(page_writes.filter_map(|write| {
-        Some((
-            write.id.as_str(),
-            RuntimeSiteKind::TypescriptOutsideScript,
-            write.site.as_mut()?,
-        ))
-    }));
-    incomplete
-}
-
-/// The checks that only the collector of the profile of a reply knows (AD-688). They run after
-/// the store has validated the reply with its language-free minimum and the validation block, so
-/// they only add rules. The TypeScript and the Rust collector state every rule in their block.
-pub fn check(facts: &Facts) -> Result<(), String> {
-    match facts.profile {
-        Profile::Python => archkeel_python_collector::check(facts),
-        Profile::Dart => archkeel_dart_collector::check(facts),
-        Profile::TypeScript | Profile::Rust => Ok(()),
-    }
 }
 
 /// Run `work` on its own thread. A panic is a named error of an unwind build; see the module text
@@ -188,52 +98,65 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
     let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
-    isolated(move || linked_reply(profile, request, false, None))
+    isolated(move || crate::producer::raw(profile, request, false, None))
         .map_err(|why| why.to_string())?
         .map(|(reply, _, _)| reply)
 }
 
-fn linked_reply(
-    profile: Profile,
-    request: Request,
-    explorer: bool,
-    rust: Option<RustInputs>,
-) -> Result<(Reply, Option<CollectionState>, CollectionState), String> {
-    request.validate()?;
-    let version = reply_version(request.protocol_version);
-    let no_navigation = if explorer {
-        CollectionState::Unsupported
-    } else {
-        CollectionState::NotRequested
-    };
-    match profile {
-        Profile::Python => {
-            let request = request.python()?;
-            let build = &archkeel_python_collector::BUILD;
-            return archkeel_python_collector::typed_reply_with_navigation(
-                &request, build, explorer,
-            )
-            .map(|(reply, navigation)| (reply, None, navigation));
-        }
-        Profile::Dart => {
-            let request = request.dart()?;
-            archkeel_dart_collector::typed_reply(
-                &request,
-                archkeel_dart_collector::provenance(),
-                version,
-            )
-        }
-        Profile::Rust => {
-            return rust
-                .unwrap_or_default()
-                .collect(&request.rust()?, version)
-                .map(|(reply, state)| (reply, Some(state), no_navigation));
-        }
-        Profile::TypeScript => archkeel_typescript_collector::typed_reply(
-            &request.typescript()?,
-            archkeel_typescript_collector::provenance(),
-            version,
-        ),
+#[cfg(test)]
+mod source_port_tests {
+    use super::*;
+    use archkeel_facts::envelope::EvidenceFacts;
+    use archkeel_facts::request::{Request, SourceKind, SourceScope};
+    use serde_json::json;
+
+    #[test]
+    fn a_typed_source_producer_uses_the_neutral_collection_boundary() {
+        let request: Request<SourceKind, SourceScope> = serde_json::from_value(json!({
+            "protocol_version": "9.0.0",
+            "snapshot": {"root": "/repo", "git_head": "a", "dirty": false},
+            "scope": {"roots": ["ops"]},
+            "resolver": {"source": "manifest"}
+        }))
+        .unwrap();
+        let reply: Reply<EvidenceFacts> = serde_json::from_value(json!({
+            "protocol_version": "11.0.0",
+            "provider_sources": [],
+            "facts": {
+                "source": {"git_head": "a", "dirty": false, "scope": ["ops"], "source_digest": "a".repeat(64)},
+                "inputs": [{"path": "ops/deployment.yaml", "digest": "a".repeat(64), "role": "selected"}],
+                "coverage": {"selected_files": ["ops/deployment.yaml"], "files_read": 1,
+                    "files_parsed": 1, "full_scope": true, "gaps": []},
+                "evidence": [{"id": "EVD-file", "file": "ops/deployment.yaml",
+                    "line": 1, "end_line": 1, "column": 0, "excerpt": "kind: Deployment"}],
+                "sources": [{"id": "FILE-manifest", "kind": {"source": "manifest"},
+                    "rel_path": "ops/deployment.yaml", "evidence_id": "EVD-file"}],
+                "entities": [{"id": "ENT-deployment", "kind": "deployment",
+                    "source_id": "FILE-manifest", "evidence_id": "EVD-file"}]
+            }
+        }))
+        .unwrap();
+        let mut forged = reply.clone();
+        forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
+        let refusal = collect_timed(None::<&fn() -> Duration>, move || Ok(forged), |_| Ok(()))
+            .err()
+            .unwrap();
+        assert_eq!(refusal.part, "collector");
+        assert!(refusal.reason.contains("entity needs an observed source"));
+        let (stored, _, _) = collect_timed(
+            None::<&fn() -> Duration>,
+            move || {
+                request.validate()?;
+                Ok(reply)
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert!(stored.linked());
+        assert_eq!(stored.reply().facts.sources.len(), 1);
+        assert_eq!(
+            stored.reply().facts.entities[0].source_id.as_str(),
+            "FILE-manifest"
+        );
     }
-    .map(|reply| (reply, None, no_navigation))
 }

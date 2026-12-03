@@ -28,6 +28,7 @@ mod file_sizes;
 mod git;
 mod implicit_scope;
 mod outside_reach;
+mod producer;
 mod progress;
 mod python;
 mod refusal;
@@ -202,7 +203,12 @@ impl Prepared {
         } = self;
         let rust = rust.map(|plan| plan.prepare(&root, &config.roots, config.exclude_test_sources));
         let receipt = request.clone();
-        let collected_reply = run::collect_timed(config.profile, request, clock, explorer, rust);
+        let profile = config.profile;
+        let collected_reply = run::collect_timed(
+            clock,
+            move || producer::language(profile, request, explorer, rust),
+            check,
+        );
         let (reply, collected, validated) = collected_reply?;
         let bound = match config.profile {
             Profile::Python => python::bound(&root, reply.reply()),
