@@ -137,6 +137,18 @@ mod source_port_tests {
             }
         }))
         .unwrap();
+        let mut wrong_snapshot = reply.clone();
+        wrong_snapshot.facts.source.git_head = "b".to_owned();
+        let refusal = crate::Prepared::new(request.clone())
+            .collect(
+                None::<&fn() -> Duration>,
+                move |_| Ok(wrong_snapshot),
+                |_| Ok(()),
+            )
+            .err()
+            .expect("a reply for another snapshot must be refused");
+        assert_eq!(refusal.part, "collector");
+        assert!(refusal.reason.contains("snapshot"));
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
         let refusal = crate::Prepared::new(request.clone())

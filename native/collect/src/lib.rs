@@ -61,7 +61,7 @@ pub(crate) use crate::run::reply_of;
 use crate::rustc_facts_preparation::facts_cache;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use archkeel_facts::envelope::{Dirty, Profile, Reply};
+use archkeel_facts::envelope::{Dirty, EvidenceFacts, Facts, Profile, Reply, Source};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
     DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, Snapshot,
@@ -206,6 +206,22 @@ impl CollectRequest
     }
 }
 
+trait CollectedFacts: archkeel_store::StoreFacts {
+    fn source(&self) -> &Source;
+}
+
+impl CollectedFacts for Facts {
+    fn source(&self) -> &Source {
+        &self.source
+    }
+}
+
+impl CollectedFacts for EvidenceFacts {
+    fn source(&self) -> &Source {
+        &self.source
+    }
+}
+
 impl<R: Send, S: Send> Prepared<R, S>
 where
     Request<R, S>: CollectRequest,
@@ -214,7 +230,7 @@ where
         Self { request }
     }
 
-    fn collect<F: archkeel_store::StoreFacts + Send>(
+    fn collect<F: CollectedFacts + Send>(
         self,
         clock: Option<&impl Fn() -> Duration>,
         produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, String> + Send,
@@ -224,7 +240,13 @@ where
             clock,
             move || {
                 self.request.check()?;
-                produce(self.request)
+                let snapshot = self.request.snapshot.clone();
+                let reply = produce(self.request)?;
+                let source = reply.facts.source();
+                if source.git_head != snapshot.git_head || source.dirty != snapshot.dirty {
+                    return Err("the reply names another snapshot".to_owned());
+                }
+                Ok(reply)
             },
             check,
         )
