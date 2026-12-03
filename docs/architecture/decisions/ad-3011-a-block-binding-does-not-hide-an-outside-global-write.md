@@ -10,5 +10,8 @@ context of assembled fragments. A `with` statement can change the target of a wr
 can change bindings in its containing execution scope. The reader records writes in those scopes
 as unresolved, not as exact global sites.
 
+The reader checks `for...in` and `for...of` targets as writes. A target that it cannot bind,
+including a destructuring target, stays unresolved.
+
 The producer tests cover unrelated blocks, nested functions, an enclosing binding, a parameter
 and an explicit global write. The page-script reader uses the same global-write reader.

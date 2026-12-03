@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use tree_sitter::Node;
 
-use crate::outside_names::{binding_scope, declaration, declares, execution_scope};
+use crate::outside_names::{binding_scope, declaration, declares, execution_scope, opaque_scope};
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
@@ -94,6 +94,9 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
                 node.child_by_field_name("left")
             }
             "update_expression" => node.child_by_field_name("argument"),
+            "for_in_statement" if node.child_by_field_name("kind").is_none() => {
+                node.child_by_field_name("left")
+            }
             "call_expression" => {
                 let uncertain = reader.uncertain_reflective(node);
                 let write = reader.reflective(node).or_else(|| {
@@ -110,13 +113,22 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         if let Some(target) = target.filter(|target| {
             opaque_scope(node, &eval_scopes)
                 || opaque_target(*target)
+                || (node.kind() == "for_in_statement" && reader.unknown_loop_target(*target))
                 || reader.uncertain_target(*target)
                 || reader.target(*target)
         }) {
-            let span = reader.source.span(node, None);
+            let span = reader.source.span(
+                if node.kind() == "for_in_statement" {
+                    target
+                } else {
+                    node
+                },
+                None,
+            );
             let mut write = Found::global(span, target);
             write.opaque = opaque_scope(node, &eval_scopes)
                 || opaque_target(target)
+                || (node.kind() == "for_in_statement" && reader.unknown_loop_target(target))
                 || reader.uncertain_target(target);
             Vec::push(&mut found, write);
         }
@@ -202,23 +214,6 @@ fn top_level_module(node: Node) -> bool {
     matches!(Node::kind(&node), "import_statement" | "export_statement")
 }
 
-fn opaque_scope(node: Node, eval_scopes: &[Node]) -> bool {
-    if eval_scopes
-        .iter()
-        .any(|scope| scope.start_byte() <= node.start_byte() && node.end_byte() <= scope.end_byte())
-    {
-        return true;
-    }
-    let mut parent = node.parent();
-    while let Some(at) = parent {
-        if at.kind() == "with_statement" {
-            return true;
-        }
-        parent = at.parent();
-    }
-    false
-}
-
 /// The nodes of the tree in document order, without a recursion.
 fn all_nodes(root: Node) -> Vec<Node> {
     let mut found = Vec::new();
@@ -266,14 +261,13 @@ impl Reader<'_, '_> {
     }
 
     fn uncertain_target(&self, target: Node) -> bool {
-        let mut root = unwrapped(target);
-        while let Some(object) = matches!(root.kind(), "member_expression" | "subscript_expression")
-            .then(|| root.child_by_field_name("object"))
-            .flatten()
-        {
-            root = unwrapped(object);
-        }
+        let root = target_root(target);
         root.kind() == "identifier" && self.binding(root).is_none()
+    }
+
+    fn unknown_loop_target(&self, target: Node) -> bool {
+        let root = target_root(target);
+        root.kind() != "identifier" || self.binding(root).is_none()
     }
 
     fn uncertain_reflective(&self, call: Node) -> bool {
@@ -461,6 +455,17 @@ fn plain(text: &str) -> Option<String> {
 }
 
 /// The node without parentheses and type wrappers.
+fn target_root(target: Node) -> Node {
+    let mut root = unwrapped(target);
+    while let Some(object) = matches!(root.kind(), "member_expression" | "subscript_expression")
+        .then(|| root.child_by_field_name("object"))
+        .flatten()
+    {
+        root = unwrapped(object);
+    }
+    root
+}
+
 fn unwrapped(node: Node) -> Node {
     let mut at = node;
     while matches!(

@@ -40,6 +40,23 @@ const DECLARERS: [&str; 17] = [
     "for_in_statement",
 ];
 
+pub(crate) fn opaque_scope(node: Node, eval_scopes: &[Node]) -> bool {
+    if eval_scopes
+        .iter()
+        .any(|scope| scope.start_byte() <= node.start_byte() && node.end_byte() <= scope.end_byte())
+    {
+        return true;
+    }
+    let mut parent = node.parent();
+    while let Some(at) = parent {
+        if at.kind() == "with_statement" {
+            return true;
+        }
+        parent = at.parent();
+    }
+    false
+}
+
 pub(crate) fn execution_scope(node: Node) -> Option<Node> {
     let mut at = node.parent();
     while let Some(node) = at {

@@ -264,3 +264,46 @@ fn destructuring_assignment_is_unresolved() {
     assert!(parsed.global_writes.is_empty());
     assert!(!parsed.global_accesses.is_empty());
 }
+
+#[test]
+fn loop_targets_use_the_same_global_write_reader() {
+    for source in [
+        "(function () { for (x of [1]) {} })();",
+        "(function () { for (x in {a: 1}) {} })();",
+        "(function () { for (window.x of [1]) {} })();",
+        "(async function () { for await (x of [1]) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert_eq!(parsed.global_writes.len(), 1, "{source}");
+    }
+}
+
+#[test]
+fn local_and_declared_loop_targets_are_not_global_writes() {
+    for source in [
+        "(function () { let x; for (x of [1]) {} })();",
+        "(function () { for (let x of [1]) {} })();",
+        "(function () { for (const x in {a: 1}) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert!(parsed.global_writes.is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn destructured_loop_target_is_unresolved() {
+    for source in [
+        "(function () { for ({x} of items) {} })();",
+        "(function () { for (target().x of items) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none());
+        assert!(parsed.global_writes.is_empty());
+        assert!(!parsed.global_accesses.is_empty());
+    }
+}
