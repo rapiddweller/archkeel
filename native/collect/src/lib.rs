@@ -198,6 +198,19 @@ impl Prepared {
             rust_type_reach_premise,
             ..
         } = self;
+        // A missing collector input must not hide a contract that preflight can check.
+        for relative in &config.roots {
+            if !root.is_dir_or_file(relative, true) {
+                return Err(refused(
+                    "config",
+                    format!("scan root is not a directory or file: {relative}"),
+                ));
+            }
+        }
+        if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
+            let reason = format!("scan TypeScript config is not a file: {}", config.tsconfig);
+            return Err(refused("config", reason));
+        }
         let rust = prepare_rust_inputs(&root, &config, rust_type_reach_premise)?;
         let receipt = serde_json::to_value(&request)
             .map_err(|error| refused("request", error.to_string()))?;
@@ -379,7 +392,7 @@ fn root_of(identity: &Identity<'_>) -> Result<repository::Root, Refusal> {
     repository::Root::of(text).map_err(|why| refused("root", why))
 }
 
-/// The configuration at `path`, with the checks of `load_config` against the repository.
+/// Read and parse the configuration at `path`.
 fn read_config(root: &repository::Root, path: &str) -> Result<config::Config, Refusal> {
     repository::safe_config(path)?;
     let payload = match root.read(path, repository::MAX_CONFIG_BYTES) {
@@ -387,23 +400,10 @@ fn read_config(root: &repository::Root, path: &str) -> Result<config::Config, Re
         Ok(None) => return Err(refused("config", format!("cannot read {path}"))),
         Err(Over(_)) => return Err(refused("config", format!("{path} is too large"))),
     };
-    let config = config::parse(&payload, path).map_err(|refusal| match refusal {
+    config::parse(&payload, path).map_err(|refusal| match refusal {
         config::Refused::Invalid(why) => refused("config", why),
         config::Refused::Unsupported(part, why) => refused(part, why),
-    })?;
-    for relative in &config.roots {
-        if !root.is_dir_or_file(relative, true) {
-            return Err(refused(
-                "config",
-                format!("scan root is not a directory or file: {relative}"),
-            ));
-        }
-    }
-    if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
-        let reason = format!("scan TypeScript config is not a file: {}", config.tsconfig);
-        return Err(refused("config", reason));
-    }
-    Ok(config)
+    })
 }
 
 /// Build the request and its scope from the verified snapshot and configuration.

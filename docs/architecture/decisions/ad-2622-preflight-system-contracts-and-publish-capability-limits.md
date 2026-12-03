@@ -11,7 +11,8 @@ would repeat work and could read different bytes.
 
 If a part configuration is unavailable, the core has no contract to check for
 that part. The system keeps the existing UNKNOWN frame for that part if no
-contract refusal stops the run.
+contract refusal stops the run. A missing source path or TypeScript
+configuration does not hide a contract that the core can read.
 
 `scan_work_tests.rs` checks that an invalid later part starts no collector.
 

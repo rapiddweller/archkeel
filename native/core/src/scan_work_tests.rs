@@ -80,6 +80,15 @@ fn a_system_refuses_an_invalid_later_contract_before_any_collection() {
     invalid["rules"] = json!([{"kind": "unknown_rule"}]);
     write_contract(&root, "two.json", &invalid);
     assert_contract_refusal(&request, "rules[0].kind");
+    let second_config = config.replace("architecture-contract.json", "two.json");
+    for unavailable in [
+        second_config.replace("\"tsconfig.json\"", "\"missing-tsconfig.json\""),
+        second_config.replace("roots = [\"src\"]", "roots = [\"missing-src\"]"),
+    ] {
+        std::fs::write(root.join("two.toml"), unavailable).unwrap();
+        assert_contract_refusal(&request, "rules[0].kind");
+    }
+    std::fs::write(root.join("two.toml"), second_config).unwrap();
 
     let mut mounted = empty_contract();
     mounted["components"] = json!([mount("inside.json")]);
