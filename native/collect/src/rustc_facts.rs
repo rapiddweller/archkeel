@@ -470,7 +470,7 @@ fn produce(
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let indirect = indirect::build(&job);
+    let indirect = indirect::build(&job, !runs.is_empty());
     drop(work_guard);
     cache::prune_work(&work);
     let target_triple = rustc

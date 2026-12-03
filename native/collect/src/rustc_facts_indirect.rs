@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Instant;
 
-pub(super) fn build(job: &Job<'_>) -> Value {
+pub(super) fn build(job: &Job<'_>, keep_written: bool) -> Value {
     let start = Instant::now();
     // The window inventory reads the same configurations as the written facts (AD-2260, rule 12).
     // More features than the cap give no configurations, and the receipt is then incomplete.
@@ -25,7 +25,7 @@ pub(super) fn build(job: &Job<'_>) -> Value {
         .iter()
         .flatten()
         .map(|config| {
-            build_receipt(job, config).unwrap_or_else(
+            build_receipt(job, config, keep_written).unwrap_or_else(
                 || json!({"name": config.cfg_name(), "dir": "", "units": [], "complete": false}),
             )
         })
@@ -37,7 +37,7 @@ pub(super) fn build(job: &Job<'_>) -> Value {
     })
 }
 
-fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
+fn build_receipt(job: &Job<'_>, config: &Config, keep_written: bool) -> Option<Value> {
     let base = job.work.join("indirect-release");
     let raw = job.published.join("indirect").join(config.dir_name());
     let target = base.join("target");
@@ -80,6 +80,10 @@ fn build_receipt(job: &Job<'_>, config: &Config) -> Option<Value> {
             ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
             ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
             ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
+            (
+                "AK_FACTS_LINKED_WRITTEN",
+                u8::from(keep_written).to_string(),
+            ),
         ],
     )?;
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;

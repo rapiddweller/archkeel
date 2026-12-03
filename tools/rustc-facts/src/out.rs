@@ -29,6 +29,7 @@ const TEST_SCOPE_SCHEMA: u32 = 2;
 /// What the driver knows about its unit before it compiles.
 pub(crate) struct Unit {
     pub(crate) indirect_calls: bool,
+    pub(crate) linked_written: bool,
     pub(crate) root: String,
     target_source: Option<String>,
     target_role: TargetRole,
@@ -163,6 +164,7 @@ impl Unit {
             .unwrap_or("")
             .to_string();
         Some(Unit {
+            linked_written: env("AK_FACTS_LINKED_WRITTEN").as_deref() != Some("0"),
             indirect_calls: env("AK_FACTS_INDIRECT_CALLS").as_deref() == Some("1")
                 && !test
                 && args.iter().any(|arg| {
