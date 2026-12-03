@@ -897,8 +897,8 @@ def test_a_path_that_two_parts_exclude_is_stored_once(tmp_path: Path) -> None:
     assert answer["excluded_paths"] == ["t/test_a.py", "t/test_b.py"]
 
 
-def _view_status(core: Path, cache: Path, root: Path) -> str:
-    """The `verdict` status of the Explorer snapshot of `root`."""
+def _view_verdict(core: Path, cache: Path, root: Path) -> dict[str, object]:
+    """The verdict and excluded paths of the Explorer snapshot of `root`."""
     launched: list[tuple[object, ...]] = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: core)
@@ -908,7 +908,7 @@ def _view_status(core: Path, cache: Path, root: Path) -> str:
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, render = launched[0]
         path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=render is None)
-    return str(query(path, root.resolve(), "verdict", {})["status"])
+    return query(path, root.resolve(), "verdict", {})
 
 
 def _honest_with_test_file(root: Path, scope: str = "") -> None:
@@ -925,29 +925,54 @@ def _honest_with_test_file(root: Path, scope: str = "") -> None:
     )
 
 
-def test_a_file_with_a_test_name_cannot_make_the_view_pass_when_the_scope_is_implicit(
+def test_an_implicit_scope_includes_the_test_source_in_both_runs(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The view is never PASS where `validate` is FAIL (AD-1119): the core holds the ruling."""
     with case_root(HONEST) as root:
         _honest_with_test_file(root)
         code, result = _validate(release_core, root)
         assert result["frame"]["status"] == "FAIL" and code != 0, result["frame"]["rules"]
-        assert _view_status(release_core, tmp_path / "cache", root) == "UNKNOWN"
+        assert "src/b/protocol.test.ts" in result["frame"]["coverage"][0]["selected_files"]
+        view = _view_verdict(release_core, tmp_path / "cache", root)
+        assert view["status"] == "FAIL"
+        assert view["excluded_sources"] == 0 and view["excluded_paths"] == []
 
 
 def test_a_stated_test_scope_gives_the_view_the_ruling_of_validate(
     release_core: Path, tmp_path: Path
 ) -> None:
-    for scope, expected in (
-        ("exclude_test_sources = false\n", "FAIL"),
-        ("exclude_test_sources = true\n", "PASS"),
+    for scope, expected, excluded in (
+        ("exclude_test_sources = false\n", "FAIL", []),
+        ("exclude_test_sources = true\n", "PASS", ["src/b/protocol.test.ts"]),
     ):
         with case_root(HONEST) as root:
             _honest_with_test_file(root, scope)
             _, result = _validate(release_core, root)
-            view = _view_status(release_core, tmp_path / f"cache-{expected}", root)
-            assert result["frame"]["status"] == view == expected
+            view = _view_verdict(release_core, tmp_path / f"cache-{expected}", root)
+            assert result["frame"]["status"] == view["status"] == expected
+            assert result["frame"].get("excluded_sources", []) == excluded
+            selected = result["frame"]["coverage"][0]["selected_files"]
+            assert ("src/b/protocol.test.ts" in selected) == (not excluded)
+            assert view["excluded_paths"] == excluded
+            assert view["excluded_sources"] == len(excluded)
+
+
+def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with case_root(HONEST) as root:
+        (root / "src/b/protocol.ts").write_text('import "../a/a";\n')
+        _honest_with_test_file(root, "exclude_test_sources = true\n")
+        code, result = _validate(release_core, root)
+        view = _view_verdict(release_core, tmp_path / "cache-shadow", root)
+        assert code == 1 and result["frame"]["rules"]["REQUIRES"][1] == "FAIL"
+        assert result["frame"]["status"] == view["status"] == "FAIL"
+        assert any(
+            result["frame"]["locations"][site]["path"] == "src/b/protocol.ts"
+            for detail in result["frame"]["details"]["REQUIRES"]
+            for site in detail["evidence"]
+        )
+        assert view["excluded_paths"] == ["src/b/protocol.test.ts"]
 
 
 def test_the_excluded_paths_keep_the_answer_bound(tmp_path: Path) -> None:

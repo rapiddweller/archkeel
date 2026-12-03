@@ -203,20 +203,20 @@ def test_an_import_that_can_load_an_outside_writer_stays_unknown(
 
 
 @pytest.mark.parametrize(
-    "source",
+    ("source", "column"),
     [
-        "import app.service\n",
-        "from . import service\n",
-        "from app.service import VALUE\n",
-        "try:\n    import app.service\nexcept ImportError:\n    pass\n",
-        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.service\n",
-        "def later():\n    import app.service\n",
-        "import importlib\nload = lambda: importlib.import_module('app.service')\n",
-        "__import__('app.service')\n",
+        ("import app.service\n", 0),
+        ("from . import service\n", 0),
+        ("from app.service import VALUE\n", 0),
+        ("try:\n    import app.service\nexcept ImportError:\n    pass\n", 4),
+        ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.service\n", 4),
+        ("def later():\n    import app.service\n", 4),
+        ("import importlib\nload = lambda: importlib.import_module('app.service')\n", 15),
+        ("__import__('app.service')\n", 0),
     ],
 )
 def test_a_forbidden_import_fails_and_names_its_file_and_line(
-    release_core: Path, tmp_path: Path, source: str
+    release_core: Path, tmp_path: Path, source: str, column: int
 ) -> None:
     files = {**BASE, "src/app/client.py": source}
     result = verdict(release_core, project(tmp_path, files))
@@ -225,7 +225,26 @@ def test_a_forbidden_import_fails_and_names_its_file_and_line(
     frame = result["frame"]
     line = next(n for n, text in enumerate(source.splitlines(), 1) if "service" in text)
     sites = [frame["locations"][e] for d in frame["details"]["FORBID"] for e in d["evidence"]]
-    assert {"path": "src/app/client.py", "line": line} in sites, frame
+    assert {
+        "path": "src/app/client.py",
+        "line": line,
+        "end_line": line,
+        "column": column,
+    } in sites, frame
+
+
+def test_a_relative_import_above_the_package_is_not_a_proven_forbidden_edge(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = "from .. import service\n"
+    result = verdict(release_core, project(tmp_path, {**BASE, "src/app/client.py": source}))
+    assert rows(result)["FORBID"] == "UNKNOWN", result["frame"]
+    assert result["exit_code"] == 2
+    assert not result["frame"]["details"].get("FORBID")
+    assert any(
+        gap["kind"] == "source_resolution_gap" and "relative_import_beyond_top" in gap["reason"]
+        for gap in result["frame"]["collection_gaps"]
+    )
 
 
 @pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
