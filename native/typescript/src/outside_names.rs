@@ -40,6 +40,75 @@ const DECLARERS: [&str; 17] = [
     "for_in_statement",
 ];
 
+pub(crate) fn execution_scope(node: Node) -> Option<Node> {
+    let mut at = node.parent();
+    while let Some(node) = at {
+        if matches!(
+            node.kind(),
+            "program"
+                | "function_declaration"
+                | "function_expression"
+                | "generator_function"
+                | "generator_function_declaration"
+                | "arrow_function"
+                | "method_definition"
+        ) {
+            return Some(node);
+        }
+        at = node.parent();
+    }
+    None
+}
+
+pub(crate) fn binding_scope(decl: Node) -> Option<Node> {
+    match decl.kind() {
+        "variable_declarator" => {
+            let statement = decl.parent()?;
+            match statement.kind() {
+                "lexical_declaration" => statement.parent().filter(|parent| {
+                    matches!(
+                        parent.kind(),
+                        "program" | "statement_block" | "for_statement" | "for_in_statement"
+                    )
+                }),
+                "variable_declaration" => {
+                    let scope = execution_scope(decl)?;
+                    if scope.kind() == "program" {
+                        Some(scope)
+                    } else {
+                        scope.child_by_field_name("body")
+                    }
+                }
+                _ => None,
+            }
+        }
+        "formal_parameters" => decl.parent().filter(|parent| {
+            matches!(
+                parent.kind(),
+                "function_declaration"
+                    | "function_expression"
+                    | "generator_function"
+                    | "generator_function_declaration"
+                    | "arrow_function"
+                    | "method_definition"
+            )
+        }),
+        "function_declaration" | "generator_function_declaration" | "class_declaration" => {
+            let parent = decl.parent()?;
+            let scope = if parent.kind() == "export_statement" {
+                parent.parent()?
+            } else {
+                parent
+            };
+            (scope.kind() == "program").then_some(scope)
+        }
+        "function_expression" | "generator_function" | "class" => Some(decl),
+        "arrow_function" => Some(decl),
+        "catch_clause" => decl.child_by_field_name("body"),
+        _ => None,
+    }
+}
+
 /// The identifier is a declared name: a name, a pattern or a parameter of a declaration.
 pub(crate) fn declares(node: Node) -> bool {
     declaration(node).is_some()

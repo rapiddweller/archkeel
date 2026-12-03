@@ -219,3 +219,30 @@ fn direct_eval_keeps_the_enclosing_scope_unresolved() {
         .iter()
         .any(|span| span.excerpt.contains("window.changed")));
 }
+
+#[test]
+fn unrelated_function_and_var_bindings_do_not_hide_a_global_write() {
+    for source in [
+        "(function () { function unrelated(x) {} x = 1; })();",
+        "(function () { function unrelated() { var x; } x = 1; })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert_eq!(parsed.global_writes.len(), 1, "{source}");
+    }
+}
+
+#[test]
+fn unsupported_binding_scope_keeps_the_write_unresolved() {
+    for source in [
+        "import { value as x } from './dep.js'; x.changed = 1;",
+        "(function () { function unrelated() {} unrelated = 1; })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none());
+        assert!(parsed.global_writes.is_empty());
+        assert!(!parsed.global_accesses.is_empty());
+    }
+}
