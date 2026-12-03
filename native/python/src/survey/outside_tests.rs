@@ -44,6 +44,19 @@ fn a_script_outside_the_roots_that_writes_a_module_escapes_it() {
 }
 
 #[test]
+fn an_outside_writer_uses_the_normalized_import_binding() {
+    let found = surveyed(&[
+        ("src/app/lib.py", "f = 1\n"),
+        ("tools/patch.py", "import ａｐｐ.lib as mod\nmod.f = 2\n"),
+    ]);
+    assert!(found.opaque_surface.contains("app.lib"));
+    assert!(found.unknowns.iter().any(|gap| {
+        let data = gap.data.data();
+        data.file.as_deref() == Some("tools/patch.py") && data.runtime_hazard
+    }));
+}
+
+#[test]
 fn a_literal_import_call_in_a_script_escapes_its_target() {
     let text = "import importlib\nimportlib.import_module('app.lib').f = None\n";
     assert!(escaped(&[("outside.py", text)]).contains(&"app.lib".to_owned()));

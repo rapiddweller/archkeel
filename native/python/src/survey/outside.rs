@@ -32,16 +32,17 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
-use archkeel_facts::{GapFact, ImportFact, Record};
+use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::paths::{is_cache_tag, join, CACHE_TAG};
 use archkeel_snapshot::{Entry, Snapshot};
 
 use super::binders::Binders;
+use super::bound::Bound;
 use super::class_writes::ClassWrites;
 use super::hazards::IMPORT_SYSTEM;
-use super::imports;
+use super::uses::Escapes;
 use crate::discover::is_test_source;
-use crate::module::{first_part, EvidenceMap, Module};
+use crate::module::Module;
 use crate::parse::parse;
 use crate::source::{declared_encoding, decode, newlines};
 
@@ -134,13 +135,39 @@ struct Files {
     native: Vec<String>,
 }
 
-/// The modules of `scan` that code of the repository outside the scan can write.
-pub(super) fn written(
+/// The sources and the witnesses of writes outside the scan.
+pub(super) struct Outside {
+    pub(super) modules: Vec<Module>,
+    pub(super) binders: Vec<Binders>,
+    pub(super) bounds: Vec<Bound>,
+    pub(super) written: HashSet<String>,
+    pub(super) withheld: Vec<Withheld>,
+}
+
+impl Outside {
+    pub(super) fn add_escapes(&mut self, escapes: Vec<Escapes>) {
+        for (module, escape) in self.modules.iter().zip(escapes) {
+            if escape.modules.is_empty() {
+                continue;
+            }
+            self.written.extend(escape.modules.iter().cloned());
+            self.withheld.push(Withheld {
+                file: module.rel.clone(),
+                line: None,
+                site: "use of a module".to_owned(),
+                modules: escape.modules.into_iter().collect(),
+                import_system: false,
+            });
+        }
+    }
+}
+
+/// Read files outside the scan once and record their import-system sites.
+pub(super) fn inspect(
     snapshot: &mut Snapshot,
-    (scan, selected): (&mut Vec<Module>, &[String]),
-    namespace: &str,
+    (scan, selected): (&[Module], &[String]),
     writes: &mut ClassWrites,
-) -> (HashSet<String>, Vec<Withheld>) {
+) -> Outside {
     let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let files = walk(snapshot, &selected);
@@ -194,10 +221,17 @@ pub(super) fn written(
             true,
         ));
     }
-    let (names_used, uses) = escaped(scan, outside, namespace);
-    found.extend(names_used);
-    withheld.extend(uses);
-    (found, withheld)
+    let bounds = outside
+        .iter()
+        .map(|module| Bound::of(&module.tree.body))
+        .collect();
+    Outside {
+        modules: outside,
+        binders,
+        bounds,
+        written: found,
+        withheld,
+    }
 }
 
 fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
@@ -288,107 +322,6 @@ fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Read {
         }
         Err(_) => Read::Silent,
     }
-}
-
-/// The modules of the scan that the escape rule of AD-504 finds in `outside`. Only a file that
-/// spells the first part of a module of the scan can bind one by an import.
-fn escaped(
-    scan: &mut Vec<Module>,
-    files: Vec<Module>,
-    namespace: &str,
-) -> (HashSet<String>, Vec<Withheld>) {
-    let parts: HashSet<String> = scan
-        .iter()
-        .map(|module| first_part(&module.name).to_owned())
-        .collect();
-    let count = Vec::len(scan);
-    scan.extend(files.into_iter().filter(|module| {
-        parts
-            .iter()
-            .any(|part| Module::text(module).contains(String::as_str(part)))
-    }));
-    if Vec::len(scan) == count {
-        return (HashSet::new(), Vec::new());
-    }
-    let binders: Vec<Binders> = scan
-        .iter()
-        .map(|module| Binders::of(&module.tree))
-        .collect();
-    let mut evidence = EvidenceMap::new();
-    let records = imports::collect_all(
-        scan,
-        &binders,
-        namespace,
-        &mut evidence,
-        &HashSet::new(),
-        &[],
-    );
-    // The uses of an outside file follow its names through the records of the scan, so both
-    // walks read all records; the escapes that the scan alone gives are not its own.
-    let all = super::uses::escaped(scan, &records.records).modules;
-    let from = |record: &Record<ImportFact>| {
-        ModuleName::as_str(&ImportFact::data(&record.data).source_module).to_owned()
-    };
-    let own: Vec<_> = (records.records.iter())
-        .filter(|record| !outside(&from(record)))
-        .cloned()
-        .collect();
-    let outsiders = scan.split_off(count);
-    let inside = super::uses::escaped(scan, &own).modules;
-    let names: HashSet<&str> = scan
-        .iter()
-        .map(|module| String::as_str(&module.name))
-        .collect();
-    let result: HashSet<String> = all
-        .into_iter()
-        .filter(|name| names.contains(String::as_str(name)) && !inside.contains(name))
-        .collect();
-    // #1963: the file of each use. One file names every module that escapes. With more files the
-    // scan runs once more for each file, with that file alone added, until each module has a file.
-    let mut uses = Vec::new();
-    let mut open: BTreeSet<&String> = result.iter().collect();
-    let single = Vec::len(&outsiders) == 1;
-    for module in outsiders {
-        if open.is_empty() {
-            break;
-        }
-        let (hit, module): (Vec<String>, Module) = if single {
-            (result.iter().cloned().collect(), module)
-        } else {
-            let mine = (records.records.iter())
-                .filter(|record| from(record) == module.name)
-                .cloned();
-            let both: Vec<_> = own.iter().cloned().chain(mine).collect();
-            let name = module.name.clone();
-            scan.push(module);
-            let hit = super::uses::escaped(scan, &both);
-            let Some(module) = scan.pop() else { break };
-            debug_assert_eq!(module.name, name);
-            (hit.modules.into_iter().collect(), module)
-        };
-        let modules: Vec<String> = (hit.into_iter())
-            .filter(|name| result.contains(name))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        open.retain(|name| !modules.contains(*name));
-        if !modules.is_empty() {
-            let file = module.rel.clone();
-            uses.push(Withheld {
-                file,
-                line: None,
-                site: "use of a module".to_owned(),
-                modules,
-                import_system: false,
-            });
-        }
-    }
-    (result, uses)
-}
-
-/// True for the name of a module of the repository outside the scan.
-fn outside(name: &str) -> bool {
-    name.starts_with(OUTSIDE)
 }
 
 /// True when the directory holds a regular `CACHEDIR.TAG` with the valid signature: the rule of the

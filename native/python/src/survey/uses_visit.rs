@@ -132,7 +132,7 @@ impl Escapes {
 pub(super) struct Uses<'s, 'm> {
     pub(super) module: &'m Module,
     pub(super) scan: &'s Scan<'m>,
-    pub(super) names: Option<&'s HashMap<&'m str, Vec<Binding>>>,
+    pub(super) names: &'s HashMap<&'m str, Vec<Binding>>,
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
 }
@@ -142,7 +142,7 @@ impl Uses<'_, '_> {
     fn denotes(&self, expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Name(node) => {
-                let kinds = self.names.and_then(|names| names.get(node.id.as_str()));
+                let kinds = self.names.get(node.id.as_str());
                 kinds
                     .into_iter()
                     .flatten()
@@ -174,7 +174,7 @@ impl Uses<'_, '_> {
     fn exact(&self, expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Name(node) => {
-                let kinds = self.names.and_then(|names| names.get(node.id.as_str()));
+                let kinds = self.names.get(node.id.as_str());
                 let modules = kinds.into_iter().flatten();
                 modules
                     .filter_map(|kind| match kind {
@@ -190,7 +190,7 @@ impl Uses<'_, '_> {
     /// True when `expr` is a name that an import binds from another module.
     fn by_import(&self, expr: &Expr) -> bool {
         let Expr::Name(node) = expr else { return false };
-        let kinds = self.names.and_then(|names| names.get(node.id.as_str()));
+        let kinds = self.names.get(node.id.as_str());
         kinds.is_some_and(|kinds| {
             kinds
                 .iter()
