@@ -11,11 +11,13 @@ use archkeel_facts::data::{
     GapEffect, RuntimeSite, RuntimeSiteKind, TrojanHorseForm, TrojanHorseSite,
 };
 use archkeel_facts::envelope::{Evidence, FileFact, Target};
+use archkeel_facts::page_load::PageWrite;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record};
 
 use crate::kept::Kept;
 use crate::pytext::is_space;
+use crate::references::Reference;
 use crate::resolver::Resolver;
 use crate::syntax::Parsers;
 use crate::test_sources::is_test_source;
@@ -26,6 +28,12 @@ pub(crate) enum GapKind {
     Resolution,
     ComputedImport(u32, Option<RuntimeSite>),
     RuntimeExport(Option<RuntimeSite>),
+}
+
+#[derive(Clone)]
+pub(crate) struct Script {
+    pub(crate) write: Option<PageWrite>,
+    pub(crate) imports: Vec<Reference>,
 }
 
 pub(crate) struct Collection<'a> {
@@ -43,7 +51,7 @@ pub(crate) struct Collection<'a> {
     pub(crate) excluded: BTreeSet<String>,
     pub(crate) gaps: BTreeMap<String, Record<GapFact>>,
     pub(crate) page_loads: Vec<archkeel_facts::page_load::PageLoad>,
-    pub(crate) page_scripts: BTreeMap<(String, bool), Option<crate::page_loads::Script>>,
+    pub(crate) page_scripts: BTreeMap<(String, bool), Option<Script>>,
     /// What reaches an installed-package directory other than a `node_modules` search (AD-488).
     pub(crate) reach: BTreeSet<String>,
     pub(crate) evidence: BTreeMap<String, Evidence>,

@@ -10,7 +10,7 @@ use archkeel_facts::identity::{outside_script_id, stable_id, Part};
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 use archkeel_snapshot::paths::{dirname, is_outside, join, within};
 
-use crate::collection::Collection;
+use crate::collection::{Collection, Script};
 use crate::outside_page::{script_sources, PageScript};
 use crate::references::{self, Form, Reference};
 use crate::source::Source;
@@ -52,12 +52,6 @@ struct Page {
     import_map: bool,
     pending: Vec<(LoadSite, bool, bool)>,
     inspected: BTreeMap<(String, bool), Option<PageWrite>>,
-}
-
-#[derive(Clone)]
-pub(crate) struct Script {
-    write: Option<PageWrite>,
-    imports: Vec<Reference>,
 }
 
 impl Collection<'_> {
