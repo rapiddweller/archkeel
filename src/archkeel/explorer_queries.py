@@ -310,7 +310,9 @@ def _relations(
             source_name, target_name = source, target
             if domain is not None:
                 source = _endpoint(domain, source)
-                if kind in {"import", "import_site"} and row.get("resolution") in {
+                if section == "module_import" and row.get("target_file") is not None:
+                    target = None
+                elif kind in {"import", "import_site"} and row.get("resolution") in {
                     "external",
                     "builtin",
                     "unresolved",
@@ -394,15 +396,19 @@ def query(
                             matches.append((key, {"rule": rule, "window": window}))
             matches.sort(key=lambda item: item[0])
             locations = _object(document["locations"])
-            return result | {
-                "items": [item for _, item in matches[:limit]],
-                "locations": locations,
-                "scoped_coverage": document["coverage"],
-                "collection_gaps": document["collection_gaps"],
-                "premises": document.get("premises"),
-                "rust_indirect_calls": document.get("rust_indirect_calls"),
-                "next_cursor": matches[limit - 1][0] if len(matches) > limit else None,
-            } | _freshness(db, root, current)
+            return (
+                result
+                | {
+                    "items": [item for _, item in matches[:limit]],
+                    "locations": locations,
+                    "scoped_coverage": document["coverage"],
+                    "collection_gaps": document["collection_gaps"],
+                    "premises": document.get("premises"),
+                    "rust_indirect_calls": document.get("rust_indirect_calls"),
+                    "next_cursor": matches[limit - 1][0] if len(matches) > limit else None,
+                }
+                | _freshness(db, root, current)
+            )
         if operation == "map":
             return result | _map_view(
                 db,

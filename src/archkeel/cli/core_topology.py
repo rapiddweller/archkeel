@@ -37,6 +37,7 @@ class _Resolution(StrEnum):
     RESOLVED = "resolved"
     UNRESOLVED = "unresolved"
     EXTERNAL = "external"
+    BUILTIN = "builtin"
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +80,7 @@ class _Edge:
     evidence: tuple[Location, ...]
     evidence_total: int
     rules: tuple[str, ...]
+    target_file: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +204,7 @@ def _edge(value: object, rules: Mapping[str, object]) -> _Edge:
         tuple(evidence),
         total,
         linked,
+        _optional(row.get("target_file")),
     )
 
 
@@ -227,17 +230,10 @@ def _layer_order(value: object) -> LayerOrder:
     )
 
 
-# A component edge names a component or one of these labels, never a module.
-_OWNER_LABELS: Final = frozenset({"unowned", "ambiguous"})
-_TARGET_LABELS: Final = _OWNER_LABELS | {resolution.value for resolution in _Resolution}
-
-
 def _check_references(topology: "Topology") -> None:
     """Each edge end names a listed row. A list that the budget cut can omit the row.
 
-    A module edge starts at a module; it ends at a module, or at the outside name of an external
-    or unresolved import. A component edge starts at a component or `unowned` or `ambiguous`.
-    It ends at a component, at one of those labels or at a resolution name (the fallback)."""
+    A local target without a module row names its file. Component edges name assigned components."""
     components = {item.id for item in topology.components}
     modules = {item.name for item in topology.modules}
     cut_components = topology.total["components"] > len(components)
@@ -245,14 +241,12 @@ def _check_references(topology: "Topology") -> None:
     for edge in topology.edges:
         local = edge.resolution is _Resolution.RESOLVED
         if not cut_modules and (
-            edge.source not in modules or (local and edge.target not in modules)
+            edge.source not in modules
+            or (local and edge.target not in modules and not edge.target_file)
         ):
             raise CoreError("topology: a module edge names no listed module")
     for edge in topology.component_edges:
-        if not cut_components and (
-            edge.source not in components | _OWNER_LABELS
-            or edge.target not in components | _TARGET_LABELS
-        ):
+        if not cut_components and (edge.source not in components or edge.target not in components):
             raise CoreError("topology: a component edge names no listed component")
     for require in topology.requires:
         if not cut_components and not {require.source, require.target} <= components:

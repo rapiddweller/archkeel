@@ -14,9 +14,9 @@ from archkeel.cli.core_topology import LIMITS, frame_topology
 def _edge(edge_id: str, count: int) -> dict[str, object]:
     return {
         "id": edge_id,
-        "source": "unowned",
-        "target": "external",
-        "resolution": "external",
+        "source": "COMP-A",
+        "target": "COMP-B",
+        "resolution": "resolved",
         "count": count,
         "evidence": [],
         "evidence_total": 0,
@@ -25,6 +25,22 @@ def _edge(edge_id: str, count: int) -> dict[str, object]:
 
 
 def _frame(edges: list[dict[str, object]]) -> dict[str, object]:
+    components = [
+        {
+            "id": name,
+            "name": name,
+            "parent": None,
+            "packages": [],
+            "exact_modules": [],
+            "planned": False,
+            "layer": None,
+            "public": [],
+            "responsibilities": [],
+            "forbidden_responsibilities": [],
+            "planned_public": [],
+        }
+        for name in ("COMP-A", "COMP-B")
+    ]
     topology = {
         "version": 1,
         "complete": True,
@@ -32,7 +48,7 @@ def _frame(edges: list[dict[str, object]]) -> dict[str, object]:
         "gaps": [],
         "budgets": dict(LIMITS),
         "total": {
-            "components": 0,
+            "components": len(components),
             "modules": 0,
             "edges": 0,
             "component_edges": len(edges),
@@ -40,7 +56,7 @@ def _frame(edges: list[dict[str, object]]) -> dict[str, object]:
             "requires": 0,
             "layers": 0,
         },
-        "components": [],
+        "components": components,
         "modules": [],
         "edges": [],
         "component_edges": edges,
@@ -60,3 +76,10 @@ def test_distinct_identities_are_read() -> None:
     topology = frame_topology(_frame([_edge("EDGE-1", 2), _edge("EDGE-2", 1)]), {})
     assert topology is not None
     assert [edge.id for edge in topology.component_edges] == ["EDGE-1", "EDGE-2"]
+
+
+def test_an_unowned_label_is_not_a_component_endpoint() -> None:
+    edge = _edge("EDGE-1", 1)
+    edge["source"] = "unowned"
+    with pytest.raises(CoreError, match="component edge names no listed component"):
+        frame_topology(_frame([edge]), {})
