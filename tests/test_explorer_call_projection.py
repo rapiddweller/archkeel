@@ -14,8 +14,21 @@ from test_explorer_verdict import _plants, _scan
 
 from archkeel import explorer_mcp
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_schema import check_frame
 from archkeel.explorer_queries import query
 from archkeel.explorer_stories import read_story, save_story
+
+
+def test_real_explorer_frame_accepts_linked_source_call_trust(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _scan(release_core, tmp_path / "cache", _plants()) as scan:
+        with sqlite3.connect(scan.snapshot) as db:
+            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        candidates = [row for part in frame["explorer"] for row in part["source_call_candidates"]]
+        assert candidates
+        assert all(row["trust"] == "linked" for row in candidates)
+        check_frame(frame)
 
 
 def test_real_call_candidate_count_and_original_fields_match_all_queries(

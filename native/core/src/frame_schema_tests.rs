@@ -125,6 +125,46 @@ fn required_nullable_parameter_fields_accept_null_but_not_other_types() {
 }
 
 #[test]
+fn source_call_trust_is_required_without_a_schema_default() {
+    let value = schema();
+    let candidate = &value["$defs"]["SourceCallCandidate"];
+    assert!(candidate["required"]
+        .as_array()
+        .unwrap()
+        .contains(&serde_json::json!("trust")));
+    assert_eq!(
+        candidate["properties"]["trust"]["$ref"],
+        "#/$defs/NavigationTrust"
+    );
+    assert!(candidate["properties"]["trust"].get("default").is_none());
+}
+
+#[test]
+fn archived_source_call_defaults_to_unverified_but_serializes_trust() {
+    let archived = serde_json::json!({
+        "source_module": "shop.app",
+        "target_module": "shop.store",
+        "target": "shop.store.save",
+        "expression": "save",
+        "call_evidence": "EVD-1",
+        "declaration_evidence": "EVD-2",
+        "call_id": "CALL-1",
+        "declaration_id": "DEF-1",
+        "binding": {"kind": "module"}
+    });
+    let candidate: archkeel_facts::nested::SourceCallCandidate =
+        serde_json::from_value(archived).unwrap();
+    assert_eq!(
+        candidate.trust,
+        archkeel_facts::nested::NavigationTrust::Unverified
+    );
+    assert_eq!(
+        serde_json::to_value(candidate).unwrap()["trust"],
+        "unverified"
+    );
+}
+
+#[test]
 #[ignore = "writes the frame schema file; run it after a change of the frame types"]
 fn write_the_frame_schema() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PATH);

@@ -2617,8 +2617,7 @@
         },
         "trust": {
           "$ref": "#/$defs/NavigationTrust",
-          "description": "An archive cannot carry the linked producer's authority.",
-          "default": "unverified"
+          "description": "An archive cannot carry the linked producer's authority."
         }
       },
       "required": [
