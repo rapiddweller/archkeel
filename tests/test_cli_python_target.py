@@ -107,21 +107,16 @@ def test_a_configured_python_target_does_not_forgive_an_invalid_requirement(
     assert json.loads(done.stdout)["status"] == "UNKNOWN", done.stdout
 
 
-def test_a_range_below_3_11_that_reaches_it_is_read_as_3_11_and_says_so(
+def test_a_range_with_an_unsupported_lower_bound_is_refused(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """K14: `>=3.10` (pydantic) is not a refusal; 3.11 is the lowest supported version inside."""
+    """The declared lower bound selects the target even when the range includes 3.11."""
     root = target_project(tmp_path)
-    for requires, unsupported in (
-        (">=3.10", "Python 3.10 is"),
-        (">=3.9", "Python 3.9 and 3.10 are"),
-    ):
+    for requires, unsupported in ((">=3.10", "3.10"), (">=3.9", "3.9")):
         (root / "pyproject.toml").write_text(f'[project]\nrequires-python = "{requires}"\n')
         done = command(release_core, root, "--text")
-        assert done.returncode == 0, done.stdout
-        assert "reads this project as Python 3.11" in done.stdout, done.stdout
-        assert f'requires-python "{requires}"' in done.stdout
-        assert f"{unsupported} not supported" in done.stdout, done.stdout
+        assert done.returncode == 2, done.stdout
+        assert unsupported in done.stdout and "unsupported" in done.stdout
 
 
 def test_a_range_entirely_below_3_11_keeps_the_refusal(release_core: Path, tmp_path: Path) -> None:

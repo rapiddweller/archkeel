@@ -125,11 +125,33 @@ fn selected(requires: &str) -> Result<String, String> {
 }
 
 #[test]
-fn a_range_that_reaches_a_supported_version_is_read_as_the_lowest_supported_one() {
-    // K14: pydantic writes `>=3.10`; 3.10 is not supported, 3.11 is inside the range.
-    assert_eq!(selected(">=3.10").unwrap(), "3.11.0");
-    assert_eq!(selected(">=3.9,<4").unwrap(), "3.11.0");
-    assert_eq!(selected(">=3.10,<3.13").unwrap(), "3.11.0");
+fn poetry_declared_unsupported_version_is_refused_unless_overridden() {
+    let tree = Tree::new(&[(
+        "pyproject.toml",
+        "[tool.poetry.dependencies]\npython = '^3.9'\n",
+    )]);
+    let mut snapshot = Snapshot::new(&tree.path());
+    let mut settings = PythonSettings {
+        phase: PythonPhase::Imports,
+        import_roots_ambiguous: false,
+        python: None,
+        interpreter: None,
+    };
+    assert!(target(&mut snapshot, &settings)
+        .unwrap_err()
+        .contains("3.9"));
+    settings.python = Some("3.11".to_owned());
+    assert_eq!(
+        target(&mut snapshot, &settings).unwrap().0.version.as_str(),
+        "3.11.0"
+    );
+}
+
+#[test]
+fn a_range_selects_the_lowest_declared_version() {
+    for range in [">=3.10", ">=3.9,<4", ">=3.10,<3.13"] {
+        assert!(selected(range).unwrap_err().contains("unsupported"));
+    }
     assert_eq!(selected(">=3.11").unwrap(), "3.11.0");
     assert_eq!(selected(">=3.12").unwrap(), "3.12.0");
 }
@@ -143,13 +165,6 @@ fn a_range_entirely_below_the_supported_versions_keeps_the_refusal() {
             "{range}: {error}"
         );
     }
-}
-
-#[test]
-fn the_clamp_is_named_for_the_description() {
-    assert_eq!(clamped_from(">=3.10"), Some([3, 10, 0]));
-    assert_eq!(clamped_from(">=3.12"), None);
-    assert_eq!(clamped_from(">=3.9,<3.11"), None);
 }
 
 #[test]
