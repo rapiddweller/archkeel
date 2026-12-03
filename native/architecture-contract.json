@@ -1006,7 +1006,7 @@
         "native.archkeel_model.written_doors"
       ],
       "responsibilities": [
-        "Match the facts of the model with one rule: the direction kinds, the interface, the constructs and the component cycles (AD-380, AD-408, AD-428, AD-550)."
+        "Match the facts of the model with one rule: the direction kinds, the interface, the constructs and the component cycles (AD-380, AD-408, AD-428)."
       ],
       "forbidden_responsibilities": [
         "Writing a violation and making a PASS.",
