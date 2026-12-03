@@ -234,6 +234,85 @@ part that is not ported answers with the slice that ports it, never with an empt
 
 ## 1. High-level IS architecture
 
+**STATIC IS · integrated pre-freeze `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`**, tree `bdfe766994f0d043a79d7771fef6a26ccc464ae6`. This is not the published Draft. The diagram shows the traced path, not acceptance. The status table owns finding verdicts.
+
+```mermaid
+flowchart LR
+    input["Repository and contract"] --> shell["Shell: request"]
+    shell --> core["Core: preflight and orchestration"]
+    core --> collect["Collect: scope and producer"]
+    collect --> store["Store: admission"]
+    store --> model["Model: facts and relationships"]
+    model --> eval["Eval: rule and run decisions"]
+    eval --> report["Report: frame and attribution"]
+    report --> frame["Core: frame and system output"]
+    report -. "optional topology" .-> topology["Topology: join and cited facts"]
+    topology -. "can affect outcome and records" .-> frame
+    frame --> reader["Shell: validate"]
+    reader --> cli["CLI and gate"]
+    reader --> db["Explorer: SQLite"]
+    db --> clients["MCP, HTTP and Studio"]
+```
+
+**PARTIAL:** Eval decides rules, but Report derives declared-reach FAIL attribution. This is not a second verdict (`native/report/src/assumed.rs:99–115,203–225`; `native/report/src/ruling.rs:354–355` at this commit). **REFUTED:** an optional view is not isolated from the domain path: collection scope and topology affect work before publication (steps below). No wrong verdict is established by these static traces.
+
+## 2. Low-level IS: core steps
+
+All paths and line numbers in this section refer to `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb` unless marked otherwise.
+
+1. **PARTIAL · preflight.** Core decodes the scan and turns request errors into a stopped scan (`native/core/src/scan.rs:93–110`). A stopped scan is not an architecture verdict.
+2. **REFUTED · collection scope.** The Explorer flag changes default test-source exclusion before evaluation when configuration omits it (`native/collect/src/lib.rs:308–328`; `native/core/src/scan.rs:193–198,219–227`). A four-option execution comparison is **NOT RUN** by the reviewer.
+3. **PARTIAL · producer boundary.** Shared collection includes Rust receipt preparation (`native/collect/src/rustc_facts_preparation.rs:57–84,95–128`). The common request carries language settings and module-oriented facts (`native/facts/src/request.rs:20–43`). Docker/Helm behavior remains **UNKNOWN**.
+4. **PARTIAL · admission and model.** Store admits a typed reply and Core builds the model (`native/store/src/lib.rs:42–90`; `native/core/src/engine.rs:203–243`). Saved Rust `written_sites` need a replay proof; this is not evidence that saved inputs are trusted by default.
+5. **PARTIAL · decision.** Eval receives the evidence and holds; Report derives declared-reach attribution (`native/eval/src/decide.rs:245–280`; `native/report/src/assumed.rs:99–115,203–225`). Eval-to-Report typed attribution remains open. Mixed observed/declared execution is **NOT RUN**.
+6. **REFUTED · optional topology.** System calls the topology join only when topology or HTML is requested (`native/core/src/scan_system.rs:22–26,54–55`). Duplicate retained IDs can stop that join (`native/report/src/topology_join.rs:84–95,119–125`). Separately, topology citations affect which source records the frame publishes (`native/core/src/frame_parts.rs:307–325`; `native/core/src/collection_frame.rs:142–175`). ON/OFF and cap comparisons are **NOT RUN** independently. An overlap refusal was author-reported; it is not a false PASS.
+7. **PARTIAL · frame.** Report copies non-empty applicable premises even for FAIL (`native/report/src/ruling_rows.rs:111–138`); the Shell rejects that shape (`src/archkeel/cli/core_trojan_horses.py:99–100`). A real Rust FAIL refusal was author-reported on separate proof `4f8b891e0a75d936dbe55f8f7b0d5e068335f5e0`, not independently replayed.
+
+## 3. Four execution swimlanes
+
+**STATIC:** the four lanes describe responsibilities, not four operating-system processes. The linked collector runs on a thread. After its typed reply returns, the collection orchestrator calls Store admission in the Core process. Eval is the decision owner; Report attribution is a separate domain judgment (`native/collect/src/run.rs:39–51,77–92,162–184`; `native/core/src/engine.rs:189–198,206–232` at `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`).
+
+```mermaid
+sequenceDiagram
+    participant S as Shell
+    participant C as Core
+    participant L as Collector
+    participant U as Client
+    U->>S: validate, report, or explore
+    S->>C: scan request and options
+    C->>C: preflight contract and inputs
+    Note over C: Default test scope can depend on Explorer
+    C->>L: typed request on linked collector thread
+    L-->>C: typed reply or collector refusal
+    C->>C: collection orchestrator calls Store admission
+    C->>C: Model binds; Eval decides
+    C->>C: Report builds frame and FAIL attribution
+    opt Topology or HTML requested
+        C->>C: Join topology; cite producer records
+        Note over C: Join can stop the run; citations affect published records
+    end
+    C-->>S: frame, stopped response, or native failure
+    S->>S: validate response or refuse delivery
+    alt validate or report
+        S-->>U: CLI output and command outcome
+    else explore
+        S->>S: publish checked SQLite snapshot
+        S-->>U: MCP or HTTP query response
+    end
+```
+
+**Later integration, not in this baseline:** A `89923d99d271c83c83cadfe22f2a3b41c78b09e9` restricts FAIL/UNKNOWN passing qualifiers in `native/eval/src/decide.rs:132–153,184–193`. Lead cherry-picked it to unpublished `4ef41e9b17cbbd5210e393270d595ced80176440`, tree `e6fcb7f1a46b777acfa900bfa1de9b649463a487`. Terra A reports bounded static removal on A; C reports a real CLI-to-SQLite replay on proof tree `6708b8108c29158b154083336a5cff842d899f12`. Independent execution is **UNKNOWN**. Non-window conditional PASS and approval remain **UNKNOWN**.
+
+**Unintegrated:** A `d4a3c9d3c97b0c94ae8294b95815da134049c199`, tree `1de280359d49b1a047560f7def38e26b7663a7c5`, proposes Eval-owned declared-reach attribution. Terra A retracted the union-algorithm finding: the frame requires the union of supplier IDs after every finding is classified as declaration-only (`schema/archkeel-core-frame-2.schema.json:126–134`; `native/report/src/assumed.rs:203–225`; `docs/architecture/decisions/ad-1052-a-contract-declares-a-trojan-horse-site-by-its-name.md:12` at `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`). The A comment is too strong; an executable two-supplier control is missing. C's copy-only consumer waits for A. The baseline Report attribution is not removed by this claim.
+
+**Unintegrated:** C `d9b2ca117cf8cf9c90f5f0ee63b16c2ef6446992` changes SITE topology and budget totals; Terra C reports bounded static removal, not integrated acceptance (`native/report/src/topology_edge_rows.rs:40–56`; `native/report/src/topology_join.rs:62–115` at that commit). On B `797848ec1d4c4c8c53ecf6412d67c48544cef73e`, Store reconstructs Python binding semantics separately from the producer (`native/store/src/validate.rs:270–395`; `native/python/src/survey/call_navigation.rs:54–107,183–274` at that commit). Terra B reports a same-module target swap; execution is **UNKNOWN**. These changes do not describe the baseline or `4ef41e9b`. D's reader is work in progress.
+
+### Historical trace at `324580dcd`
+
+The following preserved trace is historical. Its observations and line numbers are not a claim about `7e8c2e0`.
+
+### Historical high-level flow
+
 **STATIC · frozen at `324580dcd`.** This diagram shows data flow, not imports or a runtime measurement. The owner defines the frame as the authoritative, versioned information contract. The IS path below still makes some decisions before or after that boundary.
 
 ```mermaid
@@ -256,7 +335,7 @@ flowchart LR
 
 **STATIC.** The collector runs inside the core. Rust compiler evidence crosses a file boundary. The shell and core cross a process boundary (`native/collect/src/run.rs:20–23,41–91,114–134,145–184`; `native/collect/src/rustc_facts_preparation.rs:57–84,95–128`; `native/core/src/main.rs:117–148,238–267`). The [shell trace](shell.md#2-low-level-is-shell-clients-and-gate) identifies the routes after the frame.
 
-## 2. Low-level IS: core steps
+### Historical core steps
 
 | Mark | Step | Input → output and decision |
 |---|---|---|
@@ -270,7 +349,7 @@ flowchart LR
 
 **EXECUTABLE · named tests, not run.** Preflight: `the_core_loads_a_nested_contract_tree_once_before_collection`, `a_system_refuses_an_invalid_later_contract_before_any_collection`, `invalid_contracts_do_not_start_a_collector`. Catalog: `catalog_conditions_match_contract_admission` (`native/core/src/scan_tests.rs:430`; `native/core/src/scan_work_tests.rs:49,158`; `native/core/src/rule_catalog.rs:219`). Verdict order: `a_premise_never_softens_a_fail_or_an_unknown`, `the_order_is_fail_unknown_conditional_pass_pass`, `a_run_takes_the_strongest_finding` (`native/eval/src/conformity.rs:18,26`; `native/eval/src/run.rs:241`).
 
-## 3. Four execution swimlanes
+### Historical execution swimlanes
 
 **STATIC.** Four responsibilities share this path. The collector lane includes linked work and its evidence inputs. A system preflights all parts, then runs the per-part block in order. The shell and client details are in [the shell trace](shell.md#3-client-handoffs).
 
@@ -303,6 +382,8 @@ sequenceDiagram
 **STATIC.** A warm Explorer session can reuse a pinned snapshot and skip a scan. A cold scan runs through the exchange. A later report request can start a separate scan. Fatal preflight, abnormal native exit and frame rejection stop delivery (`native/core/src/scan_contracts.rs:27–58`; `src/archkeel/cli/core_only.py:314–361,372–390`; `src/archkeel/cli/core_frame.py:290–327`; `src/archkeel/cli/core_explorer.py:255–331`).
 
 ## 4. Responsibility and interface matrix
+
+**Historical IS:** the matrices and inventories below record `324580dcd` where marked STATIC. DECIDED sections state the target.
 
 | Mark | IS owner | Interface and responsibility |
 |---|---|---|

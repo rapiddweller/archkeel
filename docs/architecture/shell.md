@@ -48,6 +48,27 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 
 ## 2. Low-level IS: shell, clients and gate
 
+**STATIC IS · integrated pre-freeze `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`**, tree `bdfe766994f0d043a79d7771fef6a26ccc464ae6`. It is not the published Draft. See the [core flow](native.md#1-high-level-is-architecture) and [four lanes](native.md#3-four-execution-swimlanes).
+
+1. **PARTIAL · admission.** Shell checks the received frame. Its premise reader rejects premises for a failing rule (`src/archkeel/cli/core_trojan_horses.py:99–100` at this commit). D reported a real Rust FAIL refusal on separate proof `4f8b891e0a75d936dbe55f8f7b0d5e068335f5e0`; independent replay is **UNKNOWN**. This is a safe refusal, not a proven false PASS.
+2. **PARTIAL · snapshot.** Explorer writes the frame to SQLite, rechecks the fingerprint, then publishes (`src/archkeel/cli/core_explorer.py:215–221` at this commit). Lead reports two process-lease cases on this exact tree; long-running Studio/MCP lifetime is **UNKNOWN**.
+3. **REFUTED · call interface.** The query constructs call rows without all published provenance, evidence class, binding import ID, candidate count and truncation fields (`src/archkeel/explorer_queries.py:80–101` at this commit). Frame-to-client execution comparison is **NOT RUN**.
+4. **PARTIAL · delivery.** Lead reports six focused cases on this tree: two lease, three cycle filter and one PASS delivery. Two separate FAIL/UNKNOWN delivery cases also passed. These are bounded checks, not whole-system acceptance.
+
+## 3. Client handoffs
+
+**PARTIAL:** Explorer story and symbol paths read or classify snapshot information independently of other query consumers. This is a second derivation, not a proven second architecture verdict (`src/archkeel/explorer_stories.py:159–208`; `src/archkeel/explorer_symbols.py:19–94` at `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`). An executable comparison is **UNKNOWN**.
+
+**Later integration:** A `89923d99d271c83c83cadfe22f2a3b41c78b09e9` changes Eval, not this Shell reader. Lead cherry-picked it to unpublished `4ef41e9b17cbbd5210e393270d595ced80176440`, after the baseline above. C author-reports a successful combined Rust FAIL CLI-to-SQLite replay; an independent replay remains **UNKNOWN**. Do not remove admission checks on that basis.
+
+**Unintegrated:** D's reader for the C `d9b2ca117cf8cf9c90f5f0ee63b16c2ef6446992` topology shape remains work in progress. B and C are not included in the later A integration.
+
+### Historical trace at `324580dcd`
+
+The following trace is preserved as historical evidence, not the current IS.
+
+### Historical shell steps
+
 **STATIC · frozen at `324580dcd`.** See [1. High-level IS architecture](native.md#1-high-level-is-architecture) and [3. Four execution swimlanes](native.md#3-four-execution-swimlanes) for the process boundaries.
 
 | Mark | Step | Input → output |
@@ -62,13 +83,15 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 
 <a id="explorer-publish-read-history-and-verify-current-inputs"></a>
 
-## 3. Client handoffs
+### Historical client handoffs
 
 - **STATIC.** `validate` and `report` use the checked frame directly. They do not publish an Explorer snapshot. `explore` takes the snapshot route. Its publisher holds the repository write lock during a cold scan. SQLite commits before rename (`src/archkeel/cli/core_only.py:273–337,364–390`; `src/archkeel/cli/core_explorer.py:255–289`; `src/archkeel/explorer_store.py:139–165,184–211`).
 - **STATIC.** On MCP, `verdict` returns history with independent freshness. `verify` returns exit 2 if the snapshot is stale, lacks a verdict or cannot be verified. When fresh, it returns the historical exit. It does not rerun eval. Standard map, relation and story queries identify the snapshot without recomputing freshness (`src/archkeel/explorer_verdict.py:207–231,282–315`; `src/archkeel/explorer_queries.py:381–411`; `src/archkeel/explorer_stories.py:250–258`).
 - **STATIC.** Studio's rules panel names the verdict as historical and shows freshness. A story checks snapshot definitions and calls. It reports no evidence for process transitions. External systems remain author claims (`studio/src/explorer.ts:357–378`; `src/archkeel/explorer_stories.py:177–208,211–248`; `src/archkeel/explorer_story_external.py:22–31`).
 
 ## 4. Responsibility and interface matrix
+
+**Historical IS:** the matrices and inventories below record `324580dcd` where marked STATIC. DECIDED sections state the target.
 
 | Mark | IS owner | Interface and responsibility |
 |---|---|---|
