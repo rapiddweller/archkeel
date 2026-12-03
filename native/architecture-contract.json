@@ -1969,14 +1969,6 @@
         },
         {
           "component": "eval",
-          "rationale": "Use the indirect-call inventory type in the frame schema.",
-          "through": [
-            "native.archkeel_eval:IndirectReport"
-          ],
-          "decided_by": "architect"
-        },
-        {
-          "component": "eval",
           "rationale": "Decide the rules of the run and write the violation rows of the decided kinds (AD-370)."
         },
         {
@@ -2351,6 +2343,14 @@
         {
           "component": "model",
           "rationale": "Derive the model of the run and ask it for each section (AD-363)."
+        },
+        {
+          "component": "eval",
+          "rationale": "Use the indirect-call inventory type in the frame schema.",
+          "through": [
+            "native.archkeel_eval:IndirectReport"
+          ],
+          "decided_by": "architect"
         },
         {
           "component": "report",
