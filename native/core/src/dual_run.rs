@@ -4,11 +4,8 @@
 
 //! The engine command of the dual run (AD-360): one JSON request in, one engine frame out.
 //!
-//! The request carries the contract bytes and the collector reply (hex). The core sends them as
-//! typed requests to the engine. The frame has the status of each decided rule (`rules`) and the
-//! rows of each ported section (`sections`). Each other rule and section is in `unsupported` with
-//! its reason, and `self_test` shows what the core read (the rule ids and kinds of the contract,
-//! the file count of the reply), so the harness can prove the round trip.
+//! A scan supplies its validated tree and reply. The harness supplies bytes. The engine frame
+//! records the result and the contract rules and reply count that the harness can check.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -22,7 +19,7 @@ use archkeel_store::Ingested;
 use serde::Deserialize;
 
 use crate::baseline_frame;
-use crate::contract::{ContractInput, ContractState, InsideFile};
+use crate::contract::{ContractInput, ContractState, RunTree};
 #[cfg(any(test, feature = "harness"))]
 use crate::decode::{decode, hex, insides, InsideJson, ReplyBytes, INFLATE_LIMIT};
 use crate::engine::{Answer, Engine};
@@ -108,7 +105,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             case: request.case,
             path,
             contract: contract.into_bytes(),
-            insides: insides(request.insides)?,
+            tree: RunTree::Supplied(insides(request.insides)?),
             reply: ReplyInput::bytes(request.reply.map(|bytes| hex(&bytes.hex)).transpose()?),
             sections: request::sections(&request.sections)?,
             namespace: request.namespace,
@@ -160,7 +157,7 @@ pub(crate) struct Run<B, T> {
     pub(crate) case: String,
     pub(crate) path: String,
     pub(crate) contract: Vec<u8>,
-    pub(crate) insides: Vec<InsideFile>,
+    pub(crate) tree: RunTree,
     pub(crate) reply: ReplyInput,
     pub(crate) sections: Vec<archkeel_model::Section>,
     pub(crate) namespace: String,
@@ -209,8 +206,7 @@ pub(crate) struct Trust {
     pub(crate) gap: Option<String>,
 }
 
-/// The one engine path of each request kind: the reply, the settings, the contract, the rows and
-/// the ruling, in this order, and the frame.
+/// Install the inputs and build the ruling and frame.
 #[expect(
     clippy::too_many_lines,
     reason = "the engine path of one request is one ordered sequence (AD-1090 adds two lines)"
@@ -228,10 +224,18 @@ pub(crate) fn run(
     let input = ContractInput {
         path: run.path,
         bytes: run.contract,
-        insides: run.insides,
+        #[cfg(any(test, feature = "harness"))]
+        insides: Vec::new(),
     };
-    // The base shares the contract of the request: `check` reads both commits under the contract
-    // at the baseline commit (AD-399).
+    let (contract, input) = match run.tree {
+        RunTree::Prepared(usable) => (engine.install_contract(*usable), input),
+        #[cfg(any(test, feature = "harness"))]
+        RunTree::Supplied(insides) => {
+            let input = ContractInput { insides, ..input };
+            (engine.take_contract(&input), input)
+        }
+    };
+    // Both commits in a harness check use the baseline contract (AD-399).
     let base = run.base.and_then(|base| {
         let shared = Shared {
             namespace: run.namespace.clone(),
@@ -254,11 +258,7 @@ pub(crate) fn run(
     let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
     engine.answer(Request::Settings(settings.clone()));
-    let path = input.path.clone();
-    let contract = match engine.answer(Request::Contract(input)) {
-        Answer::Contract(state) => state,
-        other => ContractState::Refused(format!("unexpected answer {other:?}")),
-    };
+    let path = input.path;
     // A budget that the baseline compares within its ceiling is decided by the comparison, so the
     // profile does not hold the run for it. The values come from a first derivation (#2162).
     let _ = engine.inputs();

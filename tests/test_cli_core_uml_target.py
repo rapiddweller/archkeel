@@ -129,9 +129,9 @@ def test_an_unparseable_uml_target_refuses_the_contract(
     tmp_path: Path, plant: Plant, message: str
 ) -> None:
     code, envelope = run("validate", "--root", str(_copy(tmp_path, "H-uml-typescript", plant)))
-    assert _rows(envelope) == {}
-    assert [gap["kind"] for gap in envelope["gaps"]][:1] == ["contract_refused"]
-    assert message in envelope["gaps"][0]["reason"]
+    assert envelope["outcome"] == "command_refused"
+    assert "frame" not in envelope
+    assert message in envelope["refusal"]["message"]
     assert (code, envelope["status"]) == (2, "UNKNOWN")
 
 

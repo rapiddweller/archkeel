@@ -141,7 +141,7 @@ PLANTS: dict[str, Plant] = {
     ),
     "inside-target-without-element": Plant(inside=target([]), release="UNKNOWN", core="UNKNOWN"),
     "mounted-contract-missing": Plant(
-        inside=A_TARGET, missing_mount=True, release="REFUSED", core="NO-ROW"
+        inside=A_TARGET, missing_mount=True, release="REFUSED", core="REFUSED"
     ),
 }
 

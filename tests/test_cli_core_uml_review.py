@@ -430,6 +430,6 @@ def test_a_component_entity_in_the_target_refuses_the_contract(
         release_core, project(tmp_path, (TS, TS_FILES, two("app.src"), target)), "--json"
     )
     result = json.loads(done.stdout)
-    refusal = json.dumps(result["frame"]["unsupported"])
-    assert "UML cannot redeclare an existing component owner" in refusal, result["frame"]
+    assert "frame" not in result, result
+    assert "UML cannot redeclare an existing component owner" in result["refusal"]["message"]
     assert done.returncode == 2

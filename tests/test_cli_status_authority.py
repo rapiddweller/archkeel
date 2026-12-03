@@ -18,8 +18,9 @@ from tools import report_gallery, report_product
 
 
 def test_shell_statuses_match_the_core_schema() -> None:
-    assert {status.value for status in Status} == set(frame_variants("Status"))
-    assert {status.value for status in RuleStatus} == set(frame_variants("RuleVerdict"))
+    words = set(frame_variants("Conformity"))
+    assert {status.value for status in Status} == words
+    assert {status.value for status in RuleStatus} == words
     with pytest.raises(ValueError):
         Status("NOT_A_VERDICT")
     with pytest.raises(ValueError):

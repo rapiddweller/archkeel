@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The completeness of a closed scope without an unlisted element (AD-747).
+//! The evidence a closed scope needs when no unlisted element was observed (AD-747).
 //!
 //! A closed scope says that its owner holds no element of the listed kinds that the target does
 //! not list. The core finds each unlisted element that the facts hold (`uml_scope_symbols.rs`).

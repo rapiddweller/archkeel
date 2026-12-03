@@ -108,11 +108,7 @@ mod symbols;
 mod topology;
 mod uml;
 mod uml_declared;
-mod uml_details;
 mod uml_facts;
-mod uml_inventory;
-mod uml_scope;
-mod uml_scope_symbols;
 mod uml_symbols;
 mod uml_tree;
 
@@ -129,9 +125,12 @@ pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
 pub use scope_receipt::unused_allowances;
 pub use section::Section;
 pub use settings::{Producer, Settings};
-pub use uml::{UmlDiff, UmlReading, UmlTarget};
+pub use symbols::{
+    module_id as symbol_module_id, Entity as SymbolEntity, Signature as SymbolSignature, Symbols,
+};
+pub use uml::UmlTarget;
 pub use uml_declared::{UmlDeclared, UmlPart};
-pub use uml_facts::Assessed as UmlAssessment;
+pub use uml_facts::UmlFacts;
 pub use uml_tree::read_tree as read_uml_tree;
 
 // Slice S4: the scope proof (AD-378).
@@ -154,7 +153,7 @@ pub use gap_class::Scoped;
 mod direction;
 mod selection;
 
-pub use direction::{crossings, forbidden, forbidden_chains, peers, Judged};
+pub use direction::{crossings, forbidden, forbidden_chains, peers};
 
 // Slice S7: the scan roots, the cycle receipts, the component cycles and the rules that each
 // pair gap can change (AD-384).

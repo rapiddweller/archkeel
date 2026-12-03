@@ -314,15 +314,15 @@ pub(super) fn locations(
 /// A refused collection has no contract input. Never parse empty bytes as a contract.
 pub(crate) fn refused_scan(reason: &str, html: bool) -> Result<Answered, String> {
     let missing = Reason::MissingInput(Input::Reply);
-    let ruling = archkeel_report::rule(
+    let (ruling, _) = crate::rules::ruling(
         Err(&missing),
         Named {
             contract: Some(reason.to_owned()),
             contract_kind: Some(archkeel_facts::reason::GapKind::Other),
             ..Named::default()
         },
-    )
-    .map_err(|error| error.to_string())?;
+        false,
+    )?;
     let parts = Parts {
         measures: None,
         file_sizes: BTreeMap::new(),
@@ -433,7 +433,7 @@ pub(crate) struct PartRow<Status> {
     pub(crate) rules: Vec<String>,
     /// The comparison inventory, when the part requests a Rust production build.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<archkeel_eval::IndirectReport>")]
+    #[schemars(with = "Option<archkeel_report::IndirectReport>")]
     pub(crate) rust_indirect_calls: Option<serde_json::Value>,
     /// The items that only another platform builds, listed and holding no rule (AD-2406).
     #[serde(skip_serializing_if = "Option::is_none")]
