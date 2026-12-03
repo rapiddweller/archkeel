@@ -234,6 +234,80 @@ part that is not ported answers with the slice that ports it, never with an empt
 
 ## 1. High-level IS architecture
 
+**STATIC IS · unpublished integrated candidate `6ca5845abb5caa36b2afbaef5f2be320936bf93b`**, tree `89bd7f7aa15aee150eedcd58797b73b21a2eae69`. This is not the Draft head or a release acceptance. The status owns finding verdicts.
+
+```mermaid
+flowchart LR
+    input["Repository and contract"] --> shell["Shell: request"]
+    shell --> core["Core: preflight and orchestration"]
+    core --> collect["Collector: typed reply"]
+    collect --> store["Store: admission"]
+    store --> model["Model: facts and relationships"]
+    model --> eval["Eval: rule and system decisions"]
+    eval --> report["Report: typed result projection"]
+    report --> frame["Core: system and frame"]
+    report -. "optional topology" .-> topology["Topology: view"]
+    topology -. "optional output" .-> frame
+    frame --> reader["Shell: check frame"]
+    reader --> cli["CLI and gate"]
+    reader --> db["Explorer: SQLite"]
+    db --> clients["MCP, HTTP and Studio"]
+```
+
+**PARTIAL:** Eval supplies rule-level declared-Reach attribution and Report copies it (`native/report/src/ruling_rows.rs:176–178` at this candidate). Report copies per-hop declared-only suppliers from Eval (`native/report/src/explain_cycles.rs:90–109`). Lead reports three passing focused AD-1057 cases on this candidate. This is bounded evidence, not full D1 acceptance. The owner has not authorized the exact `rust_type_reach` premise; do not infer authorization or weaken Shell admission.
+
+## 2. Low-level IS: core steps
+
+All paths in this section refer to `6ca5845abb5caa36b2afbaef5f2be320936bf93b` unless stated otherwise.
+
+1. **PARTIAL · preflight and collection.** Core prepares a typed request; the linked collector returns its reply on a bounded thread (`native/collect/src/run.rs:39–51,162–184`). B's scope change is integrated. The independent TypeScript test-source control remains incomplete; the reviewed fixture excluded its test file.
+2. **PARTIAL · admission and model.** Collection calls Store after the reply (`native/collect/src/run.rs:77–92`). Core derives Model from admitted input (`native/core/src/engine.rs:189–198,206–232`). Python binding validation still needs one producer-owned resolver; D13's current shared type shape is not language-neutral.
+3. **PARTIAL · decision and report.** Eval decides; Report copies typed rule-level Reach attribution and per-hop declared-only suppliers (`native/eval/src/decide.rs:245–280`; `native/report/src/ruling_rows.rs:176–178`; `native/report/src/explain_cycles.rs:90–109`). The three-case AD-1057 control passed on this candidate. The owner decision for non-window conditional PASS remains open.
+4. **PARTIAL · system and optional topology.** Core checks component and module identities before system aggregation, independent of topology (`native/core/src/system.rs:40–51`). Source observation selection no longer cites topology (`native/core/src/frame_parts.rs:307–323`; `native/core/src/collection_frame.rs:142–175`). Lead centrally ran four topology/HTML flag pairs on this candidate for real overlapping and valid two-part inputs. Completed cases passed schema and unchanged Shell checks. Explorer stayed false. The graph-without-Model case and whole-system acceptance remain UNKNOWN.
+5. **PARTIAL · frame and reader.** The integrated Eval correction prevents the tested FAIL premise mismatch. Lead centrally ran the real P-rust-story split fixture through report and Shell to SQLite, MCP and HTTP on earlier candidate `713ecd37f277dd364306a32a7ad007e1bc28c7b4`; it retained FAIL and SITE/evidence (`tests/test_explorer_topology_local.py:123–193`). This is lead execution, not a Terra replay or approval of a conditional PASS.
+
+**EXECUTED · lead reported on this exact tree:** `tests/test_cli_python_trojan_horse_cycle.py::test_cycle_steps_name_suppliers_only_without_observed_support` passed three cases in 90.90 seconds. They cover an observed alternative, two declared suppliers and a missing supplier. The release binary passed `--check-build-tree native`; the existing `flags-probe.py` checked the four topology/HTML combinations on real overlap and valid two-part inputs. **Earlier tree `713ecd37f`:** Core cargo check and binary `--check-build-tree native` passed; the focused Reach supplier test, three CLI Reach tests and three local-asset/Rust-SITE/saved-story tests passed. No full gate or system acceptance is claimed.
+
+## 3. Four execution swimlanes
+
+**STATIC:** Shell and Core are separate processes. The linked collector uses a thread; the collection orchestrator calls Store after the typed reply. Model, Eval and Report run in Core (`native/collect/src/run.rs:39–51,77–92,162–184`; `native/core/src/engine.rs:189–198,206–232`).
+
+```mermaid
+sequenceDiagram
+    participant S as Shell
+    participant C as Core
+    participant L as Collector
+    participant U as Client
+    U->>S: validate, report, or explore
+    S->>C: scan request and options
+    C->>C: preflight and prepare scope
+    C->>L: typed request on collector thread
+    L-->>C: typed reply or collector refusal
+    C->>C: orchestrator calls Store admission
+    C->>C: Model binds; Eval decides
+    C->>C: Report copies typed ruling
+    C->>C: system checks identities and aggregates
+    opt Topology or HTML requested
+        C->>C: publish optional topology
+    end
+    C-->>S: frame, stopped response, or native failure
+    S->>S: validate response or refuse delivery
+    alt validate or report
+        S-->>U: CLI output and command outcome
+    else explore
+        S->>S: publish checked SQLite snapshot
+        S-->>U: MCP or HTTP query response
+    end
+```
+
+**UNKNOWN:** B's binding boundary, the #59 effective test-source control, #55 multiple subjects, Studio browser behavior, capped system edge cases and premise approval remain open. The central checks do not prove these paths. No code is identified as removable solely from this diagram.
+
+### Historical trace at `7e8c2e0`
+
+The following preserved trace and the later `324580dcd` trace describe earlier code, not this candidate.
+
+### Historical 7e8 high-level flow
+
 **STATIC IS · integrated pre-freeze `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`**, tree `bdfe766994f0d043a79d7771fef6a26ccc464ae6`. This is not the published Draft. The diagram shows the traced path, not acceptance. The status table owns finding verdicts.
 
 ```mermaid
@@ -256,7 +330,7 @@ flowchart LR
 
 **PARTIAL:** Eval decides rules, but Report derives declared-reach FAIL attribution. This is not a second verdict (`native/report/src/assumed.rs:99–115,203–225`; `native/report/src/ruling.rs:354–355` at this commit). **REFUTED:** an optional view is not isolated from the domain path: collection scope and topology affect work before publication (steps below). No wrong verdict is established by these static traces.
 
-## 2. Low-level IS: core steps
+### Historical 7e8 core steps
 
 All paths and line numbers in this section refer to `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb` unless marked otherwise.
 
@@ -268,7 +342,7 @@ All paths and line numbers in this section refer to `7e8c2e06132c439fafa2677a56f
 6. **REFUTED · optional topology.** System calls the topology join only when topology or HTML is requested (`native/core/src/scan_system.rs:22–26,54–55`). Duplicate retained IDs can stop that join (`native/report/src/topology_join.rs:84–95,119–125`). Separately, topology citations affect which source records the frame publishes (`native/core/src/frame_parts.rs:307–325`; `native/core/src/collection_frame.rs:142–175`). ON/OFF and cap comparisons are **NOT RUN** independently. An overlap refusal was author-reported; it is not a false PASS.
 7. **PARTIAL · frame.** Report copies non-empty applicable premises even for FAIL (`native/report/src/ruling_rows.rs:111–138`); the Shell rejects that shape (`src/archkeel/cli/core_trojan_horses.py:99–100`). A real Rust FAIL refusal was author-reported on separate proof `4f8b891e0a75d936dbe55f8f7b0d5e068335f5e0`, not independently replayed.
 
-## 3. Four execution swimlanes
+### Historical 7e8 swimlanes
 
 **STATIC:** the four lanes describe responsibilities, not four operating-system processes. The linked collector runs on a thread. After its typed reply returns, the collection orchestrator calls Store admission in the Core process. Eval is the decision owner; Report attribution is a separate domain judgment (`native/collect/src/run.rs:39–51,77–92,162–184`; `native/core/src/engine.rs:189–198,206–232` at `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`).
 

@@ -48,6 +48,22 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 
 ## 2. Low-level IS: shell, clients and gate
 
+**STATIC IS · unpublished integrated candidate `6ca5845abb5caa36b2afbaef5f2be320936bf93b`**, tree `89bd7f7aa15aee150eedcd58797b73b21a2eae69`. It is not the Draft head or release acceptance. See the [core flow](native.md#1-high-level-is-architecture) and [four lanes](native.md#3-four-execution-swimlanes).
+
+1. **PARTIAL · frame admission.** Shell keeps its premise checks (`src/archkeel/cli/core_trojan_horses.py:99–100`). Eval's FAIL-premise fix is integrated. Lead centrally executed the real Rust FAIL fixture and Shell-to-SQLite path on earlier candidate `713ecd37f` (`tests/test_explorer_topology_local.py:123–193`). That execution does not authorize `rust_type_reach` for a conditional PASS.
+2. **PARTIAL · snapshot and relations.** Explorer publishes a checked SQLite snapshot. The integrated shared call relation preserves the reviewed call fields (`src/archkeel/explorer_queries.py:80–110`). Lead's saved-story adapter control passed on earlier candidate `713ecd37f`; no browser runtime proof follows from it.
+3. **PARTIAL · topology reader.** Lead's real local-asset/unowned and Rust-SITE controls passed on `713ecd37f` in the same three-test run. Whole-system, multi-subject and capped-system acceptance remain open. D's earlier reader review was bounded, not full D7 acceptance.
+
+## 3. Client handoffs
+
+**PARTIAL:** D's reader and story changes are integrated on this candidate. Shared relations serve MCP and HTTP; saved-story evidence has a lead-run focused control on `713ecd37f` (`tests/test_explorer_call_projection.py:72`). The test does not prove Studio browser behavior or the B binding boundary. No full D6/D11/D12 acceptance is claimed.
+
+### Historical trace at `7e8c2e0`
+
+The following preserved trace and the later `324580dcd` trace describe earlier code, not this candidate.
+
+### Historical 7e8 shell steps
+
 **STATIC IS · integrated pre-freeze `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`**, tree `bdfe766994f0d043a79d7771fef6a26ccc464ae6`. It is not the published Draft. See the [core flow](native.md#1-high-level-is-architecture) and [four lanes](native.md#3-four-execution-swimlanes).
 
 1. **PARTIAL · admission.** Shell checks the received frame. Its premise reader rejects premises for a failing rule (`src/archkeel/cli/core_trojan_horses.py:99–100` at this commit). D reported a real Rust FAIL refusal on separate proof `4f8b891e0a75d936dbe55f8f7b0d5e068335f5e0`; independent replay is **UNKNOWN**. This is a safe refusal, not a proven false PASS.
@@ -55,7 +71,7 @@ from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one
 3. **REFUTED · call interface.** The query constructs call rows without all published provenance, evidence class, binding import ID, candidate count and truncation fields (`src/archkeel/explorer_queries.py:80–101` at this commit). Frame-to-client execution comparison is **NOT RUN**.
 4. **PARTIAL · delivery.** Lead reports six focused cases on this tree: two lease, three cycle filter and one PASS delivery. Two separate FAIL/UNKNOWN delivery cases also passed. These are bounded checks, not whole-system acceptance.
 
-## 3. Client handoffs
+### Historical 7e8 client handoffs
 
 **PARTIAL:** Explorer story and symbol paths read or classify snapshot information independently of other query consumers. This is a second derivation, not a proven second architecture verdict (`src/archkeel/explorer_stories.py:159–208`; `src/archkeel/explorer_symbols.py:19–94` at `7e8c2e06132c439fafa2677a56f4b0bfcbd87edb`). An executable comparison is **UNKNOWN**.
 
