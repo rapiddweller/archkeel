@@ -36,7 +36,15 @@ FAILING = (
         include_type_checking=True,
     ),
 )
-SCAN = '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\ncontract = "{}"\n'
+SCAN = (
+    '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
+    'contract = "{}"\nrust_type_reach = true\n'
+)
+
+
+@pytest.fixture(autouse=True)
+def allow_compiler_facts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
 
 
 def _system(
@@ -47,11 +55,17 @@ def _system(
     interfaces: list[Any] | None = None,
 ) -> Path:
     """A Rust fixture with one configuration and contract for each part, and the system document."""
-    repository(root, core)
+    repository(root, core, type_reach=True)
+    declarations = json.loads((root / "architecture-contract.json").read_text())["declarations"]
     components = [component("base", "base_crate"), component("app", "app", ("base",))]
     listed = []
     for name, part_rules in parts.items():
-        contract = {"schema_version": "2.1.0", "components": components, "rules": part_rules}
+        contract = {
+            "schema_version": "3.22.0",
+            "components": components,
+            "rules": part_rules,
+            "declarations": declarations,
+        }
         (root / f"{name}-contract.json").write_text(json.dumps(contract, indent=2))
         (root / f"{name}.toml").write_text(SCAN.format(f"{name}-contract.json"))
         listed.append(
@@ -270,6 +284,7 @@ def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(
     root = _system(tmp_path, core_binary, {"one": (), "two": ()}, [], interfaces)
     (root / "unrelated.json").write_text('{"unrelated": true}')
     for name, layers in (("one", ["core", "ui"]), ("two", ["ui", "core"])):
+        declarations = json.loads((root / f"{name}-contract.json").read_text())["declarations"]
         components = [
             {
                 **component("base", "base_crate"),
@@ -285,8 +300,9 @@ def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(
             },
         ]
         contract = {
-            "schema_version": "2.3.0",
+            "schema_version": "3.22.0",
             "components": components,
+            "declarations": declarations,
             "rules": [
                 *[
                     {**r, "id": f"{name}-{r['id']}", **({"source": name} if "source" in r else {})}
@@ -322,7 +338,5 @@ def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(
     assert components_by_id["LAYER:PART:one:core"]["layer_rank"] == 0
     assert components_by_id["LAYER:PART:two:core"]["layer_rank"] == 1
     edges = next(level["edges"] for level in data["atlas"]["levels"] if level["parent_id"] is None)
-    assert {(edge["interface_id"], edge["status"]) for edge in edges} == {
-        ("wire-a", "UNKNOWN"),
-        ("wire-b", "UNKNOWN"),
-    }
+    assert {edge["interface_id"] for edge in edges} == {"wire-a", "wire-b"}
+    assert all("status" not in edge for edge in edges)
