@@ -89,7 +89,7 @@ def test_an_impl_with_only_inherited_methods_can_close_the_binary_cycle(
     }
     units = (
         [json.loads(line) for line in path.read_text().splitlines()]
-        for path in cache.glob("work/*/default/raw/app-*.jsonl")
+        for path in cache.glob("work-v2/*/default/raw/app-*.jsonl")
     )
     [unit] = [rows for rows in units if rows[0]["crate_types"] == ["bin"]]
     names = unit[1]["v"]

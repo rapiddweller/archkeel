@@ -74,7 +74,7 @@ CONTROLS = (
 
 def registration_units(cache: Path, excluded: bool) -> list[tuple[bool, str, bool]]:
     units = []
-    for path in cache.glob("work/*/*/raw/app-*.jsonl"):
+    for path in cache.glob("work-v2/*/*/raw/app-*.jsonl"):
         header, names, *records = map(json.loads, path.read_text().splitlines())
         if header.get("exclude_test_registrations", False) == excluded:
             table = names["v"]
@@ -113,7 +113,7 @@ fn registered() {}
         "type-reach facts are unavailable" in g["reason"] for g in frame["collection_gaps"]
     )
     test_units = 0
-    for path in cache.glob("work/*/*/raw/app-*-test.jsonl"):
+    for path in cache.glob("work-v2/*/*/raw/app-*-test.jsonl"):
         header, _, *records = map(json.loads, path.read_text().splitlines())
         assert header["test"] and header["exclude_test_registrations"]
         assert not any(record["k"] == "test_registry" for record in records)

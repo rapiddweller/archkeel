@@ -99,6 +99,13 @@ pub(super) fn ensure(
     if binary.is_file() {
         return Ok(binary);
     }
+    std::fs::create_dir_all(cache).map_err(Unavailable::Cache)?;
+    // Driver revisions share one Cargo target, but a scan with a published driver never waits here.
+    let _driver =
+        crate::facts_lock::acquire(&cache.join("work.lock")).map_err(Unavailable::Cache)?;
+    if binary.is_file() {
+        return Ok(binary);
+    }
     let fail = |_: std::io::Error| Unavailable::DriverBuildFailed;
     for &(name, text) in SOURCES {
         let file = dir.join(name);
@@ -160,7 +167,9 @@ impl FactsTools {
         manifest: &Path,
         cache: &Path,
     ) -> Result<FactsProduced, Unavailable> {
-        let mut made = self.produce_for_scan(scan_root, manifest, cache, Some(false))?;
+        let published = cache::receipt_dir(cache).map_err(Unavailable::Cache)?;
+        let mut made =
+            self.produce_for_scan(scan_root, manifest, cache, &published, Some(false))?;
         match made.legacy_failure.take() {
             Some(cause) => Err(cause),
             None => Ok(made),
@@ -172,9 +181,17 @@ impl FactsTools {
         scan_root: &Path,
         manifest: &Path,
         cache: &Path,
+        published: &Path,
         legacy_excludes_tests: Option<bool>,
     ) -> Result<FactsProduced, Unavailable> {
-        produce(self, scan_root, manifest, cache, legacy_excludes_tests)
+        produce(
+            self,
+            scan_root,
+            manifest,
+            cache,
+            published,
+            legacy_excludes_tests,
+        )
     }
 }
 
@@ -300,20 +317,20 @@ fn run_check(
         return Ok(None);
     }
     let target = base.join("target");
-    if let Some(old_target) = job
-        .donors
-        .iter()
-        .map(|donor| donor.join(config.dir_name()).join("target"))
-        .find(|target| target.is_dir())
-    {
-        cache::reuse_target(
-            &old_target,
+    let relative_target = Path::new(&config.dir_name()).join("target");
+    for donor in &job.donors {
+        if cache::reuse_target(
+            donor,
+            &relative_target,
             &target,
+            job.identity,
             sealed(job.rustup, job.channel, "clean")
                 .args(["--workspace", "--locked", "--manifest-path"])
                 .arg(job.manifest)
                 .current_dir(job.manifest.parent().unwrap_or(job.manifest)),
-        )?;
+        )? {
+            break;
+        }
     }
     let Ok(log) = std::fs::File::create(base.join("cargo.log")) else {
         return Ok(None);
@@ -370,12 +387,10 @@ fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
             })
         }
     };
-    let units = units.into_iter().collect();
-    Ok(FactsRun {
-        config,
-        dir: raw,
-        units,
-    })
+    let units: Vec<_> = units.into_iter().collect();
+    let dir = job.published.join(config.dir_name());
+    cache::copy_units(&raw, &dir, &units)?;
+    Ok(FactsRun { config, dir, units })
 }
 
 fn produce(
@@ -383,6 +398,7 @@ fn produce(
     scan_root: &Path,
     manifest: &Path,
     cache: &Path,
+    published: &Path,
     legacy_excludes_tests: Option<bool>,
 ) -> Result<FactsProduced, Unavailable> {
     let excludes_tests = legacy_excludes_tests.unwrap_or_default();
@@ -396,13 +412,15 @@ fn produce(
     let rustc = toolchain(tools, channel)?;
     let sha = sha256();
     let binary = ensure(&tools.rustup, channel, &sha, cache)?;
+    let key = sha256_hex(format!("{scan_root:?}\n{manifest:?}\n{excludes_tests}").as_bytes());
+    let parent = cache.join(cache::WORK_DIR);
+    let work = parent.join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));
+    std::fs::create_dir_all(parent).map_err(Unavailable::Cache)?;
+    let work_guard =
+        crate::facts_lock::acquire(&cache::lock_path(&work)).map_err(Unavailable::Cache)?;
     let lock = std::fs::read(manifest.with_file_name("Cargo.lock"))
         .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
     let lock_sha256 = sha256_hex(&lock);
-    let key = sha256_hex(format!("{}\n{excludes_tests}", manifest.display()).as_bytes());
-    let work = cache
-        .join("work")
-        .join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));
     let metadata = sealed(&tools.rustup, channel, "metadata")
         .args([
             "--format-version",
@@ -424,15 +442,8 @@ fn produce(
     // Cargo keeps a unit fresh when only `Cargo.lock` changed, and its raw file would carry the old hash. A
     // fresh member does not run the driver, so its registry entry (its crate id) must be of this member set:
     // one lock and one member set, one work directory.
-    let marker = work.join("identity.sha256");
     let identity = sha256_hex(format!("{lock_sha256}\n{:?}", members.roots).as_bytes());
-    if std::fs::read_to_string(&marker).ok().as_deref() != Some(identity.as_str()) {
-        let _ = std::fs::remove_dir_all(&work);
-        std::fs::create_dir_all(&work)
-            .and_then(|()| std::fs::write(&marker, &identity))
-            .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
-    }
-
+    cache::prepare_work(&work, &identity).map_err(Unavailable::Cache)?;
     cache::prune_work(&work);
     let root = format!("{}/", scan_root.display());
     let job = Job {
@@ -443,8 +454,10 @@ fn produce(
         root: &root,
         driver_sha256: &sha,
         lock_sha256: &lock_sha256,
+        identity: &identity,
         work: &work,
-        donors: cache::donors(&work, channel, &key[..16], &identity),
+        published,
+        donors: cache::donors(&work, channel, &key[..16]),
         members: &members,
         excludes_tests,
     };
@@ -459,6 +472,8 @@ fn produce(
         Err(cause) => (Vec::new(), Some(cause)),
     };
     let indirect = indirect::build(&job);
+    drop(work_guard);
+    cache::prune_work(&work);
     let target_triple = rustc
         .lines()
         .find_map(|l| l.strip_prefix("host: "))

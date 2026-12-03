@@ -60,7 +60,7 @@ pub(crate) use crate::run::reply_of;
 use crate::rustc_facts_preparation::descriptor_of;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use crate::rustc_facts_preparation::{build_allowed, lock_facts_cache, rust_facts_descriptor};
+use crate::rustc_facts_preparation::{build_allowed, facts_cache, rust_facts_descriptor};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::protocol::Version;
 
@@ -167,7 +167,7 @@ pub(crate) fn test_features() -> &'static [&'static str] {
 
 /// Build the embedded compiler driver before a scan and return its source digest.
 pub fn prepare_rustc_facts() -> Result<String, Refusal> {
-    let (base, _lock) = lock_facts_cache()?;
+    let base = facts_cache()?;
     let tools = rustc_facts::FactsTools::system();
     let channel = rustc_facts::channel()
         .ok_or_else(|| refused("type reach", "the driver has no toolchain pin"))?;
@@ -198,22 +198,17 @@ impl Prepared {
             || (config.profile == Profile::Rust && build_allowed()))
         .then(|| rust_facts_descriptor(&root, &config))
         .transpose()?;
+        let path = descriptor.as_ref().map(|receipts| receipts.descriptor());
         let members = matches!(config.profile, Profile::Rust)
             .then(|| rustc_facts_members::for_worker(root.path(), &config.roots, build_allowed()));
         let collected_reply = run::collect_timed(
             config.profile,
             &bytes,
             clock,
-            (
-                explorer,
-                descriptor.as_ref().map(|(path, _)| path.as_path()),
-                members.as_deref(),
-            ),
+            (explorer, path.as_deref(), members.as_deref()),
             config.rust_type_reach,
         );
-        if let Some((path, _)) = &descriptor {
-            let _ = std::fs::remove_file(path);
-        }
+        drop(descriptor);
         let (reply, collected, validated) = collected_reply?;
         let bound = match config.profile {
             Profile::Python => python::bound(&root, reply.reply()),

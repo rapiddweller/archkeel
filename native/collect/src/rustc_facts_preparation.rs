@@ -5,7 +5,7 @@
 //! Prepare compiler facts for a Rust scan.
 
 use crate::refusal::{refused, Refusal};
-use crate::{config, facts_lock, repository, rustc_facts};
+use crate::{config, repository, rustc_facts, rustc_facts_cache};
 use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -43,7 +43,7 @@ pub(crate) fn build_allowed() -> bool {
     std::env::var_os(ALLOW_BUILD).is_some_and(|value| value == "1")
 }
 
-pub(crate) fn lock_facts_cache() -> Result<(PathBuf, facts_lock::Guard), Refusal> {
+pub(crate) fn facts_cache() -> Result<PathBuf, Refusal> {
     let base = std::env::var_os("ARCHKEEL_FACTS_CACHE")
         .map(PathBuf::from)
         .or_else(|| {
@@ -52,17 +52,33 @@ pub(crate) fn lock_facts_cache() -> Result<(PathBuf, facts_lock::Guard), Refusal
         })
         .ok_or_else(|| refused("type reach", "no cache directory: set ARCHKEEL_FACTS_CACHE"))?;
     std::fs::create_dir_all(&base)
-        .map_err(|why| refused("type reach", format!("cannot create cache: {why}")))?;
-    let lock = facts_lock::acquire(&base)
-        .map_err(|why| refused("type reach", format!("cannot lock cache: {why}")))?;
-    Ok((base, lock))
+        .and_then(|()| base.canonicalize())
+        .map_err(|why| refused("type reach", format!("cannot open cache: {why}")))
+}
+
+pub(crate) struct ScanReceipts(PathBuf);
+
+impl ScanReceipts {
+    pub(crate) fn descriptor(&self) -> PathBuf {
+        self.0.join("descriptor.json")
+    }
+}
+
+impl Drop for ScanReceipts {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 pub(crate) fn rust_facts_descriptor(
     root: &repository::Root,
     config: &config::Config,
-) -> Result<(PathBuf, facts_lock::Guard), Refusal> {
-    let (base, lock) = lock_facts_cache()?;
+) -> Result<ScanReceipts, Refusal> {
+    let base = facts_cache()?;
+    let receipts = ScanReceipts(
+        rustc_facts_cache::receipt_dir(&base)
+            .map_err(|why| refused("type reach", format!("cannot reserve receipts: {why}")))?,
+    );
     let manifest = config
         .roots
         .iter()
@@ -77,7 +93,7 @@ pub(crate) fn rust_facts_descriptor(
         (config.rust_type_reach && missing.is_none()).then_some(config.exclude_test_sources);
     let text = if build_allowed() {
         let tools = rustc_facts::FactsTools::system();
-        let produced = tools.produce_for_scan(root.path(), &manifest, &base, legacy);
+        let produced = tools.produce_for_scan(root.path(), &manifest, &base, &receipts.0, legacy);
         let (mut text, failure) = match produced {
             Ok(made) => (descriptor_of(&made), made.legacy_failure),
             Err(cause) => (json!({}), Some(cause)),
@@ -92,12 +108,7 @@ pub(crate) fn rust_facts_descriptor(
     } else {
         json!({"unavailable": FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)})
     };
-    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let unique = COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let dir = base.join("descriptors");
-    let path = dir.join(format!("{}-{unique}.json", std::process::id()));
-    std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(&path, text.to_string()))
+    std::fs::write(receipts.descriptor(), text.to_string())
         .map_err(|why| refused("type reach", format!("cannot write the descriptor: {why}")))?;
-    Ok((path, lock))
+    Ok(receipts)
 }

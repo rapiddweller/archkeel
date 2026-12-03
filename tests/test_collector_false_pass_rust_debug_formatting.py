@@ -118,7 +118,7 @@ pub fn marker() -> u32 { 8 }
 
 def _field_types(cache: Path) -> dict[str, set[tuple[str, str | None]]]:
     by_config: dict[str, set[tuple[str, str | None]]] = {}
-    for path in cache.glob("work/*/*/raw/app-*.jsonl"):
+    for path in cache.glob("work-v2/*/*/raw/app-*.jsonl"):
         build, table, *records = (json.loads(line) for line in path.read_text().splitlines())
         if build["test"] or build["crate_types"] != ["lib"]:
             continue
@@ -205,7 +205,7 @@ def test_repeated_formatter_subtrees_finish_and_keep_receivers(tmp_path, release
     assert runtime_status(json.loads(run.stdout)["frame"], RULE["id"]) == "PASS"
     expected = {f"app::caller::L{level}" for level in range(9)}
     proofs = []
-    for path in cache.glob("work/*/default/raw/app-*.jsonl"):
+    for path in cache.glob("work-v2/*/default/raw/app-*.jsonl"):
         build, table, *records = (json.loads(line) for line in path.read_text().splitlines())
         if not build["test"]:
             names = table["v"]
