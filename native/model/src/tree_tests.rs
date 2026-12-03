@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use archkeel_contract::ParsedContract;
-use archkeel_facts::envelope::Target;
+use archkeel_facts::envelope::{Facts, Target};
 
 use crate::graph::Graph;
 use crate::settings::Settings;
@@ -37,7 +37,7 @@ fn relationship_count_uses_ids_without_discarding_configuration_evidence() {
 }
 
 #[test]
-fn component_relationships_keep_resolved_imports_and_their_evidence() {
+fn component_relationships_keep_resolved_imports_and_their_evidence() -> Result<(), &'static str> {
     let reply = crate::edges::tests::golden().expect("the golden reply");
     let facts = &reply.facts;
     let graph = Graph::recorded(facts, Settings::default()).expect("the graph");
@@ -84,7 +84,7 @@ fn component_relationships_keep_resolved_imports_and_their_evidence() {
     let ParsedContract::Complete(contract) =
         archkeel_contract::parse(contract.to_string().as_bytes()).expect("the contract")
     else {
-        panic!("a complete contract");
+        return Err("a complete contract");
     };
     let tree = ModelTree::of(&contract, graph, None).expect("the model");
     let relationships = tree.observed_component_relationships(facts);
@@ -107,12 +107,10 @@ fn component_relationships_keep_resolved_imports_and_their_evidence() {
         .collect();
     assert!(!expected.is_empty());
     assert_eq!(relationship.imports, expected);
+    Ok(())
 }
 
-#[test]
-fn mounted_relationship_counts_match_the_report_rollup() {
-    use std::collections::BTreeMap;
-
+fn mounted_relationship_fixture() -> (Facts, ModelTree) {
     use crate::settings::Producer;
     use archkeel_facts::door::{Configuration, Site, Use, WrittenSites};
     use archkeel_facts::envelope::Profile;
@@ -200,6 +198,14 @@ fn mounted_relationship_counts_match_the_report_rollup() {
         .with_producer(Producer::Trusted);
     let graph = Graph::recorded(&facts, settings).expect("graph");
     let tree = ModelTree::tree(&contracts, graph, None, |_| None).expect("model tree");
+    (facts, tree)
+}
+
+#[test]
+fn mounted_relationship_counts_match_the_report_rollup() {
+    use std::collections::BTreeMap;
+
+    let (facts, tree) = mounted_relationship_fixture();
     let direct = tree.observed_component_relationships(&facts);
     assert_eq!(tree.root().graph().imports().len(), 8);
     assert_eq!(direct.len(), 2);

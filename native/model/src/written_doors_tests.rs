@@ -46,15 +46,8 @@ fn contract() -> Result<archkeel_contract::Contract, Box<dyn std::error::Error>>
     }
 }
 
-#[test]
-fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std::error::Error>> {
-    let contract = contract()?;
-    let mut facts = facts()?;
-    for (file, module, package) in [(0, APP, "shop.app"), (1, STORE, "shop.store")] {
-        facts.files[file].module = ModuleName::new(module);
-        facts.files[file].package = PackageName::new(package);
-    }
-    let site = |source: &str, target: &str| Site {
+fn cycle_site(source: &str, target: &str) -> Site {
+    Site {
         source: source.to_owned(),
         target_kind: None,
         other_crate: false,
@@ -67,7 +60,17 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
             prefix: false,
             origin: None,
         },
-    };
+    }
+}
+
+#[test]
+fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std::error::Error>> {
+    let contract = contract()?;
+    let mut facts = facts()?;
+    for (file, module, package) in [(0, APP, "shop.app"), (1, STORE, "shop.store")] {
+        facts.files[file].module = ModuleName::new(module);
+        facts.files[file].package = PackageName::new(package);
+    }
     let configuration = |sites| Configuration {
         sites,
         ..Configuration::default()
@@ -79,13 +82,16 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
     for (configurations, expected) in [
         (
             vec![
-                configuration(vec![site(APP, STORE)]),
-                configuration(vec![site(STORE, APP)]),
+                configuration(vec![cycle_site(APP, STORE)]),
+                configuration(vec![cycle_site(STORE, APP)]),
             ],
             0,
         ),
         (
-            vec![configuration(vec![site(APP, STORE), site(STORE, APP)])],
+            vec![configuration(vec![
+                cycle_site(APP, STORE),
+                cycle_site(STORE, APP),
+            ])],
             1,
         ),
     ] {
