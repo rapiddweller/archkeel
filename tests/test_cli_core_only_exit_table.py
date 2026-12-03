@@ -48,7 +48,7 @@ TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
         {"rules": (*CRATE_RULES, ENUMS)},
         2,
         "UNKNOWN",
-        "rule_kind_not_ported: ENUMS-IN-BASE",
+        "ENUMS-IN-BASE (SymbolPlacement)",
     ),
     # AD-468: the core collects Dart; a tree without `pubspec.yaml` is a named gap, never PASS.
     "a Dart scan without a package": (
@@ -84,6 +84,10 @@ def test_the_default_path_gives_the_exit_code_of_its_table(
         document
     )
     assert not names or any(names in claim for claim in claims(document)), claims(document)
+    if "rules" in changes:
+        assert document["outcome"] == "command_refused"
+        assert "frame" not in document
+        return
     # Code 0 needs a PASS for each rule; no other line of the table may hold only PASS rows. A rule
     # without a decision has no row: the frame names it in `unsupported.rules` (AD-564).
     rows = set(statuses(document).values())

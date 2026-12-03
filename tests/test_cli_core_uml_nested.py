@@ -32,6 +32,10 @@ def test_the_nested_uml_row_is_the_release_row_or_stricter(
 ) -> None:
     plant = PLANTS[name]
     code, result = run_of(release_core, tmp_path, name)
+    if name == "symbol-element":
+        assert code == 2 and "frame" not in result
+        assert "symbol-level UML target" in result["refusal"]["message"]
+        return
     assert "refusal" not in result, result
     frame = result["frame"]
     if plant.core == "NO-ROW":
