@@ -85,7 +85,7 @@ pub enum PatternWitness {
 
 /// A runtime operation measured at a site.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum OperationWitness {
     /// One observed operation and the content anchor at its source position.
     ExactOperation {

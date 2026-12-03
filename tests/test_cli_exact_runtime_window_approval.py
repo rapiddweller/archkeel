@@ -1,0 +1,186 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""An approval binds one concrete operation, even when its target is unknown."""
+
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from corpus_support import commit_tree
+from rust_repository import repository, validate
+from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
+from test_cli_native_dart_imports import BASE as DART_BASE
+from test_cli_native_dart_imports import project as dart_project
+from test_cli_native_python_imports import BASE as PYTHON_BASE
+from test_cli_native_python_imports import project as python_project
+from test_cli_native_python_imports import verdict
+from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
+from ts_validate import _validate
+
+RULE = "WINDOWS-ACCEPTED"
+
+
+def _approve(root: Path, kind: str, sites: list[dict]) -> None:
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    _add_pattern(contract, kind, sites)
+    path.write_text(json.dumps(contract))
+    commit_tree(root)
+
+
+def _add_pattern(contract: dict, kind: str, sites: list[dict]) -> None:
+    contract["schema_version"] = "3.25.0"
+    pattern = {
+        "id": "REVIEW-OPERATION",
+        "premise_id": "P-OPERATION",
+        "window_kind": kind,
+        "bound": {"paths": sorted({site["path"] for site in sites})},
+        "members": [{**site, "count": 1} for site in sites],
+        "decided_by": "architect",
+        "authored_by": "agent",
+        "approved_by": "Fixture reviewer",
+        "rationale": "Accept the effect of this exact operation.",
+    }
+    encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
+    contract.setdefault("declarations", {})["window_patterns"] = [pattern]
+
+
+def _sites(frame: dict, path: str) -> list[dict]:
+    windows = frame["windows"][RULE]
+    sites = [
+        window["runtime_site"]
+        for window in windows
+        if window.get("runtime_site", {}).get("path") == path
+    ]
+    assert sites and all("exact_operation" in site["witness"] for site in sites), windows
+    return sites
+
+
+@pytest.mark.parametrize(
+    ("kind", "source", "changed"),
+    [
+        ("dynamic_import", "__import__(name)", "__import__(next_name)"),
+        ("python_runtime", "eval(name, {})", "eval(next_name, {})"),
+    ],
+)
+def test_python_requires_the_reviewed_expression(
+    release_core: Path, tmp_path: Path, kind: str, source: str, changed: str
+) -> None:
+    path = "src/app/client.py"
+    setup = "def run(name, next_name):\n    return "
+    args = "'math', 'json'" if kind == "dynamic_import" else "'1', '2'"
+    invoke = f"assert run({args}) is not None\n"
+    original = setup + source + "\n"
+    root = python_project(tmp_path, {**PYTHON_BASE, path: original}, contract_rules=[])
+    subprocess.run([sys.executable, "-I", "-B", "-c", original + invoke], check=True)
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    _approve(root, kind, _sites(frame, path))
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+
+    replacement = setup + changed + "\n"
+    subprocess.run([sys.executable, "-I", "-B", "-c", replacement + invoke], check=True)
+    (root / path).write_text(replacement)
+    commit_tree(root)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
+    (root / path).write_text("def broken(:\n")
+    commit_tree(root)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    ("kind", "source", "changed"),
+    [
+        ("dynamic_import", "return import(name);", "return import(next);"),
+        ("typescript_runtime", 'globalThis.name = "one";', 'globalThis.name = "two";'),
+    ],
+)
+def test_typescript_requires_the_reviewed_expression(
+    release_core: Path, tmp_path: Path, kind: str, source: str, changed: str
+) -> None:
+    path = "src/a/a.ts"
+    code = "export function run(name: string, next: string) {{ {} }}\n"
+    frame = _validate(tmp_path / "open", release_core, {path: code.format(source)})["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    contract = {**TYPESCRIPT_CONTRACT}
+    _add_pattern(contract, kind, _sites(frame, path))
+    files = {"architecture-contract.json": json.dumps(contract)}
+    for label, text, expected in [
+        ("approved", code.format(source), "CONDITIONAL_PASS"),
+        ("changed", code.format(changed), "FAIL"),
+        ("unparsed", "export function bad( {\n", "UNKNOWN"),
+    ]:
+        result = _validate(tmp_path / label, release_core, {**files, path: text})
+        assert result["frame"]["rules"][RULE][1] == expected, result
+
+
+@pytest.mark.parametrize(
+    ("kind", "source", "changed"),
+    [
+        ("dart_isolate", "import 'dart:isolate' as p;", "import 'dart:isolate' as q;"),
+        ("dart_mirror", "import 'dart:mirrors' as p;", "import 'dart:mirrors' as q;"),
+    ],
+)
+def test_dart_requires_the_reviewed_operation(
+    release_core: Path, tmp_path: Path, kind: str, source: str, changed: str
+) -> None:
+    path = "lib/data/x.dart"
+    root = dart_project(tmp_path, {**DART_BASE, path: source})
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    _approve(root, kind, _sites(frame, path))
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+
+    (root / path).write_text(changed)
+    commit_tree(root)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
+    (root / path).write_text("void f( {\n")
+    commit_tree(root)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "UNKNOWN"
+
+
+def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_path: Path) -> None:
+    path = "lib/data/x.dart"
+    code = "import 'dart:mirrors' as p;\nvoid f(Object a) {{ p.reflect(a); {} }}\n"
+    root = dart_project(tmp_path, {**DART_BASE, path: code.format("")})
+    frame = verdict(release_core, root)["frame"]
+    sites = _sites(frame, path)
+    assert len(sites) == 2  # The import and the first call.
+    _approve(root, "dart_mirror", sites)
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+
+    (root / path).write_text(code.format("p.reflect(a);"))
+    commit_tree(root)
+    changed = verdict(release_core, root)["frame"]
+    assert changed["rules"][RULE][1] == "FAIL"
+    assert len(_sites(changed, path)) == 3
+    assert sum("approval" in row for row in changed["windows"][RULE]) == 2
+
+
+@needs_rustc_dev
+def test_rust_replacing_the_callee_at_the_same_span_reopens_the_window(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    path = "crates/app/src/lib.rs"
+    original = "pub fn run(a: &dyn Fn() -> u32, b: &dyn Fn() -> u32) -> u32 { a() }\n"
+    root = repository(tmp_path / "repo", release_core, {path: original}, type_reach=True)
+    frame = validate(root)["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    [site] = _sites(frame, path)
+    _approve(root, "rust_dispatch", [site])
+    assert validate(root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+    assert validate(root, allow_build=False)["frame"]["rules"][RULE][1] == "UNKNOWN"
+
+    (root / path).write_text(original.replace("a() }", "b() }"))
+    commit_tree(root)
+    changed = validate(root)["frame"]
+    assert changed["rules"][RULE][1] == "FAIL"
+    [replacement] = _sites(changed, path)
+    assert replacement["caller"] == site["caller"]
+    assert replacement["witness"] != site["witness"]

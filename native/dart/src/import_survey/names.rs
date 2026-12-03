@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use archkeel_facts::data::{GapEffect, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::Evidence;
+use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::vocab::ExceptionName;
 use archkeel_facts::GapFact;
@@ -189,10 +190,18 @@ impl Gaps {
             ),
             Place::File(rel) => (rel, 1, None, None),
         };
-        let (id, mut record) = gap(rel, line, name.exception(), &text, cited);
+        let (mut id, mut record) = gap(rel, line, name.exception(), &text, cited);
+        let runtime_kind = name.runtime_kind();
+        if let Some((_, evidence)) = runtime_kind.zip(record.evidence_ids.first()) {
+            id = stable_id(
+                "COVERAGE",
+                &[Part::Text(&id), Part::Text(evidence.as_str())],
+            );
+            record.id = FactId::new(id.clone());
+        }
         if let GapFact::ExceptionGap { data, .. } = &mut record.data {
             data.effect = name.effect(module);
-            if let Some(kind) = name.runtime_kind() {
+            if let Some(kind) = runtime_kind {
                 data.runtime_site = at.runtime_site(&id);
                 data.runtime_hazard = data.runtime_site.is_some();
                 data.runtime_site_kind = data.runtime_site.as_ref().map(|_| kind);

@@ -840,7 +840,6 @@
       "type": "string",
       "enum": [
         "PASS",
-        "CONDITIONAL_PASS",
         "FAIL",
         "UNKNOWN"
       ],

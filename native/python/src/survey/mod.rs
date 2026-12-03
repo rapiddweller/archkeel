@@ -233,7 +233,18 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let kind = external_loader::EXTERNAL_LOADER;
         let (key, mut gap) = targets::site_gap(kind, &target, &module.name, &id);
         if let archkeel_facts::GapFact::SourceResolutionGap(data) = &mut gap.data {
-            data.runtime_hazard = true;
+            use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+
+            data.runtime_site = module.source_of(&range).and_then(|text| {
+                let operation = statement::normalize(text);
+                RuntimeSite::exact(&module.rel, &module.name, &key, &operation)
+            });
+            data.runtime_hazard = data.runtime_site.is_some();
+            data.runtime_site_kind = data
+                .runtime_site
+                .as_ref()
+                .map(|_| RuntimeSiteKind::PythonRuntime);
+            data.window_inventory_incomplete = data.runtime_site.is_none();
         }
         sites.insert(key, gap);
     }

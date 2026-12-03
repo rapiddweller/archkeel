@@ -117,6 +117,9 @@ fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Oper
             _ => continue,
         };
         let expression = expression_of(node);
+        if expression.has_error() {
+            continue;
+        }
         sites.push(Operation {
             site: source.span(node),
             expression: expression.byte_range(),

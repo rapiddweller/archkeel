@@ -8,9 +8,9 @@
 use std::collections::BTreeSet;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_facts::indirect_calls::IndirectCall;
+use archkeel_facts::indirect_calls::{IndirectCall, IndirectCalls};
 use archkeel_model::{
-    indirect_anchor, Cause, FixedRuntimeLoad, Model, ModelTree, Reason, Window, WindowDecision,
+    indirect_anchor, Cause, FixedRuntimeLoad, ModelTree, Reason, Window, WindowDecision,
 };
 
 use crate::decide::{Conformity, RuleResult};
@@ -142,8 +142,6 @@ pub fn windows_accepted(
 #[serde(rename_all = "UPPERCASE")]
 enum IndirectVerdict {
     Pass,
-    #[serde(rename = "CONDITIONAL_PASS")]
-    ConditionalPass,
     Fail,
     Unknown,
 }
@@ -168,46 +166,31 @@ struct IndirectWindow {
     approval: Option<WindowDecision>,
 }
 
-/// Report the compiler inventory with the same site approvals as the window rule.
-pub fn indirect_report(model: &Model) -> Option<IndirectReport> {
-    let inventory = model.rust_indirect_calls()?;
-    let windows: Vec<_> = inventory
-        .sites
-        .iter()
-        .map(|call| {
-            let anchor = indirect_anchor(&call.site).unwrap_or_default();
-            let id = format!("INDIRECT-{anchor}");
-            IndirectWindow {
-                call: call.clone(),
-                approval: model.window(&id).and_then(|window| window.approval.clone()),
-                anchor,
-            }
-        })
-        .collect();
-    let verdict = if windows
-        .iter()
-        .any(|row| row.call.runtime_site.is_some() && row.approval.is_none())
-    {
+/// Decide the Rust compiler inventory. A call without a target witness cannot be approved.
+pub fn indirect_report(inventory: &IndirectCalls) -> IndirectReport {
+    let verdict = if !inventory.sites.is_empty() {
         IndirectVerdict::Fail
-    } else if !inventory.complete {
-        IndirectVerdict::Unknown
-    } else if windows.is_empty() {
+    } else if inventory.complete {
         IndirectVerdict::Pass
     } else {
-        IndirectVerdict::ConditionalPass
+        IndirectVerdict::Unknown
     };
-    let premise_ids = windows
-        .iter()
-        .filter_map(|row| Some(row.approval.as_ref()?.premise_id.clone()))
-        .collect();
-    Some(IndirectReport {
+    IndirectReport {
         verdict,
         complete: inventory.complete,
         milliseconds: inventory.milliseconds,
         external_sites: inventory.external_sites,
-        premise_ids,
-        windows,
-    })
+        premise_ids: BTreeSet::new(),
+        windows: inventory
+            .sites
+            .iter()
+            .map(|call| IndirectWindow {
+                anchor: indirect_anchor(&call.site).unwrap_or_default(),
+                call: call.clone(),
+                approval: None,
+            })
+            .collect(),
+    }
 }
 
 #[cfg(test)]

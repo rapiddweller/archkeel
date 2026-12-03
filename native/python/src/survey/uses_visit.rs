@@ -33,20 +33,20 @@ pub(super) enum Binding {
 #[derive(Default)]
 pub(crate) struct Escapes {
     pub(in crate::survey) modules: HashSet<String>,
-    sites: BTreeMap<(String, String, &'static str), Affected>,
+    sites: BTreeMap<(String, String, RouteWithheld), Affected>,
     evidence: EvidenceMap,
 }
 
 pub(super) struct Site {
     pub(super) id: String,
     pub(super) span: Option<std::ops::Range<usize>>,
-    pub(super) writer_statement: Option<String>,
+    pub(super) statement: Option<String>,
 }
 
 struct Affected {
     span: Option<std::ops::Range<usize>>,
     targets: BTreeSet<String>,
-    writer_statement: Option<String>,
+    statement: Option<String>,
 }
 
 impl Escapes {
@@ -60,11 +60,11 @@ impl Escapes {
         self.modules.extend(affected.iter().cloned());
         let found = self
             .sites
-            .entry((source.to_owned(), site.id, kind.as_str()))
+            .entry((source.to_owned(), site.id, kind))
             .or_insert_with(|| Affected {
                 span: site.span,
                 targets: BTreeSet::new(),
-                writer_statement: site.writer_statement,
+                statement: site.statement,
             });
         found.targets.extend(affected);
     }
@@ -81,7 +81,7 @@ impl Escapes {
                 let Affected {
                     span,
                     targets,
-                    writer_statement,
+                    statement,
                 } = affected;
                 let enclosed = span.is_some_and(|span| {
                     covered
@@ -97,7 +97,7 @@ impl Escapes {
                     evidence.insert(id.clone(), location);
                 }
                 let (_, mut gap) = super::super::targets::site_gap(
-                    kind,
+                    kind.as_str(),
                     "module namespace can change",
                     &source,
                     &id,
@@ -106,19 +106,19 @@ impl Escapes {
                     return Some(gap);
                 };
                 data.runtime_hazard = true;
-                if let (Some(statement), Some(location)) = (writer_statement, evidence.get(&id)) {
+                if let (Some(statement), Some(location)) = (statement, evidence.get(&id)) {
                     data.file = Some(location.file.clone());
                     data.line = Some(location.line);
-                    data.runtime_site_kind = Some(RuntimeSiteKind::PythonWriter);
-                    data.runtime_site = Some(RuntimeSite {
-                        path: location.file.clone(),
-                        caller: source,
-                        witness: RuntimeWitness::PythonWriter {
-                            site_id: gap.id.as_str().to_owned(),
-                            statement,
-                            modules: targets.iter().cloned().collect(),
-                        },
-                    });
+                    let (site_kind, site) = namespace_site(
+                        kind,
+                        gap.id.as_str(),
+                        &location.file,
+                        source,
+                        statement,
+                        &targets,
+                    );
+                    data.runtime_site_kind = site.as_ref().map(|_| site_kind);
+                    data.runtime_site = site;
                 }
                 data.effect = Some(GapEffect::Symbols {
                     modules: targets.into_iter().map(ModuleName::new).collect(),
@@ -127,6 +127,36 @@ impl Escapes {
             })
             .collect()
     }
+}
+
+fn namespace_site(
+    kind: RouteWithheld,
+    id: &str,
+    path: &str,
+    source: String,
+    statement: String,
+    targets: &BTreeSet<String>,
+) -> (RuntimeSiteKind, Option<RuntimeSite>) {
+    let modules: Vec<_> = targets.iter().cloned().collect();
+    if kind == RouteWithheld::EscapedWrite {
+        return (
+            RuntimeSiteKind::PythonWriter,
+            Some(RuntimeSite {
+                path: path.to_owned(),
+                caller: source,
+                witness: RuntimeWitness::PythonWriter {
+                    site_id: id.to_owned(),
+                    statement,
+                    modules,
+                },
+            }),
+        );
+    }
+    let operation = format!("{statement}\0{}", modules.join("\0"));
+    (
+        RuntimeSiteKind::PythonRuntime,
+        RuntimeSite::exact(path, &source, id, &operation),
+    )
 }
 
 pub(super) struct Uses<'s, 'm> {
@@ -217,17 +247,17 @@ impl Uses<'_, '_> {
             return;
         }
         let id = self.module.evidence(&mut self.found.evidence, expr);
-        let writer_statement = self
+        let statement = self
             .statement
-            .filter(|_| kind == RouteWithheld::EscapedWrite)
             .and_then(|range| self.module.source_of(&range))
+            .or_else(|| self.module.source_of(expr))
             .map(super::super::statement::normalize);
         self.found.record(
             &self.module.name,
             Site {
                 id,
                 span: Some(Module::span(expr)),
-                writer_statement,
+                statement,
             },
             kind,
             affected,

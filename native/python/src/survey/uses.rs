@@ -75,7 +75,7 @@ pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Esc
                 Site {
                     id: id.as_str().to_owned(),
                     span: None,
-                    writer_statement: None,
+                    statement: None,
                 },
                 RouteWithheld::EscapedNamespace,
                 scan.below(target),
