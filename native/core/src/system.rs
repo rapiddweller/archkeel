@@ -53,7 +53,7 @@ pub(crate) fn join(
     let outcome = archkeel_eval::decide_system(verifications.iter().map(|verification| {
         (
             Some(verification.status),
-            Some(verification.scope.as_ref().map(|()| ())),
+            Some(verification.scope.as_ref().copied()),
         )
     }));
     let status = outcome.status;
