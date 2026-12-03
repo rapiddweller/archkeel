@@ -162,16 +162,16 @@ jobs:
           key: ${{ steps.selfscan.outputs.prefix }}pr-${{ github.sha }}
           restore-keys: ${{ steps.selfscan.outputs.prefix }}
 
-      - name: Run the PR gate
+      - name: Check the system and the rule catalog
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           ARCHKEEL_SELFSCAN_CACHE: ${{ steps.selfscan.outputs.prefix != '' && format('{0}/selfscan', runner.temp) || '' }}
           PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
           ARCHKEEL_NATIVE_TREE: ${{ steps.native.outputs.hash }}
-          ARCHKEEL_CORE_SOURCE: ${{ steps.core.outputs.cache-hit == 'true' && 'cache' || 'build' }}
+          ARCHKEEL_CORE_SOURCE: cache
           PR_PARALLEL: "1"
           NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
-        run: make -k pr-gate PR_BASE="$PR_BASE" SKIP_STATIC=1
+        run: make -k self-check pr-selected-test PR_BASE="$PR_BASE"
 
       - name: Upload the self-check frame
         if: ${{ !cancelled() && hashFiles('test-artifacts/validation-system/result.json') != '' }}

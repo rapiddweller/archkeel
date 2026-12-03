@@ -29,7 +29,7 @@ def _jobs(workflow: str) -> dict[str, str]:
 
 def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
     expected = {
-        "area-checks.yml": {"pull_request", "workflow_call", "workflow_dispatch"},
+        "area-checks.yml": {"workflow_call", "workflow_dispatch"},
         "ci.yml": {"push", "schedule", "workflow_dispatch"},
         "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
         "main-build.yml": {"workflow_dispatch"},
@@ -57,8 +57,9 @@ def test_pr_and_manual_runs_keep_their_base_commit() -> None:
     assert gate.count("github.event.pull_request.base.sha || inputs.base") == 5
     assert "required: true" in gate.split("\npermissions:", 1)[0]
     assert areas.count("inputs.base || github.event.pull_request.base.sha") == 12
-    for workflow in (gate, areas):
-        assert "types: [opened, synchronize, reopened]" in workflow.split("\npermissions:", 1)[0]
+    assert "types: [opened, synchronize, reopened]" in gate.split("\npermissions:", 1)[0]
+    assert "uses: ./.github/workflows/area-checks.yml" in gate
+    assert "base: ${{ github.event.pull_request.base.sha || inputs.base }}" in gate
 
 
 def test_failure_collection_lists_all_jobs_and_tests(tmp_path: Path) -> None:

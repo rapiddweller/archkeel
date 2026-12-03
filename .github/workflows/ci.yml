@@ -105,8 +105,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           ARCHKEEL_NATIVE_TREE: ${{ steps.native.outputs.hash }}
+          ARCHKEEL_CORE_SOURCE: cache
           NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
-        run: make self-validate
+        run: make self-check
 
       - name: Upload the self-check frame
         if: ${{ !cancelled() && hashFiles('test-artifacts/validation-system/result.json') != '' }}

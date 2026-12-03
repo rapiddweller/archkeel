@@ -25,7 +25,7 @@ def test_the_self_check_requests_timings_only_when_given_a_path(tmp_path: Path) 
                 "-n",
                 "-o",
                 "core",
-                "self-validate-system",
+                "self-check",
                 f"NATIVE_SELFCHECK_TIMINGS={value}",
             ],
             cwd=ROOT,
@@ -57,6 +57,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
         '  *archkeel\\ report*) for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '
         f"{write}exit 2;;\n"
+        '  *tools/self_check_summary.py*) echo "$*";;\n'
         f'  *) shift 3; exec "{sys.executable}" "$@";;\n'
         "esac\n"
     )
@@ -78,7 +79,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
         subprocess.run(["git", *git], cwd=tmp_path, env=env, check=True, capture_output=True)
     result = run_bounded(
         ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "-o", "browser-runtime-install"]
-        + ["self-validate-system", f"UV={uv}"],
+        + ["self-check", f"UV={uv}"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -86,5 +87,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
         timeout=30,
     )
     assert result.returncode == 2, result.stdout + result.stderr
-    assert shown in result.stdout + result.stderr
-    assert "as pinned in" not in result.stdout and "GREEN" not in result.stdout
+    assert "tools/self_check_summary.py --status 1" in result.stdout
+    log = (tmp_path / "test-artifacts/selfcheck/self-validate.log").read_text()
+    assert shown in log
+    assert "as pinned in" not in log and "GREEN" not in log

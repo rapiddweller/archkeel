@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1088: `make self-check` prints at most 40 lines from the results of `make self-validate`."""
+"""AD-1088: `make self-check` prints at most 40 lines from the system result."""
 
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def test_the_text_stays_within_40_lines_for_the_largest_input(tmp_path: Path) ->
     assert any("70 files at 450 to 500 lines; 70 at 500: src/near0.py" in line for line in lines)
     assert any(" and 40 more" in line for line in lines)
     assert any("cycle: system R-CYCLES: 2 members" in line for line in lines)
-    assert lines[-1] == "self-validate exit 1 (the gate); full output: x.log"
+    assert lines[-1] == "self-check gate exit 1; full output: x.log"
 
 
 def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None:
@@ -163,7 +163,7 @@ def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) 
     lines = tool.summary(tmp_path, 1, "x.log")
     assert "  1 x no place (first: no subject)" in lines
     assert "  1 x has place (first: native/a/src/lib.rs:7)" in lines
-    assert lines[-1] == "self-validate exit 1 (the gate); full output: x.log"
+    assert lines[-1] == "self-check gate exit 1; full output: x.log"
 
 
 def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> None:

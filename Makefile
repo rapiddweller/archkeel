@@ -19,7 +19,7 @@ endif
 
 ci: ci-check
 
-ci-check: ci-artifacts-clean ci-core-check self-validate
+ci-check: ci-artifacts-clean ci-core-check self-check
 
 ci-pr-check: pr-gate
 
@@ -55,7 +55,7 @@ ifneq ($(strip $(KEEP_GOING)),)
 # AD-756: KEEP_GOING=1 runs every step and prints all failures at the end (tools/pr_report.py).
 pr-gate: pr-gate-report
 else
-pr-gate: $(if $(strip $(SKIP_STATIC)),,ci-pr-static) self-validate pr-selected-test
+pr-gate: $(if $(strip $(SKIP_STATIC)),,ci-pr-static) self-check pr-selected-test
 endif
 
 # AD-756: the cheap static checks (about 20 s) for an author to run before every push.
@@ -111,7 +111,7 @@ CARGO_DENY_SHA256 := 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824
 CARGO_AUDITABLE_VERSION := 0.7.7
 
 # AD-674: the Python tests of native/ (tests/areas.py) run in the area jobs of the main tier, so native-check
-# holds the Rust checks only. The self-check of native/ runs in pr-gate, ci-check and make self-validate: with
+# holds the Rust checks only. The system check runs through self-check: with
 # compiler facts (AD-1047) its 9 cold `cargo check` runs do not fit into the 15-minute job of native-check.
 # Rust code in native/ (AD-316). Run from native/ so that rust-toolchain.toml selects the toolchain.
 native-check:
@@ -182,10 +182,14 @@ CORE_PROFILE_ENV := $(if $(filter gate,$(ARCHKEEL_CORE_PROFILE)),CARGO_PROFILE_R
 # binary names that tree. The core and both workers must also carry the checkout's digest.
 # A cache miss builds, checks and then stamps the binaries. Retry once if Cargo reused a stale build.
 # A shared machine can bound heavy builds: when ARCHKEEL_HEAVY_LOCK names a command (for example a slot lock),
-# `core` and `self-check` run their work once under it. The child sees it empty, so nothing locks twice.
+# `core` and `self-check` each take a slot for their own work. The child sees the lock variable empty.
 # A dry run (make -n) takes no slot. Empty by default: CI and users run unchanged.
+self-check: core
+
 core self-check:
 	@ARCHKEEL_HEAVY_LOCK= $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,$(ARCHKEEL_HEAVY_LOCK)) $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) $@-run
+
+self-validate self-validate-system: self-check
 
 core-run:
 	@core=native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
@@ -204,7 +208,7 @@ core-run:
 # AD-1130: `native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
 # scanned workspace. Only the operator allows that, by the environment: this is the one place that does it
 # for the self-check. `report-gallery` runs the self runs for the report pages.
-self-validate-system report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
+self-check-run report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
 
 # AD-616, AD-1380: ArchKeel as one system. One core run checks each part of the system document (the
 # shell, the core, Studio and the report Explorer) and gives one status by the status rule of the core, then one line for
@@ -214,26 +218,18 @@ self-validate-system report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
 # AD-1450: when `ARCHKEEL_SELFSCAN_CACHE` names a directory that holds the saved result of main for these exact
 # inputs (`tools/self_scan_cache.py`), the scan is not run and the gate judges that result; else the scan runs.
 SYSTEM_DOCUMENT := docs/architecture/architecture-system.json
-# AD-1088: the JSON of the same run, for `make self-check`.
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
-self-validate-system: core
-	@mkdir -p $(dir $(SYSTEM_RESULT))
+SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
+# AD-1088: read the frame for the summary and keep the gate's exit code.
+self-check-run:
+	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
-	@if [ -n "$(ARCHKEEL_SELFSCAN_CACHE)" ] && $(UV) run --locked python tools/self_scan_cache.py hit --dir "$(ARCHKEEL_SELFSCAN_CACHE)" --out $(SYSTEM_RESULT); then :; \
-	else $(UV) run --locked archkeel report --text --topology --config $(SYSTEM_DOCUMENT) --output $(SYSTEM_RESULT) --format json $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)"); test $$? -le 2; fi
-	@$(UV) run --locked python tools/self_check_gate.py $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT)
-	@echo "Architecture rules of the system: full result: $(SYSTEM_RESULT)"
-
-self-validate: self-validate-system
-
-# AD-1088: the first and the last command of an agent that changes ArchKeel. It runs make self-validate (the
-# gates decide the exit code), then prints at most 40 lines from the results of that run: the verdicts, the
-# violations, the UNKNOWN causes, and the measured size, import and cycle facts. No checker runs twice.
-self-check-run: core
-	@mkdir -p test-artifacts/selfcheck
-	@rm -f $(SYSTEM_RESULT)
-	@status=0; $(MAKE) -k --no-print-directory self-validate > test-artifacts/selfcheck/self-validate.log 2>&1 || status=$$?; \
-	$(UV) run --locked python tools/self_check_summary.py --status $$status --log test-artifacts/selfcheck/self-validate.log; \
+	@status=0; { \
+		if [ -n "$(ARCHKEEL_SELFSCAN_CACHE)" ] && $(UV) run --locked python tools/self_scan_cache.py hit --dir "$(ARCHKEEL_SELFSCAN_CACHE)" --out $(SYSTEM_RESULT); then :; \
+		else $(UV) run --locked archkeel report --text --topology --config $(SYSTEM_DOCUMENT) --output $(SYSTEM_RESULT) --format json $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)"); test $$? -le 2; fi && \
+		$(UV) run --locked python tools/self_check_gate.py $(SYSTEM_RESULT) $(SYSTEM_DOCUMENT); \
+	} > $(SYSTEM_LOG) 2>&1 || status=$$?; \
+	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \
 	exit $$status
 
 # AD-462: one report pair for each run of fixtures/matrix.json, in test-artifacts/gallery. The

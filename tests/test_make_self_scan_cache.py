@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1450: `make self-validate-system` reuses a saved result for the same inputs and judges it.
+"""AD-1450: `make self-check` reuses a saved result for the same inputs and judges it.
 
 A fake `uv` records each run of the scan. A hit runs no scan and the gate judges the saved result:
 a FAIL in it is red as a fresh FAIL is. A miss, and a damaged entry, run the scan as before.
@@ -54,6 +54,7 @@ def repo(tmp_path: Path) -> Path:
         '  *archkeel\\ report*) echo scan >> "$SCAN_LOG"; for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '
         f"printf '%s' '{scan}' > \"$out\"; exit 0;;\n"
+        "  *tools/self_check_summary.py*) exit 0;;\n"
         f'  *) shift 3; exec "{sys.executable}" "$@";;\n'
         "esac\n"
     )
@@ -84,7 +85,7 @@ def make(repo: Path, cache: Path | None) -> subprocess.CompletedProcess[str]:
     if cache is not None:
         env["ARCHKEEL_SELFSCAN_CACHE"] = str(cache)
     return run_bounded(
-        ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "self-validate-system"]
+        ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "self-check"]
         + [f"UV={repo.parent / 'uv'}"],
         cwd=repo,
         env=env,
@@ -96,6 +97,10 @@ def make(repo: Path, cache: Path | None) -> subprocess.CompletedProcess[str]:
 
 def scans(repo: Path) -> int:
     return len((repo.parent / "scans.log").read_text().split())
+
+
+def gate_log(repo: Path) -> str:
+    return (repo / "test-artifacts/selfcheck/self-validate.log").read_text()
 
 
 def saved(repo: Path, result: dict[str, Any]) -> Path:
@@ -110,14 +115,15 @@ def saved(repo: Path, result: dict[str, Any]) -> Path:
 
 def test_without_a_cache_the_scan_runs(repo: Path) -> None:
     done = make(repo, None)
-    assert done.returncode == 0 and "GREEN" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 0 and "GREEN" in gate_log(repo)
     assert scans(repo) == 1
 
 
 def test_the_saved_result_of_the_same_inputs_runs_no_scan_and_is_judged(repo: Path) -> None:
     done = make(repo, saved(repo, GOOD))
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "self-scan: reused the result of" in done.stdout and "GREEN" in done.stdout
+    log = gate_log(repo)
+    assert "self-scan: reused the result of" in log and "GREEN" in log
     assert scans(repo) == 0
 
 
@@ -126,7 +132,7 @@ def test_a_saved_fail_is_red_as_a_fresh_fail_is(repo: Path) -> None:
     failing["status"] = "FAIL"
     failing["rules"]["R"][1] = "FAIL"
     done = make(repo, saved(repo, failing))
-    assert done.returncode != 0 and "rule R is FAIL" in done.stdout + done.stderr
+    assert done.returncode != 0 and "rule R is FAIL" in gate_log(repo)
     assert scans(repo) == 0
 
 
