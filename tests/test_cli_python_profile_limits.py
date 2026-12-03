@@ -329,10 +329,13 @@ def test_vars_call_is_proven_or_left_unknown(
         ("value = b'ready' != item\n", "FAIL"),
         ("value = low < item == 'ready'\n", "FAIL"),
         ("value = 1\n", "PASS"),
-        ("READY = 'ready'\nvalue = item == READY\n", "UNKNOWN"),
+        ("value = helper('ready')\n", "PASS"),
+        ("READY = 'ready'\nvalue = item == READY\n", "FAIL"),
+        ("from provider import READY\nvalue = item == READY\n", "UNKNOWN"),
         ("value = item in ('ready', 'done')\n", "UNKNOWN"),
         ("value = item.startswith('ready')\n", "UNKNOWN"),
         ("predicate = item.startswith\n", "UNKNOWN"),
+        ("from operator import eq as compare\nvalue = compare(item, 'ready')\n", "UNKNOWN"),
         ("match item:\n    case 'ready': pass\n", "UNKNOWN"),
     ],
 )
@@ -346,13 +349,16 @@ def test_literal_comparison_is_proven_or_left_unknown(
     assert rows(result)["NO-STRING-COMPARE"] == expected, result["frame"]["explained"]
     if expected == "UNKNOWN":
         assert (
-            "construct absence is not completely observed"
+            "a written form can hide a site of string_literal_compare"
             in result["frame"]["explained"]["NO-STRING-COMPARE"]
         )
     if expected == "FAIL":
         frame = result["frame"]
         evidence = frame["details"]["NO-STRING-COMPARE"][0]["evidence"]
-        assert frame["locations"][evidence[0]] == {"path": "src/app/client/page.py", "line": 1}
+        assert frame["locations"][evidence[0]] == {
+            "path": "src/app/client/page.py",
+            "line": len(source.splitlines()),
+        }
 
 
 @pytest.mark.parametrize(
@@ -396,7 +402,7 @@ def test_getattr_call_is_proven_or_left_unknown(
         ("from typing import Any\nx = Any\n", "PASS"),
         ("from typing import Any as Opaque\nx: Opaque = None\n", "FAIL"),
         ("x: 'Any' = None\n", "UNKNOWN"),
-        ("class Any: pass\nx: Any = None\n", "UNKNOWN"),
+        ("class Any: pass\nx: Any = None\n", "PASS"),
         ("Any = object\nx: Any = None\n", "UNKNOWN"),
         ("from typing import Any\nclass Any: pass\nx: Any = None\n", "UNKNOWN"),
         ("from typing import Any\ndef f():\n    Any = 1\nx: Any = None\n", "UNKNOWN"),

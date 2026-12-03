@@ -6,8 +6,7 @@
 //! the absence of a construct only when the reply states the construct `supported` (the model
 //! reads `ConstructSupport`). The survey starts each construct `supported`, and each form that can
 //! hide the construct downgrades it to `partial` in its module. A construct of `PER_MODULE` leaves
-//! the run `supported` and names each such module in an `unseen_form` record (#1537); another construct is `partial`
-//! for the run when one module cannot be seen completely (the meet of the modules).
+//! the run `supported` and names each such module in an `unseen_form` record (#1537).
 
 use std::collections::BTreeMap;
 
@@ -56,14 +55,13 @@ impl Construct {
 
     /// The constructs whose hidden forms the survey places in one module (#1537). The reply states
     /// them `supported`, and a module with a form that can hide a site gets an `unseen_form` record, so
-    /// only a rule that judges that module is held. The others are
-    /// run-wide: `string_literal_compare` needs the type of an operand, and `placeholder_body`
-    /// has its own coverage.
-    pub(crate) const PER_MODULE: [Construct; 14] = [
+    /// only a rule that judges that module is held. `placeholder_body` has its own coverage.
+    pub(crate) const PER_MODULE: [Construct; 15] = [
         Construct::Assert,
         Construct::BroadExcept,
         Construct::DunderDict,
         Construct::Vars,
+        Construct::StringLiteralCompare,
         Construct::Getattr,
         Construct::AnyAnnotation,
         Construct::DynamicImport,

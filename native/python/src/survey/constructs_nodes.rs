@@ -6,12 +6,13 @@
 
 use archkeel_facts::data::PlainConstructData;
 use archkeel_facts::sections::SignalFact;
-use archkeel_facts::vocab::{ConstructForm, Signal};
+use archkeel_facts::vocab::Signal;
 use archkeel_facts::ConstructFact;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{CmpOp, ExceptHandler, Expr, Parameter, Stmt};
+use ruff_python_ast::{ExceptHandler, Expr, Parameter, Stmt};
 use ruff_text_size::{Ranged, TextRange};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::mem::{replace, take};
 
 use super::super::binders::Binders;
 use super::super::support::Construct;
@@ -20,24 +21,32 @@ use super::ignores;
 use super::records::{Findings, Records};
 use super::walk::Walk;
 use crate::module::{EvidenceMap, Module};
+use crate::survey::bound::Bound;
 
 #[path = "constructs_calls.rs"]
 mod calls;
+#[path = "constructs_comparisons.rs"]
+mod comparisons;
 
 pub(super) fn one(
     module: &Module,
     binders: &Binders,
-    typing_shadowed: bool,
+    (typing_shadowed, any_complete): (bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut walk = Walk {
         rows: Records::new(module, evidence),
         binders,
         typing_shadowed,
+        any_complete,
         calls: named_calls(module, binders),
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
         comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
+        module_comparison_bindings: comparisons::bindings(&module.tree.body, |name, _| {
+            binders.count(name) == Some(1)
+        }),
+        local_comparison_bindings: HashMap::new(),
     };
     walk.rows.hide_by_import(&walk.aliases);
     for comment in crate::parse::comments(module.text()) {
@@ -75,7 +84,7 @@ fn span(node: &impl Ranged) -> (usize, usize) {
 impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if matches!(stmt, Stmt::Match(_)) {
-            self.rows.support.downgrade(Construct::StringLiteralCompare);
+            self.rows.hide(Construct::StringLiteralCompare, stmt);
         }
         if matches!(stmt, Stmt::Assert(_)) {
             let place = self.rows.module.location(stmt);
@@ -115,7 +124,15 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             _ => {}
         }
-        visitor::walk_stmt(self, stmt);
+        match stmt {
+            Stmt::FunctionDef(node) => self.function(node),
+            Stmt::ClassDef(_) => {
+                let outer = take(&mut self.local_comparison_bindings);
+                visitor::walk_stmt(self, stmt);
+                self.local_comparison_bindings = outer;
+            }
+            _ => visitor::walk_stmt(self, stmt),
+        }
         self.rows.owner.truncate(length);
     }
 
@@ -156,37 +173,11 @@ impl<'a> Visitor<'a> for Walk<'_> {
             self.call(expr, call);
         }
         if let Expr::Compare(node) = expr {
-            self.rows.support.downgrade(Construct::StringLiteralCompare);
-            let literal =
-                |value: &Expr| matches!(value, Expr::StringLiteral(_) | Expr::BytesLiteral(_));
-            let found = node
-                .ops
-                .iter()
-                .zip(node.operands.windows(2))
-                .any(|(op, pair)| {
-                    matches!(op, CmpOp::Eq | CmpOp::NotEq)
-                        && (literal(&pair[0]) || literal(&pair[1]))
-                });
-            if found {
-                let place = self.rows.module.location(expr);
-                let evidence = self.rows.module.evidence(self.rows.evidence, expr);
-                let mut data = self.rows.data("string_literal_compare");
-                data.form = Some(ConstructForm::Compare);
-                self.rows.record(
-                    place,
-                    evidence,
-                    "string_literal_compare",
-                    "string_literal_compare",
-                    ConstructFact::StringLiteralCompare(data),
-                );
-            }
+            self.comparison(node);
         }
         if let Expr::Attribute(node) = expr {
-            if matches!(
-                node.attr.as_str(),
-                "startswith" | "endswith" | "__eq__" | "__ne__" | "__contains__"
-            ) {
-                self.rows.support.downgrade(Construct::StringLiteralCompare);
+            if self.aliases.comparison_attribute(node) {
+                self.rows.hide(Construct::StringLiteralCompare, expr);
             }
             if node.attr.as_str() == "__dict__" {
                 let place = self.rows.module.location(&node.attr);
@@ -203,11 +194,48 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 );
             }
         }
-        visitor::walk_expr(self, expr);
+        if matches!(
+            expr,
+            Expr::Lambda(_)
+                | Expr::ListComp(_)
+                | Expr::SetComp(_)
+                | Expr::DictComp(_)
+                | Expr::Generator(_)
+        ) {
+            let outer = take(&mut self.local_comparison_bindings);
+            visitor::walk_expr(self, expr);
+            self.local_comparison_bindings = outer;
+        } else {
+            visitor::walk_expr(self, expr);
+        }
     }
 }
 
 impl Walk<'_> {
+    fn function(&mut self, node: &ruff_python_ast::StmtFunctionDef) {
+        node.decorator_list
+            .iter()
+            .for_each(|item| self.visit_decorator(item));
+        node.type_params
+            .iter()
+            .for_each(|item| self.visit_type_params(item));
+        self.visit_parameters(&node.parameters);
+        node.returns
+            .iter()
+            .for_each(|item| self.visit_annotation(item));
+        let bound = Bound::of(&node.body);
+        let locals = comparisons::bindings(&node.body, |name, start| {
+            bound.sole(name, start)
+                && !node
+                    .parameters
+                    .iter()
+                    .any(|param| param.as_parameter().name.as_str() == name)
+        });
+        let outer = replace(&mut self.local_comparison_bindings, locals);
+        self.visit_body(&node.body);
+        self.local_comparison_bindings = outer;
+    }
+
     fn type_ignore(&mut self, stmt: &Stmt) {
         let start = stmt.start().to_usize();
         let end = stmt.end().to_usize();
@@ -244,7 +272,7 @@ impl Walk<'_> {
             &self.aliases,
             self.binders,
         );
-        if result.unread || self.typing_shadowed {
+        if (result.unread && !self.any_complete) || self.typing_shadowed {
             self.rows.hide(Construct::AnyAnnotation, annotation);
         }
         if !result.found || self.typing_shadowed {
@@ -261,7 +289,6 @@ impl Walk<'_> {
     }
 
     fn call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
-        self.rows.support.downgrade(Construct::StringLiteralCompare);
         let imported = self.imported_callable(expr, call);
         if self.is_loader(call, imported) {
             self.consumed.insert(span(&*call.func));
@@ -285,7 +312,10 @@ impl Walk<'_> {
                 SignalFact::CastCall,
             );
         }
-        let Some(builtin) = self.builtin_callee(call, imported) else {
+        let Some(builtin) = self
+            .builtin_callee(call, imported)
+            .filter(|construct| *construct != Construct::StringLiteralCompare)
+        else {
             return;
         };
         self.consumed.insert(span(&*call.func));

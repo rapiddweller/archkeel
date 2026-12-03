@@ -174,14 +174,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
                 .all(|(module, binders)| initialization::closed(module, binders, &writes, coverage))
     };
     let closed_initialization = initialization_closed(&initialization::Scope::Written);
-    let constructs = constructs::collect(
-        (modules, &binders, &imports),
-        (&sole_binders, &ambiguous),
-        (&writes, closed_initialization, read),
-        &stdlib,
-        &mut evidence,
-    );
-    let protocol_unchanged = constructs.protocol_if_declared
+    let protocol_if_declared =
+        read && declared::placeholder::standard_protocol(modules, &imports, &stdlib, &writes);
+    let protocol_unchanged = protocol_if_declared
         && (closed_initialization || initialization_closed(&initialization::Scope::Executed));
     let unread_all = binders::unread_all(modules, &binders);
     let escapes = uses::escaped(modules, &imports);
@@ -298,10 +293,28 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             })
             .collect(),
     );
-    let any_annotation_under_premise = constructs.protocol_if_declared
-        && coverage.full_scope
-        && opaque_surface.is_empty()
-        && typing_count::any_complete((modules, &binders), &writes, comments);
+    let any_scope_read = protocol_if_declared && coverage.full_scope && opaque_surface.is_empty();
+    let any_complete = if any_scope_read {
+        typing_count::complete_any_modules((modules, &binders), &writes, comments)
+    } else {
+        HashSet::new()
+    };
+    let any_annotation_under_premise = any_scope_read && any_complete.len() == modules.len();
+    let no_proven_modules = HashSet::new();
+    let constructs = constructs::collect(
+        (modules, &binders, &imports),
+        (&sole_binders, &ambiguous),
+        (closed_initialization && protocol_if_declared, read),
+        (
+            writes.shadows("typing") || writes.shadows("typing_extensions"),
+            if closed_initialization {
+                &any_complete
+            } else {
+                &no_proven_modules
+            },
+        ),
+        &mut evidence,
+    );
     let source_call_candidates = if prepared.navigation && !uncertain && unambiguous_layout {
         call_navigation::collect(
             modules,

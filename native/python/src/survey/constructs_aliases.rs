@@ -30,12 +30,22 @@ pub(super) struct Aliases {
     pub(super) callable_names: Vec<(String, Construct, String, Option<TextRange>)>,
     pub(super) typing_star: Option<TextRange>,
     pub(super) importlib_star: Option<TextRange>,
+    pub(super) operator_star: Option<TextRange>,
+    operator: HashSet<String>,
     depth: usize,
     scope: String,
     body_range: Option<TextRange>,
 }
 
 impl Aliases {
+    pub(super) fn comparison_attribute(&self, attr: &ruff_python_ast::ExprAttribute) -> bool {
+        matches!(
+            attr.attr.as_str(),
+            "startswith" | "endswith" | "__eq__" | "__ne__" | "__contains__"
+        ) || matches!(attr.attr.as_str(), "eq" | "ne" | "contains")
+            && matches!(&*attr.value, Expr::Name(base) if self.operator.contains(base.id.as_str()))
+    }
+
     pub(super) fn of(module: &Module) -> Self {
         let mut aliases = Self {
             scope: module.name.clone(),
@@ -65,6 +75,11 @@ impl Aliases {
                 .entry(name.clone())
                 .or_default()
                 .insert(Construct::DynamicImport);
+        }
+        for (name, construct, owner, _) in &self.callable_names {
+            if *construct == Construct::StringLiteralCompare && owner == &module.name {
+                names.entry(name.clone()).or_default().insert(*construct);
+            }
         }
         for stmt in &module.tree.body {
             let (target, value) = match stmt {
@@ -146,6 +161,9 @@ impl Aliases {
             "importlib" => {
                 self.importlib.insert(bound.to_owned());
             }
+            "operator" => {
+                self.operator.insert(bound.to_owned());
+            }
             "builtins" => {
                 self.builtins.get_or_insert(at);
             }
@@ -196,6 +214,12 @@ impl Aliases {
             }
             ("importlib", "*") => {
                 self.importlib_star.get_or_insert(at);
+            }
+            ("operator", "eq" | "ne" | "contains") => {
+                self.callable(bound, Construct::StringLiteralCompare);
+            }
+            ("operator", "*") => {
+                self.operator_star.get_or_insert(at);
             }
             ("builtins", name) => {
                 self.builtins.get_or_insert(at);
