@@ -24,13 +24,13 @@ from archkeel.cli.core_words import _refused_part, _RefusedPart, fix_for
 def test_a_removed_stale_window_approval_gap_is_refused() -> None:
     row = {"kind": "window.approval_stale", "subject": "R", "reason": "stale"}
     with pytest.raises(CoreError, match="unknown word"):
-        _core_gaps({"gaps": [row]}, {"R": "stale"})
+        _core_gaps({"gaps": [row]}, {"R": "stale"}, {})
 
 
 def test_an_unknown_gap_kind_is_refused() -> None:
     row = {"kind": "unknown.kind", "subject": "R", "reason": "unknown"}
     with pytest.raises(CoreError, match="unknown word"):
-        _core_gaps({"gaps": [row]}, {"R": "unknown"})
+        _core_gaps({"gaps": [row]}, {"R": "unknown"}, {})
 
 
 @pytest.mark.parametrize(
@@ -38,8 +38,30 @@ def test_an_unknown_gap_kind_is_refused() -> None:
 )
 def test_a_kind_that_the_core_produces_is_read_without_renaming(kind: str) -> None:
     row = {"kind": kind, "subject": "R", "reason": "reason"}
-    [gap] = _core_gaps({"gaps": [row]}, {"R": "reason"})
+    [gap] = _core_gaps({"gaps": [row]}, {"R": "reason"}, {})
     assert str(gap.kind) == kind
+
+
+def test_mixed_system_gaps_keep_their_parts() -> None:
+    rows = [
+        {"kind": "other", "subject": "R", "reason": "rule gap"},
+        {
+            "kind": "contract_refused",
+            "subject": "the whole contract",
+            "reason": "bad",
+            "part": "one",
+        },
+        {
+            "kind": "contract_refused",
+            "subject": "the whole contract",
+            "reason": "bad",
+            "part": "two",
+        },
+    ]
+    gaps = _core_gaps({"gaps": rows}, {"R": "rule gap"}, {"one": "bad", "two": "bad"})
+    assert [gap.part for gap in gaps] == [None, "one", "two"]
+    with pytest.raises(CoreError):
+        _core_gaps({"gaps": rows[:-1]}, {"R": "rule gap"}, {"one": "bad", "two": "bad"})
 
 
 def test_the_shell_gap_words_equal_the_core_schema() -> None:

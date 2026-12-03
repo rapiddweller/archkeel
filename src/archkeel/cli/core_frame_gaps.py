@@ -76,7 +76,7 @@ def _reply_gaps(value: object) -> list[Gap]:
     return [Gap(kind, "reply", as_text(found, f"self_test.reply.{tag}"))]
 
 
-def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
+def _core_gaps(frame: Mapping[str, object], named: object, parts: object) -> list[Gap]:
     rows = frame.get("gaps")
     if not isinstance(rows, list):
         raise CoreError("the core frame has no gaps list")
@@ -86,15 +86,25 @@ def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
             as_text(row["subject"], "gaps.subject"),
             as_text(row["reason"], "gaps.reason"),
             _word(GapAction, row["action"], "gaps.action") if "action" in row else None,
+            as_text(row["part"], "gaps.part") if row.get("part") is not None else None,
         )
         for row in (as_object(item, "gaps") for item in rows)
     ]
-    expected = (
-        {("the whole contract", named)}
+    expected: set[tuple[str | None, str, str]] = (
+        {(None, "the whole contract", named)}
         if isinstance(named, str)
-        else set(as_texts(named, "unsupported.rules").items())
+        else {
+            (None, subject, reason)
+            for subject, reason in as_texts(named, "unsupported.rules").items()
+        }
     )
-    if {(gap.subject, gap.reason) for gap in gaps} != expected or len(gaps) != len(expected):
+    expected.update(
+        (part, "the whole contract", reason)
+        for part, reason in as_texts(parts, "unsupported.parts").items()
+    )
+    if {(gap.part, gap.subject, gap.reason) for gap in gaps} != expected or len(gaps) != len(
+        expected
+    ):
         raise CoreError("the core frame gaps list differs from its unsupported rules")
     return gaps
 
@@ -105,7 +115,7 @@ def _gaps(
     """Read each gap, the missing contracts and the derived request."""
     unsupported = as_object(frame["unsupported"], "unsupported")
     named = unsupported["rules"]
-    found_gaps = _core_gaps(frame, named)
+    found_gaps = _core_gaps(frame, named, unsupported.get("parts", {}))
     sections = as_texts(unsupported["sections"], "unsupported.sections")
     found_gaps += [Gap(GapKind.SECTION, name, why) for name, why in sections.items()]
     if unsupported["report"] is not None:

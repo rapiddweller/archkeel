@@ -35,6 +35,7 @@ class ViolationDetail:
     path: tuple[_PathStep, ...] | None = None
     possible: bool = False
     line_count: int | None = None
+    published: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +57,7 @@ class CollectionGap:
     id: str
     # The collector's free text beside the reason; no part of the gap key (AD-540).
     detail: str | None = None
+    part: str | None = None
 
 
 class _DecisionRole(StrEnum):
@@ -270,6 +272,7 @@ def read_details(value: object) -> dict[str, tuple[ViolationDetail, ...]]:
                     as_count(item["line_count"], "detail.line_count")
                     if "line_count" in item
                     else None,
+                    item,
                 )
             )
         result[rule] = tuple(details)
@@ -315,7 +318,12 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
                 as_text(item["reason"], "collection gap.reason"),
                 _strings(item["evidence"], "collection gap.evidence"),
                 as_text(item["id"], "collection gap.id"),
-                as_text(item["detail"], "collection gap.detail") if "detail" in item else None,
+                as_text(item["detail"], "collection gap.detail")
+                if item.get("detail") is not None
+                else None,
+                as_text(item["part"], "collection gap.part")
+                if item.get("part") is not None
+                else None,
             )
         )
     return tuple(gaps)

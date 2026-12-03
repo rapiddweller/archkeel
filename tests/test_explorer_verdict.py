@@ -400,6 +400,36 @@ def test_repository_text_is_marked_untrusted_and_cut(tmp_path: Path) -> None:  #
     assert registered["unknowns"](kind="scope")["total"] == 1
 
 
+def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> None:
+    detail = {
+        "id": "VIO-original",
+        "fact_ids": ["IMP-original"],
+        "evidence": ["EVD-original"],
+        "provenance": ["source"],
+        "source_component": "COMP-source",
+        "target_component": None,
+        "evidence_origin": "observed",
+    }
+    finding = Finding("R", "a -> b", None, Basis.PROVEN, ("COMP-source",), detail)
+    gap = Unknown(
+        "source_gap",
+        "a",
+        "missing",
+        None,
+        fact_id="GAP-original",
+        evidence=("EVD-original",),
+        part="part-one",
+    )
+    scan = _synthetic(tmp_path, _rows(tmp_path, findings=(finding,), unknowns=(gap,)))
+    assert scan.ask("findings", component="COMP-source")["items"][0]["detail"] == detail
+    [item] = scan.ask("unknowns")["items"]
+    assert (item["fact_id"], item["evidence_ids"], item["part"]) == (
+        "GAP-original",
+        ["EVD-original"],
+        "part-one",
+    )
+
+
 def _validate(core: Path, root: Path) -> tuple[int, dict[str, object]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(core_only, "locate_core", lambda: core)

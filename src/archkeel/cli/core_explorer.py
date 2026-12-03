@@ -10,7 +10,7 @@ import os
 import sqlite3
 import sys
 import webbrowser
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from archkeel.explorer_queries import populate
@@ -44,21 +44,6 @@ def _verdict_rows(
     topology = frame.topology
     if topology is None:
         raise CoreError("the core did not give Explorer topology")
-    owners = {module.name: module.component for module in topology.modules}
-    parents = {component.id: component.parent for component in topology.components}
-    # A cycle names its members by component name, and a module names its component by id.
-    ids = {
-        name: component.id
-        for component in topology.components
-        for name in (component.name, component.id)
-    }
-
-    def lineage(name: str) -> Iterator[str]:
-        """The component of a module or a component name, then each parent of it."""
-        current = ids.get(owners.get(name) or name)
-        while current is not None:
-            yield current
-            current = parents.get(current)
 
     def place(keys: tuple[str, ...]) -> str | None:
         return next(
@@ -71,22 +56,34 @@ def _verdict_rows(
             rule,
             detail.source if detail.target is None else f"{detail.source} -> {detail.target}",
             place(detail.evidence),
-            Basis.DECLARED if detail.possible else Basis.PROVEN,
+            {
+                "observed": Basis.PROVEN,
+                "declared": Basis.DECLARED,
+                "unspecified": Basis.UNKNOWN,
+            }[as_text(detail.published["evidence_origin"], "detail.evidence_origin")]
+            if detail.published is not None
+            else Basis.UNKNOWN,
             tuple(
                 sorted(
                     {
-                        found
-                        for name in detail.members or (detail.source, detail.target or "")
-                        for found in lineage(name)
+                        as_text(component, "detail.component")
+                        for component in (
+                            detail.published.get("source_component"),
+                            detail.published.get("target_component"),
+                        )
+                        if component is not None
                     }
                 )
-            ),
+            )
+            if detail.published is not None
+            else (),
+            detail.published,
         )
         for rule, details in frame.details.items()
         for detail in details
     )
     unknowns = (
-        *(Unknown(gap.kind, gap.subject, gap.reason, None) for gap in frame.gaps),
+        *(Unknown(gap.kind, gap.subject, gap.reason, None, part=gap.part) for gap in frame.gaps),
         *(
             Unknown(
                 gap.kind,
@@ -95,6 +92,7 @@ def _verdict_rows(
                 place(gap.evidence),
                 fact_id=gap.id,
                 evidence=gap.evidence,
+                part=gap.part,
             )
             for gap in frame.collection_gaps
         ),

@@ -67,6 +67,7 @@ class Finding:
     at: str | None
     basis: Basis
     components: tuple[str, ...]
+    detail: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +81,7 @@ class Unknown:
     action: str | None = None
     fact_id: str | None = None
     evidence: tuple[str, ...] = ()
+    part: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +146,8 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
             **_located(finding.at),
             "components": finding.components,
         }
+        if finding.detail is not None:
+            body["detail"] = finding.detail
         connection.execute(
             "INSERT INTO violation VALUES (?,?,?)",
             (f"{number:08d}", finding.rule, json.dumps(body)),
@@ -165,6 +169,8 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
         if unknown.fact_id is not None:
             body["fact_id"] = unknown.fact_id
             body["evidence_ids"] = unknown.evidence
+        if unknown.part is not None:
+            body["part"] = unknown.part
         connection.execute(
             "INSERT INTO gap VALUES (?,?,?)", (f"{number:08d}", unknown.kind, json.dumps(body))
         )

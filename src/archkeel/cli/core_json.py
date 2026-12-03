@@ -36,6 +36,7 @@ class Gap:
     subject: str
     reason: str
     action: GapAction | None = None
+    part: str | None = None
 
 
 class CoreError(Exception):

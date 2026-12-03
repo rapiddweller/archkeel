@@ -386,6 +386,7 @@ def _scan(
             "core": {"path": str(binary), "engine": frame.engine, "code_digest": frame.code_digest},
             "gaps": [
                 {"kind": gap.kind, "subject": gap.subject, "reason": gap.reason}
+                | ({"part": gap.part} if gap.part is not None else {})
                 for gap in frame.gaps
             ],
         }
