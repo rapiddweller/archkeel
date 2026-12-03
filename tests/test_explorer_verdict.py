@@ -227,6 +227,39 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
     assert item["detail"]["evidence"]
 
 
+def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan) -> None:
+    args = {"rule": "COMPONENT-NO-CYCLES", "component": "COMP-MODEL"}
+    answer = query(broken.snapshot, broken.root, "findings", args)
+    registered = {}
+
+    class Server:
+        def tool(self, operation):
+            registered[operation.__name__] = operation
+
+    explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
+    assert registered["findings"]("COMPONENT-NO-CYCLES", "COMP-MODEL") == answer
+    with (
+        _ExplorerServer(broken.snapshot, broken.root, None, 0) as server,
+        ThreadPoolExecutor() as pool,
+    ):
+        running = pool.submit(server.serve_forever)
+        try:
+            client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            client.request("GET", "/api/findings?rule=COMPONENT-NO-CYCLES&component=COMP-MODEL")
+            response = client.getresponse()
+            assert response.status == 200
+            assert json.loads(response.read()) == answer
+        finally:
+            server.shutdown()
+            running.result(timeout=3)
+    [item] = answer["items"]
+    with sqlite3.connect(broken.snapshot) as db:
+        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+    assert item["detail"] == frame["details"]["COMPONENT-NO-CYCLES"][0]
+    assert item["basis"] == "proven"
+    assert any(step["source_component"] == "COMP-MODEL" for step in item["detail"]["path"])
+
+
 def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> None:  # item 2
     answer = broken.ask("findings")
     items = answer["items"]
@@ -270,12 +303,15 @@ def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     rows = {row["rule"]: row for row in dynamic.ask("rules", limit=100)["items"]}
     acceptance = rows["WINDOWS-ACCEPTED"]
     assert acceptance["status"] == "FAIL"
-    assert rows["DEP-MODEL-NO-STORE"]["status"] == "PASS"
+    assert rows["DEP-MODEL-NO-STORE"]["status"] == "UNKNOWN"
     assert rows["DEP-MODEL-NO-STORE"]["windows"] == acceptance["windows"] == 1
     [item] = dynamic.ask("windows", component="COMP-MODEL")["items"]
     window = item["window"]
     assert item["rule"] == "WINDOWS-ACCEPTED"
     assert window["origin"]["id"] == window["id"]
+    with sqlite3.connect(dynamic.snapshot) as db:
+        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+    assert frame["rule_windows"]["DEP-MODEL-NO-STORE"]["ids"] == [window["id"]]
     assert window["file"] == ENTITIES
     assert "Make it a door" in window["action"]
     assert not dynamic.ask("unknowns", kind="window")["items"]

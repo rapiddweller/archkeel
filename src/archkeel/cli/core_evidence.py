@@ -20,6 +20,8 @@ class _PathStep:
     target: str
     imports: int
     evidence: str | None
+    source_component: str | None
+    target_component: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +292,12 @@ def _path(value: object) -> tuple[_PathStep, ...]:
                 as_text(step["to"], "detail.path.to"),
                 as_count(step["imports"], "detail.path.imports"),
                 None if evidence is None else as_text(evidence, "detail.path.evidence"),
+                as_text(step["source_component"], "detail.path.source_component")
+                if step["source_component"] is not None
+                else None,
+                as_text(step["target_component"], "detail.path.target_component")
+                if step["target_component"] is not None
+                else None,
             )
         )
     return tuple(steps)

@@ -70,6 +70,11 @@ def _verdict_rows(
                         for component in (
                             detail.published.get("source_component"),
                             detail.published.get("target_component"),
+                            *(
+                                part
+                                for step in detail.path or ()
+                                for part in (step.source_component, step.target_component)
+                            ),
                         )
                         if component is not None
                     }
