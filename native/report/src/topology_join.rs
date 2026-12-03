@@ -9,7 +9,8 @@ use std::collections::{BTreeSet, HashMap};
 use super::{Edge, Topology, MAX_EVIDENCE};
 
 impl Topology {
-    pub(crate) fn cited_facts(&self) -> impl Iterator<Item = &str> {
+    /// The original import facts cited by the published edges.
+    pub fn cited_facts(&self) -> impl Iterator<Item = &str> {
         self.edges
             .iter()
             .chain(&self.component_edges)
@@ -18,7 +19,7 @@ impl Topology {
     }
 
     /// Combine the reported topology of each part, keeping each part's evidence limits.
-    pub(crate) fn join(
+    pub fn join(
         parts: impl IntoIterator<Item = (String, Option<Self>)>,
         open: Option<&str>,
     ) -> Result<Option<Self>, String> {

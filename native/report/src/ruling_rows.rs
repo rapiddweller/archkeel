@@ -232,14 +232,10 @@ impl Rows {
         }
         let kind = FixedRuntimeLoadRule::WINDOWS_KIND;
         self.explain.built_in(&id, kind);
-        let open: Vec<_> = outcome
+        let mut open: Vec<_> = outcome
             .violations()
             .map(ViolationDetail::unapproved_window)
             .collect();
-        if !open.is_empty() {
-            self.violations.insert(id.clone(), open.len());
-            self.details.insert(id.clone(), open);
-        }
         if let (Some((model, approvals)), Some(findings)) = (model, outcome.findings) {
             self.window_inventory.insert(
                 id.clone(),
@@ -249,6 +245,26 @@ impl Rows {
                 },
             );
             self.window_inventory(&id, model, approvals, findings);
+            let owners: BTreeMap<_, _> = self.windows[&id]
+                .iter()
+                .filter_map(|window| match &window.component {
+                    ComponentAssignment::Assigned { component_id, .. } => {
+                        Some((window.observed.id.as_str(), component_id))
+                    }
+                    ComponentAssignment::Unresolved => None,
+                })
+                .collect();
+            for finding in &mut open {
+                finding.source_component = finding
+                    .window_id
+                    .as_deref()
+                    .and_then(|id| owners.get(id).copied())
+                    .cloned();
+            }
+        }
+        if !open.is_empty() {
+            self.violations.insert(id.clone(), open.len());
+            self.details.insert(id.clone(), open);
         }
         if let Some(why) = outcome.decision.reason() {
             self.unknown(&id, why)?;

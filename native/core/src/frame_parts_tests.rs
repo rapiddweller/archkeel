@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::{evidence_id, locations, Answered, RunMode, RunStop};
+use super::super::collection_frame::locations;
+use super::{Answered, RunMode, RunStop};
+use archkeel_facts::identity::evidence_id;
 
 #[test]
 fn a_failed_verification_has_no_current_verdict_in_its_frame_or_page() {

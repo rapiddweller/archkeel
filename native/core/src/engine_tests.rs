@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 
 use std::collections::BTreeMap;
 
-use crate::requested_sections::Section;
 use archkeel_model::{Input, Reason, Settings, Unsupported};
+use archkeel_report::Section;
 use archkeel_report::{Named, RuleReasons};
 
 use super::{Answer, Engine};
@@ -255,9 +255,8 @@ fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
     let expected = json!({
         "id": "VIO-671ede9c9771d825", "evidence_class": "VIOLATION", "area": "components",
         "kind": "complete_assignment",
-        "title": "shop.src.data.local_x2e_ts is not owned by exactly one component",
         "subjects": ["shop.src.data.local_x2e_ts"], "evidence_ids": [local.map(|r| r["evidence_ids"][0].clone())],
-        "rule_ids": ["ASSIGNMENT"], "fact_ids": ["MOD-18a1182dc796d79c"], "provenance": [],
+        "rule_ids": ["ASSIGNMENT"], "fact_ids": ["FILE-18a1182dc796d79c"], "provenance": [],
         "data": {"source": "shop", "module": "shop.src.data.local_x2e_ts"}
     });
     assert_eq!(local, Some(&expected));
@@ -304,7 +303,7 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
     let rows = run_sections(&mut engine, Section::ALL).sections;
     assert_eq!(rows.len(), Section::ALL.len());
     // Each row that the builders write is a row of a typed kind (AD-600).
-    let (found, _) = crate::sections::split(rows.clone());
+    let (found, _) = archkeel_report::split_sections(rows.clone());
     let typed = crate::dual_run::typed_rows(found);
     assert!(typed.is_ok(), "{:?}", typed.err());
     for (section, rows) in rows {
@@ -313,7 +312,7 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
             assert!(rows.is_ok_and(|rows| rows.is_empty()));
             continue;
         }
-        if crate::topology::owns(section) {
+        if section.is_topology() {
             // The rows of slice S3; the golden reply has no cycle.
             let empty = section == Section::Cycles;
             assert!(

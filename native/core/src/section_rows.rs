@@ -5,7 +5,7 @@
 //! The typed rows of a section: the envelope that each row has, and one closed variant for each
 //! row kind (AD-600).
 //!
-//! The builders in `sections.rs`, `topology.rs` and the report crate write the rows as JSON. The
+//! The report crate writes the rows as JSON. The
 //! frame holds them as `SectionRow`, so a row of an unknown kind, a row without a field and a row
 //! with a foreign field never reach a frame, and the generated schema of the frame names each
 //! field of each kind.
@@ -41,7 +41,6 @@ pub(crate) struct SectionRow {
     id: String,
     evidence_class: EvidenceClass,
     area: Area,
-    title: String,
     subjects: Vec<String>,
     evidence_ids: Vec<String>,
     rule_ids: Vec<String>,
@@ -181,6 +180,8 @@ struct CompleteRequires {
     target_module: String,
     source_component: String,
     target_component: String,
+    symbol: Option<String>,
+    has_grant: bool,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -188,6 +189,7 @@ struct CompleteRequires {
 struct ForbiddenDependency {
     symbol: Option<String>,
     under_type_checking: bool,
+    indirect: bool,
     source_module: String,
     target_module: String,
 }

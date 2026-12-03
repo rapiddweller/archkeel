@@ -7,6 +7,47 @@
 use super::*;
 
 #[test]
+fn published_windows_keep_the_model_assignment_and_eval_approval() {
+    let root = fixture_repository("publication-window", "Q-approved-window");
+    let request = request(&root);
+    let (approved, _) = frame(&request);
+    let inventory = &approved["windows"]["WINDOWS-ACCEPTED"][0];
+    assert_eq!(approved["rules"]["WINDOWS-ACCEPTED"][1], "CONDITIONAL_PASS");
+    assert_eq!(inventory["component"]["kind"], "assigned");
+    assert_eq!(inventory["component"]["component_id"], "COMP-SERVICE");
+    assert_eq!(inventory["approval"]["pattern_id"], "REVIEW-WRITER");
+    assert!(inventory["approval"]["premise_id"].is_string());
+    let origin = &inventory["origin"];
+    assert_eq!(origin["kind"], "gap");
+    assert!(approved["collection_gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|gap| gap["id"] == origin["id"]));
+
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    contract["declarations"]["window_patterns"][0]["entry_digest"] = json!("0".repeat(64));
+    fs::write(&path, contract.to_string()).unwrap();
+    let (rejected, _) = frame(&request);
+    let inventory = &rejected["windows"]["WINDOWS-ACCEPTED"][0];
+    let finding = &rejected["details"]["WINDOWS-ACCEPTED"][0];
+    assert_eq!(rejected["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
+    assert_eq!(finding["window_id"], inventory["id"]);
+    assert_eq!(finding["source_component"], "COMP-SERVICE");
+    assert_eq!(
+        finding["source_component"],
+        inventory["component"]["component_id"]
+    );
+    assert!(finding["target_component"].is_null());
+    assert!(inventory.get("approval").is_none());
+    assert_eq!(
+        inventory["rejected_approvals"][0],
+        json!({"approval_id": "REVIEW-WRITER", "reason": "digest_changed"})
+    );
+}
+
+#[test]
 fn a_real_violation_resolves_to_the_same_import_observed_in_discovery() {
     use archkeel_facts::identity::{stable_id, Part};
     let root = fixture_repository("violation-reference", "Q-approved-window");

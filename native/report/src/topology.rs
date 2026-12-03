@@ -16,19 +16,6 @@ use serde_json::{json, Value};
 
 use crate::requested_sections::Section;
 
-/// The sections of slice S3.
-const OWNED: [Section; 4] = [
-    Section::DependencyEdges,
-    Section::Modules,
-    Section::Packages,
-    Section::Cycles,
-];
-
-/// True for a section of slice S3.
-pub(crate) fn owns(section: Section) -> bool {
-    OWNED.contains(&section)
-}
-
 /// The rows of a section of slice S3, or `None` for another section.
 pub(crate) fn rows(graph: &Graph, section: Section) -> Option<Vec<Value>> {
     let mut rows = match section {
@@ -47,22 +34,21 @@ pub(crate) fn rows(graph: &Graph, section: Section) -> Option<Vec<Value>> {
     Some(rows)
 }
 
-/// The fields of `classified` that every row of this file has: `[id, area, kind, title]`, the
+/// The fields that every row of this file has: `[id, area, kind]`, the
 /// subjects, the evidence ids and the fact ids.
 fn record(
-    names: [&str; 4],
+    names: [&str; 3],
     subjects: &[&str],
     evidence: &[&str],
     facts: &[&str],
     data: Value,
 ) -> Value {
-    let [id, area, kind, title] = names;
+    let [id, area, kind] = names;
     json!({
         "id": id,
         "evidence_class": "FACT",
         "area": area,
         "kind": kind,
-        "title": title,
         "subjects": sorted(subjects.iter().copied().filter(|name| !name.is_empty()).collect()),
         "evidence_ids": sorted(evidence.to_vec()),
         "rule_ids": [],
@@ -87,7 +73,6 @@ fn edge_row(edge: &Edge) -> Value {
             edge.id(),
             &format!("{level}_topology"),
             &format!("{level}_dependency"),
-            &format!("{source} \u{2192} {target}"),
         ],
         &[source, target],
         &[],
@@ -114,7 +99,7 @@ fn module_rows(graph: &Graph) -> Vec<Value> {
             let package = graph.module_package_name(id).unwrap_or("");
             let (fan_in, fan_out, rank) = graph.module_measure(id);
             record(
-                [module.fact_id(), "module_topology", "module", module.name()],
+                [module.fact_id(), "module_topology", "module"],
                 &[module.name(), package],
                 &[module.evidence()],
                 &[],
@@ -149,7 +134,7 @@ fn package_rows(graph: &Graph) -> Vec<Value> {
                     .collect(),
             );
             record(
-                [fact_id, "package_topology", "package", name],
+                [fact_id, "package_topology", "package"],
                 &[name],
                 &[],
                 &modules,
@@ -171,31 +156,15 @@ fn cycle_row(cycle: &Cycle) -> Value {
     let level = cycle.level().name();
     let members: Vec<&str> = cycle.members().iter().map(String::as_str).collect();
     let edges: Vec<&str> = cycle.internal_edges().iter().map(String::as_str).collect();
-    let mut title = format!(
-        "{} cycle with {} members",
-        capitalized(level),
-        members.len()
-    );
     let mut data = json!({"level": level, "members": members, "internal_edges": edges});
     if let Some(backed_by) = cycle.backed_by() {
-        if backed_by.is_empty() {
-            title.push_str(", roll-up only: no module cycle crosses them");
-        }
         data["backed_by"] = json!(backed_by);
     }
     record(
-        [cycle.id(), "cycles", &format!("{level}_scc"), &title],
+        [cycle.id(), "cycles", &format!("{level}_scc")],
         &members,
         &[],
         &edges,
         data,
     )
-}
-
-/// The level word with a capital first letter (`str.capitalize` of an ASCII word).
-fn capitalized(word: &str) -> String {
-    let mut letters = word.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_ascii_uppercase().to_string() + letters.as_str()
-    })
 }

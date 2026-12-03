@@ -7,14 +7,12 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::RuleKind;
-use archkeel_facts::identity::{evidence_id, sha256_hex};
 use archkeel_facts::request::Request;
-use archkeel_model::Settings;
 use archkeel_store::Ingested;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::collection_frame::{recorded_locations, ScopedCoverage};
+use super::collection_frame::ScopedCoverage;
 use crate::section_rows::SectionRow;
 
 /// The code digest of this build: the digest of each native collector of the same source. It is
@@ -30,12 +28,12 @@ pub(super) const ENGINE: &str = concat!("archkeel-core ", env!("ARCHKEEL_CODE_DI
 #[derive(Serialize, schemars::JsonSchema)]
 pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(super) explorer: Vec<crate::explorer::ExplorerPart>,
+    pub(super) explorer: Vec<archkeel_report::ExplorerPart>,
     pub(super) measures: Option<archkeel_model::Measures>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) file_sizes: archkeel_facts::data::file_sizes::FileSizeInventory,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) topology: Option<crate::topology_projection::Topology>,
+    pub(super) topology: Option<archkeel_report::Topology>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) explain: Option<archkeel_report::Explain>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -309,7 +307,7 @@ impl Verification {
     pub(super) fn of(
         ruling: &archkeel_report::Ruling,
         reply: Option<&Ingested>,
-        topology: Option<&crate::topology_projection::Topology>,
+        topology: Option<&archkeel_report::Topology>,
         collect: &Option<Collect>,
         part: Option<&str>,
     ) -> Self {
@@ -322,7 +320,7 @@ impl Verification {
                 let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
                 let topology_facts = topology
                     .into_iter()
-                    .flat_map(crate::topology_projection::Topology::cited_facts);
+                    .flat_map(archkeel_report::Topology::cited_facts);
                 coverage.cite(reply, ruling.cited_facts().chain(topology_facts));
                 vec![coverage]
             }
@@ -410,32 +408,6 @@ impl Answered {
 #[path = "phase_timings.rs"]
 mod phase_timings;
 pub(crate) use phase_timings::Phases;
-
-/// Copy validated evidence, including the root contract citation that the settings made.
-pub(super) fn locations(
-    reply: Option<&Ingested>,
-    path: &str,
-    bytes: &[u8],
-    settings: &Settings,
-) -> BTreeMap<String, Location> {
-    let mut found = recorded_locations(reply);
-    if let Some(cite) = settings.contract_evidence(&sha256_hex(bytes)) {
-        if let Some(line) = [0, 1]
-            .into_iter()
-            .find(|line| evidence_id(path, *line, *line, 0) == cite)
-        {
-            found.insert(
-                cite.to_owned(),
-                Location {
-                    path: path.to_owned(),
-                    line,
-                    ..Location::default()
-                },
-            );
-        }
-    }
-    found
-}
 
 #[cfg(test)]
 #[path = "phases_tests.rs"]

@@ -8,20 +8,48 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_collect::Scanned;
 use archkeel_facts::envelope::{Adapter, Input, ScopeStates};
+use archkeel_facts::identity::{evidence_id, sha256_hex};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::indirect_calls::IndirectCalls;
 use archkeel_facts::page_load::PageLoad;
 use archkeel_facts::request::Snapshot;
 use archkeel_facts::{GapFact, Record, Section};
+use archkeel_model::Settings;
 use archkeel_store::Ingested;
 use serde::Serialize;
 use serde_json::Value;
 
 use super::frame_parts::{collection_gaps, CollectionGap, Location, ENGINE};
 use super::{Answered, Phases, RunMode};
-use crate::explorer::ObservedFile;
+use archkeel_report::{explorer_parts, ExplorerPart, ObservedFile};
 
-pub(super) fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
+/// Copy validated evidence, including the root contract citation that the settings made.
+pub(super) fn locations(
+    reply: Option<&Ingested>,
+    path: &str,
+    bytes: &[u8],
+    settings: &Settings,
+) -> BTreeMap<String, Location> {
+    let mut found = recorded_locations(reply);
+    if let Some(cite) = settings.contract_evidence(&sha256_hex(bytes)) {
+        if let Some(line) = [0, 1]
+            .into_iter()
+            .find(|line| evidence_id(path, *line, *line, 0) == cite)
+        {
+            found.insert(
+                cite.to_owned(),
+                Location {
+                    path: path.to_owned(),
+                    line,
+                    ..Location::default()
+                },
+            );
+        }
+    }
+    found
+}
+
+fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
     reply
         .into_iter()
         .flat_map(|reply| &reply.reply().facts.evidence)
@@ -161,7 +189,7 @@ pub(crate) struct Discovered {
     #[schemars(extend("const" = "completed"))]
     outcome: &'static str,
     coverage: Vec<ScopedCoverage>,
-    explorer: Vec<crate::explorer::ExplorerPart>,
+    explorer: Vec<ExplorerPart>,
     collection_gaps: Vec<CollectionGap>,
     locations: BTreeMap<String, Location>,
 }
@@ -175,7 +203,7 @@ pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, Stri
         mode: RunMode::Discovery,
         outcome: super::frame_parts::COMPLETED,
         coverage: vec![ScopedCoverage::of(reply, &scanned.request.snapshot, None)],
-        explorer: crate::explorer::parts(Some(reply), true, scanned.entry_points()),
+        explorer: explorer_parts(Some(&reply.reply().facts), true, scanned.entry_points()),
         collection_gaps: collection_gaps(Some(reply)),
         locations: recorded_locations(Some(reply)),
     })

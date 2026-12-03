@@ -1652,7 +1652,7 @@
         },
         {
           "component": "report-build",
-          "rationale": "Use the inputs, the rule kind word, the reason code and the build error of the frame builder."
+          "rationale": "Publish typed topology and Explorer projections, rule kind words, reason codes and build errors."
         },
         {
           "component": "report-frame",
@@ -1670,18 +1670,27 @@
       "public": [
         "native.archkeel_report:EngineFrame",
         "native.archkeel_report:Explain",
+        "native.archkeel_report:ExplorerPart",
         "native.archkeel_report:HtmlPage",
         "native.archkeel_report:IndirectReport",
         "native.archkeel_report:Named",
+        "native.archkeel_report:ObservedFile",
         "native.archkeel_report:PartRuling",
         "native.archkeel_report:RulePublication",
         "native.archkeel_report:RuleReasons",
         "native.archkeel_report:Ruling",
         "native.archkeel_report:RunScope",
+        "native.archkeel_report:Section",
+        "native.archkeel_report:SectionAnswer",
         "native.archkeel_report:Status",
+        "native.archkeel_report:Topology",
+        "native.archkeel_report:answer_sections",
         "native.archkeel_report:construct_row",
+        "native.archkeel_report:explorer_parts",
         "native.archkeel_report:page",
-        "native.archkeel_report:render_ruling"
+        "native.archkeel_report:project_topology",
+        "native.archkeel_report:render_ruling",
+        "native.archkeel_report:split_sections"
       ],
       "decided_by": "architect"
     },
@@ -1771,11 +1780,19 @@
       "packages": [
         "native.archkeel_report.build_error",
         "native.archkeel_report.construct",
+        "native.archkeel_report.explorer",
         "native.archkeel_report.kind",
+        "native.archkeel_report.requested_sections",
+        "native.archkeel_report.sections",
+        "native.archkeel_report.topology",
+        "native.archkeel_report.topology_declared",
+        "native.archkeel_report.topology_projection",
         "native.archkeel_report.why"
       ],
       "responsibilities": [
-        "Name ruling errors, rule kinds and UNKNOWN reasons, and write construct violation rows."
+        "Name ruling errors, rule kinds and UNKNOWN reasons, and write construct violation rows.",
+        "Build bounded topology and Explorer projections from the model, ruling and validated source records.",
+        "Project the evidence and typed data of the requested harness rows."
       ],
       "forbidden_responsibilities": [
         "Deciding a verdict and writing the bytes of an engine frame."
@@ -1789,15 +1806,35 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Name the slice of a table that is not produced (AD-363)."
+          "rationale": "Read the model and the available evidence for the published projections."
+        },
+        {
+          "component": "model-run",
+          "rationale": "Read the contract tree and the model's component assignments for topology.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "model-graph",
+          "rationale": "Read observed imports and modules for topology and the requested graph rows.",
+          "decided_by": "architect"
         },
         {
           "component": "eval",
-          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381)."
+          "rationale": "Read rule outcomes and run scope from Eval (AD-359, AD-381)."
+        },
+        {
+          "component": "eval-decide",
+          "rationale": "Copy Eval run scope into the topology projection.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "eval-violation",
+          "rationale": "Read typed violations for the requested harness rows.",
+          "decided_by": "architect"
         },
         {
           "component": "contract",
-          "rationale": "Write the contract word of each rule kind with an exhaustive match (AD-381)."
+          "rationale": "Project declarations from the contract and write the word of each rule kind (AD-381)."
         },
         {
           "component": "model-proof",
@@ -1820,7 +1857,16 @@
       "public": [
         "native.archkeel_report.build_error:BuildError",
         "native.archkeel_report.construct:construct_row",
+        "native.archkeel_report.explorer:ExplorerPart",
+        "native.archkeel_report.explorer:ObservedFile",
+        "native.archkeel_report.explorer:explorer_parts",
         "native.archkeel_report.kind:word",
+        "native.archkeel_report.requested_sections:Section",
+        "native.archkeel_report.sections:SectionAnswer",
+        "native.archkeel_report.sections:answer_sections",
+        "native.archkeel_report.sections:split_sections",
+        "native.archkeel_report.topology_projection:Topology",
+        "native.archkeel_report.topology_projection:project_topology",
         "native.archkeel_report.why:WhyUnknown"
       ],
       "decided_by": "architect"
@@ -2138,12 +2184,7 @@
         "native.archkeel_core.ingest",
         "native.archkeel_core.report",
         "native.archkeel_core.request",
-        "native.archkeel_core.requested_sections",
-        "native.archkeel_core.rules",
-        "native.archkeel_core.sections",
-        "native.archkeel_core.topology",
-        "native.archkeel_core.topology_declared",
-        "native.archkeel_core.topology_projection"
+        "native.archkeel_core.rules"
       ],
       "responsibilities": [
         "Keep the contract and reply of one run. Evaluate its rules once and use the same outcomes for section rows and the ruling (AD-360). Refuse at the contract load a rule that the configured collector cannot check (AD-2260 rule 14).",
@@ -2160,11 +2201,11 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read a module name for the topology ownership projection. Derive the model of the run and ask it for each section (AD-363)."
+          "rationale": "Derive the model of the run and ask it for each section (AD-363)."
         },
         {
           "component": "eval",
-          "rationale": "Decide the rules of the run and write the violation rows of the decided kinds (AD-370)."
+          "rationale": "Ask Eval to decide the rules of the run (AD-370)."
         },
         {
           "component": "report",
@@ -2174,7 +2215,9 @@
             "native.archkeel_report:Named",
             "native.archkeel_report:Ruling",
             "native.archkeel_report:RunScope",
-            "native.archkeel_report:construct_row",
+            "native.archkeel_report:Section",
+            "native.archkeel_report:SectionAnswer",
+            "native.archkeel_report:answer_sections",
             "native.archkeel_report:render_ruling"
           ]
         },
@@ -2207,16 +2250,6 @@
         {
           "component": "collect",
           "rationale": "Check collector capabilities for a saved reply in the harness (D8)."
-        },
-        {
-          "component": "model-graph",
-          "rationale": "Read the modules and the imports of the model graph, with their resolution and evidence, for the topology projection (AD-804). Read edges and their levels for topology rows (AD-1840).",
-          "decided_by": "agent"
-        },
-        {
-          "component": "eval-violation",
-          "rationale": "Read the typed violation rows to construct the engine frame.",
-          "decided_by": "agent"
         }
       ],
       "public": [
@@ -2226,12 +2259,9 @@
         "native.archkeel_core.request:Collected",
         "native.archkeel_core.request:Request",
         "native.archkeel_core.request:sections",
-        "native.archkeel_core.requested_sections:Section",
         "native.archkeel_core.rules:ruling",
         "native.archkeel_core.rules:Holds",
-        "native.archkeel_core.rules:Ruled",
-        "native.archkeel_core.sections:split",
-        "native.archkeel_core.topology_projection:Topology"
+        "native.archkeel_core.rules:Ruled"
       ],
       "decided_by": "architect"
     },
@@ -2395,7 +2425,6 @@
       "layer": "core",
       "packages": [
         "native.archkeel_core.dual_run",
-        "native.archkeel_core.explorer",
         "native.archkeel_core.section_rows"
       ],
       "responsibilities": [
@@ -2429,6 +2458,7 @@
           "rationale": "Take the finished frame bytes for the one write of the core (AD-388). Check if the ruling has unsupported reasons when naming a gap in the frame. Ask the ruling to write the frame without changing its verdict (AD-388). Write the status of the run and each rule verdict only through the ruling of the report (AD-388).",
           "through": [
             "native.archkeel_report:EngineFrame",
+            "native.archkeel_report:ExplorerPart",
             "native.archkeel_report:HtmlPage",
             "native.archkeel_report:page",
             "native.archkeel_report:IndirectReport",
@@ -2439,7 +2469,13 @@
             "native.archkeel_report:RunScope",
             "native.archkeel_report:Explain",
             "native.archkeel_report:Named",
-            "native.archkeel_report:Status"
+            "native.archkeel_report:ObservedFile",
+            "native.archkeel_report:Section",
+            "native.archkeel_report:Status",
+            "native.archkeel_report:Topology",
+            "native.archkeel_report:explorer_parts",
+            "native.archkeel_report:project_topology",
+            "native.archkeel_report:split_sections"
           ]
         },
         {
@@ -2448,7 +2484,7 @@
         },
         {
           "component": "store",
-          "rationale": "Read validated collector records and fresh-receiver witnesses for Explorer (AD-1031)."
+          "rationale": "Supply validated collector records to the publisher."
         },
         {
           "component": "facts",

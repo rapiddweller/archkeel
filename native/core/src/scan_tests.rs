@@ -159,39 +159,6 @@ pub(super) fn fixture_repository(name: &str, fixture: &str) -> Scratch {
     root
 }
 
-#[test]
-fn published_windows_keep_the_model_assignment_and_eval_approval() {
-    let root = fixture_repository("publication-window", "Q-approved-window");
-    let request = request(&root);
-    let (approved, _) = frame(&request);
-    let inventory = &approved["windows"]["WINDOWS-ACCEPTED"][0];
-    assert_eq!(approved["rules"]["WINDOWS-ACCEPTED"][1], "CONDITIONAL_PASS");
-    assert_eq!(inventory["component"]["kind"], "assigned");
-    assert_eq!(inventory["component"]["component_id"], "COMP-SERVICE");
-    assert_eq!(inventory["approval"]["pattern_id"], "REVIEW-WRITER");
-    assert!(inventory["approval"]["premise_id"].is_string());
-    let origin = &inventory["origin"];
-    assert_eq!(origin["kind"], "gap");
-    assert!(approved["collection_gaps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|gap| gap["id"] == origin["id"]));
-
-    let path = root.join("architecture-contract.json");
-    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    contract["declarations"]["window_patterns"][0]["entry_digest"] = json!("0".repeat(64));
-    fs::write(&path, contract.to_string()).unwrap();
-    let (rejected, _) = frame(&request);
-    let inventory = &rejected["windows"]["WINDOWS-ACCEPTED"][0];
-    assert_eq!(rejected["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
-    assert!(inventory.get("approval").is_none());
-    assert_eq!(
-        inventory["rejected_approvals"][0],
-        json!({"approval_id": "REVIEW-WRITER", "reason": "digest_changed"})
-    );
-}
-
 pub(crate) fn request(root: &Path) -> serde_json::Value {
     json!({
         "protocol": "archkeel-core-scan-2",

@@ -40,7 +40,6 @@ pub(crate) use frame_parts::{
     RunStop, StopKind, SystemFrame, CODE_DIGEST,
 };
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
-
 #[path = "evaluated_scan.rs"]
 mod evaluated_scan;
 #[cfg(any(test, feature = "harness"))]
@@ -171,7 +170,7 @@ pub(crate) struct Run<B, T> {
     pub(crate) contract: Vec<u8>,
     pub(crate) tree: RunTree,
     pub(crate) reply: ReplyInput,
-    pub(crate) sections: Vec<crate::requested_sections::Section>,
+    pub(crate) sections: Vec<archkeel_report::Section>,
     pub(crate) namespace: String,
     pub(crate) roots: Vec<String>,
     /// A baseline of the dual-run harness is refused by name; the scan request uses `accept`.
@@ -260,15 +259,16 @@ pub(crate) fn evaluate(
     });
     let namespace = run.namespace.clone();
     let trust = (run.trust)(run.namespace, engine.reply());
-    let explorer = crate::explorer::parts(
-        engine.reply(),
+    let explorer = archkeel_report::explorer_parts(
+        engine.reply().map(|reply| &reply.reply().facts),
         run.explorer && trust.gap.is_none(),
         run.entry_points,
     );
     let settings = settings_of(trust.settings, &input, run.roots)
         .with_door_rules(run.fixed_runtime_load.is_some());
     let file_sizes = settings.file_sizes().clone();
-    let locations = frame_parts::locations(engine.reply(), &input.path, &input.bytes, &settings);
+    let locations =
+        collection_frame::locations(engine.reply(), &input.path, &input.bytes, &settings);
     let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
     engine.hold_unverified_reply(trust.gap);
@@ -323,9 +323,12 @@ pub(crate) fn evaluate(
     } = engine
         .rule(named, holds, run.topology, &run.sections)
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
-    let topology = run.topology.then(|| engine.topology(&ruling, &links));
+    let topology = run.topology.then(|| {
+        let facts = engine.reply().map(|reply| &reply.reply().facts);
+        archkeel_report::project_topology(engine.models(), facts, ruling.scope(), &links)
+    });
     let explain = Some(engine.explain(&ruling));
-    let (rows, sections) = crate::sections::split(sections);
+    let (rows, sections) = archkeel_report::split_sections(sections);
     let refused = frame_parts::refusals(&reply, &contract, &sections, report.as_ref().err());
     let baseline = run.accept.map(|input| {
         let counts = (hygiene.budgets.as_slice(), measures.as_ref());
