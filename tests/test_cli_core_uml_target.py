@@ -138,7 +138,7 @@ def test_an_unparseable_uml_target_refuses_the_contract(
 def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = _copy(tmp_path, "H-uml-typescript")
+    root = _copy(tmp_path, "H-uml")
     exchange = core_only.exchange
 
     def stale(*arguments: Any) -> Any:
@@ -188,24 +188,20 @@ def _target(path: Path, identities: list[str]) -> None:
     path.write_text(json.dumps(document), encoding="utf-8")
 
 
-def test_a_mounted_contract_with_its_own_target_has_one_row_that_sums_the_tree() -> None:
-    """A tree has one UML row at the id of its root path. The targets of the root and of each
-    mount are one declared intent (AD-526). Here each one names only referenced endpoints, so the
-    row has no assessment and stays UNKNOWN, and it holds back the PASS of the tree."""
+def test_a_mounted_contract_with_a_symbol_target_is_refused_before_collection() -> None:
+    """A symbol target in any mount is refused for the TypeScript profile."""
     with case_root(HONEST) as root:
         tree(root)
         code, envelope = run("validate", "--root", str(root))
         assert (code, envelope["status"]) == (0, "PASS"), envelope
         _target(root / "inside.json", ["inner-string"])
         code, envelope = run("validate", "--root", str(root))
-        rows = _rows(envelope)
-        assert rows[ROW] == ["uml_target", "UNKNOWN"]
-        assert [rule for rule, row in rows.items() if row[1] != "PASS"] == [ROW]
-        assert envelope["frame"]["explained"][ROW] == NOTHING
+        assert "frame" not in envelope
+        assert "symbol-level UML target" in envelope["refusal"]["message"]
         assert (code, envelope["status"]) == (2, "UNKNOWN")
         _target(root / "architecture-contract.json", ["root-string", "root-string-2"])
         _target(root / "deep.json", ["deep-string"])
         code, envelope = run("validate", "--root", str(root))
-        assert [rule for rule in _rows(envelope) if rule.startswith("UML-TARGET-")] == [ROW]
-        assert envelope["frame"]["explained"][ROW] == NOTHING
+        assert "frame" not in envelope
+        assert "symbol-level UML target" in envelope["refusal"]["message"]
         assert (code, envelope["status"]) == (2, "UNKNOWN")
