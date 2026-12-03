@@ -39,6 +39,8 @@ pub enum ApprovalRejection {
     WitnessChanged,
     /// The current contract text does not match the recorded review.
     DigestChanged,
+    /// No trusted evidence establishes an eligible independent human approval.
+    HumanAuthorizationMissing,
 }
 
 /// An approval candidate that eval did not apply.
@@ -124,17 +126,7 @@ impl WindowApprovals {
             } else if !entry.digest_matches() {
                 ApprovalRejection::DigestChanged
             } else {
-                self.applied.insert(
-                    id.to_owned(),
-                    WindowDecision {
-                        premise_id: entry.premise_id().to_owned(),
-                        decided_by: entry.decided_by,
-                        authored_by: entry.authored_by,
-                        approved_by: entry.approved_by.clone(),
-                        pattern_id: entry.id().to_owned(),
-                    },
-                );
-                continue;
+                ApprovalRejection::HumanAuthorizationMissing
             };
             self.rejected
                 .entry(id.to_owned())
@@ -264,11 +256,15 @@ mod tests {
         };
         let mut found = WindowApprovals::default();
         found.match_window("unique", &site(false, digest.clone()), false, &entries);
+        assert!(found.get("unique").is_none());
         assert_eq!(
-            found
-                .get("unique")
-                .map(|decision| decision.premise_id.as_str()),
-            Some("P")
+            found.rejected("unique")[0].reason,
+            ApprovalRejection::HumanAuthorizationMissing
+        );
+        assert_eq!(
+            serde_json::to_string(&found.rejected("unique")[0].reason)
+                .map_err(|why| why.to_string())?,
+            "\"human_authorization_missing\""
         );
         for id in ["first-copy", "second-copy"] {
             found.match_window(id, &site(true, digest.clone()), true, &entries);
@@ -282,6 +278,33 @@ mod tests {
         assert!(found.get("changed").is_none());
         assert_eq!(
             found.rejected("changed")[0].reason,
+            ApprovalRejection::WitnessChanged
+        );
+        let mut stale = entry.clone();
+        stale.entry_digest = "0".repeat(64);
+        found.match_window("stale", &site(false, digest.clone()), false, &[&stale]);
+        assert_eq!(
+            found.rejected("stale")[0].reason,
+            ApprovalRejection::DigestChanged
+        );
+        found.match_window(
+            "ambiguous-stale",
+            &site(true, "e".repeat(64)),
+            true,
+            &[&stale],
+        );
+        assert_eq!(
+            found.rejected("ambiguous-stale")[0].reason,
+            ApprovalRejection::AmbiguousOperation
+        );
+        found.match_window(
+            "changed-stale",
+            &site(false, "e".repeat(64)),
+            false,
+            &[&stale],
+        );
+        assert_eq!(
+            found.rejected("changed-stale")[0].reason,
             ApprovalRejection::WitnessChanged
         );
         Ok(())

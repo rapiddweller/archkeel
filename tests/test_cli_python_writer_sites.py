@@ -43,8 +43,8 @@ def test_write_through_a_local_module_alias_has_its_own_window(
     assert rows(verdict(release_core, root))["WINDOWS-ACCEPTED"] == "FAIL"
     _approve(root, writer)
     result = verdict(release_core, root)
-    assert rows(result)["WINDOWS-ACCEPTED"] == "CONDITIONAL_PASS", result
-    assert result["status"] == "CONDITIONAL_PASS" and result["exit_code"] == 0
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
+    assert result["status"] == "FAIL" and result["exit_code"] == 1
 
 
 def _writer_evidence(source: str, receiver: str = "service", line: int = 2) -> list[str]:
@@ -116,7 +116,9 @@ def test_approving_writer_one_leaves_writer_two_failed(
     result = verdict(release_core, root)
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL", result
     windows = {window["id"]: window for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]}
-    assert windows[writer_one["id"]]["approval"]["premise_id"] == "P-WRITER"
+    assert windows[writer_one["id"]]["rejected_approvals"][0]["reason"] == (
+        "human_authorization_missing"
+    )
     assert "approval" not in windows[writer_two["id"]]
 
     (root / "src/app/client.py").write_text(source.replace("VALUE = 2", "VALUE = 3", 1))

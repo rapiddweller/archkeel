@@ -224,13 +224,15 @@ def test_python_import_system_approval_is_exact(
     contract_path.write_text(json.dumps(contract))
     commit_tree(root)
     approved = frame()
-    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", approved
-    assert approved["status"] == "CONDITIONAL_PASS", approved
-    assert approved["scope_holds"]["WINDOWS-ACCEPTED"]["count"] == 0, approved
+    assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", approved
+    assert approved["status"] == "FAIL", approved
+    assert approved["windows"]["WINDOWS-ACCEPTED"][0]["rejected_approvals"][0]["reason"] == (
+        "human_authorization_missing"
+    )
 
     script.write_text("import sys\n# Unrelated comment.\nsys.path.append( 'one' )\n")
     commit_tree(root)
-    assert frame()["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS"
+    assert frame()["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
 
     for changed in [
         "import sys\nsys.path.append('one'); sys.path.append('two')\n",
@@ -248,7 +250,7 @@ def test_python_import_system_approval_is_exact(
     broken.write_text("def broken(:\n")
     commit_tree(root)
     unread = frame()
-    assert unread["status"] == "UNKNOWN", unread
+    assert unread["status"] == "FAIL", unread
     assert unread["collection_gaps"], unread
     script.write_text("import sys\nsys.path.append('two')\n")
     commit_tree(root)
@@ -288,5 +290,5 @@ def test_python_import_system_approval_is_exact(
     commit_tree(root)
     violation = frame()
     assert violation["rules"]["NO-LIB"][1] == "FAIL", violation
-    assert violation["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS", violation
+    assert violation["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", violation
     assert violation["status"] == "FAIL", violation

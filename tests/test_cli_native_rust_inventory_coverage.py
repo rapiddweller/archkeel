@@ -241,15 +241,17 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         path.write_text(json.dumps(contract))
         commit_tree(root)
         approved = validate(root)["frame"]
-        for key in readers | {"WINDOWS-ACCEPTED"}:
-            assert approved["rules"][key][1] == "CONDITIONAL_PASS", (
+        for key in readers:
+            assert approved["rules"][key][1] == "UNKNOWN", (
                 key,
                 approved["rules"],
                 approved["explained"],
             )
-            assert any(
-                row.get("approval", {}).get("premise_id") == "P-OPERATION"
-                for row in approved["premises"][key]
-            ), approved["premises"]
+        assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", approved["rules"]
+        [matched] = [
+            row for row in approved["windows"]["WINDOWS-ACCEPTED"] if row["id"] == window["id"]
+        ]
+        [rejected] = matched["rejected_approvals"]
+        assert rejected["reason"] == "human_authorization_missing"
         assert approved["rules"]["ASSIGNED"][1] == "PASS", approved["rules"]
         assert approved["rules"]["PROVEN"][1] == "FAIL", approved["rules"]

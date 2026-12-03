@@ -64,10 +64,10 @@ def _sites(frame: dict, path: str, kind: str) -> list[dict]:
 
 
 def _edits(source: str, item: str, changed: str, comment: str):
-    yield "blank", "\n" + source, "CONDITIONAL_PASS", 1
-    yield "comment", comment + " Unrelated comment.\n" + source, "CONDITIONAL_PASS", 1
+    yield "blank", "\n" + source, "FAIL", 0
+    yield "comment", comment + " Unrelated comment.\n" + source, "FAIL", 0
     yield "changed", source.replace(item, changed), "FAIL", 0
-    yield "copy", source + "\n" + item.replace("run(", "copy("), "FAIL", 1
+    yield "copy", source + "\n" + item.replace("run(", "copy("), "FAIL", 0
     yield "ambiguous", source + "\n" + item, "FAIL", 0
 
 
@@ -75,6 +75,12 @@ def _check(frame: dict, label: str, expected: str, approved: int) -> None:
     assert frame["rules"][RULE][1] == expected, (label, frame["rules"][RULE])
     windows = frame["windows"][RULE]
     assert sum("approval" in row for row in windows) == approved, label
+    if label in {"blank", "comment"}:
+        assert any(
+            rejection["reason"] == "human_authorization_missing"
+            for window in windows
+            for rejection in window.get("rejected_approvals", [])
+        ), label
     if label == "copy":
 
         def line(row: dict) -> int:
@@ -160,7 +166,7 @@ def test_python_reflective_write_binds_the_value(release_core: Path, tmp_path: P
     _approve(root, "python_runtime", _sites(frame, path, "python_runtime"))
     (root / path).write_text("# Unrelated comment.\n\n" + code.format(1))
     commit_tree(root)
-    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
 
     (root / path).write_text(code.format(2))
     commit_tree(root)
@@ -176,13 +182,13 @@ def test_python_outside_writes_keep_individual_sites(release_core: Path, tmp_pat
     sites = _sites(frame, path, "python_runtime")
     assert len(sites) == 2
     _approve(root, "python_runtime", sites)
-    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
 
     (root / path).write_text(code.format(4))
     commit_tree(root)
     changed = verdict(release_core, root)["frame"]
     assert changed["rules"][RULE][1] == "FAIL"
-    assert sum("approval" in row for row in changed["windows"][RULE]) == 1
+    assert sum("approval" in row for row in changed["windows"][RULE]) == 0
 
 
 def test_python_outside_literal_load_binds_the_call(release_core: Path, tmp_path: Path) -> None:
@@ -196,7 +202,7 @@ def test_python_outside_literal_load_binds_the_call(release_core: Path, tmp_path
     _approve(root, "dynamic_import", _sites(frame, path, "dynamic_import"))
     (root / path).write_text("# Unrelated comment.\n\n" + code.format("app.service"))
     commit_tree(root)
-    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
 
     (root / path).write_text(code.format("app.client"))
     commit_tree(root)
@@ -231,7 +237,7 @@ def test_typescript_requires_the_reviewed_expression(
         (
             "independent-gap",
             {path: code.format(source), "src/a/b.ts": "export function bad( {\n"},
-            "UNKNOWN",
+            "FAIL",
         ),
     ]:
         files = {"architecture-contract.json": json.dumps(contract), **sources}
@@ -239,7 +245,7 @@ def test_typescript_requires_the_reviewed_expression(
         assert result["frame"]["rules"][RULE][1] == expected, result
         if label == "independent-gap":
             [window] = result["frame"]["windows"][RULE]
-            assert window["approval"]["premise_id"] == "P-OPERATION"
+            assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
 
 
 def test_page_approval_binds_the_operation_in_its_item(release_core: Path, tmp_path: Path) -> None:
@@ -298,11 +304,11 @@ def test_dart_requires_the_reviewed_operation(
         for label, code, expected, approved in _edits(source, item, changed, "//"):
             (root / path).write_text(code)
             commit_tree(root)
-            _check(verdict(release_core, root)["frame"], label, expected, approved + len(sites) - 1)
+            _check(verdict(release_core, root)["frame"], label, expected, approved)
         if kind == "dart_isolate":
             (root / path).write_text(source.replace("(a, [],", "(b, [],"))
             commit_tree(root)
-            _check(verdict(release_core, root)["frame"], "argument", "FAIL", len(sites) - 1)
+            _check(verdict(release_core, root)["frame"], "argument", "FAIL", 0)
     else:
         for label, code, expected, approved in list(_edits(source, source, changed, "//"))[:3]:
             (root / path).write_text(code)
@@ -326,7 +332,7 @@ def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_p
     changed = verdict(release_core, root)["frame"]
     assert changed["rules"][RULE][1] == "FAIL"
     assert len(_sites(changed, path, "dart_mirror")) == 3
-    assert sum("approval" in row for row in changed["windows"][RULE]) == 1
+    assert sum("approval" in row for row in changed["windows"][RULE]) == 0
 
 
 def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) -> None:
@@ -346,7 +352,7 @@ def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) ->
     [operation] = _sites(frame, part, "dart_mirror")
     assert operation["caller"] == directive["caller"]
     _approve(root, "dart_mirror", [directive, operation])
-    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+    assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
 
     (root / library).write_text("import 'dart:mirrors' as p;\n")
     commit_tree(root)
@@ -371,7 +377,7 @@ RUST_CALLBACK = (
         pytest.param(
             "a: &dyn Fn(fn() -> u32) -> u32", "a(|| 1)", "a(|| 2)", None, "FAIL", id="closure"
         ),
-        pytest.param("a: &dyn Fn() -> u32", "a()", None, None, "CONDITIONAL_PASS", id="comment"),
+        pytest.param("a: &dyn Fn() -> u32", "a()", None, None, "FAIL", id="comment"),
         pytest.param(
             "a: base_crate::Target",
             "a()",
@@ -409,7 +415,7 @@ RUST_CALLBACK = (
             "a()",
             None,
             RUST_CALLBACK + "pub const MARKER: u32 = 1;\n",
-            "CONDITIONAL_PASS",
+            "FAIL",
             id="unrelated-input",
         ),
     ],
@@ -440,7 +446,7 @@ def test_rust_approval_binds_the_expression_and_its_witness(
     assert frame["rules"][RULE][1] == "FAIL"
     sites = _sites(frame, path, "rust_dispatch")
     _approve(root, "rust_dispatch", sites)
-    assert validate(root)["frame"]["rules"][RULE][1] == "CONDITIONAL_PASS"
+    assert validate(root)["frame"]["rules"][RULE][1] == "FAIL"
     assert validate(root, allow_build=False)["frame"]["rules"][RULE][1] == "UNKNOWN"
 
     if dependency is not None:
@@ -469,21 +475,24 @@ def test_rust_approval_binds_the_expression_and_its_witness(
         assert before["site"] == after["site"]
     else:
         assert before["site"]["line"] != after["site"]["line"]
-    same_witness = expected == "CONDITIONAL_PASS"
+    same_witness = edited is None and dependency in (
+        None,
+        RUST_CALLBACK + "pub const MARKER: u32 = 1;\n",
+    )
     assert (_sites(changed, path, "rust_dispatch") == sites) == same_witness
     assert (before["witness"] == after["witness"]) == same_witness
     if dependency is not None and signature != "a: base_crate::Target":
         assert before["kinds"] == after["kinds"]
     if stability:
         for label, source, verdict, approved in [
-            ("blank", "\n" + original, "CONDITIONAL_PASS", 1),
+            ("blank", "\n" + original, "FAIL", 0),
             (
                 "unrelated code",
                 original.replace("{ a()", "{ let _other = 3; a()"),
-                "CONDITIONAL_PASS",
-                1,
+                "FAIL",
+                0,
             ),
-            ("copy", original + original.replace("run(", "copy("), "FAIL", 1),
+            ("copy", original + original.replace("run(", "copy("), "FAIL", 0),
             ("same-item copy", original.replace("a()", "a(); a()"), "FAIL", 0),
             (
                 "ambiguous",

@@ -432,7 +432,13 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
             .approvals
             .get(&tree.root().serial())
             .ok_or("approval decisions")?;
-        assert_eq!(approval.get("WINDOW-first").is_some(), !duplicate);
+        assert!(approval.get("WINDOW-first").is_none());
+        if !duplicate {
+            assert_eq!(
+                approval.rejected("WINDOW-first")[0].reason,
+                crate::ApprovalRejection::HumanAuthorizationMissing
+            );
+        }
         assert!(approval.get("WINDOW-neighbor").is_none());
         assert!(approval.rejected("WINDOW-neighbor").is_empty());
         if duplicate {

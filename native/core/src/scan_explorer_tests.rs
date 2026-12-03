@@ -65,16 +65,19 @@ fn compiler_written_site_keeps_its_topology_edge_and_evidence() {
 }
 
 #[test]
-fn published_windows_keep_the_model_assignment_and_eval_approval() {
+fn published_windows_keep_the_model_assignment_and_rejected_approval() {
     let root = fixture_repository("publication-window", "Q-approved-window");
     let request = request(&root);
     let (approved, _) = frame(&request);
     let inventory = &approved["windows"]["WINDOWS-ACCEPTED"][0];
-    assert_eq!(approved["rules"]["WINDOWS-ACCEPTED"][1], "CONDITIONAL_PASS");
+    assert_eq!(approved["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
     assert_eq!(inventory["component"]["kind"], "assigned");
     assert_eq!(inventory["component"]["component_id"], "COMP-SERVICE");
-    assert_eq!(inventory["approval"]["pattern_id"], "REVIEW-WRITER");
-    assert!(inventory["approval"]["premise_id"].is_string());
+    assert!(inventory.get("approval").is_none());
+    assert_eq!(
+        inventory["rejected_approvals"][0],
+        json!({"approval_id": "REVIEW-WRITER", "reason": "human_authorization_missing"})
+    );
     let origin = &inventory["origin"];
     assert_eq!(origin["kind"], "gap");
     assert!(approved["collection_gaps"]

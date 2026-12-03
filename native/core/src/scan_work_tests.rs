@@ -144,7 +144,7 @@ fn system_publication_preserves_window_evidence_and_contract_provenance() {
     assert!(answer.html.is_some());
     let system = Value::Object(answer.frame);
     assert_eq!(system["outcome"], "completed", "{}", system["reason"]);
-    assert_eq!(system["status"], "CONDITIONAL_PASS");
+    assert_eq!(system["status"], "FAIL");
     assert_eq!(system["system"]["parts"][0]["status"], system["status"]);
     assert_eq!(system["system"]["parts"][0]["profile"], "python");
     assert_eq!(system["coverage"][0]["part"], "service");
