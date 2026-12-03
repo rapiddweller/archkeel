@@ -40,7 +40,6 @@ pub(crate) use frame_parts::{
     RunStop, StopKind, SystemFrame, CODE_DIGEST,
 };
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
-
 #[path = "evaluated_scan.rs"]
 mod evaluated_scan;
 #[cfg(any(test, feature = "harness"))]
@@ -268,7 +267,8 @@ pub(crate) fn evaluate(
     let settings = settings_of(trust.settings, &input, run.roots)
         .with_door_rules(run.fixed_runtime_load.is_some());
     let file_sizes = settings.file_sizes().clone();
-    let locations = frame_parts::locations(engine.reply(), &input.path, &input.bytes, &settings);
+    let locations =
+        collection_frame::locations(engine.reply(), &input.path, &input.bytes, &settings);
     let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
     engine.hold_unverified_reply(trust.gap);
