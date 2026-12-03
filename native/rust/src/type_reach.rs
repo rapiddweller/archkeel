@@ -15,7 +15,9 @@
 //! not a mismatch. The written inventory records coverage separately.
 
 use crate::type_reach_facts::Facts;
-use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable};
+use archkeel_facts::type_reach::{
+    CompilerReceipts, Config, FactsRefusal, Field, RefusalCause, ReleaseReceipts, Unavailable,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -207,122 +209,71 @@ fn verify(
 /// The verified written facts and their host target, or the cause that prevents their use.
 pub type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 
-/// Verify an explicitly supplied descriptor against the scan. Without a descriptor, read no hashes.
+/// Verify compiler receipts against the source bytes read in this scan.
 pub(crate) fn announced(
-    descriptor: Option<&Path>,
+    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     excludes_tests: bool,
     scanned: impl FnOnce() -> BTreeMap<String, String>,
 ) -> Announced {
-    Some(read_descriptor(descriptor?, &scanned(), excludes_tests))
+    Some(
+        receipts?
+            .map_err(Clone::clone)
+            .and_then(|receipts| read_receipts(receipts, &scanned(), excludes_tests)),
+    )
 }
 
-fn descriptor(path: &Path) -> Result<Value, FactsRefusal> {
-    let text = std::fs::read_to_string(path).map_err(|error| {
-        FactsRefusal::new(
-            RefusalCause::DescriptorUnreadable,
-            format!("cannot read the descriptor: {error}"),
-        )
-    })?;
-    let descriptor: Value = serde_json::from_str(&text).map_err(|error| {
-        FactsRefusal::new(
-            RefusalCause::DescriptorInvalid,
-            format!("the descriptor is no JSON: {error}"),
-        )
-    })?;
-    if let Some(why) = descriptor.get("unavailable") {
-        let refusal = serde_json::from_value(why.clone()).map_err(|error| {
-            FactsRefusal::new(
-                RefusalCause::DescriptorInvalid,
-                format!("the descriptor has an invalid refusal: {error}"),
-            )
-        })?;
-        return Err(refusal);
-    }
-    Ok(descriptor)
-}
-
-fn read_descriptor(
-    path: &Path,
+fn read_receipts(
+    receipts: &CompilerReceipts,
     scanned: &BTreeMap<String, String>,
     excludes_tests: bool,
 ) -> Result<(Vec<Facts>, String), FactsRefusal> {
-    let descriptor = descriptor(path)?;
-    let word = |key: &str| {
-        descriptor
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
+    let CompilerReceipts {
+        rustc,
+        driver_sha256,
+        target_triple,
+        cargo_lock_sha256,
+        members,
+        runs,
+        release,
+    } = receipts;
     let mut all = Vec::new();
     let mut checked = BTreeSet::new();
-    let members: Vec<String> = descriptor
-        .get("members")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|m| m.as_str().map(str::to_string))
-        .collect();
-    let (rustc, driver, triple, lock) = (
-        word("rustc"),
-        word("driver_sha256"),
-        word("target_triple"),
-        word("cargo_lock_sha256"),
-    );
-    for entry in descriptor
-        .get("configs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let field = |key| entry.get(key).and_then(Value::as_str).unwrap_or_default();
-        let config = Config::named(field("name")).ok_or_else(|| {
-            FactsRefusal::new(
-                RefusalCause::UnknownConfiguration,
-                "the descriptor names an unknown configuration",
-            )
-        })?;
-        let units: Vec<String> = entry
-            .get("units")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|u| u.as_str().map(str::to_string))
-            .collect();
+    for run in runs {
         let want = Expected {
-            rustc: &rustc,
-            driver_sha256: &driver,
-            target_triple: &triple,
-            config: &config,
-            cargo_lock_sha256: &lock,
-            units: &units,
-            members: &members,
+            rustc,
+            driver_sha256,
+            target_triple,
+            config: &run.config,
+            cargo_lock_sha256,
+            units: &run.units,
+            members,
             excludes_tests,
         };
-        let dir = Path::new(field("dir"));
-        checked.insert(config.cfg_name());
-        want.verify_dir(dir, scanned).map_err(|why| why.refusal())?;
-        let mut facts = Facts::load_dir(dir, &units).ok_or_else(|| FactsRefusal {
+        let name = run.config.cfg_name();
+        checked.insert(name.clone());
+        want.verify_dir(&run.dir, scanned)
+            .map_err(|why| why.refusal())?;
+        let mut facts = Facts::load_dir(&run.dir, &run.units).ok_or_else(|| FactsRefusal {
             cause: RefusalCause::FactsUnreadable,
-            site: Some(config.cfg_name()),
+            site: Some(name.clone()),
             message: "the facts cannot be read".to_owned(),
         })?;
-        facts.configuration = Some(config.cfg_name());
-        facts.linked_written = linked_written(&descriptor, &want, scanned);
+        facts.configuration = Some(name);
+        facts.linked_written = linked_written(release, &want, scanned);
         all.push(facts);
     }
     if all.is_empty() {
         return Err(FactsRefusal::new(
             RefusalCause::NoConfiguration,
-            "the descriptor names no configuration",
+            "the compiler receipts name no configuration",
         ));
     }
     let sha = |text: &str| text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit());
     for (valid, field) in [
         (rustc.starts_with("rustc "), Field::Rustc),
-        (!triple.is_empty(), Field::TargetTriple),
-        (sha(&driver), Field::DriverSha256),
-        (sha(&lock), Field::CargoLockSha256),
+        (!target_triple.is_empty(), Field::TargetTriple),
+        (sha(driver_sha256), Field::DriverSha256),
+        (sha(cargo_lock_sha256), Field::CargoLockSha256),
         (
             !members.is_empty()
                 && members
@@ -341,47 +292,38 @@ fn read_descriptor(
             return Err(mismatch(field).refusal());
         }
     }
-    Ok((all, triple))
+    Ok((all, target_triple.clone()))
 }
 
 /// The release and check builds can see different doors under `cfg(debug_assertions)`.
 fn linked_written(
-    descriptor: &Value,
+    release: &ReleaseReceipts,
     checked: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
 ) -> Option<crate::type_reach_written::Written> {
     let name = checked.config.cfg_name();
-    let entry = descriptor
-        .pointer("/indirect/configs")?
-        .as_array()?
+    let entry = release
+        .runs
         .iter()
-        .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name.as_str()))?;
-    if !entry.get("complete")?.as_bool()? {
+        .find(|entry| entry.run.config.cfg_name() == name)?;
+    let units = &entry.run.units;
+    if !entry.complete
+        || units.iter().any(|name| {
+            name.is_empty()
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })
+    {
         return None;
     }
-    let units: Vec<String> = entry
-        .get("units")?
-        .as_array()?
-        .iter()
-        .map(|unit| {
-            unit.as_str()
-                .filter(|name| {
-                    !name.is_empty()
-                        && name
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-                })
-                .map(str::to_owned)
-        })
-        .collect::<Option<_>>()?;
     let expected = Expected {
-        units: &units,
+        units,
         excludes_tests: false,
         ..*checked
     };
-    let dir = Path::new(entry.get("dir")?.as_str()?);
-    expected.verify_dir(dir, scanned).ok()?;
-    let written = Facts::load_dir(dir, &units)?.written;
+    expected.verify_dir(&entry.run.dir, scanned).ok()?;
+    let written = Facts::load_dir(&entry.run.dir, units)?.written;
     written.has_modules().then_some(written)
 }
 

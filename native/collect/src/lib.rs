@@ -56,10 +56,8 @@ pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
 #[cfg(test)]
-use crate::rustc_facts_preparation::descriptor_of;
-#[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
-use crate::rustc_facts_preparation::{build_allowed, facts_cache, rust_facts_descriptor};
+use crate::rustc_facts_preparation::{build_allowed, facts_cache, prepare_compiler_receipts};
 use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
@@ -198,11 +196,10 @@ impl Prepared {
             prepared,
             ..
         } = self;
-        let descriptor = (config.rust_type_reach
+        let receipts = (config.rust_type_reach
             || (config.profile == Profile::Rust && build_allowed()))
-        .then(|| rust_facts_descriptor(&root, &config))
+        .then(|| prepare_compiler_receipts(&root, &config))
         .transpose()?;
-        let path = descriptor.as_ref().map(|receipts| receipts.descriptor());
         let members = matches!(config.profile, Profile::Rust)
             .then(|| rustc_facts_members::for_scan(root.path(), &config.roots, build_allowed()));
         let receipt = serde_json::to_value(&request)
@@ -212,11 +209,10 @@ impl Prepared {
             request,
             clock,
             explorer,
-            path,
+            receipts.as_ref(),
             members,
             config.rust_type_reach,
         );
-        drop(descriptor);
         let (reply, collected, validated) = collected_reply?;
         let bound = match config.profile {
             Profile::Python => python::bound(&root, reply.reply()),

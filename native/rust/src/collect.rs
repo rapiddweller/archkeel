@@ -9,7 +9,6 @@
 //! no record yet, so no rule about the modules of a crate can be decided from this collector.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use crate::type_reach::Announced;
 use archkeel_facts::envelope::Provenance;
@@ -27,7 +26,7 @@ use crate::test_scope::NO_PRODUCTION_SOURCE;
 use crate::toml;
 use crate::tree::{walk, Module, Walked};
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::type_reach::FactsRefusal;
+use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_facts::Record;
 use archkeel_snapshot::paths::{dirname, join, within};
 
@@ -35,11 +34,11 @@ use archkeel_snapshot::paths::{dirname, join, within};
 pub(crate) fn collect(
     request: &RustRequest,
     provenance: Provenance,
-    descriptor: Option<&Path>,
+    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     members: Option<Result<WorkspaceMembers, String>>,
 ) -> Collected {
     collect_with(request, provenance, members, |source, files| {
-        crate::type_reach::announced(descriptor, request.excludes_test_sources(), || {
+        crate::type_reach::announced(receipts, request.excludes_test_sources(), || {
             rust_hashes(source, files)
         })
     })

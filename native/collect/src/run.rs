@@ -8,13 +8,14 @@
 //! unwind build the join gives a refusal with fixed text. In the
 //! release build `panic = "abort"` ends the core without a verdict.
 
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::refusal::{refused, Refusal, RefusalKind};
+use crate::rustc_facts_preparation::ScanReceipts;
 use archkeel_facts::envelope::{Facts, Profile, Reply};
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
+use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_rust_collector::WorkspaceMembers;
 use archkeel_store::Ingested;
 
@@ -42,19 +43,26 @@ pub(crate) fn collect_timed(
     request: Request,
     clock: Option<&impl Fn() -> Duration>,
     explorer: bool,
-    facts: Option<PathBuf>,
+    facts: Option<&ScanReceipts>,
     members: Option<Result<WorkspaceMembers, String>>,
     legacy_reach: bool,
 ) -> Result<(Ingested, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
-    let descriptor = facts.clone().filter(|_| legacy_reach);
+    let check_receipts = facts.filter(|_| legacy_reach).and_then(|facts| {
+        if let Some(refusal) = &facts.check_refusal {
+            Some(Err(refusal))
+        } else {
+            facts.receipts.as_ref().map(Ok)
+        }
+    });
     crate::progress::step();
     let mut reply =
-        isolated(move || linked_reply(profile, request, explorer, descriptor.as_deref(), members))?
+        isolated(move || linked_reply(profile, request, explorer, check_receipts, members))?
             .map_err(|why| refused("collector", why))?;
     crate::progress::step();
     if profile == Profile::Rust {
-        let (calls, configured) = crate::rustc_facts::read_indirect(facts.as_deref(), &reply.facts);
+        let receipts = facts.and_then(|facts| facts.receipts.as_ref());
+        let (calls, configured) = crate::rustc_facts::read_indirect(receipts, &reply.facts);
         if let Some(written) = reply.facts.written_sites.as_mut() {
             crate::rustc_facts_windowed::drop_windowed(
                 written,
@@ -103,27 +111,27 @@ pub fn check(facts: &Facts) -> Result<(), String> {
 
 /// Run `work` on its own thread. A panic is a named error of an unwind build; see the module text
 /// for the release build.
-pub(crate) fn isolated<T: Send + 'static>(
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, Refusal> {
-    let handle = std::thread::Builder::new()
-        .name("archkeel-collect".to_owned())
-        .stack_size(STACK_BYTES)
-        .spawn(move || archkeel_snapshot::work::bounded(work))
-        .map_err(|error| {
-            refused(
-                "collector",
-                format!("cannot start the collector thread: {error}"),
-            )
-        })?;
-    handle
-        .join()
-        .map_err(|_| refused("collector", "the collector stopped with a panic"))?
-        .map_err(|limit| Refusal {
-            part: "parse work",
-            reason: limit.to_string(),
-            kind: RefusalKind::ParseWork,
-        })
+pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Refusal> {
+    std::thread::scope(|scope| {
+        let handle = std::thread::Builder::new()
+            .name("archkeel-collect".to_owned())
+            .stack_size(STACK_BYTES)
+            .spawn_scoped(scope, move || archkeel_snapshot::work::bounded(work))
+            .map_err(|error| {
+                refused(
+                    "collector",
+                    format!("cannot start the collector thread: {error}"),
+                )
+            })?;
+        handle
+            .join()
+            .map_err(|_| refused("collector", "the collector stopped with a panic"))?
+            .map_err(|limit| Refusal {
+                part: "parse work",
+                reason: limit.to_string(),
+                kind: RefusalKind::ParseWork,
+            })
+    })
 }
 
 /// The typed reply without the store, for the comparison with the bytes of the binary.
@@ -138,7 +146,7 @@ fn linked_reply(
     profile: Profile,
     request: Request,
     explorer: bool,
-    descriptor: Option<&Path>,
+    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     members: Option<Result<WorkspaceMembers, String>>,
 ) -> Result<Reply, String> {
     request.validate()?;
@@ -165,7 +173,7 @@ fn linked_reply(
             &request.rust()?,
             archkeel_rust_collector::provenance(),
             version,
-            descriptor,
+            receipts,
             members,
         ),
         Profile::TypeScript => archkeel_typescript_collector::typed_reply(

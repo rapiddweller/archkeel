@@ -54,8 +54,8 @@ mod type_reach_written;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
 use archkeel_facts::request::RustRequest;
+use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_wire::protocol::Version;
-use std::path::Path;
 
 pub use crate::collect::WorkspaceMembers;
 
@@ -81,8 +81,8 @@ pub fn typed_reply(
     request: &RustRequest,
     provenance: Provenance,
     version: Version,
-    descriptor: Option<&Path>,
+    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     members: Option<Result<WorkspaceMembers, String>>,
 ) -> Result<Reply, String> {
-    collect::collect(request, provenance, descriptor, members).typed(version)
+    collect::collect(request, provenance, receipts, members).typed(version)
 }
