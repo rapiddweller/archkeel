@@ -70,3 +70,32 @@ def test_the_sheet_walk_finds_a_planted_filler_word(page: Browser) -> None:
     page.evaluate("ArchkeelFlow.atlas.components[0].responsibilities.push('Nothing stated')")
     found = walk(page, ("diagram",))["found"]
     assert any("Nothing stated" in item for item in found)
+
+
+def test_shared_evidence_does_not_inflate_report_summaries(page: Browser) -> None:
+    page.evaluate("""(() => {
+      const F = ArchkeelFlow, level = F.atlas.levels.find((row) => row.parent_id === null);
+      const [source, target] = level.component_ids;
+      level.edges = [
+        {source_id: source, target_id: target, import_sites: 1, static_import: false},
+        {source_id: source, target_id: target, import_sites: 1, static_import: true},
+        {source_id: source, target_id: target, import_sites: 1, component_import: true,
+         published_id: "component", facts: [], locations: []},
+      ];
+      F.openComponent(null);
+    })()""")
+    summary = page.evaluate("document.querySelector('#flow .atlas-summary').textContent")
+    assert "1 model module import" in summary
+    assert "1 model component import" in summary
+    assert "1 observed static import" in summary
+    assert "observed dependencies" not in summary
+    page.evaluate("""(() => {
+      const F = ArchkeelFlow, cell = F.atlas.cells[0];
+      F.atlas.cells = [{...cell, import_sites: 1, static_import: false},
+                       {...cell, import_sites: 1, static_import: true}];
+      F.selectElement(cell.source_id);
+    })()""")
+    sheet = page.evaluate("document.querySelector('#flow .flow-inspector-content').textContent")
+    assert "Imports · 1 module" in sheet
+    assert "model · 1 site" in sheet
+    assert "static · 1 site" in sheet

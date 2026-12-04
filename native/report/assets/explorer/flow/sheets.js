@@ -176,23 +176,23 @@
       const grouped = (direction) => {
         const rows = ATLAS.cells.filter((cell) => cell[direction === "in" ? "target_id" : "source_id"] === module.id);
         const groups = new Map();
-        let outside = 0;
+        const inside = new Set(), outside = new Set();
         for (const cell of rows) {
           const id = cell[direction === "in" ? "source_id" : "target_id"];
           const other = REPORT_SCENE.atlasModuleById(id);
           const binding = ATLAS.assignments.find((item) => item.id === id);
           const known = REPORT_SCENE.atlasComponent(binding?.component_id)?.label;
           // A module that no component owns is no component: it is counted apart.
-          if (!known) outside += 1;
+          (known ? inside : outside).add(id);
           const name = known || "Outside the contract";
           if (!groups.has(name)) groups.set(name, []);
-          groups.get(name).push(`<li>${esc(other.name)} · ${REPORT_SCENE.countLabel(cell.import_sites, "site")}</li>`);
+          groups.get(name).push(`<li>${esc(other.name)} · ${cell.static_import ? "static" : "model"} · ${REPORT_SCENE.countLabel(cell.import_sites, "site")}</li>`);
         }
         if (!rows.length) return "";
         // Many modules fold behind the line that counts them, as the provided names do.
-        const components = groups.size - (outside ? 1 : 0);
-        const counted = [components ? `${REPORT_SCENE.countLabel(rows.length - outside, "module")} in ${REPORT_SCENE.countLabel(components, "component")}` : "",
-          outside ? `${REPORT_SCENE.countLabel(outside, "module")} outside the contract` : ""].filter(Boolean).join(" · ");
+        const components = groups.size - (outside.size ? 1 : 0);
+        const counted = [components ? `${REPORT_SCENE.countLabel(inside.size, "module")} in ${REPORT_SCENE.countLabel(components, "component")}` : "",
+          outside.size ? `${REPORT_SCENE.countLabel(outside.size, "module")} outside the contract` : ""].filter(Boolean).join(" · ");
         const title = `${direction === "in" ? "Imported by" : "Imports"} · ${counted}`;
         const body = [...groups].map(([name, items]) => `<h4>${esc(name)}</h4><ul class="plain">${items.join("")}</ul>`).join("");
         return rows.length > 4 ? `<details class="atlas-imports"><summary>${title}</summary>${body}</details>` : `<h3>${title}</h3>${body}`;
