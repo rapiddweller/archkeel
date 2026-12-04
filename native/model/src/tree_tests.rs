@@ -11,6 +11,52 @@ use crate::settings::Settings;
 use super::{ComponentRelationship, ModelTree};
 
 #[test]
+fn directory_nodes_keep_their_component_rows_but_do_not_claim_modules() {
+    use archkeel_contract::policy::{assemble_directory_tree, ReadFailure, TreeReader};
+
+    struct DirectoryNodes;
+
+    impl TreeReader for DirectoryNodes {
+        fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+            let id = match path {
+                ".archkeel.json" => "shop",
+                "src/.archkeel.json" => "source",
+                _ => return Ok(None),
+            };
+            let node = serde_json::json!({
+                "schema": archkeel_contract::NODE_SCHEMA, "id": id,
+                "responsibilities": [], "forbidden_responsibilities": []
+            });
+            Ok(Some(node.to_string().into_bytes()))
+        }
+
+        fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+            Ok(if dir.is_empty() {
+                vec!["src".to_owned()]
+            } else {
+                Vec::new()
+            })
+        }
+    }
+
+    let tree = assemble_directory_tree(&DirectoryNodes).expect("the directory tree");
+    let reply = crate::edges::tests::golden().expect("the golden reply");
+    let graph = Graph::recorded(&reply.facts, Settings::default()).expect("the graph");
+    let (module, _) = graph
+        .module_rows()
+        .find(|(_, row)| row.file().starts_with("src/"))
+        .expect("an observed module inside the declared directory");
+    let model = ModelTree::tree(&tree, graph, None, |_| None).expect("the model");
+    let mount = model.mounts().first().expect("the source mount");
+    assert_eq!(model.component_parents().get("source"), Some(&"shop"));
+    assert_eq!(mount.component_rows().count(), 1);
+    // The clipping uses package and exact-module claims until Slice 4.
+    assert!(!mount.holds(module));
+    assert!(mount.owner(module).is_none());
+    assert!(model.root().owner(module).is_none());
+}
+
+#[test]
 fn relationship_count_uses_ids_without_discarding_configuration_evidence() {
     let reply = crate::edges::tests::golden().expect("the golden reply");
     let graph = Graph::recorded(&reply.facts, Settings::default()).expect("the graph");
