@@ -49,7 +49,12 @@ fn equal(request: &[u8]) {
     // Linked-only route and scope states have no archive witness; all other facts remain equal.
     let mut stated = linked.reply().clone();
     let states = stated.facts.coverage.scope_states.take().unwrap();
-    assert_eq!(states.source, CollectionState::Complete);
+    let expected = if binary.reply().facts.coverage.full_scope {
+        CollectionState::Complete
+    } else {
+        CollectionState::Partial
+    };
+    assert_eq!(states.source, expected);
     let limits = stated.facts.profile_limits.take().unwrap();
     assert_eq!(limits.interface_boundary, LimitSupport::Supported);
     assert_eq!(limits.dependency_symbols, LimitSupport::Supported);
