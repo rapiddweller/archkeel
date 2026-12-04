@@ -8,7 +8,7 @@
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
 use crate::pair_reads::{hold, reads, sides_match, Reads};
-use crate::requires::{crossings, pair_dropped, pair_permitted, published_impl, Grants};
+use crate::requires::{pair_dropped, pair_permitted, Grants};
 use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
@@ -147,18 +147,10 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
             }
             !layer_components(model.contract(), rule).is_empty()
         }
-        // `scope_receipts_complete` reads the scan roots: `receipts::requires` (slice S7).
-        Rule::CompleteRequires(rule) => {
-            let found = crossings(model, rule);
-            if published_impl(&found) {
-                return Err(Reason::NotComplete(Cause::published_impl()));
-            }
-            undecided(found.iter().filter(|c| c.permission.is_none()).count())?;
-            true
-        }
         // AD-670: an item that another component may use without a proven import holds it back.
         Rule::UnusedPublic(rule) => published::receipt(model, rule)?,
-        other @ (Rule::NoComponentCycles(_)
+        other @ (Rule::CompleteRequires(_)
+        | Rule::NoComponentCycles(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_)) => {
             return Err(Reason::Unsupported(Unsupported::Rule(kind_of(other))));
@@ -182,15 +174,6 @@ fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Resul
         return Err(Reason::MissingSource(format!("read {path} as UTF-8")));
     }
     Ok(!sizes.lines.is_empty())
-}
-
-/// An undecided position is a fact: the reference engine gives UNKNOWN (`_rule_status`).
-fn undecided(count: usize) -> Result<(), Reason> {
-    if count > 0 {
-        Err(Reason::NotComplete(Cause::Undecided(count)))
-    } else {
-        Ok(())
-    }
 }
 
 /// Whether unresolved dynamic imports can reach a rule kind.

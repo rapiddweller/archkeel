@@ -140,6 +140,48 @@ fn an_observed_undeclared_crossing_fails_even_with_an_allowed_pair_gap() {
 }
 
 #[test]
+fn incomplete_publication_and_undecided_permission_both_hold_requires() {
+    let reply = crate::tests::reply_or_refusal(|reply| {
+        for row in crate::direction_tests::records(reply) {
+            let source = row["data"]["source_module"].as_str().unwrap();
+            if source == PAGE {
+                row["kind"] = json!("selected_impl");
+            } else if source != LOCAL {
+                continue;
+            }
+            row["data"]["reexport_chain"] = json!([]);
+        }
+    })
+    .expect("both unresolved crossings bind to observed modules");
+    for violation in [false, true] {
+        let contract = crate::tests::contract(|contract| {
+            if violation {
+                contract["components"][1]["public"] = json!([]);
+            }
+        })
+        .expect("complete contract");
+        let model = archkeel_model::Model::derive(&contract, &reply, rooted()).unwrap();
+        let outcomes = crate::evaluate(&model, None);
+        let requires = outcomes
+            .iter()
+            .find(|row| row.rule() == "REQUIRES")
+            .unwrap();
+        let holds = requires.result().holds();
+        assert!(holds.contains(&Cause::published_impl().into()), "{holds:?}");
+        assert!(holds.contains(&Cause::Undecided(1).into()), "{holds:?}");
+        assert_eq!(requires.violations().len(), usize::from(violation));
+        assert_eq!(
+            requires.result().conformity(),
+            if violation {
+                crate::Conformity::Fail
+            } else {
+                crate::Conformity::Unknown
+            },
+        );
+    }
+}
+
+#[test]
 fn a_kept_gap_of_the_runtime_with_the_proof_stays_a_named_part() {
     // In scope of the proof: the host can accept the gap, the core cannot replay the proof.
     let found = run(unchanged, both(proving, gap(PAGE, MAIN.0)), rooted()).unwrap_or_else(failed);

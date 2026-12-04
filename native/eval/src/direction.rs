@@ -188,10 +188,32 @@ pub(crate) fn siblings(id: &str, rule: &SiblingIsolation, model: &Model) -> Vec<
     found
 }
 
-/// The violations of a `complete_requires` rule.
-pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<Violation> {
-    sorted(
-        crate::requires::crossings(model, rule)
+/// The violations and unresolved crossings of a `complete_requires` rule.
+pub(crate) fn requires(
+    id: &str,
+    rule: &CompleteRequires,
+    model: &Model,
+) -> (Vec<Violation>, Vec<Reason>) {
+    let crossings = crate::requires::crossings(model, rule);
+    let mut publication = false;
+    let mut undecided = 0;
+    for crossing in crossings
+        .iter()
+        .filter(|crossing| crossing.permission.is_none())
+    {
+        if crossing.import.selected_impl() {
+            publication = true;
+        } else {
+            undecided += 1;
+        }
+    }
+    let holds = publication
+        .then(|| Cause::published_impl().into())
+        .into_iter()
+        .chain((undecided != 0).then(|| Cause::Undecided(undecided).into()))
+        .collect();
+    let violations = sorted(
+        crossings
             .into_iter()
             .filter(|crossing| crossing.permission == Some(false))
             .map(|crossing| {
@@ -209,7 +231,8 @@ pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<
                 }
             })
             .collect(),
-    )
+    );
+    (violations, holds)
 }
 
 /// The violations of a `layer_order` rule: each first `requires` entry of a selected source that

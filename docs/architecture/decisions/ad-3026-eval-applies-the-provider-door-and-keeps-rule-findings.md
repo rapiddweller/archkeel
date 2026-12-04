@@ -17,6 +17,8 @@ For a cross-component window, AD-1860 also requires a matching `through`.
 The legacy dropped-pair category does not confer permission or clear a rule hold.
 An operation can use a facade grant only when compiler evidence identifies the facade on its written route.
 A binding in an unrelated facade gives no permission. A possible but unproved route gives a hold.
+One assessment of `complete_requires` retains unresolved implementation publication and other
+undecided permissions as separate holds. A proven violation still gives FAIL.
 
 `interface_boundary` checks each applicable crossing even if `forbidden_dependency` fails on it.
 Each rule keeps its own finding ID and cites the original evidence.
@@ -65,5 +67,7 @@ These controls check that behavior:
   Publishing the module clears the window. A bare grant still leaves the window open.
 - Forbidden symbols: an incomplete item route and an unresolved symbol both keep their holds.
   A proven forbidden import still gives FAIL and preserves both holds.
+- Requires: an unresolved implementation publication and a separate undecided permission both
+  hold the rule. A proven violation still gives FAIL and preserves both holds.
 
 The decision does not change module object exceptions of `interface_boundary` or the rules for runtime window approval.

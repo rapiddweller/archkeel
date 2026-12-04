@@ -335,7 +335,11 @@ fn outcome(
             violations.into()
         }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
-        Rule::CompleteRequires(rule) => direction::requires(id, rule, model).into(),
+        Rule::CompleteRequires(rule) => {
+            let (violations, holds) = direction::requires(id, rule, model);
+            assessed_holds = Some(holds);
+            violations.into()
+        }
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
         Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
         Rule::ForbiddenConstruct(rule) => {

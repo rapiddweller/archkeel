@@ -133,6 +133,14 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
             )
             .1,
         ),
+        Rule::CompleteRequires(spec) => Some(
+            crate::direction::requires(
+                archkeel_contract::head_of(rule).id().as_text(),
+                spec,
+                model,
+            )
+            .1,
+        ),
         _ => None,
     };
     read_rule(model, rule, users_proven, &Scope::of(model, None), receipt)
@@ -424,8 +432,14 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Resul
         }
         Rule::InterfaceBoundary(_) => receipts::interface(model, scan_roots(model))?,
         Rule::CompleteRequires(_) => {
-            receipt(model, rule)?;
-            receipts::requires(model, scan_roots(model))?;
+            let holds = carry
+                .assessed_holds
+                .take()
+                .ok_or_else(|| Reason::from(Cause::Receipt("the rule assessment is missing")))?;
+            if holds.is_empty() {
+                receipts::requires(model, scan_roots(model))?;
+            }
+            carry.holds.extend(holds);
         }
         _ => receipt(model, rule)?,
     }

@@ -329,9 +329,3 @@ fn port_matches(port: &str, module: &str, symbol: Option<&str>, known: bool) -> 
         known.then_some(symbol == Some(port_symbol))
     }
 }
-
-/// True when a selected impl is undecided: a port of its component can publish the type (AD-1136, #2069).
-pub(crate) fn published_impl(found: &[Crossing<'_>]) -> bool {
-    let selected = |c: &Crossing<'_>| c.permission.is_none() && c.import.selected_impl();
-    found.iter().any(selected)
-}
