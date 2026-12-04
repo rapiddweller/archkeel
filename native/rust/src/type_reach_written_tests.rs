@@ -6,6 +6,19 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn missing_origin_module_does_not_become_a_bound_entry() {
+    let used = Use::Entry {
+        module: "provider".into(),
+        name: Some("Lang".into()),
+        identity: "profile".into(),
+        prefix: false,
+        origin: Some(("missing".into(), "Profile".into())),
+    };
+    let modules = BTreeMap::from([("provider", "app.provider".into())]);
+    assert_eq!(bind(&used, &modules), None);
+}
+
+#[test]
 fn unresolved_site_keeps_its_typed_cause() {
     let names = vec!["module-key".into(), "module".into(), "file.rs".into()];
     let mut written = Written::default();

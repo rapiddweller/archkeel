@@ -146,11 +146,12 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
             "PASS",
             "UNKNOWN",
         ),
+        # AD-2260 D4: no written dependency on Profile exists in either no-use case.
         (
             BASE + "pub use vocab::Safe;\n",
             "use base_crate::Safe;\npub fn f() { let _ = Safe::make(); }\n",
             "PASS",
-            "UNKNOWN",
+            "PASS",
         ),
         (
             RENAMED,
@@ -174,7 +175,7 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
             BASE,
             ERASED_SOURCE,
             "PASS",
-            "UNKNOWN",
+            "PASS",
         ),
         (RENAMED, "pub fn f(_: base_crate::Lang) {}\n", "FAIL", "FAIL"),
         (BASE, "use base_crate::*;\npub fn f() { let _ = Profile::Rust; }\n", "FAIL", "FAIL"),
@@ -250,10 +251,8 @@ def test_source_names_do_not_read_execution(
     if legacy == "UNKNOWN":
         assert result["frame"]["collection_gaps"], result["frame"]
     if app == ERASED_SOURCE:
-        assert any(
-            "unproved value origin may run a destructor" in gap["reason"]
-            for gap in result["frame"]["collection_gaps"]
-        )
+        # AD-2260 D4: an unheld value does not add a written dependency.
+        assert not result["frame"]["collection_gaps"]
 
 
 @pytest.mark.parametrize(("name", "base", "app", "status"), PLANTS, ids=[p[0] for p in PLANTS])

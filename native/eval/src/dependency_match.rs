@@ -13,6 +13,7 @@
 
 use archkeel_contract::{ForbiddenDependency, SiblingIsolation};
 use archkeel_model::{in_scope, shortest_import_chains, Import, Model, Producer};
+use std::collections::BTreeSet;
 
 use crate::selection::{dependency_sides, unused_entries, UnusedAllowance};
 
@@ -24,10 +25,35 @@ pub(crate) fn named_imports<'m>(
 ) -> impl Iterator<Item = &'m Import> {
     let [sources, targets] = dependency_sides(rule, model.contract().components());
     let trusted = model.graph().settings().producer() == Producer::Trusted;
+    let origins: BTreeSet<_> = model
+        .graph()
+        .written_doors()
+        .into_iter()
+        .filter(|_| rule.target_symbol().is_some())
+        .flat_map(|doors| doors.reexport_users())
+        .filter(|(_, module, _)| targets.matches(module))
+        .map(|(import, _, _)| import.id().to_owned())
+        .collect();
+    let candidates: BTreeSet<_> = rule
+        .target_symbol()
+        .as_deref()
+        .into_iter()
+        .flat_map(|symbol| {
+            model
+                .graph()
+                .written_doors()
+                .into_iter()
+                .flat_map(move |doors| doors.possible_reexport_names(symbol))
+        })
+        .filter(|(_, module)| targets.matches(module))
+        .map(|(import, _)| import.id().to_owned())
+        .collect();
     model.graph().imports().iter().filter(move |import| {
         model.selects(import.source_module())
                 && sources.matches(import.source_module())
-                && targets.matches(import.target_module())
+                && (targets.matches(import.target_module())
+                    || origins.contains(import.id())
+                    || candidates.contains(import.id()))
                 && !(import.under_type_checking() && !rule.include_type_checking())
                 // Only a linked reply distinguishes a written name from an inferred receiver.
                 && (!rule.source_symbol_only() || trusted && import.written_name())
@@ -46,6 +72,21 @@ pub(crate) fn forbidden<'m>(
         .target_symbol()
         .as_deref()
         .map(|symbol| (symbol, model.graph().renamed(symbol)));
+    let [_, targets] = dependency_sides(rule, model.contract().components());
+    let possible: BTreeSet<_> = rule
+        .target_symbol()
+        .as_deref()
+        .into_iter()
+        .flat_map(|symbol| {
+            model
+                .graph()
+                .written_doors()
+                .into_iter()
+                .flat_map(move |doors| doors.possible_reexport_names(symbol))
+        })
+        .filter(|(_, module)| targets.matches(module))
+        .map(|(import, _)| import.id().to_owned())
+        .collect();
     imports
         .iter()
         .copied()
@@ -55,7 +96,8 @@ pub(crate) fn forbidden<'m>(
             let named = target.map_or(Some(true), |(symbol, renamed)| {
                 names_symbol(import, symbol, renamed).filter(|&matches| {
                     matches
-                        || import.symbols_known()
+                        || !possible.contains(import.id())
+                            && import.symbols_known()
                             && (!import.under_type_checking() || import.symbol().is_none())
                 })
             });
