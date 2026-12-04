@@ -119,8 +119,8 @@ fn the_reply_is_zlib_framed_json_of_protocol_11() {
             .read_to_string(&mut plain)
             .unwrap();
         let reply: Value = serde_json::from_str(&plain).unwrap();
-        // AD-688: each request version gets the 11.0.0 reply with the validation block.
-        assert_eq!(reply["protocol_version"], "11.0.0");
+        // AD-688: each request version gets the 13.0.0 reply with the validation block.
+        assert_eq!(reply["protocol_version"], "13.0.0");
         assert_eq!(reply["provider_sources"], Value::Array(vec![]));
         let facts = reply["facts"].as_object().unwrap();
         assert_eq!(facts.len(), 17);
@@ -308,7 +308,7 @@ fn the_streamed_reply_decodes_through_the_envelope_and_encodes_to_the_same_value
     for version in [Version::V8, Version::V9] {
         let text = plain(version, full.clone(), last.clone());
         let decoded: Reply = serde_json::from_str(&text).unwrap();
-        assert_eq!(decoded.protocol_version.as_str(), "11.0.0");
+        assert_eq!(decoded.protocol_version.as_str(), "13.0.0");
         assert_eq!(decoded.facts.files, full.files);
         assert_eq!(decoded.facts.imports, full.imports);
         assert_eq!(decoded.facts.evidence, last.evidence);

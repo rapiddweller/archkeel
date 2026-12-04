@@ -32,7 +32,7 @@ mod construct_tests;
 #[cfg(test)]
 mod construct_consistency_tests;
 
-use archkeel_facts::envelope::{EvidenceFacts, Facts, ProtocolVersion, Reply, SavedReply};
+use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply, SavedReply};
 use archkeel_facts::Section;
 
 pub use crate::standard::{
@@ -69,10 +69,13 @@ impl Ingested {
 /// Decode and validate a compressed reply for a library of the core.
 pub fn ingest_reply(payload: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
     let mut reply = decode::reply(payload, inflate_limit)?;
-    if reply.protocol_version == ProtocolVersion::V11
+    if !reply.protocol_version.is_saved()
         && (reply.facts.written_sites.is_some() || reply.facts.scope_premise.is_some())
     {
-        return Err("protocol 11 cannot carry saved written-site observations".to_owned());
+        return Err(format!(
+            "protocol {} cannot carry saved written-site observations",
+            reply.protocol_version.as_str()
+        ));
     }
     for candidate in &mut reply.facts.source_call_candidates {
         candidate.trust = archkeel_facts::nested::NavigationTrust::Unverified;
@@ -128,6 +131,9 @@ impl StoreFacts for EvidenceFacts {
 /// the second front door of the same validation: `validated` runs every check that a decoded
 /// reply gets, and nothing else makes an `Ingested`.
 pub fn ingest_typed<F: StoreFacts>(reply: Reply<F>) -> Result<Ingested<F>, String> {
+    if reply.protocol_version.is_saved() {
+        return Err("a saved reply is not a linked collection".to_owned());
+    }
     validated(reply, true)
 }
 
