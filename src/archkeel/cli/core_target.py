@@ -4,6 +4,7 @@
 """Publish the Core's declared contract result without collecting source."""
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 from enum import StrEnum
@@ -25,6 +26,30 @@ from .core_json import (
 )
 from .core_schema import check_contract
 from .native_scan import SCAN_PROTOCOL, exchange
+
+_CONTRACT_RESPONSE_BYTES = 64 << 20
+_CONTRACT_TEXT_CHARS = 1 << 20
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+def _bounded_text(value: object) -> None:
+    if isinstance(value, str):
+        if len(value) > _CONTRACT_TEXT_CHARS:
+            raise CoreError("the Core contract result contains text over the limit")
+    elif isinstance(value, list):
+        for item in value:
+            _bounded_text(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _bounded_text(key)
+            _bounded_text(item)
+
+
+def _digest(value: object, field: str) -> str:
+    text = as_text(value, field)
+    if _DIGEST.fullmatch(text) is None:
+        raise CoreError(f"the Core contract result has an invalid {field}")
+    return text
 
 
 class IssueKind(StrEnum):
@@ -228,11 +253,14 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
         "discover_root": False,
     }
     confirm(binary)
-    raw, status = exchange(str(binary), "scan", json.dumps(request).encode())
+    raw, status = exchange(
+        str(binary), "scan", json.dumps(request).encode(), max_output_bytes=_CONTRACT_RESPONSE_BYTES
+    )
     if status != 0:
         raise CoreError(f"the Core contract operation failed with exit {status}")
     try:
         value: object = json.loads(raw, object_pairs_hook=unique_fields)
+        _bounded_text(value)
         check_contract(value)
         document = as_object(value, "contract")
         issues: tuple[Issue, ...] = tuple(
@@ -252,8 +280,11 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
         if outcome != "completed" or issues:
             raise CoreError("the Core gave an inconsistent contract outcome")
         revision = as_object(document["revision"], "revision")
-        files = as_texts(revision["files"], "revision.files")
-        digest = as_text(revision["digest"], "revision.digest")
+        files = {
+            path: _digest(file_digest, "revision file digest")
+            for path, file_digest in as_texts(revision["files"], "revision.files").items()
+        }
+        digest = _digest(revision["digest"], "revision digest")
         components = tuple(_component(row) for row in _rows(document["components"], "components"))
         requires: tuple[Require, ...] = tuple(
             {
@@ -286,7 +317,7 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
             tuple(_rule(row) for row in _rows(document["rules"], "rules")),
             _declarations(document.get("declarations")),
         )
-    except (KeyError, ValueError, UnicodeDecodeError) as error:
+    except (KeyError, ValueError, UnicodeDecodeError, RecursionError) as error:
         raise CoreError("the Core gave an invalid contract result") from error
 
 

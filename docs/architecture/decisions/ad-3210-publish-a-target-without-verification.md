@@ -19,6 +19,8 @@ For a target, verdict, verification, findings, unknowns, windows, and rules retu
 The target is a pinned declaration. It does not assert that the current files still match.
 The running server does not show when a node changes. Slice 3 must make that limit visible.
 One option is an on-request `revision_is_current` check through the Core contract operation.
+The shell limits a Core contract response to 64 MiB and each string to 1 Mi characters.
+A larger valid contract result is refused. This bounds the shell's memory use.
 
 ## Alternatives and limits
 

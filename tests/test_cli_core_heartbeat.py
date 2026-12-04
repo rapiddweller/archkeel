@@ -82,3 +82,14 @@ def test_a_refusal_keeps_its_message_beside_heartbeats(tmp_path: Path) -> None:
     body = "sys.stderr.write('archkeel-core-heartbeat\\nno\\n'); sys.exit(2)\n"
     with pytest.raises(CoreError, match="refused the request.*no"):
         native_scan.exchange(_core(tmp_path, body), "scan", b"{}")
+
+
+def test_an_oversized_response_stops_a_writer(tmp_path: Path) -> None:
+    body = "while True:\n    sys.stdout.buffer.write(b'x' * 65536); sys.stdout.flush()\n"
+    with pytest.raises(CoreError, match="output byte limit"):
+        native_scan.exchange(_core(tmp_path, body), "scan", b"{}", max_output_bytes=1024)
+
+
+def test_a_response_at_the_byte_limit_is_accepted(tmp_path: Path) -> None:
+    binary = _core(tmp_path, "sys.stdout.write('12345')\n")
+    assert native_scan.exchange(binary, "scan", b"{}", max_output_bytes=5) == (b"12345", 0)

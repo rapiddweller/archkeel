@@ -146,9 +146,9 @@ def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monke
     requests = []
     exchange = core_target.exchange
 
-    def logged(binary, command, payload):
+    def logged(binary, command, payload, **kwargs):
         requests.append((command, json.loads(payload)))
-        return exchange(binary, command, payload)
+        return exchange(binary, command, payload, **kwargs)
 
     monkeypatch.setattr(core_target, "exchange", logged)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))

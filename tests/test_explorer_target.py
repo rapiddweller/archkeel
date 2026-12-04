@@ -173,7 +173,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
     schema = Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json"
     validate(result, json.loads(schema.read_text()))
 
-    def exchange(binary, command, payload):
+    def exchange(binary, command, payload, **kwargs):
         request_log.append((command, json.loads(payload)))
         return json.dumps(result).encode(), 0
 
@@ -235,7 +235,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
 def test_contract_result_rejects_schema_violations(tmp_path: Path, monkeypatch, violation) -> None:
     document = {
         "outcome": "completed",
-        "revision": {"digest": "a", "files": {}},
+        "revision": {"digest": "a" * 64, "files": {}},
         "git_head": None,
         "dirty": None,
         "issues": [],
@@ -254,7 +254,9 @@ def test_contract_result_rejects_schema_violations(tmp_path: Path, monkeypatch, 
     else:
         document["revision"]["extra"] = True
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
-    monkeypatch.setattr(core_target, "exchange", lambda *_: (json.dumps(document).encode(), 0))
+    monkeypatch.setattr(
+        core_target, "exchange", lambda *_, **__: (json.dumps(document).encode(), 0)
+    )
     with pytest.raises(CoreError, match="schema"):
         core_target.read_contract(tmp_path, Path("/core"))
 
@@ -286,10 +288,74 @@ def test_contract_decoder_covers_schema_properties() -> None:
 def test_contract_result_rejects_repeated_json_keys(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(
-        core_target, "exchange", lambda *_: (b'{"outcome":"refused","outcome":"completed"}', 0)
+        core_target,
+        "exchange",
+        lambda *_, **__: (b'{"outcome":"refused","outcome":"completed"}', 0),
     )
     with pytest.raises(CoreError, match="repeats the key"):
         core_target.read_contract(tmp_path, Path("/core"))
+
+
+def test_contract_reader_rejects_a_32_mib_digest(tmp_path: Path, monkeypatch) -> None:
+    document = {
+        "outcome": "completed",
+        "revision": {"digest": "a" * (32 << 20), "files": {}},
+        "issues": [],
+        "components": [],
+        "requires": [],
+        "layers": [],
+        "rules": [],
+    }
+    data = json.dumps(document).encode()
+    monkeypatch.setattr(core_target, "confirm", lambda _: None)
+    monkeypatch.setattr(core_target, "exchange", lambda *_, **__: (data, 0))
+    with pytest.raises(CoreError, match="limit|invalid revision digest"):
+        core_target.read_contract(tmp_path, Path("/core"))
+
+
+@pytest.mark.parametrize("digest", ["a" * 63, "g" * 64, "A" * 64])
+def test_contract_reader_rejects_invalid_digests(tmp_path: Path, monkeypatch, digest: str) -> None:
+    document = {
+        "outcome": "completed",
+        "revision": {"digest": digest, "files": {}},
+        "issues": [],
+        "components": [],
+        "requires": [],
+        "layers": [],
+        "rules": [],
+    }
+    monkeypatch.setattr(core_target, "confirm", lambda _: None)
+    monkeypatch.setattr(
+        core_target, "exchange", lambda *_, **__: (json.dumps(document).encode(), 0)
+    )
+    with pytest.raises(CoreError, match="invalid revision digest"):
+        core_target.read_contract(tmp_path, Path("/core"))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="executable test script uses a POSIX shebang")
+@pytest.mark.parametrize("kind", ["large_digest", "large_response"])
+def test_oversized_core_result_is_refused_without_artifact(tmp_path, monkeypatch, capsys, kind):
+    root = tmp_path / "project"
+    root.mkdir()
+    cache = tmp_path / "cache"
+    binary = tmp_path / "core"
+    if kind == "large_digest":
+        body = (
+            "doc={'outcome':'completed','revision':{'digest':'a'*(32<<20),'files':{}},"
+            "'issues':[],'components':[],'requires':[],'layers':[],'rules':[]}\n"
+            "sys.stdout.write(json.dumps(doc))\n"
+        )
+    else:
+        body = "sys.stdout.buffer.write(b'x'*((64<<20)+1))\n"
+    binary.write_text(f"#!{sys.executable}\nimport json, sys\nsys.stdin.read()\n{body}")
+    binary.chmod(0o755)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
+    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
+    assert core_only.run(["studio", "--target", "--root", str(root), "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["refusal"]["kind"] == "core_error"
+    assert "limit" in result["refusal"]["message"]
+    assert not list(cache.rglob("*.sqlite3"))
 
 
 @pytest.mark.parametrize(
@@ -316,7 +382,7 @@ def test_refused_contract_never_publishes(tmp_path: Path, monkeypatch, capsys, k
         "declarations": None,
     }
 
-    def exchange(_binary, command, payload):
+    def exchange(_binary, command, payload, **kwargs):
         request_log.append((command, json.loads(payload)))
         return json.dumps(response).encode(), 0
 
@@ -350,7 +416,7 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
         "declarations": None,
     }
 
-    def exchange(_binary, command, payload):
+    def exchange(_binary, command, payload, **kwargs):
         requests.append((command, json.loads(payload)))
         return json.dumps(response).encode(), 0
 
@@ -396,7 +462,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
         "declarations": None,
     }
 
-    def exchange(_binary, kind, payload):
+    def exchange(_binary, kind, payload, **kwargs):
         requests.append((kind, json.loads(payload)))
         return json.dumps(response).encode(), 0
 
