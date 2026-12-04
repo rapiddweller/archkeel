@@ -4,8 +4,8 @@
 
 //! The declared contract result, without source observations or verdicts.
 //!
-//! This is a display projection. The node schema marker is checked at input and has no display
-//! role. Absent and empty `public`, `requires` and `rules` lists have the same display. Rules
+//! This is a display projection. Contract's `NODE_FIELDS` records the policy for each node key.
+//! Absent and empty `public`, `requires` and `rules` lists have the same display. Rules
 //! retain their headers, component lists and layer order; their other fields and provenance
 //! stay in Contract. Declarations show premise IDs and names, and counts of windows and budgets.
 //! Other declaration data (public API, compatibility, UML, reach and record detail) stays in
