@@ -11,6 +11,7 @@ const defaultHeight = 800;
 export function placeArchitectureBands(response: MapResponse, choices: ReadonlyMap<string, boolean>) {
   const ids = new Set(response.groups.map((group) => group.id));
   const owner = (item: StudioItem) => item.parent && ids.has(item.parent) ? item.parent : response.parent;
+  const byId = new Map(response.groups.map((group) => [group.id, group]));
   const groups = [...response.groups].sort((a, b) =>
     (b.layer_rank ?? -1) - (a.layer_rank ?? -1) || a.id.localeCompare(b.id));
   const folded = new Set([response.parent, ...ids].filter((id) => choices.get(id) ?? (
@@ -49,6 +50,13 @@ export function placeArchitectureBands(response: MapResponse, choices: ReadonlyM
       return { left, right: left + width, top, bottom };
     }
     const root = place(response.parent, 0, 0, 250);
+    // Every band is as wide as the box that holds it.
+    const depth = (id: string): number => (ids.has(owner(byId.get(id)!)) ? 1 + depth(owner(byId.get(id)!)) : 0);
+    for (const group of [...groups].sort((a, b) => depth(a.id) - depth(b.id))) {
+      const frame = frames.get(group.id);
+      const holder = owner(group) === response.parent ? root : frames.get(owner(group));
+      if (frame && holder) frame.right = holder.right - padding;
+    }
     return { boxes, frames, folded, underlay: { width: root.right, height: Math.max(root.bottom, 86) } };
   }
   let layout = arrange();

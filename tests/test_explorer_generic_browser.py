@@ -38,8 +38,9 @@ GEOMETRY = """(() => {
   const labels = boxes('.uml-name, .map-band-heading strong, .map-band-heading button').map(
     (node) => ({text: node.textContent.trim(),
       cut: node.scrollWidth > node.clientWidth + 1, ...rel(node)}));
+  const borders = boxes('.map-group').map((node) => getComputedStyle(node).borderTopWidth);
   const bounds = plane.getBoundingClientRect();
-  return {zoom, tiles, frames, edges, labels,
+  return {zoom, tiles, frames, edges, labels, borders,
     within: bounds.left >= room.left - 1 && bounds.right <= room.right + 1
       && bounds.top >= room.top - 1 && bounds.bottom <= room.bottom + 1};
 })()"""
@@ -86,6 +87,10 @@ def test_any_dataset_fits_without_overlap_or_cut_labels(tmp_path: Path, name: st
     for index, tile in enumerate(result["tiles"]):
         assert not any(overlap(tile, other) for other in result["tiles"][index + 1 :]), tile["id"]
     assert [label["text"] for label in result["labels"] if label["cut"]] == []
+    widths = {round(frame["right"] - frame["left"]) for frame in result["frames"]}
+    assert len(widths) <= 1, widths  # every band is as wide as its container
+    # A border would shift the children of a group away from the layout coordinates.
+    assert set(result["borders"]) <= {"0px"}
     headings = [label for label in result["labels"] if label["text"].startswith("LAYER")]
     assert len(headings) == len(DATASETS[name]["layers"])
 
