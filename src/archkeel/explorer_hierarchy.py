@@ -17,7 +17,7 @@ class _MapNode(TypedDict):
     parent: str
     path: NotRequired[str | None]
     layer: NotRequired[str | None]
-    planned: NotRequired[list[str] | None]
+    planned: NotRequired[bool | list[str] | None]
     is_planned: NotRequired[bool]
     source: NotRequired[str | None]
     owner: NotRequired[str]
@@ -60,6 +60,7 @@ def _is_map_node(value: object) -> TypeGuard[_MapNode]:
         and isinstance(value.get("is_planned", False), bool)
         and (
             value.get("planned") is None
+            or isinstance(value["planned"], bool)
             or (
                 isinstance(value["planned"], list)
                 and all(isinstance(item, str) for item in value["planned"])

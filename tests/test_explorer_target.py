@@ -84,7 +84,7 @@ def test_scanned_artifacts_keep_measured_counts(tmp_path: Path, verified: bool) 
     path = tmp_path / "scanned.sqlite"
     topology = {
         "version": 1,
-        "components": [{"id": "shop", "name": "Shop", "parent": None}],
+        "components": [{"id": "shop", "name": "Shop", "parent": None, "planned": True}],
         "modules": [],
         "edges": [],
     }
@@ -96,6 +96,7 @@ def test_scanned_artifacts_keep_measured_counts(tmp_path: Path, verified: bool) 
         "complete",
     )
     item = query(path, tmp_path, "map", {})["items"][0]
+    assert item["planned"] is True
     assert (item["module_count"], item["recorded_calls"], item["unresolved_calls"]) == (0, 0, 0)
 
 
