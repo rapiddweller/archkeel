@@ -252,11 +252,11 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
     module_names = {_text(row, "name") for row in modules}
     for part in _records(topology.get("explorer")):
         for file in _records(part.get("files")):
-            module = _text(file, "module")
-            if module not in module_names:
+            module_name = _text(file, "module")
+            if module_name not in module_names:
                 element(
-                    _key("module", module),
-                    module,
+                    _key("module", module_name),
+                    module_name,
                     "module",
                     "system",
                     {
@@ -266,7 +266,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                         "ownership": "unknown",
                     },
                 )
-                module_names.add(module)
+                module_names.add(module_name)
 
 
 def _symbols(topology: Row, element: _AddElement, reference: _Reference) -> list[Iterator[Row]]:
