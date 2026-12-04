@@ -19,16 +19,10 @@ def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Pat
     (tmp_path / "b.rs").write_text("")
     snapshot = tmp_path / "static.sqlite"
     topology = {
-        "version": 1,
-        "complete": False,
-        "components": [
-            {"id": "a", "name": "A", "parent": None},
-            {"id": "b", "name": "B", "parent": None},
-        ],
-        "modules": [
-            {"name": "app.a", "path": "a.rs", "component": "a"},
-            {"name": "app.b", "path": "b.rs", "component": "b"},
-        ],
+        "version": 1, "complete": False,
+        "components": [{"id": name, "name": name.upper(), "parent": None} for name in ("a", "b")],
+        "modules": [{"name": f"app.{name}", "path": f"{name}.rs", "component": name}
+                    for name in ("a", "b")],
         "edges": [],
         "locations": {"E1": {"path": "a.rs", "line": 1}},
         "explorer": [{
@@ -88,7 +82,12 @@ def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path
         "edges": [{
             "id": "model", "source": "app.a", "target": "app.b", "resolution": "resolved",
             "count": 1, "facts": [{"id": "SITE-1"}],
-            "evidence": [{"path": "a.rs", "line": 1, "evidence_id": "M1"}],
+            "evidence": [{"path": "a.rs", "line": 1, "evidence_id": "E1"}],
+        }],
+        "component_edges": [{
+            "id": "component", "source": "a", "target": "b", "resolution": "resolved",
+            "count": 2, "facts": [{"id": "SITE-2"}],
+            "evidence": [{"path": "a.rs", "line": 1, "evidence_id": "M2"}],
         }],
         "locations": {"E1": {"path": "a.rs", "line": 1}, "E2": {"path": "a.rs", "line": 1}},
         "explorer": [{
@@ -118,6 +117,7 @@ def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path
                     "document.querySelector('.map-edges [data-map-edge] title').textContent"
                 )
                 assert "Import (model) 1" in title and "Import (observed, static) 2" in title
+                assert "Import (model component) 2" in title
                 page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
                 page.wait(
                     "document.querySelector('#details')?.textContent"
@@ -134,6 +134,20 @@ def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path
                 page.wait("document.querySelectorAll('#details .detail-btn').length === 2")
                 page.evaluate("document.querySelector('#details .detail-btn').click()")
                 page.wait("document.querySelector('#details')?.textContent.includes('a.rs:1')")
+                details = "document.getElementById('details')"
+                assert all(x in page.evaluate(f"{details}.textContent") for x in ("I1", "E1"))
+                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
+                page.wait(f"{details}?.textContent.includes('model component')")
+                page.evaluate("[...document.querySelectorAll('#details button')].find(e => "
+                              "e.textContent.includes('model component')).click()")
+                page.wait("document.querySelector('#details')?.textContent.includes('SITE-2')")
+                assert page.evaluate(f"{details}.textContent.includes('M2')")
+                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
+                page.wait(f"{details}?.textContent.includes('Outgoing Import × 1')")
+                page.evaluate("[...document.querySelectorAll('#details button')].find(e => "
+                              "e.textContent === 'Outgoing Import × 1').click()")
+                page.wait("document.getElementById('details')?.textContent.includes('SITE-1')")
+                assert page.evaluate(f"{details}.textContent.includes('E1')")
         finally:
             server.shutdown()
             running.result(timeout=5)

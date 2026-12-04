@@ -24,6 +24,10 @@ export interface StudioItem {
 export interface StudioEdge {
   id: string;
   fact_id?: string;
+  facts?: { id: string; part?: string }[];
+  origin_facts?: { id: string; part?: string; evidence_ids: string[] }[];
+  evidence_ids?: string[];
+  facts_truncated?: boolean;
   source: string;
   target: string | null;
   source_name?: string | null;
@@ -45,7 +49,7 @@ export interface StudioEdge {
   aggregate?: boolean;
   aggregate_id?: string;
   count?: number;
-  evidence?: { path: string; line: number; role?: string; reference?: string | null }[];
+  evidence?: { path: string; line: number; evidence_id?: string; role?: string; reference?: string | null }[];
   evidence_total?: number;
 }
 

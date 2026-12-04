@@ -14,6 +14,7 @@ export function relationDirection(edge, current) {
         call: ["calls", "called by"],
         source_call: ["may call", "may be called by"],
         import: ["imports", "imported by"],
+        component_import: ["imports", "imported by"],
         import_site: ["imports", "imported by"],
         requires: ["requires", "required by"],
         interface: ["declares an interface to", "declared interface from"],
@@ -29,7 +30,7 @@ export function relationDirection(edge, current) {
     return from + (site ? ":" + site.line : "") + " " + outbound + " " + to;
 }
 export function relationLabel(edge) {
-    const kinds = { requires: "Requires", import: "Import", import_site: "Import · observed, static", interface: "Interface", call: "Call", source_call: "Call target" };
+    const kinds = { requires: "Requires", import: "Import", component_import: "Import · model component", import_site: "Import · observed, static", interface: "Interface", call: "Call", source_call: "Call target" };
     const kind = kinds[edge.kind] ?? edge.kind;
     if (edge.kind === "call" && edge.resolution !== "resolved")
         return kind + " · UNKNOWN";
