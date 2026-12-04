@@ -3,7 +3,7 @@
   "id": "render",
   "responsibilities": ["Render orders."],
   "forbidden_responsibilities": [],
-  "layer": "Adapters",
+  "layer": "Edge",
   "public": ["shop.render:order"],
   "requires": [{"component": "app", "rationale": "Read orders."}]
 }

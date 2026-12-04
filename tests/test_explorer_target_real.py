@@ -81,6 +81,24 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
             assert overview["declared_rules"][0]["id"] == "shop-layers"
             assert parent["decided_by"] == "architect"
             assert {group["name"] for group in scene["groups"]} == {"Edge", "Adapters", "Core"}
+            assert {group["name"]: group["layer_rank"] for group in scene["groups"]} == {
+                "Edge": 0,
+                "Adapters": 1,
+                "Core": 2,
+            }
+            assert {item["name"]: item["layer"] for item in scene["items"]}["render"] == "Edge"
+            assert {item["name"]: item["layer_rank"] for item in scene["items"]} == {
+                "cli": 0,
+                "render": 0,
+                "store": 1,
+                "model": 2,
+            }
+            edge_group = next(group["id"] for group in scene["groups"] if group["name"] == "Edge")
+            assert all(
+                item["parent"] == edge_group
+                for item in scene["items"]
+                if item["name"] in {"cli", "render"}
+            )
             assert any(
                 edge["kind"] == "requires" and edge["origin"] == "declared"
                 for edge in scene["edges"]
@@ -89,6 +107,7 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
             assert any(row["decided_by"] == "architect" for row in relations)
         else:
             assert all(child["is_planned"] and child["planned"] for child in children)
+            assert scene["groups"] == []
         for operation in ("verdict", "verify", "findings", "unknowns", "windows", "rules"):
             answer = _response(url, operation)
             assert (answer["status"], answer["reason"]) == ("not_available", "no verification")

@@ -17,6 +17,7 @@ class _MapNode(TypedDict):
     parent: str
     path: NotRequired[str | None]
     layer: NotRequired[str | None]
+    layer_rank: NotRequired[int]
     planned: NotRequired[bool | list[str] | None]
     is_planned: NotRequired[bool]
     source: NotRequired[str | None]
@@ -54,7 +55,7 @@ def _is_map_node(value: object) -> TypeGuard[_MapNode]:
         and all(isinstance(value.get(key, ""), str) for key in ("owner", "open_target"))
         and all(
             isinstance(value.get(key, 0), int)
-            for key in ("module_count", "recorded_calls", "unresolved_calls")
+            for key in ("layer_rank", "module_count", "recorded_calls", "unresolved_calls")
         )
         and isinstance(value.get("collapsed", False), bool)
         and isinstance(value.get("is_planned", False), bool)
@@ -74,6 +75,57 @@ def _map_node(body: str) -> _MapNode:
     if not _is_map_node(value):
         raise ValueError("invalid map node in snapshot")
     return value
+
+
+def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
+    """Read each artifact's declared layer orders without inferring an order."""
+    target = db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_layers'"
+    ).fetchone()
+    if target:
+        roots = db.execute(
+            "SELECT id FROM element WHERE kind='component' AND parent='system'"
+        ).fetchall()
+        if len(roots) != 1:
+            return {}
+        rows = db.execute(
+            "SELECT ?, declared_layers.rowid, layer.value FROM declared_layers, "
+            "json_each(declared_layers.body,'$.layers') AS layer "
+            "ORDER BY declared_layers.rowid, layer.key",
+            (roots[0][0],),
+        )
+    elif db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
+        rows = db.execute(
+            "SELECT coalesce('component:' || json_extract(policy.value,'$.part'), 'system'), "
+            "policy.key, layer.value FROM frame, "
+            "json_each(document,'$.topology.layers') AS policy, "
+            "json_each(policy.value,'$.layers') AS layer ORDER BY policy.key, layer.key"
+        )
+    else:
+        return {}
+    orders: dict[str, dict[int, list[str]]] = {}
+    for scope, rule, layer in rows:
+        if not isinstance(scope, str) or not isinstance(rule, int) or not isinstance(layer, str):
+            raise ValueError("invalid declared layer order")
+        orders.setdefault(scope, {}).setdefault(rule, []).append(layer)
+    return {
+        scope: next(iter(rules.values()))
+        for scope, rules in orders.items()
+        if len({tuple(order) for order in rules.values()}) == 1
+    }
+
+
+def _scope_order(db: sqlite3.Connection, owner: str, orders: dict[str, list[str]]) -> list[str]:
+    seen: set[str] = set()
+    while owner not in seen:
+        seen.add(owner)
+        if owner in orders:
+            return orders[owner]
+        row = db.execute("SELECT parent FROM element WHERE id=?", (owner,)).fetchone()
+        if row is None or not isinstance(row[0], str):
+            break
+        owner = row[0]
+    return orders.get("system", [])
 
 
 def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[_MapNode]:
@@ -122,15 +174,20 @@ def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[
                 )
                 current = key
             item["parent"] = current
+    orders = _layer_orders(db)
     for item in [*groups.values(), *items]:
         layer = item.get("layer")
         if item.get("kind") != "component" or not isinstance(layer, str) or not layer:
             continue
         owner = item["parent"]
         group_id = json.dumps(["layer", owner, layer], separators=(",", ":"))
-        groups.setdefault(
+        group = groups.setdefault(
             group_id, {"id": group_id, "name": layer, "kind": "layer", "parent": owner}
         )
+        order = _scope_order(db, owner, orders)
+        if layer in order:
+            group["layer_rank"] = order.index(layer)
+            item["layer_rank"] = group["layer_rank"]
         item["parent"] = group_id
     return list(groups.values())
 

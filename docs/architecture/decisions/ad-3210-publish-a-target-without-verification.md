@@ -11,6 +11,7 @@ For a target, `artifact.contract_revision` is the contract tree digest.
 For a target, `coverage` is null. A null measured count means not collected, not zero.
 Component rows expose `is_planned`, planned selectors, and `decided_by` from the Core result.
 Overview exposes `declared_rules` and `declarations` as read-only contract summaries.
+Map layer groups use the root node's declared layer order. Conflicting orders get no rank.
 The artifact also stores the digest of each contract file.
 The snapshot `contract` field remains the cache-policy fingerprint. It is not the tree digest.
 
