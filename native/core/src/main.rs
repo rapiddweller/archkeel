@@ -21,6 +21,8 @@ mod baseline;
 mod baseline_frame;
 mod capability;
 mod contract;
+#[cfg(test)]
+mod contract_result;
 mod decode;
 mod dual_run;
 mod engine;
