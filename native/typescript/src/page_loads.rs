@@ -57,7 +57,13 @@ struct Page {
 
 impl Collection<'_> {
     pub(crate) fn page_loads(&mut self, path: &str) {
-        let Some(data) = self.snapshot.read(path) else {
+        let data = self
+            .assembly_page
+            .as_ref()
+            .filter(|(name, _)| name == path)
+            .map(|(_, data)| data.clone())
+            .or_else(|| self.snapshot.read(path));
+        let Some(data) = data else {
             self.page_loads.push(
                 LoadSite::new(path, 1, None).fact(path, unresolved("cannot read the HTML page")),
             );
@@ -99,11 +105,8 @@ impl Collection<'_> {
                 }
                 PageScript::Inline { module, code, body } => {
                     let site = LoadSite::new(path, line, None);
-                    let target = if data.get(body).is_some_and(|body| code.ends_with(body)) {
-                        self.inline_target(&mut page, &site, offset, &code, module)
-                    } else {
-                        unresolved("cannot verify the inline script byte range")
-                    };
+                    let target =
+                        self.inline_target(&mut page, &site, offset, &code, data.get(body), module);
                     self.page_loads.push(site.fact(path, target));
                 }
             }
@@ -126,8 +129,12 @@ impl Collection<'_> {
         site: &LoadSite,
         start: usize,
         code: &[u8],
+        body: Option<&[u8]>,
         module: bool,
     ) -> PageLoadTarget {
+        if body.is_none_or(|body| !code.ends_with(body)) {
+            return unresolved("cannot verify the inline script byte range");
+        }
         let offset = site.line - 1;
         let Some(Script {
             mut writes,

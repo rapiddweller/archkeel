@@ -124,6 +124,19 @@ pub struct TypeScriptSettings {
     )]
     #[schemars(schema_with = "always_true")]
     pub bundler: bool,
+    /// The manifest and selected page that establish one assembled script context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembly: Option<TypeScriptAssembly>,
+}
+
+/// Inputs that identify an assembled script in a selected HTML page.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TypeScriptAssembly {
+    /// The ordered assembly manifest, relative to the snapshot.
+    pub manifest: String,
+    /// The emitted HTML page, relative to the snapshot.
+    pub page: String,
 }
 
 /// The Rust collector has no settings: its resolver is `{"language": "rust"}`.
@@ -375,7 +388,14 @@ impl Resolver {
 
     pub(crate) fn check(&self) -> Result<(), String> {
         match self {
-            Resolver::TypeScript(settings) => relative(&settings.tsconfig, "resolver.tsconfig"),
+            Resolver::TypeScript(settings) => {
+                relative(&settings.tsconfig, "resolver.tsconfig")?;
+                if let Some(assembly) = &settings.assembly {
+                    relative(&assembly.manifest, "resolver.assembly.manifest")?;
+                    relative(&assembly.page, "resolver.assembly.page")?;
+                }
+                Ok(())
+            }
             Resolver::Rust(_) | Resolver::Dart(_) => Ok(()),
             Resolver::Python(settings)
                 if settings.python.is_some() && settings.interpreter.is_some() =>

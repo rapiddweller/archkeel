@@ -98,6 +98,8 @@ pub(crate) fn gather(
         snapshot,
         resolver,
         parsers: Parsers::new(),
+        assembly: BTreeMap::new(),
+        assembly_page: None,
         bundler,
         queue: Vec::new(),
         queued: HashSet::new(),
@@ -122,6 +124,7 @@ pub(crate) fn gather(
         .cloned()
         .collect();
     collection.queued = collection.queue.iter().cloned().collect();
+    collection.configure_assembly(live);
     for rel in &listed {
         if collection.excluded_test(rel) {
             collection.excluded.insert(rel.clone());
@@ -215,6 +218,32 @@ pub(crate) fn gather(
 }
 
 impl Collection<'_> {
+    fn configure_assembly(&mut self, live: bool) {
+        let Some(assembly) = self.request.resolver.assembly.clone() else {
+            return;
+        };
+        let context = live
+            .then(|| {
+                crate::assembly::read(
+                    &mut self.snapshot,
+                    &mut self.parsers,
+                    &assembly,
+                    &self.roots,
+                    &self.queue,
+                )
+            })
+            .flatten();
+        let reason = if let Some(context) = context {
+            self.assembly = context.files;
+            self.assembly_page = Some((assembly.page.clone(), context.page));
+            self.page_loads(&assembly.page);
+            "Runtime dispatch coverage for the assembled context is incomplete"
+        } else {
+            "The declared assembly context is incomplete"
+        };
+        self.gap(reason, None, "", GapKind::RuntimeExport(None));
+    }
+
     /// AD-488: each project source under the scan roots that the collection did not read is a
     /// coverage gap. The TSConfig can drop a file that holds an import, so silence could pass a
     /// rule. A test source that a 9.0.0 request removes is not a gap (AD-313). `reach` makes a
@@ -223,8 +252,16 @@ impl Collection<'_> {
         let roots = self.roots.clone();
         let reach = std::mem::take(&mut self.reach);
         for rel in crate::unselected::project_sources(&mut self.snapshot, &roots, &reach) {
-            if live && crate::page_loads::is_html(&rel) {
+            if live
+                && crate::page_loads::is_html(&rel)
+                && self
+                    .assembly_page
+                    .as_ref()
+                    .is_none_or(|(page, _)| page != &rel)
+            {
                 self.page_loads(&rel);
+            }
+            if live && crate::page_loads::is_html(&rel) {
                 continue;
             }
             if self.queued.contains(&rel) {
@@ -257,7 +294,12 @@ impl Collection<'_> {
     }
 
     fn file(&mut self, rel: &str) {
-        let Some(content) = self.snapshot.read(rel) else {
+        let content = self
+            .assembly
+            .get(rel)
+            .map(|file| file.bytes.clone())
+            .or_else(|| self.snapshot.read(rel));
+        let Some(content) = content else {
             let reason = self
                 .snapshot
                 .size_gap(rel)

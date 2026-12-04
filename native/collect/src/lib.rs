@@ -451,6 +451,16 @@ fn request(snapshot: Snapshot, config: &config::Config) -> Request {
         Profile::TypeScript => Resolver::TypeScript(TypeScriptSettings {
             tsconfig: config.tsconfig.clone(),
             bundler: config.bundler,
+            assembly: config
+                .assembly_manifest
+                .as_ref()
+                .zip(config.assembly_page.as_ref())
+                .map(
+                    |(manifest, page)| archkeel_facts::request::TypeScriptAssembly {
+                        manifest: manifest.clone(),
+                        page: page.clone(),
+                    },
+                ),
         }),
     };
     Request {
