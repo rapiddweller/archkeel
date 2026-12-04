@@ -61,7 +61,7 @@
   }
   function atlasComponentNavigation(id) {
     const component = id && REPORT_SCENE.atlasComponent(id);
-    return component && ATLAS.components.some((item) => item.parent_id === id)
+    return component && REPORT_SCENE.atlasNodes.some((item) => item.parent_id === id)
       ? { scope: id, selected: null }
       : component ? { scope: component.parent_id, selected: id } : { scope: null, selected: null };
   }

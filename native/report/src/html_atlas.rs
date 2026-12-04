@@ -205,6 +205,7 @@ fn components(
                 "provenance": node.provenance.iter().map(|p| refs.id(p)).collect::<Vec<_>>(), "groups": node.members,
                 "directory": node.directory, "decided_by": Node::decided_by(node),
                 "system_part": node.system_part,
+                "is_component": !node.system_part && !node.directory && !node.grouped && node.rank.is_none(),
             })
         })
         .collect();

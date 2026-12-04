@@ -52,6 +52,18 @@ fn a_part_of_a_system_holds_its_own_layers() {
     assert!(!nodes.iter().any(|row| row["id"] == "PART:a"));
     assert_eq!(data["atlas"]["parts"][0]["id"], "PART:a");
     assert_eq!(data["atlas"]["parts"][0]["label"], "Part A");
+    assert_eq!(data["atlas"]["parts"][0]["is_component"], false);
+    assert_eq!(
+        nodes
+            .iter()
+            .find(|row| row["id"] == "LAYER:PART:a:L1")
+            .unwrap()["is_component"],
+        false
+    );
+    assert_eq!(
+        nodes.iter().find(|row| row["id"] == "A1").unwrap()["is_component"],
+        true
+    );
     assert_eq!(
         nodes.iter().find(|row| row["id"] == "A1").unwrap()["system_part"],
         false

@@ -3,6 +3,7 @@
   function create(data) {
     const nativeGraph = ArchkeelGraphScene.create(data);
     const ATLAS = data.atlas ? structuredClone(data.atlas) : null;
+    const atlasNodes = ATLAS ? [...(ATLAS.parts || []), ...ATLAS.components] : [];
     const deviationIndex = ATLAS ? ArchkeelAtlasDeviations.create(ATLAS.deviations || []) : null;
     const DATA = { ...data, atlas: ATLAS };
     const NAV = DATA.navigation || null;
@@ -22,7 +23,6 @@
       }))),
     };
     if (ATLAS) {
-      ATLAS.components = [...(ATLAS.parts || []), ...ATLAS.components];
       ATLAS.modules = ATLAS.modules.map((module) => ({
         name: module.id, ...module, rank: null, evidence_ids: [], symbol_coverage: 0, symbols: null,
       }));
@@ -53,15 +53,15 @@
       for (const module of ATLAS.modules) module.symbol_coverage = ATLAS.symbol_coverages[module.symbol_coverage]
         .map((entry) => ({ ...entry, scope_id: module.id }));
       for (const level of ATLAS.levels) level.modules = level.modules.map((index) => ATLAS.assignments[index]);
-      for (const component of ATLAS.components) {
+      for (const component of atlasNodes) {
         component.provenance = component.provenance.map((index) => ATLAS.reference_ids[index]);
         if (component.public !== null) component.public = component.public.map((index) => ATLAS.reference_ids[index]);
         component.used_by = component.used_by.map(([index, import_sites]) => ({
-          component_id: ATLAS.components[index].id, import_sites,
+          component_id: atlasNodes[index].id, import_sites,
         }));
         component.requires = component.requires.map((edge) => ({
-          id: `REQ:${component.id}>${ATLAS.components[edge.target_id].id}`, decided_by: "architect",
-          ...edge, target_id: ATLAS.components[edge.target_id].id,
+          id: `REQ:${component.id}>${atlasNodes[edge.target_id].id}`, decided_by: "architect",
+          ...edge, target_id: atlasNodes[edge.target_id].id,
           rationale: ATLAS.reference_ids[edge.rationale_ref],
         }));
       }
@@ -70,7 +70,7 @@
       }
     }
     function componentRoute(id) {
-      const components = ATLAS?.components || NAV?.component_path || [];
+      const components = ATLAS ? atlasNodes : NAV?.component_path || [];
       const path = [];
       let component = components.find((item) => item.id === id);
       while (component) {
@@ -80,7 +80,7 @@
       return path;
     }
 
-    function atlasComponent(id) { return ATLAS?.components.find((item) => item.id === id); }
+    function atlasComponent(id) { return atlasNodes.find((item) => item.id === id); }
     function atlasModuleById(id) { return ATLAS?.modules.find((item) => item.id === id); }
 
     function atlasModules(level, viewMode) {
@@ -188,7 +188,7 @@
     }
 
     function atlasScene(level, viewMode) {
-      const children = ATLAS.components.filter((component) => component.parent_id === level.parent_id);
+      const children = atlasNodes.filter((component) => component.parent_id === level.parent_id);
       const ids = new Set(children.map((component) => component.id));
       const declared = children.flatMap((component) => component.requires
         .filter((edge) => ids.has(edge.target_id)).map((edge) => ({ ...edge, source_id: component.id })));
@@ -247,7 +247,7 @@
       const path = (item) => componentRoute(item.id).map((parent) => parent.label).join(" / ");
       const modules = viewMode === "target" ? ATLAS.declared_modules : ATLAS.modules;
       return [
-        ...ATLAS.components.map((item) => ({ kind: item.system_part ? "part" : "component", id: item.id, label: item.label,
+        ...atlasNodes.map((item) => ({ kind: item.system_part ? "part" : "component", id: item.id, label: item.label,
           sub: [path(item), item.layer].filter(Boolean).join(" · "), status: item.status,
           text: `${item.label} ${item.path || ""} ${item.id} ${path(item)}`.toLowerCase() })),
         ...modules.map((item) => ({ kind: "module", id: item.id, label: item.name.split(".").at(-1),
@@ -259,6 +259,7 @@
     }
     return {
       atlas: ATLAS,
+      atlasNodes,
       boundaryPermissions,
       searchIndex,
       atlasComponent,
