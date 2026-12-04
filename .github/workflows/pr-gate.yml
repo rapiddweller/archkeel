@@ -27,7 +27,8 @@ jobs:
   base:
     name: PR base checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Use the Full verification hang guard (AD-341) so a slow self-check can finish.
+    timeout-minutes: 40
     permissions:
       contents: read
       pull-requests: read
