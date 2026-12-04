@@ -1,9 +1,11 @@
 import { breakPath, button, cards, element, get, showError, svgElement } from "./studio-dom.js";
-import { known, state } from "./studio-state.js";
+import { known, state, system } from "./studio-state.js";
 import { mapView } from "./explorer-map-view.js";
 import { loadMapScope, panMapTo } from "./explorer-map-layout.js";
 import { canOpenScope } from "./explorer-uml.js";
 const treeTypes = {
+    system: ["System", "M2 3h12v10H2z M5 6h6v4H5z"],
+    part: ["System part", "M2 2h12v12H2z M2 6h12"],
     layer: ["Layer", "M2 5l6-3 6 3-6 3z M2 8l6 3 6-3 M2 11l6 3 6-3"],
     component: ["Component", "M5 2h9v12H5 M2 4h6v3H2z M2 9h6v3H2z"],
     file_group: ["File group", "M1.5 4h5l2 2h6v7h-13z M1.5 4v-2h5l2 2h6v2"],
@@ -147,6 +149,8 @@ function treeItem(actions, scope, item, byParent) {
     action.setAttribute("aria-describedby", hint.id);
     action.dataset.treeNode = item.id;
     action.setAttribute("aria-pressed", String(state.selected === item.id));
+    if (item.id === scope)
+        action.setAttribute("aria-current", "location");
     action.addEventListener("dblclick", () => actions.open(item).catch(showError));
     treeGlyph(action, outline, "tree-type-glyph type-" + item.kind);
     const nameNode = element("span", "", "tree-node-name");
@@ -180,6 +184,8 @@ function treeByParent(response) {
         else
             byParent.set(item.parent, [item]);
     }
+    for (const children of byParent.values())
+        children.sort((a, b) => (a.layer_rank ?? Infinity) - (b.layer_rank ?? Infinity));
     return byParent;
 }
 function appendTreeItems(actions, scope, parent, list, byParent) {
@@ -194,6 +200,18 @@ function appendTreeItems(actions, scope, parent, list, byParent) {
 }
 export function paintStructure(response, actions) {
     const list = element("ul", "", "tree-root");
-    appendTreeItems(actions, response.parent, response.parent, list, treeByParent(response));
+    const ancestors = new Set(state.ancestors.map((item) => item.id));
+    const trail = new Map(state.ancestors.slice(1).map((item) => [item.id, item]));
+    for (const item of known.values()) {
+        if (!item.stub && item.parent && ancestors.has(item.parent) && item.parent !== response.parent && !trail.has(item.id)) {
+            trail.set(item.id, item);
+        }
+    }
+    for (const item of [...response.items, ...(response.groups ?? [])]) {
+        if (["part", "layer", "component", "directory", "file_group", "module"].includes(item.kind)) {
+            trail.set(item.id, item);
+        }
+    }
+    list.append(treeItem(actions, response.parent, { ...system, open_target: "map" }, treeByParent({ items: [...trail.values()] })));
     get("structure-tree").replaceChildren(list);
 }

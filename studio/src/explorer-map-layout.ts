@@ -1,13 +1,13 @@
 import { canvas, cards, details, get, showError, viewport } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 import { api } from "./studio-api.js";
-import type { MapResponse, StudioEdge, StudioItem } from "./studio-model.js";
+import type { MapEdge, MapResponse, StudioEdge, StudioItem } from "./studio-model.js";
 
 type LayoutMode = "groups" | "down" | "right";
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
 type Bounds = { left: number; right: number; top: number; bottom: number };
-type RoutedEdge = StudioEdge & { target: string };
+type RoutedEdge = MapEdge & { target: string };
 type LayoutNode = Size & { id: string; children?: LayoutNode[]; layoutOptions?: Record<string, string> };
 type LayoutGraph = {
   id: string;
@@ -43,11 +43,14 @@ declare global {
 }
 export type MapLayout = Size & DecodedLayout & {
   graphNodes: LayoutNode[]; edges: RoutedEdge[]; heights: ReadonlyMap<string, number>;
+  fitHeight: number;
+  margin?: Bounds;
 };
 export interface MapScene {
   plane: HTMLElement;
   svg: SVGSVGElement;
   layout: MapLayout;
+  shown: Set<string>;
 }
 
 let mapLayout: LayoutMode = "groups";
@@ -55,24 +58,25 @@ export const mapCardWidth = 224;
 
 function mapGraph(response: MapResponse, heights: ReadonlyMap<string, number>, mode: LayoutMode, edgeName: (edge: StudioEdge) => string) {
   const { parent, groups, edges } = response;
-  const items = [...response.items, ...response.stubs];
+  const items = response.items;
   const included = new Set([...items, ...groups].map((node) => node.id));
-  const graphEdges = edges.filter((edge): edge is RoutedEdge => !!edge.target && included.has(edge.source) && included.has(edge.target)
-    && edge.source !== edge.target);
-  const compact = !graphEdges.length || mode === "groups" && (groups.length > 0 || items.length > 2);
+  const drawn = edges.filter((edge): edge is RoutedEdge => edge.drawn && edge.target !== null);
+  const graphEdges = drawn.filter((edge) => edge.scope_class === "internal");
+  const ranked = new Set(items.flatMap((item) => item.layer_rank === undefined ? [] : [item.layer_rank])).size > 1;
+  const compact = !ranked && !graphEdges.length;
   const graphRoot = "map-root";
   const children = new Map<string, LayoutNode[]>();
-  const width = Math.max(400, (viewport.clientWidth || 1200) - details.clientWidth - 80);
-  const height = viewport.clientHeight || 700;
-  const aspect = String(Math.max(1.2, Math.min(3, width / height * 1.45)));
   const options = {
-    "elk.algorithm": !compact && graphEdges.length ? "layered" : "rectpacking",
-    "elk.direction": mode === "down" ? "DOWN" : "RIGHT", "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-    "elk.edgeRouting": "ORTHOGONAL", "elk.padding": "[top=38,left=38,bottom=36,right=38]",
-    "elk.separateConnectedComponents": "true", "elk.spacing.nodeNode": "40",
-    "elk.layered.spacing.nodeNodeBetweenLayers": "94",
-    "elk.rectpacking.widthApproximation.targetWidth": String(Math.max(400, Math.floor(width * .88))),
-    "elk.aspectRatio": aspect,
+    "elk.algorithm": compact ? "rectpacking" : "layered",
+    "elk.direction": ranked ? "UP" : mode === "down" || mode === "groups" && items.length > 4 && graphEdges.length > 8 ? "DOWN" : "RIGHT",
+    "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
+    "elk.padding": "[top=24,left=24,bottom=24,right=24]",
+    "elk.separateConnectedComponents": String(!ranked), "elk.spacing.nodeNode": "32",
+    "elk.layered.spacing.nodeNodeBetweenLayers": ranked ? "18" : "42",
+    "elk.rectpacking.widthApproximation.targetWidth": "936",
+    "elk.aspectRatio": "1.5",
+    ...(ranked ? { "elk.partitioning.activate": "true" }
+      : graphEdges.length > 8 ? { "elk.layered.wrapping.strategy": "MULTI_EDGE" } : {}),
   };
   const nodeId = (id: string) => "node:" + id;
   const groupChildren = (id: string) => {
@@ -98,17 +102,19 @@ function mapGraph(response: MapResponse, heights: ReadonlyMap<string, number>, m
       },
     });
   }
-  for (const item of items) {
-    append(item.stub ? parent : item.parent, {
+  for (const item of [...items].sort((a, b) => (a.layer_rank ?? Infinity) - (b.layer_rank ?? Infinity) || a.id.localeCompare(b.id))) {
+    append(item.parent, {
       id: nodeId(item.id), width: mapCardWidth,
       height: heights.get(item.id) ?? 0,
+      layoutOptions: ranked && item.layer_rank !== undefined
+        ? { "elk.partitioning.partition": String(item.layer_rank) } : undefined,
     });
   }
   // A stable subset guides dense placement. Every measured edge remains available for focus.
-  const represented = (compact ? [] : placementEdges(graphEdges)).map((edge) => {
+  const represented = (compact ? [] : placementEdges(graphEdges, ranked ? 12 : 24)).map((edge) => {
     const text = edgeName(edge);
     return { id: edge.id, sources: [nodeId(edge.source)], targets: [nodeId(edge.target)],
-      labels: [{ id: "label:" + edge.id, text, width: Math.min(225, text.length * 7 + 16), height: 26 }] };
+      labels: graphEdges.length > 8 ? [] : [{ id: "label:" + edge.id, text, width: Math.min(225, text.length * 7 + 16), height: 26 }] };
   });
   return {
     graph: { id: graphRoot, children: children.get(graphRoot) ?? [], edges: represented, layoutOptions: options },
@@ -116,20 +122,21 @@ function mapGraph(response: MapResponse, heights: ReadonlyMap<string, number>, m
       nodeIds: items.map((item) => nodeId(item.id)), frameIds: groups.map((group) => nodeId(group.id)),
       edgeIds: represented.map(({id}) => id), labelIds: represented.flatMap((edge) => edge.labels?.map(({id}) => id) ?? []),
     },
-    edges: graphEdges,
+    edges: drawn,
   };
 }
 
-function placementEdges(edges: RoutedEdge[]) {
-  if (edges.length <= 28) return edges;
+function placementEdges(edges: RoutedEdge[], limit: number) {
+  if (edges.length <= limit) return edges;
   const degree = new Map<string, number>();
-  return [...edges].sort((a, b) => (b.count ?? 1) - (a.count ?? 1) || a.id.localeCompare(b.id))
+  return [...edges].sort((a, b) => Number(b.origin === "declared") - Number(a.origin === "declared")
+      || (b.count ?? 1) - (a.count ?? 1) || a.id.localeCompare(b.id))
     .filter((edge) => {
       const count = degree.get(edge.source) ?? 0;
       if (count === 2) return false;
       degree.set(edge.source, count + 1);
       return true;
-    }).slice(0, 28);
+    }).slice(0, limit);
 }
 
 export async function layoutMap(
@@ -145,26 +152,47 @@ export async function layoutMap(
     item.children?.forEach(walk);
   };
   graph.children.forEach(walk);
-  return { ...placement.decodeLayout(model, expected), width: model.width, height: model.height, graphNodes, edges, heights };
+  const decoded = placement.decodeLayout(model, expected);
+  const width = Math.max(model.width, mapCardWidth + 48);
+  const fitHeight = model.height;
+  if (!response.stubs.length) return { ...decoded, width, height: fitHeight, fitHeight, graphNodes, edges, heights };
+
+  const left = width + 50;
+  let y = 52;
+  for (const stub of response.stubs) {
+    const id = "node:" + stub.id;
+    const height = heights.get(stub.id) ?? 0;
+    graphNodes.push({ id, height, width: mapCardWidth });
+    decoded.positions[id] = { x: left + 14, y };
+    y += height + 12;
+  }
+  const right = left + mapCardWidth + 28;
+  const bottom = Math.max(fitHeight, y);
+  return { ...decoded, width: right + 24, height: bottom + 12, fitHeight, graphNodes, edges, heights,
+    margin: { left, right, top: 24, bottom } };
 }
 
 export function mapRoutes(layout: MapLayout, edges: RoutedEdge[]) {
   if (edges.every((edge) => layout.routes.has(edge.id))) return layout.routes;
   const withoutPrefix = (id: string) => id.slice(5);
-  const positions = Object.fromEntries(Object.entries(layout.positions).map(([id, at]) =>
-    [withoutPrefix(id), at]));
+  const active = new Set(edges.flatMap((edge) => [edge.source, edge.target]));
+  const available = (id: string) => !layout.margin || layout.positions[id].x < layout.margin.left || active.has(withoutPrefix(id));
+  const positions = Object.fromEntries(Object.entries(layout.positions).filter(([id]) => available(id))
+    .map(([id, at]) => [withoutPrefix(id), at]));
   const frames = Object.fromEntries(Object.entries(layout.frames).map(([id, bounds]) => {
     const key = withoutPrefix(id);
     return [key, { ...bounds, header: layout.heights.get(key) ?? 35 }];
   }));
   for (const [id, frame] of Object.entries(frames)) positions[id] = { x: frame.left, y: frame.top };
-  const nodeSizes = Object.fromEntries(layout.graphNodes.filter((node) => !node.children).map(({ id, width, height }) =>
+  const nodeSizes = Object.fromEntries(layout.graphNodes.filter((node) => !node.children && available(node.id)).map(({ id, width, height }) =>
     [withoutPrefix(id), { width, height }]));
   const result = globalThis.ArchkeelReportLayout.routeUmlRelationships({
-    positions, nodeSizes, edges: edges.map((edge) => ({ ...edge, relationshipKind: edge.kind === "call" ? "calls" : edge.kind })),
+    positions, nodeSizes, edges: edges.filter((edge) => !layout.routes.has(edge.id))
+      .map((edge) => ({ ...edge, relationshipKind: edge.kind === "call" ? "calls" : edge.kind })),
     frames, cardWidth: mapCardWidth, gap: 24, laneGap: 18, rowGap: 34,
   });
-  return new Map(result.map((route) => [route.edgeId, route]));
+  for (const route of result) layout.routes.set(route.edgeId, route);
+  return layout.routes;
 }
 
 export function showMapLayoutControls(show: boolean) {
@@ -189,19 +217,21 @@ export function panMapTo(card: HTMLElement | null | undefined) {
   if (!card) return;
   const box = card.getBoundingClientRect();
   const stage = viewport.getBoundingClientRect();
-  const freeWidth = Math.max(200, stage.width - details.clientWidth);
-  viewport.scrollBy(box.x - stage.x - (freeWidth - box.width) / 2,
+  viewport.scrollBy(box.x - stage.x - (stage.width - box.width) / 2,
     box.y - stage.y - (stage.height - box.height) / 2);
 }
 export function placeMapLabel(path: SVGPathElement, label: HTMLButtonElement, obstacles: Bounds[]) {
   const halfWidth = label.offsetWidth / 2;
   const halfHeight = label.offsetHeight / 2;
+  const width = path.ownerSVGElement?.width.baseVal.value ?? 0;
+  const height = path.ownerSVGElement?.height.baseVal.value ?? 0;
   const length = path.getTotalLength();
   const candidates = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((fraction) => {
     const { x, y } = path.getPointAtLength(length * fraction);
     const box = { left: x - halfWidth, top: y - halfHeight,
       right: x + halfWidth, bottom: y + halfHeight };
-    const overlaps = obstacles.filter((other) => box.left < other.right &&
+    const clipped = box.left < 0 || box.top < 0 || box.right > width || box.bottom > height;
+    const overlaps = clipped ? Infinity : obstacles.filter((other) => box.left < other.right &&
       box.right > other.left && box.top < other.bottom && box.bottom > other.top).length;
     return { x, y, box, overlaps };
   });
@@ -224,11 +254,12 @@ export function mapPosition(node: HTMLElement, x: number, y: number, width?: num
 export function zoomMap(delta: number, whole = false) {
   const plane = cards.querySelector<HTMLElement>(".map-plane");
   if (!plane) return false;
-  const inset = parseFloat(getComputedStyle(canvas).paddingInlineEnd) + (details.hidden ? 0 : details.clientWidth);
-  const canvasFit = (viewport.clientWidth - inset - 26) / plane.offsetWidth;
+  const inset = 2 * parseFloat(getComputedStyle(canvas).paddingInlineEnd);
+  const canvasFit = (viewport.clientWidth - inset - 12) / plane.offsetWidth;
+  const fitHeight = Number(plane.dataset.fitHeight);
   const scale = delta
     ? Math.max(.12, Math.min(2.4, (parseFloat(plane.style.zoom) || 1) * (delta > 0 ? 1.2 : 1 / 1.2)))
-    : Math.max(whole ? .12 : .78, Math.min(1.24, canvasFit, (viewport.clientHeight - 102) / plane.offsetHeight));
+    : Math.max(whole || !details.hidden ? .12 : .58, Math.min(1.24, canvasFit, (viewport.clientHeight - 58) / fitHeight));
   plane.style.zoom = String(scale);
   get("zoom-level").textContent = Math.round(scale * 100) + "%";
   get("zoom-in").disabled = scale >= 2.4;
@@ -315,11 +346,12 @@ export function bindMapPanes() {
   get("inspector-toggle").addEventListener("click", () => {
     inspector(details.hidden);
     if (!details.hidden) details.focus({ preventScroll: true });
-    zoomMap(0);
   });
+  new ResizeObserver(() => zoomMap(0)).observe(viewport);
 }
 
 export function inspector(open: boolean) {
+  if (details.hidden === !open) return;
   details.hidden = !open;
   get("inspector-toggle").setAttribute("aria-pressed", String(open));
 }

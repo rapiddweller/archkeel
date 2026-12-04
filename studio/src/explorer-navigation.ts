@@ -5,7 +5,7 @@ import { get, details, element, viewport, notice, button, selectionHeading, show
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
 import { mapSearchArgs, prepareMap, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
 import { mapView } from "./explorer-map-view.js";
-import { inspector, loadMapScope } from "./explorer-map-layout.js";
+import { loadMapScope } from "./explorer-map-layout.js";
 import { itemKind, paintCards } from "./explorer-uml.js";
 
 function isMap(response: Page<StudioItem> | MapResponse): response is MapResponse {
@@ -51,7 +51,7 @@ export function createNavigation(
     }
     setStoryLink(null);
     get("story-controls").hidden = true;
-    get("view-title").textContent = "Architecture whiteboard";
+    get("view-title").textContent = "Architecture map";
     if (query || state.search) pageTrails.clear();
     const ancestorIds = new Set(ancestors.map((item) => item.id));
     for (const id of pageTrails.keys()) if (!ancestorIds.has(id)) pageTrails.delete(id);
@@ -74,7 +74,6 @@ export function createNavigation(
     selectionHeading(query ? "Search results" : current.name, query ? "Search" : group ? kind + " · includes descendants" : kind);
     details.append(element("p", "Select an element or open it with Enter or a double-click."));
     if (current.kind === "part") {
-      inspector(true);
       const part = response.coverage?.parts?.find((item) => "part:" + item.part === current.id);
       entryPointNotes(current.name, part?.entry_points);
     }
