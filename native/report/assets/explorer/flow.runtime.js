@@ -1774,6 +1774,17 @@
       : S.view === "diff"
         ? `Diff: recorded undeclared and allowed-unused dependencies · ${imports} · unproven permission is UNKNOWN.`
         : `As-Is: published imports by origin · ${imports}`;
+    let margin = root.querySelector(".atlas-boundary-margin");
+    if (!margin) {
+      margin = document.createElement("aside");
+      margin.className = "atlas-boundary-margin";
+      root.querySelector(".atlas-summary").after(margin);
+    }
+    const boundaryRows = scene.boundary || [];
+    margin.innerHTML = boundaryRows.length ? `<details><summary>Boundary relations · ${REPORT_SCENE.countLabel(boundaryRows.length, "origin record")}</summary><ul>${boundaryRows.map((cell) => {
+      const source = REPORT_SCENE.atlasModuleById(cell.source_id), target = REPORT_SCENE.atlasModuleById(cell.target_id);
+      return `<li>${atlasModuleLink(source, source.name)} → ${atlasModuleLink(target, target.name)} · ${cell.static_import ? "static" : "model"} · ${cell.import_sites ?? "UNKNOWN"}</li>`;
+    }).join("")}</ul></details>` : "";
     const inventoryComplete = atlasGlobalSymbolsComplete();
     cardHeights.clear(); scene.nodes.forEach((node) => {
       node.inventory = S.view === "target" ? "" : atlasInventory(node, inventoryComplete);

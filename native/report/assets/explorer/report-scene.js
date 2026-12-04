@@ -183,12 +183,14 @@
           state: "observed", label: cell.static_import ? `Import · observed, static × ${cell.import_sites}` : countLabel(cell.import_sites, "import"),
           tooltip: `${cell.import_sites ?? "UNKNOWN"} import sites; permission ${cell.permission}.`,
         }; });
+      const boundary = viewMode === "target" ? [] : ATLAS.cells.filter((cell) =>
+        ids.has(cell.source_id) !== ids.has(cell.target_id));
       const boundaryEdges = viewMode === "target"
         ? new Set(allDeclared.filter((edge) => ids.has(edge.source_id) !== ids.has(edge.target_id))
           .map((edge) => edge.id)).size
         : new Set(ATLAS.cells.filter((cell) => ids.has(cell.source_id) !== ids.has(cell.target_id))
           .map((cell) => `${cell.source_id}\0${cell.target_id}`)).size;
-      return { nodes, edges, declared, frames: [], atlas: true, moduleOverview: true, boundaryEdges };
+      return { nodes, edges, declared, frames: [], atlas: true, moduleOverview: true, boundaryEdges, boundary };
     }
 
     function atlasScene(level, viewMode) {
