@@ -7,6 +7,35 @@
 use super::*;
 use archkeel_facts::FactData;
 
+#[test]
+fn navigation_to_a_decorated_function_is_incomplete_without_a_definition_record() {
+    let tree = Tree::new(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/app/api.py",
+            "from contextlib import contextmanager\n@contextmanager\ndef lease():\n    yield\n",
+        ),
+        (
+            "src/app/client.py",
+            "from app.api import lease\ndef run(): return lease()\n",
+        ),
+    ]);
+    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (reply, coverage) = archkeel_python_collector::typed_reply_with_navigation(
+        &request.python().unwrap(),
+        &archkeel_python_collector::BUILD,
+        true,
+    )
+    .unwrap();
+    assert!(!reply
+        .facts
+        .source_call_candidates
+        .iter()
+        .any(|candidate| candidate.target == "app.api.lease"));
+    assert_eq!(coverage, archkeel_facts::envelope::CollectionState::Partial);
+    assert!(archkeel_store::ingest_typed(reply).is_ok());
+}
+
 fn reject_forged_navigation(forged: Reply) {
     assert_eq!(
         archkeel_store::ingest_typed(forged.clone())
