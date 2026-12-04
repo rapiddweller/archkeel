@@ -142,7 +142,7 @@ function paintFacets(response: MapResponse, selected: DiagramPaint["facet"]) {
   for (const node of get("map-facets").querySelectorAll<HTMLButtonElement>("button")) {
     const id = facets.find((facet) => facet.id === node.dataset.facet)!.id;
     const refusal = facetRefusal(id, state.artifact.kind, observedOnly);
-    node.disabled = refusal !== null && id !== "diff";
+    node.disabled = refusal !== null;
     node.setAttribute("aria-pressed", String(id === selected));
     node.title = refusal ?? (id === "diff" ? "Diff is shown in the Native report" : "Show " + node.textContent!.toLowerCase() + " relations");
   }

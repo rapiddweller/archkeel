@@ -1,0 +1,135 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Publish synthetic Studio datasets and serve them, so one Studio code path meets any shape."""
+
+import json
+import sqlite3
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from explorer_support import Browser, browser
+
+from archkeel.cli import core_explorer_http
+from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer_queries import populate
+from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+Row = dict[str, Any]
+VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")
+READY = "document.querySelector('#notice')?.dataset.scopeState === 'complete'"
+
+
+def topology(
+    layers: list[str],
+    per_layer: int,
+    *,
+    part: bool = True,
+    requires: bool = True,
+    planned: bool = False,
+) -> Row:
+    """Components in layers; each one requires the first component of the layer below."""
+    names = [f"{layer.lower()}-{n}" for layer in (layers or ["flat"]) for n in range(per_layer)]
+    rows = [
+        {
+            "id": name,
+            "name": name,
+            "part": "main" if part else None,
+            "parent": None,
+            "layer": layers[index // per_layer] if layers else None,
+            "planned": planned,
+            "public": [f"{name}:open"] if index % 3 == 0 else [],
+        }
+        for index, name in enumerate(names)
+    ]
+    edges = [
+        {"source": names[index], "target": names[index - per_layer], "through": []}
+        for index in range(per_layer, len(names))
+        if requires and layers
+    ]
+    return {
+        "version": 1,
+        "system_parts": [{"id": "main", "title": "main"}] if part else [],
+        "layers": [{"part": "main", "layers": layers}] if layers and part else [],
+        "components": rows,
+        "requires": edges,
+        "interfaces": [],
+        "modules": [],
+        "edges": [],
+    }
+
+
+def publish(folder: Path, data: Row, name: str = "snapshot") -> Path:
+    path = folder / f"{name}.sqlite"
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, data, folder)
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": data}),))
+
+    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "UNKNOWN")
+    return path
+
+
+def as_target(revision: str) -> Callable[..., Row]:
+    """A Target reply: no coverage, no measured counts, verdict operations refuse."""
+    real = core_explorer_http.query
+
+    def reply(path: Path, root: Path, operation: str, args: Row, **options: Any) -> Row:
+        if operation in VERDICT_OPERATIONS:
+            return {"snapshot": "s", "status": "not_available", "reason": "no verification"}
+        result = real(path, root, operation, args, **options)
+        if operation in {"overview", "map"}:
+            result["artifact"] = {"kind": "target", "contract_revision": revision}
+            result["coverage"] = None
+            for key in ("items", "groups", "stubs"):
+                for item in result.get(key, []):
+                    item.update(module_count=None, recorded_calls=None, unresolved_calls=None)
+        return result
+
+    return reply
+
+
+def as_artifact(kind: str | None) -> Callable[..., Row]:
+    real = core_explorer_http.query
+
+    def reply(path: Path, root: Path, operation: str, args: Row, **options: Any) -> Row:
+        result = real(path, root, operation, args, **options)
+        if operation == "overview" and kind:
+            result["artifact"] = {"kind": kind}
+        return result
+
+    return reply
+
+
+@contextmanager
+def studio(
+    folder: Path, snapshot: Path, width: int = 1440, height: int = 900
+) -> Iterator[tuple[Browser, str]]:
+    """A running Studio server and a Chrome at the given size."""
+    with _ExplorerServer(snapshot, folder, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(folder / "profile", width=width, height=height) as page:
+                yield page, f"http://127.0.0.1:{server.server_port}/"
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
+def open_studio(page: Browser, url: str) -> None:
+    page.send("Page.navigate", url=url)
+    page.wait(READY, 60)
+
+
+def open_scope(page: Browser, element: str, title: str) -> None:
+    page.evaluate(
+        f"""document.querySelector('.map-plane [data-element="{element}"]')
+        .dispatchEvent(new MouseEvent('dblclick', {{bubbles: true}}))"""
+    )
+    page.wait(
+        f"document.querySelector('#breadcrumbs strong')?.textContent === {title!r} && {READY}", 60
+    )

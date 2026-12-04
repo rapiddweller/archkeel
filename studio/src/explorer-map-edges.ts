@@ -10,6 +10,7 @@ export type Routed = { edge: RoutedEdge; from: Bounds; to: Bounds };
 export interface EdgeCounts {
   drawn: number;
   inside: number;
+  atScope: number;
   notDrawn: number;
   otherFacet: number;
   outside: number;
@@ -46,7 +47,7 @@ function border(box: Bounds, centre: Point, target: Point): Point {
 
 export function routeEdges(response: MapResponse, anchors: Anchors, facet: FacetId) {
   const kinds = facets.find((item) => item.id === facet)?.kinds ?? [];
-  const counts: EdgeCounts = { drawn: 0, inside: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0 };
+  const counts: EdgeCounts = { drawn: 0, inside: 0, atScope: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0 };
   const routed: Routed[] = [];
   for (const edge of response.edges) {
     const from = anchor(edge.source, anchors);
@@ -54,6 +55,7 @@ export function routeEdges(response: MapResponse, anchors: Anchors, facet: Facet
     if (edge.scope_class === "untargeted" || edge.target === null) counts.untargeted++;
     else if (edge.scope_class !== "internal") counts.outside++;
     else if (!kinds.includes(edge.kind)) counts.otherFacet++;
+    else if (edge.source === response.parent || edge.target === response.parent) counts.atScope++;
     else if (!edge.drawn) counts.notDrawn++;
     else if (!from || !to || from === to) counts.inside++;
     else {
@@ -67,6 +69,7 @@ export function routeEdges(response: MapResponse, anchors: Anchors, facet: Facet
 export function describeCounts(label: string, counts: EdgeCounts, incomplete: boolean) {
   const parts = [counts.drawn ? `${counts.drawn} drawn${counts.drawn > denseLimit ? " (faint: select an element)" : ""}` : "none drawn"];
   if (counts.inside) parts.push(`${counts.inside} inside one element`);
+  if (counts.atScope) parts.push(`${counts.atScope} to or from the open scope`);
   if (counts.notDrawn) parts.push(`${counts.notDrawn} not drawn (limit)`);
   if (counts.otherFacet) parts.push(`${counts.otherFacet} in other facets`);
   if (counts.outside) parts.push(`${counts.outside} outside scope`);

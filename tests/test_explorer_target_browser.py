@@ -1,0 +1,123 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Studio presents a Target, a Discovery and a Verification without inventing source checks."""
+
+import re
+from pathlib import Path
+
+import pytest
+from studio_dataset import (
+    as_artifact,
+    as_target,
+    open_scope,
+    open_studio,
+    publish,
+    studio,
+    topology,
+)
+
+from archkeel.cli import core_explorer_http
+
+REVISION = "sha256:21c9d1b186e4bbff358e0742da65f83498d5aecf764f60cdb2977fe29a8a010f"
+FACETS = (
+    "[...document.querySelectorAll('#map-facets button')]"
+    ".map(b => [b.dataset.facet, b.disabled, b.title])"
+)
+
+
+def test_target_shows_its_revision_and_no_source_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = topology(["Edge", "Core"], 2, part=False, planned=False)
+    data["components"][0]["planned"] = True
+    snapshot = publish(tmp_path, data)
+    monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        assert page.evaluate("document.getElementById('artifact-banner').textContent") == (
+            "Target architecture - contract revision 21c9d1b1 - no source verification"
+        )
+        assert page.evaluate(
+            "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
+        ) == [True, True]
+        facets = {name: (disabled, title) for name, disabled, title in page.evaluate(FACETS)}
+        for name in ("imports", "calls", "diff"):
+            assert facets[name][0] and facets[name][1].startswith("Not offered"), name
+        assert not facets["declared"][0] and not facets["structure"][0]
+        text = page.evaluate("document.body.innerText")
+        assert not re.search(r"\b(?:PASS|FAIL|UNKNOWN)\b|coverage|findings|windows", text, re.I)
+        assert page.evaluate(
+            "[...document.querySelectorAll('.map-tile.planned .uml-name')].map(n => n.textContent)"
+        ) == ["edge-0"]
+        assert page.evaluate(
+            "[...document.querySelectorAll('.map-tile.planned .uml-stereotype')]"
+            ".every(n => n.textContent.endsWith('planned'))"
+        )
+        assert page.evaluate(
+            "!document.querySelector('.map-tile .uml-stereotype').textContent.includes('unknown')"
+        )
+
+
+def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate(
+            "document.querySelector('.map-plane [data-element=\"component:edge-0\"]').click()"
+        )
+        page.wait("document.querySelector('#details h2')?.textContent === 'edge-0'")
+        page.wait("!!document.querySelector('#details .meta[title^=\"not measured\"]')")
+        details = page.evaluate("document.getElementById('details').innerText")
+        assert "Calls: —" in details
+        assert not re.search(r"No call sites|calls have a resolved|indexed files|coverage", details)
+        assert page.evaluate("document.querySelector('.map-call-count')") is None
+
+
+def test_an_empty_target_says_that_no_component_is_declared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    empty = topology([], 0, part=False)
+    empty["components"] = []
+    snapshot = publish(tmp_path, empty)
+    monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        assert page.evaluate("document.querySelector('.map-empty').textContent") == (
+            "No components declared yet"
+        )
+        assert page.evaluate("document.getElementById('artifact-banner').hidden") is False
+
+
+def test_discovery_offers_no_declared_facet_and_no_verdict_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = publish(tmp_path, topology([], 4, requires=False))
+    monkeypatch.setattr(core_explorer_http, "query", as_artifact("discovery"))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        assert page.evaluate("document.getElementById('artifact-banner').hidden")
+        assert page.evaluate(
+            "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
+        ) == [True, True]
+        facets = {name: disabled for name, disabled, _ in page.evaluate(FACETS)}
+        assert facets["declared"] and facets["interfaces"] and facets["diff"]
+        assert not facets["imports"] and not facets["calls"]
+
+
+@pytest.mark.parametrize("artifact", [None, "verification"])
+def test_a_snapshot_without_an_artifact_is_a_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, artifact: str | None
+) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+    monkeypatch.setattr(core_explorer_http, "query", as_artifact(artifact))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        assert page.evaluate("document.getElementById('artifact-banner').hidden")
+        assert page.evaluate("document.getElementById('rule-verdicts').hidden") is False
+        open_scope(page, "part:main", "main")
+        facets = {name: disabled for name, disabled, _ in page.evaluate(FACETS)}
+        assert not facets["declared"] and not facets["diff"]
