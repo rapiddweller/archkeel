@@ -47,7 +47,7 @@ viewport.addEventListener("keydown", (event) => {
 let drag = null;
 viewport.addEventListener("pointerdown", (event) => {
     if (event.pointerType !== "mouse" || event.button !== 0 ||
-        (event.target instanceof Element && event.target.closest("button,a,pre,.edge-hit")))
+        (event.target instanceof Element && event.target.closest("button,a,pre,.edge-hit,[role=button]")))
         return;
     drag = [event.clientX + viewport.scrollLeft, event.clientY + viewport.scrollTop];
     viewport.dataset.panning = "";

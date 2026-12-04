@@ -11,6 +11,8 @@ export interface StudioItem {
   languages?: string[];
   language_unknown?: boolean;
   stub?: boolean;
+  context?: StudioItem[];
+  has_children?: boolean;
   responsibilities?: string[];
   public?: string[];
   collapsed?: boolean;
@@ -21,6 +23,8 @@ export interface StudioItem {
   member_coverage?: Record<string, string>;
   members_complete?: boolean;
   annotation?: string;
+  evidence_ids?: string[];
+  declaration_evidence?: { path: string; line: number; evidence_id: string; reference: string }[];
   open_target?: "map" | "source";
 }
 
@@ -50,6 +54,7 @@ export interface StudioEdge {
   count?: number;
   evidence?: { path: string; line: number; role?: string; reference?: string | null }[];
   evidence_total?: number;
+  evidence_ids?: string[];
 }
 
 export interface StudioEntryPoint {
@@ -70,15 +75,21 @@ export interface StudioCoverage {
 }
 
 export interface MapResponse {
-  snapshot?: string;
+  snapshot: string;
   parent: string;
+  view: string;
   items: StudioItem[];
   groups: StudioItem[];
+  stubs: StudioItem[];
   edges: StudioEdge[];
   next_cursor: string | null;
+  total: number;
+  group_total: number;
+  stub_total: number;
+  edge_total: number;
+  scope_complete: boolean;
   coverage?: StudioCoverage;
   module_overview?: boolean;
   module_total?: number | null;
   scope_truncated?: boolean;
-  edges_truncated?: boolean;
 }

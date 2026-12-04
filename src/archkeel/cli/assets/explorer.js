@@ -1,7 +1,7 @@
 import { api, fetchSource } from "./studio-api.js";
 import { state, label } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
-import { focusMap, mapParents, loadMapFocus, appendSelectionNotes, unknownCalls } from "./explorer-map.js";
+import { focusMap, mapParents, appendSelectionNotes, unknownCalls } from "./explorer-map.js";
 import { derivedMapGroup, mapView, relationDirection, relationLabel } from "./explorer-map-view.js";
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
@@ -48,7 +48,6 @@ export function updateOverview({ coverage = {} }) {
             details.append(element("p", (part.part || part.language || "Scan") + " · Call analysis unavailable."));
         else if (part.language === "rust")
             details.append(element("p", "Rust · Direct calls to local functions."));
-        entryPointNotes(part.part || part.language || "Scan", part.entry_points);
         if (part.files_indexed == null)
             continue;
         const counts = [part.files_indexed + " indexed files"];
@@ -160,9 +159,6 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const request = ++state.request;
         state.selected = item.id;
         inspector(true);
-        await loadMapFocus(item);
-        if (request !== state.request)
-            return;
         focusMap(item.id, showEvidence);
         for (const card of cards.querySelectorAll("[data-element]")) {
             card.setAttribute("aria-pressed", String(card.dataset.element === item.id));
@@ -174,8 +170,6 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const coverageNote = coverage?.complete === true && !coverage.truncated
             ? "Topology complete within the scan scope." : "Snapshot coverage incomplete or unknown; connections may be missing.";
         details.append(element("p", coverageNote, "meta"));
-        if (mapView.response?.edges_truncated)
-            details.append(element("p", "This map omits some connections.", "meta"));
         if (item.path)
             details.append(breakPath(element("p", "", "meta"), item.path));
         const parts = (coverage?.parts ?? []).filter(part => !item.language || part.language === item.language);
@@ -245,30 +239,43 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         }
         await load();
     }
+    function appendRelation(relation) {
+        const text = relationDirection(relation) + " · " + relationLabel(relation);
+        const link = button(text, () => showEvidence(relation), "detail-btn");
+        details.append(breakPath(link, text));
+    }
+    function showRelationList(edges, title) {
+        ++state.request;
+        inspector(true);
+        selectionHeading(title, "Relations");
+        for (const edge of edges)
+            appendRelation(edge);
+        details.focus({ preventScroll: true });
+    }
     async function showAggregates(edges, title) {
         const request = ++state.request;
         inspector(true);
         selectionHeading(title, "Relations");
         for (const edge of edges) {
             if (!edge.aggregate_id) {
-                const text = relationDirection(edge) + " · " + relationLabel(edge);
-                const link = button(text, () => showEvidence(edge), "detail-btn");
-                details.append(breakPath(link, text));
+                appendRelation(edge);
                 continue;
             }
             let cursor = "";
             do {
-                const result = await api("relations", { aggregate: edge.aggregate_id, limit: 30, cursor });
+                const result = await api("relations", { aggregate: edge.aggregate_id, limit: 200, cursor });
                 if (request !== state.request)
                     return;
                 if (!cursor && result.total !== undefined && result.count !== undefined && result.total !== result.count) {
                     details.append(element("p", result.total + " relations · " + result.count + (edge.kind === "import" ? " recorded imports" : " recorded sites"), "meta"));
                 }
-                for (const relation of result.items) {
-                    const text = relationDirection(relation) + " · " + relationLabel(relation);
-                    const link = button(text, () => showEvidence(relation), "detail-btn");
-                    details.append(breakPath(link, text));
-                }
+                if (!cursor)
+                    for (const origin of result.origin_counts) {
+                        const label = [origin.part, origin.source_kind, origin.kind].filter(Boolean).join(" · ");
+                        details.append(element("p", label + " · " + origin.total + " relations · " + origin.count + " recorded", "meta"));
+                    }
+                for (const relation of result.items)
+                    appendRelation(relation);
                 cursor = result.next_cursor;
             } while (cursor);
         }
@@ -376,7 +383,42 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             breadcrumbs(showScope, true);
         }
     }
-    return { drawArrows, open, select, showEvidence, showSource };
+    async function showSymbol(item, request) {
+        inspector(true);
+        const edges = mapView.response?.edges.filter((edge) => edge.source === item.id || edge.target === item.id) ?? [];
+        if (edges.length)
+            details.append(button("Symbol relations · " + edges.length, () => showRelationList(edges, item.name), "detail-btn"));
+        details.append(element("h3", "Declaration evidence"));
+        const evidence = item.declaration_evidence ?? [];
+        for (const site of evidence) {
+            const text = site.path + ":" + site.line + " · " + site.evidence_id;
+            details.append(breakPath(button("", () => showSource(site.reference), "detail-btn"), text));
+        }
+        if ((item.evidence_ids?.length ?? 0) > evidence.length && item.declaration_evidence) {
+            details.append(element("p", "Some declaration evidence locations are missing.", "unknown"));
+        }
+        if (!item.source) {
+            details.append(element("p", "No source location recorded for this declaration."));
+            return;
+        }
+        details.append(element("h3", "Signature in source"));
+        const preview = element("pre", "Loading source…", "symbol-source");
+        details.append(preview);
+        try {
+            const { lines, start, line, truncated_lines } = await fetchSource(item.source, 16);
+            if (request !== state.request)
+                return;
+            if (truncated_lines === null)
+                preview.before(element("p", "Source truncation is unknown.", "unknown"));
+            preview.textContent = lines.slice(line - start).map((text, index) => (truncated_lines?.includes(line + index) ? "[Line truncated] " : "") + text).join("\n");
+        }
+        catch (error) {
+            if (request !== state.request)
+                return;
+            preview.replaceWith(element("p", error instanceof Error ? error.message : "Source is unavailable."));
+        }
+    }
+    return { drawArrows, open, select, showEvidence, showSource, showRelationList, showSymbol };
 }
 export async function showRules(cursor = "") {
     const panel = get("rule-verdicts");

@@ -3,9 +3,9 @@ import type { MapResponse, StudioItem } from "./studio-model.js";
 import { state, pageTrails } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
-import { mapScope, mapSearchArgs, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
-import { mapEdgeName } from "./explorer-map-view.js";
-import { layoutMap, mapPage } from "./explorer-map-layout.js";
+import { mapSearchArgs, prepareMap, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
+import { mapView } from "./explorer-map-view.js";
+import { inspector, loadMapScope } from "./explorer-map-layout.js";
 import { itemKind, paintCards } from "./explorer-uml.js";
 
 function isMap(response: Page<StudioItem> | MapResponse): response is MapResponse {
@@ -13,7 +13,8 @@ function isMap(response: Page<StudioItem> | MapResponse): response is MapRespons
 }
 
 export function createNavigation(
-  actions: MapActions & { showSource(reference: string): Promise<void> }, stopStoryPlayback: () => void,
+  actions: MapActions & { showSource(reference: string): Promise<void>; showSymbol(item: StudioItem, request: number): Promise<void> },
+  stopStoryPlayback: () => void,
 ) {
   async function showScope(ancestors: StudioItem[], query: string | null = null) {
     const request = ++state.request;
@@ -21,45 +22,39 @@ export function createNavigation(
     const current = ancestors.at(-1)!;
     const trail = query || state.search ? [""] : (pageTrails.get(current.id) ?? [""]);
     const cursor = trail.at(-1) ?? "";
-    const useMap = mapScope(current, query);
-    let response, layout;
-    try {
-      response = await (useMap ? mapPage(current, null)
-        : api<Page<StudioItem>>(query ? "search" : "children", { ...(query ? mapSearchArgs(current.id, query) : { parent: current.id }), limit: 12, cursor }));
-      if (request !== state.request) return;
-      if (isMap(response)) {
-        const first = response;
-        const groups = new Map(first.groups.map((group) => [group.id, group]));
-        const edges = new Map(first.edges.map((edge) => [edge.id, edge]));
-        let next = first.next_cursor;
-        while (next) {
-          const page = await mapPage(current, next);
-          if (request !== state.request) return;
-          if (page.snapshot !== first.snapshot || page.parent !== first.parent || page.next_cursor === next) {
-            throw new Error("The architecture scope changed while loading.");
-          }
-          first.items.push(...page.items);
-          for (const group of page.groups) groups.set(group.id, group);
-          for (const edge of page.edges) edges.set(edge.id, edge);
-          first.edges_truncated = true;
-          next = page.next_cursor;
-        }
-        first.groups = [...groups.values()];
-        first.edges = [...edges.values()];
-        first.next_cursor = null;
+    const active = () => request === state.request;
+    function failed(error: unknown) {
+      if (!active()) return;
+      showError(error, () => showScope(ancestors, query));
+      if (!query) {
+        notice.dataset.scopeState = "partial";
+        notice.prepend("Partial scope: " + current.name + ". ");
       }
-      if (isMap(response) && response.items.length) layout = await layoutMap(response, mapEdgeName);
-      if (request !== state.request) return;
+    }
+    let response, prepared = null;
+    if (!query) {
+      notice.dataset.scopeState = "loading";
+      notice.textContent = "Loading scope: " + current.name;
+    }
+    try {
+      response = await (query
+        ? api<Page<StudioItem>>("search", { ...mapSearchArgs(current.id, query), limit: 12, cursor })
+        : loadMapScope(current, active));
+      if (!response || !active()) return;
+      if (isMap(response) && (response.items.length || response.groups.length || response.stubs.length)) {
+        prepared = await prepareMap(response, actions);
+      }
+      if (!active()) return;
     } catch (error) {
-      if (request === state.request) showError(error, () => showScope(ancestors, query));
+      failed(error);
       return;
     }
     setStoryLink(null);
     get("story-controls").hidden = true;
     get("view-title").textContent = "Architecture whiteboard";
     if (query || state.search) pageTrails.clear();
-    const active = new Set(ancestors.map((item) => item.id));
-    for (const id of pageTrails.keys()) if (!active.has(id)) pageTrails.delete(id);
+    const ancestorIds = new Set(ancestors.map((item) => item.id));
+    for (const id of pageTrails.keys()) if (!ancestorIds.has(id)) pageTrails.delete(id);
     const selection = current.id === state.ancestors.at(-1)?.id && query === state.search ? state.selected : null;
     state.ancestors = ancestors;
     state.selected = selection;
@@ -69,6 +64,7 @@ export function createNavigation(
     state.search = query;
     viewport.scrollTo(0, 0);
     notice.textContent = "";
+    delete notice.dataset.scopeState;
     setMapControls(true);
     breadcrumbs(showScope);
     get("map").setAttribute("aria-pressed", "true");
@@ -78,6 +74,7 @@ export function createNavigation(
     selectionHeading(query ? "Search results" : current.name, query ? "Search" : group ? kind + " · includes descendants" : kind);
     details.append(element("p", "Select an element or open it with Enter or a double-click."));
     if (current.kind === "part") {
+      inspector(true);
       const part = response.coverage?.parts?.find((item) => "part:" + item.part === current.id);
       entryPointNotes(current.name, part?.entry_points);
     }
@@ -92,7 +89,18 @@ export function createNavigation(
     pageTrails.set(current.id, trail);
     get("previous").hidden = get("more").hidden = true;
     if (current.id === "system" && !query) updateOverview(response);
-    if (isMap(response)) return showMapResponse(response, request, actions, layout);
+    if (isMap(response)) {
+      try {
+        showMapResponse(response, actions, prepared);
+        notice.dataset.scopeState = "complete";
+        if (current.id.startsWith("definition:")) await actions.showSymbol(current, request);
+      } catch (error) {
+        failed(error);
+      }
+      return;
+    }
+    mapView.response = null;
+    mapView.scene = null;
     setMapTree(current, response, query, actions);
     paintCards(actions);
     try { await readEdges(actions.drawArrows); }
@@ -102,20 +110,16 @@ export function createNavigation(
   async function changePage(forward: boolean) {
     const scope = state.ancestors.at(-1)!.id;
     const trail = pageTrails.get(scope);
-    if (!trail || (forward ? !state.cursor : trail.length < 2)) return;
+    if (!state.search || !trail || (forward ? !state.cursor : trail.length < 2)) return;
     const next = forward ? [...trail, state.cursor!] : trail.slice(0, -1);
     const request = ++state.request;
     const current = state.ancestors.at(-1)!;
-    const useMap = mapScope(current, state.search);
     const cursor = next.at(-1) ?? "";
-    const args = state.search ? mapSearchArgs(scope, state.search) : { parent: scope };
-    const result = await (useMap ? mapPage(current, cursor)
-      : api<Page<StudioItem>>(state.search ? "search" : "children", { ...args, cursor, limit: 12 }));
+    const result = await api<Page<StudioItem>>("search", { ...mapSearchArgs(scope, state.search), cursor, limit: 12 });
     if (request !== state.request) return;
     pageTrails.set(scope, next);
     state.items = result.items;
     state.cursor = result.next_cursor;
-    if (isMap(result)) return showMapResponse(result, request, actions);
     setMapTree(current, result, state.search, actions);
     paintCards(actions);
     viewport.scrollTo(0, 0);

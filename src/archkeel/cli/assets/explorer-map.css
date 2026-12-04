@@ -52,15 +52,17 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-plane { position: relative; margin: auto; isolation: isolate; }
 .map-plane .card, .map-group { position: absolute; }
 .map-plane .card { z-index: 3; overflow: hidden; text-wrap: pretty; }
+.map-measure { position: absolute; visibility: hidden; inset: 0 auto auto 0; }
+.map-measure :is(.card, .map-group-title) { position: relative; }
 .map-plane .map-collapsed { border-style: dashed; }
-.map-plane .uml-head .uml-name { white-space: normal; overflow-wrap: anywhere; }
-.map-plane .uml-head .uml-purpose { -webkit-line-clamp: 3; }
-.map-plane .map-card-path { margin-top: 4px; font-size: 10px; overflow-wrap: normal; overflow: hidden; }
-.map-component-meta { margin-top: 5px; white-space: nowrap; }
-.map-plane .map-public-entry {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  width: calc(100% + 30px); overflow-wrap: anywhere; color: var(--accent-text);
+.map-plane .map-stub { border-style: dotted; background: var(--surface-2); }
+.map-plane .uml-head :is(.uml-name, .uml-stereotype, .uml-purpose, .map-stub-context, .map-card-path, .map-public-entry) {
+  display: block; white-space: normal; overflow-wrap: anywhere;
 }
+.map-plane :is(.map-stub-context, .map-card-path) { margin-top: 4px; font-size: 10px; }
+.symbol-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+.map-component-meta { margin-top: 5px; white-space: nowrap; }
+.map-plane .map-public-entry { color: var(--accent-text); }
 .map-unknown { color: var(--unknown-text); font: 10px/1.4 var(--font-mono); }
 .map-call-count { color: var(--ink-muted); font: 10px/1.4 var(--font-mono); white-space: nowrap; }
 .map-call-count .unknown { display: inline; }
@@ -76,7 +78,7 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-group.directory { background: transparent; border-color: var(--line); }
 .map-group-title {
   position: absolute; z-index: 3; display: flex; align-items: center; gap: 6px;
-  inset: 0 0 auto; height: 35px; padding: 6px 12px; border: 0; border-radius: 10px 10px 0 0;
+  inset: 0 0 auto; min-height: 35px; padding: 6px 12px; border: 0; border-radius: 10px 10px 0 0;
   background: var(--surface-1); overflow-wrap: anywhere; font-weight: 650;
 }
 .map-group-title small {
@@ -94,6 +96,8 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-edges g path.unknown { stroke: var(--unknown); stroke-dasharray: 2 5; }
 .map-edges g path.map-proven { stroke: var(--pass); }
 .map-edges g path.map-static { stroke: #8b5cf6; stroke-dasharray: 2 3; }
+.map-edges g path.map-edge-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.map-edges g path.map-edge-hit:focus-visible { stroke: var(--accent); stroke-width: 4; outline: none; }
 .map-edges g path.map-pulse { display: none; stroke: var(--accent); stroke-width: 3; }
 .map-edges .map-active-edge path.map-pulse {
   display: block; stroke-dasharray: .055 .945; animation: map-direction 2.2s linear infinite;
@@ -104,8 +108,8 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 }
 .map-edge-label {
   position: absolute; z-index: 4; transform: translate(0, -2px); padding: 2px 6px;
-  color: var(--ink-muted); font-size: 11px; white-space: nowrap; text-overflow: ellipsis;
-  overflow: hidden; box-shadow: 0 0 0 2px var(--surface-0);
+  color: var(--ink-muted); font-size: 12px; max-width: 225px; overflow-wrap: anywhere;
+  box-shadow: 0 0 0 2px var(--surface-0);
 }
 .map-edge-label.centered { transform: translate(-50%, -50%); }
 .map-edge-label.map-unknown { color: var(--unknown-text); }
@@ -139,7 +143,7 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .tree-row .tree-select[aria-pressed="true"] {
   border-color: var(--accent); color: var(--accent-text); background: var(--accent-subtle);
 }
-.tree-node-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-node-name { min-width: 0; overflow-wrap: anywhere; }
 .tree-row .tree-disclosure, .tree-leaf-dot {
   display: grid; place-items: center; flex: 0 0 21px; width: 21px; min-height: 29px;
   padding: 0; color: var(--ink-muted);
