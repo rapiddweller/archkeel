@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{Coverage, Evidence, EvidenceFacts, Facts, Role};
+use archkeel_facts::envelope::{Coverage, Evidence, EvidenceFacts, Facts, ProtocolVersion, Role};
 use archkeel_facts::identity::inside;
 use archkeel_facts::{CallFact, FactData, Section, SymbolFact};
 
@@ -160,7 +160,11 @@ pub(crate) fn index(facts: &Facts) -> Envelope<'_> {
 
 /// The envelope checks. They run on the typed reply, before its records are converted.
 /// `names` are the section names of the reply, in reply order.
-pub(crate) fn envelope(facts: &Facts, names: &[&str]) -> Result<(), String> {
+pub(crate) fn envelope(
+    facts: &Facts,
+    names: &[&str],
+    version: ProtocolVersion,
+) -> Result<(), String> {
     decoder_checks(facts)?;
     let selected = coverage_checks(&facts.coverage)?;
     let inputs = unique(
@@ -205,7 +209,7 @@ pub(crate) fn envelope(facts: &Facts, names: &[&str]) -> Result<(), String> {
         facts.evidence.iter().map(|item| item.id.as_str()),
         "evidence id",
     )?;
-    evidence_checks(facts, &inputs)?;
+    evidence_checks(facts, &inputs, version)?;
     capability_checks(facts, names)?;
     Ok(())
 }
@@ -237,7 +241,11 @@ fn owned_files(facts: &Facts) -> Result<(), String> {
     Ok(())
 }
 
-fn evidence_checks(facts: &Facts, inputs: &HashSet<&str>) -> Result<(), String> {
+fn evidence_checks(
+    facts: &Facts,
+    inputs: &HashSet<&str>,
+    version: ProtocolVersion,
+) -> Result<(), String> {
     for entry in &facts.evidence {
         if !inside(&entry.file) {
             return Err("evidence path escapes source snapshot".to_owned());
@@ -263,7 +271,54 @@ fn evidence_checks(facts: &Facts, inputs: &HashSet<&str>) -> Result<(), String> 
             Some(_) => {}
         }
     }
+    signature_references(facts, &by_id, version)?;
     navigation_checks(facts, &by_id)
+}
+
+fn signature_references(
+    facts: &Facts,
+    by_id: &HashMap<&str, &Evidence>,
+    version: ProtocolVersion,
+) -> Result<(), String> {
+    for section in &facts.sections {
+        let Section::Symbols(rows) = section else {
+            continue;
+        };
+        for row in rows {
+            let (SymbolFact::Function(call) | SymbolFact::Method(call)) = &row.data else {
+                continue;
+            };
+            let spans = [
+                call.signature_evidence_id.as_ref(),
+                call.parameter_list_evidence_id.as_ref(),
+                call.returns_evidence_id.as_ref(),
+            ]
+            .into_iter()
+            .chain(call.parameters.iter().flat_map(|parameter| {
+                [
+                    parameter.position_evidence_id.as_ref(),
+                    parameter.annotation_evidence_id.as_ref(),
+                ]
+            }));
+            for id in spans.flatten() {
+                let site = by_id
+                    .get(id.as_str())
+                    .ok_or("dangling signature evidence reference")?;
+                signature_range(site, version)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn signature_range(site: &Evidence, version: ProtocolVersion) -> Result<(), String> {
+    if !version.has_callable_evidence() {
+        return Err("signature evidence needs Facts 13 or later".to_owned());
+    }
+    let lines = i64::try_from(site.excerpt.bytes().filter(|byte| *byte == b'\n').count()).ok();
+    (lines.and_then(|lines| site.line.checked_add(lines)) == Some(site.end_line))
+        .then_some(())
+        .ok_or_else(|| "invalid signature evidence range".to_owned())
 }
 
 fn navigation_checks(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<(), String> {

@@ -27,6 +27,9 @@ The same hook checks direct-call witnesses for functions and methods.
 A method witness must keep the caller and target on the same nominal type.
 Each direct target cites the written operation at that call site.
 The operation distinguishes a function path from an inherent method on written `self`.
+The witness records the measured crate target root so the check can bind `crate::` paths.
+The operation citation binds the call ID, declaration ID, root, and proof kind.
+Written text without this binding cannot supply a direct target.
 The Store checks references and ranges. Its legacy import-bound witness check stays in place.
 The Frame carries the checked facts to Shared Query.
 

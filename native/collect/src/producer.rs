@@ -12,7 +12,7 @@ use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStat
 use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
-use archkeel_facts::{GapFact, Section};
+use archkeel_facts::{CallFact, CommonData, GapFact, IntoSection, Section};
 
 /// Producer-owned preparation, before a collector starts.
 pub(crate) struct Plan {
@@ -126,6 +126,16 @@ impl Ready {
 
 /// Run the checks that only the collector of the reply profile knows (AD-688).
 pub fn check(facts: &Facts) -> Result<(), String> {
+    if facts.profile != Profile::Rust
+        && facts
+            .sections
+            .iter()
+            .filter_map(CallFact::records)
+            .flatten()
+            .any(|row| row.data.data().written_target.is_some())
+    {
+        return Err("unregistered written call target".to_owned());
+    }
     match facts.profile {
         Profile::Python => archkeel_python_collector::check(facts),
         Profile::Dart => archkeel_dart_collector::check(facts),

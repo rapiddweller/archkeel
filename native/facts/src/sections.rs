@@ -146,17 +146,17 @@ section_facts! {
 
 section_facts! {
     /// The kinds of the `calls` section.
-    pub enum CallFact in Calls {
+    pub enum CallFact in Calls with CallData {
         /// The calls of one scope.
-        Calls(CallData),
+        Calls,
         /// A call.
-        Call(CallData),
+        Call,
         /// A call with one proven target.
-        ResolvedCall(CallData),
+        ResolvedCall,
         /// A call with a target that is only partly proven.
-        PartiallyResolvedCall(CallData),
+        PartiallyResolvedCall,
         /// A call with no proven target.
-        UnresolvedCall(CallData),
+        UnresolvedCall,
     }
 }
 

@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use proc_macro2::Span;
+use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
@@ -145,6 +146,10 @@ impl Reader<'_, '_> {
                 expression: site.expression.clone(),
                 site: self.walker.site(site.span),
                 end_column: i64::try_from(site.span.end().column).unwrap_or(i64::MAX),
+                callee: site
+                    .callee
+                    .filter(|span| span.byte_range().len() <= 4096)
+                    .and_then(crate::site::Site::exact),
                 reason,
                 self_method,
             });
@@ -199,6 +204,7 @@ fn plain_self(expr: &Expr) -> bool {
 
 struct Written {
     span: Span,
+    callee: Option<Span>,
     expression: String,
     path: Vec<String>,
     reason: Option<&'static str>,
@@ -235,7 +241,7 @@ impl Body {
 
     fn site(
         &mut self,
-        span: Span,
+        (span, callee): (Span, Option<Span>),
         expression: String,
         path: Vec<String>,
         reason: Option<&'static str>,
@@ -246,6 +252,7 @@ impl Body {
             .then_some("The call is in a nested callable or item");
         self.sites.push(Written {
             span,
+            callee,
             expression,
             path,
             reason: reason.or(deferred),
@@ -325,7 +332,10 @@ impl<'ast> Visit<'ast> for Body {
             ),
         };
         self.site(
-            call.paren_token.span.join(),
+            (
+                call.paren_token.span.join(),
+                call.func.span().join(call.paren_token.span.open()),
+            ),
             callee.0,
             callee.1,
             callee.2,
@@ -336,7 +346,10 @@ impl<'ast> Visit<'ast> for Body {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         self.site(
-            call.method.span(),
+            (
+                call.method.span(),
+                call.receiver.span().join(call.method.span()),
+            ),
             plain(&call.method),
             Vec::new(),
             Some("Method dispatch is outside local function resolution"),
@@ -354,7 +367,7 @@ impl<'ast> Visit<'ast> for Body {
     fn visit_macro(&mut self, call: &'ast syn::Macro) {
         let path: Vec<_> = call.path.segments.iter().map(|s| plain(&s.ident)).collect();
         self.site(
-            call.delimiter.span().join(),
+            (call.delimiter.span().join(), None),
             format!("{}!", path.join("::")),
             Vec::new(),
             Some("Macro expansion can contain calls that are not read"),

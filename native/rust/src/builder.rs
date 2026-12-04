@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use archkeel_facts::data::{GapData, GapEffect};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::envelope::{Evidence, FileFact};
+use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::nested::CallOperation;
 use archkeel_facts::vocab::{Area, EvidenceClass, ResolutionDimension};
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
 
@@ -96,7 +98,6 @@ pub(crate) struct Builder {
     pub(crate) evidence: BTreeMap<String, Evidence>,
     pub(crate) files: Vec<FileFact>,
     pub(crate) calls: Vec<Record<archkeel_facts::CallFact>>,
-    pub(crate) direct_calls: Vec<archkeel_facts::nested::DirectCall>,
     pub(crate) imports: Vec<Record<ImportFact>>,
     pub(crate) symbols: Vec<Record<SymbolFact>>,
     pub(crate) targets: Vec<Target>,
@@ -259,6 +260,30 @@ impl Builder {
         id
     }
 
+    pub(crate) fn cite_span(&mut self, rel: &str, site: &Site) -> EvidenceId {
+        let mut evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
+        let id = span_id(&evidence);
+        evidence.id = EvidenceId::new(&id);
+        let evidence_id = evidence.id.clone();
+        self.evidence.insert(id, evidence);
+        evidence_id
+    }
+
+    pub(crate) fn cite_call_span(
+        &mut self,
+        rel: &str,
+        site: &Site,
+        call: &FactId,
+        target: (&FactId, &ModuleName, CallOperation),
+    ) -> EvidenceId {
+        let mut evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
+        let id = call_span_id(&evidence, call, target);
+        evidence.id = EvidenceId::new(&id);
+        let evidence_id = evidence.id.clone();
+        self.evidence.insert(id, evidence);
+        evidence_id
+    }
+
     pub(crate) fn problem(&mut self, problem: &Problem, modules: &BTreeMap<&str, &str>) {
         let module = modules.get(problem.file.as_str()).copied().unwrap_or("");
         self.gap(&problem.reason, None, module);
@@ -277,6 +302,38 @@ impl Builder {
         file.package = PackageName::new(package);
         self.files.push(file);
     }
+}
+
+/// Identify an exact span by its location and text, apart from a display excerpt.
+fn span_id(evidence: &Evidence) -> String {
+    stable_id(
+        "RSSPAN",
+        &[
+            Part::Text(&evidence.file),
+            Part::Number(evidence.line),
+            Part::Number(evidence.end_line),
+            Part::Number(evidence.column),
+            Part::Text(&evidence.excerpt),
+        ],
+    )
+}
+
+/// Bind the exact operation citation to the call and the producer's selected declaration.
+pub(crate) fn call_span_id(
+    evidence: &Evidence,
+    call: &FactId,
+    (definition, root, operation): (&FactId, &ModuleName, CallOperation),
+) -> String {
+    stable_id(
+        "RSCALLPROOF",
+        &[
+            Part::Text(&span_id(evidence)),
+            Part::Text(call.as_str()),
+            Part::Text(definition.as_str()),
+            Part::Text(root.as_str()),
+            Part::Text(operation.as_str()),
+        ],
+    )
 }
 
 /// The record of one import: the edge from `module` along the path `specifier`, between `subjects`.
