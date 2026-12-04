@@ -54,6 +54,11 @@ export function updateOverview({ coverage = {} }: {coverage?: StudioCoverage}) {
   if (coverage.observed_only) details.append(element("p", "Observed structure grouped by layout."));
   if (coverage.truncated) details.append(element("p", "The snapshot retains a limited topology."));
   else if (coverage.complete === false) details.append(element("p", "The snapshot covers part of the system."));
+  if (coverage.system_map_projection === "live") {
+    details.append(element("p", "Studio computes the system map from this snapshot when you open it."));
+  } else if (coverage.system_map_projection === "published") {
+    details.append(element("p", "Studio reads the system map from this snapshot."));
+  }
   for (const part of coverage.parts ?? []) {
     if (part.facts?.calls == null) details.append(element("p", (part.part || part.language || "Scan") + " · Call analysis unavailable."));
     else if (part.language === "rust") details.append(element("p", "Rust · Direct calls to local functions."));

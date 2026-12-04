@@ -8,12 +8,13 @@ import json
 import os
 import re
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-_FORMAT = 18
+_FORMAT = 19
+_READABLE_FORMATS = frozenset({18, _FORMAT})
 _PAGE = 4096
 CACHE_BYTES = 1024**3
 _KEY = re.compile(r"[0-9a-f]{64}")
@@ -86,7 +87,7 @@ def open_snapshot(
         with closing(sqlite3.connect(uri, uri=True)) as connection:
             connection.row_factory = sqlite3.Row
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version != _FORMAT:
+            if version not in _READABLE_FORMATS:
                 raise ValueError("unsupported Explorer snapshot format")
             row = connection.execute(
                 "SELECT revision, contract, source, coverage FROM snapshot WHERE complete=1"
@@ -100,6 +101,15 @@ def open_snapshot(
             ):
                 raise ValueError("Explorer snapshot identity mismatch")
             yield connection
+
+
+def read_system_map(db: sqlite3.Connection) -> list[str] | None:
+    """Read the published system edge rows, if the snapshot has the optional table."""
+    if not db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='system_map_edge'"
+    ).fetchone():
+        return None
+    return [body for (body,) in db.execute("SELECT body FROM system_map_edge ORDER BY rowid")]
 
 
 def _usage(root: Path) -> int:
@@ -138,6 +148,7 @@ def _build(
     populate: Callable[[sqlite3.Connection], None],
     coverage: str,
     available: int,
+    system_edges: Callable[[sqlite3.Connection], Iterable[str]] | None,
 ) -> None:
     if available < _PAGE:
         raise ValueError("Explorer snapshot cache budget exhausted")
@@ -149,6 +160,12 @@ def _build(
         connection.execute("PRAGMA temp_store=MEMORY")
         connection.execute("BEGIN")
         populate(connection)
+        if system_edges is not None:
+            connection.execute("CREATE TABLE system_map_edge(body TEXT NOT NULL)")
+            connection.executemany(
+                "INSERT INTO system_map_edge VALUES (?)",
+                ((body,) for body in system_edges(connection)),
+            )
         connection.execute(
             "CREATE TABLE snapshot(revision TEXT,contract TEXT,source TEXT,coverage TEXT,"
             "complete INTEGER)"
@@ -168,6 +185,7 @@ def publish_snapshot(
     coverage: str,
     *,
     max_bytes: int = CACHE_BYTES,
+    system_edges: Callable[[sqlite3.Connection], Iterable[str]] | None = None,
 ) -> None:
     """Publish a completed private build within the global cap."""
     if not coverage or max_bytes < _PAGE:
@@ -185,7 +203,7 @@ def publish_snapshot(
         try:
             while True:
                 try:
-                    _build(temp, identity, populate, coverage, available)
+                    _build(temp, identity, populate, coverage, available, system_edges)
                     break
                 except (ValueError, sqlite3.OperationalError) as exc:
                     full = available < _PAGE or (

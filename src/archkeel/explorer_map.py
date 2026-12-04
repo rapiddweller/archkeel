@@ -21,6 +21,8 @@ from .explorer_hierarchy import (
     _scoped_module_filter,
 )
 
+_SYSTEM_SCOPE = ("system", "components", "")
+
 
 class _MapEdge(TypedDict):
     id: str
@@ -401,10 +403,19 @@ def _map_offset(cursor: str, scope: str) -> int:
     return int(offset)
 
 
-def _map_project(db: sqlite3.Connection, parent: str, view: str, focus: str) -> _MapProjection:
+def _map_project(
+    db: sqlite3.Connection,
+    parent: str,
+    view: str,
+    focus: str,
+    stored: list[str] | None = None,
+) -> _MapProjection:
     layout, aliases = _map_layout(db, parent, view)
-    visible, aliases = _focus_projection(layout, aliases, focus)
-    edges = _projected(db, parent, view, visible, aliases, focus)
+    if stored is None:
+        visible, aliases = _focus_projection(layout, aliases, focus)
+        edges = _projected(db, parent, view, visible, aliases, focus)
+    else:
+        edges = [_map_edge(body) for body in stored]
     stubs = _stubs(db, _boundary(db, layout, edges))
     items, groups = layout["items"], layout["groups"]
     _count_modules(db, [item for item in items if "module_count" not in item])
@@ -423,15 +434,16 @@ def _map_view(
     limit: int,
     focus: str = "",
     pages: MapScopePages | None = None,
+    stored: list[str] | None = None,
 ) -> dict[str, object]:
     """Apply the transport limit after the hierarchy and all edges are known."""
     scope = sha256(json.dumps([snapshot, parent, view, focus]).encode()).hexdigest()
     offset = _map_offset(cursor, scope)
     end = offset + limit
     projection = (
-        _map_project(db, parent, view, focus)
+        _map_project(db, parent, view, focus, stored)
         if pages is None
-        else pages._read(scope, offset, end, lambda: _map_project(db, parent, view, focus))
+        else pages._read(scope, offset, end, lambda: _map_project(db, parent, view, focus, stored))
     )
     layout, stubs, edges = projection
     complete = end >= projection.length

@@ -71,6 +71,7 @@ export interface StudioCoverage {
   observed_only?: boolean;
   truncated?: boolean;
   complete?: boolean;
+  system_map_projection?: "published" | "live";
   external_imports?: { total: number; packages: string[] };
 }
 

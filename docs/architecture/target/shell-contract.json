@@ -932,6 +932,7 @@
         "archkeel.explorer_queries:Row",
         "archkeel.explorer_queries:populate",
         "archkeel.explorer_queries:query",
+        "archkeel.explorer_queries:system_map_edges",
         "archkeel.explorer_verdict:Basis",
         "archkeel.explorer_verdict:Finding",
         "archkeel.explorer_verdict:Unknown",
@@ -962,6 +963,7 @@
         "archkeel.explorer_store:cache_path",
         "archkeel.explorer_store:open_snapshot",
         "archkeel.explorer_store:publish_snapshot",
+        "archkeel.explorer_store:read_system_map",
         "archkeel.explorer_store:repository_writer",
         "archkeel.explorer_store:snapshot_lease"
       ],

@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: MIT
 """Verify the union of complete map pages and their underlying evidence."""
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_queries import populate, query
+from archkeel.explorer_queries import populate, query, system_map_edges
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
@@ -149,23 +151,56 @@ def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -
         ],
         "locations": {"E1": {"path": "a.rs", "line": 1}},
     }
-    path = tmp_path / "pair.sqlite"
+    identity = SnapshotIdentity("rev", "contract", "tree")
+    path = tmp_path / (identity.key() + ".sqlite3")
+    historic = tmp_path / (identity.key(18) + ".sqlite3")
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, topology, tmp_path)
+
+    def project_in_transaction(db: sqlite3.Connection):
+        assert db.in_transaction
+        return system_map_edges(db)
+
     publish_snapshot(
         path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
+        identity,
+        build,
         "UNKNOWN",
+        system_edges=project_in_transaction,
     )
-    page = query(path, tmp_path, "map", {})
-    assert {(edge["kind"], edge["count"]) for edge in page["edges"]} == {
+    legacy = tmp_path / "historic.sqlite"
+    publish_snapshot(legacy, identity, build, "UNKNOWN")
+    with closing(sqlite3.connect(legacy)) as db:
+        db.execute("PRAGMA user_version=18")
+        db.execute("CREATE TABLE unrelated_extension(body TEXT)")
+    legacy.rename(historic)
+
+    published_pages = []
+    for snapshot, mode in ((path, "published"), (historic, "live")):
+        cursor = ""
+        pages = []
+        while True:
+            page = query(snapshot, tmp_path, "map", {"limit": 1, "cursor": cursor})
+            assert page["coverage"]["system_map_projection"] == mode
+            cursor = page.pop("next_cursor")
+            page.pop("snapshot")
+            page["coverage"].pop("system_map_projection")
+            pages.append(page)
+            if cursor is None:
+                break
+        published_pages.append(pages)
+    assert published_pages[0] == published_pages[1]
+    edges = [edge for page in published_pages[0] for edge in page["edges"]]
+    assert {(edge["kind"], edge["count"]) for edge in edges} == {
         ("import", 1),
         ("import_site", 1),
     }
-    for edge in page["edges"]:
+    for edge in edges:
         listed = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})
         assert [row["kind"] for row in listed["items"]] == [edge["kind"]]
         assert listed["origin_counts"][0]["kind"] == edge["kind"]
-    site = next(edge for edge in page["edges"] if edge["kind"] == "import_site")
+    site = next(edge for edge in edges if edge["kind"] == "import_site")
     [site] = query(path, tmp_path, "relations", {"aggregate": site["aggregate_id"]})["items"]
     assert site["evidence_ids"] == ["E1"]
     assert query(path, tmp_path, "evidence", {"relation": site["id"]})["items"][0]["path"] == "a.rs"
