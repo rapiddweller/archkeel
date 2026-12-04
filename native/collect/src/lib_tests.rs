@@ -155,6 +155,24 @@ fn scan_with_options(
         .collect(clock, explorer)
 }
 
+#[test]
+fn preparation_timing_includes_the_producer() {
+    let root = repository("H-typescript");
+    let calls = std::cell::Cell::new(0);
+    let clock = || {
+        calls.set(calls.get() + 1);
+        Duration::from_millis(calls.get())
+    };
+    let scanned = scan_with_options(
+        &identity(root.to_str().unwrap()),
+        1 << 26,
+        Some(&clock),
+        false,
+    )
+    .unwrap();
+    assert_eq!(scanned.prepared, Duration::from_millis(2));
+}
+
 fn refusal(root: &Path) -> Refusal {
     scan(&identity(root.to_str().unwrap()), 1 << 26)
         .err()

@@ -226,7 +226,12 @@ fn build_line(u: &Unit, files: &[(String, String)], artifact_sources: &str) -> S
 }
 
 /// The hash that rustc made of each real source file of this crate, in the source map.
-fn source_files(tcx: TyCtxt<'_>, root: &str) -> Vec<(String, String)> {
+fn source_files(
+    tcx: TyCtxt<'_>,
+    root: &str,
+    parsed: &crate::cfg_probe::ParsedFiles,
+    binaries: &crate::cfg_probe::BinaryFiles,
+) -> Vec<(String, String)> {
     let mut files: Vec<(String, String)> = tcx
         .sess
         .source_map()
@@ -245,6 +250,42 @@ fn source_files(tcx: TyCtxt<'_>, root: &str) -> Vec<(String, String)> {
             )
         })
         .collect();
+    let parsed = parsed.lock().unwrap_or_else(|_| {
+        fail(
+            "source files",
+            std::io::Error::other("source lock is poisoned"),
+        )
+    });
+    let binaries = binaries.lock().unwrap_or_else(|_| {
+        fail(
+            "binary files",
+            std::io::Error::other("binary lock is poisoned"),
+        )
+    });
+    for (path, hash) in binaries.iter() {
+        let name = items::relative(root, &path.display().to_string());
+        let hash = hash.to_string();
+        let hash = hash.strip_prefix("sha256=").unwrap_or(&hash).to_owned();
+        let text_read = parsed
+            .iter()
+            .any(|file| items::absolute(&file.display().to_string()) == path.display().to_string());
+        let mut found = false;
+        for (file, observed) in &mut files {
+            if *file == name {
+                if text_read && *observed != hash {
+                    fail(
+                        &name,
+                        std::io::Error::other("source changed during compilation"),
+                    );
+                }
+                *observed = hash.clone();
+                found = true;
+            }
+        }
+        if !found {
+            files.push((name, hash));
+        }
+    }
     files.sort();
     files
 }
@@ -278,6 +319,8 @@ pub(crate) fn write(
     tcx: TyCtxt<'_>,
     st: &mut State,
     registrations: &[crate::test_registration::Registration],
+    parsed: &crate::cfg_probe::ParsedFiles,
+    binaries: &crate::cfg_probe::BinaryFiles,
 ) {
     let mut lines: Vec<String> = Vec::new();
     if !registrations.is_empty() {
@@ -301,10 +344,17 @@ pub(crate) fn write(
     if !u.test {
         lines.extend(crate::cfg_probe::rows(&u.root, &mut st.names));
     }
-    write_rows(u, tcx, st, &lines);
+    write_rows(u, tcx, st, &lines, parsed, binaries);
 }
 
-pub(crate) fn write_rows(u: &Unit, tcx: TyCtxt<'_>, st: &State, lines: &[String]) {
+pub(crate) fn write_rows(
+    u: &Unit,
+    tcx: TyCtxt<'_>,
+    st: &State,
+    lines: &[String],
+    parsed: &crate::cfg_probe::ParsedFiles,
+    binaries: &crate::cfg_probe::BinaryFiles,
+) {
     let strings = json::texts(st.names.list());
     let scope = u
         .target_source
@@ -314,7 +364,7 @@ pub(crate) fn write_rows(u: &Unit, tcx: TyCtxt<'_>, st: &State, lines: &[String]
     let head = [
         build_line(
             u,
-            &source_files(tcx, &u.root),
+            &source_files(tcx, &u.root, parsed, binaries),
             scope.as_deref().unwrap_or("null"),
         ),
         format!("{{\"k\":\"str\",\"v\":{strings}}}"),

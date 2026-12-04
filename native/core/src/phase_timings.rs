@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 // The wall-clock seconds of the phases of one scan (#659, AD-878): `prepare` (configuration, Git
-// state, survey, inside contracts, provenance documents), `collect` (the linked collector),
+// state, survey, inside contracts, provenance documents and compiler preparation), `collect` (the linked collector),
 // `validate` (the store validates the reply once), `evaluate` (rules, topology, explaining rows)
 // and `render` (the document, any requested page, and the final JSON encoding). A system run
 // adds `join`: the part documents become one frame with the system page. The collector hands its
