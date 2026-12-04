@@ -3814,6 +3814,7 @@
         "native.archkeel_rust_collector.scan:Scan",
         "native.archkeel_rust_collector.scan:Via",
         "native.archkeel_rust_collector.scan:scan",
+        "native.archkeel_rust_collector.scan:written_calls",
         "native.archkeel_rust_collector.site:Site",
         "native.archkeel_rust_collector.site:call_line_matches",
         "native.archkeel_rust_collector.site:offset",
@@ -4060,6 +4061,7 @@
       ],
       "public": [
         "native.archkeel_rust_collector.calls:Builder",
+        "native.archkeel_rust_collector.calls:call_id",
         "native.archkeel_rust_collector.calls:operation_matches",
         "native.archkeel_rust_collector.declared:Builder",
         "native.archkeel_rust_collector.edges:Builder",

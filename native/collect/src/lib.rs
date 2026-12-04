@@ -206,7 +206,12 @@ impl LanguagePrepared {
         let collected_reply = request.collect(
             clock,
             move |request| producer.language(profile, request, explorer),
-            |facts| crate::producer::check_at(facts, Some(&receipt.snapshot.root)),
+            |facts| {
+                crate::producer::check_at(
+                    facts,
+                    Some((&receipt.snapshot.root, config.exclude_test_sources)),
+                )
+            },
         );
         let (reply, collected, validated) = collected_reply?;
         let bound = match config.profile {

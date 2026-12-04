@@ -218,7 +218,7 @@ fn rejects_coherent_call_evidence_from_different_file_bytes() {
     fs::write(&path, actual).unwrap();
     let observed = collected(&root);
     let root_path = root.to_str().unwrap();
-    let check = |facts: &Facts| crate::producer::check_at(facts, Some(root_path));
+    let check = |facts: &Facts| crate::producer::check_at(facts, Some((root_path, false)));
     check(&observed.facts).unwrap();
 
     // Generate every position, digest and ID from the alternate text.
@@ -269,15 +269,11 @@ fn rejects_a_rehashed_callee_at_text_inside_a_comment_or_string() {
         "fn first() {}\nfn run() { first(); /* first( */ }\n",
         "fn first() {}\nfn run() { first(); let _ = \"first(\"; }\n",
     ] {
-        let reply = observe(source);
-        let mut forged = reply.clone();
+        let root = repository();
+        fs::write(root.join("src/lib.rs"), source).unwrap();
+        let mut forged = collected(&root);
         let row = call_at(&mut forged.facts, "first", ".run");
-        assert!(row.data.data().written_target.is_none());
-        retarget(
-            row,
-            symbol(&reply.facts, ".first"),
-            CallOperation::FunctionPath,
-        );
+        assert!(row.data.data().written_target.is_some());
         let (id, anchor) = (row.id.clone(), row.evidence_ids[0].clone());
         let anchor = forged
             .facts
@@ -288,8 +284,26 @@ fn rejects_a_rehashed_callee_at_text_inside_a_comment_or_string() {
         let column = i64::try_from(anchor.excerpt.rfind("first(").unwrap()).unwrap();
         anchor.column = column + 5;
         forge_operation(&mut forged.facts, &id, "first(", column);
-        refused(forged);
+        let stored = archkeel_store::ingest_reply(&compress(&forged), 1 << 26).unwrap();
+        let facts = &stored.reply().facts;
+        crate::run::check(facts).unwrap();
+        assert_eq!(
+            crate::producer::check_at(facts, Some((root.to_str().unwrap(), false))).unwrap_err(),
+            "Rust call has no matching syntax at src/lib.rs:2"
+        );
     }
+}
+
+#[test]
+fn links_a_call_with_string_and_char_arguments_on_the_same_line() {
+    let mut reply = observe(
+        "fn each(_: &str, _: char) {}\nfn run() { /* before */ each(\"measurement_budgets\", 'x'); }\n",
+    );
+    assert!(call_at(&mut reply.facts, "each", ".run")
+        .data
+        .data()
+        .written_target
+        .is_some());
 }
 
 #[test]

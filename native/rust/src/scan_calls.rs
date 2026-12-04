@@ -12,15 +12,15 @@ use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
 use super::gates::{exact_path, inert, kind_of, module_inert};
-use super::state::Walker;
 use crate::attrs::{is_test_attributes, item_attributes, statement_attributes};
 use crate::definitions::{Call, Calls, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;
 
-pub(super) fn read(walker: &Walker<'_>, file: &syn::File) -> Calls {
+pub(super) fn read(lines: &[&str], exclude_tests: bool, file: &syn::File) -> Calls {
     let mut reader = Reader {
-        walker,
+        lines,
+        exclude_tests,
         scope: Vec::new(),
         gated: !module_inert(&file.attrs),
         out: Calls::default(),
@@ -30,7 +30,8 @@ pub(super) fn read(walker: &Walker<'_>, file: &syn::File) -> Calls {
 }
 
 struct Reader<'a, 'text> {
-    walker: &'a Walker<'text>,
+    lines: &'a [&'text str],
+    exclude_tests: bool,
     scope: Vec<String>,
     gated: bool,
     out: Calls,
@@ -45,7 +46,7 @@ impl Reader<'_, '_> {
 
     fn item(&mut self, item: &Item) {
         let attrs = item_attributes(item);
-        if self.walker.exclude_tests && is_test_attributes(attrs) {
+        if self.exclude_tests && is_test_attributes(attrs) {
             return;
         }
         if let Item::Mod(module) = item {
@@ -55,7 +56,7 @@ impl Reader<'_, '_> {
             return;
         }
         let mut body = Body {
-            exclude_tests: self.walker.exclude_tests,
+            exclude_tests: self.exclude_tests,
             gated: self.gated || !inert(attrs),
             ..Body::default()
         };
@@ -98,7 +99,7 @@ impl Reader<'_, '_> {
         };
         for member in &item.items {
             let mut body = Body {
-                exclude_tests: self.walker.exclude_tests,
+                exclude_tests: self.exclude_tests,
                 impl_member: true,
                 ..Body::default()
             };
@@ -129,8 +130,8 @@ impl Reader<'_, '_> {
                 let target = same_receiver(item, &site.expression, kind, arity)?;
                 Some(SelfMethod {
                     type_name: ty.to_owned(),
-                    source: self.walker.site(source.sig.ident.span()),
-                    target: self.walker.site(target.sig.ident.span()),
+                    source: Site::preview(self.lines, source.sig.ident.span()),
+                    target: Site::preview(self.lines, target.sig.ident.span()),
                 })
             });
             let reason = if self_method.is_some() {
@@ -140,7 +141,7 @@ impl Reader<'_, '_> {
                     .or(impl_reason)
                     .or_else(|| body.limit(owner.is_some(), &site.path))
             };
-            let (anchor, callee) = site.locations(self.walker);
+            let (anchor, callee) = site.locations(self.lines);
             self.out.sites.push(Call {
                 scope: self.scope.clone(),
                 owner: owner.clone(),
@@ -211,8 +212,8 @@ struct Written {
 }
 
 impl Written {
-    fn locations(&self, walker: &Walker<'_>) -> (Site, Option<Site>) {
-        let mut anchor = walker.site(self.span);
+    fn locations(&self, lines: &[&str]) -> (Site, Option<Site>) {
+        let mut anchor = Site::preview(lines, self.span);
         let callee = self
             .callee
             .filter(|span| span.byte_range().len() <= MAX_CALL_LINE_BYTES)
@@ -220,8 +221,7 @@ impl Written {
         let line = self.span.start().line.saturating_sub(1);
         if let (Some(callee), Some(raw)) = (
             callee,
-            walker
-                .lines
+            lines
                 .get(line)
                 .filter(|line| line.len() <= MAX_CALL_LINE_BYTES),
         ) {

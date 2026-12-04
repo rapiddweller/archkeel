@@ -129,7 +129,7 @@ pub fn check(facts: &Facts) -> Result<(), String> {
     check_at(facts, None)
 }
 
-pub(crate) fn check_at(facts: &Facts, source_root: Option<&str>) -> Result<(), String> {
+pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool)>) -> Result<(), String> {
     if facts.profile != Profile::Rust
         && facts
             .sections
@@ -143,7 +143,7 @@ pub(crate) fn check_at(facts: &Facts, source_root: Option<&str>) -> Result<(), S
     match facts.profile {
         Profile::Python => archkeel_python_collector::check(facts),
         Profile::Dart => archkeel_dart_collector::check(facts),
-        Profile::Rust => archkeel_rust_collector::check(facts, source_root),
+        Profile::Rust => archkeel_rust_collector::check(facts, snapshot),
         Profile::TypeScript => Ok(()),
     }
 }
