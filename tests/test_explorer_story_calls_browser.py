@@ -86,6 +86,8 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
     }
 
     def query(_path, _root, operation, args):
+        if operation == "overview":  # Studio reads the artifact kind once at start
+            return {"items": [], "next_cursor": None}
         assert operation == "source" and args["reference"] == "call-site"
         return {
             "path": "app.py",
