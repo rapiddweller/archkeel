@@ -51,6 +51,22 @@
       "items": {
         "$ref": "#/$defs/LayerOrder"
       }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RuleSummary"
+      }
+    },
+    "declarations": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeclarationSummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -59,7 +75,8 @@
     "issues",
     "components",
     "requires",
-    "layers"
+    "layers",
+    "rules"
   ],
   "$defs": {
     "Outcome": {
@@ -163,8 +180,23 @@
             "null"
           ]
         },
-        "planned": {
+        "is_planned": {
           "type": "boolean"
+        },
+        "planned": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "decided_by": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "public": {
           "type": "array",
@@ -190,7 +222,7 @@
         "name",
         "responsibilities",
         "forbidden_responsibilities",
-        "planned",
+        "is_planned",
         "public"
       ]
     },
@@ -208,6 +240,12 @@
         },
         "namespace": {
           "type": "string"
+        },
+        "tsconfig": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,
@@ -234,6 +272,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "decided_by": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,
@@ -261,6 +305,94 @@
       "required": [
         "rule",
         "layers"
+      ]
+    },
+    "RuleSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "components": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "rationale",
+        "decided_by"
+      ]
+    },
+    "DeclarationSummary": {
+      "type": "object",
+      "properties": {
+        "premises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PremiseSummary"
+          }
+        },
+        "window_patterns": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "measurement_budgets": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "facade_budgets": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "coupling_budgets": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "premises",
+        "window_patterns",
+        "measurement_budgets",
+        "facade_budgets",
+        "coupling_budgets"
+      ]
+    },
+    "PremiseSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
       ]
     }
   }

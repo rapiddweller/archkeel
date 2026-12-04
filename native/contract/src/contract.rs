@@ -15,7 +15,7 @@ use crate::json::{field, read, Json};
 use crate::model::{Component, ComponentLabel, ContractDigest, ItemId};
 use crate::model_declarations::Declarations;
 use crate::read::{fields, given, nonempty, present, repeats};
-use crate::rule::{head_of, Rule};
+use crate::rule::{head_of, rule_components, Rule};
 use crate::rules::{check_rule_features, parse_rule, rule_kind};
 use crate::version::{version_of, ContractVersion};
 
@@ -243,12 +243,7 @@ fn check_labels(components: &[Component]) -> Parsed<()> {
 /// The `components` of a cycle rule or a layer rule name declared components.
 pub(crate) fn check_rule_components(components: &[Component], rules: &[Rule]) -> Parsed<()> {
     for (index, rule) in rules.iter().enumerate() {
-        let named = match rule {
-            Rule::NoComponentCycles(rule) => rule.components.as_ref(),
-            Rule::LayerOrder(rule) => rule.components.as_ref(),
-            _ => None,
-        };
-        let unknown = named.into_iter().flatten().find(|label| {
+        let unknown = rule_components(rule).into_iter().flatten().find(|label| {
             !components
                 .iter()
                 .any(|component| component.label == **label)

@@ -8,11 +8,11 @@ use archkeel_collect::{ContractDirectories, ContractFiles, DirectoryReadError, I
 use archkeel_contract::policy::{
     assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
-use archkeel_contract::{head_of, Lifecycle, Rule, Selector};
+use archkeel_contract::{head_of, kind_of, rule_components, Lifecycle, Rule, Selector};
 
 use crate::contract_result::{
-    Component, ContractResult, Issue, IssueKind, LayerOrder, Outcome, Require, Revision,
-    ScanSummary,
+    Component, ContractResult, DeclarationSummary, Issue, IssueKind, LayerOrder, Outcome,
+    PremiseSummary, Require, Revision, RuleSummary, ScanSummary,
 };
 
 struct RepositoryReader(ContractDirectories);
@@ -72,6 +72,7 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
             target: require.component().as_text().to_owned(),
             rationale: require.rationale().clone(),
             through: selectors(require.through()),
+            decided_by: *require.decided_by(),
         }));
     }
     let layers = tree
@@ -103,6 +104,25 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
         components,
         requires,
         layers,
+        rules: tree.root().rules().iter().map(rule_summary).collect(),
+        declarations: tree
+            .root()
+            .declarations()
+            .as_ref()
+            .map(|declared| DeclarationSummary {
+                premises: declared
+                    .premises()
+                    .iter()
+                    .map(|item| PremiseSummary {
+                        id: item.id().as_text().to_owned(),
+                        name: *item.name(),
+                    })
+                    .collect(),
+                window_patterns: declared.window_patterns().len(),
+                measurement_budgets: declared.measurement_budgets().len(),
+                facade_budgets: declared.facade_budgets().iter().flatten().count(),
+                coupling_budgets: declared.coupling_budgets().iter().flatten().count(),
+            }),
     }
 }
 
@@ -125,13 +145,28 @@ fn component(
         responsibilities: item.responsibilities().clone(),
         forbidden_responsibilities: item.forbidden_responsibilities().clone(),
         layer: item.layer().clone(),
-        planned: *item.lifecycle() == Some(Lifecycle::Planned),
+        is_planned: *item.lifecycle() == Some(Lifecycle::Planned),
+        planned: item.planned().as_deref().map(selectors),
+        decided_by: *item.decided_by(),
         public: selectors(item.public().as_deref().unwrap_or_default()),
         scan: item.scan().as_ref().map(|scan| ScanSummary {
             language: scan.language().clone(),
             roots: scan.roots().clone(),
             namespace: scan.namespace().clone(),
+            tsconfig: scan.tsconfig().clone(),
         }),
+    }
+}
+
+fn rule_summary(rule: &Rule) -> RuleSummary {
+    let head = head_of(rule);
+    RuleSummary {
+        id: head.id().as_text().to_owned(),
+        kind: kind_of(rule),
+        rationale: head.rationale().clone(),
+        decided_by: *head.decided_by(),
+        components: rule_components(rule)
+            .map(|items| items.iter().map(|item| item.as_text().to_owned()).collect()),
     }
 }
 
@@ -149,6 +184,8 @@ fn refused(issue: Issue) -> ContractResult {
         components: Vec::new(),
         requires: Vec::new(),
         layers: Vec::new(),
+        rules: Vec::new(),
+        declarations: None,
     }
 }
 

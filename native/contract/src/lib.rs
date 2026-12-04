@@ -88,7 +88,7 @@ pub use model_uml::{
 };
 pub use node::{parse_node, Node, NODE_SCHEMA};
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
-pub use rule::{head_of, kind_of, Rule};
+pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
