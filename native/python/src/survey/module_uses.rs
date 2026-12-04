@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Stmt};
+use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Stmt, TypeParams};
 use ruff_text_size::{Ranged, TextRange};
 
 use super::literal::Loader;
@@ -107,6 +107,7 @@ pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
             bindings: bindings.get(module.name.as_str()),
             guard,
             guarded: false,
+            in_type_params: false,
             scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
             uses: Vec::new(),
             escaped: HashSet::new(),
@@ -144,6 +145,7 @@ struct Walk<'s, 'm> {
     bindings: Option<&'s HashMap<&'m str, HashSet<String>>>,
     guard: &'s Guard,
     guarded: bool,
+    in_type_params: bool,
     /// The scopes that enclose the walk, the module first (#1506).
     scopes: Vec<Scope>,
     uses: Vec<Use>,
@@ -165,7 +167,7 @@ impl<'m> Walk<'_, 'm> {
         };
         let (binding, modules) = self.bindings?.get_key_value(node.id.as_str())?;
         match resolve(&self.scopes, node.id.as_str()) {
-            Resolved::Imported if modules.len() == 1 => {
+            Resolved::Imported if !self.in_type_params && modules.len() == 1 => {
                 Some(Bound::Module(binding, modules.iter().next()?.clone()))
             }
             Resolved::Imported | Resolved::Either => Some(Bound::Either(binding)),
@@ -231,6 +233,13 @@ enum Bound<'m> {
 }
 
 impl<'a> Visitor<'a> for Walk<'_, '_> {
+    fn visit_type_params(&mut self, params: &'a TypeParams) {
+        // The resolver does not model Python's annotation scope.
+        let outer = std::mem::replace(&mut self.in_type_params, true);
+        visitor::walk_type_params(self, params);
+        self.in_type_params = outer;
+    }
+
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if let Some((scope, body)) = definition(self, stmt) {
             return self.scoped(scope, |walk| walk.visit_body(body));

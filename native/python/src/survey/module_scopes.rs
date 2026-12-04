@@ -105,6 +105,9 @@ pub(super) fn definition<'a>(
             for decorator in &node.decorator_list {
                 walk.visit_decorator(decorator);
             }
+            if let Some(params) = &node.type_params {
+                walk.visit_type_params(params);
+            }
             walk.visit_parameters(&node.parameters);
             if let Some(returns) = &node.returns {
                 walk.visit_annotation(returns);
@@ -115,6 +118,9 @@ pub(super) fn definition<'a>(
         Stmt::ClassDef(node) => {
             for decorator in &node.decorator_list {
                 walk.visit_decorator(decorator);
+            }
+            if let Some(params) = &node.type_params {
+                walk.visit_type_params(params);
             }
             if let Some(arguments) = &node.arguments {
                 walk.visit_arguments(arguments);

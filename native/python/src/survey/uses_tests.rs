@@ -71,8 +71,12 @@ fn each_write_to_the_same_module_has_its_own_site() {
 fn a_shadowed_receiver_keeps_the_write_without_a_named_module() {
     use archkeel_facts::data::{GapEffect, RuntimeSiteKind, RuntimeWitness};
 
-    for (parameters, expected) in [("", &["app.lib"][..]), ("lib", &[][..])] {
-        let writer = format!("import app.lib as lib\ndef patch({parameters}):\n    lib.f = 1\n");
+    for (signature, expected) in [
+        ("patch()", &["app.lib"][..]),
+        ("patch(lib)", &[][..]),
+        ("patch[lib]()", &[][..]),
+    ] {
+        let writer = format!("import app.lib as lib\ndef {signature}:\n    lib.f = 1\n");
         let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", &writer)]);
         let gap = found
             .unknowns
@@ -90,6 +94,31 @@ fn a_shadowed_receiver_keeps_the_write_without_a_named_module() {
         if expected.is_empty() {
             assert_eq!(data.effect, Some(GapEffect::EveryModule));
         }
+    }
+}
+
+#[test]
+fn generic_bounds_and_defaults_keep_namespace_evidence() {
+    for header in [
+        "def f[T: lib.__dict__](): pass",
+        "class C[T = lib.__dict__]: pass",
+    ] {
+        let writer = format!("import app.lib as lib\n{header}\n");
+        let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", &writer)]);
+        assert!(found.opaque_surface.contains("app.lib"), "{header}");
+        let column = i64::try_from(header.find("lib.__dict__").unwrap()).unwrap();
+        assert!(
+            found.evidence.iter().any(|evidence| {
+                evidence.file == "src/app/writer.py"
+                    && evidence.line == 2
+                    && evidence.column == column
+                    && found.unknowns.iter().any(|gap| {
+                        gap.evidence_ids.contains(&evidence.id)
+                            && gap.data.data().runtime_site.is_some()
+                    })
+            }),
+            "{header}: no window cites the namespace use"
+        );
     }
 }
 
