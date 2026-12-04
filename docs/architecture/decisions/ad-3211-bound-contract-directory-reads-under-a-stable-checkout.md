@@ -6,6 +6,11 @@ Collect checks repository paths and bounds directory listings and file reads. Th
 reader refuses existing links in paths that it reads and does not descend into directory links.
 Use it with a checkout whose directory structure stays stable during the operation.
 
+Slice 1 uses the Core `contract` mode to display the Target. Its revision identifies changes
+that the display does not show. In Slice 3, the same mode must provide a `read` operation that
+returns the complete typed node documents for editing and writing. It must preserve every
+node field, rule parameter and declaration value that the grammar accepts.
+
 ## Limit
 
 `ContractFiles::read` and `read_inside` call `Root::read`. That method checks the canonical
