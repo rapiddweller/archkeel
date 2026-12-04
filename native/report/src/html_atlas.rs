@@ -67,11 +67,11 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
 /// The FAIL and UNKNOWN counts of each node, from the places and the gaps inside it.
 fn exceptions(frame: &Frame, tree: &Tree, found: &[Finding]) -> (Vec<usize>, Vec<usize>) {
     let topology = frame.topology.as_ref();
-    let mut subjects: BTreeMap<&str, Option<String>> = BTreeMap::new();
+    let mut module_keys: BTreeMap<&str, Option<String>> = BTreeMap::new();
     for module in topology.into_iter().flat_map(|t| &t.modules) {
         for subject in [module.name.as_str(), module.path.as_str()] {
             let key = module.key();
-            subjects
+            module_keys
                 .entry(subject)
                 .and_modify(|previous| {
                     if previous.as_ref() != Some(&key) {
@@ -87,7 +87,7 @@ fn exceptions(frame: &Frame, tree: &Tree, found: &[Finding]) -> (Vec<usize>, Vec
     let owners = |subjects: &[&str]| -> Option<BTreeSet<usize>> {
         let mut nodes = BTreeSet::new();
         for subject in subjects {
-            let module = match subjects.get(subject) {
+            let module = match module_keys.get(subject) {
                 Some(key) => key.as_deref()?,
                 None => subject,
             };
