@@ -14,7 +14,15 @@ from archkeel.explorer_queries import ContractRevision, Row, populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 from .core_binary import confirm
-from .core_json import CoreError, as_count, as_object, as_text, as_text_list, as_texts
+from .core_json import (
+    CoreError,
+    as_count,
+    as_object,
+    as_text,
+    as_text_list,
+    as_texts,
+    unique_fields,
+)
 from .core_schema import check_contract
 from .native_scan import SCAN_PROTOCOL, exchange
 
@@ -224,7 +232,7 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
     if status != 0:
         raise CoreError(f"the Core contract operation failed with exit {status}")
     try:
-        value: object = json.loads(raw)
+        value: object = json.loads(raw, object_pairs_hook=unique_fields)
         check_contract(value)
         document = as_object(value, "contract")
         issues: tuple[Issue, ...] = tuple(

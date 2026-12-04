@@ -283,6 +283,15 @@ def test_contract_decoder_covers_schema_properties() -> None:
     }
 
 
+def test_contract_result_rejects_repeated_json_keys(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(core_target, "confirm", lambda _: None)
+    monkeypatch.setattr(
+        core_target, "exchange", lambda *_: (b'{"outcome":"refused","outcome":"completed"}', 0)
+    )
+    with pytest.raises(CoreError, match="repeats the key"):
+        core_target.read_contract(tmp_path, Path("/core"))
+
+
 @pytest.mark.parametrize(
     "kind", ["duplicate_id", "unknown_reference", "invalid_node", "unsafe_path", "missing_root"]
 )
