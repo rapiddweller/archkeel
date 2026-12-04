@@ -30,7 +30,7 @@ def _query_tools(server: "FastMCP", path: Path, root: Path) -> None:
         limit: int = 50,
         focus: str = "",
     ) -> Row:
-        """Show a bounded hierarchy and measured relationships."""
+        """Page the full hierarchy, boundary endpoints and relationships of one scope."""
         return query(
             path,
             root,

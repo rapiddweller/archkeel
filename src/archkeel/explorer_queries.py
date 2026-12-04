@@ -92,6 +92,7 @@ def _calls(
             **data,
             "id": data["id"],
             "fact_id": data["id"],
+            "part": part.get("part"),
             "source": origin,
             "target": target,
             "kind": "call",
@@ -112,6 +113,7 @@ def _source_calls(topology: Row) -> Iterator[Row]:
             yield {
                 **row,
                 "id": json.dumps(["source_call", part.get("part"), site, declaration]),
+                "part": part.get("part"),
                 "source": _text(row, "source_module"),
                 "target": _text(row, "target_module"),
                 "expression": _text(row, "expression"),
@@ -221,10 +223,13 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
     for row in _records(topology["components"]):
         key = _text(row, "id")
         owners = component_parts.get(key, set())
-        part = next(iter(owners)) if len(owners) == 1 and key not in unknown_parts else None
+        part = row.get("part")
+        if "part" not in row and len(owners) == 1 and key not in unknown_parts:
+            part = next(iter(owners))
         parent = _endpoint("component", row["parent"])
-        if parent is None and part in part_ids:
-            parent = _key("part", part)
+        assigned_part = part if isinstance(part, str) and part in part_ids else None
+        if parent is None and assigned_part is not None:
+            parent = _key("part", assigned_part)
         langs = sorted(component_languages.get(key, set()))
         element(
             _key("component", key),
@@ -236,7 +241,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 language=langs[0] if len(langs) == 1 and key not in unknown_languages else None,
                 languages=langs,
                 language_unknown=key in unknown_languages or not langs,
-                part_ownership="assigned" if part in part_ids else "unknown",
+                part_ownership="assigned" if assigned_part else "unknown",
                 part_candidates=sorted(owners),
             ),
         )
@@ -269,27 +274,41 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 module_names.add(module_name)
 
 
-def _symbols(topology: Row, element: _AddElement, reference: _Reference) -> list[Iterator[Row]]:
+def _symbols(
+    db: sqlite3.Connection, topology: Row, element: _AddElement, reference: _Reference
+) -> list[Iterator[Row]]:
     calls: list[Iterator[Row]] = []
     locations = _object(topology.get("locations", {}))
+    languages = dict(
+        db.execute("SELECT name,json_extract(body,'$.language') FROM element WHERE kind='module'")
+    )
     for part in _records(topology.get("explorer")):
         for row in _symbol_rows(list(_records(part.get("symbols")))):
             name = row.get("qualified_name")
             if not isinstance(name, str) or not row.get("module"):
                 continue
             key = _key("definition", _text(row, "id"))
-            refs = _fact_locations(row, locations)
-            anchor = (
-                reference(_text(refs[0], "path"), _number(refs[0], "line", 1, 2**31 - 1))
-                if refs
-                else None
-            )
+            evidence = []
+            for evidence_id in _strings(row, "evidence_ids"):
+                if evidence_id in locations:
+                    loc = _object(locations[evidence_id])
+                    loc.update(
+                        evidence_id=evidence_id,
+                        reference=reference(_text(loc, "path"), _number(loc, "line", 1, 2**31 - 1)),
+                    )
+                    evidence.append(loc)
+            anchor = evidence[0]["reference"] if evidence else None
             element(
                 key,
                 name,
                 _text(row, "kind"),
                 _key(_text(row, "parent_domain"), _text(row, "parent")),
-                _object(row["body"]) | {"source": anchor, "language": part.get("language")},
+                _object(row["body"])
+                | {
+                    "source": anchor,
+                    "language": languages.get(_text(row, "module")),
+                    "declaration_evidence": evidence,
+                },
             )
         calls.append(_calls(part, locations))
     return calls
@@ -327,7 +346,7 @@ def populate(
         )
 
     _elements(topology, element, reference)
-    _relations(connection, topology, _symbols(topology, element, reference), reference)
+    _relations(connection, topology, _symbols(connection, topology, element, reference), reference)
 
 
 def _relations(
@@ -538,6 +557,7 @@ def query(
         if operation == "map":
             return result | _map_view(
                 db,
+                path.stem,
                 _text(args, "parent", "system"),
                 _text(args, "view", "components"),
                 _text(args, "cursor", ""),
