@@ -79,9 +79,26 @@ pub(super) fn render(frame: &Map<String, Value>) -> HtmlPage {
     if view.topology.is_some() && frame.get("collection_gaps").is_some_and(Value::is_array) {
         page.push_str("<section id=\"gap-records-file\">Gap records file unavailable.</section>");
     }
-    page.push_str(&arch::section(&view, &places, &names));
-    page.push_str(&cases::section(&view, &places, &names));
-    page.push_str(&unknown::section(&view, &names));
+    let architecture = arch::section(&view, &places, &names);
+    let violations = cases::section(&view, &places, &names);
+    let unknown = unknown::section(&view, &names);
+    let rules = rules::section(&view);
+    let links = [
+        ("arch", "Architecture", &architecture),
+        ("violations", "Violations", &violations),
+        ("unknown", "Unknown and coverage gaps", &unknown),
+        ("rules", "Rules", &rules),
+    ];
+    page.push_str("<nav class=\"rp-sec\" aria-label=\"Report contents\"><h2>Contents</h2><ul>");
+    for (id, label, content) in links {
+        if !content.is_empty() {
+            page.push_str(&format!("<li><a href=\"#{id}\">{label}</a></li>"));
+        }
+    }
+    page.push_str("</ul></nav>");
+    page.push_str(&architecture);
+    page.push_str(&violations);
+    page.push_str(&unknown);
     if !view.notes.is_empty() {
         page.push_str("<section class=\"rp-sec\"><h2>Notes</h2><ul>");
         for note in &view.notes {
@@ -94,7 +111,7 @@ pub(super) fn render(frame: &Map<String, Value>) -> HtmlPage {
         page.push_str("</ul></section>");
     }
     page.push_str(&components::section(&view, &places, &names));
-    page.push_str(&rules::section(&view));
+    page.push_str(&rules);
     page.push_str(&footer::section(&view));
     page.push_str(shell::END);
     HtmlPage {

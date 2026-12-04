@@ -8,6 +8,29 @@
 use super::*;
 
 #[test]
+fn contents_links_only_to_sections_present_on_the_page() {
+    let page = document(&dependency_frame(2));
+    let contents = page
+        .split("aria-label=\"Report contents\"")
+        .nth(1)
+        .unwrap()
+        .split("</nav>")
+        .next()
+        .unwrap();
+    for (id, label) in [
+        ("arch", "Architecture"),
+        ("violations", "Violations"),
+        ("unknown", "Unknown and coverage gaps"),
+        ("rules", "Rules"),
+    ] {
+        assert_eq!(
+            contents.contains(&format!(">{label}</a>")),
+            page.contains(&format!("id=\"{id}\""))
+        );
+    }
+}
+
+#[test]
 fn an_unlisted_cycle_is_not_rendered_as_an_import() {
     let page = document(&json!({
         "status": "FAIL", "rules": {"CY": ["no_component_cycles", "FAIL"]},
