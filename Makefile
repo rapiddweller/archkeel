@@ -25,7 +25,7 @@ ci-pr-check: pr-gate
 
 ci-pr-static: lint typecheck
 
-browser-runtime-generate: browser-runtime-install
+browser-runtime-generate:
 	$(UV) run --locked python tools/browser_runtime.py
 
 studio-ui-generate: browser-runtime-install

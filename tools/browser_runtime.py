@@ -12,16 +12,11 @@ its responsibility; a statement that runs at load keeps its place in this order.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "native/report/assets/explorer"
-TOOLS = ROOT / "tools/browser-runtime"
-
-
 MANIFEST = ASSETS / "flow.assembly.json"
 
 
@@ -37,27 +32,6 @@ def source() -> tuple[Path, bytes]:
     if b"</script" in assembled.lower() or b"<!--" in assembled:
         raise ValueError("The assembled script is not safe to embed in HTML")
     return ROOT / manifest["artifact"], assembled
-
-
-def runtime(source: bytes) -> bytes:
-    """Return the reproducible minified runtime and its source digest."""
-    result = subprocess.run(
-        [
-            "node",
-            str(TOOLS / "node_modules/terser/bin/terser"),
-            "--config-file",
-            str(TOOLS / "options.json"),
-        ],
-        input=source,
-        capture_output=True,
-        check=True,
-    )
-    footer = (
-        f"// Generated from flow/; source-sha256={hashlib.sha256(source).hexdigest()}\n"
-        "// Owner: tools/browser_runtime.py. Edit a part of flow/; make browser-runtime-generate.\n"
-        "// Check: tests/test_report_generated_assets.py\n"
-    )
-    return result.stdout + b"\n" + footer.encode()
 
 
 def main() -> None:
