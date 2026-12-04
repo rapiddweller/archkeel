@@ -12,21 +12,24 @@ fn page_markup_does_not_confuse_script_text_with_an_independent_load() {
     let second = "historyMode = true;\nlet oncanvas = 1;\noncanvas = 2;\n";
     let artifact = format!("(function () {{\n{first}\n{second}}})();\n");
     let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
-    for (extra, standalone) in [
-        ("<p>&#183;</p>", false),
+    for (extra, standalone, hold) in [
+        ("<p>&#183;</p>", false, false),
         (
             "<script type=\"application/json\">{\"oncanvas =\": \"&#183;\"}</script>",
             false,
-        ),
-        ("<button onclick=\"load()\">Run</button>", true),
-        ("<a href=\"javascript:load()\">Run</a>", true),
-        ("<a href=\"java&#x73;cript:load()\">Run</a>", true),
-        ("<script src=\"b.js\"></script>", true),
-        (
-            "<script src=\"https://example.invalid/x.js\"></script>",
             true,
         ),
-        ("<svg><path onload=\"load()\"/></svg>", true),
+        ("<button onclick=\"load()\">Run</button>", false, true),
+        ("<a href=\"javascript:load()\">Run</a>", false, true),
+        ("<a href=\"java&#x73;cript:load()\">Run</a>", false, true),
+        ("<script src=\"b.js\"></script>", true, false),
+        (
+            "<script src=\"https://example.invalid/x.js\"></script>",
+            false,
+            true,
+        ),
+        ("<script>require('./elk-api.js');</script>", false, true),
+        ("<svg><path onload=\"load()\"/></svg>", false, true),
     ] {
         let page = format!("<script>{artifact}</script>{extra}");
         let tree = Tree::new(&[
@@ -55,6 +58,14 @@ fn page_markup_does_not_confuse_script_text_with_an_independent_load() {
                 })
         });
         assert_eq!(found, standalone, "{extra}");
+        assert_eq!(
+            facts.page_loads.iter().any(|load| matches!(
+                &load.target,
+                archkeel_facts::page_load::PageLoadTarget::Unresolved(_)
+            )),
+            hold,
+            "{extra}"
+        );
     }
 }
 

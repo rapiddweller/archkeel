@@ -97,14 +97,14 @@ impl Collection<'_> {
         }
     }
 
-    pub(crate) fn mark_standalone(&mut self, path: Option<&str>) {
-        let real = path.and_then(|path| self.snapshot.real(path));
+    pub(crate) fn mark_standalone(&mut self, path: &str) {
+        let Some(real) = self.snapshot.real(path) else {
+            return;
+        };
         let names: Vec<_> = self
             .assembly
             .iter()
-            .filter(|(_, file)| {
-                !file.standalone && real.as_ref().is_none_or(|real| real == &file.real)
-            })
+            .filter(|(_, file)| !file.standalone && real == file.real)
             .map(|(name, _)| name.clone())
             .collect();
         for name in names {

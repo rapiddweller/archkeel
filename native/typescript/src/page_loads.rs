@@ -59,14 +59,12 @@ impl Collection<'_> {
             .map(|(_, data)| data.clone())
             .or_else(|| self.snapshot.read(path));
         let Some(data) = data else {
-            self.mark_standalone(None);
             self.page_loads.push(
                 LoadSite::new(path, 1, None).fact(path, unresolved("cannot read the HTML page")),
             );
             return;
         };
         if std::str::from_utf8(&data).is_err() {
-            self.mark_standalone(None);
             self.page_loads.push(
                 LoadSite::new(path, 1, None)
                     .fact(path, unresolved("cannot decode the HTML page as UTF-8")),
@@ -81,9 +79,6 @@ impl Collection<'_> {
         let line =
             |at| i64::try_from(breaks.partition_point(|end| *end < at)).unwrap_or_default() + 1;
         let scripts = script_sources(&data);
-        if scripts.admission_incomplete {
-            self.mark_standalone(None);
-        }
         let mut page = Page {
             base_uncertain: scripts.base_uncertain,
             import_map: scripts.import_map,
@@ -117,7 +112,6 @@ impl Collection<'_> {
             .iter()
             .any(|range| crate::unselected::page_with_other_code(&data[range.clone()]))
         {
-            self.mark_standalone(None);
             self.page_loads.push(LoadSite::new(path, 1, None).fact(
                 path,
                 unresolved("the HTML page can run code outside script elements"),
@@ -132,9 +126,8 @@ impl Collection<'_> {
 
     fn mark_target(&mut self, target: &PageLoadTarget) {
         match target {
-            PageLoadTarget::File { path, .. } => self.mark_standalone(Some(path)),
-            PageLoadTarget::Unresolved(_) => self.mark_standalone(None),
-            PageLoadTarget::Inline { .. } => {}
+            PageLoadTarget::File { path, .. } => self.mark_standalone(path),
+            PageLoadTarget::Unresolved(_) | PageLoadTarget::Inline { .. } => {}
         }
     }
 
