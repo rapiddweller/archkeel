@@ -96,6 +96,7 @@ pub(crate) struct Builder {
     pub(crate) evidence: BTreeMap<String, Evidence>,
     pub(crate) files: Vec<FileFact>,
     pub(crate) calls: Vec<Record<archkeel_facts::CallFact>>,
+    pub(crate) direct_calls: Vec<archkeel_facts::nested::DirectCall>,
     pub(crate) imports: Vec<Record<ImportFact>>,
     pub(crate) symbols: Vec<Record<SymbolFact>>,
     pub(crate) targets: Vec<Target>,
