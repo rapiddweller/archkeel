@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{DirectCall, MemberInventory};
+use archkeel_facts::nested::{DirectCall, MemberInventory, Parameter};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{EvidenceClass, InventoryStatus, MemberKind, MethodKind, Status};
 use archkeel_facts::{CallFact, FactData, ImportFact, Record, Section, SymbolFact};
@@ -72,6 +72,14 @@ struct Symbol {
     #[serde(skip_serializing_if = "Option::is_none")]
     attributes: Option<Vec<Attribute>>,
     method_kind: Option<MethodKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parameters: Option<Vec<Parameter>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signature_complete: Option<bool>,
+    #[serde(skip_serializing_if = "Nullable::is_absent")]
+    returns: Nullable<String>,
+    #[serde(skip_serializing_if = "Nullable::is_absent")]
+    annotation: Nullable<String>,
     accessor_kind: Option<String>,
     property_operation: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -126,6 +134,12 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
         qualified_name: fields.qualified_name.map(str::to_owned),
         lexical_parent_id: fields.lexical_parent_id.map(str::to_owned),
         method_kind: method.and_then(|m| m.method_kind),
+        parameters: method.map(|m| m.parameters.clone()),
+        signature_complete: method.and_then(|m| m.signature_complete),
+        returns: method.map_or(Nullable::Absent, |m| {
+            m.returns.clone().map_or(Nullable::Null, Nullable::Value)
+        }),
+        annotation: method.map_or(Nullable::Absent, |m| m.annotation.clone()),
         accessor_kind: method.and_then(|m| m.accessor_kind.clone()),
         property_operation: method
             .and_then(|m| m.property_binding.as_ref())

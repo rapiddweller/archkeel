@@ -256,6 +256,18 @@ def test_class_members_use_definition_ids_and_keep_inventory_coverage(tmp_path: 
             qualified_name="m.A.work",
             lexical_parent_id="a",
             method_kind="instance",
+            parameters=[
+                {
+                    "name": "value",
+                    "kind": "positional",
+                    "annotation": "int",
+                    "default": None,
+                    "default_known": True,
+                }
+            ],
+            returns="str",
+            annotation=None,
+            signature_complete=True,
         ),
         dict(symbol, id="b", kind="class", qualified_name="m.B"),
         dict(symbol, id="bw", kind="method", qualified_name="m.B.work", lexical_parent_id="b"),
@@ -288,6 +300,10 @@ def test_class_members_use_definition_ids_and_keep_inventory_coverage(tmp_path: 
         "instance",
     )
     assert classes[0]["attributes"] == a["attributes"]
+    assert method["parameters"] == symbols[1]["parameters"]
+    assert method["returns"] == "str"
+    assert method["annotation"] is None
+    assert method["signature_complete"] is True
 
 
 @pytest.mark.parametrize(
