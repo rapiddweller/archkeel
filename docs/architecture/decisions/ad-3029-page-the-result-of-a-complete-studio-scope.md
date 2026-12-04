@@ -5,6 +5,10 @@ Build the map from the whole scope before applying the page limit. Bind the curs
 the snapshot and scope. The final page marks the end of transport. Scan coverage stays separate.
 Studio opens a scope after it receives all its pages.
 
+The pinned Explorer session keeps the projection while the scope has more pages.
+It drops the projection on the final page or at session end. The memo holds at most
+four unfinished scopes. If it drops an older scope, that scope must start again.
+
 Boundary cards use the indexed endpoint and its real parents. Unlinked relations have
 no invented endpoint. They stay in the relation list. Display groups stay outside the
 architecture model. Aggregate lookup returns every contributing relation and its origin counts.

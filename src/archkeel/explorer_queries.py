@@ -10,7 +10,14 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 from .explorer_hierarchy import _element_status
-from .explorer_map import _aggregate_relations, _call_scope, _map_search, _map_view, _open_targets
+from .explorer_map import (
+    MapScopePages,
+    _aggregate_relations,
+    _call_scope,
+    _map_search,
+    _map_view,
+    _open_targets,
+)
 from .explorer_source import (
     _number,
     _relation_evidence,
@@ -512,6 +519,7 @@ def query(
     args: Row,
     *,
     current: SnapshotIdentity | None = None,
+    map_pages: MapScopePages | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published database."""
     with open_snapshot(path) as db:
@@ -563,6 +571,7 @@ def query(
                 _text(args, "cursor", ""),
                 _number(args, "limit", 50, 200),
                 _text(args, "focus", ""),
+                map_pages,
             )
         if operation == "source":
             return {**result, **_source(db, root, args)}

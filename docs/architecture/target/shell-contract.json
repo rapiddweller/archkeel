@@ -928,6 +928,7 @@
         }
       ],
       "public": [
+        "archkeel.explorer_map:MapScopePages",
         "archkeel.explorer_queries:Row",
         "archkeel.explorer_queries:populate",
         "archkeel.explorer_queries:query",

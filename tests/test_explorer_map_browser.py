@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from explorer_support import browser
 
+from archkeel import explorer_map
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
@@ -16,7 +17,16 @@ from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    projected = []
+    project = explorer_map._map_project
+
+    def count_projection(db, parent, view, focus):
+        projected.append(parent)
+        return project(db, parent, view, focus)
+
+    monkeypatch.setattr(explorer_map, "_map_project", count_projection)
     snapshot = tmp_path / "paged.sqlite"
     topology = {
         "version": 1,
@@ -84,6 +94,12 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                 assert page.evaluate("""[...document.querySelectorAll('.map-plane .uml-card')]
                     .map(card => card.dataset.element).sort()""") == ["module:a", "module:b"]
                 assert page.evaluate("document.getElementById('more').hidden")
+                assert projected.count("component:A") == 1
+                page.evaluate("document.getElementById('map').click()")
+                page.wait(ready + " === 'complete'")
+                page.evaluate(open_a)
+                page.wait(ready + " === 'complete'")
+                assert projected.count("component:A") == 2
         finally:
             server.shutdown()
             running.result(timeout=5)
