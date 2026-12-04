@@ -10,6 +10,7 @@ export interface StudioItem {
   language?: string | null;
   languages?: string[];
   language_unknown?: boolean;
+  layer_rank?: number;
   stub?: boolean;
   context?: StudioItem[];
   has_children?: boolean;
@@ -77,6 +78,15 @@ export interface StudioCoverage {
   external_imports?: { total: number; packages: string[] };
 }
 
+export type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
+export type RelationOrigin = "declared" | "observed_static" | "runtime_observed" | "unknown";
+export type MapEdge = StudioEdge & { scope_class: ScopeClass; origin: RelationOrigin; drawn: boolean };
+export interface ScopeCounts {
+  drawn: number;
+  underlying: number;
+  not_drawn: number;
+}
+
 export interface MapResponse {
   snapshot: string;
   parent: string;
@@ -84,7 +94,8 @@ export interface MapResponse {
   items: StudioItem[];
   groups: StudioItem[];
   stubs: StudioItem[];
-  edges: StudioEdge[];
+  edges: MapEdge[];
+  scope_counts: Record<ScopeClass, ScopeCounts>;
   next_cursor: string | null;
   total: number;
   group_total: number;

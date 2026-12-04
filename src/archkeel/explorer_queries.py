@@ -10,12 +10,20 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 from .explorer_hierarchy import _element_status
-from .explorer_map import _aggregate_relations, _call_scope, _map_search, _map_view, _open_targets
+from .explorer_map import (
+    _SYSTEM_SCOPE,
+    MapScopePages,
+    _aggregate_relations,
+    _call_scope,
+    _map_project,
+    _map_search,
+    _map_view,
+    _open_targets,
+)
 from .explorer_records import (
     _calls,
     _coverage,
     _endpoint,
-    _fact_locations,
     _imports,
     _key,
     _module_endpoint,
@@ -31,7 +39,7 @@ from .explorer_source import (
     _source_path,
     _text,
 )
-from .explorer_store import SnapshotIdentity, open_snapshot
+from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_symbols import _symbol_rows
 from .explorer_verdict import _ANSWERS, VerdictRows, _freshness, _store
 
@@ -133,15 +141,15 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             raise ValueError("invalid Explorer part")
         observed: set[str] = set()
         for file in _records(part.get("files")):
-            module = _text(file, "module")
-            if scope is not None and module in observed:
-                raise ValueError(f"repeated module {module} in part {scope}")
-            observed.add(module)
-            key = _key("module", module, scope)
+            module_name = _text(file, "module")
+            if scope is not None and module_name in observed:
+                raise ValueError(f"repeated module {module_name} in part {scope}")
+            observed.add(module_name)
+            key = _key("module", module_name, scope)
             if key not in module_keys:
                 element(
                     key,
-                    module,
+                    module_name,
                     "module",
                     "system",
                     {
@@ -407,6 +415,12 @@ def _containing_module(db: sqlite3.Connection, parent: str) -> str | None:
     return None
 
 
+def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
+    """Encode the canonical system edges for the Store's publication transaction."""
+    for edge in _map_project(db, *_SYSTEM_SCOPE).edges:
+        yield json.dumps(edge)
+
+
 def query(
     path: Path,
     root: Path,
@@ -414,6 +428,7 @@ def query(
     args: Row,
     *,
     current: SnapshotIdentity | None = None,
+    map_pages: MapScopePages | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published database."""
     with open_snapshot(path) as db:
@@ -457,14 +472,22 @@ def query(
                 | _freshness(db, root, current)
             )
         if operation == "map":
+            parent = _text(args, "parent", "system")
+            view = _text(args, "view", "components")
+            focus = _text(args, "focus", "")
+            stored = None
+            if (parent, view, focus) == _SYSTEM_SCOPE:
+                stored = read_system_map(db)
             return result | _map_view(
                 db,
                 path.stem,
-                _text(args, "parent", "system"),
-                _text(args, "view", "components"),
+                parent,
+                view,
                 _text(args, "cursor", ""),
                 _number(args, "limit", 50, 200),
-                _text(args, "focus", ""),
+                focus,
+                map_pages,
+                stored,
             )
         if operation == "source":
             return {**result, **_source(db, root, args)}

@@ -17,6 +17,7 @@ class _MapNode(TypedDict):
     parent: str
     path: NotRequired[str | None]
     layer: NotRequired[str | None]
+    layer_rank: NotRequired[int]
     source: NotRequired[str | None]
     owner: NotRequired[str]
     module_count: NotRequired[int]
@@ -61,7 +62,7 @@ def _is_map_node(value: object) -> TypeGuard[_MapNode]:
         and all(isinstance(value.get(key, ""), str) for key in ("owner", "open_target"))
         and all(
             isinstance(value.get(key, 0), int)
-            for key in ("module_count", "recorded_calls", "unresolved_calls")
+            for key in ("layer_rank", "module_count", "recorded_calls", "unresolved_calls")
         )
         and isinstance(value.get("collapsed", False), bool)
     )
@@ -72,6 +73,88 @@ def _map_node(body: str) -> _MapNode:
     if not _is_map_node(value):
         raise ValueError("invalid map node in snapshot")
     return value
+
+
+def _layer_order(db: sqlite3.Connection, part: str) -> list[str]:
+    if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
+        return []
+    return [
+        name
+        for (name,) in db.execute(
+            "SELECT layer.value FROM frame, json_each(document,'$.topology.layers') AS policy, "
+            "json_each(policy.value,'$.layers') AS layer "
+            "WHERE 'part:' || json_extract(policy.value,'$.part')=? ORDER BY layer.key",
+            (part,),
+        )
+    ]
+
+
+def _layer_cards(
+    part: str, order: list[str], components: list[_MapNode]
+) -> tuple[list[_MapNode], list[tuple[str, str]]]:
+    layers: dict[str, _MapNode] = {}
+    for rank, name in enumerate(order):
+        key = json.dumps(["layer", part, name], separators=(",", ":"))
+        layers[name] = {
+            "id": key,
+            "kind": "layer",
+            "name": name,
+            "parent": part,
+            "layer_rank": rank,
+            "collapsed": True,
+        }
+    direct = list(layers.values())
+    aliases = []
+    for item in components:
+        group = layers.get(item.get("layer") or "")
+        if group is None:
+            direct.append(item)
+        else:
+            aliases.append((group["id"], item["id"]))
+            language = item.get("language")
+            if language:
+                group["languages"] = sorted({*group.get("languages", []), language})
+    return direct, aliases
+
+
+def _boundary_stubs(
+    db: sqlite3.Connection, layout: _MapLayout, endpoints: set[str]
+) -> list[_MapNode]:
+    inside = {item["id"] for item in [*layout["items"], *layout["groups"]]} | {layout["parent"]}
+    candidates = endpoints - inside
+    if not candidates:
+        return []
+    rows = db.execute(
+        "WITH RECURSIVE context(id) AS (SELECT value FROM json_each(?) UNION "
+        "SELECT element.parent FROM context JOIN element USING(id)) "
+        "SELECT body FROM context JOIN element USING(id)",
+        (json.dumps(sorted(candidates)),),
+    )
+    nodes = {node["id"]: node for node in (_map_node(body) for (body,) in rows)}
+    result = []
+    for key in sorted(candidates & nodes.keys()):
+        stub = nodes[key].copy()
+        context: list[_MapNode] = []
+        seen = {key}
+        owner = stub["parent"]
+        while owner in nodes and owner not in seen:
+            node = nodes[owner]
+            context.append(
+                {
+                    "id": node["id"],
+                    "name": node["name"],
+                    "kind": node["kind"],
+                    "parent": node["parent"],
+                    "source": node.get("source"),
+                    "language": node.get("language"),
+                }
+            )
+            seen.add(owner)
+            owner = node["parent"]
+        stub["stub"] = True
+        stub["context"] = context[::-1]
+        result.append(stub)
+    return result
 
 
 def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[_MapNode]:
