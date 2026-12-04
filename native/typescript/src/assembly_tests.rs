@@ -1,0 +1,244 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use archkeel_snapshot::test_tree::Tree;
+
+use crate::collect::tests::{assembled_facts, provenance, request};
+
+#[test]
+fn report_like_page_keeps_unrelated_gaps_and_observes_inline_bytes() {
+    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
+    let page = format!(
+        "<!doctype html><html><head><title>Report</title><style>body{{color:red}}</style></head>\
+         <body><svg><defs><!-- marker --><marker><path d=\"M0 0\"></path></marker></defs>\
+         <g><path d=\"M1 1\"/></g></svg><script type=\"application/json\">{{}}</script>\
+         <script data-asset=\"view\">{artifact}</script></body></html>"
+    );
+    let facts = assembled_facts(
+        &page,
+        artifact,
+        "assembly.json",
+        "shared = 2;\nwindow.actual = 1;\n",
+        "src/index.html",
+        true,
+    );
+    assert!(!facts
+        .gaps
+        .iter()
+        .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    let holds = facts
+        .page_loads
+        .iter()
+        .filter(|load| {
+            matches!(
+                &load.target,
+                archkeel_facts::page_load::PageLoadTarget::Unresolved(_)
+            )
+        })
+        .count();
+    assert!(holds >= 4);
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module"
+            && gap
+                .data
+                .data()
+                .runtime_site
+                .as_ref()
+                .is_some_and(|site| site.path == "src/b.js")
+    }));
+}
+
+#[test]
+fn separate_source_load_keeps_the_standalone_write() {
+    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
+    let page = format!("<script>{artifact}</script><script src=\"b.js\"></script>");
+    let facts = assembled_facts(
+        &page,
+        artifact,
+        "assembly.json",
+        "shared = 2;\nwindow.actual = 1;\n",
+        "src/index.html",
+        true,
+    );
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module"
+            && gap.evidence_ids.iter().any(|id| {
+                facts.evidence.iter().any(|evidence| {
+                    &evidence.id == id
+                        && evidence.file == "src/b.js"
+                        && evidence.excerpt == "shared = 2"
+                })
+            })
+    }));
+}
+
+#[test]
+fn a_later_selected_page_keeps_the_standalone_write() {
+    let first = "let shared = 0;\n";
+    let second = "shared = 2;\nwindow.actual = 1;\n";
+    let artifact = format!("(function () {{\n{first}\n{second}}})();\n");
+    let page = format!("<script>{artifact}</script>");
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js"]}"#,
+        ),
+        ("assembly.json", manifest),
+        ("src/a.js", first),
+        ("src/b.js", second),
+        ("out.js", &artifact),
+        ("src/index.html", &page),
+        ("src/later.html", "<script src=\"b.js\"></script>"),
+    ]);
+    let mut request = request(&tree, true);
+    request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+        manifest: "assembly.json".to_owned(),
+        page: "src/index.html".to_owned(),
+    });
+    let facts = crate::collect::gather(&request, provenance(), true).0;
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module"
+            && gap.evidence_ids.iter().any(|id| {
+                facts.evidence.iter().any(|evidence| {
+                    &evidence.id == id
+                        && evidence.file == "src/b.js"
+                        && evidence.excerpt == "shared = 2"
+                })
+            })
+    }));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_separate_alias_load_keeps_the_standalone_write_and_digest() {
+    let first = "let shared = 0;\n";
+    let second = "shared = 2;\nwindow.actual = 1;\n";
+    let artifact = format!("(function () {{\n{first}\n{second}}})();\n");
+    let page = format!("<script>{artifact}</script><script src=\"alias.js\"></script>");
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js"]}"#,
+        ),
+        ("assembly.json", manifest),
+        ("src/a.js", first),
+        ("src/b.js", second),
+        ("out.js", &artifact),
+        ("src/index.html", &page),
+    ]);
+    std::os::unix::fs::symlink(
+        "b.js",
+        std::path::Path::new(&tree.path()).join("src/alias.js"),
+    )
+    .unwrap();
+    let mut request = request(&tree, true);
+    request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+        manifest: "assembly.json".to_owned(),
+        page: "src/index.html".to_owned(),
+    });
+    let facts = crate::collect::gather(&request, provenance(), true).0;
+    let original = facts
+        .inputs
+        .iter()
+        .find(|input| input.path == "src/b.js")
+        .unwrap();
+    let alias = facts
+        .inputs
+        .iter()
+        .find(|input| input.path == "src/alias.js")
+        .unwrap();
+    assert_eq!(original.digest, alias.digest);
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module"
+            && gap.evidence_ids.iter().any(|id| {
+                facts.evidence.iter().any(|evidence| {
+                    &evidence.id == id
+                        && evidence.file == "src/b.js"
+                        && evidence.excerpt == "shared = 2"
+                })
+            })
+    }));
+}
+
+#[test]
+fn unsafe_inline_marker_keeps_the_context_incomplete() {
+    for part_b in [
+        "shared = 2;\n// <!--\n",
+        "shared = 2;\nconst text = '</ScRiPt';\n",
+    ] {
+        let artifact = format!("(function () {{\nlet shared = 0;\n\n{part_b}}})();\n");
+        let page = format!("<script>{artifact}</script>");
+        let facts = assembled_facts(
+            &page,
+            &artifact,
+            "assembly.json",
+            part_b,
+            "src/index.html",
+            true,
+        );
+        assert!(facts
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    }
+}
+
+#[test]
+fn inline_script_body_is_the_exact_page_byte_range() {
+    let page = b"<script\n type='text/javascript'>let x = 1;</script>";
+    let scripts = crate::outside_page::script_sources(page);
+    assert!(matches!(
+        scripts.loaded.as_slice(),
+        [(_, crate::outside_page::PageScript::Inline { .. })]
+    ));
+    if let [(_, crate::outside_page::PageScript::Inline { code, body, .. })] =
+        scripts.loaded.as_slice()
+    {
+        assert_eq!(&page[body.clone()], b"let x = 1;");
+        assert_eq!(code, b"\nlet x = 1;");
+    }
+}
+
+#[test]
+fn computed_constructor_must_not_make_context_complete() {
+    let part_b = "shared = 2;\n[][\"filter\"][\"constructor\"](\"globalThis.planted = 1\")();\n";
+    let artifact = format!("(function () {{\nlet shared = 0;\n\n{part_b}}})();\n");
+    let page = format!("<script>{artifact}</script>");
+    let facts = assembled_facts(
+        &page,
+        &artifact,
+        "assembly.json",
+        part_b,
+        "src/index.html",
+        true,
+    );
+    assert!(!facts
+        .gaps
+        .iter()
+        .any(|gap| gap.title == "Global write in a scanned module"));
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
+            && gap.data.data().window_inventory_incomplete
+    }));
+}
+
+#[test]
+fn assembly_is_incomplete_when_page_load_facts_are_not_collected() {
+    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
+    let page = format!("<script>{artifact}</script>");
+    let facts = assembled_facts(
+        &page,
+        artifact,
+        "assembly.json",
+        "shared = 2;\nwindow.actual = 1;\n",
+        "src/index.html",
+        false,
+    );
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "The declared assembly context is incomplete"
+            && gap.data.data().window_inventory_incomplete
+    }));
+}

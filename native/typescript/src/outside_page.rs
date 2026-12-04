@@ -7,10 +7,22 @@
 /// The length of `<script`.
 const SCRIPT_TAG: usize = 7;
 
+pub(crate) fn is_html(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".html") || lower.ends_with(".htm")
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum PageScript {
-    Source { module: bool, url: String },
-    Inline { module: bool, code: Vec<u8> },
+    Source {
+        module: bool,
+        url: String,
+    },
+    Inline {
+        module: bool,
+        code: Vec<u8>,
+        body: std::ops::Range<usize>,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -19,6 +31,7 @@ pub(crate) struct PageScripts {
     pub(crate) gaps: Vec<usize>,
     pub(crate) base_uncertain: bool,
     pub(crate) import_map: bool,
+    pub(crate) admission_incomplete: bool,
 }
 
 /// Keep observed scripts even when another context cannot be classified.
@@ -29,11 +42,13 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         gaps: Vec::new(),
         base_uncertain: false,
         import_map: false,
+        admission_incomplete: false,
     };
     let mut at = 0;
     while let Some(start) = find(&lower, b"<", at) {
         if lower[start..].starts_with(b"<!--") {
             result.gaps.push(start);
+            result.admission_incomplete = true;
             let Some(end) = find(&lower, b"-->", start + 4) else {
                 break;
             };
@@ -56,8 +71,17 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         if let Some((open, close)) = context {
             result.gaps.push(start);
             let Some(end) = context_end(&lower, start, open, close) else {
+                result.admission_incomplete = true;
                 break;
             };
+            let bounded = if matches!(open, b"<style" | b"<title") {
+                find(&lower, &close[..close.len() - 1], start) == Some(end - close.len())
+            } else {
+                open == b"<svg" && bounded_svg(&lower, start, end)
+            };
+            if !bounded {
+                result.admission_incomplete = true;
+            }
             at = end;
             continue;
         }
@@ -70,6 +94,7 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
             .any(|tag| tag_at(&lower, start, tag))
         {
             result.gaps.push(start);
+            result.admission_incomplete = true;
             break;
         }
         let next = if tag_at(&lower, start, b"<script") {
@@ -84,11 +109,104 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         };
         let Some(end_tag) = next else {
             result.gaps.push(start);
+            result.admission_incomplete = true;
             break;
         };
         at = end_tag + 1;
     }
     result
+}
+
+fn bounded_svg(data: &[u8], start: usize, end: usize) -> bool {
+    let Some(open_end) = tag_end(data, start + 4) else {
+        return false;
+    };
+    if !safe_attribute_names(&attributes(&data[start + 4..open_end])) {
+        return false;
+    }
+    let Some(close) = end.checked_sub(b"</svg>".len()) else {
+        return false;
+    };
+    let mut at = open_end + 1;
+    let mut stack: Vec<&[u8]> = Vec::new();
+    while at < close {
+        if data[at].is_ascii_whitespace() {
+            at += 1;
+            continue;
+        }
+        if data[at..].starts_with(b"<!--") {
+            let Some(comment_end) = find(data, b"-->", at + 4) else {
+                return false;
+            };
+            if comment_end >= close
+                || find(&data[at + 4..comment_end], b"--", 0).is_some()
+                || data[at + 4..comment_end].contains(&b'<')
+            {
+                return false;
+            }
+            at = comment_end + 3;
+            continue;
+        }
+        let Some(next) = svg_tag(data, at, close, &mut stack) else {
+            return false;
+        };
+        at = next;
+    }
+    stack.is_empty()
+}
+
+fn svg_tag<'a>(
+    data: &'a [u8],
+    at: usize,
+    close: usize,
+    stack: &mut Vec<&'a [u8]>,
+) -> Option<usize> {
+    if data[at] != b'<' {
+        return None;
+    }
+    let closing = data.get(at + 1) == Some(&b'/');
+    let name_start = at + 1 + usize::from(closing);
+    let mut name_end = name_start;
+    while data.get(name_end).is_some_and(u8::is_ascii_alphanumeric) {
+        name_end += 1;
+    }
+    let name = &data[name_start..name_end];
+    if !matches!(
+        name,
+        b"svg"
+            | b"g"
+            | b"defs"
+            | b"marker"
+            | b"path"
+            | b"rect"
+            | b"circle"
+            | b"line"
+            | b"ellipse"
+            | b"polyline"
+            | b"polygon"
+    ) {
+        return None;
+    }
+    let tag_close = tag_end(data, name_end)?;
+    if tag_close >= close {
+        return None;
+    }
+    let trailing = &data[name_end..tag_close];
+    if closing {
+        if !trailing.iter().all(u8::is_ascii_whitespace) || stack.pop() != Some(name) {
+            return None;
+        }
+    } else {
+        let self_closing = trailing.last() == Some(&b'/');
+        let attributes_end = trailing.len() - usize::from(self_closing);
+        if !safe_attribute_names(&attributes(&trailing[..attributes_end])) {
+            return None;
+        }
+        if !self_closing {
+            stack.push(name);
+        }
+    }
+    Some(tag_close + 1)
 }
 
 fn context_end(data: &[u8], start: usize, open: &[u8], close: &[u8]) -> Option<usize> {
@@ -156,12 +274,21 @@ fn script_element(
     let end = script_end(lower, close + 1)?;
     let end_tag = tag_end(lower, end + SCRIPT_TAG + 1)?;
     let lower_attrs = attributes(&lower[after..close]);
+    if !safe_attribute_names(&lower_attrs) {
+        result.admission_incomplete = true;
+    }
     result.import_map |= lower_attrs
         .iter()
         .any(|(name, value)| *name == b"type" && *value == b"importmap");
     let ordinary = !lower_attrs.iter().any(|(name, _)| *name == b"nomodule");
     let Some(module) = script_type(&lower_attrs).filter(|_| ordinary) else {
         result.gaps.push(start);
+        if !lower_attrs
+            .iter()
+            .any(|(name, value)| *name == b"type" && *value == b"application/json")
+        {
+            result.admission_incomplete = true;
+        }
         return Some(end_tag);
     };
     let attrs = attributes(&data[after..close]);
@@ -171,6 +298,7 @@ fn script_element(
     {
         let Ok(url) = std::str::from_utf8(value) else {
             result.gaps.push(start);
+            result.admission_incomplete = true;
             return Some(end_tag);
         };
         PageScript::Source {
@@ -184,10 +312,25 @@ fn script_element(
             .filter(|b| *b == b'\n')
             .collect();
         code.extend_from_slice(&data[close + 1..end]);
-        PageScript::Inline { module, code }
+        PageScript::Inline {
+            module,
+            code,
+            body: close + 1..end,
+        }
     };
     result.loaded.push((start, script));
     Some(end_tag)
+}
+
+fn safe_attribute_names(attributes: &[(&[u8], &[u8])]) -> bool {
+    let mut names = std::collections::BTreeSet::new();
+    attributes.iter().all(|(name, _)| {
+        !name.is_empty()
+            && name.iter().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':' | b'.')
+            })
+            && names.insert(*name)
+    })
 }
 
 fn script_end(data: &[u8], mut from: usize) -> Option<usize> {
@@ -305,145 +448,5 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{script_sources, PageScript};
-
-    fn loaded(page: &[u8]) -> Vec<PageScript> {
-        script_sources(page)
-            .loaded
-            .into_iter()
-            .map(|(_, script)| script)
-            .collect()
-    }
-
-    #[test]
-    fn script_urls_keep_case() {
-        let page =
-            br#"<script SRC="../Boot.js"></script><script type="module" src="App.js"></script>"#;
-        assert_eq!(
-            loaded(page),
-            vec![
-                PageScript::Source {
-                    module: false,
-                    url: "../Boot.js".to_owned()
-                },
-                PageScript::Source {
-                    module: true,
-                    url: "App.js".to_owned()
-                }
-            ]
-        );
-    }
-
-    #[test]
-    fn incomplete_script_is_unresolved() {
-        assert!(!script_sources(b"<script src='x.js'").gaps.is_empty());
-        assert!(!script_sources(b"<script src='x.js'>").gaps.is_empty());
-    }
-
-    #[test]
-    fn a_script_in_a_comment_is_a_gap() {
-        assert!(!script_sources(b"<!-- <script src='x.js'></script> -->")
-            .gaps
-            .is_empty());
-    }
-
-    #[test]
-    fn a_script_in_a_template_is_a_gap() {
-        assert!(
-            !script_sources(b"<template><script src='x.js'></script></template>")
-                .gaps
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn a_script_in_noscript_is_a_gap() {
-        assert!(
-            !script_sources(b"<noscript><script src='x.js'></script></noscript>")
-                .gaps
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn a_script_in_foreign_content_is_a_gap() {
-        assert!(!script_sources(b"<svg><script src='x.js'></script></svg>")
-            .gaps
-            .is_empty());
-        assert!(
-            !script_sources(b"<math><script src='x.js'></script></math>")
-                .gaps
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn a_non_javascript_type_is_a_gap() {
-        assert!(
-            !script_sources(b"<script type='application/json' src='x.js'></script>")
-                .gaps
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn an_inline_script_is_loaded() {
-        let scripts = script_sources(b"<script>globalThis.x = 1;</script>");
-        assert!(matches!(
-            scripts.loaded.as_slice(),
-            [(_, PageScript::Inline { module: false, .. })]
-        ));
-        assert!(scripts.gaps.is_empty());
-    }
-
-    #[test]
-    fn a_script_in_an_attribute_is_not_loaded() {
-        let page = br#"<div data-code="<script src='unrelated.js'></script>"></div>"#;
-        assert!(script_sources(page).loaded.is_empty());
-    }
-
-    #[test]
-    fn a_proven_load_and_an_uncertain_context_are_both_recorded() {
-        let page =
-            b"<script src='boot.js'></script><template><script src='other.js'></script></template>";
-        let scripts = script_sources(page);
-        assert_eq!(
-            loaded(page),
-            vec![PageScript::Source {
-                module: false,
-                url: "boot.js".to_owned()
-            }]
-        );
-        assert_eq!(scripts.gaps.len(), 1);
-    }
-
-    #[test]
-    fn an_uncertain_context_does_not_hide_a_later_load() {
-        let page = br#"<template><template><script>"</template>";</script>
-            <script src='other.js'></script></template></template><script src='boot.js'></script>"#;
-        let scripts = script_sources(page);
-        assert_eq!(
-            loaded(page),
-            vec![PageScript::Source {
-                module: false,
-                url: "boot.js".to_owned()
-            }]
-        );
-        assert_eq!(scripts.gaps.len(), 1);
-    }
-
-    #[test]
-    fn a_comment_gap_does_not_hide_a_later_script() {
-        let page = b"<!-- <script src='ignored.js'></script> --><script src='boot.js'></script>";
-        let scripts = script_sources(page);
-        assert_eq!(
-            loaded(page),
-            vec![PageScript::Source {
-                module: false,
-                url: "boot.js".to_owned()
-            }]
-        );
-        assert_eq!(scripts.gaps.len(), 1);
-    }
-}
+#[path = "outside_page_tests.rs"]
+mod tests;

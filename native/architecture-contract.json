@@ -14,7 +14,8 @@
         "Define the typed observations, evidence references, coverage and blockers once (AD-1720).",
         "Publish the neutral language key for the one capability authority, #8.",
         "Own the shared kernel vocabulary for typed facts across the native components (AD-1840).",
-        "Publish runtime site kinds for collectors and the model."
+        "Publish runtime site kinds for collectors and the model.",
+        "Publish the TypeScript assembly request for the collector."
       ],
       "forbidden_responsibilities": [
         "Reading a snapshot, parsing source and storing facts.",
@@ -167,6 +168,7 @@
         "native.archkeel_facts.request:Resolver",
         "native.archkeel_facts.request:RustRequest",
         "native.archkeel_facts.request:RustSettings",
+        "native.archkeel_facts.request:TypeScriptAssembly",
         "native.archkeel_facts.request:TypeScriptRequest",
         "native.archkeel_facts.sections:SignalFact",
         "native.archkeel_facts.surveys:gaps_are_unknowns",
@@ -2567,8 +2569,7 @@
         "native.archkeel_core.refusal",
         "native.archkeel_core.rule_catalog",
         "native.archkeel_core.scan",
-        "native.archkeel_core.scan_contracts",
-        "native.archkeel_core.system_topology"
+        "native.archkeel_core.scan_contracts"
       ],
       "responsibilities": [
         "Serve scan, check and refusal requests (AD-390, AD-399, AD-406, AD-420).",
@@ -3367,7 +3368,8 @@
         "Parse each TypeScript file into import bindings, written exports and syntax concerns (AD-2390).",
         "Publish Syntax so the collection and record writer can read the parsed bindings.",
         "Publish LocalExports so the collection and record writer can read the written export names.",
-        "Read global writes and unresolved global access in a script."
+        "Read global writes and unresolved global access in a script.",
+        "Publish bounded wrapper, depth and runtime-site checks for assembly and page loads."
       ],
       "forbidden_responsibilities": [
         "Resolving an import and building facts."
@@ -3402,13 +3404,16 @@
         "native.archkeel_typescript_collector.syntax:Grammar",
         "native.archkeel_typescript_collector.concerns:Concern",
         "native.archkeel_typescript_collector.parse:Parsed",
+        "native.archkeel_typescript_collector.parse:brackets_too_deep",
         "native.archkeel_typescript_collector.parse:parse",
         "native.archkeel_typescript_collector.parse:parse_for",
         "native.archkeel_typescript_collector.syntax:Parsers",
+        "native.archkeel_typescript_collector.syntax:bounded_wrapper",
         "native.archkeel_typescript_collector.parse:Syntax",
         "native.archkeel_typescript_collector.export_names:LocalExports",
         "native.archkeel_typescript_collector.outside_forms:writes_of",
         "native.archkeel_typescript_collector.outside_forms:global_accesses",
+        "native.archkeel_typescript_collector.outside_forms:runtime_site",
         "native.archkeel_typescript_collector.outside_forms:Found"
       ],
       "decided_by": "architect"
@@ -3584,7 +3589,8 @@
         "native.archkeel_typescript_collector.outside_page"
       ],
       "responsibilities": [
-        "Extract script entries and unresolved contexts from a scanned HTML page (AD-2460)."
+        "Extract script entries and unresolved contexts from a scanned HTML page (AD-2460).",
+        "Publish the HTML path check for collection and assembly."
       ],
       "forbidden_responsibilities": [
         "Walking a scanned file, resolving an import and writing the reply.",
@@ -3602,6 +3608,7 @@
       "public": [
         "native.archkeel_typescript_collector.outside_page:PageScript",
         "native.archkeel_typescript_collector.outside_page:PageScripts",
+        "native.archkeel_typescript_collector.outside_page:is_html",
         "native.archkeel_typescript_collector.outside_page:script_sources"
       ],
       "decided_by": "architect"
@@ -3611,6 +3618,7 @@
       "label": "ts-flow",
       "layer": "collector",
       "packages": [
+        "native.archkeel_typescript_collector.assembly",
         "native.archkeel_typescript_collector.collect",
         "native.archkeel_typescript_collector.collect.import_record",
         "native.archkeel_typescript_collector.collect.import_target",
@@ -3621,7 +3629,8 @@
       ],
       "responsibilities": [
         "Orchestrate one collection: select the files, parse them, resolve the imports and write the reply.",
-        "Pass the observed inputs and their blockers to the record writer (AD-1720)."
+        "Pass the observed inputs and their blockers to the record writer (AD-1720).",
+        "Bind a selected page and assembly manifest to the collected scripts."
       ],
       "forbidden_responsibilities": [
         "Holding a rule of a language construct.",
@@ -5192,8 +5201,8 @@
         "native.archkeel_store",
         "native.archkeel_wire"
       ],
-      "exact_sources": ["native.archkeel_eval.decide", "native.archkeel_eval.run"],
-      "rationale": "These crates encode or decode typed values. Eval exposes the wire forms of its verdict and run scope (AD-2610).",
+      "exact_sources": ["native.archkeel_eval.decide", "native.archkeel_eval.run", "native.archkeel_typescript_collector.assembly", "native.archkeel_typescript_collector.cargo_toml"],
+      "rationale": "These crates encode or decode typed values. Eval exposes verdict and run scope forms (AD-2610). TypeScript assembly decodes its manifest.",
       "provenance": [
         "docs/architecture/decisions/ad-382-the-self-contract-pins-the-crate-chain-and-the-external-homes.md",
         "docs/architecture/decisions/ad-2510-retain-compiler-bound-owners-and-build-users.md"

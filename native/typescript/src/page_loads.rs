@@ -17,11 +17,6 @@ use crate::references::{self, Form, Reference};
 use crate::source::{Source, Span};
 use crate::syntax::Parsers;
 
-pub(crate) fn is_html(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    lower.ends_with(".html") || lower.ends_with(".htm")
-}
-
 struct LoadSite {
     source: String,
     line: i64,
@@ -57,7 +52,13 @@ struct Page {
 
 impl Collection<'_> {
     pub(crate) fn page_loads(&mut self, path: &str) {
-        let Some(data) = self.snapshot.read(path) else {
+        let data = self
+            .assembly_page
+            .as_ref()
+            .filter(|(name, _)| name == path)
+            .map(|(_, data)| data.clone())
+            .or_else(|| self.snapshot.read(path));
+        let Some(data) = data else {
             self.page_loads.push(
                 LoadSite::new(path, 1, None).fact(path, unresolved("cannot read the HTML page")),
             );
@@ -78,6 +79,9 @@ impl Collection<'_> {
         let line =
             |at| i64::try_from(breaks.partition_point(|end| *end < at)).unwrap_or_default() + 1;
         let scripts = script_sources(&data);
+        if scripts.admission_incomplete {
+            self.mark_standalone(None);
+        }
         let mut page = Page {
             base_uncertain: scripts.base_uncertain,
             import_map: scripts.import_map,
@@ -97,14 +101,17 @@ impl Collection<'_> {
                     page.pending
                         .push((LoadSite::new(path, line, Some(url)), module, false))
                 }
-                PageScript::Inline { module, code } => {
+                PageScript::Inline { module, code, body } => {
                     let site = LoadSite::new(path, line, None);
-                    let target = self.inline_target(&mut page, &site, offset, &code, module);
+                    let target =
+                        self.inline_target(&mut page, &site, offset, &code, data.get(body), module);
+                    self.mark_target(&target);
                     self.page_loads.push(site.fact(path, target));
                 }
             }
         }
         if crate::unselected::page_with_other_code(&data) {
+            self.mark_standalone(None);
             self.page_loads.push(LoadSite::new(path, 1, None).fact(
                 path,
                 unresolved("the HTML page can run code outside script elements"),
@@ -112,7 +119,16 @@ impl Collection<'_> {
         }
         while let Some((site, module, import)) = page.pending.pop() {
             let target = self.page_target(&mut page, &site, module, import);
+            self.mark_target(&target);
             self.page_loads.push(site.fact(path, target));
+        }
+    }
+
+    fn mark_target(&mut self, target: &PageLoadTarget) {
+        match target {
+            PageLoadTarget::File { path, .. } => self.mark_standalone(Some(path)),
+            PageLoadTarget::Unresolved(_) => self.mark_standalone(None),
+            PageLoadTarget::Inline { .. } => {}
         }
     }
 
@@ -122,8 +138,12 @@ impl Collection<'_> {
         site: &LoadSite,
         start: usize,
         code: &[u8],
+        body: Option<&[u8]>,
         module: bool,
     ) -> PageLoadTarget {
+        if body.is_none_or(|body| !code.ends_with(body)) {
+            return unresolved("cannot verify the inline script byte range");
+        }
         let offset = site.line - 1;
         let Some(Script {
             mut writes,

@@ -8,6 +8,88 @@
 use super::*;
 use crate::test_tree::Tree;
 
+#[test]
+fn captured_input_keeps_bytes_and_digest_after_a_change() {
+    let tree = Tree::new(&[("src/a.js", "before")]);
+    let mut snapshot = Snapshot::new(&tree.path());
+    assert_eq!(
+        snapshot.capture("src/a.js").as_deref(),
+        Some(b"before".as_slice())
+    );
+    let before = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    fs::write(tree.root.join("src/a.js"), "after").unwrap();
+    assert_eq!(
+        snapshot.read("src/a.js").as_deref(),
+        Some(b"before".as_slice())
+    );
+    assert_eq!(
+        snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
+        before
+    );
+}
+
+#[test]
+fn capture_rejects_a_change_since_an_earlier_read() {
+    let tree = Tree::new(&[("src/a.js", "before")]);
+    let mut snapshot = Snapshot::new(&tree.path());
+    assert_eq!(
+        snapshot.read("src/a.js").as_deref(),
+        Some(b"before".as_slice())
+    );
+    let before = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    fs::write(tree.root.join("src/a.js"), "after").unwrap();
+    assert!(snapshot.capture("src/a.js").is_none());
+    assert_eq!(
+        snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
+        before
+    );
+    assert!(snapshot
+        .problems
+        .contains("Snapshot input changed during collection"));
+}
+
+#[cfg(unix)]
+#[test]
+fn captured_input_is_reused_through_a_symlink_alias() {
+    let tree = Tree::new(&[("src/a.js", "before")]);
+    std::os::unix::fs::symlink("a.js", tree.root.join("src/alias.js")).unwrap();
+    let mut snapshot = Snapshot::new(&tree.path());
+    assert_eq!(
+        snapshot.capture("src/a.js").as_deref(),
+        Some(b"before".as_slice())
+    );
+    fs::write(tree.root.join("src/a.js"), "after").unwrap();
+    assert_eq!(
+        snapshot.read("src/alias.js").as_deref(),
+        Some(b"before".as_slice())
+    );
+    let inputs = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    assert_eq!(inputs.len(), 2);
+    assert_eq!(inputs[0].1, inputs[1].1);
+}
+
+#[cfg(unix)]
+#[test]
+fn capture_rejects_a_change_since_an_alias_was_read() {
+    let tree = Tree::new(&[("src/a.js", "before")]);
+    std::os::unix::fs::symlink("a.js", tree.root.join("src/alias.js")).unwrap();
+    let mut snapshot = Snapshot::new(&tree.path());
+    assert_eq!(
+        snapshot.read("src/alias.js").as_deref(),
+        Some(b"before".as_slice())
+    );
+    let before = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    fs::write(tree.root.join("src/a.js"), "after").unwrap();
+    assert!(snapshot.capture("src/a.js").is_none());
+    assert_eq!(
+        snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
+        before
+    );
+    assert!(snapshot
+        .problems
+        .contains("Snapshot input changed during collection"));
+}
+
 #[cfg(unix)]
 #[test]
 fn an_unreadable_directory_is_a_problem() {

@@ -117,7 +117,7 @@ impl Collection<'_> {
             return step;
         };
         let reach = Options::reach(&self.resolver.options);
-        let parsed = parse_for(&mut self.parsers, file, &content, reach, None);
+        let parsed = parse_for(&mut self.parsers, file, &content, reach, None, true);
         let text = String::from_utf8_lossy(&content);
         // A loader whose target is unknown can load project source (#1749, AD-812).
         let declaration = classify_file(file).and_then(|suffix| suffix.source_kind())

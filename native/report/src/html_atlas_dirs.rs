@@ -28,13 +28,18 @@ pub(super) fn split(
     topology: &Topology,
     index: &BTreeMap<&str, usize>,
 ) -> BTreeMap<String, usize> {
+    let keys: Vec<_> = topology
+        .modules
+        .iter()
+        .map(super::frame::Module::key)
+        .collect();
     let mut by_owner: BTreeMap<usize, Vec<(&str, &str)>> = BTreeMap::new();
-    for module in &topology.modules {
+    for (module, key) in topology.modules.iter().zip(&keys) {
         if let Some(owner) = module.component.as_deref().and_then(|c| index.get(c)) {
             by_owner
                 .entry(*owner)
                 .or_default()
-                .push((module.name.as_str(), module.path.as_str()));
+                .push((key.as_str(), module.path.as_str()));
         }
     }
     let mut place = BTreeMap::new();
@@ -255,6 +260,7 @@ fn directory(
         rank: None,
         directory: true,
         grouped: false,
+        system_part: false,
     }
 }
 

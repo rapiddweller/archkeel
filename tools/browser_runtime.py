@@ -4,7 +4,7 @@
 """Generate or check the Explorer's Flow runtime from its parts (issue 1723).
 
 The Explorer source is the folder `explorer/flow/`: one file for each responsibility. The parts
-share one closure, so the runtime joins them in the order of `PARTS` inside one function: the
+share one closure, so the runtime joins them in manifest order inside one function: the
 page keeps one script and one hash. A part holds its function declarations and the statements of
 its responsibility; a statement that runs at load keeps its place in this order.
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -21,29 +22,21 @@ ASSETS = ROOT / "native/report/assets/explorer"
 TOOLS = ROOT / "tools/browser-runtime"
 
 
-PARTS = (
-    "boot",
-    "uml",
-    "route",
-    "permissions",
-    "canvas",
-    "sheets",
-    "explore",
-    "navigate",
-    "levels",
-    "state",
-    "start",
-)
-HEAD = (
-    b'"use strict";\n'
-    b"// One report model, scene projection and UML renderer for every architecture view.\n"
-)
+MANIFEST = ASSETS / "flow.assembly.json"
 
 
-def source() -> bytes:
-    """The source of the runtime: the parts of `flow/` in order, inside one function."""
-    parts = b"\n".join((ASSETS / "flow" / f"{part}.js").read_bytes() for part in PARTS)
-    return HEAD + b"(function () {\n" + parts + b"})();\n"
+def source() -> tuple[Path, bytes]:
+    """Return the artifact path and assembly, with the original bytes of each part."""
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    parts = (
+        manifest["separator"]
+        .encode()
+        .join((ROOT / path).read_bytes() for path in manifest["parts"])
+    )
+    assembled = manifest["prefix"].encode() + parts + manifest["suffix"].encode()
+    if b"</script" in assembled.lower() or b"<!--" in assembled:
+        raise ValueError("The assembled script is not safe to embed in HTML")
+    return ROOT / manifest["artifact"], assembled
 
 
 def runtime(source: bytes) -> bytes:
@@ -71,8 +64,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    path = ASSETS / "flow.runtime.js"
-    generated = runtime(source())
+    path, generated = source()
     if args.check:
         if path.read_bytes() != generated:
             raise SystemExit("flow.runtime.js is stale; run python tools/browser_runtime.py")

@@ -415,9 +415,7 @@ fn system_run(
     }
     let joining = clock.map(|now| now());
     let frame = dual_run::join_system(system, scans, request.html || request.topology)?;
-    let html = request
-        .html
-        .then(|| crate::system_topology::page(system, &frame));
+    let html = request.html.then(|| archkeel_report::page(&frame));
     Ok(Answered {
         frame,
         html,

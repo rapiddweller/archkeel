@@ -10,22 +10,29 @@ use super::*;
 // sit in the layer that they name.
 #[test]
 fn a_part_of_a_system_holds_its_own_layers() {
-    let comp = |id: &str, parent: Option<&str>, layer: Option<&str>| json!({"id": id, "name": id, "parent": parent, "layer": layer});
+    let comp = |id: &str, part: &str, layer: Option<&str>| json!({"id": id, "name": id, "part": part, "layer": layer});
     let frame = json!({"status": "UNKNOWN", "topology": {
-        "components": [comp("PART:a", None, None), comp("A1", Some("PART:a"), Some("L1")),
-            comp("A2", Some("PART:a"), Some("L2")), comp("PART:b", None, None),
-            comp("B1", Some("PART:b"), Some("L1"))],
+        "components": [comp("A1", "a", Some("L1")), comp("A2", "a", Some("L2")),
+            comp("B1", "b", Some("L1"))],
         "modules": [{"name": "m.a1", "path": "a1", "component": "A1", "language": "python"},
             {"name": "m.b1", "path": "b1", "component": "B1", "language": "rust"}],
-        "layers": [{"part": "PART:a", "rule": "R", "layers": ["L1", "L2"]},
-            {"part": "PART:b", "rule": "S", "layers": ["L1", "L2"]}]},
+        "layers": [{"part": "a", "rule": "R", "layers": ["L1", "L2"]},
+            {"part": "b", "rule": "S", "layers": ["L1", "L2"]}]},
         "collection_gaps": [{"kind": "collection_gap", "subjects": ["m.b1"], "reason": "macro"}],
-        "system": {"parts": [{"id": "a", "status": "PASS", "rules": []},
-            {"id": "b", "status": "UNKNOWN", "rules": []}]}});
+        "system": {"parts": [{"id": "a", "title": "Part A", "status": "PASS", "rules": []},
+            {"id": "b", "title": "Part B", "status": "UNKNOWN", "rules": []}]}});
     let data = payload(&document(&frame));
     let parent = |id: &str| {
-        let found = data["atlas"]["components"].as_array().unwrap();
-        let of = |id: &str| found.iter().find(|c| c["id"] == id).unwrap().clone();
+        let of = |id: &str| {
+            data["atlas"]["components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .chain(data["atlas"]["parts"].as_array().unwrap())
+                .find(|c| c["id"] == id)
+                .unwrap()
+                .clone()
+        };
         (
             of(id)["parent_id"].clone(),
             of(id)["status"].clone(),
@@ -41,16 +48,37 @@ fn a_part_of_a_system_holds_its_own_layers() {
     assert_eq!(parent("PART:b").2, json!("rust"));
     assert!(parent("PART:a").1.is_null());
     assert!(parent("PART:b").1.is_null());
+    let nodes = data["atlas"]["components"].as_array().unwrap();
+    assert!(!nodes.iter().any(|row| row["id"] == "PART:a"));
+    assert_eq!(data["atlas"]["parts"][0]["id"], "PART:a");
+    assert_eq!(data["atlas"]["parts"][0]["label"], "Part A");
+    assert_eq!(data["atlas"]["parts"][0]["is_component"], false);
+    assert_eq!(
+        nodes
+            .iter()
+            .find(|row| row["id"] == "LAYER:PART:a:L1")
+            .unwrap()["is_component"],
+        false
+    );
+    assert_eq!(
+        nodes.iter().find(|row| row["id"] == "A1").unwrap()["is_component"],
+        true
+    );
+    assert_eq!(
+        nodes.iter().find(|row| row["id"] == "A1").unwrap()["system_part"],
+        false
+    );
+    assert_eq!(frame["topology"]["components"].as_array().unwrap().len(), 3);
 }
 
 // AD-620: an interface between two parts is an edge with no import site, named by its title; it is
 // no deviation and no declared-but-unused requirement.
 #[test]
 fn an_interface_between_two_parts_is_one_named_edge() {
-    let comp = |id: &str| json!({"id": id, "name": id, "parent": null, "layer": null});
     let frame = json!({"status": "PASS",
-        "topology": {"components": [comp("PART:a"), comp("PART:b")], "modules": []},
-        "system": {"interfaces": [{"id": "i", "source": "a", "target": "b",
+        "topology": {"components": [], "modules": []},
+        "system": {"parts": [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}],
+            "interfaces": [{"id": "i", "source": "a", "target": "b",
             "title": "Wire protocol", "schema": "schema/x.json"}]}});
     let data = payload(&document(&frame));
     let root = data["atlas"]["levels"]
@@ -63,6 +91,10 @@ fn an_interface_between_two_parts_is_one_named_edge() {
     assert_eq!(edges.len(), 1);
     assert_eq!(edges[0]["crossing"], json!("Wire protocol"));
     assert_eq!(edges[0]["import_sites"], json!(0));
+    assert_eq!(
+        (edges[0]["source_id"].clone(), edges[0]["target_id"].clone()),
+        (json!("PART:a"), json!("PART:b"))
+    );
     assert!(root["deviation_ids"].as_array().unwrap().is_empty());
 }
 
@@ -70,14 +102,14 @@ fn an_interface_between_two_parts_is_one_named_edge() {
 fn system_orders_belong_to_their_parts() {
     let frame = json!({"status": "PASS", "topology": {
         "components": [
-            {"id": "PART:a", "name": "a"}, {"id": "PART:b", "name": "b"},
-            {"id": "A1", "name": "A1", "parent": "PART:a", "layer": "domain"},
-            {"id": "A2", "name": "A2", "parent": "PART:a", "layer": "ui"},
-            {"id": "B1", "name": "B1", "parent": "PART:b", "layer": "domain"},
-            {"id": "B2", "name": "B2", "parent": "PART:b", "layer": "ui"}],
+            {"id": "A1", "name": "A1", "part": "a", "layer": "domain"},
+            {"id": "A2", "name": "A2", "part": "a", "layer": "ui"},
+            {"id": "B1", "name": "B1", "part": "b", "layer": "domain"},
+            {"id": "B2", "name": "B2", "part": "b", "layer": "ui"}],
         "layers": [
-            {"part": "PART:a", "rule": "A", "layers": ["domain", "ui"]},
-            {"part": "PART:b", "rule": "B", "layers": ["ui", "domain"]}]}});
+            {"part": "a", "rule": "A", "layers": ["domain", "ui"]},
+            {"part": "b", "rule": "B", "layers": ["ui", "domain"]}]},
+        "system": {"parts": [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}]}});
     let data = payload(&document(&frame));
     let components = data["atlas"]["components"].as_array().unwrap();
     let rank = |id: &str| components.iter().find(|c| c["id"] == id).unwrap()["layer_rank"].clone();
@@ -88,8 +120,8 @@ fn system_orders_belong_to_their_parts() {
 #[test]
 fn interfaces_are_distinct_and_unchecked() {
     let frame = json!({"status": "PASS",
-        "topology": {"components": [{"id": "PART:a", "name": "a"}, {"id": "PART:b", "name": "b"}]},
-        "system": {"interfaces": [
+        "topology": {"components": []},
+        "system": {"parts": [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}], "interfaces": [
             {"id": "one", "source": "a", "target": "b", "title": "One", "schema": "unrelated.json"},
             {"id": "two", "source": "a", "target": "b", "title": "Two", "schema": "unrelated.json"}]}});
     let data = payload(&document(&frame));

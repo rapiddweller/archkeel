@@ -7,12 +7,15 @@ import hashlib
 import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
-from core_support import HONEST, case_root
-from corpus_support import Case, materialized
+from core_support import EMPTY_GRAPH, HONEST, case_root, run
+from corpus_support import Case, commit_tree, materialized
+from test_cli_native_python_imports import component
 from test_explorer_verdict import ENTITIES, Scan, _scan
 from test_explorer_verdict import broken as broken
 
@@ -269,6 +272,116 @@ def test_real_system_gap_parts_and_fail_match_mcp_and_http(
             finally:
                 server.shutdown()
                 running.result(timeout=3)
+
+
+def test_real_system_homonyms_keep_calls_and_report_edges_in_their_part(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "source"
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    parts = []
+    for part in ("one", "two"):
+        package = root / part / "app"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("")
+        (package / "consumer.py").write_text(
+            "from app.provider import serve\n\ndef run():\n    return serve()\n"
+        )
+        (package / "provider.py").write_text(f"def serve():\n    return {part!r}\n")
+        (root / f"{part}.toml").write_text(
+            f'[scan]\nlanguage = "python"\nroots = ["{part}"]\nnamespace = "app"\n'
+            f'contract = "{part}.json"\n'
+        )
+        (root / f"{part}.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": "2.2.0",
+                    "components": [component(part, ["app"])],
+                    "rules": [],
+                }
+            )
+        )
+        parts.append(
+            {
+                "id": part,
+                "title": part,
+                "config": f"{part}.toml",
+                "responsibilities": ["Check these modules."],
+                "forbidden_responsibilities": ["Check another part."],
+                "provides": ["The result."],
+            }
+        )
+    (root / "p").write_text(EMPTY_GRAPH)
+    (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
+    (root / "system.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "archkeel-system-contract-1",
+                "kind": "system",
+                "title": "Module names by part",
+                "parts": parts,
+                "interfaces": [],
+                "rules": [],
+            }
+        )
+    )
+    commit_tree(root)
+    project = ProjectRoot.of(root, "system.json")
+
+    def scan(target: ProjectRoot):
+        return core_only._exchange_scan(
+            Options(config=target.config, topology=True, explorer=True), target, release_core, []
+        )
+
+    snapshot, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+    registered = {}
+
+    class Server:
+        def tool(self, operation):
+            registered[operation.__name__] = operation
+
+    explorer_mcp._query_tools(Server(), snapshot, root)
+    consumers = query(snapshot, root, "search", {"text": "app.consumer"})["items"]
+    providers = query(snapshot, root, "search", {"text": "app.provider.serve"})["items"]
+    assert {row["part"] for row in providers} == {"one", "two"}
+    with _ExplorerServer(snapshot, root, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            for part in ("one", "two"):
+                (module,) = (
+                    row for row in consumers if row["part"] == part and row["kind"] == "module"
+                )
+                (function,) = query(snapshot, root, "children", {"parent": module["id"]})["items"]
+                (provider,) = (row for row in providers if row["part"] == part)
+                args = {"element": function["id"], "direction": "out", "kind": "call"}
+                answer = query(snapshot, root, "relations", args)
+                (call,) = answer["items"]
+                assert (call["part"], call["target"]) == (part, provider["id"])
+                assert call["source_definition_id"] == function["fact_id"]
+                assert call["target_definition_id"] == provider["fact_id"]
+                assert registered["relations"](**args) == answer
+                with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as client:
+                    client.request("GET", "/api/relations?" + urlencode(args))
+                    response = client.getresponse()
+                    assert response.status == 200 and json.loads(response.read()) == answer
+        finally:
+            server.shutdown()
+            running.result(timeout=3)
+
+    report = tmp_path / "system.html"
+    code, result = run(
+        "report", "--root", str(root), "--config", "system.json", "--output", str(report)
+    )
+    assert code == 0, result
+    data = json.loads(
+        report.read_text().split('id="flow-data" type="application/json">')[1].split("</script>")[0]
+    )
+    atlas = data["atlas"]
+    assert {
+        (atlas["modules"][source]["path"], atlas["modules"][target]["path"])
+        for source, target, *_ in atlas["cells"]
+    } == {(f"{part}/app/consumer.py", f"{part}/app/provider.py") for part in ("one", "two")}
 
 
 def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:

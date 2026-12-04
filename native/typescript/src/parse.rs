@@ -69,7 +69,7 @@ impl Parsed {
 #[cfg(test)]
 pub(crate) fn parse(parsers: &mut Parsers, rel: &str, data: &[u8]) -> Parsed {
     let reach = Reach::default();
-    parse_for(parsers, rel, data, reach, None)
+    parse_for(parsers, rel, data, reach, None, true)
 }
 
 /// Parse one file of a project; `reach` says which options can map a name to a project file.
@@ -79,6 +79,7 @@ pub(crate) fn parse_for(
     data: &[u8],
     reach: Reach,
     max_bracket_depth: Option<usize>,
+    measure_runtime: bool,
 ) -> Parsed {
     // The filename test of the Python collector ignores one final newline.
     let suffix = classify_file(rel.strip_suffix('\n').unwrap_or(rel));
@@ -106,20 +107,7 @@ pub(crate) fn parse_for(
     };
     let source = Source::new(data);
     let root = tree.root_node();
-    let writes = crate::outside_forms::writes_of(root, data, false);
-    let mut global_accesses = crate::outside_forms::global_accesses(root, data, |node| {
-        writes.iter().any(|write| {
-            node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
-        })
-    });
-    let mut global_writes = Vec::new();
-    for write in writes {
-        if write.opaque {
-            global_accesses.push(write.span);
-        } else {
-            global_writes.push(write.span);
-        }
-    }
+    let (global_writes, global_accesses) = runtime_effects(root, data, measure_runtime);
     let cx = Cx {
         kinds: &grammar.map,
         source: &source,
@@ -184,6 +172,31 @@ pub(crate) fn parse_for(
     }
 }
 
+fn runtime_effects(
+    root: tree_sitter::Node<'_>,
+    data: &[u8],
+    measure: bool,
+) -> (Vec<crate::source::Span>, Vec<crate::source::Span>) {
+    if !measure {
+        return (Vec::new(), Vec::new());
+    }
+    let writes = crate::outside_forms::writes_of(root, data, false);
+    let mut accesses = crate::outside_forms::global_accesses(root, data, |node| {
+        writes.iter().any(|write| {
+            node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
+        })
+    });
+    let mut globals = Vec::new();
+    for write in writes {
+        if write.opaque {
+            accesses.push(write.span);
+        } else {
+            globals.push(write.span);
+        }
+    }
+    (globals, accesses)
+}
+
 fn runtime_sites<'a>(
     root: tree_sitter::Node<'_>,
     data: &[u8],
@@ -212,7 +225,7 @@ fn runtime_sites<'a>(
         .collect()
 }
 
-fn brackets_too_deep(root: tree_sitter::Node<'_>, limit: usize) -> bool {
+pub(crate) fn brackets_too_deep(root: tree_sitter::Node<'_>, limit: usize) -> bool {
     let (mut cursor, mut depth) = (root.walk(), 0);
     loop {
         depth += usize::from(bracketed(cursor.node()));

@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
+mod assembly;
 mod bound_names;
 mod collect;
 mod collected;

@@ -28,6 +28,48 @@ def _page_contract(*, premise: bool) -> dict:
     return {**CONTRACT, "schema_version": "3.26.0", "declarations": declarations}
 
 
+@pytest.mark.parametrize("opaque", [False, True])
+def test_selected_inline_assembly_keeps_runtime_inventory_incomplete(
+    tmp_path: Path, release_core: Path, opaque: bool
+) -> None:
+    first = "let shared = 0;\n"
+    second = (
+        'shared = 2;\n[]["filter"]["constructor"]("globalThis.planted = 1")();\n'
+        if opaque
+        else "shared = 2;\nwindow.actual = 1;\n"
+    )
+    artifact = f"(function () {{\n{first}\n{second}}})();\n"
+    manifest = {
+        "artifact": "out.js",
+        "prefix": "(function () {\n",
+        "separator": "\n",
+        "suffix": "})();\n",
+        "parts": ["src/a/a.ts", "src/b/b.ts"],
+    }
+    files = {
+        "archkeel.toml": (
+            '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
+            'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+            'assembly_manifest = "assembly.json"\nassembly_page = "src/index.html"\n'
+        ),
+        "architecture-contract.json": json.dumps(_page_contract(premise=True)),
+        "src/a/a.ts": first,
+        "src/b/b.ts": second,
+        "assembly.json": json.dumps(manifest),
+        "out.js": artifact,
+        "src/index.html": f"<script>{artifact}</script>",
+    }
+    frame = _validate(tmp_path, release_core, files)["frame"]
+    assert frame["window_inventory"]["WINDOWS-ACCEPTED"]["complete"] is False, frame
+    windows = frame.get("windows", {}).get("WINDOWS-ACCEPTED", [])
+    sites = [(window.get("runtime_site") or {}).get("path") for window in windows]
+    assert "src/a/a.ts" not in sites, frame
+    if not opaque:
+        assert "src/b/b.ts" in sites, frame
+    else:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] != "PASS", frame
+
+
 @pytest.mark.parametrize(
     ("premise", "status"),
     [(True, "FAIL"), (False, "UNKNOWN")],

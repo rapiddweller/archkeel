@@ -1,0 +1,19 @@
+{
+  "artifact": "native/report/assets/explorer/flow.runtime.js",
+  "prefix": "\"use strict\";\n// One report model, scene projection and UML renderer for every architecture view.\n(function () {\n",
+  "separator": "\n",
+  "suffix": "})();\n",
+  "parts": [
+    "native/report/assets/explorer/flow/boot.js",
+    "native/report/assets/explorer/flow/uml.js",
+    "native/report/assets/explorer/flow/route.js",
+    "native/report/assets/explorer/flow/permissions.js",
+    "native/report/assets/explorer/flow/canvas.js",
+    "native/report/assets/explorer/flow/sheets.js",
+    "native/report/assets/explorer/flow/explore.js",
+    "native/report/assets/explorer/flow/navigate.js",
+    "native/report/assets/explorer/flow/levels.js",
+    "native/report/assets/explorer/flow/state.js",
+    "native/report/assets/explorer/flow/start.js"
+  ]
+}

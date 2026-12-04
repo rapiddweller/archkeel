@@ -45,6 +45,8 @@ fn request_version_and_test_scope_match_the_profile() {
                 contract: Some("contract.json".to_owned()),
                 tsconfig: "tsconfig.json".to_owned(),
                 bundler: false,
+                assembly_manifest: None,
+                assembly_page: None,
                 exclude_test_sources: excluded,
                 python: None,
                 import_roots_ambiguous: false,

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use super::atlas_tree::{Finding, Refs, Tree};
-use super::frame::{Frame, Topology};
+use super::frame::{module_key, Frame, Topology};
 use super::status::Shown;
 
 /// One import between two modules of the topology.
@@ -56,11 +56,11 @@ impl Levels {
 
 /// The imports between the modules of the topology.
 fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> Vec<Cell> {
-    let index: BTreeMap<(Option<&str>, &str), usize> = topology
+    let index: BTreeMap<String, usize> = topology
         .modules
         .iter()
         .enumerate()
-        .map(|(i, m)| ((m.part.as_deref(), m.name.as_str()), i))
+        .map(|(i, m)| (m.key(), i))
         .collect();
     let model_pairs: BTreeSet<_> = topology
         .edges
@@ -71,16 +71,14 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
     let mut cells: Vec<Cell> = topology
         .edges
         .iter()
-        .filter(|e| e.resolution == "resolved")
+        .filter(|e| e.resolution == "resolved" && e.target_file.is_none())
         .filter_map(|e| {
-            let (source, target) = (
-                *index.get(&(e.part.as_deref(), e.source.as_str()))?,
-                *index.get(&(e.part.as_deref(), e.target.as_str()))?,
-            );
-            let pair = (e.source.clone(), e.target.clone());
+            let part = e.part.as_deref();
+            let pair = (module_key(part, &e.source), module_key(part, &e.target));
+            let (source, target) = (*index.get(&pair.0)?, *index.get(&pair.1)?);
             let owners = (
-                tree.place.get(&e.source).copied(),
-                tree.place.get(&e.target).copied(),
+                tree.place.get(&pair.0).copied(),
+                tree.place.get(&pair.1).copied(),
             );
             Some(Cell {
                 source,
@@ -111,8 +109,8 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
                 continue;
             }
             if let (Some(&source), Some(&target)) = (
-                index.get(&(part.part.as_deref(), import.source_module.as_str())),
-                index.get(&(part.part.as_deref(), import.target_module.as_str())),
+                index.get(&module_key(part.part.as_deref(), &import.source_module)),
+                index.get(&module_key(part.part.as_deref(), &import.target_module)),
             ) {
                 observed
                     .entry((source, target))
@@ -124,14 +122,14 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
         }
     }
     for ((source, target), facts) in observed {
-        let source_name = &topology.modules[source].name;
-        let target_name = &topology.modules[target].name;
+        let source_name = topology.modules[source].key();
+        let target_name = topology.modules[target].key();
         cells.push(Cell {
             source,
             target,
             owners: (
-                tree.place.get(source_name).copied(),
-                tree.place.get(target_name).copied(),
+                tree.place.get(&source_name).copied(),
+                tree.place.get(&target_name).copied(),
             ),
             count: facts.len(),
             findings: Vec::new(),
@@ -179,11 +177,12 @@ fn modules(
     let mut rows = Vec::new();
     let mut assignments = Vec::new();
     for (i, module) in topology.modules.iter().enumerate() {
+        let key = module.key();
         // The language of the collector that read the module; else the language of its part.
         let language = Some(module.language.clone())
             .filter(|l| !l.is_empty())
             .or_else(|| {
-                let owner = *tree.owner.get(&module.name)?;
+                let owner = *tree.owner.get(&key)?;
                 let languages = &tree.languages[owner];
                 (!languages.is_empty())
                     .then(|| languages.iter().cloned().collect::<Vec<_>>().join(" + "))
@@ -191,24 +190,23 @@ fn modules(
         let mut row = json!({
             // The Explorer restores `name` (the id), `rank`, `evidence_ids`, `symbol_coverage` and
             // `symbols`, which are the same for each module (report-scene.js, the page budget).
-            "id": module.name, "path": module.path, "language": language,
+            "id": key, "path": module.path, "language": language,
             "fan_in": fan[i].0.len(), "fan_out": fan[i].1.len(),
         });
         // #1617: a module whose identity holds escapes names its real characters; the id stays.
         let shown = archkeel_facts::identity::readable(&module.name);
-        if shown != module.name {
+        if shown != key {
             row["name"] = json!(shown);
         }
+        if let Some(part) = &module.part {
+            row["part"] = json!(part);
+            row["fact_id"] = json!(module.fact_id);
+            row["evidence_id"] = json!(module.evidence_id);
+        }
         rows.push(row);
-        let owner = tree
-            .owner
-            .get(&module.name)
-            .map(|n| refs.id(&tree.nodes[*n].id));
+        let owner = tree.owner.get(&key).map(|n| refs.id(&tree.nodes[*n].id));
         let candidates: Vec<usize> = owner.into_iter().collect();
-        let place = tree
-            .place
-            .get(&module.name)
-            .map(|n| refs.id(&tree.nodes[*n].id));
+        let place = tree.place.get(&key).map(|n| refs.id(&tree.nodes[*n].id));
         let (status, reason) = if owner.is_some() {
             (Shown::Pass, owned)
         } else {

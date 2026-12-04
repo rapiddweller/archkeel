@@ -11,6 +11,18 @@ from pathlib import Path
 
 from .explorer_hierarchy import _element_status
 from .explorer_map import _aggregate_relations, _call_scope, _map_search, _map_view, _open_targets
+from .explorer_records import (
+    _calls,
+    _coverage,
+    _endpoint,
+    _fact_locations,
+    _imports,
+    _key,
+    _module_endpoint,
+    _object,
+    _records,
+    _source_calls,
+)
 from .explorer_source import (
     _number,
     _relation_evidence,
@@ -36,147 +48,6 @@ _SCHEMA = (
 Row = dict[str, object]
 _AddElement = Callable[[str, str, str, str, Row], None]
 _Reference = Callable[[str, int], str]
-
-
-def _key(domain: str, value: str) -> str:
-    return f"{domain}:{value}"
-
-
-def _endpoint(domain: str, value: object) -> str | None:
-    return _key(domain, value) if isinstance(value, str) and value else None
-
-
-def _object(value: object) -> Row:
-    if not isinstance(value, dict):
-        raise ValueError("expected an Explorer record")
-    return {key: item for key, item in value.items() if isinstance(key, str)}
-
-
-def _records(value: object) -> Iterator[Row]:
-    if value is None:
-        return
-    if not isinstance(value, list):
-        raise ValueError("expected an Explorer record list")
-    for row in value:
-        yield _object(row)
-
-
-def _strings(row: Row, field: str) -> list[str]:
-    value = row[field]
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise ValueError(f"invalid {field}")
-    return list(value)
-
-
-def _fact_locations(record: Row, locations: Row) -> list[Row]:
-    return [_object(locations[key]) for key in _strings(record, "evidence_ids") if key in locations]
-
-
-def _rows(topology: Row, section: str) -> Iterator[Row]:
-    for part in _records(topology.get("explorer")):
-        yield from _records(part.get(section))
-
-
-def _calls(
-    part: Row,
-    locations: Row,
-) -> Iterator[Row]:
-    for data in _records(part.get("calls")):
-        targets = _strings(data, "targets")
-        origin = _endpoint("definition", data.get("source_definition_id")) or _key(
-            "module", _text(data, "source_module")
-        )
-        target = _endpoint("definition", data.get("target_definition_id"))
-        evidence = _fact_locations(data, locations)
-        yield {
-            **data,
-            "id": data["id"],
-            "fact_id": data["id"],
-            "source": origin,
-            "target": target,
-            "kind": "call",
-            "expression": data["expression"],
-            "reason": data.get("reason"),
-            "candidates": targets,
-            "resolution": data["status"],
-            "evidence": evidence,
-        }
-
-
-def _source_calls(topology: Row) -> Iterator[Row]:
-    locations = _object(topology.get("locations", {}))
-    for part in _records(topology.get("explorer")):
-        for row in _records(part.get("source_call_candidates")):
-            site = _text(row, "call_evidence")
-            declaration = _text(row, "declaration_evidence")
-            yield {
-                **row,
-                "id": json.dumps(["source_call", part.get("part"), site, declaration]),
-                "source": _text(row, "source_module"),
-                "target": _text(row, "target_module"),
-                "expression": _text(row, "expression"),
-                "declaration": _text(row, "target"),
-                "resolution": "candidate",
-                "evidence": [
-                    dict(_object(locations.get(key)), role=role)
-                    for key, role in ((site, "call_site"), (declaration, "declaration"))
-                ],
-            }
-
-
-def _imports(topology: Row) -> Iterator[Row]:
-    locations = _object(topology.get("locations", {}))
-    for part in _records(topology.get("explorer")):
-        for row in _records(part.get("imports")):
-            yield dict(
-                row,
-                fact_id=row["id"],
-                part=part.get("part"),
-                source=row["source_module"],
-                target=row.get("target_module"),
-                evidence=_fact_locations(row, locations),
-            )
-
-
-def _part_coverage(part: Row) -> Row:
-    files = [(_text(row, "module"), _text(row, "path")) for row in _records(part.get("files"))]
-    facts: dict[str, int | None] = {}
-    summary: Row = {
-        "part": part.get("part"),
-        "language": part.get("language"),
-        "facts": facts,
-        "files_indexed": None if part.get("files") is None else len({path for _, path in files}),
-        "entry_points": part.get("entry_points"),
-    }
-    for kind, module_key in (("symbols", "module"), ("calls", "source_module"), ("imports", "")):
-        rows = list(_records(part.get(kind)))
-        facts[kind] = None if part.get(kind) is None else len(rows)
-        if module_key:
-            modules = {name for row in rows if isinstance(name := row.get(module_key), str)}
-            summary["files_with_" + kind] = (
-                None
-                if facts[kind] is None or part.get("files") is None
-                else len({path for module, path in files if module in modules})
-            )
-    return summary
-
-
-def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None:
-    coverage = {
-        k: topology.get(k)
-        for k in ("complete", "truncated", "total", "gaps", "verdict", "observed_only")
-    }
-    coverage["parts"] = [_part_coverage(part) for part in _records(topology.get("explorer"))]
-    packages = {
-        _text(row, "target_module")
-        for row in _rows(topology, "imports")
-        if (row.get("resolution"), row.get("evidence_class")) == ("external", "FACT")
-        and not row.get("inferred_receiver")
-        and row.get("target_module")
-    }
-    coverage["external_imports"] = {"packages": sorted(packages)[:12], "total": len(packages)}
-    metadata = (str(root.resolve()), json.dumps(coverage))
-    connection.execute("INSERT INTO analysis VALUES (?,?)", metadata)
 
 
 def _elements(topology: Row, element: _AddElement, reference: _Reference) -> None:
@@ -240,23 +111,33 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 part_candidates=sorted(owners),
             ),
         )
+    module_keys: set[str] = set()
     for row in modules:
         owner = _endpoint("component", row["component"])
+        key = _key("module", _text(row, "name"), row.get("part"))
         element(
-            _key("module", _text(row, "name")),
+            key,
             _text(row, "name"),
             "module",
             owner or "system",
             dict(row, component=owner, source=reference(_text(row, "path"), 1)),
         )
-    module_names = {_text(row, "name") for row in modules}
+        module_keys.add(key)
     for part in _records(topology.get("explorer")):
+        scope = part.get("part")
+        if parts and scope not in part_ids:
+            raise ValueError("invalid Explorer part")
+        observed: set[str] = set()
         for file in _records(part.get("files")):
-            module_name = _text(file, "module")
-            if module_name not in module_names:
+            module = _text(file, "module")
+            if scope is not None and module in observed:
+                raise ValueError(f"repeated module {module} in part {scope}")
+            observed.add(module)
+            key = _key("module", module, scope)
+            if key not in module_keys:
                 element(
-                    _key("module", module_name),
-                    module_name,
+                    key,
+                    module,
                     "module",
                     "system",
                     {
@@ -264,34 +145,51 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                         "source": reference(_text(file, "path"), 1),
                         "language": part.get("language"),
                         "ownership": "unknown",
+                        "part": scope,
+                        "fact_id": file.get("id"),
+                        "evidence_id": file.get("evidence_id"),
                     },
                 )
-                module_names.add(module_name)
+                module_keys.add(key)
 
 
-def _symbols(topology: Row, element: _AddElement, reference: _Reference) -> list[Iterator[Row]]:
+def _symbols(
+    db: sqlite3.Connection, topology: Row, element: _AddElement, reference: _Reference
+) -> list[Iterator[Row]]:
     calls: list[Iterator[Row]] = []
     locations = _object(topology.get("locations", {}))
     for part in _records(topology.get("explorer")):
+        scope = part.get("part")
         for row in _symbol_rows(list(_records(part.get("symbols")))):
             name = row.get("qualified_name")
             if not isinstance(name, str) or not row.get("module"):
                 continue
-            key = _key("definition", _text(row, "id"))
+            key = _key("definition", _text(row, "id"), scope)
             refs = _fact_locations(row, locations)
             anchor = (
                 reference(_text(refs[0], "path"), _number(refs[0], "line", 1, 2**31 - 1))
                 if refs
                 else None
             )
+            domain, parent = _text(row, "parent_domain"), _text(row, "parent")
+            owner = (
+                _module_endpoint(db, parent, scope, row.get("module_file"))
+                if domain == "module"
+                else _key(domain, parent, scope)
+            )
             element(
                 key,
                 name,
                 _text(row, "kind"),
-                _key(_text(row, "parent_domain"), _text(row, "parent")),
-                _object(row["body"]) | {"source": anchor, "language": part.get("language")},
+                owner or "system",
+                _object(row["body"])
+                | {
+                    "source": anchor,
+                    "language": part.get("language"),
+                    "part": scope,
+                },
             )
-        calls.append(_calls(part, locations))
+        calls.append(_calls(db, part, locations))
     return calls
 
 
@@ -327,7 +225,7 @@ def populate(
         )
 
     _elements(topology, element, reference)
-    _relations(connection, topology, _symbols(topology, element, reference), reference)
+    _relations(connection, topology, _symbols(connection, topology, element, reference), reference)
 
 
 def _relations(
@@ -355,21 +253,32 @@ def _relations(
                 relation_kind = "inferred_receiver"
             source, target = row["source"], row["target"]
             source_name, target_name = source, target
+            part = row.get("part")
             if domain is not None:
-                source = _endpoint(domain, source)
-                if section == "module_import" and row.get("target_file") is not None:
-                    target = None
-                elif kind in {"import", "import_site"} and row.get("resolution") in {
+                source = (
+                    _module_endpoint(connection, source, part, row.get("source_file"))
+                    if domain == "module"
+                    else _endpoint(domain, source)
+                )
+                if kind in {"import", "import_site"} and row.get("resolution") in {
                     "external",
                     "builtin",
                     "unresolved",
                 }:
                     target = _endpoint("open_module", target)
+                elif kind == "import_site" and row.get("resolution") == "unknown":
+                    target = None
+                elif domain == "module":
+                    target = _module_endpoint(connection, target, part, row.get("target_file"))
                 else:
                     target = _endpoint(domain, target)
             identity = row.get("id") or json.dumps([source, target])
-            part = row.get("part")
-            if section in {"module_import", "component_import", "import_site"} and part is not None:
+            if part is not None and section in {
+                "module_import",
+                "component_import",
+                "import_site",
+                "call",
+            }:
                 if not isinstance(part, str):
                     raise ValueError("invalid relation part")
                 identity = json.dumps([part, identity], separators=(",", ":"))
@@ -380,6 +289,9 @@ def _relations(
                 )
                 for loc in _records(row.get("evidence"))
             ]
+            if part is not None:
+                for ref in refs:
+                    ref["part"] = part
             incomplete = False
             if "origin_facts" in row or "origin_facts_complete" in row:
                 complete = row.get("origin_facts_complete") is True

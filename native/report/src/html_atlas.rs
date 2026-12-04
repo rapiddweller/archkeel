@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use super::atlas_levels::{levels, Levels};
 use super::atlas_tree::{held, Finding, Node, Refs, Tree};
 use super::cases::{one_line, Names};
-use super::frame::{Frame, Topology};
+use super::frame::{module_key, Frame, Topology};
 use super::places::{Kind, Places};
 use super::status::run_word;
 use crate::head::{RuleVerdict, Status};
@@ -41,6 +41,10 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
         };
         let at = evidence.and_then(|e| frame.locations.get(&e).cloned());
         let rules: Vec<&str> = place.rules.iter().map(|r| r.rule.as_str()).collect();
+        let part = rules
+            .first()
+            .and_then(|rule| frame.rule_parts.get(*rule))
+            .map(String::as_str);
         let kind = rules
             .first()
             .and_then(|r| frame.rules.get(*r))
@@ -52,8 +56,9 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
                 "title": one_line(names, place), "remedy_ref": refs.id(cause),
                 "path": at.as_ref().map(|l| l.path.clone()), "line": at.map(|l| l.line),
             }),
-            modules,
-            pair,
+            modules: modules.iter().map(|name| module_key(part, name)).collect(),
+            pair: pair
+                .map(|(source, target)| (module_key(part, &source), module_key(part, &target))),
         });
     }
     found
@@ -62,18 +67,30 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
 /// The FAIL and UNKNOWN counts of each node, from the places and the gaps inside it.
 fn exceptions(frame: &Frame, tree: &Tree, found: &[Finding]) -> (Vec<usize>, Vec<usize>) {
     let topology = frame.topology.as_ref();
-    let paths: BTreeMap<&str, &str> = topology
-        .into_iter()
-        .flat_map(|t| &t.modules)
-        .map(|m| (m.path.as_str(), m.name.as_str()))
-        .collect();
+    let mut module_keys: BTreeMap<&str, Option<String>> = BTreeMap::new();
+    for module in topology.into_iter().flat_map(|t| &t.modules) {
+        for subject in [module.name.as_str(), module.path.as_str()] {
+            let key = module.key();
+            module_keys
+                .entry(subject)
+                .and_modify(|previous| {
+                    if previous.as_ref() != Some(&key) {
+                        *previous = None;
+                    }
+                })
+                .or_insert(Some(key));
+        }
+    }
     let all = tree.nodes.len();
     // The nodes that own the modules of a subject list; `None` when the list is empty or a module
     // has no owner: that subject is unscoped.
     let owners = |subjects: &[&str]| -> Option<BTreeSet<usize>> {
         let mut nodes = BTreeSet::new();
         for subject in subjects {
-            let module = paths.get(subject).copied().unwrap_or(subject);
+            let module = match module_keys.get(subject) {
+                Some(key) => key.as_deref()?,
+                None => subject,
+            };
             nodes.extend(tree.chain(*tree.place.get(module)?));
         }
         (!nodes.is_empty()).then_some(nodes)
@@ -204,6 +221,8 @@ fn components(
                 "planned": (!node.planned.is_empty()).then_some(&node.planned),
                 "provenance": node.provenance.iter().map(|p| refs.id(p)).collect::<Vec<_>>(), "groups": node.members,
                 "directory": node.directory, "decided_by": Node::decided_by(node),
+                "system_part": node.system_part,
+                "is_component": !node.system_part && !node.directory && !node.grouped && node.rank.is_none(),
             })
         })
         .collect();
@@ -344,11 +363,13 @@ fn whole_scan_holds(frame: &Frame) -> Vec<Value> {
 /// topology.
 pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Option<(Value, Marks)> {
     let topology = frame.topology.as_ref()?;
-    let tree = Tree::of(topology);
+    let tree = Tree::of(topology, &frame.system_parts);
     let mut refs = Refs::default();
     let found = findings(frame, places, names, &mut refs);
     let levels = levels(frame, topology, &tree, &found, &mut refs);
-    let (components, marks) = components(&tree, &levels, frame, &found, &mut refs);
+    let (mut parts, mut marks) = components(&tree, &levels, frame, &found, &mut refs);
+    let components = parts.split_off(frame.system_parts.len());
+    let marks = marks.split_off(frame.system_parts.len());
     let rule_assessments = rule_assessments(frame, &found, &mut refs);
     let coverage = json!([[{"entity_kinds": ["module"], "relationship_kinds": [], "scope_id": "",
         "status": "unavailable", "reason": "This version does not list symbols."}]]);
@@ -370,7 +391,7 @@ pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Opti
         "repository": home["repository"], "status": run_word(frame.status), "declared_rules": run_word(frame.status),
         "result": result(frame), "reason": frame.cause,
         "source": {"git_head": frame.identity.git_head, "source_digest": frame.identity.contract_digest},
-        "components": components, "modules": levels.modules, "assignments": levels.assignments,
+        "parts": parts, "components": components, "modules": levels.modules, "assignments": levels.assignments,
         "cells": levels.cells, "levels": levels.rows, "deviations": levels.deviations,
         "balance": levels.balance, "findings": found.iter().map(|f| &f.value).collect::<Vec<_>>(),
         "rule_assessments": rule_assessments, "unknowns": unknowns(frame), "gap_messages_complete": true,

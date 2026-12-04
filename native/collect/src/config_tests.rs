@@ -27,6 +27,8 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
             contract: Some("c.json".to_owned()),
             tsconfig: "tsconfig.json".to_owned(),
             bundler: false,
+            assembly_manifest: None,
+            assembly_page: None,
             exclude_test_sources: false,
             python: None,
             import_roots_ambiguous: false,
@@ -40,6 +42,17 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
     // `_path` keeps the tsconfig text; the roots and the contract take their POSIX form.
     assert_eq!(set.tsconfig, "./tsconfig.app.json");
     assert!(set.bundler && set.exclude_test_sources);
+}
+
+#[test]
+fn assembly_context_requires_both_paths() {
+    let set =
+        typescript("assembly_manifest = \"assembly.json\"\nassembly_page = \"src/index.html\"\n")
+            .unwrap();
+    assert_eq!(set.assembly_manifest.as_deref(), Some("assembly.json"));
+    assert_eq!(set.assembly_page.as_deref(), Some("src/index.html"));
+    assert!(typescript("assembly_manifest = \"assembly.json\"\n").is_err());
+    assert!(typescript("assembly_page = \"src/index.html\"\n").is_err());
 }
 
 #[test]
