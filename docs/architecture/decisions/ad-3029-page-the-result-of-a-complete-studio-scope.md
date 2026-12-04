@@ -8,8 +8,8 @@ Studio opens a scope after it receives all its pages.
 Boundary cards use the indexed endpoint and its real parents. Unlinked relations have
 no invented endpoint. They stay in the relation list. Display groups stay outside the
 architecture model. Aggregate lookup returns every contributing relation and its origin counts.
-The typed-pair rule puts a matched static import site under the model import. It does not
-count the site twice.
+Model imports and static import sites keep separate counts and evidence. Studio shows
+one line when both kinds share a directed pair.
 
 **Reason.** Paging elements before projecting edges drops dependencies between pages.
 An edge cap also hides dependencies in small scopes with many call sites.

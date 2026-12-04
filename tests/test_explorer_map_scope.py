@@ -122,7 +122,7 @@ def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
     assert listed["count"] == 1 and listed["items"][0]["id"] == "relation:call:out"
 
 
-def test_model_pair_keeps_static_site_evidence_under_the_model_edge(tmp_path: Path) -> None:
+def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -> None:
     topology = {
         "version": 1,
         "components": [{"id": name, "name": name, "parent": None} for name in ("A", "B")],
@@ -157,11 +157,15 @@ def test_model_pair_keeps_static_site_evidence_under_the_model_edge(tmp_path: Pa
         "UNKNOWN",
     )
     page = query(path, tmp_path, "map", {})
-    assert len(page["edges"]) == 1
-    edge = page["edges"][0]
-    assert edge["kind"] == "import" and edge["count"] == 1
-    listed = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})
-    assert {row["kind"] for row in listed["items"]} == {"import", "import_site"}
-    site = next(row for row in listed["items"] if row["kind"] == "import_site")
+    assert {(edge["kind"], edge["count"]) for edge in page["edges"]} == {
+        ("import", 1),
+        ("import_site", 1),
+    }
+    for edge in page["edges"]:
+        listed = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})
+        assert [row["kind"] for row in listed["items"]] == [edge["kind"]]
+        assert listed["origin_counts"][0]["kind"] == edge["kind"]
+    site = next(edge for edge in page["edges"] if edge["kind"] == "import_site")
+    [site] = query(path, tmp_path, "relations", {"aggregate": site["aggregate_id"]})["items"]
     assert site["evidence_ids"] == ["E1"]
     assert query(path, tmp_path, "evidence", {"relation": site["id"]})["items"][0]["path"] == "a.rs"

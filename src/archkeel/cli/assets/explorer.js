@@ -159,7 +159,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const request = ++state.request;
         state.selected = item.id;
         inspector(true);
-        focusMap(item.id, showEvidence);
+        focusMap(item.id, { showEvidence, showAggregates });
         for (const card of cards.querySelectorAll("[data-element]")) {
             card.setAttribute("aria-pressed", String(card.dataset.element === item.id));
         }
@@ -418,7 +418,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             preview.replaceWith(element("p", error instanceof Error ? error.message : "Source is unavailable."));
         }
     }
-    return { drawArrows, open, select, showEvidence, showSource, showRelationList, showSymbol };
+    return { drawArrows, open, select, showEvidence, showAggregates, showSource, showRelationList, showSymbol };
 }
 export async function showRules(cursor = "") {
     const panel = get("rule-verdicts");

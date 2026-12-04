@@ -168,7 +168,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     const request = ++state.request;
     state.selected = item.id;
     inspector(true);
-    focusMap(item.id, showEvidence);
+    focusMap(item.id, { showEvidence, showAggregates });
     for (const card of cards.querySelectorAll<HTMLElement>("[data-element]")) {
       card.setAttribute("aria-pressed", String(card.dataset.element === item.id));
     }
@@ -399,7 +399,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     }
   }
 
-  return { drawArrows, open, select, showEvidence, showSource, showRelationList, showSymbol };
+  return { drawArrows, open, select, showEvidence, showAggregates, showSource, showRelationList, showSymbol };
 }
 
 interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {

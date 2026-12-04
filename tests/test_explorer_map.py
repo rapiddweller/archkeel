@@ -110,7 +110,7 @@ def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
         assert found == ["alias", "constant", "function", "macro", "type_alias"]
 
 
-def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> None:
+def test_static_imports_keep_both_sites_beside_the_model_edge() -> None:
     db = sqlite3.connect(":memory:")
     db.executescript(
         "CREATE TABLE element(id TEXT PRIMARY KEY, parent TEXT, kind TEXT, body TEXT);"
@@ -138,8 +138,8 @@ def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> N
     )
     edges = _projected(db, "system", "components", ["component:A", "component:B"], [])
     assert len(edges) == 2
-    assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 1)}
-    assert next(row for row in edges if row["kind"] == "import_site")["relation_id"] == "static-a-c"
+    assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 2)}
+    assert next(row for row in edges if row["kind"] == "import_site")["relation_id"] == "static-a-b"
 
 
 def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) -> None:

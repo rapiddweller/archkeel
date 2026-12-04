@@ -80,9 +80,6 @@ def _projection(
         ), selected(id) AS MATERIALIZED (
             SELECT relation.id FROM owners JOIN relation ON relation.source=owners.id
             UNION SELECT relation.id FROM owners JOIN relation ON relation.target=owners.id
-        ), model_pairs AS MATERIALIZED (
-            SELECT source,target,json_extract(body,'$.resolution') AS status
-            FROM selected JOIN relation USING(id) WHERE kind='import'
         ), sites AS MATERIALIZED (
             SELECT relation.id,coalesce(a.visible,relation.source) AS source,
                 coalesce(b.visible,relation.target) AS target,
@@ -92,21 +89,13 @@ def _projection(
                 coalesce(json_extract(relation.body,'$.count'),1) AS weight,
                 relation.source IS NOT coalesce(a.visible,relation.source)
                     OR relation.target IS NOT coalesce(b.visible,relation.target) AS projected,
-                CASE
-                    WHEN relation.kind='import_site' AND NOT EXISTS (
-                        SELECT 1 FROM model_pairs model WHERE model.status='resolved'
-                        AND model.source=relation.source AND model.target=relation.target
-                    ) THEN 0
-                    WHEN relation.kind='import_site' THEN 2
-                    WHEN relation.kind='import' AND s.kind='component' THEN 1
-                    ELSE 0
-                END AS priority
+                CASE WHEN relation.kind='import' AND s.kind='component' THEN 1 ELSE 0 END
+                    AS priority
             FROM selected JOIN relation USING(id)
             LEFT JOIN owners a ON a.id=relation.source LEFT JOIN owners b ON b.id=relation.target
             LEFT JOIN element s ON s.id=relation.source
         ), contributors AS (
-            SELECT *,CASE WHEN priority=2 THEN 'import' ELSE origin_kind END AS kind,
-                CASE WHEN priority=2 THEN 'resolved' ELSE status END AS resolution
+            SELECT *,origin_kind AS kind,status AS resolution
             FROM sites WHERE origin_kind!='import_site' OR status='local'
         )
     """

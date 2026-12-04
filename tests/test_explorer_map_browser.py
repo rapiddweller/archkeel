@@ -318,6 +318,22 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                 "count": 1,
             },
         ],
+        "explorer": [
+            {
+                "language": "python",
+                "imports": [
+                    {
+                        "id": "static-first",
+                        "source_module": "a.one",
+                        "target_module": "b.one",
+                        "resolution": "local",
+                        "evidence_class": "FACT",
+                        "evidence_ids": ["E1"],
+                    }
+                ],
+            }
+        ],
+        "locations": {"E1": {"path": "a/one.py", "line": 1}},
     }
     publish_snapshot(
         snapshot,
@@ -336,9 +352,9 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                     "document.querySelector('#details')?.textContent"
                     ".includes('Outgoing Import × 2')"
                 )
-                assert page.evaluate("document.querySelector('.map-edge-label').textContent") == (
-                    "A imports B × 2"
-                )
+                assert page.evaluate("document.querySelectorAll('.map-edge-hit').length") == 1
+                label = page.evaluate("document.querySelector('.map-edge-label').textContent")
+                assert "Import (model) 2" in label and "Import (observed, static) 1" in label
                 page.evaluate(
                     "[...document.querySelectorAll('#details button')]"
                     ".find(b => b.textContent.includes('Outgoing Import × 2')).click()"
@@ -354,6 +370,13 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                 assert "no indexed source location" in page.evaluate(
                     "document.getElementById('details').textContent"
                 )
+                page.evaluate("document.querySelector('.map-edge-label').click()")
+                page.wait("document.querySelectorAll('#details .detail-btn').length === 3")
+                page.evaluate(
+                    "[...document.querySelectorAll('#details .detail-btn')]"
+                    ".find(b => b.textContent.includes('observed, static')).click()"
+                )
+                page.wait("document.querySelector('#details')?.textContent.includes('a/one.py:1')")
         finally:
             server.shutdown()
             running.result(timeout=5)

@@ -9,6 +9,7 @@ import { canOpenScope, itemKind, itemLanguage, paintCards, umlCard, type CardAct
 
 export type MapActions = CardActions & {
   showEvidence(edge: StudioEdge): Promise<void>;
+  showAggregates(edges: StudioEdge[], title: string): Promise<void>;
   showRelationList(edges: StudioEdge[], title: string): void;
 };
 
@@ -201,7 +202,7 @@ function openMapEvidence(edge: StudioEdge, showEvidence: MapActions["showEvidenc
   return showEvidence(edge);
 }
 
-function paintMapConnections(scene: MapScene, edges: MapLayout["edges"], showEvidence: MapActions["showEvidence"], animate = false) {
+function paintMapConnections(scene: MapScene, edges: MapLayout["edges"], actions: Pick<MapActions, "showEvidence" | "showAggregates">, animate = false) {
   const { plane, svg, layout } = scene;
   for (const edge of plane.querySelectorAll("[data-map-edge]")) edge.remove();
   const routes = mapRoutes(layout, edges);
@@ -209,7 +210,16 @@ function paintMapConnections(scene: MapScene, edges: MapLayout["edges"], showEvi
     const { x, y } = layout.positions[id];
     return { left: x, top: y, right: x + width, bottom: y + height };
   });
+  const grouped = new Map<string, MapLayout["edges"]>();
   for (const edge of edges) {
+    const key = ["import", "import_site"].includes(edge.kind)
+      ? JSON.stringify(["imports", edge.source, edge.target]) : JSON.stringify(["other", edge.id]);
+    const origins = grouped.get(key);
+    if (origins) origins.push(edge);
+    else grouped.set(key, [edge]);
+  }
+  for (const origins of grouped.values()) {
+    const edge = origins[0];
     const route = routes.get(edge.id);
     if (!route) throw new Error("The map edge has no route: " + edge.id);
     const group = svgElement("g", { "data-map-edge": edge.id }, svg);
@@ -220,8 +230,11 @@ function paintMapConnections(scene: MapScene, edges: MapLayout["edges"], showEvi
       svgElement("path", { d: route.d, class: "map-pulse", pathLength: "1" }, group);
       if (animate) group.classList.add("map-active-edge");
     }
-    const action = () => openMapEvidence(edge, showEvidence);
-    const name = relationDirection(edge) + " · " + relationLabel(edge);
+    const labelText = origins.length === 1 ? mapEdgeName(edge) : origins.map((origin) =>
+      `${origin.kind === "import" ? "Import (model)" : "Import (observed, static)"} ${origin.count ?? 1}`).join(" · ");
+    const action = () => origins.length === 1
+      ? openMapEvidence(edge, actions.showEvidence) : actions.showAggregates(origins, labelText);
+    const name = relationDirection(edge) + " · " + (origins.length === 1 ? relationLabel(edge) : labelText);
     const hit = svgElement("path", {
       d: route.d, class: "map-edge-hit", role: "button", tabindex: 0, "aria-label": name,
     }, group);
@@ -232,7 +245,7 @@ function paintMapConnections(scene: MapScene, edges: MapLayout["edges"], showEvi
       event.preventDefault();
       action().catch(showError);
     });
-    const label = button(mapEdgeName(edge), action, "map-edge-label centered");
+    const label = button(labelText, action, "map-edge-label centered");
     if (uncertain) label.classList.add("map-unknown");
     label.title = name;
     label.setAttribute("aria-label", mapEdgeName(edge) + " · " + label.title);
@@ -277,7 +290,7 @@ function mapConnections(id: string, showAggregates: (edges: StudioEdge[], title:
   return section;
 }
 
-export function focusMap(id: string | null, showEvidence: MapActions["showEvidence"]) {
+export function focusMap(id: string | null, actions: Pick<MapActions, "showEvidence" | "showAggregates">) {
   markTreeSelection(id);
   const plane = cards.querySelector<HTMLElement>(".map-plane");
   if (!plane) return;
@@ -318,7 +331,7 @@ export function focusMap(id: string | null, showEvidence: MapActions["showEviden
     node.classList.toggle("map-dim", Boolean(id && !neighbors.has(node.dataset.element ?? node.dataset.group ?? "")));
     node.classList.toggle("map-context", id !== selection && node.dataset.element === id);
   }
-  paintMapConnections(scene, edges.length <= 16 && !id ? edges : focused, showEvidence, Boolean(id));
+  paintMapConnections(scene, edges.length <= 16 && !id ? edges : focused, actions, Boolean(id));
 }
 
 export function showMapResponse(response: MapResponse, actions: MapActions, prepared: Awaited<ReturnType<typeof prepareMap>> | null) {
@@ -350,7 +363,7 @@ export function showMapResponse(response: MapResponse, actions: MapActions, prep
     notice.append(" ", button(response.edges.length.toLocaleString() + " map relations",
       () => actions.showRelationList(response.edges, "Map relations")));
   }
-  focusMap(state.selected, actions.showEvidence);
+  focusMap(state.selected, actions);
   zoomMap(0);
 }
 
@@ -370,7 +383,7 @@ export function bindMap(actions: MapActions, showScope: (ancestors: StudioItem[]
     const scene = paintMapScene(result, response);
     mapView.scene = scene;
     commitLayout();
-    focusMap(state.selected, actions.showEvidence);
+    focusMap(state.selected, actions);
     for (const link of scene.plane.querySelectorAll(".map-edges [data-map-edge]")) {
       if (active.includes(link.getAttribute("data-map-edge"))) link.classList.add("map-active-edge");
     }
@@ -390,7 +403,7 @@ export function bindMap(actions: MapActions, showScope: (ancestors: StudioItem[]
     if (event.target instanceof Element && !event.target.closest("button, a, [role=button]") && event.target.closest(".map-plane")) {
       state.selected = null;
       for (const node of cards.querySelectorAll("[data-element]")) node.setAttribute("aria-pressed", "false");
-      focusMap(null, actions.showEvidence);
+      focusMap(null, actions);
       inspector(false);
     }
   });
