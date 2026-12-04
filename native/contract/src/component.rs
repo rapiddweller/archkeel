@@ -60,7 +60,7 @@ pub(crate) fn parse_component(
             "{label}.planned owner cannot claim a current public API"
         )));
     }
-    let requires = requires(item, label, &["through", "decided_by"])?;
+    let requires = requires(item, label)?;
     let (packages, exact_modules) = owned_names(item, label, planned_owner)?;
     Ok(Component {
         id,
@@ -100,7 +100,10 @@ pub(crate) fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>>
         .ok_or_else(|| invalid(format!("{value:?} is not a valid ComponentLifecycle")))
 }
 
-fn optional_decided_by(item: &Object, label: &str) -> Parsed<Option<crate::model::DecidedBy>> {
+pub(crate) fn optional_decided_by(
+    item: &Object,
+    label: &str,
+) -> Parsed<Option<crate::model::DecidedBy>> {
     given(item, "decided_by")
         .map(|value| decided_by(value, &format!("{label}.decided_by")))
         .transpose()
@@ -124,11 +127,7 @@ pub(crate) fn public_entries(
     }
 }
 
-pub(crate) fn requires(
-    item: &Object,
-    label: &str,
-    optional: &[&str],
-) -> Parsed<Option<Vec<Requirement>>> {
+pub(crate) fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
     let entries = match given(item, "requires") {
         None => return Ok(None),
         Some(Json::Array(entries)) => entries,
@@ -137,13 +136,18 @@ pub(crate) fn requires(
     entries
         .iter()
         .enumerate()
-        .map(|(index, entry)| requirement(entry, &format!("{label}.requires[{index}]"), optional))
+        .map(|(index, entry)| requirement(entry, &format!("{label}.requires[{index}]")))
         .collect::<Parsed<Vec<_>>>()
         .map(Some)
 }
 
-fn requirement(raw: &Json, label: &str, optional: &[&str]) -> Parsed<Requirement> {
-    let item = fields(raw, &["component", "rationale"], optional, label)?;
+fn requirement(raw: &Json, label: &str) -> Parsed<Requirement> {
+    let item = fields(
+        raw,
+        &["component", "rationale"],
+        &["through", "decided_by"],
+        label,
+    )?;
     let through = match field(item, "through") {
         Some(value) => contract_strings(value, &format!("{label}.through"), false)?,
         None => Vec::new(),

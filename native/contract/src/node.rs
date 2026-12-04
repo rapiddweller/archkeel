@@ -4,7 +4,7 @@
 
 //! The grammar of one directory contract file.
 
-use crate::component::{public_entries, requires};
+use crate::component::{optional_decided_by, public_entries, requires};
 use crate::contract::parse_rules;
 use crate::declarations::{declarations_object, finish, later_records};
 use crate::error::{invalid, ErrorKind, ParseError};
@@ -80,7 +80,14 @@ pub(crate) fn parse_node_at(bytes: &[u8], root: bool) -> Result<Node, ParseError
         "responsibilities",
         "forbidden_responsibilities",
     ];
-    let mut optional = vec!["layer", "public", "planned", "requires", "scan"];
+    let mut optional = vec![
+        "layer",
+        "public",
+        "planned",
+        "requires",
+        "scan",
+        "decided_by",
+    ];
     if root {
         optional.extend(["rules", "declarations"]);
     }
@@ -106,11 +113,11 @@ pub(crate) fn parse_node_at(bytes: &[u8], root: bool) -> Result<Node, ParseError
             false,
         )?,
         provenance: Vec::new(),
-        requires: requires(item, LABEL, &["through"])?,
+        requires: requires(item, LABEL)?,
         inside: None,
         public,
         planned,
-        decided_by: None,
+        decided_by: optional_decided_by(item, LABEL)?,
         layer: optional_nonempty(item, "layer", LABEL)?,
         lifecycle,
         path: None,
