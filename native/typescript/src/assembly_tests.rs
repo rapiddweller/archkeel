@@ -6,6 +6,60 @@ use archkeel_snapshot::test_tree::Tree;
 
 use crate::collect::tests::{assembled_facts, provenance, request};
 
+#[cfg(unix)]
+#[test]
+fn selected_fragment_alias_needs_a_separate_load_for_standalone_writes() {
+    let first = "let shared = 0;\n";
+    let second = "shared = 2;\n";
+    let artifact = format!("(function () {{\n{first}\n{second}}})();\n");
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    for separate in [false, true] {
+        let page = format!(
+            "<script>{artifact}</script>{}",
+            if separate {
+                "<script src=\"alias.js\"></script>"
+            } else {
+                ""
+            }
+        );
+        let tree = Tree::new(&[
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js","src/alias.js"]}"#,
+            ),
+            ("assembly.json", manifest),
+            ("src/a.js", first),
+            ("src/b.js", second),
+            ("out.js", &artifact),
+            ("src/index.html", &page),
+        ]);
+        std::os::unix::fs::symlink(
+            "b.js",
+            std::path::Path::new(&tree.path()).join("src/alias.js"),
+        )
+        .unwrap();
+        let mut request = request(&tree, true);
+        request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+            manifest: "assembly.json".to_owned(),
+            page: "src/index.html".to_owned(),
+        });
+        let facts = crate::collect::gather(&request, provenance(), true).0;
+        assert!(facts.gaps.iter().any(|gap| {
+            gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
+                && gap.data.data().window_inventory_incomplete
+        }));
+        let found = facts.evidence.iter().any(|evidence| {
+            (evidence.file == "src/alias.js" || evidence.file == "src/b.js")
+                && evidence.excerpt == "shared = 2"
+                && facts.gaps.iter().any(|gap| {
+                    gap.title == "Global write in a scanned module"
+                        && gap.evidence_ids.contains(&evidence.id)
+                })
+        });
+        assert_eq!(found, separate);
+    }
+}
+
 #[test]
 fn complete_assembly_keeps_global_write_in_selected_non_fragment() {
     let first = "let shared = 0;\n";

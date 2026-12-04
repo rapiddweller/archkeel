@@ -33,13 +33,18 @@ impl Collection<'_> {
     pub(super) fn references(&mut self, rel: &str, module: &str, file_evidence: &str, text: &str) {
         let mut reach = self.resolver.options.reach();
         reach.own_package = self.resolver.own_package(&mut self.snapshot, rel);
+        let real = self.snapshot.real(rel);
+        let assembly = self.assembly.get(rel).or_else(|| {
+            real.as_ref()
+                .and_then(|real| self.assembly.values().find(|file| &file.real == real))
+        });
         let mut parsed = parse_for(
             &mut self.parsers,
             rel,
             text.as_bytes(),
             reach,
             archkeel_snapshot::work::depth_limit(),
-            self.assembly.get(rel).map_or(
+            assembly.map_or(
                 self.request.resolver.assembly.is_none() || self.assembly_complete,
                 |file| file.standalone,
             ),
