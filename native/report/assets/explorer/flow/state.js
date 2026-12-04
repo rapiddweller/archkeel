@@ -12,7 +12,7 @@
   }
 
   // A new layout of the same state: the size of the page changed.
-  function relayout() { positions = Object.create(null); render(); fit(); }
+  function relayout() { positions = Object.create(null); render(); fit(true, { whole: true }); }
 
   function goToDepth(depth) {
     navigate();

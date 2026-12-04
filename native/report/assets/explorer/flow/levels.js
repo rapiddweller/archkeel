@@ -374,6 +374,33 @@
         drawn.group.addEventListener("pointerleave", () => atlasEmphasize());
       },
     }, scene.layoutRoutes);
+    if (scene.boundary?.length) {
+      const stubs = new Map();
+      for (const cell of scene.boundary) {
+        const outgoing = Boolean(positions[cell.source_id]);
+        const id = outgoing ? cell.source_id : cell.target_id;
+        if (!positions[id]) continue;
+        const key = JSON.stringify([id, outgoing, cell.static_import]);
+        const row = stubs.get(key) || { id, outgoing, staticImport: cell.static_import, count: 0 };
+        row.count = cell.import_sites == null ? null : row.count == null ? null : row.count + cell.import_sites;
+        stubs.set(key, row);
+      }
+      for (const stub of stubs.values()) {
+        const at = positions[stub.id], x = at.x + (stub.outgoing ? CARD.w : 0);
+        const y = at.y + (stub.staticImport ? 62 : 48);
+        const end = x + (stub.outgoing ? 26 : -26);
+        const group = el("g", { class: "edge atlas-boundary-stub" });
+        group.appendChild(el("path", { class: "line", d: `M${x},${y} H${end}` }));
+        const title = el("title");
+        title.textContent = `Outside scope · ${stub.staticImport ? "static" : "model"} · ${stub.count ?? "UNKNOWN"}`;
+        group.appendChild(title);
+        const text = el("text", { class: "atlas-edge-label", x: String(end), y: String(y - 3),
+          "text-anchor": stub.outgoing ? "start" : "end" });
+        text.textContent = `${stub.staticImport ? "static" : "model"} ${stub.count ?? "UNKNOWN"}`;
+        group.appendChild(text);
+        edgeLayer.appendChild(group);
+      }
+    }
     atlasEmphasize();
     legend.textContent = scene.grouped
       ? `${REPORT_SCENE.countLabel(scene.grouped.modules, "module")} grouped by component or directory · Enter or a double click opens a box and shows its modules`
