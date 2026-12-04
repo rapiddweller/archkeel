@@ -114,7 +114,8 @@ fn page_code(text: &[u8], script_element: bool) -> bool {
     };
     (script_element && has(&squeezed, b"<script"))
         || CODE_MARKS.iter().any(|mark| has(&squeezed, mark))
-        || (has(&squeezed, b"script") && ENTITIES.iter().any(|entity| has(&squeezed, entity)))
+        || ((!script_element || has(&squeezed, b"script"))
+            && ENTITIES.iter().any(|entity| has(&squeezed, entity)))
         || has_event_attribute(&lower)
 }
 

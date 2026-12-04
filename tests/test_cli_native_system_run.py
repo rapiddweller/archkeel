@@ -380,6 +380,7 @@ def test_system_report_browser_distinguishes_parts_from_components(
             str(root),
             "--config",
             "system.json",
+            "--topology",
             "--output",
             str(root / "page.html"),
         )

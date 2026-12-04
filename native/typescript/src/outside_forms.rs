@@ -45,7 +45,7 @@ const REFLECTIVE: [(&str, &str); 7] = [
 struct Reader<'s, 'tree> {
     source: Source<'s>,
     bytes: &'s [u8],
-    declared: HashMap<String, Vec<Node<'tree>>>,
+    declared: HashMap<String, Vec<Option<Node<'tree>>>>,
 }
 
 /// Each write of the program that replaces a global. `module` says that the element of a page
@@ -77,7 +77,8 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         ) && declares(*node)
         {
             let name = reader.text(*node);
-            reader.declared.entry(name).or_default().push(*node);
+            let scope = declaration(*node).and_then(binding_scope);
+            reader.declared.entry(name).or_default().push(scope);
         }
     }
     let mut found = Vec::new();
@@ -246,8 +247,8 @@ impl Reader<'_, '_> {
             return Some(false);
         };
         let mut unknown = false;
-        for name in declarations {
-            match declaration(*name).and_then(binding_scope) {
+        for scope in declarations {
+            match scope {
                 Some(scope)
                     if scope.start_byte() <= node.start_byte()
                         && node.end_byte() <= scope.end_byte() =>
