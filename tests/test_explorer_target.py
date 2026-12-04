@@ -16,6 +16,7 @@ from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only, core_target
 from archkeel.explorer_queries import ContractRevision, populate, query
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot, publish_snapshot
+from archkeel.explorer_stories import list_stories
 
 
 def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -> None:
@@ -38,6 +39,8 @@ def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -
     assert overview["artifact"] == {"kind": "target", "contract_revision": "digest"}
     assert overview["items"][0]["planned"] is True
     assert overview["coverage"] is None
+    with pytest.raises(ValueError, match="without collected evidence"):
+        list_stories(tmp_path, path)
     with open_snapshot(path) as db:
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         assert not tables.intersection({"verdict", "violation", "gap", "frame"})
