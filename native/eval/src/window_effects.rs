@@ -26,9 +26,7 @@ pub(crate) fn analyze(model: &Model) -> PairEffects {
     let pairs = Model::pairs(model);
     let graph = Model::graph(model);
     let candidates: Vec<_> = pairs
-        .kept
         .iter()
-        .chain(&pairs.dropped)
         .filter(|gap| graph.windows().contains_key(&gap.id))
         .collect();
     if candidates.is_empty() {
@@ -200,9 +198,7 @@ pub(crate) fn rule_windows(model: &Model, rule: &Rule, effects: &PairEffects) ->
     let reading = reads(rule, contract.components(), contract.rules());
     let pairs = model.pairs();
     let pair_ids = pairs
-        .kept
         .iter()
-        .chain(&pairs.dropped)
         .filter(|gap| reads_window(model, gap, &reading, rule, effects))
         .map(|gap| gap.id.as_str());
     let declared = gap_effects::assumed(model, rule)

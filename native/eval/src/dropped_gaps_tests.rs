@@ -47,6 +47,7 @@ fn gap(observed: bool, external: bool) -> PairGap {
         dispatch: false,
         execution: false,
         no_name_route: false,
+        drop_candidate: true,
         cycle_rules: Vec::new(),
     }
 }

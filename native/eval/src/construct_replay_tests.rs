@@ -45,9 +45,10 @@ fn replay_frozen_construct_matching() -> Result<(), Box<dyn std::error::Error>> 
         let Rule::ForbiddenConstruct(rule) = rule else {
             return Err("wrong rule".into());
         };
-        let (matches, hold) = crate::construct_match::matches(&model, rule);
-        assert_eq!(hold, None);
-        let actual: BTreeSet<&str> = matches
+        let assessment = crate::construct_match::assess(&model, rule);
+        assert_eq!(assessment.matching_hold, None);
+        let actual: BTreeSet<&str> = assessment
+            .matched
             .iter()
             .filter(|m| m.known)
             .map(|m| m.site.id.as_str())
@@ -113,9 +114,10 @@ fn corpus_case(
             let Some(expected) = expected_rules.get(id).and_then(Value::as_str) else {
                 continue;
             };
-            let (matches, hold) = crate::construct_match::matches(model, construct);
-            assert_eq!(hold, None);
-            let actual: BTreeSet<&str> = matches
+            let assessment = crate::construct_match::assess(model, construct);
+            assert_eq!(assessment.matching_hold, None);
+            let actual: BTreeSet<&str> = assessment
+                .matched
                 .iter()
                 .filter(|m| m.known)
                 .map(|m| m.site.id.as_str())
@@ -136,7 +138,7 @@ fn corpus_case(
             let (verdict, reason) = if !actual.is_empty() {
                 ("FAIL", None)
             } else {
-                absence(model, construct)
+                absence(assessment.receipt)
             };
             assert!(
                 verdict == expected || (verdict == "UNKNOWN" && expected == "PASS"),
@@ -161,11 +163,8 @@ fn corpus_case(
     Ok(())
 }
 
-fn absence(
-    model: &Model,
-    rule: &archkeel_contract::ForbiddenConstruct,
-) -> (&'static str, Option<String>) {
-    match crate::construct_match::receipt(model, rule) {
+fn absence(receipt: Result<(), archkeel_model::Reason>) -> (&'static str, Option<String>) {
+    match receipt {
         Ok(()) => ("PASS", None),
         Err(reason) => ("UNKNOWN", Some(reason.to_string())),
     }

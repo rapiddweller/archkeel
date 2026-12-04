@@ -15,7 +15,6 @@
 use archkeel_contract::{ExternalDependencyScope, ForbiddenDependency, SiblingIsolation};
 
 use crate::causes::Cause;
-use crate::causes_interface::InterfaceGap;
 use crate::imports::{Import, Resolved};
 use crate::model::Model;
 use crate::ownership::in_scope;
@@ -156,17 +155,6 @@ pub fn forbidden_chains<'m>(
     found.into_values().collect()
 }
 
-/// A chain can run through a module outside the domain of a mount, and the mount reads none of
-/// its edges or gaps, so an `indirect` rule of a mount has no PASS (AD-1085).
-pub fn chains_readable(model: &Model, rule: &ForbiddenDependency) -> Result<(), Reason> {
-    if *rule.indirect() && model.is_mount() {
-        return Err(Reason::NotComplete(Cause::Receipt(
-            "an indirect rule reads no module outside the domain of a mounted contract",
-        )));
-    }
-    Ok(())
-}
-
 /// A PASS needs an import that names `dependency`, else a typo in the name looks like a clean
 /// project (AD-1048). The scan gives the import root, not the distribution name.
 pub fn dependency_named(model: &Model, dependency: &str) -> Result<(), Reason> {
@@ -179,40 +167,21 @@ pub fn dependency_named(model: &Model, dependency: &str) -> Result<(), Reason> {
     }
 }
 
-/// A `target_symbol` receipt needs each selected import to be decidable. An import or declaration
-/// must also name the symbol in the target, so a typo cannot give PASS (AD-1048).
-pub fn symbol_named(model: &Model, rule: &ForbiddenDependency) -> Result<(), Reason> {
-    let Some(symbol) = rule.target_symbol() else {
-        return Ok(());
-    };
-    let pairs = forbidden(model, rule);
-    if let Some((import, _)) = pairs
-        .iter()
-        .find(|(import, named)| named.is_none() && import.incomplete_item_route())
-    {
-        return Err(item_route_hold(import));
-    }
-    let waiting = pairs.iter().filter(|(_, named)| named.is_none()).count();
-    if waiting != 0 {
-        return Err(Cause::Undecided(waiting).into());
-    }
-    let [_, targets] = dependency_sides(rule, model.contract().components());
+/// Whether any observation names or declares `symbol` on the selected target side.
+pub fn target_symbol_observed(
+    model: &Model,
+    targets: &crate::selection::Selection<'_>,
+    symbol: &str,
+) -> bool {
     let renamed = model.graph().renamed(symbol);
     let imported = model.graph().imports().iter().any(|import| {
         targets.matches(import.target_module())
             && names_symbol(import, symbol, renamed) != Some(false)
     });
-    if imported
+    imported
         || model
             .graph()
             .declared(|module| targets.matches(module), symbol)
-    {
-        Ok(())
-    } else {
-        Err(Reason::NotComplete(Cause::Receipt(
-            "the target symbol is named by no import and declared in no target module",
-        )))
-    }
 }
 
 /// Exception entries that no observed subject uses.
@@ -226,14 +195,6 @@ pub fn unused_allowances(
         Rule::ExternalDependencyScope(rule) => unused_scope_allowances(model, rule),
         _ => Vec::new(),
     }
-}
-
-/// The unresolved publication route cited by this import.
-pub fn item_route_hold(import: &Import) -> Reason {
-    Cause::ItemRoute(Box::new(
-        import.held_binding(InterfaceGap::PublicationRoute, import.symbol()),
-    ))
-    .into()
 }
 
 /// Whether an import names the item `symbol` (AD-668): by its own name, or by a re-export whose

@@ -63,14 +63,14 @@ fn observe(model: &Model) -> Result<Evidence, String> {
     let Rule::ForbiddenConstruct(construct) = rule else {
         return Err("wrong rule".to_owned());
     };
-    let (matched, hold) = crate::construct_match::matches(model, construct);
-    if matched.iter().any(|m| m.known) {
+    let assessment = crate::construct_match::assess(model, construct);
+    if assessment.matched.iter().any(|m| m.known) {
         return Ok(Evidence::Match);
     }
-    if let Some(reason) = hold {
+    if let Some(reason) = assessment.matching_hold {
         return Ok(Evidence::Held(reason));
     }
-    Ok(match crate::construct_match::receipt(model, construct) {
+    Ok(match assessment.receipt {
         Ok(()) => Evidence::Covered,
         Err(reason) => Evidence::Held(reason),
     })
@@ -327,7 +327,7 @@ fn selector_site(options: &Value, data: Value) -> Result<Option<bool>, Box<dyn s
     };
     let selector = rule.selector().as_ref().ok_or("missing selector")?;
     let data = serde_json::from_value(data)?;
-    Ok(crate::construct_match::selector_match(selector, &data))
+    Ok(crate::construct_match::selector_match(selector, &data).0)
 }
 
 #[test]

@@ -46,12 +46,7 @@ fn crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>
                 .then(|| permits(source, target, module, name, prefix, exposed)),
             None,
         ),
-        WrittenRoute::Implementation(bindings)
-        | WrittenRoute::Operation {
-            through_impl: true,
-            bindings,
-            ..
-        } => (
+        WrittenRoute::Implementation(bindings) => (
             Some(implementation(
                 source,
                 target,
@@ -60,9 +55,28 @@ fn crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>
             )),
             None,
         ),
-        WrittenRoute::Operation { bindings, .. } => {
-            (operation(model, source, target, bindings), None)
-        }
+        WrittenRoute::Operation {
+            facade,
+            bindings,
+            through_impl,
+        } => (
+            if through_impl
+                && facade.is_none()
+                && implementation(source, target, import.target_module(), bindings)
+            {
+                Some(true)
+            } else {
+                operation(
+                    model,
+                    source,
+                    target,
+                    import.target_module(),
+                    facade,
+                    bindings,
+                )
+            },
+            None,
+        ),
         WrittenRoute::Unresolved(cause) => (None, Some(cause)),
     };
     Some(Crossing {
@@ -133,9 +147,11 @@ fn operation(
     model: &Model,
     caller: &Component,
     provider: &Component,
+    module: &str,
+    facade: Option<&str>,
     bindings: &[Binding],
 ) -> Option<bool> {
-    let allowed = bindings.iter().any(|binding| {
+    let allowed = |binding: &Binding| {
         let publisher =
             owner_of(model.components(), &binding.module).and_then(|id| model.component_by_id(id));
         publisher.is_some_and(|publisher| {
@@ -148,13 +164,32 @@ fn operation(
                 binding.exposed,
             )
         })
-    });
+    };
+    if let Some(facade) = facade {
+        owner_of(model.components(), facade)?;
+        return Some(
+            bindings
+                .iter()
+                .filter(|binding| binding.module == facade)
+                .any(allowed),
+        );
+    }
+    if bindings
+        .iter()
+        .filter(|binding| binding.module == module)
+        .any(allowed)
+    {
+        return Some(true);
+    }
+    if bindings.iter().any(allowed) {
+        return None;
+    }
     if bindings.is_empty()
         && provider.public().iter().flatten().next().is_some()
         && caller.requires().iter().flatten().next().is_some()
     {
         None
     } else {
-        Some(allowed)
+        Some(false)
     }
 }

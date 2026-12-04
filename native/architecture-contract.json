@@ -619,12 +619,10 @@
         "native.archkeel_model:DoorInventory",
         "native.archkeel_model:Dynamic",
         "native.archkeel_model:PairGap",
-        "native.archkeel_model:Pairs",
         "native.archkeel_model:Roots",
         "native.archkeel_model:RuntimeObservation",
         "native.archkeel_model:Selection",
         "native.archkeel_model:claims",
-        "native.archkeel_model:chains_readable",
         "native.archkeel_model:cycle_path",
         "native.archkeel_model:cycles_of_components",
         "native.archkeel_model:dependency_named",
@@ -634,7 +632,6 @@
         "native.archkeel_model:gap_kind",
         "native.archkeel_model:in_scope",
         "native.archkeel_model:indirect_anchor",
-        "native.archkeel_model:item_route_hold",
         "native.archkeel_model:kind_word",
         "native.archkeel_model:layer_components",
         "native.archkeel_model:measure_facts",
@@ -647,7 +644,7 @@
         "native.archkeel_model:shape",
         "native.archkeel_model:stable",
         "native.archkeel_model:symbol_module_id",
-        "native.archkeel_model:symbol_named",
+        "native.archkeel_model:target_symbol_observed",
         "native.archkeel_model:unused_allowances",
         "native.archkeel_model:unused_by_module",
         "native.archkeel_model:HeldImport",
@@ -799,7 +796,6 @@
         "native.archkeel_model.condensation:component_members",
         "native.archkeel_model.constructs:ConstructSite",
         "native.archkeel_model.constructs:Constructs",
-        "native.archkeel_model.constructs:Work",
         "native.archkeel_model.cycles:Cycle",
         "native.archkeel_model.door_match:TrojanHorse",
         "native.archkeel_model.door_match:near",
@@ -893,7 +889,6 @@
       "public": [
         "native.archkeel_model.domain:Domain",
         "native.archkeel_model.pair_gaps:PairGap",
-        "native.archkeel_model.pair_gaps:Pairs",
         "native.archkeel_model.pair_gaps:pairs",
         "native.archkeel_model.roots:Roots",
         "native.archkeel_model.selection:Selection",
@@ -1026,14 +1021,11 @@
         "native.archkeel_model.closed_path:cycle_path",
         "native.archkeel_model.component_cycles:ComponentCycle",
         "native.archkeel_model.component_cycles:cycles_of_components",
-        "native.archkeel_model.direction:chains_readable",
         "native.archkeel_model.direction:dependency_named",
         "native.archkeel_model.direction:forbidden",
         "native.archkeel_model.direction:forbidden_chains",
-        "native.archkeel_model.direction:item_route_hold",
         "native.archkeel_model.direction:peers",
-        "native.archkeel_model.direction:symbol_named",
-        "native.archkeel_model.direction:undecided",
+        "native.archkeel_model.direction:target_symbol_observed",
         "native.archkeel_model.direction:unused_allowances",
         "native.archkeel_model.direction:unused_dependency_allowances",
         "native.archkeel_model.direction:unused_scope_allowances",
@@ -1268,10 +1260,10 @@
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:evaluate_verification",
+        "native.archkeel_eval:pair_dropped",
         "native.archkeel_eval:publishes",
         "native.archkeel_eval:rule_window_kinds",
-        "native.archkeel_eval:static_serving",
-        "native.archkeel_eval:unused_construct_allowances"
+        "native.archkeel_eval:static_serving"
       ],
       "decided_by": "architect"
     },
@@ -1410,12 +1402,13 @@
       ],
       "public": [
         "native.archkeel_eval.assignment:check",
-        "native.archkeel_eval.construct_match:receipt",
-        "native.archkeel_eval.construct_match:unused_construct_allowances",
+        "native.archkeel_eval.construct_match:Assessment",
+        "native.archkeel_eval.construct_match:assess",
         "native.archkeel_eval.constructs:check",
         "native.archkeel_eval.crossing:Crossing",
         "native.archkeel_eval.cycles:check",
         "native.archkeel_eval.direction:forbidden",
+        "native.archkeel_eval.direction:item_route_hold",
         "native.archkeel_eval.direction:layers",
         "native.archkeel_eval.direction:requires",
         "native.archkeel_eval.direction:siblings",
@@ -1433,6 +1426,7 @@
         "native.archkeel_eval.published:receipt",
         "native.archkeel_eval.published:window_targets_without_door_users",
         "native.archkeel_eval.requires:crossings",
+        "native.archkeel_eval.requires:pair_dropped",
         "native.archkeel_eval.requires:pair_permitted",
         "native.archkeel_eval.requires:port_matches",
         "native.archkeel_eval.requires:published_impl",
@@ -2185,6 +2179,12 @@
           "rationale": "Ask Eval to decide the rules of the run (AD-370)."
         },
         {
+          "component": "core-hygiene",
+          "through": ["native.archkeel_core.hygiene:construct_allowances"],
+          "rationale": "Add the unused construct allowance rows from the same evaluation to the run.",
+          "decided_by": "architect"
+        },
+        {
           "component": "report",
           "rationale": "Pass the results that eval supplies to the report (AD-2610).",
           "through": [
@@ -2392,16 +2392,27 @@
         {
           "component": "eval",
           "through": [
+            "native.archkeel_eval:pair_dropped",
             "native.archkeel_eval:publishes",
-            "native.archkeel_eval:unused_construct_allowances"
+            "native.archkeel_eval:RunRows"
           ],
-          "rationale": "Read proved publication use and unused construct exemptions for hygiene.",
+          "rationale": "Read the evaluated pair category, publication use and unused construct allowances.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "eval-decide",
+          "through": [
+            "native.archkeel_eval.decide:Outcome",
+            "native.archkeel_eval.run:RunRows"
+          ],
+          "rationale": "Read the unused allowance rows from each outcome without running the rule again.",
           "decided_by": "architect"
         }
       ],
       "public": [
         "native.archkeel_core.hygiene:Found",
         "native.archkeel_core.hygiene:check",
+        "native.archkeel_core.hygiene:construct_allowances",
         "native.archkeel_core.hygiene:unread",
         "native.archkeel_core.provenance:Documents",
         "native.archkeel_core.provenance:read"

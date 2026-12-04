@@ -20,6 +20,15 @@ use archkeel_model::{Import, Input, Model, Part, Reason};
 
 use crate::violation::{Cited, CycleStep, Layered, Violation};
 
+/// The unresolved publication route cited by this import.
+pub(crate) fn item_route_hold(import: &Import) -> Reason {
+    archkeel_model::Cause::ItemRoute(Box::new(import.held_binding(
+        archkeel_model::InterfaceGap::PublicationRoute,
+        import.symbol(),
+    )))
+    .into()
+}
+
 /// The violations of a `forbidden_dependency` rule: each direct import, and with `indirect` the
 /// chains of the sources that have none (AD-1085).
 pub(crate) fn forbidden(id: &str, rule: &ForbiddenDependency, model: &Model) -> Vec<Violation> {

@@ -196,13 +196,13 @@ fn a_mount_has_no_pass_for_an_indirect_rule() {
     let found = tree("domain", None, &mounted);
     assert_eq!(found.as_ref().map(|tree| tree.mounts().len()), Some(1));
     for model in found.iter().flat_map(ModelTree::mounts) {
-        let rule = model.contract().rules().iter().next();
-        let why = rule.map(|rule| crate::scope_receipt::receipt(model, rule));
-        let text = why.and_then(Result::err).map(|reason| reason.to_string());
+        let rule = &model.contract().rules()[0];
+        let holds = crate::scope_order::rule_causes(model, rule, false);
         assert!(
-            text.as_deref()
-                .is_some_and(|text| text.contains("indirect")),
-            "{text:?}"
+            holds
+                .iter()
+                .any(|reason| reason.to_string().contains("indirect")),
+            "{holds:?}"
         );
     }
 }

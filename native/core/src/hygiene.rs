@@ -44,6 +44,8 @@ const COMPATIBILITY: &str = "compatibility.invalid";
 /// What the hygiene of a run adds to the gaps of the core.
 #[derive(Debug, Default)]
 pub(crate) struct Found {
+    /// Contract paths for root and mount outcomes eligible for construct hygiene.
+    pub(crate) construct_paths: Vec<String>,
     /// The reason of each hygiene row.
     pub(crate) rules: BTreeMap<String, Reason>,
     /// Contract findings that do not decide an architecture rule.
@@ -159,6 +161,7 @@ pub(crate) fn check(
         }
         // AD-1070: an unused exception entry needs the same model as its rule.
         if let Ok(tree) = models {
+            found.construct_paths.push(place.to_owned());
             for finding in unused_allowances(tree, index) {
                 found.defect(place, finding);
             }
@@ -188,24 +191,43 @@ fn unused_allowances(tree: &ModelTree, index: Option<usize>) -> Vec<hygiene_refs
     let mut found = Vec::new();
     for (model, position, rule) in rules {
         let id = archkeel_contract::head_of(rule).id().as_text();
-        let unused = match rule {
-            archkeel_contract::Rule::ForbiddenConstruct(rule) => {
-                archkeel_eval::unused_construct_allowances(model, rule)
-            }
-            _ => archkeel_model::unused_allowances(model, rule),
-        };
-        for unused in unused {
-            found.push((
-                GapKind::UnusedAllowance,
-                format!("/rules/{position}/{}/{}", unused.field, unused.index),
-                format!("{id} {} \"{}\"", unused.field, unused.entry),
-                "matches nothing: no subject of the rule uses this exception; delete it or \
-                 correct it"
-                    .to_owned(),
-            ));
+        for unused in archkeel_model::unused_allowances(model, rule) {
+            found.push(unused_allowance(position, id, &unused));
         }
     }
     found
+}
+
+fn unused_allowance(
+    position: usize,
+    id: &str,
+    unused: &archkeel_model::UnusedAllowance,
+) -> hygiene_refs::Finding {
+    (
+        GapKind::UnusedAllowance,
+        format!("/rules/{position}/{}/{}", unused.field, unused.index),
+        format!("{id} {} \"{}\"", unused.field, unused.entry),
+        "matches nothing: no subject of the rule uses this exception; delete it or correct it"
+            .to_owned(),
+    )
+}
+
+/// Render Eval's construct hygiene rows without reassessing a rule.
+pub(crate) fn construct_allowances(
+    paths: &[String],
+    rows: &archkeel_eval::RunRows<'_>,
+) -> BTreeMap<String, Reason> {
+    let mut found = Found::default();
+    for (place, (model, outcomes)) in paths.iter().zip(&rows.rules) {
+        for (position, (rule, outcome)) in model.contract().rules().iter().zip(outcomes).enumerate()
+        {
+            let id = archkeel_contract::head_of(rule).id().as_text();
+            for unused in outcome.unused_allowances() {
+                found.defect(place, unused_allowance(position, id, unused));
+            }
+        }
+    }
+    found.rules
 }
 
 /// AD-664: a trojan horse declaration that the model does not apply is a defect: it never holds silently.
@@ -337,7 +359,12 @@ fn root(
         texts.push((reference, text));
     }
     let permitted: BTreeSet<Pair> = hygiene_pairs::permitted(contract);
-    let dropped = models.root().dropped_pair_gaps();
+    let model = models.root();
+    let dropped = model
+        .pairs()
+        .iter()
+        .filter(|gap| archkeel_eval::pair_dropped(model, gap))
+        .map(|gap| (gap.source.as_str(), gap.target.as_str()));
     let unconfirmed = hygiene_pairs::unconfirmed(contract, &observed, dropped);
     let edges = (&observed, &unconfirmed);
     let incomplete = models.root().needs_written_coverage();

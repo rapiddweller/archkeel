@@ -233,6 +233,26 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
                 }) == Some(true)))
 }
 
+/// Keep the legacy coverage category. This does not discharge a rule's hold.
+pub fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
+    if !gap.drop_candidate {
+        return false;
+    }
+    let components = model.components();
+    let (Some(from), Some(to)) = (
+        owner_of(components, &gap.source),
+        owner_of(components, &gap.target),
+    ) else {
+        return false;
+    };
+    from == to
+        || components
+            .get(from)
+            .zip(components.get(to))
+            .is_some_and(|(source, target)| {
+                grant_covers(source, target, |_| Some(false)) == Some(true)
+            })
+}
 /// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
 pub(crate) fn port_matches(
     port: &str,

@@ -47,17 +47,8 @@ pub struct PairGap {
     pub no_name_route: bool,
     /// Contract rule positions whose scope intersects a possible cycle through this pair.
     pub cycle_rules: Vec<usize>,
-}
-
-/// The pair gaps of a run, classified one time per model.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Pairs {
-    /// Pairs for which the drop policy found no declared grant.
-    pub kept: Vec<PairGap>,
-    /// The gaps that the drop rule drops for a profile whose host drops them. The drop rule reads
-    /// the selector texts, not the sides of a rule (AD-384 point 4), so a dropped gap still holds
-    /// each rule whose reading it can change (`dropped_gaps.rs`, AD-418).
-    pub dropped: Vec<PairGap>,
+    /// The profile, selector scope and return paths permit legacy drop classification.
+    pub drop_candidate: bool,
 }
 
 impl PairGap {
@@ -67,15 +58,15 @@ impl PairGap {
     }
 }
 
-/// The pair gaps of a run: the drop rule of the host decides which it keeps.
+/// The assigned pair observations and their possible return paths.
 pub(crate) fn pairs(
     contract: &Contract,
     components: &Table<ComponentId, Component>,
     graph: &Graph,
-) -> Pairs {
+) -> Vec<PairGap> {
     let gaps = &graph.observed().pair_gaps;
     if gaps.is_empty() {
-        return Pairs::default();
+        return Vec::new();
     }
     let modules: HashSet<&str> = graph.modules().iter().map(|(_, m)| m.name()).collect();
     let external: HashSet<&str> = graph
@@ -88,7 +79,7 @@ pub(crate) fn pairs(
     let cyclic = Cyclic::of(contract, components, graph, gaps);
     // `drop_allowed_pair_gaps` drops only for a profile whose host drops (`pair_gaps.py:66`).
     let drops = graph.observed().analysis.pair_gap_drop == PairGapDrop::Allowed;
-    let mut found = Pairs::default();
+    let mut found = Vec::new();
     for ObservedPairGap {
         source,
         target,
@@ -101,15 +92,11 @@ pub(crate) fn pairs(
         let ends = [owner(source), owner(target)];
         let pair = (source.as_str(), target.as_str());
         let component_pair = ends[0].zip(ends[1]).filter(|(from, to)| from != to);
-        let dropped = match ends {
+        let drop_candidate = match ends {
             [Some(from), Some(to)] if drops => {
-                let (from_row, to_row) = (components.get(from), components.get(to));
-                let crossing = from_row
-                    .zip(to_row)
-                    .is_some_and(|(f, t)| requires_plainly(f, t));
                 !named(contract, [source, target])
                     && !cyclic.module.returns.contains(&pair)
-                    && (from == to || (crossing && !cyclic.component.returns.contains(&(from, to))))
+                    && (from == to || !cyclic.component.returns.contains(&(from, to)))
             }
             _ => false,
         };
@@ -123,6 +110,7 @@ pub(crate) fn pairs(
             dispatch: *dispatch,
             execution: *execution,
             no_name_route: *no_name_route,
+            drop_candidate,
             cycle_rules: cyclic
                 .module
                 .rules_for(pair)
@@ -133,11 +121,7 @@ pub(crate) fn pairs(
                 )
                 .collect(),
         };
-        if dropped {
-            found.dropped.push(gap);
-        } else {
-            found.kept.push(gap);
-        }
+        found.push(gap);
     }
     found
 }
@@ -303,14 +287,6 @@ fn reach<N: Copy + Eq + std::hash::Hash + Ord>(
         found.extend(seen.into_iter().map(|node| (node, start)));
     }
     found
-}
-
-/// True when `from` requires `to` with an entry without `through`.
-fn requires_plainly(from: &Component, to: &Component) -> bool {
-    from.requires()
-        .iter()
-        .flatten()
-        .any(|required| required.component() == to.label() && required.through().is_empty())
 }
 
 /// `_named`: a rule names an end by a selector field, or the rule is of a kind that the drop

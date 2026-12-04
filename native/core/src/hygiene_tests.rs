@@ -6,6 +6,7 @@
 //! and for each family that applies and is not ported, and nothing for a clean contract.
 
 use std::collections::BTreeSet;
+use std::fs;
 
 use archkeel_contract::{parse, Contract, ParsedContract};
 use archkeel_facts::reason::GapKind;
@@ -16,8 +17,46 @@ use super::check;
 use crate::contract::{answer, ContractInput};
 use crate::hygiene_pairs::{closed_world, permitted};
 use crate::provenance::Documents;
+use crate::scan::tests::{fixture_repository, request};
 
 const PAGE: &str = "# Page\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n```\n";
+
+#[test]
+fn construct_hygiene_and_the_ruling_share_each_assessment() {
+    let root = fixture_repository("construct-once", "S-python-open-contract");
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    contract["rules"] = json!([("NO-ASSERT", "assert"), ("NO-SETATTR", "setattr")].map(
+        |(id, construct)| rule(
+            id,
+            "forbidden_construct",
+            json!({
+                "source": "app", "constructs": [construct],
+                "allowed_sources": ["app.service"], "exact_sources": []
+            })
+        )
+    ));
+    fs::write(path, contract.to_string()).unwrap();
+    fs::write(root.join("src/app/client.py"), "assert True\nf = setattr\n").unwrap();
+
+    let before = archkeel_eval::construct_assessment_count();
+    let scan = crate::scan_answer(request(&root).to_string().as_bytes()).unwrap();
+    let frame = Value::Object(scan.frame);
+    assert_eq!(
+        archkeel_eval::construct_assessment_count() - before,
+        2,
+        "{frame}"
+    );
+    assert_eq!(frame["rules"]["NO-ASSERT"][1], "FAIL");
+    assert_eq!(frame["rules"]["NO-SETATTR"][1], "UNKNOWN");
+    let checks = frame["unsupported"]["rules"].as_object().unwrap();
+    let unused: Vec<_> = checks
+        .keys()
+        .filter(|id| id.starts_with("hygiene:unused_allowance:"))
+        .collect();
+    assert_eq!(unused.len(), 1, "{checks:?}");
+    assert!(unused[0].contains("/rules/0/allowed_sources/0:NO-ASSERT"));
+}
 
 fn component(label: &str, requires: &[&str]) -> Value {
     let entries: Vec<Value> = requires

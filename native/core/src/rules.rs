@@ -51,6 +51,7 @@ pub(crate) struct Ruled {
 pub(crate) struct Holds {
     pub(crate) base: Option<String>,
     pub(crate) excluded_tests: Option<(Option<String>, String)>,
+    pub(crate) construct_hygiene: Vec<String>,
 }
 
 pub(crate) fn ruling(
@@ -84,6 +85,10 @@ pub(crate) fn ruling(
         uml.as_ref().map(|(id, target)| (id.clone(), target)),
         named.fixed_runtime_load.as_ref(),
     );
+    named.rules.extend(crate::hygiene::construct_allowances(
+        &holds.construct_hygiene,
+        &evaluated,
+    ));
     let sections = answer_sections(
         (graph, models.map(ModelTree::root).map_err(Clone::clone)),
         &evaluated.rules,

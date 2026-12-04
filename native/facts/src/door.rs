@@ -88,7 +88,7 @@ pub enum Use {
     Operation {
         /// Scan module of the owner, absent for an external owner.
         module: Option<String>,
-        /// Compiler crate root that can publish the owner.
+        /// Compiler-resolved module on the written receiver route, when known.
         facade: Option<String>,
         /// Owner name for diagnostics.
         name: String,

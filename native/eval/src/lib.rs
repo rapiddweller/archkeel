@@ -133,6 +133,7 @@ pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use premises::{decide_reach, static_serving};
 pub use provider_door::publishes;
+pub use requires::pair_dropped;
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
 pub use uml::{UmlOutcome, UmlResult};
@@ -143,8 +144,6 @@ pub use violation::{
 };
 pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision};
 pub use window_effects::rule_window_kinds;
-
-pub use construct_match::unused_construct_allowances;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
@@ -271,6 +270,12 @@ pub fn rule_execution_counts() -> std::collections::BTreeMap<String, usize> {
     RULE_EXECUTIONS_BY_ID.with(|counts| counts.borrow().clone())
 }
 
+/// Count construct assessments on the current thread in test builds.
+#[cfg(feature = "test-rule-count")]
+pub fn construct_assessment_count() -> usize {
+    construct_match::ASSESSMENTS.get()
+}
+
 fn outcome(
     rule: &Rule,
     model: &Model,
@@ -292,6 +297,8 @@ fn outcome(
         Rule::UnusedPublic(rule) => published::judge(model, rule),
         _ => published::PublicUse::default(),
     };
+    let mut construct_receipt = None;
+    let mut unused_allowances = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
         Rule::CompleteAssignment(rule) => {
@@ -309,7 +316,12 @@ fn outcome(
         Rule::CompleteRequires(rule) => direction::requires(id, rule, model).into(),
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
         Rule::NoComponentCycles(rule) => cycles::check(id, rule, model).into(),
-        Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
+        Rule::ForbiddenConstruct(rule) => {
+            let assessment = construct_match::assess(model, rule);
+            construct_receipt = Some(assessment.receipt);
+            unused_allowances = assessment.unused;
+            constructs::check(id, rule, assessment.matched, assessment.matching_hold)
+        }
         // A missing user invalidates the proof that a public item has no user.
         Rule::UnusedPublic(_) => match test_scope {
             Some(_) => violation::Check::default(),
@@ -317,13 +329,21 @@ fn outcome(
         },
     };
     let evidence = decide::RuleEvidence {
-        holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope),
+        holds: scope_order::read_rule(
+            model,
+            rule,
+            public.unused.is_empty(),
+            scope,
+            construct_receipt,
+        ),
         windows: window_effects::rule_windows(model, rule, effects),
         premises: premises::for_rule(model, rule, public.stated_users),
     };
-    decide::decide(
+    let mut outcome = decide::decide(
         model, rule, found, tree_hold, test_scope, approvals, evidence,
-    )
+    );
+    outcome.unused_allowances = unused_allowances;
+    outcome
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {

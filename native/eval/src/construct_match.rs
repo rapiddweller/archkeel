@@ -18,6 +18,18 @@ pub(crate) struct ConstructMatch<'a> {
     pub(crate) known: bool,
 }
 
+pub(crate) struct Assessment<'a> {
+    pub(crate) matched: Vec<ConstructMatch<'a>>,
+    pub(crate) matching_hold: Option<Reason>,
+    pub(crate) receipt: Result<(), Reason>,
+    pub(crate) unused: Vec<UnusedAllowance>,
+}
+
+#[cfg(any(test, feature = "test-rule-count"))]
+thread_local! {
+    pub(crate) static ASSESSMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 struct Work(usize);
 
 impl Work {
@@ -31,10 +43,9 @@ impl Work {
 }
 
 /// Matching forbidden sites and any work limit. A limit keeps all matches already observed.
-pub(crate) fn matches<'a>(
-    model: &'a Model,
-    rule: &ForbiddenConstruct,
-) -> (Vec<ConstructMatch<'a>>, Option<Reason>) {
+pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessment<'a> {
+    #[cfg(any(test, feature = "test-rule-count"))]
+    ASSESSMENTS.set(ASSESSMENTS.get() + 1);
     let inventory = model.graph().constructs();
     let mut work = Work(4_000_000);
     let cost = 1usize
@@ -44,22 +55,75 @@ pub(crate) fn matches<'a>(
         .saturating_add(rule.constructs().len())
         .saturating_add(rule.allowed_type_ignores().len());
     let mut found = Vec::new();
+    let mut subjects = Vec::new();
+    let mut selected_subject = false;
+    let mut matching_hold = None;
+    let tracks_allowances = !rule.allowed_sources().is_empty()
+        || !rule.exact_sources().is_empty()
+        || !rule.allowed_type_ignores().is_empty();
     for site in &inventory.sites {
         if let Err(hold) = work.charge(cost) {
-            return (found, Some(hold));
+            matching_hold = Some(hold);
+            break;
         }
-        if !selected(model, rule, site) {
+        if !owner_in_source(model, rule, &site.owner) {
             continue;
         }
-        if let Some(known) = matching(rule, site) {
-            found.push(ConstructMatch { site, known });
+        let selected = !rule
+            .allowed_sources()
+            .iter()
+            .any(|a| in_scope(owner(site), a.as_text()))
+            && !rule
+                .exact_sources()
+                .iter()
+                .any(|a| a.as_text() == owner(site));
+        if selected || tracks_allowances {
+            let (matched, subject) = match (rule.selector(), &site.selector) {
+                (Some(selector), Some(data)) => selector_match(selector, data),
+                (None, None) => (
+                    rule.constructs()
+                        .iter()
+                        .any(|c| c.word() == site.construct)
+                        .then_some(true),
+                    false,
+                ),
+                _ => (None, false),
+            };
+            selected_subject |= selected && subject;
+            if let Some(known) = matched {
+                if tracks_allowances {
+                    subjects.push(site);
+                }
+                if selected && (rule.selector().is_some() || !allowed_ignore(rule, site)) {
+                    found.push(ConstructMatch { site, known });
+                }
+            }
         }
     }
-    (found, None)
+    let receipt = receipt(
+        model,
+        rule,
+        (&found, matching_hold.as_ref(), selected_subject),
+    );
+    let unused = if receipt.is_ok() && matching_hold.is_none() {
+        unused_construct_allowances(model, rule, &subjects)
+    } else {
+        Vec::new()
+    };
+    Assessment {
+        matched: found,
+        matching_hold,
+        receipt,
+        unused,
+    }
 }
 
 /// The coverage of the selected construct inventory.
-pub(crate) fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
+fn receipt(
+    model: &Model,
+    rule: &ForbiddenConstruct,
+    selected: (&[ConstructMatch<'_>], Option<&Reason>, bool),
+) -> Result<(), Reason> {
     let inventory = model.graph().constructs();
     if let Some(reason) = &inventory.limit {
         return Err(reason.clone());
@@ -125,28 +189,16 @@ pub(crate) fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Re
         }
     }
     if rule.selector().is_some() {
-        selector_receipt(inventory, model, rule, &mut work)?;
+        selector_receipt(inventory, model, rule, &mut work, selected)?;
     }
     Ok(())
 }
 
-/// Whether the site is one that the rule names, before its type-ignore allowances apply.
-fn named(rule: &ForbiddenConstruct, site: &ConstructSite) -> Option<bool> {
-    match (rule.selector(), &site.selector) {
-        (Some(selector), Some(data)) => selector_match(selector, data),
-        (None, None) if rule.constructs().iter().any(|c| c.word() == site.construct) => Some(true),
-        _ => None,
-    }
-}
-
-fn matching(rule: &ForbiddenConstruct, site: &ConstructSite) -> Option<bool> {
-    named(rule, site).filter(|_| rule.selector().is_some() || !allowed_ignore(rule, site))
-}
-
+/// Return the finding match and whether this site proves a selected subject exists.
 pub(super) fn selector_match(
     selector: &archkeel_contract::ConstructSelector,
     data: &SelectorData,
-) -> Option<bool> {
+) -> (Option<bool>, bool) {
     let wrong_receiver = data
         .receiver_type
         .as_deref()
@@ -156,7 +208,7 @@ pub(super) fn selector_match(
             && !(data.member.is_none() && data.status == Status::Unknown)
     });
     if data.selector_role.as_str() != selector.role().word() || wrong_receiver || wrong_member {
-        return None;
+        return (None, false);
     }
     let known = data.status == Status::Decided
         && data.receiver_type.as_deref() == Some(selector.receiver().as_text());
@@ -164,7 +216,12 @@ pub(super) fn selector_match(
         && data.literal.is_some()
         && selector.literal() != &data.literal;
     let literal_matches = selector.literal().is_none() || selector.literal() == &data.literal;
-    (!(known && conflict)).then_some(known && literal_matches)
+    // A proven different literal is a selected subject too.
+    let subject = known && data.member == *selector.member();
+    (
+        (!(known && conflict)).then_some(known && literal_matches),
+        subject,
+    )
 }
 
 fn selector_receipt(
@@ -172,44 +229,27 @@ fn selector_receipt(
     model: &Model,
     rule: &ForbiddenConstruct,
     work: &mut Work,
+    (matches, hold, selected_subject): (&[ConstructMatch<'_>], Option<&Reason>, bool),
 ) -> Result<(), Reason> {
-    let Some(selector) = rule.selector() else {
-        return Ok(());
-    };
     let observed = model.graph().observed();
     if !observed.construct_selectors() || !observed.inventory_complete() {
         return Err(Cause::Receipt("the selector inventory is not complete").into());
     }
-    let (matches, hold) = matches(model, rule);
     if let Some(hold) = hold {
-        return Err(hold);
+        return Err(hold.clone());
     }
     if matches.iter().any(|m| !m.known) {
         return Err(Cause::Receipt("unresolved selected identity").into());
     }
-    let mut any = false;
-    for site in &inventory.sites {
-        work.charge(
-            model
-                .graph()
-                .modules()
-                .len()
-                .saturating_add(rule.allowed_sources().len())
-                .saturating_add(rule.exact_sources().len())
-                .saturating_add(1),
-        )?;
-        if !selected(model, rule, site) {
-            continue;
-        }
-        if let Some(data) = &site.selector {
-            // A proven different literal is a selected subject too, but not a violation.
-            any |= data.selector_role.as_str() == selector.role().word()
-                && data.receiver_type.as_deref() == Some(selector.receiver().as_text())
-                && data.member == *selector.member()
-                && data.status == Status::Decided;
-        }
-    }
-    if !any {
+    let cost = model
+        .graph()
+        .modules()
+        .len()
+        .saturating_add(rule.allowed_sources().len())
+        .saturating_add(rule.exact_sources().len())
+        .saturating_add(1);
+    work.charge(inventory.sites.len().saturating_mul(cost))?;
+    if !selected_subject {
         return Err(Cause::Receipt("no selected subject was observed").into());
     }
     Ok(())
@@ -220,11 +260,6 @@ fn owner(site: &ConstructSite) -> &str {
     site.owner.split(':').next().unwrap_or_default()
 }
 
-/// Whether the site lies in the source of the rule.
-fn in_source(model: &Model, rule: &ForbiddenConstruct, site: &ConstructSite) -> bool {
-    owner_in_source(model, rule, &site.owner)
-}
-
 fn owner_in_source(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -> bool {
     let owner = full_owner.split(':').next().unwrap_or_default();
     model
@@ -233,10 +268,6 @@ fn owner_in_source(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -
         .iter()
         .any(|(id, module)| model.holds(id) && in_scope(full_owner, module.name()))
         && in_scope(owner, rule.source().as_text())
-}
-
-fn selected(model: &Model, rule: &ForbiddenConstruct, site: &ConstructSite) -> bool {
-    judges(model, rule, &site.owner)
 }
 
 /// Whether the rule judges a form that can hide a site in `module`. The uncertainty is module-wide, so
@@ -255,17 +286,6 @@ fn judges_unseen(model: &Model, rule: &ForbiddenConstruct, module: &str) -> bool
             .iter()
             .any(|a| in_scope(module, a.as_text()))
         && !rule.exact_sources().iter().any(|a| a.as_text() == module)
-}
-
-/// Whether the rule judges the code of `full_owner`: it lies in the source and no exemption names it.
-fn judges(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -> bool {
-    let owner = full_owner.split(':').next().unwrap_or_default();
-    owner_in_source(model, rule, full_owner)
-        && !rule
-            .allowed_sources()
-            .iter()
-            .any(|a| in_scope(owner, a.as_text()))
-        && !rule.exact_sources().iter().any(|a| a.as_text() == owner)
 }
 
 fn allowed_ignore(rule: &ForbiddenConstruct, site: &ConstructSite) -> bool {
@@ -297,17 +317,11 @@ fn ignores_at<'r>(
 
 /// The exception entries of a rule that name no site that it judges (AD-1070). A rule whose
 /// receipt is not complete, or that judges no site, reports none: an unread site can be the one.
-pub fn unused_construct_allowances(
+fn unused_construct_allowances(
     model: &Model,
     rule: &ForbiddenConstruct,
+    sites: &[&ConstructSite],
 ) -> Vec<UnusedAllowance> {
-    if receipt(model, rule).is_err() {
-        return Vec::new();
-    }
-    let sites = model.graph().constructs().sites.iter();
-    let sites: Vec<_> = sites
-        .filter(|site| in_source(model, rule, site) && named(rule, site).is_some())
-        .collect();
     if sites.is_empty() {
         return Vec::new();
     }

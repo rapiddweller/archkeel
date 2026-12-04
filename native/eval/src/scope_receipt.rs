@@ -8,12 +8,12 @@
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
 use crate::pair_reads::{hold, reads, sides_match, Reads};
-use crate::requires::{crossings, pair_permitted, published_impl};
+use crate::requires::{crossings, pair_dropped, pair_permitted, published_impl};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::{
-    chains_readable, dependency_named, dependency_sides, in_scope, layer_components, owner_of,
-    symbol_named, Cause, Held, Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
+    dependency_named, dependency_sides, in_scope, layer_components, owner_of, Cause, Held,
+    Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
 };
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
@@ -26,16 +26,12 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let reading = reads(rule, contract.components(), contract.rules());
     let pairs = model.pairs();
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
-        && pairs
-            .kept
-            .iter()
-            .chain(&pairs.dropped)
-            .any(|gap| gap.observed && gap.dispatch);
+        && pairs.iter().any(|gap| gap.observed && gap.dispatch);
     let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
     let missing = |id: &str| !model.graph().windows().contains_key(id);
     let held = pairs
-        .kept
         .iter()
+        .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| !matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
@@ -46,8 +42,8 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .flatten();
     let kept = hold(&reading, held, named);
     let dropped = pairs
-        .dropped
         .iter()
+        .filter(|gap| pair_dropped(model, gap))
         .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
@@ -131,18 +127,6 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
                 && dependency_named(model, rule.dependency().as_text()).map(|()| true)?
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
-        Rule::ForbiddenConstruct(rule) => {
-            crate::construct_match::receipt(model, rule)?;
-            true
-        }
-        // Slice S5 (AD-380), `_rule_evaluation_facts_for_rule`.
-        // An undecided position (`symbol_limits`) withholds the receipt as well.
-        Rule::ForbiddenDependency(rule) => {
-            symbol_named(model, rule)?;
-            chains_readable(model, rule)?;
-            let [sources, _] = dependency_sides(rule, model.contract().components());
-            observed().any(|(_, module)| sources.matches(module.name()))
-        }
         Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
             rule.members()
                 .iter()
@@ -172,8 +156,9 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
         }
         // AD-670: an item that another component may use without a proven import holds it back.
         Rule::UnusedPublic(rule) => published::receipt(model, rule)?,
-        other @ Rule::NoComponentCycles(_) => {
-            // `receipts::cycle` gives the receipt of `no_component_cycles` (slice S7).
+        other @ (Rule::NoComponentCycles(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ForbiddenDependency(_)) => {
             return Err(Reason::Unsupported(Unsupported::Rule(kind_of(other))));
         }
     };
@@ -182,6 +167,50 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
     } else {
         Err(Reason::NoSubjects)
     }
+}
+
+pub(crate) fn forbidden_holds(
+    model: &Model,
+    rule: &archkeel_contract::ForbiddenDependency,
+) -> Vec<Reason> {
+    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let mut holds = Vec::new();
+    if let Some(symbol) = rule.target_symbol() {
+        let pairs = archkeel_model::forbidden(model, rule);
+        let unread = pairs.iter().filter(|(_, named)| named.is_none());
+        if let Some((import, _)) = unread
+            .clone()
+            .find(|(import, _)| import.incomplete_item_route())
+        {
+            holds.push(crate::direction::item_route_hold(import));
+        } else if let Err(hold) = undecided(unread.count()) {
+            holds.push(hold);
+        } else if !archkeel_model::target_symbol_observed(model, &targets, symbol) {
+            holds.push(
+                Cause::Receipt(
+                    "the target symbol is named by no import and declared in no target module",
+                )
+                .into(),
+            );
+        }
+    }
+    if *rule.indirect() && model.is_mount() {
+        holds.push(
+            Cause::Receipt(
+                "an indirect rule reads no module outside the domain of a mounted contract",
+            )
+            .into(),
+        );
+    }
+    if holds.is_empty()
+        && !model
+            .graph()
+            .module_rows()
+            .any(|(id, module)| model.holds(id) && sources.matches(module.name()))
+    {
+        holds.push(Reason::NoSubjects);
+    }
+    holds
 }
 
 fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Result<bool, Reason> {

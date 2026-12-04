@@ -83,7 +83,8 @@ impl<'tcx> Written<'_, 'tcx> {
         nominal: bool,
     ) {
         if let Some(owner) = bound(self.tcx, def, args) {
-            self.operation(source, span, def, Some(owner), None, nominal);
+            let facade = self.operation_facade(at);
+            self.operation(source, span, def, Some(owner), None, (nominal, facade));
         } else {
             self.instance(source, span, at, def, args, nominal);
         }
@@ -130,7 +131,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 if let ty::Adt(adt, _) = types.expr_ty_adjusted(base).peel_refs().kind() {
                     let index = types.field_index(at);
                     let field = adt.non_enum_variant().fields[index].did;
-                    self.operation(source, span, field, Some(adt.did()), None, true);
+                    self.operation(source, span, field, Some(adt.did()), None, (true, None));
                 }
             }
             ExprKind::Call(callee, _) => {
@@ -195,9 +196,9 @@ impl<'tcx> Written<'_, 'tcx> {
         let Some(trait_id) = self.tcx.trait_of_assoc(def) else {
             return false;
         };
-        self.operation(source, span, def, Some(trait_id), None, nominal);
+        self.operation(source, span, def, Some(trait_id), None, (nominal, None));
         if let Some(&ty::Adt(adt, _)) = args.types().next().map(|ty| ty.peel_refs().kind()) {
-            self.operation(source, span, def, Some(adt.did()), None, nominal);
+            self.operation(source, span, def, Some(adt.did()), None, (nominal, None));
         }
         true
     }
@@ -212,6 +213,7 @@ impl<'tcx> Written<'_, 'tcx> {
         nominal: bool,
     ) {
         let tcx = self.tcx;
+        let facade = self.operation_facade(at);
         let env = ty::TypingEnv::post_analysis(tcx, at.owner.def_id);
         let Some((callee, implementation)) = selected(tcx, env, def, args) else {
             if !args.has_infer() && self.trait_door(source, span, def, args, nominal) {
@@ -233,7 +235,7 @@ impl<'tcx> Written<'_, 'tcx> {
                     callee,
                     Some(adt.did()),
                     Some(implementation),
-                    nominal,
+                    (nominal, facade),
                 ),
                 ty::Bool
                 | ty::Char
@@ -247,13 +249,18 @@ impl<'tcx> Written<'_, 'tcx> {
                 | ty::RawPtr(..)
                 | ty::Ref(..)
                 | ty::Dynamic(..)
-                | ty::Param(_) => {
-                    self.operation(source, span, callee, None, Some(implementation), false)
-                }
+                | ty::Param(_) => self.operation(
+                    source,
+                    span,
+                    callee,
+                    None,
+                    Some(implementation),
+                    (false, facade),
+                ),
                 _ => self.unresolved(source, span, super::Cause::UnresolvedOperation),
             }
         } else if tcx.def_kind(callee) == DefKind::Fn {
-            self.operation(source, span, callee, Some(callee), None, nominal);
+            self.operation(source, span, callee, Some(callee), None, (nominal, facade));
         } else if let (DefKind::Ctor(..), &ty::Adt(adt, _)) = (
             tcx.def_kind(callee),
             tcx.fn_sig(callee)
@@ -263,7 +270,14 @@ impl<'tcx> Written<'_, 'tcx> {
                 .kind(),
         ) {
             // `Self(..)` builds the type: the type is the door.
-            self.operation(source, span, callee, Some(adt.did()), None, nominal);
+            self.operation(
+                source,
+                span,
+                callee,
+                Some(adt.did()),
+                None,
+                (nominal, facade),
+            );
         } else {
             self.unresolved(source, span, super::Cause::UnresolvedOperation);
         }
@@ -323,11 +337,40 @@ impl<'tcx> Written<'_, 'tcx> {
             ty::Alias(alias) if matches!(alias.kind, ty::AliasTyKind::Projection { .. }) => {
                 let item = alias.kind.def_id();
                 let owner = self.tcx.parent(item);
-                self.operation(source, span, item, Some(owner), None, true);
+                self.operation(source, span, item, Some(owner), None, (true, None));
             }
             ty::Error(_) => self.unresolved(source, span, super::Cause::UnresolvedBinding),
             // A type that the compiler already normalized is bound by the paths that name it.
             _ => {}
+        }
+    }
+
+    fn operation_facade(&self, at: HirId) -> Option<DefId> {
+        let Node::Expr(operation) = self.tcx.hir_node(at) else {
+            return None;
+        };
+        let ExprKind::MethodCall(_, receiver, ..) = operation.kind else {
+            return None;
+        };
+        let ExprKind::Call(factory, _) = receiver.kind else {
+            return None;
+        };
+        let ExprKind::Path(QPath::Resolved(None, path)) = factory.kind else {
+            return None;
+        };
+        if !matches!(path.res, Res::Def(DefKind::Fn, _)) {
+            return None;
+        }
+        // The resolved prefix of this written call proves the route. An alias elsewhere does not.
+        let [.., provider, _] = path.segments else {
+            return None;
+        };
+        if provider.ident.span.from_expansion() {
+            return None;
+        }
+        match provider.res {
+            Res::Def(DefKind::Mod, module) => Some(module),
+            _ => None,
         }
     }
 }

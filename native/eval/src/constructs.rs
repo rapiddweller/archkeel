@@ -8,12 +8,17 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::ForbiddenConstruct;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::Model;
+use archkeel_model::Reason;
 
+use crate::construct_match::ConstructMatch;
 use crate::violation::{Check, ConstructViolation, Violation};
 
-pub(crate) fn check(id: &str, rule: &ForbiddenConstruct, model: &Model) -> Check {
-    let (matches, hold) = crate::construct_match::matches(model, rule);
+pub(crate) fn check(
+    id: &str,
+    rule: &ForbiddenConstruct,
+    matches: Vec<ConstructMatch<'_>>,
+    hold: Option<Reason>,
+) -> Check {
     let mut found: BTreeMap<(String, Vec<String>, String), ConstructViolation> = BTreeMap::new();
     for matched in matches {
         if !matched.known {

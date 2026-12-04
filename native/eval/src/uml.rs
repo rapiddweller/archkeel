@@ -233,8 +233,9 @@ fn scope_evidence(
     }
     use crate::scope_order::{run_causes, RunCoverage};
     let (mut holds, _) = run_causes(model, RunCoverage::Written, &Default::default(), scope);
-    let dropped = model.pairs().dropped.iter().filter(|gap| {
-        modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str())
+    let dropped = model.pairs().iter().filter(|gap| {
+        crate::requires::pair_dropped(model, gap)
+            && (modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str()))
     });
     holds.extend(
         archkeel_model::Held::with_ids(dropped.map(crate::scope_receipt::identity))

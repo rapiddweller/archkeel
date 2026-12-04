@@ -87,6 +87,7 @@ const RUN_ORDER: [Source; 6] = [
 /// What a source leaves for the end of the proof.
 #[derive(Default)]
 struct Carry {
+    construct_receipt: Option<Result<(), Reason>>,
     /// A part that the core cannot read: it ends the proof after every cause was read.
     unread: Option<Part>,
     /// The part that a profile limit names, for the whole run.
@@ -116,7 +117,11 @@ fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
 /// shown (AD-1330). Empty when `rule` returns `Ok`.
 #[cfg(test)]
 pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
-    read_rule(model, rule, users_proven, &Scope::of(model, None))
+    let receipt = match rule {
+        Rule::ForbiddenConstruct(rule) => Some(crate::construct_match::assess(model, rule).receipt),
+        _ => None,
+    };
+    read_rule(model, rule, users_proven, &Scope::of(model, None), receipt)
 }
 
 pub(crate) fn read_rule(
@@ -124,10 +129,12 @@ pub(crate) fn read_rule(
     rule: &Rule,
     users_proven: bool,
     scope: &Scope,
+    construct_receipt: Option<Result<(), Reason>>,
 ) -> Vec<Reason> {
     let subject = Subject::Rule(rule);
     let mut carry = Carry {
         users_proven,
+        construct_receipt,
         ..Carry::default()
     };
     for source in order(model, subject) {
@@ -229,7 +236,7 @@ fn read(
         Source::PairGaps => pair_gaps(model, subject, carry),
         Source::DroppedGaps => dropped(model, subject),
         Source::DynamicImport => dynamic(model, subject),
-        Source::Receipt => rule_receipt(model, subject),
+        Source::Receipt => rule_receipt(model, subject, carry),
     }
 }
 
@@ -341,8 +348,8 @@ fn pair_gaps(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(
         Subject::Run(_, effects) => {
             let kept = model
                 .pairs()
-                .kept
                 .iter()
+                .filter(|gap| !crate::requires::pair_dropped(model, gap))
                 .filter(|gap| crate::window_effects::keeps_pair(model, gap, effects))
                 .map(identity);
             holds(kept, Cause::PairGaps)
@@ -366,8 +373,9 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
         Subject::Run(_, effects) => {
             let rules = model.contract().rules();
             let components = model.contract().components();
-            let dropped = model.pairs().dropped.iter().filter(|gap| {
-                crate::window_effects::keeps_pair(model, gap, effects)
+            let dropped = model.pairs().iter().filter(|gap| {
+                crate::requires::pair_dropped(model, gap)
+                    && crate::window_effects::keeps_pair(model, gap, effects)
                     && rules.iter().any(|rule| {
                         dropped_gaps::holds(model, gap, rule, &reads(rule, components, rules))
                     })
@@ -388,12 +396,22 @@ fn dynamic(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     }
 }
 
-fn rule_receipt(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
+fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(), Reason> {
     let Subject::Rule(rule) = subject else {
         return Ok(());
     };
     match rule {
         Rule::NoComponentCycles(cycle) => receipts::cycle(model, cycle, scan_roots(model))?,
+        Rule::ForbiddenConstruct(_) => {
+            return carry.construct_receipt.take().unwrap_or_else(|| {
+                Err(Cause::Receipt("the construct assessment is missing").into())
+            })
+        }
+        Rule::ForbiddenDependency(rule) => {
+            carry
+                .holds
+                .extend(crate::scope_receipt::forbidden_holds(model, rule));
+        }
         Rule::InterfaceBoundary(_) => receipts::interface(model, scan_roots(model))?,
         Rule::CompleteRequires(_) => {
             receipt(model, rule)?;

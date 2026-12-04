@@ -18,7 +18,7 @@ use crate::ids::{ComponentId, ModuleId, Table};
 use crate::imports::OwnedImport;
 use crate::ownership;
 use crate::page_boundary::PageBoundary;
-use crate::pair_gaps::{self, Pairs};
+use crate::pair_gaps::{self, PairGap};
 use crate::reason::{Reason, Unsupported};
 use crate::settings::{Producer, Settings};
 
@@ -45,7 +45,7 @@ pub struct Model {
     owners: HashMap<ModuleId, ComponentId>,
     graph: Arc<Graph>,
     clipped_parent: Option<String>,
-    pairs: Pairs,
+    pairs: Vec<PairGap>,
     pub(crate) page_boundary: PageBoundary,
     serial: u64,
     domain: Option<Domain>,
@@ -183,15 +183,9 @@ impl Model {
         self.clipped_parent.as_deref()
     }
 
-    /// The pair gaps of the run, classified by the drop rule (slice S7, AD-384).
-    pub fn pairs(&self) -> &Pairs {
+    /// The assigned pair gaps of the run.
+    pub fn pairs(&self) -> &[PairGap] {
         &self.pairs
-    }
-
-    /// The number of pair gaps that the drop rule keeps. The reference engine makes each rule
-    /// UNKNOWN for one; the core holds only the rules that a gap can change (AD-384).
-    pub fn kept_pair_gaps(&self) -> usize {
-        self.pairs.kept.len()
     }
 
     /// True when the profile needs a written inventory and the scan does not cover it.
@@ -210,13 +204,6 @@ impl Model {
     /// UNKNOWN for one; the core holds only the rules that read the effect.
     pub fn effect_gaps(&self) -> usize {
         self.graph.observed().effect_gaps.len()
-    }
-
-    /// The module pairs `(source, target)` of the pair gaps that the drop rule dropped because the
-    /// contract allows the edge. The code may use the edge: it is only not resolved.
-    pub fn dropped_pair_gaps(&self) -> impl Iterator<Item = (&str, &str)> {
-        let gaps = self.pairs.dropped.iter();
-        gaps.map(|gap| (gap.source.as_str(), gap.target.as_str()))
     }
 
     /// The reply part of the model.

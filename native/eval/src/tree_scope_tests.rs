@@ -98,6 +98,56 @@ fn a_target_side_of_a_mount_rule_reads_every_module() {
     assert_eq!(verdict(&found, "domain:F").0, "PASS");
 }
 
+#[test]
+fn a_mount_keeps_symbol_and_chain_holds_beside_proven_violations() {
+    let symbol = rule(
+        "SYMBOL",
+        "forbidden_dependency",
+        json!({"source": D, "target": ORDER, "target_symbol": "Order",
+               "include_type_checking": true}),
+    );
+    let chain = rule(
+        "CHAIN",
+        "forbidden_dependency",
+        json!({
+            "source": REPO, "target": ORDER, "include_type_checking": true, "indirect": true
+        }),
+    );
+    let mut contract = inside(three(), vec![symbol, chain]);
+    contract["schema_version"] = json!("3.21.0");
+    let tree = tree(&[("domain", "a.json")], &[("a.json", contract)]).expect("mounted contract");
+    let models = models(&tree, |reply| {
+        let imports = crate::direction_tests::records(reply);
+        let gap = imports
+            .iter_mut()
+            .find(|row| {
+                row["data"]["source_module"] == INDEX && row["data"]["target_module"] == ORDER
+            })
+            .expect("index imports order");
+        gap["data"]["symbols_known"] = json!(false);
+    })
+    .expect("mounted models");
+    let outcomes = evaluate_tree(&models);
+    for (id, hold) in [
+        ("domain:SYMBOL", Cause::Undecided(1)),
+        (
+            "domain:CHAIN",
+            Cause::Receipt(
+                "an indirect rule reads no module outside the domain of a mounted contract",
+            ),
+        ),
+    ] {
+        let outcome = crate::tree_tests::find(&outcomes, id).expect("rule outcome");
+        assert_eq!(outcome.result().conformity(), crate::Conformity::Fail);
+        assert_eq!(rows(&outcomes, id), ["repository -> order"]);
+        assert!(
+            outcome.result().holds().contains(&hold.into()),
+            "{:?}",
+            outcome.result().holds()
+        );
+    }
+}
+
 /// A gap of the reply between two modules of components that a `requires` entry allows.
 fn allowed_pair_gap(reply: &mut Value) {
     let (source, module) = ("shop.src.main_x2e_ts", "shop.src.presentation.page_x2e_ts");
@@ -275,7 +325,7 @@ fn a_layer_order_rule_of_a_mount_is_named_by_its_rows_and_by_its_receipt() {
     let rule = &mount.contract().rules()[0];
     let scope = crate::proof::Scope::of(models.root(), Some(&models));
     assert_eq!(
-        crate::scope_order::read_rule(mount, rule, false, &scope)
+        crate::scope_order::read_rule(mount, rule, false, &scope, None)
             .into_iter()
             .next(),
         Some(part)

@@ -67,7 +67,7 @@ fn import_records(reply: &mut Reply) -> Option<&mut Vec<Record<ImportFact>>> {
 #[test]
 fn supported_profile_does_not_remove_the_per_import_symbol_check(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use crate::{Cause, Graph, Model, Producer, Reason, Settings};
+    use crate::{Graph, Model, Producer, Settings};
     use archkeel_contract::ParsedContract;
     use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
@@ -131,11 +131,11 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check(
         else {
             return Err("the selector rule".into());
         };
-        let coverage = crate::direction::symbol_named(&model, rule);
-        assert_eq!(coverage.is_ok(), known, "{coverage:?}");
-        if !known {
-            assert_eq!(coverage, Err(Reason::NotComplete(Cause::Undecided(1))));
-        }
+        let pairs = crate::direction::forbidden(&model, rule);
+        assert_eq!(
+            pairs.iter().filter(|(_, named)| named.is_none()).count(),
+            usize::from(!known)
+        );
     }
     Ok(())
 }

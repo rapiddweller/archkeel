@@ -18,6 +18,7 @@ fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: 
         dispatch: false,
         execution: false,
         no_name_route: false,
+        drop_candidate: false,
         cycle_rules: Vec::new(),
     }
 }

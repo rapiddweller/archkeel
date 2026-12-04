@@ -43,7 +43,6 @@ mod coverage;
 mod cycles;
 mod door_match;
 mod door_reach;
-pub use direction::item_route_hold;
 pub use door_match::{near as nearby_reach_sites, sites_of as reach_sites, TrojanHorse};
 pub use door_reach::{Applied, ReachEvidence, TrojanHorseProblem, TrojanHorses};
 mod edges;
@@ -108,7 +107,7 @@ mod causes_interface;
 mod observed;
 mod page_boundary;
 pub use observed::{Dynamic, Observed, Runtime as RuntimeObservation};
-pub use pair_gaps::{PairGap, Pairs};
+pub use pair_gaps::PairGap;
 pub use roots::Roots;
 pub use selection::{dependency_sides, layer_components, Selection};
 pub use selection::{unused_by_module, UnusedAllowance};
@@ -122,9 +121,7 @@ pub use gap_class::{Doubt, Scoped};
 mod direction;
 mod selection;
 
-pub use direction::{
-    chains_readable, dependency_named, forbidden, forbidden_chains, peers, symbol_named,
-};
+pub use direction::{dependency_named, forbidden, forbidden_chains, peers, target_symbol_observed};
 pub use written_doors::{WrittenCrossing, WrittenRoute};
 
 // Slice S7: the scan roots, the cycle receipts, the component cycles and the rules that each

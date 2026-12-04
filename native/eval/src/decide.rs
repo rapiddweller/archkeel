@@ -207,6 +207,7 @@ pub struct Outcome {
     gap: bool,
     violations: Vec<Violation>,
     declared_reach: Vec<String>,
+    pub(crate) unused_allowances: Vec<archkeel_model::UnusedAllowance>,
 }
 
 impl Outcome {
@@ -244,6 +245,11 @@ impl Outcome {
     /// Every finding must cite such an edge. A hop can cite alternative suppliers.
     pub fn declared_reach(&self) -> &[String] {
         &self.declared_reach
+    }
+
+    /// Exception entries that the construct assessment proves unused.
+    pub fn unused_allowances(&self) -> &[archkeel_model::UnusedAllowance] {
+        &self.unused_allowances
     }
 }
 
@@ -299,6 +305,7 @@ pub(crate) fn decide(
         gap,
         violations: found.violations,
         declared_reach,
+        unused_allowances: Vec::new(),
     }
 }
 
