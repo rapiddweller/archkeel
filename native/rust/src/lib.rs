@@ -73,7 +73,7 @@ pub fn encoded_reply(
     provenance: Provenance,
     version: Version,
 ) -> Result<Vec<u8>, String> {
-    collect::collect(request, provenance, None, None).encode(version)
+    collect::collect(request, provenance, None, None, &[]).encode(version)
 }
 
 /// The same records through the typed sink, without reply bytes from a caller.
@@ -83,6 +83,10 @@ pub fn typed_reply(
     version: Version,
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     members: Option<Result<WorkspaceMembers, String>>,
+    release: &[(
+        archkeel_facts::type_reach::Config,
+        std::collections::BTreeMap<String, String>,
+    )],
 ) -> Result<Reply, String> {
-    collect::collect(request, provenance, receipts, members).typed(version)
+    collect::collect(request, provenance, receipts, members, release).typed(version)
 }

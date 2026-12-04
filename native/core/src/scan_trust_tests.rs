@@ -192,12 +192,35 @@ fn check_saved_compiler_inventory(
     request: &archkeel_facts::request::RustRequest,
     receipts: &archkeel_facts::type_reach::CompilerReceipts,
 ) -> Result<(), &'static str> {
+    let release: Vec<_> = receipts
+        .release
+        .runs
+        .iter()
+        .map(|entry| {
+            (
+                entry.run.config.clone(),
+                entry
+                    .run
+                    .units
+                    .iter()
+                    .map(|unit| {
+                        (
+                            unit.clone(),
+                            std::fs::read_to_string(entry.run.dir.join(format!("{unit}.jsonl")))
+                                .unwrap(),
+                        )
+                    })
+                    .collect(),
+            )
+        })
+        .collect();
     let reply = archkeel_rust_collector::typed_reply(
         request,
         archkeel_rust_collector::provenance(),
         request.protocol_version,
         Some(Ok(receipts)),
         None,
+        &release,
     )
     .unwrap();
     assert_eq!(reply.facts.profile, archkeel_facts::envelope::Profile::Rust);

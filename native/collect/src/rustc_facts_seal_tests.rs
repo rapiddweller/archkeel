@@ -30,13 +30,22 @@ fn source_facts(dir: &std::path::Path) -> Facts {
         Version::V8,
         None,
         None,
+        &[],
     )
     .unwrap()
     .facts
 }
 
-fn assert_partial(receipts: &CompilerReceipts, facts: &Facts, root: &std::path::Path) {
-    let (calls, _) = crate::rustc_facts::read_indirect(Some(receipts), facts, root);
+fn assert_partial(
+    receipts: &CompilerReceipts,
+    facts: &Facts,
+    root: &std::path::Path,
+    verified: &[(
+        archkeel_facts::type_reach::Config,
+        std::collections::BTreeMap<String, String>,
+    )],
+) {
+    let (calls, _) = crate::rustc_facts::read_indirect(Some(receipts), facts, root, verified);
     assert!(!calls.complete);
 }
 
@@ -127,7 +136,7 @@ fn failed_production_builds_do_not_publish_complete_receipts() {
             made.release.runs.iter().all(|run| !run.complete),
             "{mode:?}"
         );
-        assert_partial(&made, &facts, &dir);
+        assert_partial(&made, &facts, &dir, &[]);
         let work = work_dirs(&cache).remove(0).join("indirect-release");
         for config in std::fs::read_dir(work).unwrap() {
             assert!(
@@ -172,13 +181,15 @@ fn warm_receipts_changed_during_cargo_are_not_complete() {
         .map_err(|error| error.describe())
         .unwrap();
     assert!(first.release.runs.iter().all(|run| run.complete));
+    let checked = crate::rustc_facts::recheck_published(&mut first, &dir);
+    let verified = crate::rustc_facts::accept_published(&mut first, checked);
     assert!(
-        crate::rustc_facts::read_indirect(Some(&first), &facts, &dir)
+        crate::rustc_facts::read_indirect(Some(&first), &facts, &dir, &verified)
             .0
             .complete
     );
     std::fs::write(&asset, [0xfe]).unwrap();
-    assert_partial(&first, &facts, &dir);
+    assert_partial(&first, &facts, &dir, &verified);
     crate::rustc_facts::recheck_published(&mut first, &dir);
     assert!(first.release.runs.iter().all(|run| !run.complete));
     std::fs::write(&asset, [0xff]).unwrap();
@@ -186,13 +197,15 @@ fn warm_receipts_changed_during_cargo_are_not_complete() {
         .produce(&dir, &manifest, &cache)
         .map_err(|error| error.describe())
         .unwrap();
+    let checked = crate::rustc_facts::recheck_published(&mut mixed, &dir);
     let failed = &mixed.release.runs[0].run;
     let receipt = failed.dir.join(format!("{}.jsonl", failed.units[0]));
     let text = std::fs::read_to_string(&receipt).unwrap();
     std::fs::write(receipt, text.replacen('\n', " \n", 1)).unwrap();
-    crate::rustc_facts::recheck_published(&mut mixed, &dir);
+    let verified = crate::rustc_facts::accept_published(&mut mixed, checked);
     assert!(!mixed.release.runs[0].complete);
     assert!(mixed.release.runs[1..].iter().all(|run| run.complete));
+    assert_partial(&mixed, &facts, &dir, &verified);
     let rustup = PathBuf::from(std::env::var("HOME").unwrap()).join(".cargo/bin/rustup");
     let wrapper = cache.join("change-after-warm-build");
     std::fs::write(
@@ -211,7 +224,7 @@ fn warm_receipts_changed_during_cargo_are_not_complete() {
         .map_err(|error| error.describe())
         .unwrap();
     assert!(made.release.runs.iter().all(|run| !run.complete));
-    assert_partial(&made, &facts, &dir);
+    assert_partial(&made, &facts, &dir, &[]);
     for config in std::fs::read_dir(work_dirs(&cache).remove(0).join("indirect-release")).unwrap() {
         assert!(!config.unwrap().path().join("raw.index").exists());
     }

@@ -46,7 +46,7 @@ pub(crate) fn run(files: &[(&str, &str)], exclude_tests: bool) -> Collected {
         resolver: RustSettings {},
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    collect(&request, provenance, None, None)
+    collect(&request, provenance, None, None, &[])
 }
 
 fn workspace(app_source: &str) -> Collected {

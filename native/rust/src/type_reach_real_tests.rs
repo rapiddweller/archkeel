@@ -43,6 +43,6 @@ fn the_reader_verifies_the_facts_of_the_native_workspace() {
     scan_rust_files(&root, &root.join("native"), &mut scanned);
     let receipts: CompilerReceipts =
         serde_json::from_slice(&std::fs::read(out("native.json")).unwrap()).unwrap();
-    let facts = read_receipts(&receipts, &scanned, false).unwrap().0;
+    let facts = read_receipts(&receipts, &[], &scanned, false).unwrap().0;
     assert_eq!(facts.len(), 9);
 }

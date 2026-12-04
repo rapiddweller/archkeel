@@ -218,9 +218,10 @@ pub(crate) fn read(
     receipts: Option<&CompilerReceipts>,
     facts: &Facts,
     root: &Path,
+    verified_release: &[(Config, BTreeMap<String, String>)],
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
     receipts
-        .map(|receipts| verified(receipts, facts, root))
+        .map(|receipts| verified(receipts, facts, root, verified_release))
         .unwrap_or_default()
 }
 
@@ -228,6 +229,7 @@ fn verified(
     receipts: &CompilerReceipts,
     facts: &Facts,
     root: &Path,
+    verified_release: &[(Config, BTreeMap<String, String>)],
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
     let inventory = &receipts.release;
     let mut complete = inventory.complete && !inventory.runs.is_empty();
@@ -251,6 +253,7 @@ fn verified(
         let config_valid = configurations.insert(name.clone());
         complete &= config_valid;
         complete &= *run_complete && !run.units.is_empty();
+        let snapshot = verified_release.iter().find(|item| item.0 == run.config);
         for unit in &run.units {
             if unit.is_empty()
                 || !unit.bytes().all(unit_byte)
@@ -259,8 +262,9 @@ fn verified(
                 complete = false;
                 continue;
             }
-            let Some((files, observed, finished)) =
-                read_unit(&run.dir, (unit, &name), receipts, &inputs, root)
+            let Some((files, observed, finished)) = snapshot
+                .and_then(|item| item.1.get(unit))
+                .and_then(|text| read_unit(text, (unit, &name), receipts, &inputs, root))
             else {
                 complete = false;
                 continue;
@@ -370,14 +374,13 @@ type UnitObservation = (
 );
 
 fn read_unit(
-    dir: &Path,
+    text: &str,
     identity: (&str, &str),
     receipts: &CompilerReceipts,
     inputs: &BTreeMap<&str, &str>,
     root: &Path,
 ) -> Option<UnitObservation> {
-    let text = std::fs::read_to_string(dir.join(format!("{}.jsonl", identity.0))).ok()?;
-    let (header, rows, decoded) = load(&text)?;
+    let (header, rows, decoded) = load(text)?;
     let files = check_header(
         &header,
         identity,

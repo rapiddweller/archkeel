@@ -236,7 +236,7 @@ fn receipts(runs: Vec<archkeel_facts::type_reach::CompilerRun>) -> CompilerRecei
 fn missing_receipts_say_why_and_never_give_empty_facts() {
     let unavailable = Unavailable::ToolchainMissing.refusal();
     let hashed = std::cell::Cell::new(false);
-    let why = announced(Some(Err(&unavailable)), false, || {
+    let why = announced(Some(Err(&unavailable)), &[], false, || {
         hashed.set(true);
         scan()
     });
@@ -245,7 +245,7 @@ fn missing_receipts_say_why_and_never_give_empty_facts() {
         why.unwrap().err().unwrap().message,
         "the pinned Rust toolchain is not installed"
     );
-    let why = read_receipts(&receipts(Vec::new()), &scan(), false)
+    let why = read_receipts(&receipts(Vec::new()), &[], &scan(), false)
         .err()
         .unwrap();
     assert_eq!(why.cause, RefusalCause::NoConfiguration);
@@ -268,7 +268,7 @@ fn a_descriptor_whose_facts_do_not_match_the_scan_names_the_field() {
     }]);
     input.driver_sha256 = "d1".to_owned();
     input.cargo_lock_sha256 = "c1".to_owned();
-    let why = read_receipts(&input, &scan(), false).err().unwrap();
+    let why = read_receipts(&input, &[], &scan(), false).err().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(why.message.contains("file a/src/lib.rs"), "{why:?}");
 }
@@ -299,9 +299,12 @@ fn a_descriptor_needs_each_fixed_configuration_before_it_can_supply_written_fact
         })
         .collect();
     let mut input = receipts(configs);
-    assert_eq!(read_receipts(&input, &scan(), false).unwrap().0.len(), 3);
+    assert_eq!(
+        read_receipts(&input, &[], &scan(), false).unwrap().0.len(),
+        3
+    );
     input.runs.pop();
-    let why = read_receipts(&input, &scan(), false).err().unwrap();
+    let why = read_receipts(&input, &[], &scan(), false).err().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(why.cause, RefusalCause::BindingMismatch);
     assert_eq!(why.site.as_deref(), Some("cfg"));
