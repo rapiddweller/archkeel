@@ -71,10 +71,7 @@ def _call_sites(visible: list[str]) -> str:
         "WHERE relation.target IS NOT NULL AND a.visible!=b.visible "
         "AND (relation.kind='source_call' OR (relation.kind='call' AND "
         "json_extract(relation.body,'$.resolution')='resolved') OR "
-        "(relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local' "
-        "AND NOT EXISTS (SELECT 1 FROM relation model WHERE model.kind='import' "
-        "AND model.source=relation.source AND model.target=relation.target "
-        "AND json_extract(model.body,'$.resolution')='resolved'))) "
+        "(relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local')) "
         ") "
     )
 
@@ -104,10 +101,7 @@ def _projected_sites() -> str:
         "WHERE a.visible!=b.visible AND (relation.kind='source_call' OR ("
         "relation.kind IN ('import','call') "
         "AND json_extract(relation.body,'$.resolution')='resolved') OR ("
-        "relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local' "
-        "AND NOT EXISTS (SELECT 1 FROM relation model WHERE model.kind='import' "
-        "AND model.source=relation.source AND model.target=relation.target "
-        "AND json_extract(model.body,'$.resolution')='resolved'))) "
+        "relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local')) "
         "AND oi.source IS NULL), "
         "ranked AS (SELECT *,min(priority) OVER "
         "(PARTITION BY kind,source,target) AS best FROM sites), "
