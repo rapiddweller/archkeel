@@ -13,6 +13,7 @@ mod baseline_unknowns;
 mod baseline_value;
 mod baseline_write;
 mod clip;
+mod directory_tree;
 mod heads;
 mod issue;
 mod printable;
@@ -20,6 +21,7 @@ pub(crate) mod reference;
 mod revision;
 mod scope;
 mod tree;
+mod tree_reader;
 
 #[cfg(test)]
 mod baseline_tests;
@@ -30,6 +32,7 @@ mod tree_limit_tests;
 #[cfg(test)]
 mod tree_tests;
 
+pub use crate::node::NODE_FILE;
 pub use baseline::parse_baseline;
 pub use baseline_value::{
     AcceptedUnknown, BaselineBudget, BaselineError, BaselineFingerprint, BaselineRole,
@@ -37,7 +40,9 @@ pub use baseline_value::{
 };
 pub use baseline_write::{baseline_bytes, budget_word};
 pub use clip::{clip_inside, Clipped};
+pub use directory_tree::assemble_directory_tree;
 pub use issue::{IssueKind, SourceProblem, TreeError, TreeIssue};
 pub use revision::ContractRevision;
 pub use scope::{declared_budgets, provenance_paths};
 pub use tree::{assemble_tree, assemble_tree_from, ContractTree, InsideMount};
+pub use tree_reader::{ReadFailure, TreeReader};

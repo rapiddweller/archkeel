@@ -1,0 +1,293 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Bind directory contract nodes to their repository paths and assemble the contract tree.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::budgets::check_interface_budgets;
+use crate::canonical::canonical_digest;
+use crate::contract::{check_rule_components, rule_declaration_ids};
+use crate::declarations::budgets;
+use crate::document::Contract;
+use crate::error::{ParseError, Parsed};
+use crate::graph::check_declared_graph;
+use crate::model::{Component, ContractDigest, InsidePath, ItemId};
+use crate::node::{parse_node, parse_node_at, NODE_FEATURES, NODE_FILE};
+use crate::policy::reference::safe;
+use crate::policy::scope::{provenance_paths, scope_key};
+use crate::policy::tree::{finish, ContractTree, InsideMount, MAX_DEPTH, MAX_DIRECTORY_FILES};
+use crate::policy::{ContractRevision, ReadFailure, TreeError, TreeReader};
+
+struct Directory {
+    path: String,
+    depth: usize,
+    /// The mount key of the nearest ancestor with a node.
+    owner: String,
+}
+
+struct LocatedComponent {
+    component: Component,
+    file: String,
+    digest: ContractDigest,
+    /// These keys join mounts in the existing tree. They never qualify a component ID.
+    owner: String,
+    key: String,
+}
+
+/// Read and validate a directory contract tree. The revision covers only the node files read.
+pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree, TreeError> {
+    let bytes = reader
+        .read(NODE_FILE)
+        .map_err(|failure| read_error(NODE_FILE, failure))?
+        .ok_or(TreeError::MissingRoot)?;
+    let root = parse_node(&bytes).map_err(|error| node_error(NODE_FILE, error))?;
+    let digest = ContractDigest::of_bytes(&bytes);
+    let located = locate(
+        root.component,
+        String::new(),
+        NODE_FILE.to_owned(),
+        digest.clone(),
+        String::new(),
+    );
+    let mut nodes = vec![located];
+    walk(reader, &mut nodes)?;
+    let root_ids = rule_declaration_ids(root.declarations.as_ref(), &root.rules);
+    check_references(&nodes, &root_ids)?;
+
+    let files: BTreeMap<_, _> = nodes
+        .iter()
+        .map(|node| (node.file.clone(), node.digest.clone()))
+        .collect();
+    let mounts = mounts(&mut nodes);
+    let root = Contract {
+        version: NODE_FEATURES,
+        schema: None,
+        components: nodes
+            .into_iter()
+            .take(1)
+            .map(|node| node.component)
+            .collect(),
+        rules: root.rules,
+        declarations: root.declarations,
+        digest,
+        mount: None,
+    };
+    let mut paths = provenance_paths(&root);
+    paths.extend(files.keys().cloned());
+    let tree = finish(
+        root,
+        mounts,
+        paths,
+        Some(ContractRevision::from_digests(files)),
+    );
+    check_policy(tree.comparison()).map_err(|error| node_error(NODE_FILE, error))?;
+    Ok(tree)
+}
+
+fn walk(reader: &impl TreeReader, nodes: &mut Vec<LocatedComponent>) -> Result<(), TreeError> {
+    let mut pending = Vec::new();
+    if let Some(root) = nodes.first() {
+        enqueue(reader, &mut pending, "", &root.key, 1)?;
+    }
+    while let Some(mut dir) = pending.pop() {
+        let file = format!("{}/{NODE_FILE}", dir.path);
+        let bytes = reader
+            .read(&file)
+            .map_err(|failure| read_error(&file, failure))?;
+        if let Some(bytes) = bytes {
+            if nodes.len() == MAX_DIRECTORY_FILES {
+                return Err(read_error(&file, ReadFailure::TooMany));
+            }
+            let node = parse_node_at(&bytes, false).map_err(|error| node_error(&file, error))?;
+            let digest = ContractDigest::of_bytes(&bytes);
+            let located = locate(node.component, dir.path.clone(), file, digest, dir.owner);
+            dir.owner = located.key.clone();
+            nodes.push(located);
+        }
+        enqueue(reader, &mut pending, &dir.path, &dir.owner, dir.depth + 1)?;
+    }
+    Ok(())
+}
+
+fn locate(
+    mut component: Component,
+    dir: String,
+    file: String,
+    digest: ContractDigest,
+    owner: String,
+) -> LocatedComponent {
+    let key = scope_key(&owner, component.label.as_text());
+    component.path = Some(dir);
+    LocatedComponent {
+        component,
+        file,
+        digest,
+        owner,
+        key,
+    }
+}
+
+fn enqueue(
+    reader: &impl TreeReader,
+    pending: &mut Vec<Directory>,
+    parent: &str,
+    owner: &str,
+    depth: usize,
+) -> Result<(), TreeError> {
+    let mut children = reader
+        .child_dirs(parent)
+        .map_err(|failure| read_error(parent, failure))?;
+    children.sort_unstable();
+    children.dedup();
+    for path in children.into_iter().rev() {
+        if !is_direct_child(parent, &path) {
+            return Err(read_error(&path, ReadFailure::Escape));
+        }
+        if depth > MAX_DEPTH {
+            return Err(TreeError::TooDeep { path });
+        }
+        pending.push(Directory {
+            path,
+            depth,
+            owner: owner.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn is_direct_child(parent: &str, path: &str) -> bool {
+    let name = match path.rsplit_once('/') {
+        Some((actual_parent, name)) if actual_parent == parent => name,
+        None if parent.is_empty() => path,
+        _ => return false,
+    };
+    !name.is_empty() && safe(path)
+}
+
+fn check_references(nodes: &[LocatedComponent], root_ids: &[&ItemId]) -> Result<(), TreeError> {
+    let component_ids = nodes
+        .iter()
+        .map(|node| (node.component.id.as_text(), node.file.as_str()));
+    let mut ids = BTreeMap::new();
+    for (id, path) in component_ids {
+        save_id(&mut ids, id, path)?;
+    }
+    for node in nodes {
+        for requirement in node.component.requires.iter().flatten() {
+            let id = requirement.component.as_text();
+            if id == node.component.id.as_text() {
+                return Err(TreeError::SelfDependency {
+                    path: node.file.clone(),
+                    id: id.to_owned(),
+                });
+            }
+            if !ids.contains_key(id) {
+                return Err(TreeError::UnknownReference {
+                    path: node.file.clone(),
+                    id: id.to_owned(),
+                });
+            }
+        }
+    }
+    for id in root_ids {
+        save_id(&mut ids, id.as_text(), NODE_FILE)?;
+    }
+    Ok(())
+}
+
+fn save_id<'a>(
+    ids: &mut BTreeMap<&'a str, &'a str>,
+    id: &'a str,
+    path: &'a str,
+) -> Result<(), TreeError> {
+    if let Some(first) = ids.insert(id, path) {
+        return Err(TreeError::DuplicateId {
+            id: id.to_owned(),
+            first_path: first.to_owned(),
+            second_path: path.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn check_policy(contract: &Contract) -> Parsed<()> {
+    let components = &contract.components;
+    let rules = &contract.rules;
+    let declarations = contract.declarations.as_ref();
+    check_rule_components(components, rules)?;
+    let (facades, pairs) = declarations.map(budgets).unwrap_or_default();
+    check_interface_budgets(components, rules, facades, pairs)?;
+    if let Some(declarations) = declarations {
+        if let Some(target) = &declarations.uml {
+            check_declared_graph(components, rules, declarations, target)?;
+        }
+    }
+    Ok(())
+}
+
+fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
+    let branches: BTreeSet<_> = nodes
+        .iter()
+        .skip(1)
+        .map(|node| node.owner.clone())
+        .collect();
+    for node in nodes.iter_mut() {
+        if branches.contains(node.key.as_str()) {
+            node.component.inside = node.component.path.clone().map(InsidePath);
+        }
+    }
+    let mut groups = BTreeMap::<&str, Vec<Component>>::new();
+    for node in nodes.iter().skip(1) {
+        groups
+            .entry(&node.owner)
+            .or_default()
+            .push(node.component.clone());
+    }
+    nodes
+        .iter()
+        .filter_map(|node| {
+            let components = groups.remove(node.key.as_str())?;
+            let digest = node.digest.clone();
+            let contract = Contract {
+                version: NODE_FEATURES,
+                schema: None,
+                components,
+                rules: Vec::new(),
+                declarations: None,
+                digest: digest.clone(),
+                mount: Some(node.key.clone()),
+            };
+            Some(InsideMount {
+                parent: node.component.clone(),
+                owner_id: node.owner.clone(),
+                parent_id: node.key.clone(),
+                pointer: String::new(),
+                path: node.file.clone(),
+                identity: node.file.clone(),
+                canonical_digest: canonical_digest(&contract),
+                digest,
+                contract,
+            })
+        })
+        .collect()
+}
+
+fn read_error(path: &str, failure: ReadFailure) -> TreeError {
+    TreeError::Read {
+        path: path.to_owned(),
+        failure,
+    }
+}
+
+fn node_error(path: &str, error: ParseError) -> TreeError {
+    TreeError::Node {
+        path: path.to_owned(),
+        error,
+    }
+}
+
+#[cfg(test)]
+#[path = "directory_tree_tests.rs"]
+mod tests;

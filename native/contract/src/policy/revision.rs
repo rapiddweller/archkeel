@@ -26,10 +26,14 @@ impl ContractRevision {
     /// and the 64 ASCII bytes of the file digest. Paths are ordered by the map.
     /// Path validation and the required root file remain the caller's responsibility.
     pub fn from_files(files: &BTreeMap<String, Vec<u8>>) -> Self {
-        let files: BTreeMap<_, _> = files
+        let files = files
             .iter()
             .map(|(path, bytes)| (path.clone(), ContractDigest::of_bytes(bytes)))
             .collect();
+        Self::from_digests(files)
+    }
+
+    pub(crate) fn from_digests(files: BTreeMap<String, ContractDigest>) -> Self {
         let mut encoded = Vec::new();
         for (path, digest) in &files {
             encoded.extend_from_slice(path.len().to_string().as_bytes());
