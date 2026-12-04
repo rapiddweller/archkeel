@@ -182,7 +182,8 @@ pub(crate) fn hold_rule(
         hold(limit, holds, unread);
     }
     holds.extend(
-        limits::stated_hold(contract, rule, graph)
+        limits::stated_holds(contract, rule, graph)
+            .into_iter()
             .map(|subject| Cause::ProfileLimit(subject).into()),
     );
 }

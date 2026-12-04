@@ -273,15 +273,6 @@ fn compare(
         }
     }
     for scope in target.scopes() {
-        if scope
-            .relationship_kinds()
-            .contains(&RelationshipKind::Imports)
-        {
-            if let Some(gap) = crate::written_coverage::import_gap(facts.graph()) {
-                found.push(Assessed::Unknown(gap));
-                continue;
-            }
-        }
         found.extend(crate::uml_scope::scope(&facts, target, scope));
     }
     let (comparison, holds) = decide(found, holds);
@@ -423,6 +414,10 @@ fn plain(entity: &Entity) -> bool {
         && entity.modifiers().is_empty()
         && entity.initializer().is_none()
 }
+
+#[cfg(test)]
+#[path = "uml_scope_tests.rs"]
+mod closed_scope_tests;
 
 #[cfg(test)]
 mod tests {

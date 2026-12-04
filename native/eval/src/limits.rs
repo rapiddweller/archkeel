@@ -67,16 +67,7 @@ pub(crate) fn run_limits(
     let mut found = Vec::new();
     for component in contract.components() {
         let id = component.id().as_text();
-        let public = component.public().iter().flatten();
-        let through = component
-            .requires()
-            .iter()
-            .flatten()
-            .flat_map(|required| required.through());
-        if public
-            .chain(through)
-            .any(|entry| entry.as_text().contains(':'))
-        {
+        if has_symbol_public(component) || has_symbol_port(component) {
             found.extend(symbols(id));
         }
     }
@@ -117,18 +108,18 @@ pub(crate) fn run_limits(
 }
 
 /// The profile limits that hold one rule: its own capability and any symbol capability it reads.
-pub(crate) fn rule_limit(
-    contract: &Contract,
-    rule: &Rule,
-    graph: &Graph,
-) -> impl Iterator<Item = Limit> {
-    own_limit(rule, graph)
-        .into_iter()
-        .chain(symbol_reader(contract, rule).and_then(|subject| symbol_limit(graph, &subject)))
+pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<Limit> {
+    let mut limits = own_limit(rule, graph);
+    limits.extend(
+        symbol_readers(contract, rule)
+            .into_iter()
+            .filter_map(|subject| symbol_limit(graph, &subject)),
+    );
+    limits
 }
 
 /// A limit of a store-accepted profile for one rule. A stated unsupported feature is not a limit
-/// of the run: `stated_hold` holds each rule that reads the selector (AD-500).
+/// of the run: `stated_holds` holds each rule that reads the selector (AD-500).
 fn symbol_limit(graph: &Graph, subject: &str) -> Option<Limit> {
     match graph
         .observed()
@@ -238,62 +229,70 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
     }
 }
 
-/// The symbol selector that holds one rule when the linked collector states that it reads no
-/// dependency symbol (AD-500), or `None` when the rule reads none. The interface statement has
-/// one reader only, and `interface::receipt` reads it on the evaluation path of that rule.
-pub(crate) fn stated_hold(contract: &Contract, rule: &Rule, graph: &Graph) -> Option<String> {
+/// The subjects held when the linked collector cannot supply dependency symbols (AD-500).
+pub(crate) fn stated_holds(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<String> {
     graph
         .observed()
         .profile_limits()
-        .and_then(|stated| stated_reader(contract, rule, stated))
+        .map_or_else(Vec::new, |stated| stated_readers(contract, rule, stated))
 }
 
-/// `stated_hold` for the statements of one linked collector.
-fn stated_reader(contract: &Contract, rule: &Rule, stated: ProfileLimits) -> Option<String> {
+/// `stated_holds` for the statements of one linked collector.
+fn stated_readers(contract: &Contract, rule: &Rule, stated: ProfileLimits) -> Vec<String> {
     if stated.dependency_symbols != LimitSupport::Unsupported {
-        return None;
+        return Vec::new();
     }
     // AD-749: a stated publication surface gives the interface rule each `public` symbol entry.
     // `interface_crossings` still drops each import that a `target_symbol` rule rejects, and that
     // verdict reads the names of every dependency, so such a rule still holds it.
     if reads(rule) == Reads::Interface && stated.publication_surface == LimitSupport::Supported {
-        return selectors(contract).next();
+        return selectors(contract).collect();
     }
-    symbol_reader(contract, rule)
+    symbol_readers(contract, rule)
 }
 
-/// The first symbol selector of the contract that the evaluation of `rule` reads (`reads`), by
+/// The symbol selectors of the contract that the evaluation of `rule` reads (`reads`), by
 /// its subject: a `target_symbol` rule, a component with a `through` symbol port or a component
 /// with a `public` symbol entry. Each other kind reads no symbol fact.
-fn symbol_reader(contract: &Contract, rule: &Rule) -> Option<String> {
+fn symbol_readers(contract: &Contract, rule: &Rule) -> Vec<String> {
     let components = contract.components();
-    let symbolic = |entry: &str| entry.contains(':');
     let ports = || {
         components
             .iter()
-            .filter(|c| {
-                c.requires()
-                    .iter()
-                    .flatten()
-                    .flat_map(|required| required.through())
-                    .any(|port| symbolic(port.as_text()))
-            })
+            .filter(|c| has_symbol_port(c))
             .map(|c| c.id().as_text().to_owned())
     };
     let publics = || {
         components
             .iter()
-            .filter(|c| c.public().iter().flatten().any(|e| symbolic(e.as_text())))
+            .filter(|c| has_symbol_public(c))
             .map(|c| c.id().as_text().to_owned())
     };
     match reads(rule) {
-        Reads::OwnSymbol => Some(archkeel_contract::head_of(rule).id().as_text().to_owned()),
-        Reads::Ports => ports().next(),
-        Reads::Interface => publics().chain(selectors(contract)).next(),
+        Reads::OwnSymbol => vec![archkeel_contract::head_of(rule).id().as_text().to_owned()],
+        Reads::Ports => ports().collect(),
+        Reads::Interface => publics().chain(selectors(contract)).collect(),
         // AD-670: without the names of the imports, every item would look unused.
-        Reads::Published => Some(archkeel_contract::head_of(rule).id().as_text().to_owned()),
-        Reads::Constructs | Reads::Edges => None,
+        Reads::Published => vec![archkeel_contract::head_of(rule).id().as_text().to_owned()],
+        Reads::Constructs | Reads::Edges => Vec::new(),
     }
+}
+
+fn has_symbol_public(component: &Component) -> bool {
+    component
+        .public()
+        .iter()
+        .flatten()
+        .any(|entry| entry.as_text().contains(':'))
+}
+
+fn has_symbol_port(component: &Component) -> bool {
+    component
+        .requires()
+        .iter()
+        .flatten()
+        .flat_map(|required| required.through())
+        .any(|entry| entry.as_text().contains(':'))
 }
 
 /// The id of each `target_symbol` rule of the contract, in contract order.

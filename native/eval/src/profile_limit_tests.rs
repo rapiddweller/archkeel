@@ -198,6 +198,56 @@ fn each_unmeasured_budget_survives_in_the_run_receipt() {
 }
 
 #[test]
+fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
+    let reply = reply(|value| {
+        value["facts"]["capabilities"]["resolution_features"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|feature| feature != "script-globals-v1");
+    })
+    .unwrap();
+    for reverse in [false, true] {
+        let contract = contract(|value| {
+            for (index, module) in [
+                (1, "shop.src.presentation.page_x2e_ts"),
+                (2, "shop.src.data.local_x2e_ts"),
+            ] {
+                value["components"][index]["requires"][0]["through"] =
+                    json!(["shop.src.domain.order_x2e_ts:Order"]);
+                value["components"][index]["public"] = json!([format!("{module}:Export")]);
+            }
+            add_rule(value, head("BOUNDARY", "interface_boundary"));
+            if reverse {
+                value["components"].as_array_mut().unwrap().reverse();
+            }
+        })
+        .unwrap();
+        let model = Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let outcomes = evaluate(&model, None);
+        for id in ["REQUIRES", "BOUNDARY"] {
+            let holds = outcomes
+                .iter()
+                .find(|row| row.rule() == id)
+                .unwrap()
+                .result()
+                .holds();
+            let subjects: std::collections::BTreeSet<_> = holds
+                .iter()
+                .filter_map(|hold| match hold {
+                    Reason::NotComplete(Cause::ProfileLimit(subject)) => Some(subject.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                subjects,
+                ["COMP-PRESENTATION", "COMP-DATA"].into(),
+                "{reverse}: {id}: {holds:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_seen_violation_beside_a_limit_stays_fail() {
     let forbid = with(
         head("FORBID", "forbidden_dependency"),
