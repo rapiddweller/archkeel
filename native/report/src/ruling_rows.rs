@@ -97,7 +97,7 @@ impl Rows {
         }
         let verdict = result.conformity();
         if matches!(verdict, RuleVerdict::Pass | RuleVerdict::ConditionalPass) {
-            if let Some(why) = crate::beyond::reason(model) {
+            if let Some(why) = crate::beyond::reason(outcome.reference_gap_counts()) {
                 self.beyond.insert(id.clone(), why);
             }
         }

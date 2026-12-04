@@ -259,7 +259,7 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
 }
 
 /// Keep the legacy coverage category. This does not discharge a rule's hold.
-pub fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
+pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
     use archkeel_contract::CycleLevel;
     use archkeel_facts::profile_traits::PairGapDrop;
     let contract = model.contract();

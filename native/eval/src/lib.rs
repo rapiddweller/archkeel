@@ -143,7 +143,6 @@ pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::contract_hygiene;
 pub use premises::{decide_reach, static_serving};
-pub use requires::pair_dropped;
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
 pub use sides::{shape, Direction, Shape};
@@ -180,6 +179,14 @@ fn evaluate_scanned(
 ) -> Vec<Outcome> {
     let rules = model.contract().rules();
     let component_cycles = OnceCell::new();
+    let gap_counts = (
+        model
+            .pairs()
+            .iter()
+            .filter(|gap| !requires::pair_dropped(model, gap))
+            .count(),
+        model.effect_gaps(),
+    );
     rules
         .iter()
         .map(|rule| {
@@ -190,6 +197,7 @@ fn evaluate_scanned(
                 test_scope,
                 approvals,
                 (scope, &component_cycles),
+                gap_counts,
             )
         })
         .collect()
@@ -290,6 +298,7 @@ fn outcome(
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
     (scope, component_cycles): (&proof::Scope, &OnceCell<Vec<ComponentCycle>>),
+    reference_gap_counts: (usize, usize),
 ) -> Outcome {
     #[cfg(feature = "test-rule-count")]
     RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
@@ -351,6 +360,7 @@ fn outcome(
         holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope, assessed_holds),
         windows: window_effects::rule_windows(model, rule),
         premises: premises::for_rule(model, rule, public.stated_users),
+        reference_gap_counts,
     };
     let mut outcome = decide::decide(
         model, rule, found, tree_hold, test_scope, approvals, evidence,

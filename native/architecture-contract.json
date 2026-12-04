@@ -1559,7 +1559,7 @@
         },
         {
           "component": "eval",
-          "rationale": "Take each rule row from an outcome of the evaluator, so that the rule id and its decision come together (AD-359, AD-381)."
+          "rationale": "Publish rule outcomes and their evaluated gap counts without reclassifying evidence (AD-359, AD-381)."
         },
         {
           "component": "contract",
