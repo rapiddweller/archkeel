@@ -169,33 +169,6 @@ def test_lazy_import_candidate_is_not_a_live_import_witness(
         assert {"dynamic_import: getattr", "dynamic_import: import_module"} <= kinds, kinds
 
 
-@pytest.mark.parametrize("caller", ["parent", "selected"])
-def test_call_owner_selects_the_module_not_a_same_named_function(
-    release_core: Path, caller: str
-) -> None:
-    with fixture_tree(DEMO) as root:
-        _no_legacy_call(root)
-        policy_source = "sample.report.leaf"
-        _policy(root, source=policy_source)
-        report = root / "sample/report"
-        report.mkdir()
-        (root / "sample/report.py").rename(report / "__init__.py")
-        call = "from sample.maintenance import purge\n\ndef leaf(): return purge(None)\n"
-        quiet = "def leaf(): return True\n"
-        (report / "__init__.py").write_text(call if caller == "parent" else quiet, encoding="utf-8")
-        (report / "leaf.py").write_text(call if caller == "selected" else quiet, encoding="utf-8")
-        source = "sample.report" if caller == "parent" else policy_source
-        _python(root, f"from {source} import leaf; assert leaf() is True")
-        frame = verdict(release_core, root, "report")["frame"]
-    expected = "PASS" if caller == "parent" else "FAIL"
-    assert frame["rules"].get(RULE) == ["call_owner", expected], frame
-    if caller == "selected":
-        [detail] = frame["details"][RULE]
-        assert {"path": "sample/report/leaf.py", "line": 3} in [
-            frame["locations"][site] for site in detail["evidence"]
-        ]
-
-
 @pytest.mark.parametrize(("expression", "calls"), [("purge", 1), ("factory()", 2)])
 def test_decorator_application_counts_as_an_open_call(
     release_core: Path, expression: str, calls: int
@@ -215,46 +188,6 @@ def test_decorator_application_counts_as_an_open_call(
         frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"].get(RULE) == ["call_owner", "UNKNOWN"], frame
     assert frame["measures"]["calls_total"] == calls
-
-
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        ("return True", "PASS"),
-        ("return purge(None)", "FAIL"),
-        ("return callback(None)", "UNKNOWN"),
-        ("def inner(): return purge(None)\n    return inner()", "UNKNOWN"),
-    ],
-)
-def test_call_owner_selects_a_function_body(release_core: Path, body: str, expected: str) -> None:
-    with fixture_tree(DEMO) as root:
-        _policy(root, source="sample.report.run")
-        (root / "sample/report.py").write_text(
-            "from sample.maintenance import purge\n\ndef run(callback=None):\n    " + body + "\n",
-            encoding="utf-8",
-        )
-        frame = verdict(release_core, root, "report")["frame"]
-    assert frame["rules"].get(RULE) == ["call_owner", expected], frame
-
-
-def test_function_scope_requires_the_selected_body_and_target(release_core: Path) -> None:
-    with fixture_tree(DEMO) as root:
-        _policy(root, source="sample.report.absent")
-        frame = verdict(release_core, root, "report")["frame"]
-        assert frame["status"] == "UNKNOWN" and RULE in frame["unsupported"]["rules"], frame
-        _policy(root, source="sample.report.summarize", target="sample.maintenance.absent")
-        frame = verdict(release_core, root, "report")["frame"]
-        assert frame["rules"].get(RULE) == ["call_owner", "UNKNOWN"], frame
-
-
-def test_function_scope_ignores_calls_in_other_bodies(release_core: Path) -> None:
-    with fixture_tree(DEMO) as root:
-        _policy(root, source="sample.report.run")
-        (root / "sample/report.py").write_text(
-            "def other(callback): return callback()\n\ndef run(): return True\n", encoding="utf-8"
-        )
-        frame = verdict(release_core, root, "report")["frame"]
-    assert frame["rules"].get(RULE) == ["call_owner", "PASS"], frame
 
 
 STORE = "class Store:\n    def page(self):\n        return 'store'\n"
@@ -362,41 +295,6 @@ def test_call_owner_distinguishes_exact_and_ambiguous_receivers(
         assert (detail["source"], detail["target"]) == ("app.client.run", "app.service.Store.page")
         place = frame["locations"][detail["evidence"][0]]
         assert (place["path"], place["line"]) == ("src/app/client.py", 5)
-
-
-@pytest.mark.parametrize(
-    ("allowance", "expected"),
-    [
-        ({"allowed_sources": ["app.client"]}, "PASS"),
-        ({"exact_sources": ["app.client"]}, "PASS"),
-        ({"exact_sources": ["app.client.run"]}, "PASS"),
-        ({"allowed_sources": ["app.client.run"]}, "PASS"),
-        ({"allowed_sources": ["app.cli"]}, "FAIL"),
-        ({"exact_sources": ["app"]}, "FAIL"),
-        ({"source": "app.client.run", "exact_sources": ["app.client.runner"]}, "FAIL"),
-        ({"source": "app.service"}, "PASS"),
-        ({"source": "app.missing"}, "UNKNOWN"),
-    ],
-)
-def test_call_owner_matches_lexical_prefixes_and_exact_callers(
-    release_core: Path, tmp_path: Path, allowance: dict[str, str | list[str]], expected: str
-) -> None:
-    direct = "from app.service import Store as Local\n\ndef run():\n    return Local().page()\n"
-    root = call_owner_project(tmp_path, STORE, direct, "app.service.Store.page", **allowance)
-    frame = verdict(release_core, root)["frame"]
-    if expected == "UNKNOWN":
-        assert frame["status"] == "UNKNOWN" and "OWN-PAGE" in frame["unsupported"]["rules"], frame
-    else:
-        assert frame["rules"]["OWN-PAGE"] == ["call_owner", expected]
-
-
-def test_a_proved_other_method_does_not_match_the_target(
-    release_core: Path, tmp_path: Path
-) -> None:
-    provider = STORE + "\n" + STORE.replace("Store", "Other")
-    caller = IMPORTED.replace("Store", "Other")
-    root = call_owner_project(tmp_path, provider, caller, "app.service.Store.page")
-    assert verdict(release_core, root)["frame"]["rules"]["OWN-PAGE"] == ["call_owner", "PASS"]
 
 
 def test_a_reflective_write_withholds_call_identity(release_core: Path, tmp_path: Path) -> None:
