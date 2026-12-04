@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from .cli.core_catalog import rule_catalog
 from .cli.core_explorer_identity import configured_identity
+from .explorer_map import MapScopePages
 from .explorer_queries import Row, query
 from .explorer_store import SnapshotIdentity, open_snapshot
 from .explorer_stories import list_stories, read_story, save_story
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
 
 
 def _query_tools(server: "FastMCP", path: Path, root: Path) -> None:
+    map_pages = MapScopePages()
+
     def overview(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
         """Show system parts, verdict and coverage for the pinned scan."""
         return query(path, root, "overview", {"parent": parent, "cursor": cursor, "limit": limit})
@@ -36,6 +39,7 @@ def _query_tools(server: "FastMCP", path: Path, root: Path) -> None:
             root,
             "map",
             {"parent": parent, "view": view, "cursor": cursor, "limit": limit, "focus": focus},
+            map_pages=map_pages,
         )
 
     def children(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:

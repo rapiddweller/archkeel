@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from explorer_support import browser
 
+from archkeel import explorer_map
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
@@ -141,7 +142,16 @@ def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path
 
 def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    projected = []
+    project = explorer_map._map_project
+
+    def count_projection(db, parent, view, focus, stored=None):
+        projected.append(parent)
+        return project(db, parent, view, focus, stored)
+
+    monkeypatch.setattr(explorer_map, "_map_project", count_projection)
     snapshot = tmp_path / "paged.sqlite"
     topology = {
         "version": 1,
@@ -209,6 +219,12 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                 assert page.evaluate("""[...document.querySelectorAll('.map-plane .uml-card')]
                     .map(card => card.dataset.element).sort()""") == ["module:a", "module:b"]
                 assert page.evaluate("document.getElementById('more').hidden")
+                assert projected.count("component:A") == 1
+                page.evaluate("document.getElementById('map').click()")
+                page.wait(ready + " === 'complete'")
+                page.evaluate(open_a)
+                page.wait(ready + " === 'complete'")
+                assert projected.count("component:A") == 2
         finally:
             server.shutdown()
             running.result(timeout=5)
@@ -443,6 +459,22 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                 "count": 1,
             },
         ],
+        "explorer": [
+            {
+                "language": "python",
+                "imports": [
+                    {
+                        "id": "static-first",
+                        "source_module": "a.one",
+                        "target_module": "b.one",
+                        "resolution": "local",
+                        "evidence_class": "FACT",
+                        "evidence_ids": ["E1"],
+                    }
+                ],
+            }
+        ],
+        "locations": {"E1": {"path": "a/one.py", "line": 1}},
     }
     publish_snapshot(
         snapshot,
@@ -461,9 +493,9 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                     "document.querySelector('#details')?.textContent"
                     ".includes('Outgoing Import × 2')"
                 )
-                assert page.evaluate("document.querySelector('.map-edge-label').textContent") == (
-                    "A imports B × 2"
-                )
+                assert page.evaluate("document.querySelectorAll('.map-edge-hit').length") == 1
+                label = page.evaluate("document.querySelector('.map-edge-label').textContent")
+                assert "Import (model) 2" in label and "Import (observed, static) 1" in label
                 page.evaluate(
                     "[...document.querySelectorAll('#details button')]"
                     ".find(b => b.textContent.includes('Outgoing Import × 2')).click()"
@@ -479,6 +511,13 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                 assert "no indexed source location" in page.evaluate(
                     "document.getElementById('details').textContent"
                 )
+                page.evaluate("document.querySelector('.map-edge-label').click()")
+                page.wait("document.querySelectorAll('#details .detail-btn').length === 3")
+                page.evaluate(
+                    "[...document.querySelectorAll('#details .detail-btn')]"
+                    ".find(b => b.textContent.includes('observed, static')).click()"
+                )
+                page.wait("document.querySelector('#details')?.textContent.includes('a/one.py:1')")
         finally:
             server.shutdown()
             running.result(timeout=5)

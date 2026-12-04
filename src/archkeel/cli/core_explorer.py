@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
-from archkeel.explorer_queries import populate
+from archkeel.explorer_queries import populate, system_map_edges
 from archkeel.explorer_store import (
     SnapshotIdentity,
     cache_path,
@@ -164,7 +164,7 @@ def _publish(
             if _fingerprint(project, binary, discovery=True)[0] != snapshot:
                 raise CoreError("the project changed during Discovery")
 
-        publish_snapshot(path, snapshot, build_discovery, "UNKNOWN")
+        publish_snapshot(path, snapshot, build_discovery, "UNKNOWN", system_edges=system_map_edges)
         return
     if not isinstance(frame, CoreFrame):
         raise CoreError("the core did not give a Verification frame")
@@ -219,7 +219,7 @@ def _publish(
         if _fingerprint(project, binary)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
-    publish_snapshot(path, snapshot, build, coverage)
+    publish_snapshot(path, snapshot, build, coverage, system_edges=system_map_edges)
 
 
 def _cache_location(root: Path, snapshot: SnapshotIdentity) -> Path:

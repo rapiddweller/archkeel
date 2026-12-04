@@ -150,8 +150,8 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     real_query = core_explorer_http.query
 
-    def counted_query(path, root, operation, args):
-        response = real_query(path, root, operation, args)
+    def counted_query(path, root, operation, args, **options):
+        response = real_query(path, root, operation, args, **options)
         if operation == "map" and response["items"]:
             response.update(module_overview=True, module_total=42)
             response["items"][0].update(recorded_calls=3_456_789, unresolved_calls=1_234_567)

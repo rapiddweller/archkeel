@@ -14,6 +14,7 @@ from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
+from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
@@ -81,6 +82,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
     ) -> None:
         self.snapshot = path
+        self.map_pages = MapScopePages()
         self.root = root
         self.report = report
         self.confirm = confirm
@@ -278,6 +280,14 @@ class _Browse(BaseHTTPRequestHandler):
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
                     self.server.snapshot, self.server.root, operation, arguments, current=current
+                )
+            elif operation == "map":
+                result = query(
+                    self.server.snapshot,
+                    self.server.root,
+                    operation,
+                    arguments,
+                    map_pages=self.server.map_pages,
                 )
             else:
                 result = query(self.server.snapshot, self.server.root, operation, arguments)

@@ -5,8 +5,11 @@
 
 import json
 import sqlite3
+from collections import OrderedDict
+from collections.abc import Callable
 from hashlib import sha256
-from typing import NotRequired, TypedDict, TypeGuard
+from threading import Lock
+from typing import NamedTuple, NotRequired, TypedDict, TypeGuard
 
 from .explorer_hierarchy import (
     _display_group,
@@ -17,6 +20,8 @@ from .explorer_hierarchy import (
     _module_hierarchy,
     _scoped_module_filter,
 )
+
+_SYSTEM_SCOPE = ("system", "components", "")
 
 
 class _MapEdge(TypedDict):
@@ -34,6 +39,41 @@ class _MapEdge(TypedDict):
 _SITE_WEIGHT = (
     "coalesce(sum(weight) FILTER (WHERE priority=0),sum(weight) FILTER (WHERE priority=1))"
 )
+
+
+class _MapProjection(NamedTuple):
+    layout: _MapLayout
+    stubs: list[_MapNode]
+    edges: list[_MapEdge]
+
+    @property
+    def length(self) -> int:
+        return max(
+            self.layout["total"], len(self.layout["groups"]), len(self.stubs), len(self.edges)
+        )
+
+
+class MapScopePages:
+    """Keep unfinished map projections for one pinned Explorer session."""
+
+    def __init__(self) -> None:
+        self._pending: OrderedDict[str, _MapProjection] = OrderedDict()
+        self._lock = Lock()
+
+    def _read(
+        self, scope: str, offset: int, end: int, project: Callable[[], _MapProjection]
+    ) -> _MapProjection:
+        with self._lock:
+            result = self._pending.pop(scope, None)
+            if result is None:
+                if offset:
+                    raise ValueError("map scope expired; start again without a cursor")
+                result = project()
+            if end < result.length:
+                self._pending[scope] = result
+                if len(self._pending) > 4:
+                    self._pending.popitem(last=False)
+            return result
 
 
 def _is_map_edge(value: object) -> TypeGuard[_MapEdge]:
@@ -89,10 +129,8 @@ def _projection(
                 coalesce(json_extract(relation.body,'$.count'),1) AS weight,
                 relation.source IS NOT coalesce(a.visible,relation.source)
                     OR relation.target IS NOT coalesce(b.visible,relation.target) AS projected,
-                CASE
-                    WHEN relation.kind='import' AND s.kind='component' THEN 1
-                    ELSE 0
-                END AS priority
+                CASE WHEN relation.kind='import' AND s.kind='component' THEN 1 ELSE 0 END
+                    AS priority
             FROM selected JOIN relation USING(id)
             LEFT JOIN owners a ON a.id=relation.source LEFT JOIN owners b ON b.id=relation.target
             LEFT JOIN element s ON s.id=relation.source
@@ -365,6 +403,28 @@ def _map_offset(cursor: str, scope: str) -> int:
     return int(offset)
 
 
+def _map_project(
+    db: sqlite3.Connection,
+    parent: str,
+    view: str,
+    focus: str,
+    stored: list[str] | None = None,
+) -> _MapProjection:
+    layout, aliases = _map_layout(db, parent, view)
+    if stored is None:
+        visible, aliases = _focus_projection(layout, aliases, focus)
+        edges = _projected(db, parent, view, visible, aliases, focus)
+    else:
+        edges = [_map_edge(body) for body in stored]
+    stubs = _stubs(db, _boundary(db, layout, edges))
+    items, groups = layout["items"], layout["groups"]
+    _count_modules(db, [item for item in items if "module_count" not in item])
+    if not focus:
+        _count_calls(layout, edges)
+    _open_targets(db, [*items, *groups, *stubs])
+    return _MapProjection(layout, stubs, edges)
+
+
 def _map_view(
     db: sqlite3.Connection,
     snapshot: str,
@@ -373,29 +433,27 @@ def _map_view(
     cursor: str,
     limit: int,
     focus: str = "",
+    pages: MapScopePages | None = None,
+    stored: list[str] | None = None,
 ) -> dict[str, object]:
     """Apply the transport limit after the hierarchy and all edges are known."""
     scope = sha256(json.dumps([snapshot, parent, view, focus]).encode()).hexdigest()
     offset = _map_offset(cursor, scope)
     end = offset + limit
-    layout, aliases = _map_layout(db, parent, view)
-    visible, aliases = _focus_projection(layout, aliases, focus)
-    edges = _projected(db, parent, view, visible, aliases, focus)
-    boundary = _boundary(db, layout, edges)
-    items, groups = layout["items"][offset:end], layout["groups"][offset:end]
-    stubs = _stubs(db, boundary[offset:end])
-    _count_modules(db, [item for item in items if "module_count" not in item])
-    if not focus:
-        _count_calls(layout, edges)
-    _open_targets(db, [*items, *groups, *stubs])
-    complete = end >= max(layout["total"], len(layout["groups"]), len(boundary), len(edges))
+    projection = (
+        _map_project(db, parent, view, focus, stored)
+        if pages is None
+        else pages._read(scope, offset, end, lambda: _map_project(db, parent, view, focus, stored))
+    )
+    layout, stubs, edges = projection
+    complete = end >= projection.length
     return dict(layout) | {
-        "items": items,
-        "groups": groups,
-        "stubs": stubs,
+        "items": layout["items"][offset:end],
+        "groups": layout["groups"][offset:end],
+        "stubs": stubs[offset:end],
         "edges": edges[offset:end],
         "group_total": len(layout["groups"]),
-        "stub_total": len(boundary),
+        "stub_total": len(stubs),
         "edge_total": len(edges),
         "next_cursor": None if complete else f"{scope}:{end}",
         "scope_complete": complete,

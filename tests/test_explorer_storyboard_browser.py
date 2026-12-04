@@ -72,7 +72,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args: _map_reply([]),
+        lambda *args, **options: _map_reply([]),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -302,7 +302,7 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
             raise ValueError("story storage unavailable")
         return [{"id": "example", "title": "Example"}]
 
-    def query(path, root, operation, args):
+    def query(path, root, operation, args, **options):
         return _map_reply([{"id": "part", "name": "Part", "kind": "component", "parent": "system"}])
 
     monkeypatch.setattr(core_explorer_http, "list_stories", stories)
@@ -355,7 +355,7 @@ def test_late_story_response_does_not_replace_newer_architecture(
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args: _map_reply([]),
+        lambda *args, **options: _map_reply([]),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -393,7 +393,7 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
         "steps": [{"node": "app.first", "lane": "app", "function": "first", "status": "claim"}],
     }
 
-    def query(path, root, operation, args):
+    def query(path, root, operation, args, **options):
         return _map_reply(
             [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}]
             if operation == "map"
