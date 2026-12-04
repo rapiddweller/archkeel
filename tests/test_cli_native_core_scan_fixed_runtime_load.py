@@ -70,31 +70,32 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
 
 
 @pytest.mark.parametrize(
-    ("source", "line"),
+    ("source", "line", "fixed_status"),
     [
-        ("import importlib\nimportlib.import_module(f'app')\n", 2),
-        ("import importlib\nimportlib.import_module(name)\n", 2),
+        ("import importlib\nimportlib.import_module(f'app')\n", 2, "UNKNOWN"),
+        ("import importlib\nimportlib.import_module(name)\n", 2, "PASS"),
         (
             "import importlib\ndef load():\n"
             "    name = 'app'\n    return importlib.import_module(name)\n",
             4,
+            "PASS",
         ),
-        ("import importlib as il\nil.import_module(name)\n", 2),
-        ("from importlib import import_module as load\nload(name)\n", 2),
-        ("import importlib\nimportlib.import_module(name='app')\n", 2),
-        ("import importlib\ngetattr(importlib, 'import_module')('app')\n", 2),
-        ("def load(name):\n    return __import__(name)\n", 2),
-        ("import builtins as b\nb.__import__ = print\nb.__import__('app')\n", 3),
-        ("import builtins\nbuiltins.__import__ = lambda name: 17\n__import__('app')\n", 3),
-        ("__builtins__['__import__'] = lambda name: 17\n__import__('app')\n", 2),
+        ("import importlib as il\nil.import_module(name)\n", 2, "PASS"),
+        ("from importlib import import_module as load\nload(name)\n", 2, "PASS"),
+        ("import importlib\nimportlib.import_module(name='app')\n", 2, "UNKNOWN"),
+        ("import importlib\ngetattr(importlib, 'import_module')('app')\n", 2, "PASS"),
+        ("def load(name):\n    return __import__(name)\n", 2, "PASS"),
+        ("import builtins as b\nb.__import__ = print\nb.__import__('app')\n", 3, "PASS"),
+        ("import builtins\nbuiltins.__import__ = lambda name: 17\n__import__('app')\n", 3, "PASS"),
+        ("__builtins__['__import__'] = lambda name: 17\n__import__('app')\n", 2, "PASS"),
     ],
 )
 def test_an_open_python_loader_is_listed_as_a_window(
-    release_core: Path, tmp_path: Path, source: str, line: int
+    release_core: Path, tmp_path: Path, source: str, line: int, fixed_status: str
 ) -> None:
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     result = verdict(release_core, root, "report")
-    assert rows(result)[FIXED] == "UNKNOWN"
+    assert rows(result)[FIXED] == fixed_status
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert result["exit_code"] == 1
     frame = result["frame"]
