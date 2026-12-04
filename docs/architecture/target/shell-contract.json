@@ -1018,8 +1018,7 @@
         "archkeel.explorer_stories",
         "archkeel.explorer_story_evidence",
         "archkeel.explorer_story_external",
-        "archkeel.explorer_story_spec",
-        "archkeel.explorer_story_sql"
+        "archkeel.explorer_story_spec"
       ],
       "responsibilities": [
         "Check story steps against source evidence and save the author's view specification."

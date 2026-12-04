@@ -744,7 +744,6 @@
       "label": "model-graph",
       "layer": "model",
       "packages": [
-        "native.archkeel_model.boundary_facts",
         "native.archkeel_model.condensation",
         "native.archkeel_model.constructs",
         "native.archkeel_model.cycles",
@@ -758,7 +757,6 @@
         "native.archkeel_model.modules",
         "native.archkeel_model.observed",
         "native.archkeel_model.ownership",
-        "native.archkeel_model.placement_facts",
         "native.archkeel_model.published_items",
         "native.archkeel_model.settings",
         "native.archkeel_model.symbol_inventory",
@@ -802,18 +800,6 @@
         }
       ],
       "public": [
-        "native.archkeel_model.boundary_facts:BoundaryFacts",
-        "native.archkeel_model.boundary_facts:Callable",
-        "native.archkeel_model.boundary_facts:Class",
-        "native.archkeel_model.boundary_facts:Entry",
-        "native.archkeel_model.boundary_facts:Origin",
-        "native.archkeel_model.boundary_facts:RouteBlock",
-        "native.archkeel_model.boundary_facts:Slot",
-        "native.archkeel_model.boundary_facts:Standard",
-        "native.archkeel_model.boundary_facts:positions_of",
-        "native.archkeel_model.boundary_facts:slots_of",
-        "native.archkeel_model.boundary_facts:standard_of",
-        "native.archkeel_model.boundary_facts:wrapped_of",
         "native.archkeel_model.condensation:component_members",
         "native.archkeel_model.constructs:ConstructMatch",
         "native.archkeel_model.constructs:ConstructSite",
@@ -857,7 +843,6 @@
         "native.archkeel_model.ownership:owners",
         "native.archkeel_model.ownership:source_modules",
         "native.archkeel_model.ownership:symbol_port",
-        "native.archkeel_model.placement_facts:Class",
         "native.archkeel_model.published_items:PublicItem",
         "native.archkeel_model.settings:Producer",
         "native.archkeel_model.settings:Settings",
@@ -994,17 +979,12 @@
       "label": "model-match",
       "layer": "model",
       "packages": [
-        "native.archkeel_model.boundary_allowances",
-        "native.archkeel_model.boundary_positions",
-        "native.archkeel_model.boundary_shapes",
-        "native.archkeel_model.boundary_surface",
         "native.archkeel_model.closed_path",
         "native.archkeel_model.component_cycles",
         "native.archkeel_model.construct_match",
         "native.archkeel_model.direction",
         "native.archkeel_model.direction_types",
         "native.archkeel_model.interface",
-        "native.archkeel_model.placement",
         "native.archkeel_model.written_doors"
       ],
       "responsibilities": [
@@ -1048,14 +1028,7 @@
         }
       ],
       "public": [
-        "native.archkeel_model.boundary_shapes:Leaf",
-        "native.archkeel_model.boundary_positions:Reading",
         "native.archkeel_model.closed_path:Step",
-        "native.archkeel_model.boundary_positions:Position",
-        "native.archkeel_model.boundary_positions:hygiene",
-        "native.archkeel_model.boundary_positions:read",
-        "native.archkeel_model.boundary_positions:receipt",
-        "native.archkeel_model.boundary_surface:unused_allowances",
         "native.archkeel_model.closed_path:Link",
         "native.archkeel_model.closed_path:cycle_path",
         "native.archkeel_model.component_cycles:ComponentCycle",
@@ -1086,8 +1059,6 @@
         "native.archkeel_model.interface:unresolved_publications",
         "native.archkeel_model.interface:withheld_cause",
         "native.archkeel_model.interface:withheld_hops",
-        "native.archkeel_model.placement:unused_allowances",
-        "native.archkeel_model.placement:violations",
         "native.archkeel_model.written_doors:unresolved_receipt",
         "native.archkeel_model.direction_types:Crossing",
         "native.archkeel_model.direction_types:Publication"
@@ -1386,7 +1357,6 @@
         "native.archkeel_eval.external",
         "native.archkeel_eval.interface",
         "native.archkeel_eval.layout",
-        "native.archkeel_eval.placement",
         "native.archkeel_eval.published",
         "native.archkeel_eval.unused_public"
       ],
@@ -1455,7 +1425,6 @@
         "native.archkeel_eval.external:dependency_scope",
         "native.archkeel_eval.interface:check",
         "native.archkeel_eval.layout:check",
-        "native.archkeel_eval.placement:check",
         "native.archkeel_eval.published:PublicUse",
         "native.archkeel_eval.published:Unused",
         "native.archkeel_eval.published:judge",
@@ -2358,7 +2327,6 @@
       "layer": "core",
       "packages": [
         "native.archkeel_core.hygiene",
-        "native.archkeel_core.hygiene_boundary",
         "native.archkeel_core.hygiene_entries",
         "native.archkeel_core.hygiene_graph",
         "native.archkeel_core.hygiene_interface",
