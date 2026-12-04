@@ -57,7 +57,8 @@ def _source(db: sqlite3.Connection, root: Path, args: Row) -> _SourceExcerpt:
     truncated_lines: list[int] = []
     index = 1
     fragment = bytearray()
-    line_bytes = content_bytes = 0
+    line_bytes = 0
+    previous_ends_cr = False
     with _source_path(root, name).open("rb") as stream:
         while True:
             chunk = stream.readline(65536)
@@ -65,18 +66,21 @@ def _source(db: sqlite3.Connection, root: Path, args: Row) -> _SourceExcerpt:
             ended = chunk.endswith(b"\n")
             if start <= index < start + count:
                 fragment.extend(chunk[: _SOURCE_LINE_BYTES - len(fragment)])
-                # Keep the last content byte even when the line ending spans reads.
-                if content := chunk.rstrip(b"\r\n"):
-                    content_bytes = line_bytes + len(content)
                 line_bytes += len(chunk)
                 if line_bytes and (ended or not chunk):
-                    size = content_bytes if ended else line_bytes
+                    size = line_bytes
+                    if ended:
+                        size -= 1
+                        # A full read can end between CR and LF.
+                        if chunk.endswith(b"\r\n") or (chunk == b"\n" and previous_ends_cr):
+                            size -= 1
                     cut = size > _SOURCE_LINE_BYTES
                     if cut:
                         truncated_lines.append(index)
                     lines.append(codecs.utf_8_decode(fragment[:size], "replace", not cut)[0])
                     fragment.clear()
-                    line_bytes = content_bytes = 0
+                    line_bytes = 0
+                previous_ends_cr = chunk.endswith(b"\r")
             if not chunk:
                 break
             if ended:

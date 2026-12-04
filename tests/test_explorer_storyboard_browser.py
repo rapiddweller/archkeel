@@ -211,12 +211,19 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
             }
         ],
     }
-    invalid_fields = iter([{"lines": [42]}, {"truncated_lines": [3]}])
+    reply_fields = iter(
+        [{"lines": [42]}, {"truncated_lines": [3]}, {"truncated_lines": None}, None]
+    )
 
     def source_reply(path, root, operation, arguments):
         assert operation == "source"
         assert arguments["reference"] == reference
-        return query(path, root, operation, arguments) | next(invalid_fields, {})
+        reply = query(path, root, operation, arguments)
+        fields = next(reply_fields, {})
+        if fields is None:
+            del reply["truncated_lines"]
+            return reply
+        return reply | fields
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     monkeypatch.setattr(core_explorer_http, "query", source_reply)
@@ -233,11 +240,26 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     invalid = (
                         "document.getElementById('notice').textContent === 'Invalid source reply.'"
                     )
-                    for _ in range(2):
+                    for _ in range(3):
                         page.evaluate("document.getElementById('notice').replaceChildren()")
                         page.evaluate(link + ".click()")
                         page.wait(invalid)
                         assert page.evaluate("document.querySelector('.story-board') !== null")
+                    page.evaluate(link + ".click()")
+                    page.wait(
+                        "document.querySelector('.source .unknown')?.textContent"
+                        " === 'Source truncation is unknown.'"
+                    )
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked').textContent")
+                        == "   1  " + source
+                    )
+                    back = (
+                        "[...document.querySelectorAll('#details button')]"
+                        ".find(button => button.textContent === 'Back to Story').click()"
+                    )
+                    page.evaluate(back)
+                    page.wait(link + " !== null")
                     page.evaluate(link + ".click()")
                     page.wait("document.querySelector('.source .marked') !== null")
                     assert (
@@ -254,10 +276,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                         page.evaluate("document.querySelector('.source .marked + div').textContent")
                         == "   2  def first():"
                     )
-                    page.evaluate(
-                        "[...document.querySelectorAll('#details button')]"
-                        ".find(button => button.textContent === 'Back to Story').click()"
-                    )
+                    page.evaluate(back)
                     page.wait("document.querySelector('.story-board') !== null")
             finally:
                 server.shutdown()

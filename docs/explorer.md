@@ -139,6 +139,7 @@ input records. Scan again before you rely on an approval.
 A source request takes a reference from the index. It checks the file content before
 returning the excerpt. Each line shows up to 4096 bytes of source text. `truncated_lines` lists
 the file line numbers with omitted text. Studio marks these lines in the excerpt.
+If an older reply omits `truncated_lines`, Studio reports that truncation is unknown.
 A call step describes static analysis. Runtime dispatch and
 deployment bindings require separate evidence.
 

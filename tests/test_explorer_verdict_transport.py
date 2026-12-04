@@ -26,11 +26,16 @@ from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
-def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "tail",
+    [b"!\n", b"\r\r\n", b"\r" * (65536 - 4096) + b"\n"],
+    ids=["ordinary", "content-cr", "split-crlf"],
+)
+def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path, tail: bytes) -> None:
     exact = b"a" * 4096
     split = "b" * 4093
     source = tmp_path / "source.py"
-    content = exact + b"\r\n" + exact + b"!\n" + (split + "😀").encode()
+    content = exact + b"\r\n" + exact + tail + b"keep\r\r\n" + (split + "😀").encode()
     source.write_bytes(content)
 
     def write(db: sqlite3.Connection) -> None:
@@ -44,10 +49,10 @@ def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path) -> None:
 
     path = tmp_path / "snapshot.sqlite"
     publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), write, "UNKNOWN")
-    answer = query(path, tmp_path, "source", {"reference": "ref", "start": 1, "limit": 3})
+    answer = query(path, tmp_path, "source", {"reference": "ref", "start": 1, "limit": 4})
     assert (answer["start"], answer["line"]) == (1, 2)
-    assert answer["truncated_lines"] == [2, 3]
-    assert answer["lines"] == [exact.decode(), exact.decode(), split]
+    assert answer["truncated_lines"] == [2, 4]
+    assert answer["lines"] == [exact.decode(), exact.decode(), "keep\r", split]
 
     registered = {}
 
@@ -56,19 +61,20 @@ def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path) -> None:
             registered[operation.__name__] = operation
 
     explorer_mcp._query_tools(Server(), path, tmp_path)
-    assert registered["source"]("ref", start=1, limit=3) == answer
+    assert registered["source"]("ref", start=1, limit=4) == answer
     with _ExplorerServer(path, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
-            client.request("GET", "/api/v1/source?reference=ref&start=1&limit=3")
+            client.request("GET", "/api/v1/source?reference=ref&start=1&limit=4")
             response = client.getresponse()
             assert response.status == 200 and json.loads(response.read()) == answer
         finally:
             server.shutdown()
             running.result(timeout=3)
 
-    source.write_bytes(content.replace(b"!", b"?"))
+    omitted = len(exact) * 2 + len(b"\r\n")
+    source.write_bytes(content[:omitted] + b"?" + content[omitted + 1 :])
     with pytest.raises(ValueError, match="changed"):
         query(path, tmp_path, "source", {"reference": "ref"})
 

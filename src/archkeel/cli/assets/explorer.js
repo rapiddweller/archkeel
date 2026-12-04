@@ -341,11 +341,14 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         drawArrows();
         const source = element("article", "", "source");
         source.append(element("h2", result.path));
+        if (result.truncated_lines === null) {
+            source.append(element("p", "Source truncation is unknown.", "unknown"));
+        }
         const code = element("pre", "");
         for (const [index, line] of result.lines.entries()) {
             const number = result.start + index;
             const row = element("div", String(number).padStart(4) + "  ", number === result.line ? "marked" : "");
-            if (result.truncated_lines.includes(number)) {
+            if (result.truncated_lines?.includes(number)) {
                 row.append(element("span", "[Line truncated]  ", "unknown"));
             }
             row.append(line);
