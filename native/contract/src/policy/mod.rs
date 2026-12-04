@@ -17,6 +17,7 @@ mod heads;
 mod issue;
 mod printable;
 mod reference;
+mod revision;
 mod scope;
 mod tree;
 
@@ -37,5 +38,6 @@ pub use baseline_value::{
 pub use baseline_write::{baseline_bytes, budget_word};
 pub use clip::{clip_inside, Clipped};
 pub use issue::{IssueKind, SourceProblem, TreeError, TreeIssue};
+pub use revision::ContractRevision;
 pub use scope::{declared_budgets, provenance_paths};
 pub use tree::{assemble_tree, assemble_tree_from, ContractTree, InsideMount};
