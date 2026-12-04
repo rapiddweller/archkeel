@@ -144,6 +144,34 @@ struct Files {
     native: Vec<String>,
 }
 
+/// Top-level names supplied by source roots.
+#[derive(Default)]
+pub(super) struct RootShadows(HashSet<String>);
+
+impl RootShadows {
+    fn add_path(&mut self, roots: &HashSet<String>, rel: &str) {
+        let source =
+            str::strip_suffix(rel, "/__init__.py").or_else(|| str::strip_suffix(rel, ".py"));
+        let native = || {
+            let suffix = str::rsplit_once(rel, '.')?.1;
+            matches!(suffix, "so" | "pyd").then_some(rel)
+        };
+        let Some(module) = source.or_else(native) else {
+            return;
+        };
+        let (directory, name) = str::rsplit_once(module, '/').unwrap_or(("", module));
+        if !str::is_empty(directory) && !roots.contains(directory) {
+            return;
+        }
+        let name = str::split_once(name, '.').map_or(name, |(module, _)| module);
+        self.0.insert(name.to_owned());
+    }
+
+    pub(super) fn shadows(&self, module: &str) -> bool {
+        self.0.contains(module)
+    }
+}
+
 /// The sources and the witnesses of writes outside the scan.
 pub(super) struct Outside {
     pub(super) modules: Vec<Module>,
@@ -152,13 +180,17 @@ pub(super) struct Outside {
     pub(super) written: HashSet<String>,
     pub(super) withheld: Vec<Withheld>,
     pub(super) unread: Vec<Record<GapFact>>,
+    pub(super) shadows: RootShadows,
 }
 
 impl Outside {
     pub(super) fn add_hazards(&mut self, scan: &[Module], imports: &mut [Written]) {
         let names = scan.iter().map(|module| module.name.clone()).collect();
-        let (literals, hazards) =
-            super::hazards_split::split((&self.modules, &self.binders, &self.bounds), imports);
+        let (literals, hazards) = super::hazards_split::split(
+            (&self.modules, &self.binders, &self.bounds),
+            imports,
+            &self.shadows,
+        );
         for (index, load) in &literals {
             let hit = reached(&load.target, &names);
             let module = &self.modules[*index];
@@ -219,17 +251,25 @@ impl Outside {
 /// Read files outside the scan once.
 pub(super) fn inspect(
     snapshot: &mut Snapshot,
-    (scan, selected): (&[Module], &[String]),
+    (roots, selected): (&[String], &[String]),
     writes: &mut ClassWrites,
 ) -> Outside {
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let files = walk(snapshot, &selected);
-    let roots = import_roots(scan);
+    let roots: HashSet<String> = roots
+        .iter()
+        .map(|root| {
+            root.trim_start_matches("./")
+                .trim_end_matches('/')
+                .to_owned()
+        })
+        .collect();
     let paths = selected
         .iter()
         .copied()
         .chain(files.python.iter().chain(&files.native).map(String::as_str));
-    paths.for_each(|rel| writes.add_path(&roots, rel));
+    let mut shadows = RootShadows::default();
+    paths.for_each(|rel| shadows.add_path(&roots, rel));
     let mut outside = Vec::new();
     let mut unread = Vec::new();
     for rel in &files.python {
@@ -257,6 +297,7 @@ pub(super) fn inspect(
         written: HashSet::new(),
         withheld: Vec::new(),
         unread,
+        shadows,
     }
 }
 
@@ -308,26 +349,6 @@ fn site_of(
         import_system,
         operation,
     })
-}
-
-/// The directories where the modules of the scan are found: the part of the path before the
-/// first name of the module (`src` for the module `app.page` in the directory `src/app`).
-fn import_roots(modules: &[Module]) -> HashSet<String> {
-    let mut roots = HashSet::new();
-    for module in modules {
-        let path = String::as_str(&module.rel);
-        let stem =
-            str::strip_suffix(path, "/__init__.py").or_else(|| str::strip_suffix(path, ".py"));
-        let tail = module.name.replace('.', "/");
-        let Some(found) = stem.and_then(|stem| str::strip_suffix(stem, String::as_str(&tail)))
-        else {
-            continue;
-        };
-        if str::is_empty(found) || str::ends_with(found, '/') {
-            roots.insert(str::trim_end_matches(found, '/').to_owned());
-        }
-    }
-    roots
 }
 
 fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Result<Module, String> {
