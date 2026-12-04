@@ -14,6 +14,41 @@ const PAGE: &str = "shop.src.presentation.page_x2e_ts";
 const ORDER: &str = "shop.src.domain.order_x2e_ts";
 const EXECUTION: &str = "UNKNOWN-0000000000000000";
 
+#[test]
+fn an_execution_pair_with_an_unseen_target_holds_edges_but_not_layout_or_assignment(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut reply = empty_reply(|_| {})?;
+    add_execution(&mut reply, EXECUTION, (PAGE, "shop.unseen"), PAGE, true)?;
+    let ingested = archkeel_store::ingest_typed(reply)?;
+    let contract = crate::tests::contract(|_| {}).ok_or("complete contract")?;
+    let settings = crate::gap_scope_tests::rooted().with_door_rules(true);
+    let model = Model::derive(&contract, &ingested, settings).map_err(|why| why.to_string())?;
+    let [gap] = model.pairs() else {
+        return Err("one execution pair".into());
+    };
+    assert!(gap.execution && !gap.observed);
+    let outcomes = crate::evaluate(&model, None);
+    for (id, verdict) in [
+        ("LAYOUT", crate::Conformity::Pass),
+        ("ASSIGNMENT", crate::Conformity::Pass),
+        ("REQUIRES", crate::Conformity::Unknown),
+    ] {
+        let result = outcomes
+            .iter()
+            .find(|row| row.rule() == id)
+            .unwrap()
+            .result();
+        assert_eq!(result.conformity(), verdict, "{id}: {:?}", result.holds());
+        assert_eq!(
+            result.holds().iter().any(|reason| matches!(reason,
+                Reason::NotComplete(Cause::PairGaps(pairs)) if pairs.ids().iter().flatten().any(|id| id == EXECUTION)
+            )),
+            id == "REQUIRES",
+        );
+    }
+    Ok(())
+}
+
 fn empty_reply(change: impl FnOnce(&mut Value)) -> Result<Reply, String> {
     let mut reply = crate::tests::reply_or_refusal(change)?.reply().clone();
     reply.facts.imports.clear();
@@ -106,7 +141,7 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
 #[test]
 fn an_execution_pair_holds_coverage_even_with_a_published_port(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let reply = empty_reply(|reply| {
+    let mut reply = empty_reply(|reply| {
         crate::gap_scope_tests::dropping(reply);
         reply["facts"]["capabilities"]["resolution_features"] = json!(["rust-item-routes-v2"]);
         reply["facts"]["validation"]["registered"][0]["optional_features"] =
@@ -114,7 +149,6 @@ fn an_execution_pair_holds_coverage_even_with_a_published_port(
         reply["facts"]["validation"]["interface"]["feature"] = json!("rust-item-routes-v2");
     })?;
     let settings = crate::gap_scope_tests::dropping_settings().with_door_rules(true);
-    let mut reply = reply;
     add_execution(&mut reply, EXECUTION, (PAGE, ORDER), ORDER, true)?;
     let ingested = archkeel_store::ingest_typed(reply)?;
     // AD-2260: publication and a grant do not approve a window or establish its effect.

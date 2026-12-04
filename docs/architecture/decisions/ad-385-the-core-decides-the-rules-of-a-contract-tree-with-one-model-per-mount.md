@@ -3,6 +3,9 @@
 **Status.** Accepted. Epic #880, WP6 contract lane. It replaces points 5 and 8 of [AD-379](ad-379-the-core-asks-the-shell-for-the-inside-contracts-and-decides-the-root-rules-of-a-tree.md) for the nine decided kinds of [AD-370](ad-370-the-core-decides-the-rule-kinds-of-modules-and-ownership.md), [AD-372](ad-372-the-core-projects-the-edges-and-decides-the-external-rule-kinds.md) and [AD-380](ad-380-the-core-decides-the-direction-rule-kinds.md).
 
 **Decision.**
+
+Superseded in part by [AD-3036](ad-3036-an-unseen-pair-end-holds-only-readers.md). The pair aggregate in point 4 holds run coverage only.
+
 1. `archkeel_model::ModelTree::tree` makes one `Model` for each contract of an assembled tree. Only the model makes one. The tree assembly marks each inside contract with a private field (`Contract::mount`). `Model::of` refuses a marked contract (`Unsupported::InsideRule`) at run time. The domain and the owner table of a mount hold only its own modules.
 2. A mount (`evaluate.py` `_inside_rule_results`): its owner is the root or the mount whose parent key is its owner key; its parent is the component of that id in the clipped contract of the owner (`_inside_parent_component`); its domain is each module of the domain of the owner that the parent owns; `archkeel_contract::policy::clip_inside` clips each claim to the parent (`_inside_source_domain`). Rule ids and component ids stay scoped (`parent:id`, AD-366), so each violation id and evidence id is the id of Python.
 3. Each kind reads, in the model of its contract: the domain for its source side, its receipt and its dynamic imports (`model.holds`, `model.selects`); every module for a target side and for the internal roots of `complete_external_scope`; the clipped components for its owners. `root_layout` reads the packages below the packages of the parent (`source_roots`). `allowed_dependency` stays a DECLARATION.

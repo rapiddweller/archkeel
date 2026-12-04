@@ -111,16 +111,6 @@ fn the_clean_run_passes_each_decided_rule() {
         .all(|(word, why)| word == "PASS" && why.is_none()));
 }
 
-/// Each decided rule is UNKNOWN because one kept pair gap holds it (slice S7, AD-384).
-fn all_held(found: Option<Vec<(String, Option<Reason>)>>) {
-    let found = found.unwrap_or_default();
-    assert_eq!(found.len(), 4, "the four decided rules load");
-    for (word, why) in found {
-        let held = matches!(why, Some(Reason::NotComplete(Cause::PairGaps(ref gaps))) if gaps.count() == 1);
-        assert!(word == "UNKNOWN" && held, "{word} {why:?}");
-    }
-}
-
 /// Each decided rule passes: no kept pair gap can change what it reads (slice S7, AD-384).
 fn all_pass(found: Option<Vec<(String, Option<Reason>)>>) {
     let found = found.unwrap_or_default();
@@ -134,13 +124,23 @@ fn all_pass(found: Option<Vec<(String, Option<Reason>)>>) {
 }
 
 #[test]
-fn a_pair_gap_to_a_module_outside_the_reply_holds_each_rule() {
+fn a_pair_gap_to_a_module_outside_the_reply_does_not_hold_layout() {
     let found = decided(
         unchanged,
         pair_gap("shop.src.main_x2e_ts", "shop.nowhere"),
         shop_settings(),
-    );
-    all_held(found);
+    )
+    .unwrap();
+    assert_eq!(found.len(), 4);
+    for (rule, (word, why)) in DECIDED.into_iter().zip(found) {
+        // AD-2260: layout does not read the pair, even when an endpoint is unobserved.
+        if rule == "LAYOUT" {
+            assert_eq!((word.as_str(), why), ("PASS", None));
+        } else {
+            let held = matches!(why, Some(Reason::NotComplete(Cause::PairGaps(ref gaps))) if gaps.count() == 1);
+            assert!(word == "UNKNOWN" && held, "{rule}: {word} {why:?}");
+        }
+    }
 }
 
 #[test]

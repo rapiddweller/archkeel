@@ -171,10 +171,15 @@ fn a_tree_keeps_every_pair_gap_that_a_root_alone_can_drop() {
         assert_eq!("the tree must load", "loaded");
         return;
     };
-    let found = models(&tree, allowed_pair_gap)
-        .map(|m| evaluate_tree(&m))
-        .unwrap_or_default();
-    assert!(held_by_gaps(&found, "ASSIGNMENT", 1));
+    let models = models(&tree, allowed_pair_gap).unwrap();
+    let root = models.root();
+    let scope = crate::proof::Scope::of(root, Some(&models));
+    let (holds, _) =
+        crate::scope_order::run_causes(root, crate::scope_order::RunCoverage::All, &scope);
+    assert!(holds.iter().any(
+        |reason| matches!(reason, Reason::NotComplete(Cause::PairGaps(gaps)) if gaps.count() == 1)
+    ));
+    assert_eq!(verdict(&evaluate_tree(&models), "ASSIGNMENT").0, "PASS");
 }
 
 /// True when the rule is UNKNOWN because `count` pair gaps hold it.
@@ -199,12 +204,9 @@ fn inner_gap(reply: &mut Value) {
     reply["facts"]["coverage"]["full_scope"] = json!(false);
 }
 
-/// Review of #1086 after #1084: a kept gap inside mount A holds the rule of A that reads it, and
-/// it does not release the rule of mount B that it cannot change. `drop_allowed_pair_gaps`
-/// keeps every gap of a tree and the reference engine holds each rule of the tree, so the gap
-/// scope of slice S7 never applies inside a tree (AD-385).
+/// AD-2260 keeps the pair in run coverage without holding a rule that does not read it.
 #[test]
-fn a_gap_inside_one_mount_holds_its_rule_and_releases_no_rule_of_another_mount() {
+fn a_gap_inside_one_mount_holds_its_edge_rule_and_not_other_assignment_rules() {
     let forbid = rule(
         "F",
         "forbidden_dependency",
@@ -229,9 +231,8 @@ fn a_gap_inside_one_mount_holds_its_rule_and_releases_no_rule_of_another_mount()
         .unwrap_or_default();
     // The gap order -> index can change the reading of `domain:F`.
     assert!(held_by_gaps(&found, "domain:F", 1));
-    // `data:B` reads the modules only, which no proven pair changes; still the tree holds it.
-    assert!(held_by_gaps(&found, "data:B", 1));
-    assert!(held_by_gaps(&found, "ASSIGNMENT", 1));
+    assert_eq!(verdict(&found, "data:B").0, "PASS");
+    assert_eq!(verdict(&found, "ASSIGNMENT").0, "PASS");
 }
 
 fn dynamic_import(source: &'static str) -> impl FnOnce(&mut Value) {

@@ -37,11 +37,12 @@ fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: 
 const OWNED: [bool; 2] = [true, true];
 
 #[test]
-fn a_gap_with_an_end_outside_the_reply_holds_each_reading() {
+fn an_unobserved_end_holds_edge_readers_only() {
     let gap = kept("a.x", "b.y", false, OWNED, false);
+    // AD-2260: the rule must read the evidence that the gap can change.
+    assert!(!intersects(&gap, &Reads::NoEdge));
+    assert!(!intersects(&gap, &Reads::Modules("b")));
     for reads in [
-        Reads::NoEdge,
-        Reads::Modules,
         Reads::ExternalImports(None),
         Reads::Members(vec!["z"]),
         Reads::Interface,
@@ -55,7 +56,7 @@ fn a_gap_with_an_end_outside_the_reply_holds_each_reading() {
 fn a_reading_without_edges_is_never_held_by_a_proven_pair() {
     let gap = kept("a.x", "b.y", true, [false, false], true);
     assert!(!intersects(&gap, &Reads::NoEdge));
-    assert!(!intersects(&gap, &Reads::Modules));
+    assert!(!intersects(&gap, &Reads::Modules("b")));
     assert!(intersects(&gap, &Reads::Every));
 }
 

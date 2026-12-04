@@ -47,6 +47,7 @@ impl Scope {
 
     pub(crate) fn rule_holds(&self, layout: bool) -> impl Iterator<Item = &Reason> {
         self.holds.iter().filter(move |reason| match reason {
+            Reason::NotComplete(Cause::PairGaps(_)) => false,
             Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_)) => !layout,
             _ => true,
         })
@@ -65,7 +66,7 @@ fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph) -> Scope {
         unread.push(Part::MountedTree);
     }
     holds.extend(graph.incomplete().iter().copied().map(Reason::Incomplete));
-    // Keep the aggregate for mounted contracts (AD-385).
+    // Keep the aggregate for run coverage (AD-385). Rules read pairs through their own scopes.
     if tree.is_some_and(|tree| !tree.mounts().is_empty()) {
         let gaps = graph
             .observed()

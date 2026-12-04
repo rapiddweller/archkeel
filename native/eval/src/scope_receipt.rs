@@ -7,7 +7,9 @@
 
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
-use crate::pair_reads::{hold, intersects, intersects_window, reads, sides_match, Reads};
+use crate::pair_reads::{
+    hold, intersects, intersects_window, missing_assignment, reads, sides_match, Reads,
+};
 use crate::requires::{pair_dropped, pair_permitted};
 use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
@@ -33,6 +35,9 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .filter(|gap| {
             if gap.execution {
                 return intersects_window(model, gap, &reading);
+            }
+            if let Reads::Modules(scope) = &reading {
+                return missing_assignment(model, gap, scope);
             }
             reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target))
                 && (!matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))

@@ -21,7 +21,7 @@
 //!   owner).
 //!
 //! The proof needs both ends to be modules of the reply: an end that the scan did not see can
-//! have imports that no reach saw, so such a gap holds every rule, as a kept one does.
+//! have imports that no reach saw, so such a gap can hold a rule that reads edges.
 //!
 //! Every other kind reads as for a kept gap: a dropped gap holds a `forbidden_dependency` rule
 //! when its ends lie on the sides, which the drop rule does not check.

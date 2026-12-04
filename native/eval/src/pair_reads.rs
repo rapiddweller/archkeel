@@ -14,7 +14,7 @@ use crate::selection::{dependency_sides, Selection};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Reads<'r> {
     NoEdge,
-    Modules,
+    Modules(&'r str),
     ExternalImports(Option<&'r str>),
     Sides([Selection<'r>; 2]),
     SourceNames([Selection<'r>; 2]),
@@ -27,6 +27,7 @@ pub(crate) enum Reads<'r> {
 pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
     let components = model.contract().components();
     match rule {
+        Rule::CompleteAssignment(rule) => Reads::Modules(rule.source().as_text()),
         Rule::ForbiddenDependency(rule) if *rule.indirect() => Reads::Every,
         Rule::ForbiddenDependency(rule) if *rule.source_symbol_only() => {
             Reads::SourceNames(dependency_sides(rule, components))
@@ -55,8 +56,7 @@ pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
 fn by_kind(kind: RuleKind) -> Reads<'static> {
     use RuleKind as K;
     match kind {
-        K::RootLayout | K::LayerOrder | K::FileSize => Reads::NoEdge,
-        K::CompleteAssignment => Reads::Modules,
+        K::RootLayout | K::LayerOrder | K::FileSize | K::CompleteAssignment => Reads::NoEdge,
         K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
         K::InterfaceBoundary => Reads::Interface,
         K::ForbiddenDependency
@@ -78,13 +78,12 @@ pub(crate) fn intersects_window(model: &Model, gap: &PairGap, reading: &Reads<'_
 }
 
 pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
-    if !gap.observed {
-        return true;
-    }
     let ends = [gap.source.as_str(), gap.target.as_str()];
     let owned = gap.owners.map(|owner| owner.is_some());
     match reads {
-        Reads::NoEdge | Reads::Modules => false,
+        // AD-2260: an unresolved edge cannot change a rule that does not read edges.
+        Reads::NoEdge | Reads::Modules(_) => false,
+        _ if !gap.observed => true,
         Reads::ExternalImports(dependency) if gap.dispatch => {
             dependency.is_some_and(|name| in_scope(ends[1], name))
         }
@@ -116,6 +115,24 @@ pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
         }
         Reads::Every => true,
     }
+}
+
+/// An unresolved source module can hide a nonblank file with no unique owner.
+pub(crate) fn missing_assignment(model: &Model, gap: &PairGap, scope: &str) -> bool {
+    !gap.execution
+        && !gap.observed
+        && [&gap.source, &gap.target]
+            .into_iter()
+            .zip(gap.owners)
+            .any(|(name, owner)| {
+                owner.is_none()
+                    && model.selects(name)
+                    && in_scope(name, scope)
+                    && !model
+                        .graph()
+                        .module_rows()
+                        .any(|(_, module)| module.name() == name)
+            })
 }
 
 pub(crate) fn sides_match(sides: &[Selection<'_>; 2], ends: [&str; 2], owned: [bool; 2]) -> bool {

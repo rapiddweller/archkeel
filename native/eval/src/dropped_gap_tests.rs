@@ -206,15 +206,18 @@ fn a_duplicate_dropped_gap_is_one_pair_shown_once() {
 }
 
 #[test]
-fn a_dropped_gap_to_a_module_that_the_scan_did_not_see_holds_every_rule() {
-    // `data` owns the unseen module by its package, so the drop rule drops the gap; the unseen
-    // end can stand for imports that no reach saw, so it holds each rule, the cycles too.
+fn a_dropped_gap_to_an_owned_unseen_module_holds_edge_readers() {
+    // AD-2260: the unseen end can change edges, but `data` owns it and the pair is not layout evidence.
     let ghost = "shop.src.data.ghost_x2e_ts";
     let shown = [format!("{} -> {ghost}", MAIN.0)];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
     let found = dropped(without(NAMING), gap(MAIN.0, ghost));
     assert_eq!(found.0.len(), 7, "{:?}", found.0);
     for rule in found.0.keys() {
+        if matches!(rule.as_str(), "LAYOUT" | "ASSIGNMENT") {
+            assert_eq!(found.0[rule], ("PASS".to_owned(), None));
+            continue;
+        }
         assert!(
             dropped_held(&found, rule, &shown),
             "{rule}: {:?}",

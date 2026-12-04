@@ -180,12 +180,11 @@ fn a_gap_along_a_requires_that_closes_a_component_cycle_is_kept() {
 }
 
 #[test]
-fn a_gap_from_a_module_that_the_scan_did_not_see_holds_every_rule() {
-    // Review S1 (c): the source end is outside the reply, the target end is a module of it.
+fn an_unseen_source_holds_edge_readers_and_assignment_but_not_layout() {
+    // AD-2260: the missing source can hide an assignment violation, but the pair is not layout evidence.
     let shown = [format!("shop.nowhere -> {}", MAIN.0)];
     let found = run(unchanged, gap("shop.nowhere", MAIN.0), rooted()).unwrap_or_else(failed);
     for rule in [
-        "LAYOUT",
         "ASSIGNMENT",
         "EXTERNAL-SHOP",
         "DOMAIN-NO-DATA",
@@ -197,4 +196,5 @@ fn a_gap_from_a_module_that_the_scan_did_not_see_holds_every_rule() {
             found.0.get(rule)
         );
     }
+    assert_eq!(found.0["LAYOUT"], ("PASS".to_owned(), None));
 }
