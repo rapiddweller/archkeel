@@ -50,6 +50,7 @@
     if (S.selection && !level.component_ids.includes(S.selection.id)
         && !REPORT_SCENE.atlasModules(level, nextView).some((item) => item.id === S.selection.id)) S.selection = null;
     render();
+    fit(true, { whole: true });
   }
 
 
@@ -166,5 +167,5 @@
     S.selection = null;
     setTargetDetails(false);
     S.module = null; S.cell = null;
-    positions = Object.create(null); render(); fit(whole, { whole }); focusCurrentLevel();
+    positions = Object.create(null); render(); fit(true, { whole: true }); focusCurrentLevel();
   }

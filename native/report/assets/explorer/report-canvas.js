@@ -430,7 +430,7 @@
     fittedKey = key;
     if (event.detail.whole) return;
     requestAnimationFrame(() => {
-      if (key === fittedKey) F.fit(!F.state().scene?.moduleOverview);
+      if (key === fittedKey) F.fit(true, { whole: true });
     });
   });
   addEventListener("popstate", closePop, { capture: true });

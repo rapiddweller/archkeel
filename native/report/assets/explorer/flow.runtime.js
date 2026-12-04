@@ -910,6 +910,16 @@
       scrollRemainderY = nextScroll - canvas.scrollTop;
     }
     zoomValue.textContent = `${Math.round(transform.k * 100)}%`;
+    const toolbar = root.querySelector(".ak-top-left");
+    if (toolbar) {
+      let note = toolbar.querySelector(".atlas-fit-note");
+      if (!note) {
+        note = document.createElement("span");
+        note.className = "atlas-fit-note";
+        toolbar.append(note);
+      }
+      note.textContent = transform.k < READABLE_SCALE ? "Overview: zoom in to read." : "";
+    }
     markOverflow();
   }
 
@@ -1451,6 +1461,7 @@
     if (S.selection && !level.component_ids.includes(S.selection.id)
         && !REPORT_SCENE.atlasModules(level, nextView).some((item) => item.id === S.selection.id)) S.selection = null;
     render();
+    fit(true, { whole: true });
   }
 
 
@@ -1567,7 +1578,7 @@
     S.selection = null;
     setTargetDetails(false);
     S.module = null; S.cell = null;
-    positions = Object.create(null); render(); fit(whole, { whole }); focusCurrentLevel();
+    positions = Object.create(null); render(); fit(true, { whole: true }); focusCurrentLevel();
   }
 
   // Render a level of the atlas: its layout, boxes, edges, crumbs, and the notice of an unknown scope.
@@ -1789,7 +1800,12 @@
     cardHeights.clear(); scene.nodes.forEach((node) => {
       node.inventory = S.view === "target" ? "" : atlasInventory(node, inventoryComplete);
       node.inventoryLines = wrapText(node.inventory, CARD.w - 32, `11px ${monoFontFamily}`).length;
-      cardHeights.set(node.id, (scene.moduleOverview ? 144 : 178) + (node.inventoryLines - 1) * 14);
+      if (scene.componentOverview) {
+        node.meta = node.inventory;
+        cardHeights.set(node.id, 78);
+      } else {
+        cardHeights.set(node.id, 144 + (node.inventoryLines - 1) * 14);
+      }
     }); CARD.h = Math.max(144, ...cardHeights.values());
     const generation = layoutGeneration;
     if (!scene.nodes.length) {
@@ -1895,11 +1911,11 @@
           const last = lines[allowed - 1];
           last.textContent = last.textContent.trimEnd().slice(0, -1) + "…";
         }
-        if (S.view !== "target") {
+        if (S.view !== "target" && !scene.componentOverview) {
           if (node.inventory) group.appendChild(createWrappedText(node.inventory,
             { class: "atlas-weight", x: "16", y: "129" }, CARD.w - 32, `11px ${monoFontFamily}`, 14));
         }
-        if (S.view !== "target" && !scene.moduleOverview && node.component) {
+        if (S.view !== "target" && !scene.componentOverview && !scene.moduleOverview && node.component) {
           const findingCount = atlasComponentFindingCount(node.id);
           const chipText = window.ArchkeelReportScene.deviationChipText(atlasInsideDeviations(node.id));
           // Each chip, and each part of the deviation chip, has its own line inside the box (issue 1694).

@@ -93,6 +93,16 @@
       scrollRemainderY = nextScroll - canvas.scrollTop;
     }
     zoomValue.textContent = `${Math.round(transform.k * 100)}%`;
+    const toolbar = root.querySelector(".ak-top-left");
+    if (toolbar) {
+      let note = toolbar.querySelector(".atlas-fit-note");
+      if (!note) {
+        note = document.createElement("span");
+        note.className = "atlas-fit-note";
+        toolbar.append(note);
+      }
+      note.textContent = transform.k < READABLE_SCALE ? "Overview: zoom in to read." : "";
+    }
     markOverflow();
   }
 
