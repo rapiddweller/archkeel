@@ -7,6 +7,42 @@ use archkeel_snapshot::test_tree::Tree;
 use crate::collect::tests::{assembled_facts, provenance, request};
 
 #[test]
+fn incomplete_page_keeps_hold_and_only_proven_standalone_writes() {
+    let part = "shared = 2;\n";
+    let artifact = format!("(function () {{\nlet shared = 0;\n\n{part}}})();\n");
+    for (extra, standalone) in [
+        ("<template><p>Uncertain</p></template>", false),
+        (
+            "<template><p>Uncertain</p></template><script src=\"b.js\"></script>",
+            true,
+        ),
+    ] {
+        let page = format!("<script>{artifact}</script>{extra}");
+        let facts = assembled_facts(
+            &page,
+            &artifact,
+            "assembly.json",
+            part,
+            "src/index.html",
+            true,
+        );
+        assert!(facts.gaps.iter().any(|gap| {
+            gap.title == "The declared assembly context is incomplete"
+                && gap.data.data().window_inventory_incomplete
+        }));
+        let found = facts.evidence.iter().any(|evidence| {
+            evidence.file == "src/b.js"
+                && evidence.excerpt == "shared = 2"
+                && facts.gaps.iter().any(|gap| {
+                    gap.title == "Global write in a scanned module"
+                        && gap.evidence_ids.contains(&evidence.id)
+                })
+        });
+        assert_eq!(found, standalone, "{extra}");
+    }
+}
+
+#[test]
 fn page_markup_does_not_confuse_script_text_with_an_independent_load() {
     let first = "let historyMode = false;\n";
     let second = "historyMode = true;\nlet oncanvas = 1;\noncanvas = 2;\n";

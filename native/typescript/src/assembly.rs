@@ -30,6 +30,7 @@ pub(crate) struct File {
 pub(crate) struct Context {
     pub files: BTreeMap<String, File>,
     pub page: Vec<u8>,
+    pub complete: bool,
 }
 
 #[derive(Deserialize)]
@@ -135,10 +136,25 @@ pub(crate) fn read(
     if page.contains(&0) {
         return None;
     }
+    Some(page_context(
+        parsers,
+        source,
+        spans,
+        files,
+        page,
+        &manifest.artifact,
+    ))
+}
+
+fn page_context(
+    parsers: &mut Parsers,
+    source: Vec<u8>,
+    spans: Vec<Part>,
+    mut files: BTreeMap<String, File>,
+    page: Vec<u8>,
+    artifact: &str,
+) -> Context {
     let scripts = script_sources(&page);
-    if scripts.admission_incomplete {
-        return None;
-    }
     let matches = scripts
         .loaded
         .iter()
@@ -151,11 +167,20 @@ pub(crate) fn read(
             _ => false,
         })
         .count();
-    if matches != 1 {
-        return None;
+    let complete = !scripts.admission_incomplete
+        && matches == 1
+        && measure(parsers, &source, &spans, &mut files, artifact).is_some();
+    if !complete {
+        for file in files.values_mut() {
+            file.writes.clear();
+            file.unresolved.clear();
+        }
     }
-    measure(parsers, &source, &spans, &mut files, &manifest.artifact)?;
-    Some(Context { files, page })
+    Context {
+        files,
+        page,
+        complete,
+    }
 }
 
 fn measure(

@@ -234,10 +234,15 @@ impl Collection<'_> {
             })
             .flatten();
         let reason = if let Some(context) = context {
+            let complete = context.complete;
             self.assembly = context.files;
             self.assembly_page = Some((assembly.page.clone(), context.page));
             self.page_loads(&assembly.page);
-            "Runtime dispatch coverage for the assembled context is incomplete"
+            if complete {
+                "Runtime dispatch coverage for the assembled context is incomplete"
+            } else {
+                "The declared assembly context is incomplete"
+            }
         } else {
             "The declared assembly context is incomplete"
         };
