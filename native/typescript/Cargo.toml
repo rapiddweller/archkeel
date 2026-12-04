@@ -17,6 +17,7 @@ archkeel-facts.workspace = true
 archkeel-pytext.workspace = true
 archkeel-snapshot.workspace = true
 archkeel-wire.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tree-sitter.workspace = true
 tree-sitter-typescript.workspace = true

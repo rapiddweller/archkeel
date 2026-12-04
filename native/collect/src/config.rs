@@ -14,7 +14,7 @@ use toml::{Table, Value};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
 const REQUIRED: [&str; 2] = ["roots", "namespace"];
-const OPTIONAL: [&str; 12] = [
+const OPTIONAL: [&str; 14] = [
     "contract",
     "language",
     "tsconfig",
@@ -22,6 +22,8 @@ const OPTIONAL: [&str; 12] = [
     "collector_output_limit_bytes",
     "collector_timeout_seconds",
     "bundler",
+    "assembly_manifest",
+    "assembly_page",
     "exclude_test_sources",
     "python",
     "import_roots_ambiguous",
@@ -70,6 +72,8 @@ pub(crate) struct Config {
     pub contract: Option<String>,
     pub tsconfig: String,
     pub bundler: bool,
+    pub assembly_manifest: Option<String>,
+    pub assembly_page: Option<String>,
     pub exclude_test_sources: bool,
     pub python: Option<String>,
     pub import_roots_ambiguous: bool,
@@ -123,7 +127,8 @@ fn settings(
         return Err(invalid(
             "[scan] requires roots, namespace, and contract; language, tsconfig, \
              collector_argv, collector_output_limit_bytes, collector_timeout_seconds, \
-             bundler, exclude_test_sources, python, import_roots_ambiguous and root are optional",
+             bundler, assembly_manifest, assembly_page, exclude_test_sources, python, \
+             import_roots_ambiguous and root are optional",
         ));
     }
     stated_root(scan)?;
@@ -152,6 +157,7 @@ fn settings(
             "scan.bundler is only valid when scan.language is typescript",
         ));
     }
+    let (assembly_manifest, assembly_page) = assembly_paths(scan, language)?;
     collector_limits(scan)?;
     let roots = roots(scan)?;
     let namespace = namespace(scan, language == "python")?;
@@ -193,11 +199,33 @@ fn settings(
         contract,
         tsconfig,
         bundler,
+        assembly_manifest,
+        assembly_page,
         exclude_test_sources,
         python,
         import_roots_ambiguous,
         rust_type_reach,
     })
+}
+
+fn assembly_paths(
+    scan: &Table,
+    language: &str,
+) -> Result<(Option<String>, Option<String>), Refused> {
+    let manifest = scan
+        .get("assembly_manifest")
+        .map(|value| safe_path(value, "scan.assembly_manifest", false))
+        .transpose()?;
+    let page = scan
+        .get("assembly_page")
+        .map(|value| safe_path(value, "scan.assembly_page", false))
+        .transpose()?;
+    if manifest.is_some() != page.is_some() || (manifest.is_some() && language != "typescript") {
+        return Err(invalid(
+            "scan.assembly_manifest and scan.assembly_page require a TypeScript scan",
+        ));
+    }
+    Ok((manifest, page))
 }
 
 fn type_reach_flag(scan: &Table, language: &str) -> Result<bool, Refused> {

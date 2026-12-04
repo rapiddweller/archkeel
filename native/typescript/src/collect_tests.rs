@@ -28,6 +28,7 @@ pub(crate) fn request(tree: &Tree, exclude_test_sources: bool) -> TypeScriptRequ
         resolver: TypeScriptSettings {
             tsconfig: "tsconfig.json".to_owned(),
             bundler: false,
+            assembly: None,
         },
     }
 }
@@ -201,7 +202,7 @@ fn with_scope_keeps_the_write_unresolved() {
         .iter()
         .find(|span| span.excerpt == "window.changed = 1")
         .expect("the assignment stays unresolved");
-    assert!(parsed.runtime_site(assignment, "test").is_none());
+    assert!(parsed.runtime_site(assignment, "test").is_some());
 }
 
 #[test]
@@ -220,7 +221,7 @@ fn direct_eval_keeps_the_enclosing_scope_unresolved() {
             .iter()
             .find(|span| span.excerpt == "window.changed = 1")
             .expect("the assignment stays unresolved");
-        assert!(parsed.runtime_site(assignment, "test").is_none());
+        assert!(parsed.runtime_site(assignment, "test").is_some());
     }
 }
 
@@ -347,4 +348,130 @@ fn loop_member_of_a_local_parameter_has_unknown_object_identity() {
         .global_accesses
         .iter()
         .any(|span| span.excerpt == "target.x"));
+}
+
+pub(crate) fn assembled_facts(
+    page: &str,
+    artifact: &str,
+    manifest_path: &str,
+    part_b: &str,
+    page_path: &str,
+    live: bool,
+) -> crate::collected::Facts {
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js"]}"#,
+        ),
+        ("assembly.json", manifest),
+        ("src/a.js", "let shared = 0;\n"),
+        ("src/b.js", part_b),
+        ("out.js", artifact),
+        ("src/index.html", page),
+    ]);
+    let mut request = request(&tree, true);
+    request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+        manifest: manifest_path.to_owned(),
+        page: page_path.to_owned(),
+    });
+    crate::collect::gather(&request, provenance(), live).0
+}
+
+#[test]
+fn selected_page_assembly_keeps_fragment_evidence_and_real_global_write() {
+    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
+    let page = format!("<script>{artifact}</script>");
+    let facts = assembled_facts(
+        &page,
+        artifact,
+        "assembly.json",
+        "shared = 2;\nwindow.actual = 1;\n",
+        "src/index.html",
+        true,
+    );
+    assert!(!facts
+        .gaps
+        .iter()
+        .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
+            && gap.data.data().window_inventory_incomplete
+    }));
+    assert!(facts.page_loads.iter().any(|load| match &load.target {
+        archkeel_facts::page_load::PageLoadTarget::Inline { writes } => {
+            load.page == "src/index.html" && writes.iter().any(|write| write.site.is_some())
+        }
+        _ => false,
+    }));
+    let writes: Vec<_> = facts
+        .gaps
+        .iter()
+        .filter(|gap| gap.title == "Global write in a scanned module")
+        .collect();
+    assert_eq!(writes.len(), 1);
+    let site = writes[0].data.data().runtime_site.as_ref().unwrap();
+    assert_eq!(site.path, "src/b.js");
+    assert!(writes[0]
+        .evidence_ids
+        .iter()
+        .any(|id| facts.evidence.iter().any(|evidence| &evidence.id == id
+            && evidence.file == "src/b.js"
+            && evidence.line == 2)));
+}
+
+#[test]
+fn missing_ambiguous_stale_or_opaque_context_is_incomplete() {
+    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
+    for (page, output, manifest, selected_page) in [
+        (
+            format!("<script>{artifact}</script>"),
+            artifact,
+            "missing.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script>"),
+            artifact,
+            "assembly.json",
+            "src/missing.html",
+        ),
+        (
+            "<p>no script</p>".to_owned(),
+            artifact,
+            "assembly.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script><script>{artifact}</script>"),
+            artifact,
+            "assembly.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script>"),
+            "stale",
+            "assembly.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script><template></template>"),
+            artifact,
+            "assembly.json",
+            "src/index.html",
+        ),
+    ] {
+        let facts = assembled_facts(
+            &page,
+            output,
+            manifest,
+            "shared = 2;\nwindow.actual = 1;\n",
+            selected_page,
+            true,
+        );
+        assert!(facts
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    }
 }

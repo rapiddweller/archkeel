@@ -15,6 +15,7 @@ use tree_sitter_typescript::{LANGUAGE_TSX, LANGUAGE_TYPESCRIPT};
 use crate::kinds::KindMap;
 use crate::places::PlaceQuery;
 use crate::scan::Kinds;
+use crate::tree::nodes::named_children;
 
 /// One grammar with the node kinds that import extraction matches.
 pub(crate) struct Grammar {
@@ -100,4 +101,72 @@ impl Parsers {
         };
         Some((tree, grammar))
     }
+}
+
+/// Check that the selected parts occupy the body of one synchronous, zero-argument function.
+pub(crate) fn bounded_wrapper(
+    root: tree_sitter::Node<'_>,
+    source: &[u8],
+    parts: &[std::ops::Range<usize>],
+) -> bool {
+    let top: Vec<_> = named_children(root)
+        .into_iter()
+        .filter(|node| node.kind() != "comment")
+        .collect();
+    let Some(last) = top.last() else {
+        return false;
+    };
+    if top.len() > 2
+        || top.len() == 2
+            && !matches!(
+                top[0].utf8_text(source),
+                Ok("\"use strict\";" | "'use strict';")
+            )
+        || last.kind() != "expression_statement"
+    {
+        return false;
+    }
+    let Some(call) = named_children(*last).first().copied() else {
+        return false;
+    };
+    if call.kind() != "call_expression" {
+        return false;
+    }
+    let Some(function) = call.child_by_field_name("function") else {
+        return false;
+    };
+    let Some(function) = (function.kind() == "parenthesized_expression")
+        .then(|| named_children(function).first().copied())
+        .flatten()
+    else {
+        return false;
+    };
+    if function.kind() != "function_expression"
+        || (0..function.child_count())
+            .filter_map(|index| function.child(index))
+            .any(|child| child.kind() == "async")
+        || call
+            .child_by_field_name("arguments")
+            .is_none_or(|arguments| !named_children(arguments).is_empty())
+        || function
+            .child_by_field_name("parameters")
+            .is_none_or(|parameters| !named_children(parameters).is_empty())
+    {
+        return false;
+    }
+    let Some(body) = function.child_by_field_name("body") else {
+        return false;
+    };
+    if named_children(body)
+        .iter()
+        .filter(|node| node.kind() != "comment")
+        .any(|node| {
+            !parts
+                .iter()
+                .any(|part| node.start_byte() >= part.start && node.end_byte() <= part.end)
+        })
+    {
+        return false;
+    }
+    true
 }

@@ -27,7 +27,7 @@ row! {
     pub(super),
     Location { path: String, line: i64 }
     Detail { source: String, target: Option<String>, cause: String, evidence: Vec<String>, possible: bool, members: Vec<String> }
-    Component { id: String, name: String, parent: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
+    Component { id: String, name: String, parent: Option<String>, part: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
     Module { name: String, path: String, component: Option<String>, language: String, part: Option<String>, fact_id: Option<String>, evidence_id: Option<String> }
     Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String>, target_file: Option<String> }
     Totals { components: usize, modules: usize, component_edges: usize, requires: usize, layers: usize }
@@ -43,7 +43,7 @@ row! {
     CollectionGap { kind: String, subjects: Vec<String>, reason: String, evidence: Vec<String>, detail: Option<String> }
     Holds { rules: BTreeMap<String, RuleHolds> }
     Interface { id: String, source: String, target: String, title: String, schema: String }
-    SystemPart { id: String, rules: Vec<String> }
+    SystemPart { id: String, title: String, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, provides: Vec<String>, rules: Vec<String> }
     PremiseRow { kind: String, subject: String }
     ReachRow { user_code: bool }
     Note { code: String, text: String }
@@ -93,6 +93,7 @@ pub(super) struct Frame {
     pub(super) topology: Option<Topology>,
     /// What crosses between the parts of a system: a crossing that is no import.
     pub(super) interfaces: Vec<Interface>,
+    pub(super) system_parts: Vec<SystemPart>,
     /// The title of the system of a system frame, empty for the run of one configuration.
     pub(super) system_title: String,
     pub(super) rule_parts: BTreeMap<String, String>,
@@ -207,13 +208,15 @@ impl Frame {
             explain: field(frame, "explain"),
             interfaces: field(&frame["system"], "interfaces"),
             rule_parts: system_parts
-                .into_iter()
+                .iter()
                 .flat_map(|part| {
                     part.rules
-                        .into_iter()
+                        .iter()
+                        .cloned()
                         .map(move |rule| (rule, part.id.clone()))
                 })
                 .collect(),
+            system_parts,
             system_title: frame["system"]["title"]
                 .as_str()
                 .unwrap_or_default()

@@ -44,6 +44,7 @@ pub struct Snapshot {
     // The directories above the root, which the format lookup must also cover.
     depth: usize,
     inputs: BTreeMap<String, (String, bool)>,
+    captured: HashMap<String, Vec<u8>>,
     // The snapshot does not change during one collection, so each real path is looked up once.
     reals: HashMap<String, Option<String>>,
     oversized: BTreeSet<String>,
@@ -79,6 +80,7 @@ impl Snapshot {
             root,
             depth,
             inputs: BTreeMap::new(),
+            captured: HashMap::new(),
             reals: HashMap::new(),
             oversized: BTreeSet::new(),
             walked: HashSet::new(),
@@ -146,31 +148,62 @@ impl Snapshot {
     ///
     /// A file over `MAX_FILE_BYTES` is not held in memory: it gives `None`, and `size_gap` names it.
     pub fn read(&mut self, rel: &str) -> Option<Vec<u8>> {
-        if !self.is_file(rel) {
-            return None;
-        }
-        let mut raw = Vec::new();
-        let read = File::open(self.absolute(rel))
-            .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut raw));
-        match read {
-            Ok(_) if raw.len() as u64 > MAX_FILE_BYTES => {
-                self.oversized.insert(rel.to_owned());
-                None
+        let real = self.real(rel);
+        let captured = real
+            .as_ref()
+            .and_then(|real| self.captured.get(real).cloned());
+        let raw = if let Some(raw) = captured {
+            raw
+        } else {
+            if !self.is_file(rel) {
+                return None;
             }
-            Ok(_) => {
-                if !crate::work::permits(&self.root, rel, &raw) {
-                    return None;
-                }
-                let selected = self.inputs.get(rel).is_some_and(|(_, selected)| *selected);
-                self.inputs.insert(rel.to_owned(), (digest(&raw), selected));
-                Some(raw)
-            }
-            Err(_) => {
+            let mut raw = Vec::new();
+            if File::open(self.absolute(real.as_deref()?))
+                .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut raw))
+                .is_err()
+            {
                 self.problems
                     .insert(format!("Unreadable resolver input: {rel}"));
-                None
+                return None;
             }
+            if raw.len() as u64 > MAX_FILE_BYTES {
+                self.oversized.insert(rel.to_owned());
+                return None;
+            }
+            raw
+        };
+        if !crate::work::permits(&self.root, rel, &raw) {
+            return None;
         }
+        let selected = self.inputs.get(rel).is_some_and(|(_, selected)| *selected);
+        self.inputs.insert(rel.to_owned(), (digest(&raw), selected));
+        Some(raw)
+    }
+
+    /// Capture one input so later reads, including aliases, use the same bytes and digest.
+    pub fn capture(&mut self, rel: &str) -> Option<Vec<u8>> {
+        let real = self.real(rel)?;
+        let recorded = self.inputs.contains_key(rel);
+        let previous: Vec<_> = self
+            .inputs
+            .iter()
+            .filter(|(path, _)| self.reals.get(*path).and_then(Option::as_ref) == Some(&real))
+            .map(|(path, entry)| (path.clone(), entry.clone()))
+            .collect();
+        let raw = self.read(rel)?;
+        let current = digest(&raw);
+        if previous.iter().any(|(_, (digest, _))| digest != &current) {
+            self.inputs.extend(previous);
+            if !recorded {
+                self.inputs.remove(rel);
+            }
+            self.problems
+                .insert("Snapshot input changed during collection".to_owned());
+            return None;
+        }
+        self.captured.insert(real, raw.clone());
+        Some(raw)
     }
 
     /// Whether `rel` can be read, for a caller that needs no content. A file that was read before

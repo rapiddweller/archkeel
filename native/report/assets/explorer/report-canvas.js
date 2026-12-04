@@ -56,8 +56,9 @@
   }
 
   // ---------- Atlas indexes (facts come from the payload, never from labels) ----------
-  const components = A.components;
-  const componentById = new Map(components.map((item) => [item.id, item]));
+  const components = A.components.filter((item) => item.is_component !== false);
+  const nodes = F.reportScene.atlasNodes;
+  const componentById = new Map(nodes.map((item) => [item.id, item]));
   const depthOf = (item) => { let depth = 0; for (let p = item.parent_id; p; p = componentById.get(p)?.parent_id) depth += 1; return depth; };
   const pathOf = (item) => { const names = []; for (let c = item; c; c = componentById.get(c.parent_id)) names.unshift(c.label); return names.join(" / "); };
 
@@ -70,6 +71,7 @@
 
   // ---------- search (pure index + deterministic ranking) ----------
   const KIND = {
+    part: { order: 0, letter: "P", color: "var(--accent)", group: "Parts" },
     component: { order: 0, letter: "C", color: "var(--accent)", group: "Components" },
     module: { order: 1, letter: "M", color: "var(--ink-muted)", group: "Modules" },
     rule: { order: 2, letter: "R", color: "var(--line-strong)", group: "Rules" },
@@ -82,7 +84,7 @@
       (F.state().scene?.nodes || []).map((node) => node.id));
   }
   function openResult(row) {
-    if (row.kind === "component") showComponent(componentById.get(row.id));
+    if (row.kind === "component" || row.kind === "part") showComponent(componentById.get(row.id));
     else if (row.kind === "module") showModule(row.module);
     else showRule(row.rule);
   }
@@ -204,9 +206,9 @@
     const current = scope ? componentById.get(scope) : null;
     const ancestors = [];
     for (let c = current; c; c = componentById.get(c.parent_id)) ancestors.unshift(c);
-    const siblings = current ? components.filter((c) => (c.parent_id ?? null) === (current.parent_id ?? null)) : [];
-    const inside = components.filter((c) => (c.parent_id ?? null) === (scope ?? null));
-    const childCount = (id) => components.filter((c) => c.parent_id === id).length;
+    const siblings = current ? nodes.filter((c) => (c.parent_id ?? null) === (current.parent_id ?? null)) : [];
+    const inside = nodes.filter((c) => (c.parent_id ?? null) === (scope ?? null));
+    const childCount = (id) => nodes.filter((c) => c.parent_id === id).length;
     const item = (label, note, onclick, currentItem = false) =>
       h("button", { role: "menuitem", class: currentItem ? "ak-current" : "", "aria-label": note ? `${label}, ${note}` : null, onclick: () => { closePop(); onclick(); } }, label, note ? h("small", {}, note) : null);
     openPop(anchor, [

@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from explorer_support import browser, serve
 from rust_repository import CRATE_RULES, component, repository, rule
 
 from archkeel.cli import core_only
@@ -173,7 +174,7 @@ def _report(root: Path, core: Path, name: str) -> tuple[int, str | None]:
     return code, target.read_text() if target.exists() else None
 
 
-def test_the_report_of_a_system_is_one_page_with_the_part_as_a_top_component(
+def test_the_report_of_a_system_is_one_page_with_a_separate_part(
     tmp_path: Path, core_binary: Path
 ) -> None:
     root = _system(tmp_path, core_binary, {"one": PASSING}, [])
@@ -183,7 +184,7 @@ def test_the_report_of_a_system_is_one_page_with_the_part_as_a_top_component(
     data = json.loads(
         page.split('id="flow-data" type="application/json">')[1].split("</script>")[0]
     )
-    tops = [c for c in data["atlas"]["components"] if c["parent_id"] is None]
+    tops = [c for c in data["atlas"]["parts"] if c["parent_id"] is None]
     assert code == 0
     assert [(c["id"], c["label"], c["language"]) for c in tops] == [
         ("PART:one", "Part one", "rust")
@@ -340,3 +341,76 @@ def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(
     edges = next(level["edges"] for level in data["atlas"]["levels"] if level["parent_id"] is None)
     assert {edge["interface_id"] for edge in edges} == {"wire-a", "wire-b"}
     assert all("status" not in edge for edge in edges)
+
+
+def test_system_report_browser_distinguishes_parts_from_components(
+    tmp_path: Path, release_core: Path
+) -> None:
+    interface = {
+        "id": "wire",
+        "source": "one",
+        "target": "two",
+        "title": "Wire protocol",
+        "schema": "unrelated.json",
+    }
+    root = _system(tmp_path, release_core, {"one": (), "two": ()}, [], [interface])
+    (root / "unrelated.json").write_text("{}")
+    for name in ("one", "two"):
+        path = root / f"{name}-contract.json"
+        contract = json.loads(path.read_text())
+        contract["components"] = [
+            {
+                **component("base", "base_crate"),
+                "id": f"COMP-{name}",
+                "packages": [f"{name}.base_crate"],
+            }
+        ]
+        path.write_text(json.dumps(contract))
+        config = root / f"{name}.toml"
+        config.write_text(
+            config.read_text().replace('namespace = "native"', f'namespace = "{name}"')
+        )
+    commit_tree(root)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core_only, "locate_core", lambda: release_core)
+        patch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+        _, result = run(
+            "report",
+            "--root",
+            str(root),
+            "--config",
+            "system.json",
+            "--topology",
+            "--output",
+            str(root / "page.html"),
+        )
+    assert (root / "page.html").exists(), result
+    data = json.loads(
+        (root / "page.html")
+        .read_text()
+        .split('id="flow-data" type="application/json">')[1]
+        .split("</script>")[0]
+    )
+    assert {row["id"] for row in data["atlas"]["parts"]} == {"PART:one", "PART:two"}
+    assert {row["id"] for row in data["atlas"]["components"]} == {"COMP-one", "COMP-two"}
+    assert {row["id"] for row in result["frame"]["topology"]["components"]} == {
+        "COMP-one",
+        "COMP-two",
+    }
+    with serve(root) as site, browser(tmp_path / "profile") as page:
+        page.open(f"{site}/page.html")
+        edges = page.evaluate("ArchkeelFlow.state().scene.edges")
+        assert any(
+            edge.get("interface_id") == "wire"
+            and edge["source"] == "PART:one"
+            and edge["target"] == "PART:two"
+            for edge in edges
+        )
+        page.evaluate("document.querySelector('#flow [data-uml-id=\"PART:one\"]').focus()")
+        page.press(" ")
+        assert "Part fact sheet" in page.evaluate("document.querySelector('#flow').textContent")
+        page.evaluate("document.querySelector('#flow .ak-rail [data-drawer=\"objects\"]').click()")
+        page.wait("document.querySelector('#flow .ak-drawer[aria-label=\"objects\"]') !== null")
+        drawer = page.evaluate("document.querySelector('#flow .ak-drawer').textContent")
+        assert "Objects · 2 components" in drawer
+        assert "Part one" not in drawer and "Part two" not in drawer

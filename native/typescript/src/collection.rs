@@ -43,6 +43,9 @@ pub(crate) struct Collection<'a> {
     pub(crate) snapshot: Snapshot,
     pub(crate) resolver: Resolver,
     pub(crate) parsers: Parsers,
+    pub(crate) assembly: BTreeMap<String, crate::assembly::File>,
+    pub(crate) assembly_page: Option<(String, Vec<u8>)>,
+    pub(crate) assembly_complete: bool,
     /// A bundler is assumed to decide module loading, and the settings allow it.
     pub(crate) bundler: bool,
     /// Every file to read, in discovery order; a file added while walking is walked too.
@@ -68,6 +71,80 @@ pub(crate) struct Collection<'a> {
 }
 
 impl Collection<'_> {
+    pub(crate) fn standalone_effects(
+        &mut self,
+        rel: &str,
+        module: &str,
+        parsed: &crate::parse::Parsed,
+    ) {
+        for span in &parsed.global_writes {
+            let evidence = self.cite(rel, span);
+            let site = parsed.runtime_site(span, module);
+            self.gap(
+                "Global write in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
+        for span in &parsed.dynamic_operations {
+            let evidence = self.cite(rel, span);
+            let site = parsed.runtime_site(span, module);
+            self.gap(
+                "Unbounded runtime operation in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
+        for span in &parsed.global_accesses {
+            let evidence = self.cite(rel, span);
+            self.gap(
+                "global access not decided",
+                Some(&evidence),
+                module,
+                GapKind::Resolution,
+            );
+        }
+    }
+
+    pub(crate) fn mark_standalone(&mut self, path: &str) {
+        let Some(real) = self.snapshot.real(path) else {
+            return;
+        };
+        let names: Vec<_> = self
+            .assembly
+            .iter()
+            .filter(|(_, file)| !file.standalone && real == file.real)
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in names {
+            let Some(file) = self.assembly.get_mut(&name) else {
+                continue;
+            };
+            file.standalone = true;
+            let bytes = file.bytes.clone();
+            if !self.kept.contains_key(&name) {
+                continue;
+            }
+            let parsed = crate::parse::parse_for(
+                &mut self.parsers,
+                &name,
+                &bytes,
+                self.resolver.options.reach(),
+                archkeel_snapshot::work::depth_limit(),
+                true,
+            );
+            if parsed.depth_limited {
+                archkeel_snapshot::work::refuse_depth(&name);
+                continue;
+            }
+            if let Ok(module) = archkeel_facts::identity::module_identity(self.namespace, &name) {
+                self.standalone_effects(&name, &module, &parsed);
+            }
+        }
+    }
+
     /// A 9.0.0 request removes test sources, by their path or by their real path.
     pub(crate) fn excluded_test(&mut self, rel: &str) -> bool {
         self.request.excludes_test_sources()

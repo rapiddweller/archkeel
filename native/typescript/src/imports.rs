@@ -33,12 +33,21 @@ impl Collection<'_> {
     pub(super) fn references(&mut self, rel: &str, module: &str, file_evidence: &str, text: &str) {
         let mut reach = self.resolver.options.reach();
         reach.own_package = self.resolver.own_package(&mut self.snapshot, rel);
+        let real = self.snapshot.real(rel);
+        let assembly = self.assembly.get(rel).or_else(|| {
+            real.as_ref()
+                .and_then(|real| self.assembly.values().find(|file| &file.real == real))
+        });
         let mut parsed = parse_for(
             &mut self.parsers,
             rel,
             text.as_bytes(),
             reach,
             archkeel_snapshot::work::depth_limit(),
+            assembly.map_or(
+                self.request.resolver.assembly.is_none() || self.assembly_complete,
+                |file| file.standalone,
+            ),
         );
         if parsed.depth_limited {
             archkeel_snapshot::work::refuse_depth(rel);
@@ -57,25 +66,8 @@ impl Collection<'_> {
                 GapKind::Collection,
             );
         }
-        for span in &parsed.global_writes {
-            let evidence = self.cite(rel, span);
-            let site = parsed.runtime_site(span, module);
-            self.gap(
-                "Global write in a scanned module",
-                Some(&evidence),
-                module,
-                GapKind::RuntimeExport(site),
-            );
-        }
-        for span in &parsed.global_accesses {
-            let evidence = self.cite(rel, span);
-            self.gap(
-                "global access not decided",
-                Some(&evidence),
-                module,
-                GapKind::Resolution,
-            );
-        }
+        self.assembly_effects(rel, module);
+        self.standalone_effects(rel, module, &parsed);
         for span in &parsed.syntax.exports.runtime_exports {
             let evidence = self.cite(rel, span);
             let site = parsed.runtime_site(span, module);
@@ -119,6 +111,47 @@ impl Collection<'_> {
         }
         self.check_extracted(&parsed, handled, (rel, module, file_evidence));
         self.type_directives(&parsed, (rel, module), &format);
+    }
+
+    fn assembly_effects(&mut self, rel: &str, module: &str) {
+        let Some(assembly) = self.assembly.get(rel).cloned() else {
+            return;
+        };
+        for (span, site) in assembly.writes {
+            let evidence = self.cite(rel, &span);
+            let site = site.map(|mut site| {
+                site.caller = module.to_owned();
+                site
+            });
+            self.gap(
+                "Global write in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
+        for (span, site) in assembly.dynamic {
+            let evidence = self.cite(rel, &span);
+            let site = site.map(|mut site| {
+                site.caller = module.to_owned();
+                site
+            });
+            self.gap(
+                "Unbounded runtime operation in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
+        for span in assembly.unresolved {
+            let evidence = self.cite(rel, &span);
+            self.gap(
+                "global access not decided",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(None),
+            );
+        }
     }
 
     /// A leading `/// <reference types="name" />` that the compiler honors (#686). The compiler

@@ -213,6 +213,7 @@ dependencies = [
  "archkeel-pytext",
  "archkeel-snapshot",
  "archkeel-wire",
+ "serde",
  "serde_json",
  "tree-sitter",
  "tree-sitter-typescript",

@@ -17,11 +17,6 @@ use crate::references::{self, Form, Reference};
 use crate::source::{Source, Span};
 use crate::syntax::Parsers;
 
-pub(crate) fn is_html(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    lower.ends_with(".html") || lower.ends_with(".htm")
-}
-
 struct LoadSite {
     source: String,
     line: i64,
@@ -57,7 +52,13 @@ struct Page {
 
 impl Collection<'_> {
     pub(crate) fn page_loads(&mut self, path: &str) {
-        let Some(data) = self.snapshot.read(path) else {
+        let data = self
+            .assembly_page
+            .as_ref()
+            .filter(|(name, _)| name == path)
+            .map(|(_, data)| data.clone())
+            .or_else(|| self.snapshot.read(path));
+        let Some(data) = data else {
             self.page_loads.push(
                 LoadSite::new(path, 1, None).fact(path, unresolved("cannot read the HTML page")),
             );
@@ -97,14 +98,20 @@ impl Collection<'_> {
                     page.pending
                         .push((LoadSite::new(path, line, Some(url)), module, false))
                 }
-                PageScript::Inline { module, code } => {
+                PageScript::Inline { module, code, body } => {
                     let site = LoadSite::new(path, line, None);
-                    let target = self.inline_target(&mut page, &site, offset, &code, module);
+                    let target =
+                        self.inline_target(&mut page, &site, offset, &code, data.get(body), module);
+                    self.mark_target(&target);
                     self.page_loads.push(site.fact(path, target));
                 }
             }
         }
-        if crate::unselected::page_with_other_code(&data) {
+        if scripts
+            .markup
+            .iter()
+            .any(|range| crate::unselected::page_with_other_code(&data[range.clone()]))
+        {
             self.page_loads.push(LoadSite::new(path, 1, None).fact(
                 path,
                 unresolved("the HTML page can run code outside script elements"),
@@ -112,7 +119,15 @@ impl Collection<'_> {
         }
         while let Some((site, module, import)) = page.pending.pop() {
             let target = self.page_target(&mut page, &site, module, import);
+            self.mark_target(&target);
             self.page_loads.push(site.fact(path, target));
+        }
+    }
+
+    fn mark_target(&mut self, target: &PageLoadTarget) {
+        match target {
+            PageLoadTarget::File { path, .. } => self.mark_standalone(path),
+            PageLoadTarget::Unresolved(_) | PageLoadTarget::Inline { .. } => {}
         }
     }
 
@@ -122,13 +137,22 @@ impl Collection<'_> {
         site: &LoadSite,
         start: usize,
         code: &[u8],
+        body: Option<&[u8]>,
         module: bool,
     ) -> PageLoadTarget {
+        if body.is_none_or(|body| !code.ends_with(body)) {
+            return unresolved("cannot verify the inline script byte range");
+        }
         let offset = site.line - 1;
         let Some(Script {
             mut writes,
             imports,
-        }) = inspect(&mut self.parsers, code, module, (&site.source, Some(start)))
+        }) = inspect(
+            &mut self.parsers,
+            code,
+            module,
+            (&site.source, Some(start), &site.source),
+        )
         else {
             return unresolved("cannot parse the inline script");
         };
@@ -153,6 +177,18 @@ impl Collection<'_> {
         else {
             return unresolved("cannot map the script URL to a static file");
         };
+        let Some(real) = self.snapshot.real(&path) else {
+            return unresolved("cannot resolve the script file identity");
+        };
+        let mut outside = true;
+        for root in &self.roots {
+            let Some(root) = self.snapshot.real(root) else {
+                return unresolved("cannot resolve the scan root identity");
+            };
+            if within(&root, &real) {
+                outside = false;
+            }
+        }
         let key = (path.clone(), module);
         if let Some(writes) = page.inspected.get(&key) {
             return PageLoadTarget::File {
@@ -164,14 +200,13 @@ impl Collection<'_> {
             let Some(data) = self.snapshot.read(&path) else {
                 return unresolved("cannot read the script at its static URL");
             };
-            let parsed = inspect(&mut self.parsers, &data, module, (&path, None));
+            let parsed = inspect(&mut self.parsers, &data, module, (&path, None, &real));
             self.page_scripts.insert(key.clone(), parsed);
         }
         let Some(script) = self.page_scripts[&key].clone() else {
             return unresolved("cannot parse the script at its static URL");
         };
         page.imports(&path, 0, script.imports);
-        let outside = !self.roots.iter().any(|root| within(root, &path));
         let outside_writes = if outside { script.writes } else { Vec::new() };
         page.inspected.insert(key, outside_writes.clone());
         PageLoadTarget::File {
@@ -220,7 +255,7 @@ fn inspect(
     parsers: &mut Parsers,
     data: &[u8],
     module: bool,
-    (path, inline_start): (&str, Option<usize>),
+    (path, inline_start, identity): (&str, Option<usize>, &str),
 ) -> Option<Script> {
     std::str::from_utf8(data).ok()?;
     let (tree, grammar) = if inline_start.is_some() {
@@ -258,11 +293,11 @@ fn inspect(
         let site = (!write.opaque)
             .then(|| crate::outside_forms::runtime_site(root, &write.span, data, path))
             .flatten();
-        measured_write(path, start, write.span, site)
+        measured_write(identity, start, write.span, site)
     });
     let missing = opaque
         .into_iter()
-        .map(|span| measured_write(path, start, span, None));
+        .map(|span| measured_write(identity, start, span, None));
     Some(Script {
         writes: observed.chain(missing).collect(),
         imports,
@@ -292,8 +327,19 @@ mod tests {
     fn a_write_in_with_has_no_exact_page_site() {
         let mut parsers = Parsers::new();
         let source = b"function f(obj) { with (obj) { window.changed = 1; } } { let window; }";
-        let script = inspect(&mut parsers, source, false, ("page.js", None)).unwrap();
+        let script = inspect(&mut parsers, source, false, ("page.js", None, "page.js")).unwrap();
         assert!(script.writes.iter().any(|write| write.site.is_none()));
+    }
+
+    #[test]
+    fn aliases_share_write_identity_but_keep_their_written_path() {
+        let mut parsers = Parsers::new();
+        let source = b"window.changed = 1;";
+        let first = inspect(&mut parsers, source, false, ("one.js", None, "real.js")).unwrap();
+        let second = inspect(&mut parsers, source, false, ("two.js", None, "real.js")).unwrap();
+        assert_eq!(first.writes[0].id, second.writes[0].id);
+        assert_eq!(first.writes[0].site.as_ref().unwrap().path, "one.js");
+        assert_eq!(second.writes[0].site.as_ref().unwrap().path, "two.js");
     }
 
     #[test]
@@ -382,7 +428,7 @@ mod tests {
         let mut parsers = Parsers::new();
         let data = b"window.value = 1;";
         crate::parse::parse(&mut parsers, "src/app.js", data);
-        let origin = ("src/app.js", None);
+        let origin = ("src/app.js", None, "src/app.js");
         let read =
             |parsers: &mut Parsers, data: &[u8], module| inspect(parsers, data, module, origin);
         let classic = read(&mut parsers, data, false).unwrap().writes;

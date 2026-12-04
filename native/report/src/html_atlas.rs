@@ -221,6 +221,8 @@ fn components(
                 "planned": (!node.planned.is_empty()).then_some(&node.planned),
                 "provenance": node.provenance.iter().map(|p| refs.id(p)).collect::<Vec<_>>(), "groups": node.members,
                 "directory": node.directory, "decided_by": Node::decided_by(node),
+                "system_part": node.system_part,
+                "is_component": !node.system_part && !node.directory && !node.grouped && node.rank.is_none(),
             })
         })
         .collect();
@@ -361,11 +363,13 @@ fn whole_scan_holds(frame: &Frame) -> Vec<Value> {
 /// topology.
 pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Option<(Value, Marks)> {
     let topology = frame.topology.as_ref()?;
-    let tree = Tree::of(topology);
+    let tree = Tree::of(topology, &frame.system_parts);
     let mut refs = Refs::default();
     let found = findings(frame, places, names, &mut refs);
     let levels = levels(frame, topology, &tree, &found, &mut refs);
-    let (components, marks) = components(&tree, &levels, frame, &found, &mut refs);
+    let (mut parts, mut marks) = components(&tree, &levels, frame, &found, &mut refs);
+    let components = parts.split_off(frame.system_parts.len());
+    let marks = marks.split_off(frame.system_parts.len());
     let rule_assessments = rule_assessments(frame, &found, &mut refs);
     let coverage = json!([[{"entity_kinds": ["module"], "relationship_kinds": [], "scope_id": "",
         "status": "unavailable", "reason": "This version does not list symbols."}]]);
@@ -387,7 +391,7 @@ pub(super) fn payload(frame: &Frame, places: &Places, names: &Names<'_>) -> Opti
         "repository": home["repository"], "status": run_word(frame.status), "declared_rules": run_word(frame.status),
         "result": result(frame), "reason": frame.cause,
         "source": {"git_head": frame.identity.git_head, "source_digest": frame.identity.contract_digest},
-        "components": components, "modules": levels.modules, "assignments": levels.assignments,
+        "parts": parts, "components": components, "modules": levels.modules, "assignments": levels.assignments,
         "cells": levels.cells, "levels": levels.rows, "deviations": levels.deviations,
         "balance": levels.balance, "findings": found.iter().map(|f| &f.value).collect::<Vec<_>>(),
         "rule_assessments": rule_assessments, "unknowns": unknowns(frame), "gap_messages_complete": true,

@@ -47,6 +47,7 @@ pub(crate) struct Parsed {
     pub syntax: Syntax,
     pub global_writes: Vec<crate::source::Span>,
     pub global_accesses: Vec<crate::source::Span>,
+    pub dynamic_operations: Vec<crate::source::Span>,
     runtime_sites: BTreeMap<(usize, usize), RuntimeSite>,
 }
 
@@ -69,7 +70,7 @@ impl Parsed {
 #[cfg(test)]
 pub(crate) fn parse(parsers: &mut Parsers, rel: &str, data: &[u8]) -> Parsed {
     let reach = Reach::default();
-    parse_for(parsers, rel, data, reach, None)
+    parse_for(parsers, rel, data, reach, None, true)
 }
 
 /// Parse one file of a project; `reach` says which options can map a name to a project file.
@@ -79,6 +80,7 @@ pub(crate) fn parse_for(
     data: &[u8],
     reach: Reach,
     max_bracket_depth: Option<usize>,
+    measure_runtime: bool,
 ) -> Parsed {
     // The filename test of the Python collector ignores one final newline.
     let suffix = classify_file(rel.strip_suffix('\n').unwrap_or(rel));
@@ -101,25 +103,14 @@ pub(crate) fn parse_for(
             syntax: Syntax::default(),
             global_writes: Vec::new(),
             global_accesses: Vec::new(),
+            dynamic_operations: Vec::new(),
             runtime_sites: BTreeMap::new(),
         };
     };
     let source = Source::new(data);
     let root = tree.root_node();
-    let writes = crate::outside_forms::writes_of(root, data, false);
-    let mut global_accesses = crate::outside_forms::global_accesses(root, data, |node| {
-        writes.iter().any(|write| {
-            node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
-        })
-    });
-    let mut global_writes = Vec::new();
-    for write in writes {
-        if write.opaque {
-            global_accesses.push(write.span);
-        } else {
-            global_writes.push(write.span);
-        }
-    }
+    let (global_writes, global_accesses, dynamic_operations) =
+        runtime_effects(root, data, measure_runtime);
     let cx = Cx {
         kinds: &grammar.map,
         source: &source,
@@ -152,7 +143,10 @@ pub(crate) fn parse_for(
         root,
         data,
         rel,
-        global_writes.iter().chain(&syntax.exports.runtime_exports),
+        global_writes
+            .iter()
+            .chain(&dynamic_operations)
+            .chain(&syntax.exports.runtime_exports),
         &references,
     );
     let directives = concerns::type_directives(&source, root, &found_nodes, reach.type_roots);
@@ -180,8 +174,42 @@ pub(crate) fn parse_for(
         syntax,
         global_writes,
         global_accesses,
+        dynamic_operations,
         runtime_sites,
     }
+}
+
+fn runtime_effects(
+    root: tree_sitter::Node<'_>,
+    data: &[u8],
+    measure: bool,
+) -> (
+    Vec<crate::source::Span>,
+    Vec<crate::source::Span>,
+    Vec<crate::source::Span>,
+) {
+    if !measure {
+        return (Vec::new(), Vec::new(), Vec::new());
+    }
+    let writes = crate::outside_forms::writes_of(root, data, false);
+    let mut accesses = crate::outside_forms::global_accesses(root, data, |node| {
+        writes.iter().any(|write| {
+            node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
+        })
+    });
+    let mut globals = Vec::new();
+    let mut dynamic = Vec::new();
+    for write in writes {
+        if write.dynamic {
+            dynamic.push(write.span);
+        } else if write.opaque {
+            dynamic.push(write.span.clone());
+            accesses.push(write.span);
+        } else {
+            globals.push(write.span);
+        }
+    }
+    (globals, accesses, dynamic)
 }
 
 fn runtime_sites<'a>(
@@ -212,7 +240,7 @@ fn runtime_sites<'a>(
         .collect()
 }
 
-fn brackets_too_deep(root: tree_sitter::Node<'_>, limit: usize) -> bool {
+pub(crate) fn brackets_too_deep(root: tree_sitter::Node<'_>, limit: usize) -> bool {
     let (mut cursor, mut depth) = (root.walk(), 0);
     loop {
         depth += usize::from(bracketed(cursor.node()));
