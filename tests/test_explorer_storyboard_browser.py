@@ -9,6 +9,8 @@ from pathlib import Path
 from explorer_support import browser
 
 from archkeel.cli import core_explorer_http
+from archkeel.explorer_queries import populate, query
+from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
 def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatch) -> None:
@@ -182,6 +184,22 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
 
 
 def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch) -> None:
+    source = "#" + "x" * 4095
+    (tmp_path / "app.py").write_text(source + "!\ndef first():\n")
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [{"name": "app", "component": None, "path": "app.py"}],
+        "edges": [],
+    }
+    snapshot = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    reference = query(snapshot, tmp_path, "children", {})["items"][0]["source"]
     story = {
         "id": "example",
         "title": "Example",
@@ -189,27 +207,20 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
             {
                 "node": "app.first",
                 "status": "proven",
-                "defined_at": {"path": "app.py", "line": 3, "reference": "source-id"},
+                "defined_at": {"path": "app.py", "line": 1, "reference": reference},
             }
         ],
     }
-    valid = {
-        "path": "app.py",
-        "start": 2,
-        "line": 3,
-        "lines": ["", "def first():"],
-        "truncated_lines": [3],
-    }
-    replies = iter([dict(valid, lines=[42]), dict(valid, truncated_lines=[4]), valid])
+    invalid_fields = iter([{"lines": [42]}, {"truncated_lines": [3]}])
 
-    def query(_path, _root, operation, arguments):
+    def source_reply(path, root, operation, arguments):
         assert operation == "source"
-        assert arguments["reference"] == "source-id"
-        return next(replies)
+        assert arguments["reference"] == reference
+        return query(path, root, operation, arguments) | next(invalid_fields, {})
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
-    monkeypatch.setattr(core_explorer_http, "query", query)
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    monkeypatch.setattr(core_explorer_http, "query", source_reply)
+    with core_explorer_http._ExplorerServer(snapshot, tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -217,7 +228,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     page.send(
                         "Page.navigate", url=f"http://127.0.0.1:{server.server_port}/?story=example"
                     )
-                    link = "document.querySelector('#details button[title=\"app.py:3\"]')"
+                    link = "document.querySelector('#details button[title=\"app.py:1\"]')"
                     page.wait(link + " !== null")
                     invalid = (
                         "document.getElementById('notice').textContent === 'Invalid source reply.'"
@@ -231,7 +242,17 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     page.wait("document.querySelector('.source .marked') !== null")
                     assert (
                         page.evaluate("document.querySelector('.source .marked').textContent")
-                        == "   3  def first(): [Line continues; text omitted.]"
+                        == "   1  [Line truncated]  " + source
+                    )
+                    assert page.evaluate("""(() => {
+                      const pre = document.querySelector('.source pre');
+                      const marker = pre.querySelector('.marked span');
+                      return marker.getBoundingClientRect().right
+                        <= pre.getBoundingClientRect().right;
+                    })()""")
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked + div').textContent")
+                        == "   2  def first():"
                     )
                     page.evaluate(
                         "[...document.querySelectorAll('#details button')]"

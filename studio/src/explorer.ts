@@ -322,11 +322,12 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     const code = element("pre", "");
     for (const [index, line] of result.lines.entries()) {
       const number = result.start + index;
-      const row = element("div", String(number).padStart(4) + "  " + line,
+      const row = element("div", String(number).padStart(4) + "  ",
         number === result.line ? "marked" : "");
       if (result.truncated_lines.includes(number)) {
-        row.append(element("span", " [Line continues; text omitted.]", "unknown"));
+        row.append(element("span", "[Line truncated]  ", "unknown"));
       }
+      row.append(line);
       code.append(row);
     }
     source.append(code);
