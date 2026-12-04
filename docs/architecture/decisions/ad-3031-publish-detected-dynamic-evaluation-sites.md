@@ -1,13 +1,18 @@
 # AD-3031 Publish detected dynamic evaluation sites
 
-The TypeScript producer records each detected direct `eval` call as a runtime operation at its
-source site. It uses the same reader for ordinary files and admitted assemblies. It also records
-the sites of writes that the reader already marks opaque and keeps their unresolved holds.
+The TypeScript producer records direct `eval`, `Function` construction and calls, code-valued
+timers, and document writes that can inject script. A timer is bounded when its written argument
+is a function or names a function declaration in scope. A plain string document write without
+`<script` is bounded. An opaque argument or an escaped string is not bounded.
 
-A scope hold alone does not identify the observed operation. Recording only a nearby write can
-omit an `eval` call that has no other write. The producer does not add a new hazard detector.
-It still marks the assembled runtime inventory incomplete. A site with no exact anchor remains
-incomplete.
+A member write is bounded when its receiver is a local object literal, array or class with a
+known scope and no reassignment. A parameter, import, loop binding or expression-derived receiver
+is not bounded. The reader does not follow aliases. It retains existing unresolved holds.
 
-The assembly controls check direct and parenthesized `eval` and a plain declaration in both
-contexts. They also record the current detection limits for other dynamic forms.
+The same reader serves ordinary files and admitted assemblies. A scope hold alone does not name
+an observed operation. The producer rejects the alternative of treating an opaque operation as
+absent. It still marks the assembled runtime inventory incomplete.
+
+Computed dispatch remains a limit. The control `globalThis['Fun'+'ction'](code)` gives an
+unresolved global access, not an exact operation window. The tests cover this limit, each named
+dynamic form, bounded timers and receivers, and their assembly attribution.

@@ -5,6 +5,69 @@
 use crate::collect::tests::{provenance, request};
 use archkeel_snapshot::test_tree::Tree;
 
+#[test]
+fn unavailable_assembly_does_not_invent_standalone_writes() {
+    let first = "let shared = 0;\n";
+    let second = "shared = 2;\n";
+    let artifact = format!("(function () {{\n{first}\n{second}}})();\n");
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    for (output, manifest_path, declared, separate) in [
+        (Some("stale"), "assembly.json", true, false),
+        (None, "assembly.json", true, false),
+        (Some(artifact.as_str()), "missing.json", true, false),
+        (Some("stale"), "assembly.json", true, true),
+        (None, "assembly.json", true, true),
+        (Some(artifact.as_str()), "missing.json", true, true),
+        (Some(artifact.as_str()), "assembly.json", false, false),
+    ] {
+        let page = format!(
+            "<script>{artifact}</script>{}",
+            if separate {
+                "<script src=\"b.js\"></script>"
+            } else {
+                ""
+            }
+        );
+        let mut files = vec![
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js"]}"#,
+            ),
+            ("assembly.json", manifest),
+            ("src/a.js", first),
+            ("src/b.js", second),
+            ("src/index.html", page.as_str()),
+        ];
+        if let Some(output) = output {
+            files.push(("out.js", output));
+        }
+        let tree = Tree::new(&files);
+        let mut request = request(&tree, true);
+        if declared {
+            request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+                manifest: manifest_path.to_owned(),
+                page: "src/index.html".to_owned(),
+            });
+        }
+        let facts = crate::collect::gather(&request, provenance(), true).0;
+        if declared {
+            assert!(facts.gaps.iter().any(|gap| {
+                gap.title == "The declared assembly context is incomplete"
+                    && gap.data.data().window_inventory_incomplete
+            }));
+        }
+        let found = facts.evidence.iter().any(|evidence| {
+            evidence.file == "src/b.js"
+                && evidence.excerpt == "shared = 2"
+                && facts.gaps.iter().any(|gap| {
+                    gap.title == "Global write in a scanned module"
+                        && gap.evidence_ids.contains(&evidence.id)
+                })
+        });
+        assert_eq!(found, separate || !declared, "{manifest_path}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn parent_alias_of_fragment_is_not_an_outside_script() {

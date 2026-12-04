@@ -11,7 +11,8 @@ use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use tree_sitter::Node;
 
 use crate::outside_names::{
-    all_nodes, binding_scope, declaration, declares, execution_scope, named_children, opaque_scope,
+    all_nodes, binding, declaration, execution_scope, named_children, opaque_scope, shown_receiver,
+    target_root, unwrapped, Binding,
 };
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
@@ -49,37 +50,35 @@ const REFLECTIVE: [(&str, &str); 7] = [
 struct Reader<'s, 'tree> {
     source: Source<'s>,
     bytes: &'s [u8],
-    declared: HashMap<String, Vec<Option<Node<'tree>>>>,
+    declared: HashMap<String, Vec<Binding<'tree>>>,
+    reassigned: HashMap<String, Vec<Node<'tree>>>,
 }
 
-/// Each write of the program that replaces a global. `module` says that the element of a page
-/// made the program a module; a code file is a module when it has a top-level import or export.
+/// Writes that replace a global, with module scope selected by syntax or the page.
 pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
     let mut reader = Reader {
         source: Source::new(bytes),
         bytes,
         declared: HashMap::new(),
+        reassigned: HashMap::new(),
     };
     let nodes = all_nodes(root);
-    let eval_calls = direct_eval_calls(&nodes, bytes);
+    let calls = crate::outside_dynamic::calls(&nodes, bytes);
+    let eval_calls: Vec<_> = calls
+        .iter()
+        .filter_map(|(node, eval)| eval.then_some(*node))
+        .collect();
     let eval_scopes: Vec<_> = eval_calls
         .iter()
         .filter_map(|node| execution_scope(*node))
         .collect();
-    for node in &nodes {
-        if matches!(
-            Node::kind(node),
-            "identifier" | "shorthand_property_identifier_pattern"
-        ) && declares(*node)
-        {
-            let name = reader.text(*node);
-            let scope = declaration(*node).and_then(binding_scope);
-            reader.declared.entry(name).or_default().push(scope);
-        }
-    }
+    reader.record_declarations(&nodes);
     let mut found = Vec::new();
-    for node in eval_calls {
-        let callee = node.child_by_field_name("function").unwrap_or(node);
+    for (node, _) in calls {
+        let callee = node
+            .child_by_field_name("function")
+            .or_else(|| node.child_by_field_name("constructor"))
+            .unwrap_or(node);
         let mut operation = Found::global(reader.source.span(node, None), callee);
         operation.dynamic = true;
         found.push(operation);
@@ -146,22 +145,6 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         }
     }
     found
-}
-
-fn direct_eval_calls<'tree>(nodes: &[Node<'tree>], bytes: &[u8]) -> Vec<Node<'tree>> {
-    nodes
-        .iter()
-        .copied()
-        .filter(|node| {
-            node.kind() == "call_expression"
-                && node
-                    .child_by_field_name("function")
-                    .map(unwrapped)
-                    .is_some_and(|callee| {
-                        callee.kind() == "identifier" && callee.utf8_text(bytes) == Ok("eval")
-                    })
-        })
-        .collect()
 }
 
 fn opaque_target(target: Node) -> bool {
@@ -242,7 +225,40 @@ fn top_level_module(node: Node) -> bool {
     matches!(Node::kind(&node), "import_statement" | "export_statement")
 }
 
-impl Reader<'_, '_> {
+impl<'tree> Reader<'_, 'tree> {
+    fn record_declarations(&mut self, nodes: &[Node<'tree>]) {
+        for node in nodes {
+            let declared_name = matches!(
+                Node::kind(node),
+                "identifier" | "shorthand_property_identifier_pattern"
+            )
+            .then(|| declaration(*node))
+            .flatten();
+            if let Some(decl) = declared_name {
+                let name = self.text(*node);
+                self.declared.entry(name).or_default().push(binding(decl));
+            }
+            let target = match node.kind() {
+                "assignment_expression" | "augmented_assignment_expression" => {
+                    node.child_by_field_name("left")
+                }
+                "update_expression" => node.child_by_field_name("argument"),
+                _ => None,
+            }
+            .map(unwrapped);
+            let names = target
+                .filter(|target| target.kind() == "identifier" || opaque_target(*target))
+                .map(all_nodes)
+                .unwrap_or_default();
+            for name in names.into_iter().filter(|node| node.kind() == "identifier") {
+                self.reassigned
+                    .entry(self.text(name))
+                    .or_default()
+                    .push(name);
+            }
+        }
+    }
+
     fn text(&self, node: Node) -> String {
         node.utf8_text(self.bytes).unwrap_or_default().to_owned()
     }
@@ -252,8 +268,8 @@ impl Reader<'_, '_> {
             return Some(false);
         };
         let mut unknown = false;
-        for scope in declarations {
-            match scope {
+        for binding in declarations {
+            match binding.scope {
                 Some(scope)
                     if scope.start_byte() <= node.start_byte()
                         && node.end_byte() <= scope.end_byte() =>
@@ -277,7 +293,17 @@ impl Reader<'_, '_> {
 
     fn uncertain_target(&self, target: Node) -> bool {
         let root = target_root(target);
-        root.kind() == "identifier" && self.binding(root).is_none()
+        if root.kind() != "identifier" {
+            return false;
+        }
+        if self.binding(root).is_none() {
+            return true;
+        }
+        root.id() != unwrapped(target).id()
+            && self.binding(root) == Some(true)
+            && !self.declared.get(&self.text(root)).is_some_and(|bindings| {
+                shown_receiver(bindings, root, self.reassigned.get(&self.text(root)))
+            })
     }
 
     fn unknown_loop_target(&self, target: Node) -> bool {
@@ -463,34 +489,4 @@ impl Reader<'_, '_> {
 /// A name without escapes; a name with an escape is one that the reader does not read.
 fn plain(text: &str) -> Option<String> {
     (!text.contains('\\')).then(|| text.to_owned())
-}
-
-/// The node without parentheses and type wrappers.
-fn target_root(target: Node) -> Node {
-    let mut root = unwrapped(target);
-    while let Some(object) = matches!(root.kind(), "member_expression" | "subscript_expression")
-        .then(|| root.child_by_field_name("object"))
-        .flatten()
-    {
-        root = unwrapped(object);
-    }
-    root
-}
-
-fn unwrapped(node: Node) -> Node {
-    let mut at = node;
-    while matches!(
-        Node::kind(&at),
-        "parenthesized_expression"
-            | "as_expression"
-            | "non_null_expression"
-            | "satisfies_expression"
-            | "type_assertion"
-    ) {
-        match named_children(at).first() {
-            Some(inner) => at = *inner,
-            None => break,
-        }
-    }
-    at
 }

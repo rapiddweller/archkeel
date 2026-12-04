@@ -3362,6 +3362,7 @@
         "native.archkeel_typescript_collector.syntax",
         "native.archkeel_typescript_collector.export_names",
         "native.archkeel_typescript_collector.outside_forms",
+        "native.archkeel_typescript_collector.outside_dynamic",
         "native.archkeel_typescript_collector.outside_names"
       ],
       "responsibilities": [
