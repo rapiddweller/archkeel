@@ -73,6 +73,12 @@ fn each_neighbour_form_stays_a_dynamic_import() {
     for source in [
         "import importlib\nimportlib.import_module(name)\n",
         "import importlib\nimportlib.import_module(f'app.{name}')\n",
+        "import importlib\nimportlib.import_module(name=name)\n",
+        "import importlib\nimportlib.import_module(**kwargs)\n",
+        "import importlib\nimportlib.import_module(*args)\n",
+        "import importlib\nimportlib.import_module('app.' + 'service')\n",
+        "import importlib\nname = 'app.service'\nimportlib.import_module(name)\n",
+        "import importlib\nimportlib.import_module(f'app.' f'service')\n",
         "import importlib\nimportlib.import_module('app.' 'service')\n",
         "import importlib\nimportlib.import_module('.service')\n",
         "import importlib\nimportlib.import_module('...service', 'app.sub')\n",

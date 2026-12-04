@@ -2,6 +2,10 @@
 
 Every false-PASS fix PR updates its row in this file in the same PR.
 
+| Limit | Evidence | Owner |
+|---|---|---|
+| Python fixed-load detection leaves non-empty `fromlist` and nonzero `level` calls as windows. These forms can load more modules or need package context. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
+
 ## Supported projects on main
 
 What each language decides on main. The README quotes this block, and `tests/test_readme_showcase.py` keeps the two equal.
