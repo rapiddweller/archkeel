@@ -274,6 +274,28 @@ if (new Set(scene.edges.map(e => e.id)).size !== 2 || scene.layoutEdges.length !
     assert result.returncode == 0
 
 
+def test_static_import_tooltip_does_not_claim_a_grant_is_used() -> None:
+    script = """
+global.window = global;
+global.ArchkeelGraphScene = {create: () => ({})};
+global.ArchkeelAtlasDeviations = {create: () => ({isUndeclared: () => false, unused: () => []})};
+require('./native/report/assets/explorer/report-scene.js');
+const components = ['a', 'b'].map(id => ({id, parent_id: null, responsibilities: [],
+  requires: id === 'a' ? [{target_id: 1, observed_imports: 0, rationale_ref: 0}] : [],
+  provenance: [], public: null, used_by: []}));
+const atlas = {components, levels: [], cells: [], assignments: [], modules: [], findings: [],
+  reference_ids: ['reason']};
+const edges = [{source_id: 'a', target_id: 'b', import_sites: 2, static_import: true}];
+const scene = ArchkeelReportScene.create({atlas}).atlasScene({parent_id: null, edges}, 'observed');
+if (!scene.edges[0].tooltip.includes('No grant decision is inferred') ||
+    scene.edges[0].tooltip.includes('dependency in use')) process.exit(1);
+"""
+    result = subprocess.run(
+        ["node", "-e", script], cwd=Path(__file__).resolve().parents[1], check=False
+    )
+    assert result.returncode == 0
+
+
 def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(
     tmp_path: Path, core_binary: Path
 ) -> None:
