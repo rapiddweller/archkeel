@@ -230,6 +230,11 @@ impl Walk<'_> {
             }
             None if !reflect::code(expr, self.bound) && self.literal_getattr(call) => {}
             None => {
+                if matches!(&*call.func, Expr::Name(name)
+                    if name.id.as_str() == "__import__" && self.local(name.id.as_str()))
+                {
+                    self.push_text(DYNAMIC, "__import__", expr);
+                }
                 if reflect::code(expr, self.bound) {
                     self.push(DYNAMIC, "code", expr);
                 }
