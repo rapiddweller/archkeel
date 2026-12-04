@@ -17,6 +17,7 @@ use archkeel_facts::{CallFact, Record, SymbolFact};
 use crate::builder::Builder;
 use crate::definitions::{Call, Definition, Form, Owner};
 use crate::scan::{Site, Via};
+use crate::site::call_line_matches;
 use crate::symbols::{id, item_name};
 use crate::tree::Module;
 
@@ -154,7 +155,12 @@ impl Builder {
                 Part::Number(call.end_column),
             ],
         ));
-        let mut evidence_ids = vec![EvidenceId::new(self.cite(&module.rel, site))];
+        let anchor = if call.callee.is_some() {
+            self.cite_span(&module.rel, site)
+        } else {
+            EvidenceId::new(self.cite(&module.rel, site))
+        };
+        let mut evidence_ids = vec![anchor];
         let operation = if methods.is_some() {
             CallOperation::SelfReceiver
         } else {
@@ -162,7 +168,7 @@ impl Builder {
         };
         evidence_ids.extend(self.written_call(
             module,
-            (&identity, call.callee.as_ref()),
+            (&identity, call),
             (target.ok().filter(|_| unique_root), operation),
             &mut data,
         ));
@@ -181,18 +187,21 @@ impl Builder {
     fn written_call(
         &mut self,
         module: &Module,
-        (call, callee): (&FactId, Option<&Site>),
+        (identity, call): (&FactId, &Call),
         (target, operation): (Option<&Function<'_>>, CallOperation),
         data: &mut CallData,
     ) -> Option<EvidenceId> {
-        let callee = callee?;
+        let callee = call.callee.as_ref()?;
         if let Some(target) = target.filter(|found| {
-            operation_matches(
-                operation,
-                &callee.excerpt,
-                (&data.expression, &data.source_scope, &module.target),
-                &found.name,
-            )
+            callee.line == call.site.line
+                && callee.end_line == call.site.line
+                && call_line_matches(&call.site.excerpt, callee.column, &callee.excerpt)
+                && operation_matches(
+                    operation,
+                    &callee.excerpt,
+                    (&data.expression, &data.source_scope, &module.target),
+                    &found.name,
+                )
         }) {
             let definition_id =
                 FactId::new(id(&target.module.module, &target.name, target.definition));
@@ -200,7 +209,7 @@ impl Builder {
             let expression_evidence_id = self.cite_call_span(
                 &module.rel,
                 callee,
-                call,
+                identity,
                 (&definition_id, &source_root, operation),
             );
             data.written_target = Some(WrittenCallTarget {

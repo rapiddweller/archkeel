@@ -15,6 +15,7 @@ use super::gates::{exact_path, inert, kind_of, module_inert};
 use super::state::Walker;
 use crate::attrs::{is_test_attributes, item_attributes, statement_attributes};
 use crate::definitions::{Call, Calls, SelfKind, SelfMethod};
+use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;
 
 pub(super) fn read(walker: &Walker<'_>, file: &syn::File) -> Calls {
@@ -139,17 +140,15 @@ impl Reader<'_, '_> {
                     .or(impl_reason)
                     .or_else(|| body.limit(owner.is_some(), &site.path))
             };
+            let (anchor, callee) = site.locations(self.walker);
             self.out.sites.push(Call {
                 scope: self.scope.clone(),
                 owner: owner.clone(),
                 path: site.path.clone(),
                 expression: site.expression.clone(),
-                site: self.walker.site(site.span),
+                site: anchor,
                 end_column: i64::try_from(site.span.end().column).unwrap_or(i64::MAX),
-                callee: site
-                    .callee
-                    .filter(|span| span.byte_range().len() <= 4096)
-                    .and_then(crate::site::Site::exact),
+                callee,
                 reason,
                 self_method,
             });
@@ -209,6 +208,28 @@ struct Written {
     path: Vec<String>,
     reason: Option<&'static str>,
     self_arity: Option<usize>,
+}
+
+impl Written {
+    fn locations(&self, walker: &Walker<'_>) -> (Site, Option<Site>) {
+        let mut anchor = walker.site(self.span);
+        let callee = self
+            .callee
+            .filter(|span| span.byte_range().len() <= MAX_CALL_LINE_BYTES)
+            .and_then(Site::exact);
+        let line = self.span.start().line.saturating_sub(1);
+        if let (Some(callee), Some(raw)) = (
+            callee,
+            walker
+                .lines
+                .get(line)
+                .filter(|line| line.len() <= MAX_CALL_LINE_BYTES),
+        ) {
+            anchor.excerpt = (*raw).to_owned();
+            return (anchor, Some(callee));
+        }
+        (anchor, None)
+    }
 }
 
 #[derive(Default)]

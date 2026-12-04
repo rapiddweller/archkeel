@@ -17,7 +17,8 @@ use archkeel_facts::{CallFact, CommonData, Record, Section, SymbolFact};
 use crate::builder::call_span_id;
 use crate::calls::operation_matches;
 use crate::site::{
-    offset, parameter_list_follows, parameter_name, signature_tail, signature_text, type_tokens,
+    call_line_matches, offset, parameter_list_follows, parameter_name, signature_tail,
+    signature_text, type_tokens,
 };
 
 type EvidenceIndex<'a> = HashMap<&'a EvidenceId, &'a Evidence>;
@@ -194,7 +195,11 @@ fn receiver_matches(operation: CallOperation, source: &SymbolFact, target: &Symb
 }
 
 fn anchored_at_call(operation: &Evidence, anchor: &Evidence, kind: CallOperation) -> bool {
-    if operation.file != anchor.file || operation.end_line != anchor.line {
+    if operation.file != anchor.file
+        || operation.line != anchor.line
+        || operation.end_line != anchor.line
+        || !call_line_matches(&anchor.excerpt, operation.column, &operation.excerpt)
+    {
         return false;
     }
     let end = operation.excerpt.rsplit('\n').next().unwrap_or_default();
@@ -209,14 +214,9 @@ fn anchored_at_call(operation: &Evidence, anchor: &Evidence, kind: CallOperation
                 |(index, character)| end.get(..index + character.len_utf8()),
             ),
     };
-    let start = if operation.line == anchor.line {
-        operation.column
-    } else {
-        0
-    };
     prefix
         .and_then(|text| i64::try_from(text.chars().count()).ok())
-        .and_then(|length| start.checked_add(length))
+        .and_then(|length| operation.column.checked_add(length))
         == Some(anchor.column)
 }
 
