@@ -5,8 +5,11 @@ const headLength = 9;
 const headHalfWidth = 4.5;
 const lane = 6;
 export const denseLimit = 24;
-// A relation ends on the nearest visible box: its own tile, or the folded band that holds it.
-function anchor(id, { boxes, frames, folded }) {
+// A relation ends on the nearest visible box: its own tile, the folded band that holds it, or the
+// title strip of the open scope when it names the scope itself.
+function anchor(id, parent, { boxes, frames, folded, scope }) {
+    if (id === parent)
+        return scope;
     let current = id;
     for (let depth = 0; current && depth < 32; depth++) {
         const box = boxes.get(current) ?? (folded.has(current) ? frames.get(current) : undefined);
@@ -27,20 +30,19 @@ function border(box, centre, target) {
 }
 export function routeEdges(response, anchors, facet) {
     const kinds = facets.find((item) => item.id === facet)?.kinds ?? [];
-    const counts = { drawn: 0, inside: 0, atScope: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0 };
+    const counts = { drawn: 0, inside: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0 };
     const routed = [];
     for (const edge of response.edges) {
-        const from = anchor(edge.source, anchors);
-        const to = anchor(edge.target, anchors);
+        const from = anchor(edge.source, response.parent, anchors);
+        const to = anchor(edge.target, response.parent, anchors);
+        const touchesScope = edge.source === response.parent || edge.target === response.parent;
         if (edge.scope_class === "untargeted" || edge.target === null)
             counts.untargeted++;
         else if (edge.scope_class !== "internal")
             counts.outside++;
         else if (!kinds.includes(edge.kind))
             counts.otherFacet++;
-        else if (edge.source === response.parent || edge.target === response.parent)
-            counts.atScope++;
-        else if (!edge.drawn)
+        else if (!edge.drawn && !touchesScope)
             counts.notDrawn++;
         else if (!from || !to || from === to)
             counts.inside++;
@@ -55,8 +57,6 @@ export function describeCounts(label, counts, incomplete) {
     const parts = [counts.drawn ? `${counts.drawn} drawn${counts.drawn > denseLimit ? " (faint: select an element)" : ""}` : "none drawn"];
     if (counts.inside)
         parts.push(`${counts.inside} inside one element`);
-    if (counts.atScope)
-        parts.push(`${counts.atScope} to or from the open scope`);
     if (counts.notDrawn)
         parts.push(`${counts.notDrawn} not drawn (limit)`);
     if (counts.otherFacet)

@@ -3,7 +3,7 @@ import { state } from "./studio-state.js";
 import type { MapResponse, StudioItem } from "./studio-model.js";
 import { architecturePorts } from "./explorer-map-graph.js";
 import type { ArchitecturePort } from "./explorer-map-graph.js";
-import { placeArchitectureBands, tileWidth, tileHeight } from "./explorer-map-bands.js";
+import { header, placeArchitectureBands, tileWidth, tileHeight } from "./explorer-map-bands.js";
 import { inspector, mapPosition, zoomMap } from "./explorer-map-layout.js";
 import { activeFacet, declaredSignature, externalResources, type FacetId } from "./explorer-map-view.js";
 import { paintEdges, routeEdges, type EdgeCounts } from "./explorer-map-edges.js";
@@ -34,13 +34,11 @@ export function prepareDiagram(response: MapResponse, actions: MapActions): Prep
     if (response.coverage?.observed_only && item.kind === "component" && stereotype) {
       stereotype.textContent = `${itemKind(item, true)} · ${itemLanguage(item)}`;
     }
-    if (item.layer && stereotype && !groupIds.has(item.parent ?? "")) {
-      stereotype.textContent = `${stereotype.textContent} · ${item.layer}`;
+    if (stereotype) {
+      const kind = item.layer && !groupIds.has(item.parent ?? "") ? item.layer : stereotype.textContent;
+      stereotype.textContent = item.planned ? `${kind} · planned` : kind;
     }
-    if (item.planned && stereotype) {
-      stereotype.textContent = `${stereotype.textContent} · planned`;
-      tile.classList.add("planned");
-    }
+    if (item.planned) tile.classList.add("planned");
     const signature = declaredSignature(item);
     if (signature) card.title += ` ${signature}`;
     if (item.kind === "module" && item.path) {
@@ -147,7 +145,8 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
   mapPosition(underlay, 0, 0, layout.underlay.width, layout.underlay.height);
   plane.append(underlay);
   const facet = activeFacet(response, state.artifact.kind);
-  const { routed, counts } = routeEdges(response, layout, facet);
+  const scopeBox = { left: 0, right: layout.underlay.width, top: 0, bottom: header };
+  const { routed, counts } = routeEdges(response, { ...layout, scope: scopeBox }, facet);
   paintEdges(plane, routed, layout.underlay.width, layout.underlay.height,
     (edge) => actions.showEvidence(edge).catch(showError));
   const sidebar = outsidePanel(response, actions);

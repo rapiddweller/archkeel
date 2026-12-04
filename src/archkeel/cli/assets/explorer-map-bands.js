@@ -2,7 +2,7 @@ export const tileWidth = 162;
 export const tileHeight = 62;
 const padding = 14;
 const gap = 12;
-const header = 42;
+export const header = 42;
 const defaultHeight = 800;
 export function placeArchitectureBands(response, choices) {
     const ids = new Set(response.groups.map((group) => group.id));
