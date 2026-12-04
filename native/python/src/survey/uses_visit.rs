@@ -15,6 +15,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
+use super::super::module_scopes::{definition, resolve, Resolved, Scope};
 use super::super::{binders::Binders, statement, uses_scan::Scan};
 use crate::module::{import_bindings, EvidenceMap, Module};
 
@@ -155,6 +156,8 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) item: statement::ItemPath,
     pub(super) local: HashMap<String, Local>,
     pub(super) in_class: bool,
+    pub(super) scopes: Vec<Scope>,
+    pub(super) assignment_target: Option<TextRange>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -280,11 +283,30 @@ impl Uses<'_, '_> {
             } else {
                 RouteWithheld::EscapedWrite
             };
-            self.escape(Vec::new(), base, kind, expr);
+            if kind == RouteWithheld::EscapedWrite && !self.exact_receiver(&node.value, expr) {
+                self.escape(base, Vec::new(), kind, expr);
+                self.record_operation(expr, kind, Vec::new());
+            } else {
+                self.escape(Vec::new(), base, kind, expr);
+            }
         } else if !child.is_empty() {
             self.escape(Vec::new(), child, RouteWithheld::EscapedChildModule, expr);
         }
         true
+    }
+
+    fn exact_receiver(&self, receiver: &Expr, target: &Expr) -> bool {
+        let Expr::Name(name) = receiver else {
+            return false;
+        };
+        let name = name.id.as_str();
+        self.assignment_target == Some(target.range())
+            && self.local.get(name) == Some(&Local::Import)
+            && resolve(&self.scopes, name) == Resolved::Imported
+            && matches!(
+                self.names.get(name).map(Vec::as_slice),
+                Some([Binding::Module(_)])
+            )
     }
 
     fn alias_write(&mut self, node: &ExprAttribute, expr: &Expr) -> bool {
@@ -357,16 +379,29 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         self.cite_namespace_import(stmt);
         let outer = self.statement.replace(stmt.range());
+        let outer_target = self.assignment_target.take();
+        if let Stmt::Assign(node) = stmt {
+            if let [target] = node.targets.as_slice() {
+                self.assignment_target = Some(target.range());
+            }
+        }
         let in_class = self.in_class;
         let entered = self.item.enter(stmt);
         // A method does not inherit the bindings of its class body.
         self.in_class |= matches!(stmt, Stmt::ClassDef(_));
-        visitor::walk_stmt(self, stmt);
+        if let Some((scope, body)) = definition(self, stmt) {
+            self.scopes.push(scope);
+            self.visit_body(body);
+            self.scopes.pop();
+        } else {
+            visitor::walk_stmt(self, stmt);
+        }
         if entered {
             self.item.leave();
         }
         self.in_class = in_class;
         self.statement = outer;
+        self.assignment_target = outer_target;
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {

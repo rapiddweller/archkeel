@@ -68,6 +68,32 @@ fn each_write_to_the_same_module_has_its_own_site() {
 }
 
 #[test]
+fn a_shadowed_receiver_keeps_the_write_without_a_named_module() {
+    use archkeel_facts::data::{GapEffect, RuntimeSiteKind, RuntimeWitness};
+
+    for (parameters, expected) in [("", &["app.lib"][..]), ("lib", &[][..])] {
+        let writer = format!("import app.lib as lib\ndef patch({parameters}):\n    lib.f = 1\n");
+        let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", &writer)]);
+        let gap = found
+            .unknowns
+            .iter()
+            .find(|gap| gap.data.data().runtime_site_kind == Some(RuntimeSiteKind::PythonWriter))
+            .expect("the write remains visible");
+        let data = gap.data.data();
+        let witness = &data.runtime_site.as_ref().expect("writer evidence").witness;
+        assert!(
+            matches!(witness, RuntimeWitness::PythonWriter { modules, .. } if modules == expected)
+        );
+        assert_eq!(data.file.as_deref(), Some("src/app/writer.py"));
+        assert_eq!(data.line, Some(3));
+        assert!(!gap.evidence_ids.is_empty());
+        if expected.is_empty() {
+            assert_eq!(data.effect, Some(GapEffect::EveryModule));
+        }
+    }
+}
+
+#[test]
 fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
     use std::collections::HashMap;
 

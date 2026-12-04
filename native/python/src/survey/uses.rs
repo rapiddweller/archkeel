@@ -30,6 +30,7 @@ use ruff_python_ast::visitor::Visitor;
 use super::binders::Binders;
 use super::bound::Bound;
 use super::imports::Collected;
+use super::module_scopes::{Kind, Scope};
 use super::uses_scan::{Origin, Scan};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Site, Uses, NAMESPACE};
@@ -173,6 +174,8 @@ fn read(
         item: Default::default(),
         local: HashMap::new(),
         in_class: false,
+        scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
+        assignment_target: None,
     }
     .visit_body(&module.tree.body);
 }
