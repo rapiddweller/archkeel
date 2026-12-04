@@ -166,7 +166,14 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
         k: topology.get(k)
         for k in ("complete", "truncated", "total", "gaps", "verdict", "observed_only")
     }
-    coverage["parts"] = [_part_coverage(part) for part in _records(topology.get("explorer"))]
+    parts = [_part_coverage(part) for part in _records(topology.get("explorer"))]
+    for scoped in _records(topology.get("collection_coverage")):
+        part = next((part for part in parts if part.get("part") == scoped.get("part")), None)
+        if part is None:
+            part = {"part": scoped.get("part")}
+            parts.append(part)
+        part["explorer_state"] = scoped.get("explorer_state")
+    coverage["parts"] = parts
     packages = {
         _text(row, "target_module")
         for row in _rows(topology, "imports")

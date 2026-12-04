@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_collect::Scanned;
-use archkeel_facts::envelope::{Adapter, Input, ScopeStates};
+use archkeel_facts::envelope::{Adapter, CollectionState, Input, ScopeStates};
 use archkeel_facts::identity::{evidence_id, sha256_hex};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::indirect_calls::IndirectCalls;
@@ -79,6 +79,9 @@ pub(crate) struct ScopedCoverage {
     selected_files: Vec<String>,
     /// An older archive without states carries no measurement for these streams.
     states: Option<ScopeStates>,
+    /// Coverage of the optional Explorer observations for this collection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explorer_state: Option<CollectionState>,
     gap_ids: Vec<FactId>,
     linked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -100,7 +103,12 @@ struct SourceObservations {
 }
 
 impl ScopedCoverage {
-    pub(super) fn of(reply: &Ingested, snapshot: &Snapshot, part: Option<&str>) -> Self {
+    pub(super) fn of(
+        reply: &Ingested,
+        snapshot: &Snapshot,
+        part: Option<&str>,
+        explorer: bool,
+    ) -> Self {
         let facts = &reply.reply().facts;
         let dynamic_imports = facts
             .sections
@@ -122,6 +130,15 @@ impl ScopedCoverage {
             inputs: facts.inputs.clone(),
             selected_files: facts.coverage.selected_files.clone(),
             states: facts.coverage.scope_states,
+            explorer_state: explorer_state(
+                explorer,
+                reply.linked(),
+                &facts.sections,
+                facts.coverage.scope_states,
+                usize::try_from(facts.coverage.files_parsed).ok()
+                    == Some(facts.coverage.selected_files.len())
+                    && facts.coverage.files_read == facts.coverage.files_parsed,
+            ),
             gap_ids: facts
                 .coverage
                 .gaps
@@ -155,6 +172,83 @@ impl ScopedCoverage {
             .iter()
             .filter_map(|section| observed(section, &ids))
             .collect();
+    }
+}
+
+fn explorer_state(
+    requested: bool,
+    linked: bool,
+    sections: &[Section],
+    states: Option<ScopeStates>,
+    all_files_parsed: bool,
+) -> Option<CollectionState> {
+    if !requested {
+        return Some(CollectionState::NotRequested);
+    }
+    if !linked {
+        return None;
+    }
+    let imports = sections.iter().any(|s| matches!(s, Section::Imports(_)));
+    let symbols = sections.iter().any(|s| matches!(s, Section::Symbols(_)));
+    let calls = sections.iter().any(|s| matches!(s, Section::Calls(_)));
+    Some(if !imports && !symbols && !calls {
+        CollectionState::Unsupported
+    } else if all_files_parsed
+        && imports
+        && symbols
+        && calls
+        && states.is_some_and(|states| {
+            states.source == CollectionState::Complete
+                && states.source_calls == CollectionState::Complete
+        })
+    {
+        CollectionState::Complete
+    } else {
+        CollectionState::Partial
+    })
+}
+
+#[cfg(test)]
+mod explorer_state_tests {
+    use super::*;
+
+    #[test]
+    fn states_follow_the_request_and_delivered_streams() {
+        let all = [
+            Section::Imports(vec![]),
+            Section::Symbols(vec![]),
+            Section::Calls(vec![]),
+        ];
+        let states = Some(ScopeStates {
+            source: CollectionState::Complete,
+            windows: CollectionState::Complete,
+            source_calls: CollectionState::Complete,
+        });
+        assert_eq!(
+            explorer_state(false, true, &all, states, true),
+            Some(CollectionState::NotRequested)
+        );
+        assert_eq!(explorer_state(true, false, &all, states, true), None);
+        assert_eq!(
+            explorer_state(true, true, &[], states, true),
+            Some(CollectionState::Unsupported)
+        );
+        assert_eq!(
+            explorer_state(true, true, &all[..1], states, true),
+            Some(CollectionState::Partial)
+        );
+        assert_eq!(
+            explorer_state(true, true, &all, None, true),
+            Some(CollectionState::Partial)
+        );
+        assert_eq!(
+            explorer_state(true, true, &all, states, true),
+            Some(CollectionState::Complete)
+        );
+        assert_eq!(
+            explorer_state(true, true, &all, states, false),
+            Some(CollectionState::Partial)
+        );
     }
 }
 
@@ -209,6 +303,7 @@ impl Verification {
         reply: Option<&Ingested>,
         collect: &Option<Collect>,
         part: Option<&str>,
+        explorer: bool,
     ) -> Self {
         let scope = match ruling.scope() {
             archkeel_report::RunScope::Complete => Ok(()),
@@ -216,7 +311,7 @@ impl Verification {
         };
         let coverage = match (reply, collect) {
             (Some(reply), Some(Collect::Derived { request, .. })) => {
-                let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
+                let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part, explorer);
                 coverage.observe_records(reply, ruling.cited_facts());
                 vec![coverage]
             }
@@ -247,14 +342,23 @@ pub(crate) struct Discovered {
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
-pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, String> {
+pub(crate) fn discovered(
+    scanned: &Scanned,
+    html: bool,
+    explorer: bool,
+) -> Result<Answered, String> {
     let reply = &scanned.reply;
     let frame = serde_json::to_value(Discovered {
         protocol: "archkeel-core-frame-2",
         engine: ENGINE,
         mode: RunMode::Discovery,
         outcome: super::frame_parts::COMPLETED,
-        coverage: vec![ScopedCoverage::of(reply, &scanned.request.snapshot, None)],
+        coverage: vec![ScopedCoverage::of(
+            reply,
+            &scanned.request.snapshot,
+            None,
+            explorer,
+        )],
         explorer: explorer_parts(Some(&reply.reply().facts), true, scanned.entry_points()),
         collection_gaps: collection_gaps(Some(reply)),
         locations: recorded_locations(Some(reply)),

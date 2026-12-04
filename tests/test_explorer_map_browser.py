@@ -3,15 +3,153 @@
 # SPDX-License-Identifier: MIT
 """Exercise the progressive map through the localhost browser entry point."""
 
+import json
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
+from test_cli_native_python_imports import project
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_queries import populate
+from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+
+def test_scan_coverage_reaches_report_query_and_studio(tmp_path: Path, release_core: Path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    root = project(
+        root,
+        {
+            "src/app/__init__.py": "",
+            "src/app/client.py": "import app.service\n",
+            "src/app/service.py": "def run(): pass\n",
+        },
+    )
+    with (root / "archkeel.toml").open("a") as config:
+        config.write("exclude_test_sources = false\n")
+    frames = []
+    for enabled in (False, True):
+        request = {
+            "protocol": "archkeel-core-scan-2",
+            "mode": "verification",
+            "root": str(root),
+            "config": "archkeel.toml",
+            "topology": True,
+            "html": True,
+            "explorer": enabled,
+        }
+        scan = subprocess.run(
+            [str(release_core), "scan"],
+            input=json.dumps(request),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert scan.returncode in (0, 3), scan.stderr
+        response = json.loads(scan.stdout)
+        frame = response["frame"]
+        frames.append(frame)
+        state = frame["coverage"][0]["explorer_state"]
+        if enabled:
+            assert state in ("partial", "complete")
+        else:
+            assert state == "not_requested"
+        note = {
+            "not_requested": "not requested in this run",
+            "partial": "partial",
+            "complete": "",
+        }[state]
+        if note:
+            assert "Explorer coverage: " + note in response["html"]["document"]
+        else:
+            assert "Explorer coverage:" not in response["html"]["document"]
+        topology = dict(frame["topology"])
+        topology["explorer"] = frame.get("explorer", [])
+        topology["collection_coverage"] = frame["coverage"]
+        topology["locations"] = frame.get("locations", {})
+        snapshot = tmp_path / ("on.sqlite" if enabled else "off.sqlite")
+        publish_snapshot(
+            snapshot,
+            SnapshotIdentity("revision", "contract", "source"),
+            lambda db, found=topology: populate(db, found, root),
+            "UNKNOWN",
+        )
+        coverage = query(snapshot, root, "children", {})["coverage"]
+        assert coverage["parts"][0]["explorer_state"] == state
+        with _ExplorerServer(snapshot, root, None, 0) as server, ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                with browser(tmp_path / ("on-profile" if enabled else "off-profile")) as page:
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    page.wait("document.querySelector('#overview') !== null")
+                    if note:
+                        page.wait(
+                            "document.querySelector('#details')?.textContent.includes("
+                            + repr("Explorer coverage: " + note + ".")
+                            + ")"
+                        )
+                    else:
+                        assert not page.evaluate(
+                            "document.querySelector('#details')?.textContent"
+                            ".includes('Explorer coverage:')"
+                        )
+            finally:
+                server.shutdown()
+                running.result(timeout=5)
+    for key in ("status", "rules", "details", "explained", "windows"):
+        assert frames[0].get(key) == frames[1].get(key)
+    assert frames[0]["explain"]["holds"] == frames[1]["explain"]["holds"]
+
+
+@pytest.mark.parametrize(
+    ("state", "note"),
+    [
+        (None, "unknown"),
+        ("not_requested", "not requested in this run"),
+        ("unsupported", "unsupported for this language"),
+        ("partial", "partial"),
+        ("complete", ""),
+    ],
+)
+def test_overview_displays_explorer_coverage(tmp_path: Path, state: str | None, note: str) -> None:
+    scoped = {"part": "service", "explorer_state": state}
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "collection_coverage": [scoped],
+    }
+    snapshot = tmp_path / "coverage.sqlite"
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(tmp_path / "profile") as page:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait("document.querySelector('#overview') !== null")
+                if note:
+                    page.wait(
+                        "document.querySelector('#details')?.textContent.includes("
+                        + repr("Explorer coverage: " + note + ".")
+                        + ")"
+                    )
+                else:
+                    assert not page.evaluate(
+                        "document.querySelector('#details')?.textContent"
+                        ".includes('Explorer coverage:')"
+                    )
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
 
 
 def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Path) -> None:

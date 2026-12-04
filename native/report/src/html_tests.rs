@@ -118,9 +118,23 @@ fn incomplete_frames_show_static_imports_without_changing_the_verdict() {
 #[test]
 fn missing_static_import_records_are_not_reported_as_empty() {
     let mut frame = json!({"status": "UNKNOWN", "topology": components(2, &[])});
-    assert!(document(&frame).contains("Static import records are not available in this frame."));
-    frame["explorer"] = json!([{"imports": []}]);
-    assert!(!document(&frame).contains("Static import records are not available in this frame."));
+    assert!(document(&frame).contains("Explorer coverage is unknown."));
+    for (state, note) in [
+        ("not_requested", "not requested in this run"),
+        ("unsupported", "unsupported for this language"),
+        ("partial", "partial"),
+        ("complete", ""),
+    ] {
+        frame["coverage"] = json!([{"explorer_state": state}]);
+        let page = document(&frame);
+        if note.is_empty() {
+            assert!(!page.contains("Explorer coverage:"));
+        } else {
+            assert!(page.contains(&format!("Explorer coverage: {note}.")));
+        }
+    }
+    frame["coverage"] = json!([{}]);
+    assert!(document(&frame).contains("Explorer coverage: unknown."));
 }
 
 // AD-606: a run with a topology has the Explorer and its data; a run without one has no section.

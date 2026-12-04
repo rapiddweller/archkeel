@@ -152,6 +152,7 @@ def _publish(
             "modules": [],
             "edges": [],
             "explorer": document["explorer"],
+            "collection_coverage": document.get("coverage", []),
             "locations": document["locations"],
             "observed_only": True,
             "verdict": None,
@@ -174,6 +175,7 @@ def _publish(
     document = dict(frame.document)
     topology = dict(as_object(document["topology"], "frame.topology"))
     topology["explorer"] = document.get("explorer", [])
+    topology["collection_coverage"] = document.get("coverage", [])
     topology["locations"] = document.get("locations", {})
     if "system" in document:
         system = as_object(document["system"], "frame.system")

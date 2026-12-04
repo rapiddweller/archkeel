@@ -15,6 +15,32 @@ from archkeel.explorer_store import SnapshotIdentity, cache_path, publish_snapsh
 from archkeel.explorer_stories import _call_evidence
 
 
+@pytest.mark.parametrize("state", [None, "not_requested", "unsupported", "partial", "complete"])
+def test_explorer_coverage_reaches_the_shared_query(tmp_path: Path, state: str | None) -> None:
+    scoped: dict[str, str | None] = {"part": None}
+    if state is not None:
+        scoped["explorer_state"] = state
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "collection_coverage": [scoped],
+    }
+    path = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    coverage = query(path, tmp_path, "children", {})["coverage"]
+    assert coverage["parts"][0]["explorer_state"] == state
+    with sqlite3.connect(path) as db:
+        saved = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
+    assert saved["parts"][0]["explorer_state"] == state
+
+
 def test_containing_module_follows_recorded_parents_without_truncation(tmp_path: Path) -> None:
     def write(db: sqlite3.Connection) -> None:
         db.execute("CREATE TABLE analysis(root TEXT,coverage TEXT)")

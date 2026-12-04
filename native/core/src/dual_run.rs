@@ -391,6 +391,7 @@ pub(crate) fn evaluate(
         engine.reply(),
         &parts.self_test.collect,
         system_part.as_deref(),
+        run.explorer,
     );
     let rendering = clock.map(|now| now());
     Ok(EvaluatedScan {

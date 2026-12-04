@@ -15,6 +15,8 @@ from test_cli_core_only_scan import command
 from test_cli_native_python_imports import project
 
 from archkeel.cli import core_schema
+from archkeel.cli.core_frame import read_frame
+from archkeel.cli.core_json import CoreError
 
 
 def test_real_symbol_parameters_fit_frame_schema_and_real_frame_passes_shell(
@@ -65,6 +67,17 @@ def test_real_symbol_parameters_fit_frame_schema_and_real_frame_passes_shell(
     symbol_schema = schema["$defs"]["Record_SymbolFact"]
     assert core_schema._problem(record, symbol_schema, schema, "symbol") is None
     core_schema.check_frame(json.loads(scan.stdout)["frame"])
+    response = json.loads(scan.stdout)
+    historic = copy.deepcopy(response)
+    historic["frame"]["coverage"][0].pop("explorer_state")
+    old = read_frame(json.dumps(historic).encode(), 0, scan=True)
+    assert old.document["coverage"][0].get("explorer_state") is None
+    for state in ("not_requested", "unsupported", "partial", "complete"):
+        response["frame"]["coverage"][0]["explorer_state"] = state
+        read_frame(json.dumps(response).encode(), 0, scan=True)
+    response["frame"]["coverage"][0]["explorer_state"] = "unavailable"
+    with pytest.raises(CoreError):
+        read_frame(json.dumps(response).encode(), 0, scan=True)
 
     done = command(release_core, root, "--json")
     assert "breaks its schema" not in done.stderr, done.stderr

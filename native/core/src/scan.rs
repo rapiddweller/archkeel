@@ -167,7 +167,7 @@ fn discover(
     let scanned = prepared
         .collect(clock, request.explorer)
         .map_err(crate::refusal::Error::Refused)?;
-    dual_run::discovered(&scanned, request.html).map_err(Into::into)
+    dual_run::discovered(&scanned, request.html, request.explorer).map_err(Into::into)
 }
 
 /// The frame of the scan of one configuration.

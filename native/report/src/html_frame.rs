@@ -32,6 +32,7 @@ row! {
     Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String> }
     ExplorerImport { id: String, source_module: String, target_module: String, resolution: String, evidence_class: String, inferred_receiver: bool, evidence_ids: Vec<String> }
     ExplorerPart { part: Option<String>, imports: Option<Vec<ExplorerImport>> }
+    ExplorerCoverage { part: Option<String>, explorer_state: Option<archkeel_facts::envelope::CollectionState> }
     Totals { components: usize, modules: usize, component_edges: usize, requires: usize, layers: usize }
     Require { source: String, target: String, imports: usize, rationale: String, through: Vec<String> }
     LayerOrder { rule: String, layers: Vec<String>, part: Option<String> }
@@ -80,6 +81,7 @@ pub(super) struct Frame {
     pub(super) locations: BTreeMap<String, Location>,
     pub(super) topology: Option<Topology>,
     pub(super) explorer: Option<Vec<ExplorerPart>>,
+    pub(super) coverage: Vec<ExplorerCoverage>,
     /// What crosses between the parts of a system: a crossing that is no import.
     pub(super) interfaces: Vec<Interface>,
     /// The title of the system of a system frame, empty for the run of one configuration.
@@ -192,6 +194,7 @@ impl Frame {
             locations: field(frame, "locations"),
             topology: serde_json::from_value(frame["topology"].clone()).ok(),
             explorer: serde_json::from_value(frame["explorer"].clone()).ok(),
+            coverage: field(frame, "coverage"),
             explain: field(frame, "explain"),
             interfaces: field(&frame["system"], "interfaces"),
             system_title: frame["system"]["title"]

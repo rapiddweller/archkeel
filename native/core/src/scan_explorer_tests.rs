@@ -179,8 +179,10 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
     let mut request = request(&root);
     let (mut expected, expected_gap) = frame(&request);
     assert!(expected.get("explorer").is_none());
+    assert_eq!(expected["coverage"][0]["explorer_state"], "not_requested");
     request["explorer"] = json!(true);
     let (mut detailed, actual_gap) = frame(&request);
+    assert_eq!(detailed["coverage"][0]["explorer_state"], "partial");
     let parts = detailed
         .as_object_mut()
         .unwrap()
@@ -192,6 +194,10 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
             .as_object_mut()
             .unwrap()
             .remove("source_calls");
+        frame["coverage"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("explorer_state");
     }
     assert_eq!((detailed.clone(), actual_gap), (expected, expected_gap));
     let part = &parts[0];

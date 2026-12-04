@@ -63,12 +63,25 @@ pub(super) fn section(frame: &Frame, places: &Places, names: &Names<'_>) -> Stri
         lede.push(' ');
         lede.push_str(&escape(note));
     }
-    if frame
-        .explorer
-        .as_ref()
-        .is_none_or(|parts| parts.is_empty() || parts.iter().any(|part| part.imports.is_none()))
-    {
-        lede.push_str(" Static import records are not available in this frame.");
+    use archkeel_facts::envelope::CollectionState;
+    if frame.coverage.is_empty() {
+        lede.push_str(" Explorer coverage is unknown.");
+    }
+    for coverage in &frame.coverage {
+        let note = match coverage.explorer_state {
+            Some(CollectionState::NotRequested) => Some("not requested in this run"),
+            Some(CollectionState::Unsupported) => Some("unsupported for this language"),
+            Some(CollectionState::Partial) => Some("partial"),
+            Some(CollectionState::Complete) => None,
+            None => Some("unknown"),
+        };
+        if let Some(note) = note {
+            let part = coverage
+                .part
+                .as_deref()
+                .map_or_else(String::new, |part| format!(" for {}", escape(part)));
+            lede.push_str(&format!(" Explorer coverage{part}: {note}."));
+        }
     }
     if lost > 0 {
         lede.push_str(&format!(

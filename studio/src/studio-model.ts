@@ -58,7 +58,7 @@ export interface StudioEntryPoint {
 }
 
 export interface StudioCoverage {
-  parts?: { part?: string; language?: string; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
+  parts?: { part?: string; language?: string; explorer_state?: "not_requested" | "unsupported" | "partial" | "complete" | null; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
   total?: Record<string, number>;
   observed_only?: boolean;
   truncated?: boolean;

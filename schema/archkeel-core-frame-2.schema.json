@@ -7373,6 +7373,17 @@
           ],
           "description": "An older archive without states carries no measurement for these streams."
         },
+        "explorer_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CollectionState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Coverage of the optional Explorer observations for this collection."
+        },
         "gap_ids": {
           "type": "array",
           "items": {

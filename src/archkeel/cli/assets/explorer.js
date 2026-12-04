@@ -44,6 +44,15 @@ export function updateOverview({ coverage = {} }) {
     else if (coverage.complete === false)
         details.append(element("p", "The snapshot covers part of the system."));
     for (const part of coverage.parts ?? []) {
+        const explorerNotes = {
+            not_requested: "not requested in this run",
+            unsupported: "unsupported for this language",
+            partial: "partial",
+            complete: "",
+        };
+        const explorerNote = part.explorer_state ? explorerNotes[part.explorer_state] : "unknown";
+        if (explorerNote)
+            details.append(element("p", (part.part || part.language || "Scan") + " · Explorer coverage: " + explorerNote + "."));
         if (part.facts?.calls == null)
             details.append(element("p", (part.part || part.language || "Scan") + " · Call analysis unavailable."));
         else if (part.language === "rust")
