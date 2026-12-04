@@ -11,6 +11,31 @@ Measure, do not prove: code that needs a long analysis to decide is a window; te
 The target has priority: a rule, test or gate that contradicts the model is changed or removed, never worked around; report the contradiction.
 The older rules below describe the current implementation until the rebuild lands.
 
+## Protect the architecture
+
+This rule ranks above every functional goal, every speed goal and every green test.
+A green test never justifies a bad architecture decision.
+
+Before you change code, answer these questions in your report:
+
+1. What is the actual cause?
+2. Which module owns this responsibility?
+3. Which existing interface can you use?
+4. Does the architecture become simpler or more complex?
+5. Do the owner decisions and the seven guarantees stay true (process, ownership, interfaces, decision authority,
+   information integrity, extensibility, simplicity)?
+
+- Fix the cause in the owning module. Do not fix the symptom downstream.
+- Do not bypass a responsibility boundary. No second resolution, no duplicated decision logic, no parallel source of truth.
+- Add no wrapper, adapter, special path or fallback without a proven need.
+- Language-specific work stays in the producer of that language.
+- Do not weaken validation, coverage, contracts or tests.
+- Do not create an artificial data structure only so that a view can show something.
+- Do not trade correctness for speed.
+
+The independent reviewer judges the architecture effect of the whole delta, not only its function.
+If a clean solution needs more time, take the time. If an architecture decision is needed, escalate it to the owner.
+
 ## The principles
 
 - Write in [Simplified Technical English](CONTRIBUTING.md#write-in-simplified-technical-english), about 80 %
