@@ -12,7 +12,9 @@ from pathlib import Path
 from .explorer_hierarchy import _element_status
 from .explorer_map import _aggregate_relations, _call_scope, _map_search, _map_view, _open_targets
 from .explorer_records import (
-    ContractRevision,
+    ContractRevision as ContractRevision,
+)
+from .explorer_records import (
     _artifact,
     _calls,
     _coverage,
@@ -164,6 +166,7 @@ def populate(
     verdict: VerdictRows | None = None,
     *,
     contract_revision: ContractRevision | None = None,
+    target_layers: tuple[Row, ...] = (),
 ) -> None:
     """Project the same scan as the report and retain its coverage and truncation."""
     if topology.get("version") != 1:
@@ -177,6 +180,10 @@ def populate(
         if verdict is not None:
             raise ValueError("a target artifact cannot contain a verdict")
         _target_metadata(connection, root, contract_revision)
+        connection.execute("CREATE TABLE declared_layers(body TEXT NOT NULL)")
+        connection.executemany(
+            "INSERT INTO declared_layers VALUES (?)", ((json.dumps(row),) for row in target_layers)
+        )
     digests: dict[str, str | None] = {}
 
     def reference(name: str, line: int) -> str:
@@ -393,6 +400,10 @@ def query(
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
         if operation == "overview":
             result["artifact"] = artifact
+            if artifact["kind"] == "target":
+                result["layers"] = [
+                    json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
+                ]
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":

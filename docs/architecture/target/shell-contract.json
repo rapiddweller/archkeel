@@ -836,10 +836,11 @@
         "archkeel.cli.core_explorer",
         "archkeel.cli.core_explorer_http",
         "archkeel.cli.core_explorer_identity",
+        "archkeel.cli.core_target",
         "archkeel.explorer_agent"
       ],
       "responsibilities": [
-        "Bind the local Explorer to a verified scan and serve its indexed views and report."
+        "Publish a declared target or scan and serve its indexed views and report."
       ],
       "forbidden_responsibilities": [
         "Collect architecture facts or decide a verdict."
@@ -895,6 +896,9 @@
       ],
       "public": [
         "archkeel.cli.core_explorer:launch",
+        "archkeel.cli.core_explorer:launch_target",
+        "archkeel.cli.core_explorer:prepare_target",
+        "archkeel.cli.core_target:TargetRefused",
         "archkeel.cli.core_explorer_identity:configured_identity"
       ],
       "decided_by": "architect"
@@ -930,6 +934,7 @@
       ],
       "public": [
         "archkeel.explorer_queries:Row",
+        "archkeel.explorer_queries:ContractRevision",
         "archkeel.explorer_queries:populate",
         "archkeel.explorer_queries:query",
         "archkeel.explorer_verdict:Basis",
