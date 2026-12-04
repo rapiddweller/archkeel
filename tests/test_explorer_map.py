@@ -60,6 +60,35 @@ def test_verified_part_layer_order_keeps_declared_rank(tmp_path: Path) -> None:
     assert other["groups"][0]["layer_rank"] == 1
 
 
+def test_verified_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) -> None:
+    """A Verification follows the same conflict rule as a Target: no rank from two orders."""
+    topology = {
+        "version": 1,
+        "system_parts": [{"id": "main", "title": "main"}],
+        "components": [
+            {"id": "cli", "name": "CLI", "part": "main", "parent": None, "layer": "Edge"},
+            {"id": "model", "name": "Model", "part": "main", "parent": None, "layer": "Core"},
+        ],
+        "modules": [],
+        "edges": [],
+    }
+
+    def build(db) -> None:
+        populate(db, topology, tmp_path, VerdictRows("PASS", 0, 0, 0, None, {}, (), (), {}))
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        layers = [
+            {"part": "main", "layers": ["Edge", "Core"]},
+            {"part": "main", "layers": ["Core", "Edge"]},
+        ]
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": {"layers": layers}}),))
+
+    path = tmp_path / "conflict.sqlite"
+    publish_snapshot(path, SnapshotIdentity("rev", "policy", "source"), build, "complete")
+    scene = query(path, tmp_path, "map", {"parent": "part:main", "view": "components"})
+    assert {group["name"] for group in scene["groups"]} == {"Edge", "Core"}
+    assert all("layer_rank" not in item for item in [*scene["groups"], *scene["items"]])
+
+
 def test_target_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) -> None:
     from archkeel.explorer_queries import ContractRevision
 

@@ -44,7 +44,7 @@ def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
         if not isinstance(scope, str) or not isinstance(rule, int) or not isinstance(layer, str):
             raise ValueError("invalid declared layer order")
         # A frame names an owner by part id; without part elements the owner is that component.
-        for owner in (scope, scope.replace("part:", "component:", 1)):
+        for owner in {scope, scope.replace("part:", "component:", 1)}:
             orders.setdefault(owner, {}).setdefault(rule, []).append(layer)
     return {
         scope: next(iter(rules.values()))
