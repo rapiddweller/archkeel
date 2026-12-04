@@ -271,17 +271,15 @@ def _explore(options: Options, mode: OutputMode) -> int:
         raise ValueError("Discovery needs a scan configuration; use --config")
     binary = locate_core()
 
-    def scan(
-        target: ProjectRoot, *, html: bool = False
-    ) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
+    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         report = Options(
             command=Command.REPORT,
             config=target.config,
             topology=True,
-            explorer=not html,
-            output=Path("report.html") if html else None,
+            explorer=True,
+            output=None if options.discovery else Path("report.html"),
         )
-        if options.discovery and not html:
+        if options.discovery:
             request = _request(report, target)
             request["mode"] = "discovery"
             confirm(binary)
@@ -290,16 +288,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
             return stdout, read_discovery(stdout, status_code, request)
         return _exchange_scan(report, target, binary, [])
 
-    def render_report() -> tuple[str, tuple[str, bytes]]:
-        _, frame = _exchange_scan(
-            Options(command=Command.REPORT, config=project.config, output=Path("report.html")),
-            project,
-            binary,
-            [],
-        )
-        return _explorer_report(frame)
-
-    report = None if options.discovery else render_report
+    report = None if options.discovery else _explorer_report
     return launch(options, mode, project, binary, scan, report)
 
 

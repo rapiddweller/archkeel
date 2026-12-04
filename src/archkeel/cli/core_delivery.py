@@ -154,11 +154,11 @@ def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:
     return CoreError(f"the core frame lacks the requested {part}")
 
 
-def _explorer_report(frame: CoreFrame) -> tuple[str, tuple[str, bytes]]:
-    if frame.html is None:
+def _explorer_report(
+    page: str | None, document: Mapping[str, object]
+) -> tuple[str, tuple[str, bytes]]:
+    if page is None:
         raise CoreError("the core did not give the native report")
-    document = dict(frame.document)
-    document.pop("html", None)
     gaps = document.get("collection_gaps")
     if not isinstance(gaps, list):
         raise CoreError("the core frame has no collection gaps")
@@ -168,4 +168,4 @@ def _explorer_report(frame: CoreFrame) -> tuple[str, tuple[str, bytes]]:
         len(gaps),
         note="This link is available while the Explorer is running.",
     )
-    return frame.html.replace(_GAP_MARKER, markup, 1), (path.name, content)
+    return page.replace(_GAP_MARKER, markup, 1), (path.name, content)

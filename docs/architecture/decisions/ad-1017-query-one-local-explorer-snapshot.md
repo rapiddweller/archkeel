@@ -30,8 +30,8 @@ The source hints for cross-language navigation are superseded by AD-2415.
 With no Archkeel configuration, Studio uses the existing layout discovery in a private
 copy of the Git working tree. Generated scanner inputs stay in that copy. The board
 shows measured languages and counts. The inspector lists resolved external imports.
-The report serves its gap evidence on demand. It retains up to 64 MiB of rendered
-report and gap data in memory and renders larger reports again when requested.
+The report serves its gap evidence on demand. See
+[AD-3025](ad-3025-explorer-serves-the-report-from-its-verification.md) for report publication and caching.
 
 Studio chat uses the signed-in Codex CLI to propose a view spec from bounded snapshot
 facts. The storyboard checks each step before display (AD-291). The browser and MCP

@@ -106,7 +106,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                         project,
                         release_core,
                         scan,
-                        lambda: ("", ("report", b"")),
+                        lambda _page, _frame: ("", ("report", b"")),
                     )
                     try:
                         server = await asyncio.to_thread(ready.get, True, 15)

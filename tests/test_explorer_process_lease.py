@@ -37,7 +37,7 @@ core_explorer._launch_snapshot = pause
 try:
     code = core_explorer.launch(
         Options(command=Command.EXPLORE, no_open=True, port=0), OutputMode.JSON,
-        project, binary, scan, lambda: ('', ('x', b''))
+        project, binary, scan, lambda _page, _frame: ('', ('x', b''))
     )
     print('DONE ' + str(code), flush=True)
 except RuntimeError as error:
