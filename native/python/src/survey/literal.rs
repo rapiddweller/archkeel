@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use archkeel_facts::identity::is_identifier;
-use ruff_python_ast::{Expr, ExprCall};
+use ruff_python_ast::{Expr, ExprCall, InterpolatedStringElement};
 use ruff_text_size::TextRange;
 
 use super::binders::Binders;
@@ -100,7 +100,16 @@ impl Proof {
             call.arguments.args.as_ref(),
             call.arguments.keywords.as_ref(),
         ) {
-            ([arg @ Expr::StringLiteral(_)], []) => member(arg),
+            ([arg], []) => member(arg),
+            ([], [keyword])
+                if loader == Loader::ImportModule
+                    && keyword
+                        .arg
+                        .as_ref()
+                        .is_some_and(|arg| arg.as_str() == "name") =>
+            {
+                member(&keyword.value)
+            }
             ([name, package], []) if loader == Loader::ImportModule => relative(name, package),
             ([name], [keyword])
                 if loader == Loader::ImportModule
@@ -154,7 +163,19 @@ impl LoaderImports {
 }
 
 fn member(expr: &Expr) -> Option<String> {
-    let text = string(expr)?;
+    let text = match expr {
+        Expr::FString(node) if !node.value.is_implicit_concatenated() => {
+            let mut elements = node.value.elements();
+            let Some(InterpolatedStringElement::Literal(literal)) = elements.next() else {
+                return None;
+            };
+            if elements.next().is_some() {
+                return None;
+            }
+            &literal.value
+        }
+        _ => string(expr)?,
+    };
     text.split('.').all(is_identifier).then(|| text.to_owned())
 }
 

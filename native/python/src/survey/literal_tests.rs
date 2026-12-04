@@ -32,6 +32,9 @@ fn relative_resolution_keeps_empty_package_and_positive_level_behavior() {
 fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
     for source in [
         "import importlib\nimportlib.import_module('app.service')\n",
+        "import importlib\nimportlib.import_module(name='app.service')\n",
+        "import importlib\nimportlib.import_module(f'app.service')\n",
+        "import importlib\nimportlib.import_module(name=f'app.service')\n",
         "import importlib\nload = lambda: importlib.import_module('app.service')\n",
         "import importlib\ndef later():\n    importlib.import_module('app.service')\n",
         "import importlib\nimport importlib\nimportlib.import_module('app.service')\n",
@@ -52,6 +55,12 @@ fn each_neighbour_form_stays_a_dynamic_import() {
     for source in [
         "import importlib\nimportlib.import_module(name)\n",
         "import importlib\nimportlib.import_module(f'app.{name}')\n",
+        "import importlib\nimportlib.import_module(name=name)\n",
+        "import importlib\nimportlib.import_module(**kwargs)\n",
+        "import importlib\nimportlib.import_module(*args)\n",
+        "import importlib\nimportlib.import_module('app.' + 'service')\n",
+        "import importlib\nname = 'app.service'\nimportlib.import_module(name)\n",
+        "import importlib\nimportlib.import_module(f'app.' f'service')\n",
         "import importlib\nimportlib.import_module('app.' 'service')\n",
         "import importlib\nimportlib.import_module('.service')\n",
         "import importlib\nimportlib.import_module('...service', 'app.sub')\n",

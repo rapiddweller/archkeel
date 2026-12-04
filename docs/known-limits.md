@@ -4,7 +4,6 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 
 | Limit | Evidence | Owner |
 |---|---|---|
-| Python fixed-load rule passes for a literal `name` keyword or a constant f-string. The window rule fails instead. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
 
 ## Supported projects on main
 
