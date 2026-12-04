@@ -19,9 +19,10 @@ export interface StudioItem {
   public?: string[];
   public_names?: { identity: string; display_name: string }[];
   collapsed?: boolean;
-  module_count?: number;
-  recorded_calls?: number;
-  unresolved_calls?: number;
+  // null means not measured: a Target has no source scan
+  module_count?: number | null;
+  recorded_calls?: number | null;
+  unresolved_calls?: number | null;
   property_names?: string[];
   member_coverage?: Record<string, string>;
   members_complete?: boolean;
@@ -115,7 +116,7 @@ export interface MapResponse {
   stub_total: number;
   edge_total: number;
   scope_complete: boolean;
-  coverage?: StudioCoverage;
+  coverage?: StudioCoverage | null;
   module_overview?: boolean;
   module_total?: number | null;
   scope_truncated?: boolean;

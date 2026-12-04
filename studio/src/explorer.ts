@@ -41,7 +41,8 @@ export function entryPointNotes(label: string, found: { entries: StudioEntryPoin
   if (!found.entries.length && !found.unread.length) details.append(element("p", "None found in the manifests and default files that the scan reads. Other forms are not read."));
 }
 
-export function updateOverview({ coverage = {} }: {coverage?: StudioCoverage}) {
+export function updateOverview({ coverage: published }: {coverage?: StudioCoverage | null}) {
+  const coverage = published ?? {};
   const displayNames: Record<string, string> = { python: "Python", rust: "Rust", dart: "Dart", typescript: "TypeScript", javascript: "JavaScript" };
   const languages = new Set((coverage.parts ?? []).flatMap((part) => part.language ? [part.language] : []).filter(Boolean));
   const facts = [...languages].sort().map((language) => displayNames[language] ?? language);
@@ -197,7 +198,11 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     if (unresolved) {
       details.append(element("p", unresolved.title), button("Inspect unlinked calls", () => openCalls(), "detail-btn"));
     }
-    else if (!callsUnavailable && Number.isInteger(item.recorded_calls)) details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));
+    else if (item.recorded_calls === null) {
+      const note = element("p", "Calls: —", "meta");
+      note.title = "not measured: Target has no source verification";
+      details.append(note);
+    } else if (!callsUnavailable && Number.isInteger(item.recorded_calls)) details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));
     async function openCalls(cursor = "", view = ++state.view) {
       const result = await api<Page<StudioEdge>>("relations", {element: item.id, scope: "unlinked_calls", cursor, limit: 30});
       if (state.request !== request || state.view !== view) return;

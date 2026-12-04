@@ -6,7 +6,7 @@ export interface Page<T> {
   next_cursor: string | null;
   total?: number;
   count?: number;
-  coverage?: StudioCoverage;
+  coverage?: StudioCoverage | null;
 }
 
 export async function api<T>(
