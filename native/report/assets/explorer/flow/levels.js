@@ -123,9 +123,6 @@
       const elkId = scene.componentOverview ? `edge:${layoutId}` : `edge:${edge.id}`;
       const route = result.routes.get(elkId);
       const label = result.labels[`label:${layoutId}`];
-      if (scene.componentOverview && !label) {
-        throw new Error(`ELK did not place the label for relationship ${layoutId}.`);
-      }
       routesById.set(layoutId, { ...route,
         lx: label ? label.x + label.width / 2 : route.mid[0],
         ly: label ? label.y + label.height - 2 : route.ly,

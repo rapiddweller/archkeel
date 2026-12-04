@@ -49,8 +49,8 @@ require('./native/report/assets/explorer/report-placement.js');
     components: [],
     cardWidth: 200, cardHeights: {'LAYER:0': 150, 'LAYER:1': 150, 'LAYER:2': 150},
   });
-  const positions = [0, 1, 2].map(rank => result.positions[`component:LAYER:${rank}`].x);
-  if (!(positions[0] < positions[1] && positions[1] < positions[2])) process.exit(1);
+  const positions = [0, 1, 2].map(rank => result.positions[`component:LAYER:${rank}`].y);
+  if (!(positions[0] > positions[1] && positions[1] > positions[2])) process.exit(1);
 })().catch(error => { console.error(error); process.exit(1); });
 """
     result = subprocess.run(

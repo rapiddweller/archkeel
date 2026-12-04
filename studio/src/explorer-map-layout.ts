@@ -36,6 +36,12 @@ declare global {
   var ArchkeelReportPlacement: {
     layout(graph: LayoutGraph): Promise<Size>;
     decodeLayout(model: Size, expected: ExpectedLayout): DecodedLayout;
+    scopeLayoutOptions(ranked: boolean, edgeCount: number, itemCount: number, mode: LayoutMode): Record<string, string>;
+    buildScopeGraph(
+      nodes: { id: string; width: number; height: number; layerRank?: number }[],
+      edges: { id: string; source: string; target: string; label: string }[],
+      ranked: boolean, mode: LayoutMode, rootId: string,
+    ): { graph: LayoutGraph; expected: ExpectedLayout };
   };
   var ArchkeelReportLayout: {
     routeUmlRelationships(geometry: RoutingGeometry): (Route & { edgeId: string })[];
@@ -63,21 +69,19 @@ function mapGraph(response: MapResponse, heights: ReadonlyMap<string, number>, m
   const drawn = edges.filter((edge): edge is RoutedEdge => edge.drawn && edge.target !== null);
   const graphEdges = drawn.filter((edge) => edge.scope_class === "internal");
   const ranked = new Set(items.flatMap((item) => item.layer_rank === undefined ? [] : [item.layer_rank])).size > 1;
+  if (!groups.length) {
+    const built = globalThis.ArchkeelReportPlacement.buildScopeGraph(
+      items.map((item) => ({ id: item.id, width: mapCardWidth, height: heights.get(item.id) ?? 0,
+        layerRank: item.layer_rank })),
+      graphEdges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target, label: edgeName(edge) })),
+      ranked, mode, "map-root",
+    );
+    return { ...built, edges: drawn, shared: true };
+  }
   const compact = !ranked && !graphEdges.length;
   const graphRoot = "map-root";
   const children = new Map<string, LayoutNode[]>();
-  const options = {
-    "elk.algorithm": compact ? "rectpacking" : "layered",
-    "elk.direction": ranked ? "UP" : mode === "down" || mode === "groups" && items.length > 4 && graphEdges.length > 8 ? "DOWN" : "RIGHT",
-    "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
-    "elk.padding": "[top=24,left=24,bottom=24,right=24]",
-    "elk.separateConnectedComponents": String(!ranked), "elk.spacing.nodeNode": "32",
-    "elk.layered.spacing.nodeNodeBetweenLayers": ranked ? "18" : "42",
-    "elk.rectpacking.widthApproximation.targetWidth": "936",
-    "elk.aspectRatio": "1.5",
-    ...(ranked ? { "elk.partitioning.activate": "true" }
-      : graphEdges.length > 8 ? { "elk.layered.wrapping.strategy": "MULTI_EDGE" } : {}),
-  };
+  const options = globalThis.ArchkeelReportPlacement.scopeLayoutOptions(ranked, graphEdges.length, items.length, mode);
   const nodeId = (id: string) => "node:" + id;
   const groupChildren = (id: string) => {
     const existing = children.get(id);
@@ -122,7 +126,7 @@ function mapGraph(response: MapResponse, heights: ReadonlyMap<string, number>, m
       nodeIds: items.map((item) => nodeId(item.id)), frameIds: groups.map((group) => nodeId(group.id)),
       edgeIds: represented.map(({id}) => id), labelIds: represented.flatMap((edge) => edge.labels?.map(({id}) => id) ?? []),
     },
-    edges: drawn,
+    edges: drawn, shared: false,
   };
 }
 
@@ -143,7 +147,7 @@ export async function layoutMap(
   response: MapResponse, heights: ReadonlyMap<string, number>,
   edgeName: (edge: StudioEdge) => string, mode = mapLayout,
 ): Promise<MapLayout> {
-  const { graph, expected, edges } = mapGraph(response, heights, mode, edgeName);
+  const { graph, expected, edges, shared } = mapGraph(response, heights, mode, edgeName);
   const placement = globalThis.ArchkeelReportPlacement;
   const model = await placement.layout(graph);
   const graphNodes: LayoutNode[] = [];
@@ -153,6 +157,7 @@ export async function layoutMap(
   };
   graph.children.forEach(walk);
   const decoded = placement.decodeLayout(model, expected);
+  if (shared) decoded.routes = new Map([...decoded.routes].map(([id, route]) => [id.slice(5), route]));
   const width = Math.max(model.width, mapCardWidth + 48);
   const fitHeight = model.height;
   if (!response.stubs.length) return { ...decoded, width, height: fitHeight, fitHeight, graphNodes, edges, heights };

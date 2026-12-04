@@ -128,6 +128,47 @@
     }
     return Math.ceil(labelContext.measureText(text).width);
   }
+  function scopeLayoutOptions(ranked, edgeCount, itemCount, mode) {
+    const compact = !ranked && edgeCount === 0;
+    return {
+      "elk.algorithm": compact ? "rectpacking" : "layered",
+      "elk.direction": ranked ? "UP" : mode === "down" || mode === "groups" && itemCount > 4 && edgeCount > 8 ? "DOWN" : "RIGHT",
+      "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
+      "elk.padding": "[top=24,left=24,bottom=24,right=24]",
+      "elk.separateConnectedComponents": String(!ranked), "elk.spacing.nodeNode": "32",
+      "elk.layered.spacing.nodeNodeBetweenLayers": ranked ? "18" : "42",
+      "elk.rectpacking.widthApproximation.targetWidth": "936", "elk.aspectRatio": "1.5",
+      ...(ranked ? { "elk.partitioning.activate": "true" }
+        : edgeCount > 8 ? { "elk.layered.wrapping.strategy": "MULTI_EDGE" } : {}),
+    };
+  }
+  function buildScopeGraph(nodes, edges, ranked, mode, rootId, nodePrefix = "node") {
+    const nodeId = (id) => `${nodePrefix}:${id}`;
+    const graphEdges = edges.map((edge) => ({
+      id: `edge:${edge.id}`, sources: [nodeId(edge.source)], targets: [nodeId(edge.target)],
+      labels: edges.length > 8 ? [] : [{
+        id: `label:${edge.id}`, text: edge.label,
+        width: Math.max(24, labelWidth(edge.label) + 8), height: 16,
+      }],
+    }));
+    return {
+      graph: {
+        id: rootId,
+        children: [...nodes].sort((a, b) => (a.layerRank ?? Infinity) - (b.layerRank ?? Infinity)
+          || a.id.localeCompare(b.id)).map((node) => ({
+          id: nodeId(node.id), width: node.width, height: node.height,
+          ...(ranked && node.layerRank != null
+            ? { layoutOptions: { "elk.partitioning.partition": String(node.layerRank) } } : {}),
+        })),
+        edges: graphEdges, layoutOptions: scopeLayoutOptions(ranked, edges.length, nodes.length, mode),
+      },
+      expected: {
+        nodeIds: nodes.map((node) => nodeId(node.id)), frameIds: [],
+        edgeIds: graphEdges.map((edge) => edge.id),
+        labelIds: graphEdges.flatMap((edge) => edge.labels.map((label) => label.id)),
+      },
+    };
+  }
   function buildAtlasGraph({ componentOverview, parentId, nodes, edges, components, cardWidth, cardHeights }) {
     const rootId = "__archkeel_atlas_layout_root__";
     const componentsById = new Map(components.map((component) => [component.id, component]));
@@ -143,7 +184,13 @@
     // stacks them in one column; packing fills rows in the shape of the view (issue 1618).
     const packed = wraps && !edges.length;
     const orderedLayers = componentOverview && nodes.length > 0 && nodes.every((node) => node.layerRank != null);
-    const layoutOptions = {
+    if (componentOverview) {
+      return buildScopeGraph(
+        nodes.map((node) => ({ ...node, width: cardWidth, height: cardHeights[node.id] })),
+        edges.map((edge) => ({ ...edge, id: edge.layoutId })), orderedLayers, "groups", rootId, "component",
+      );
+    }
+    const layoutOptions = componentOverview ? scopeLayoutOptions(orderedLayers, edges.length, nodes.length, "groups") : {
       "elk.algorithm": packed ? "rectpacking" : "layered", "elk.direction": "RIGHT",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
       "elk.separateConnectedComponents": "true", "elk.spacing.nodeNode": "24",
@@ -172,21 +219,6 @@
       }
       return graphEdge;
     });
-    if (componentOverview) {
-      const graph = {
-        id: rootId,
-        children: nodes.map((node) => ({ id: nodeLayoutId(node.id),
-          width: cardWidth, height: cardHeights[node.id],
-          ...(orderedLayers ? { layoutOptions: { "elk.partitioning.partition": String(node.layerRank) } } : {}) })),
-        edges: graphEdges,
-        layoutOptions,
-      };
-      return { graph, expected: {
-        nodeIds: nodes.map((node) => nodeLayoutId(node.id)), frameIds: [],
-        edgeIds: graphEdges.map((edge) => edge.id), labelIds: labels,
-      } };
-    }
-
     const included = new Set();
     for (const node of nodes) {
       for (let id = node.ownerId; id && id !== parentId;) {
@@ -308,6 +340,6 @@
     }
   }
   global.ArchkeelReportPlacement = {
-    layout, decodeLayout, buildAtlasGraph, layoutUml, layoutAtlas, hasCompleteManualPositions, orthogonalPath,
+    layout, decodeLayout, buildAtlasGraph, buildScopeGraph, scopeLayoutOptions, layoutUml, layoutAtlas, hasCompleteManualPositions, orthogonalPath,
   };
 })(window);
