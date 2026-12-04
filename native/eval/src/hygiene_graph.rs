@@ -131,13 +131,6 @@ pub(crate) fn findings(
     found
 }
 
-/// The text of a document with universal newlines, as the reference engine reads it, or `None`
-/// when it is not UTF-8.
-pub(crate) fn text(bytes: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
-}
-
 /// Each Mermaid body that follows `marker`, before the next marker (`_marked_bodies`).
 fn marked_bodies<'t>(content: &'t str, marker: &str) -> Vec<&'t str> {
     let mut bodies = Vec::new();

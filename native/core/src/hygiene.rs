@@ -2,59 +2,30 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Contract hygiene of a scanned run (AD-466).
-//!
-//! Release 4.0.1 rejects a run (exit 2) when a contract cites a provenance file that does not
-//! exist, when the marked graph of the provenance documents is missing, repeated or stale, when a
-//! contract reference is outside the namespace or owned by another component, and for more
-//! conditions of the same family. The core checks each condition that it ports and names each
-//! other condition that applies to the contract, so no such run can PASS:
-//!
-//! - A cited path that the core cannot read refuses the whole contract (exit 2).
-//! - Each defect that a check finds is a named row with `Reason::Hygiene`.
-//! - Each family that applies and that no check ports is a named row with
-//!   `Unsupported::Hygiene`.
-//!
-//! A row only holds back a PASS: it never makes a verdict. Only the scan request reads the
-//! repository, so only a scan run has the documents.
+//! Supply provenance documents to Eval and publish its contract hygiene rows (AD-466).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::iter;
 
-use archkeel_contract::policy::{self, InsideMount};
-use archkeel_contract::{BudgetName, Contract, Rule};
+use archkeel_contract::{policy, BudgetName, Contract};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{
-    in_scope, Graph, Hygiene, ModelTree, Reason, TrojanHorseProblem, TrojanHorses, Unsupported,
-};
+use archkeel_model::{Hygiene, ModelTree, Reason, Unsupported};
 
 use crate::contract::Usable;
-use crate::hygiene_graph::{self, Pair};
-use crate::hygiene_pairs;
-use crate::hygiene_refs;
 use crate::provenance::Documents;
 
-/// The interface lifecycle checks: they apply to a contract with an `interface_boundary` rule.
-const INTERFACE: &str = "interface.undeclared, interface.unused, interface.usage_unknown, \
-                         interface.missing, interface.planned_built";
-/// The checks of `declarations.compat`.
-const COMPATIBILITY: &str = "compatibility.invalid";
+type Finding = (GapKind, String, String, String);
 
 /// What the hygiene of a run adds to the gaps of the core.
 #[derive(Debug, Default)]
 pub(crate) struct Found {
-    /// Contract paths for root and mount outcomes eligible for allowance hygiene.
     pub(crate) allowance_paths: Vec<String>,
-    /// The reason of each hygiene row.
     pub(crate) rules: BTreeMap<String, Reason>,
-    /// Contract findings that do not decide an architecture rule.
     pub(crate) notes: BTreeMap<&'static str, String>,
-    /// The measurement budgets that the root contract declares: the baseline compare holds them.
     pub(crate) budgets: Vec<BudgetName>,
 }
 
 impl Found {
-    /// An empty result that carries the budgets of the usable contract.
     fn of(usable: Option<&Usable>) -> Found {
         let budgets = usable.map_or_else(Vec::new, |usable| policy::declared_budgets(&usable.root));
         Found {
@@ -63,26 +34,15 @@ impl Found {
         }
     }
 
-    fn defect(&mut self, place: &str, finding: hygiene_refs::Finding) {
-        let parts = vec![finding.2.clone()];
-        self.defect_parts(place, finding, parts);
-    }
-
-    /// A defect whose stable key names `parts` and not the subject of its display row (AD-546).
-    fn defect_parts(&mut self, place: &str, finding: hygiene_refs::Finding, parts: Vec<String>) {
-        self.insert(place, finding, parts, None);
-    }
-
-    fn insert(
+    fn defect(
         &mut self,
         place: &str,
-        (code, pointer, subject, claim): hygiene_refs::Finding,
-        parts: Vec<String>,
+        (code, pointer, subject, claim): Finding,
         action: Option<&'static str>,
     ) {
         let id = format!("hygiene:{code}:{place}{pointer}:{subject}");
         let detail = format!("{place}{pointer} {subject}: {claim}");
-        let mut found = Hygiene::keyed(code, detail, place, parts);
+        let mut found = Hygiene::keyed(code, detail, place, vec![subject]);
         if let Some(word) = action {
             found = found.acting(word);
         }
@@ -90,9 +50,10 @@ impl Found {
     }
 
     fn gap(&mut self, place: &str, family: &'static str, codes: &'static str) {
-        let id = format!("hygiene:{family}:{place}");
-        let reason = Reason::Unsupported(Unsupported::Hygiene(codes));
-        self.rules.insert(id, reason);
+        self.rules.insert(
+            format!("hygiene:{family}:{place}"),
+            Reason::Unsupported(Unsupported::Hygiene(codes)),
+        );
     }
 
     fn provenance_gap(&mut self, path: &str, detail: String) {
@@ -102,8 +63,7 @@ impl Found {
     }
 }
 
-/// The hygiene of a request without provenance documents (a dual-run or a check request): one
-/// named row for a usable contract, so such a request cannot give PASS without hygiene.
+/// A request without provenance documents cannot supply the hygiene inputs.
 pub(crate) fn unread(usable: Option<&Usable>) -> Found {
     let mut found = Found::of(usable);
     if usable.is_some() {
@@ -113,10 +73,7 @@ pub(crate) fn unread(usable: Option<&Usable>) -> Found {
     found
 }
 
-/// The hygiene of a run over the usable contract at `path`, the provenance documents and the
-/// models. A run without a usable contract has no hygiene: its contract already names a gap.
-/// `compares_baseline` is true when the request compares the run with a checked baseline file: the
-/// compare then holds each declared budget (AD-1090).
+/// Pass the root and mount inputs to Eval, then publish the returned rows.
 pub(crate) fn check(
     documents: &Documents,
     usable: Option<&Usable>,
@@ -130,50 +87,81 @@ pub(crate) fn check(
     let Some(usable) = usable else {
         return found;
     };
-    let mounts = usable.tree.iter().flat_map(|tree| tree.mounts());
+    let models = models.ok();
+    let texts = match provenance(documents, &usable.root, models.is_some()) {
+        Ok(texts) => texts,
+        Err(detail) => {
+            found.provenance_gap(path, detail);
+            None
+        }
+    };
+    let mounts = usable.tree.as_ref().map_or(&[][..], |tree| tree.mounts());
     let contracts = iter::once((path, &usable.root, None)).chain(
         mounts
+            .iter()
             .enumerate()
             .map(|(at, mount)| (mount.path().as_str(), mount.contract(), Some(at))),
     );
-    let inside = usable.tree.as_ref().map_or(&[][..], |tree| tree.mounts());
     for (place, contract, index) in contracts {
-        let findings = [
-            hygiene_refs::namespace(contract, namespace, sdk),
-            hygiene_refs::public(contract),
-            hygiene_refs::responsibility(contract),
-        ];
-        for finding in findings.into_iter().flatten() {
-            found.defect(place, finding);
+        let rows = archkeel_eval::contract_hygiene(
+            contract,
+            (namespace, sdk),
+            models,
+            (mounts, index),
+            texts.as_deref(),
+            compares_baseline,
+        );
+        for (finding, action) in rows.findings {
+            found.defect(place, finding, action);
         }
-        if contract
-            .rules()
-            .iter()
-            .any(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
-        {
-            interface(
-                &mut found,
-                place,
-                models.as_ref().ok().copied(),
-                (inside, index),
-            );
+        for (family, codes) in rows.unread {
+            found.gap(place, family, codes);
         }
-        // AD-1070: an unused exception entry needs the same model as its rule.
-        if models.is_ok() {
+        if let Some(open) = rows.open {
+            found.notes.insert("decision.open", open);
+        }
+        // An allowance inspection needs the same model as its rule (AD-1070).
+        if models.is_some() {
             found.allowance_paths.push(place.to_owned());
         }
-        if place != path {
-            inside_trojan_horses(&mut found, place, contract);
-        }
     }
-    root(
-        &mut found,
-        documents,
-        &usable.root,
-        models,
-        (path, compares_baseline),
-    );
     found
+}
+
+/// Bind the document input. An unread file or invalid UTF-8 cannot supply graph text.
+fn provenance(
+    documents: &Documents,
+    contract: &Contract,
+    has_model: bool,
+) -> Result<Option<Vec<(String, String)>>, String> {
+    let unread = documents.unread();
+    if !unread.is_empty() {
+        let paths: Vec<&str> = unread.iter().map(String::as_str).collect();
+        return Err(format!(
+            "the core cannot read the provenance files {}: each must be a regular file inside \
+             the repository, not a link",
+            paths.join(", ")
+        ));
+    }
+    if !has_model {
+        return Ok(None);
+    }
+    let mut texts = Vec::new();
+    for reference in policy::provenance_paths(contract) {
+        let text = documents.bytes(&reference).and_then(text);
+        let Some(text) = text else {
+            return Err(format!(
+                "the provenance document {reference} is not UTF-8 text"
+            ));
+        };
+        texts.push((reference, text));
+    }
+    Ok(Some(texts))
+}
+
+fn text(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
 /// Render Eval's allowance rows without reassessing a rule (AD-1070).
@@ -192,225 +180,11 @@ pub(crate) fn rule_allowances(
                     format!("/rules/{position}/{field}/{index}"),
                     format!("{id} {field} \"{entry}\""),
                     "matches nothing: no subject of the rule uses this exception; delete it or correct it".to_owned(),
-                ));
+                ), None);
             }
         }
     }
     found.rules
-}
-
-/// AD-664: a trojan horse declaration that the model does not apply is a defect: it never holds silently.
-fn trojan_horse_defects(found: &mut Found, path: &str, trojan_horses: &TrojanHorses) {
-    for (index, id, problem) in trojan_horses.problems() {
-        let problem: &TrojanHorseProblem = problem;
-        let pointer = format!("/declarations/trojan_horse_reach/{index}");
-        found.defect(path, (problem.code(), pointer, id.clone(), problem.text()));
-    }
-}
-
-/// AD-664: only the root contract declares the reach of a trojan horse; a declaration of an inside
-/// contract is a defect and never applies.
-fn inside_trojan_horses(found: &mut Found, place: &str, contract: &Contract) {
-    let declared = contract
-        .declarations()
-        .iter()
-        .flat_map(|d| d.trojan_horse_reach());
-    for (index, trojan_horse) in declared.enumerate() {
-        let pointer = format!("/declarations/trojan_horse_reach/{index}");
-        let claim =
-            "an inside contract cannot declare the reach of a trojan horse; declare it in the \
-                     root contract; the declaration is not applied"
-                .to_owned();
-        let subject = trojan_horse.id().as_text().to_owned();
-        found.defect(
-            place,
-            (GapKind::TrojanHorseReachInside, pointer, subject, claim),
-        );
-    }
-}
-
-/// The interface lifecycle rows of one contract: from the models when there are some (AD-514), else
-/// the named gap of the family.
-fn interface(
-    found: &mut Found,
-    place: &str,
-    tree: Option<&ModelTree>,
-    (inside, index): (&[InsideMount], Option<usize>),
-) {
-    let Some(tree) = tree else {
-        found.gap(place, "interface", INTERFACE);
-        return;
-    };
-    for (finding, action) in archkeel_eval::interface_lifecycle(tree, inside, index) {
-        let parts = vec![finding.2.clone()];
-        found.insert(place, finding, parts, action);
-    }
-}
-
-/// The checks of the root contract alone, as the reference engine runs them.
-fn root(
-    found: &mut Found,
-    documents: &Documents,
-    contract: &Contract,
-    models: Result<&ModelTree, Reason>,
-    (path, compares_baseline): (&str, bool),
-) {
-    let unread = documents.unread();
-    if !unread.is_empty() {
-        let paths: Vec<&str> = unread.iter().map(String::as_str).collect();
-        found.provenance_gap(
-            path,
-            format!(
-                "the core cannot read the provenance files {}: each must be a regular file inside \
-                 the repository, not a link",
-                paths.join(", ")
-            ),
-        );
-    }
-    for finding in hygiene_refs::rationale(contract) {
-        found.defect(path, finding);
-    }
-    if let Some(declarations) = contract.declarations() {
-        if !declarations.compat().is_empty() {
-            found.gap(path, "compatibility", COMPATIBILITY);
-        }
-        if !declarations.measurement_budgets().is_empty() && !compares_baseline {
-            let claim =
-                "the contract declares measurement budgets and this run compares them with no \
-                         baseline file: run with --baseline FILE"
-                    .to_owned();
-            let pointer = "/declarations/measurement_budgets".to_owned();
-            found.defect(
-                path,
-                (
-                    GapKind::BudgetUnknown,
-                    pointer,
-                    "measurement_budgets".to_owned(),
-                    claim,
-                ),
-            );
-        }
-    }
-    // The checks below read the code: a run without models has no PASS to hold back.
-    let Ok(models) = models else {
-        return;
-    };
-    let graph = models.root().graph();
-    trojan_horse_defects(found, path, graph.trojan_horses());
-    for finding in unscanned(contract, graph)
-        .into_iter()
-        .chain(api_surface(contract, graph))
-    {
-        found.defect(path, finding);
-    }
-    let observed = hygiene_pairs::observed(contract, graph);
-    let (open, findings) = hygiene_pairs::closed_world(contract, &observed);
-    if let Some((code, subject, claim)) = open {
-        let pairs = hygiene_pairs::open_parts(contract);
-        found
-            .notes
-            .insert(code, format!("{subject}: {claim} {}", pairs.join(", ")));
-    }
-    for (code, subject, claim) in findings {
-        found.defect(path, (code, "/rules".to_owned(), subject, claim));
-    }
-    if !unread.is_empty() {
-        return;
-    }
-    let mut texts = Vec::new();
-    for reference in archkeel_contract::policy::provenance_paths(contract) {
-        let text = documents.bytes(&reference).and_then(hygiene_graph::text);
-        let Some(text) = text else {
-            let detail = format!("the provenance document {reference} is not UTF-8 text");
-            found.provenance_gap(path, detail);
-            return;
-        };
-        texts.push((reference, text));
-    }
-    let declared: BTreeSet<Pair> = hygiene_pairs::declared_grants(contract);
-    let model = models.root();
-    let dropped = model
-        .pairs()
-        .iter()
-        .filter(|gap| archkeel_eval::pair_dropped(model, gap))
-        .map(|gap| (gap.source.as_str(), gap.target.as_str()));
-    let unconfirmed = hygiene_pairs::unconfirmed(contract, &observed, dropped);
-    let edges = (&observed, &unconfirmed);
-    let incomplete =
-        model.graph().observed().analysis().written_sites_required && !model.has_written_coverage();
-    for (code, subject, claim) in hygiene_graph::findings(&texts, edges, &declared, incomplete) {
-        found.defect(path, (code, "/components".to_owned(), subject, claim));
-    }
-}
-
-/// The component packages and exact modules without a scanned module
-/// (`reference.package_unscanned`).
-fn unscanned(contract: &Contract, graph: &Graph) -> Vec<hygiene_refs::Finding> {
-    let modules: Vec<&str> = graph.module_rows().map(|(_, m)| m.name()).collect();
-    let mut found = Vec::new();
-    for (index, component) in contract.components().iter().enumerate() {
-        for (item, package) in component.packages().iter().enumerate() {
-            let package = package.as_text();
-            if !modules.iter().any(|module| in_scope(module, package)) {
-                let pointer = format!("/components/{index}/packages/{item}");
-                let claim = "The component package has no scanned module.".to_owned();
-                found.push((
-                    GapKind::ReferencePackageUnscanned,
-                    pointer,
-                    package.to_owned(),
-                    claim,
-                ));
-            }
-        }
-        for (item, exact) in component.exact_modules().iter().enumerate() {
-            let exact = exact.as_text();
-            if !modules.contains(&exact) {
-                let pointer = format!("/components/{index}/exact_modules/{item}");
-                let claim = "The exact module has no scanned source file.".to_owned();
-                found.push((
-                    GapKind::ReferencePackageUnscanned,
-                    pointer,
-                    exact.to_owned(),
-                    claim,
-                ));
-            }
-        }
-    }
-    found
-}
-
-/// The `declarations.public_api` entries whose module has no scanned file, or whose name the
-/// stated exports of the module do not hold (`api_surface.missing`). The exposed-type part of the
-/// reference engine reads type facts that no collector of the core writes, so it has no input.
-fn api_surface(contract: &Contract, graph: &Graph) -> Vec<hygiene_refs::Finding> {
-    let Some(declarations) = contract.declarations() else {
-        return Vec::new();
-    };
-    let mut found = Vec::new();
-    for (index, entry) in declarations.public_api().iter().enumerate() {
-        let entry = entry.as_text();
-        let (module, name) = entry.split_once(':').unwrap_or((entry, ""));
-        let scanned = graph.module_rows().find(|(_, m)| m.name() == module);
-        let claim = match scanned {
-            None => "The declared public API entry's module has not been scanned.",
-            Some((_, m))
-                if !name.is_empty()
-                    && !m.exports().is_empty()
-                    && !m.exports().iter().any(|export| export == name) =>
-            {
-                "The module states its exports and the promised name is not in them."
-            }
-            Some(_) => continue,
-        };
-        let pointer = format!("/declarations/public_api/{index}");
-        found.push((
-            GapKind::ApiSurfaceMissing,
-            pointer,
-            entry.to_owned(),
-            claim.to_owned(),
-        ));
-    }
-    found
 }
 
 #[cfg(test)]

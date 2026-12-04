@@ -2,6 +2,9 @@
 
 **Status.** Proposed. Part of #880. It extends AD-432 and AD-438.
 
+Superseded in part by [AD-3038](ad-3038-eval-assesses-contract-hygiene.md). Eval assesses hygiene.
+Core supplies provenance input and publishes the rows.
+
 **Decision.**
 1. On a scan request, the core reads each repository path that a contract of the tree cites as
    provenance. It uses the reader of the inside contracts: no path outside the root, no link out

@@ -1205,8 +1205,7 @@
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:evaluate_verification",
-        "native.archkeel_eval:interface_lifecycle",
-        "native.archkeel_eval:pair_dropped",
+        "native.archkeel_eval:contract_hygiene",
         "native.archkeel_eval:rule_window_kinds",
         "native.archkeel_eval:shape",
         "native.archkeel_eval:static_serving"
@@ -1278,6 +1277,10 @@
         "native.archkeel_eval.dependency_match",
         "native.archkeel_eval.direction",
         "native.archkeel_eval.external",
+        "native.archkeel_eval.hygiene",
+        "native.archkeel_eval.hygiene_graph",
+        "native.archkeel_eval.hygiene_pairs",
+        "native.archkeel_eval.hygiene_refs",
         "native.archkeel_eval.interface",
         "native.archkeel_eval.interface_lifecycle",
         "native.archkeel_eval.interface_written",
@@ -1292,7 +1295,8 @@
       "responsibilities": [
         "Decide requires and interface permissions over observed crossings. Assess the use of public and planned interface entries.",
         "Select construct sites and check their receipt against producer evidence.",
-        "Apply direction selectors, rule allowances and pair drop rules to Model evidence. Write the resulting violations and allowance findings."
+        "Apply direction selectors, rule allowances and pair drop rules to Model evidence. Write the resulting violations and allowance findings.",
+        "Assess contract hygiene from declarations, Model relationships and provenance text."
       ],
       "forbidden_responsibilities": [
         "Recomputing graph paths or cycles. Folding rule outcomes into a verdict."
@@ -1361,7 +1365,7 @@
         "native.archkeel_eval.external:dependency_named",
         "native.archkeel_eval.external:dependency_scope",
         "native.archkeel_eval.interface:check",
-        "native.archkeel_eval.interface_lifecycle:interface_lifecycle",
+        "native.archkeel_eval.hygiene:contract_hygiene",
         "native.archkeel_eval.layout:check",
         "native.archkeel_eval.provider_door:interface_crossings",
         "native.archkeel_eval.provider_door:unresolved_publications",
@@ -2282,17 +2286,13 @@
       "layer": "core",
       "packages": [
         "native.archkeel_core.hygiene",
-        "native.archkeel_core.hygiene_graph",
-        "native.archkeel_core.hygiene_pairs",
-        "native.archkeel_core.hygiene_refs",
         "native.archkeel_core.provenance"
       ],
       "responsibilities": [
-        "Check the hygiene of the contract tree against its provenance documents: references, marked graphs and component pairs (AD-466, AD-550).",
-        "Publish interface lifecycle findings from Eval (AD-514)."
+        "Bind provenance documents and publish hygiene findings from Eval (AD-466, AD-514)."
       ],
       "forbidden_responsibilities": [
-        "Deciding a rule of the contract."
+        "Deciding a rule or assessing a hygiene finding."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -2302,7 +2302,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the scanned module names when checking declared packages. Derive the model of the run and ask it for each section (AD-363)."
+          "rationale": "Pass the model of the run to Eval and encode its findings (AD-363)."
         },
         {
           "component": "contract",
@@ -2336,11 +2336,10 @@
         {
           "component": "eval",
           "through": [
-            "native.archkeel_eval:interface_lifecycle",
-            "native.archkeel_eval:pair_dropped",
+            "native.archkeel_eval:contract_hygiene",
             "native.archkeel_eval:RunRows"
           ],
-          "rationale": "Publish evaluated interface lifecycle findings, pair categories and unused allowances.",
+          "rationale": "Publish evaluated hygiene findings and unused allowances.",
           "decided_by": "architect"
         },
         {

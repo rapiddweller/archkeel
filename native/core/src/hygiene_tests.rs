@@ -8,14 +8,12 @@
 use std::collections::BTreeSet;
 use std::fs;
 
-use archkeel_contract::{parse, Contract, ParsedContract};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Input, Reason, Unsupported};
 use serde_json::{json, Value};
 
 use super::check;
 use crate::contract::{answer, ContractInput};
-use crate::hygiene_pairs::{closed_world, declared_grants};
 use crate::provenance::Documents;
 use crate::scan::tests::{fixture_repository, request};
 
@@ -86,15 +84,6 @@ fn bytes(components: Vec<Value>, rules: Vec<Value>, declarations: Option<Value>)
     serde_json::to_vec(&value).unwrap_or_default()
 }
 
-fn contract(components: Vec<Value>, rules: Vec<Value>) -> Contract {
-    let parsed = parse(&bytes(components, rules, None)).ok();
-    let complete = parsed.and_then(|parsed| match parsed {
-        ParsedContract::Complete(contract) => Some(contract),
-        ParsedContract::NeedsTree(_) => None,
-    });
-    complete.expect("a complete contract")
-}
-
 fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
     let usable = answer(ContractInput::root(bytes)).1;
     let missing = Reason::MissingInput(Input::Reply);
@@ -106,15 +95,6 @@ fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
         &[],
         "architecture-contract.json",
         false,
-    )
-}
-
-fn forbid(id: &str, source: &str, target: &str) -> Value {
-    rule(
-        id,
-        "forbidden_dependency",
-        json!({"source": source, "target": target, "include_type_checking": true,
-                "allowed_sources": []}),
     )
 }
 
@@ -170,43 +150,9 @@ fn an_interface_rule_and_a_compat_declaration_name_their_families() {
 }
 
 #[test]
-fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
-    let components = vec![component("a", &["b"]), component("b", &[])];
-    let rules = vec![
-        forbid("F1", "app.b", "app.a"),
-        forbid("F2", "app.b", "app.a"),
-        forbid("PART", "app.a.x", "app.b"),
-    ];
-    let contract = contract(components, rules);
-    let observed: BTreeSet<(String, String)> = [("b".to_owned(), "a".to_owned())].into();
-    let (open, found) = closed_world(&contract, &observed);
-    let found: Vec<String> = open
-        .into_iter()
-        .map(|(code, subject, _)| format!("{code} {subject}"))
-        .chain(
-            found
-                .into_iter()
-                .map(|(code, subject, _)| format!("{code} {subject}")),
-        )
-        .collect();
-    assert_eq!(
-        found,
-        [
-            "decision.open 1 open dependency decision",
-            "closed_world.observed_forbidden b -> a",
-            "closed_world.duplicate b -> a",
-        ]
-    );
-    let expected: BTreeSet<(String, String)> = [("a".to_owned(), "b".to_owned())].into();
-    assert_eq!(declared_grants(&contract), expected);
-}
-
-#[test]
-fn complete_requires_leaves_no_pair_open() {
-    let components = vec![component("a", &[]), component("b", &[])];
-    let contract = contract(components, vec![rule("R", "complete_requires", json!({}))]);
-    let (open, found) = closed_world(&contract, &BTreeSet::new());
-    assert!(open.is_none() && found.is_empty());
+fn provenance_text_normalizes_newlines_and_refuses_invalid_utf8() {
+    assert_eq!(super::text(b"a\r\nb\rc\n").as_deref(), Some("a\nb\nc\n"));
+    assert_eq!(super::text(&[0xff, 0xfe]), None);
 }
 
 #[test]

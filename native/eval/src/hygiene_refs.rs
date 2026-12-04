@@ -6,137 +6,133 @@
 //!
 //! Reference engine: `check/validation/references.py` (`reference.namespace`,
 //! `reference.public_owner`, `reference.public_underscore`), `ir/model.py` `module_references`,
-//! `check/validation/rationale.py` and `_responsibility_diagnostics`. The namespace walk reads the
-//! canonical form of the typed contract, whose field names are the names of the reference engine.
+//! `check/validation/rationale.py` and `_responsibility_diagnostics`.
 
-use archkeel_contract::{canonical_bytes, Component, Contract, DecidedBy};
+use archkeel_contract::{Component, Contract, DecidedBy, PresenceKind, Rule, TargetKind};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{claims, in_scope};
-use serde_json::Value;
+use archkeel_model::{claims, in_scope, Graph};
 
 use crate::hygiene_graph::space;
 
 /// One reference finding: the code, the pointer, the subject and the claim.
 pub(crate) type Finding = (GapKind, String, String, String);
 
-/// The rule kinds whose `source` names a module, and the kinds whose other fields do.
-const SOURCE_KINDS: [&str; 5] = [
-    "unused_public",
-    "forbidden_dependency",
-    "forbidden_construct",
-    "complete_assignment",
-    "complete_external_scope",
-];
-const ALLOWED_SOURCE_KINDS: [&str; 2] = ["forbidden_dependency", "external_dependency_scope"];
-const EXACT_SOURCE_KINDS: [&str; 1] = ["external_dependency_scope"];
-
-fn texts(value: &Value) -> Vec<&str> {
-    match value {
-        Value::String(text) => vec![text.as_str()],
-        Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// The held module references that the walk collects: each pointer and its value.
 #[derive(Default)]
 struct Held(Vec<(String, String)>);
 
 impl Held {
-    /// Add each text of `value`: a list item gets its index, a scalar field keeps its pointer.
-    fn add(&mut self, pointer: String, value: &Value, scalar: bool) {
-        for (item, text) in texts(value).into_iter().enumerate() {
-            let place = if scalar {
-                pointer.clone()
-            } else {
-                format!("{pointer}/{item}")
-            };
-            self.0.push((place, text.to_owned()));
+    fn add(&mut self, pointer: String, text: &str) {
+        self.0.push((pointer, text.to_owned()));
+    }
+
+    fn list<'a>(&mut self, pointer: &str, values: impl Iterator<Item = &'a str>) {
+        for (item, value) in values.enumerate() {
+            self.add(format!("{pointer}/{item}"), value);
         }
     }
-}
-
-fn list(value: &Value) -> &[Value] {
-    value.as_array().map_or(&[], Vec::as_slice)
 }
 
 /// Each held module reference of the contract: its pointer and its value (`module_references`
 /// with `held`). A `forbidden_dependency` target of another target kind is not held.
 fn held(contract: &Contract, sdk: &[String]) -> Vec<(String, String)> {
-    let Ok(root) = serde_json::from_slice::<Value>(&canonical_bytes(contract)) else {
-        return Vec::new();
-    };
     let mut found = Held::default();
-    for (index, component) in list(&root["components"]).iter().enumerate() {
-        for field in ["packages", "exact_modules", "public", "planned"] {
-            let pointer = format!("/components/{index}/{field}");
-            found.add(pointer, &component[field], false);
-        }
-        for (position, entry) in list(&component["requires"]).iter().enumerate() {
+    for (index, component) in contract.components().iter().enumerate() {
+        let at = |field| format!("/components/{index}/{field}");
+        found.list(
+            &at("packages"),
+            component.packages().iter().map(|p| p.as_text()),
+        );
+        found.list(
+            &at("exact_modules"),
+            component.exact_modules().iter().map(|p| p.as_text()),
+        );
+        found.list(
+            &at("public"),
+            component.public().iter().flatten().map(|p| p.as_text()),
+        );
+        found.list(
+            &at("planned"),
+            component.planned().iter().flatten().map(|p| p.as_text()),
+        );
+        for (position, entry) in component.requires().iter().flatten().enumerate() {
             let pointer = format!("/components/{index}/requires/{position}/through");
-            found.add(pointer, &entry["through"], false);
+            found.list(&pointer, entry.through().iter().map(|p| p.as_text()));
         }
     }
-    for (index, rule) in list(&root["rules"]).iter().enumerate() {
+    for (index, rule) in contract.rules().iter().enumerate() {
         rule_references(&mut found, index, rule, sdk);
     }
-    declaration_references(&mut found, &root["declarations"]);
+    if let Some(declarations) = contract.declarations() {
+        found.list(
+            "/declarations/public_api",
+            declarations.public_api().iter().map(|p| p.as_text()),
+        );
+        for (index, entity) in declarations
+            .uml()
+            .iter()
+            .flat_map(|uml| uml.entities())
+            .enumerate()
+        {
+            if entity.presence() != &PresenceKind::Referenced {
+                let pointer = format!("/declarations/uml/entities/{index}/qualified_name");
+                found.add(pointer, entity.qualified_name());
+            }
+        }
+    }
     found.0
 }
 
 /// The held fields of one rule, by its kind.
-fn rule_references(found: &mut Held, index: usize, rule: &Value, sdk: &[String]) {
-    let kind = rule["kind"].as_str().unwrap_or_default();
+fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) {
     let at = |field: &str| format!("/rules/{index}/{field}");
-    if SOURCE_KINDS.contains(&kind) {
-        found.add(at("source"), &rule["source"], true);
-    }
-    let module_target = rule.get("target_kind").is_none_or(|kind| kind == "module");
-    // A forbidden SDK library is a real target outside every namespace (release 4.0.1).
-    let sdk_target = kind == "forbidden_dependency"
-        && rule["target"]
-            .as_str()
-            .is_some_and(|name| sdk.iter().any(|library| library == name));
-    if kind == "forbidden_dependency" && module_target && !sdk_target {
-        found.add(at("target"), &rule["target"], true);
-    }
-    if ALLOWED_SOURCE_KINDS.contains(&kind) {
-        found.add(at("allowed_sources"), &rule["allowed_sources"], false);
-    }
-    if EXACT_SOURCE_KINDS.contains(&kind) {
-        found.add(at("exact_sources"), &rule["exact_sources"], false);
-    }
-    if kind == "sibling_isolation" {
-        found.add(at("members"), &rule["members"], false);
-    }
-    // AD-670: each external user names an item of the scan.
-    for (item, user) in list(&rule["external_users"]).iter().enumerate() {
-        found.add(
-            at(&format!("external_users/{item}/symbol")),
-            &user["symbol"],
-            true,
-        );
-    }
-    for (item, grant) in list(&rule["module_object_grants"]).iter().enumerate() {
-        for field in ["source_module", "target_module"] {
-            let pointer = format!("/rules/{index}/module_object_grants/{item}/{field}");
-            found.add(pointer, &grant[field], true);
+    match rule {
+        Rule::ForbiddenDependency(rule) => {
+            found.add(at("source"), rule.source().as_text());
+            let target = rule.target().as_text();
+            if *rule.target_kind() == TargetKind::Module && !sdk.iter().any(|name| name == target) {
+                found.add(at("target"), target);
+            }
+            found.list(
+                &at("allowed_sources"),
+                rule.allowed_sources().iter().map(|p| p.as_text()),
+            );
         }
-    }
-}
-
-/// The held fields of the declarations.
-fn declaration_references(found: &mut Held, declarations: &Value) {
-    found.add(
-        "/declarations/public_api".to_owned(),
-        &declarations["public_api"],
-        false,
-    );
-    for (index, entity) in list(&declarations["uml"]["entities"]).iter().enumerate() {
-        if entity["presence"] != "referenced" {
-            let pointer = format!("/declarations/uml/entities/{index}/qualified_name");
-            found.add(pointer, &entity["qualified_name"], true);
+        Rule::ExternalDependencyScope(rule) => {
+            found.list(
+                &at("allowed_sources"),
+                rule.allowed_sources().iter().map(|p| p.as_text()),
+            );
+            found.list(
+                &at("exact_sources"),
+                rule.exact_sources().iter().map(|p| p.as_text()),
+            );
         }
+        Rule::SiblingIsolation(rule) => {
+            found.list(&at("members"), rule.members().iter().map(|p| p.as_text()))
+        }
+        Rule::UnusedPublic(rule) => {
+            found.add(at("source"), rule.source().as_text());
+            for (item, user) in rule.external_users().iter().enumerate() {
+                found.add(at(&format!("external_users/{item}/symbol")), user.symbol());
+            }
+        }
+        Rule::InterfaceBoundary(rule) => {
+            for (item, grant) in rule.module_object_grants().iter().flatten().enumerate() {
+                let at = |field| at(&format!("module_object_grants/{item}/{field}"));
+                found.add(at("source_module"), grant.source_module().as_text());
+                found.add(at("target_module"), grant.target_module().as_text());
+            }
+        }
+        Rule::ForbiddenConstruct(rule) => found.add(at("source"), rule.source().as_text()),
+        Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
+            found.add(at("source"), rule.source().as_text());
+        }
+        Rule::CompleteRequires(_)
+        | Rule::FileSize(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::RootLayout(_) => {}
     }
 }
 
@@ -318,6 +314,68 @@ pub(crate) fn responsibility(contract: &Contract) -> Vec<Finding> {
             )
         })
         .collect()
+}
+
+/// The packages and exact modules with no scanned module (`reference.package_unscanned`).
+pub(crate) fn unscanned(contract: &Contract, graph: &Graph) -> Vec<Finding> {
+    let modules: Vec<&str> = graph.module_rows().map(|(_, m)| m.name()).collect();
+    let mut found = Vec::new();
+    for (index, component) in contract.components().iter().enumerate() {
+        for (item, package) in component.packages().iter().enumerate() {
+            let package = package.as_text();
+            if !modules.iter().any(|module| in_scope(module, package)) {
+                found.push((
+                    GapKind::ReferencePackageUnscanned,
+                    format!("/components/{index}/packages/{item}"),
+                    package.to_owned(),
+                    "The component package has no scanned module.".to_owned(),
+                ));
+            }
+        }
+        for (item, exact) in component.exact_modules().iter().enumerate() {
+            let exact = exact.as_text();
+            if !modules.contains(&exact) {
+                found.push((
+                    GapKind::ReferencePackageUnscanned,
+                    format!("/components/{index}/exact_modules/{item}"),
+                    exact.to_owned(),
+                    "The exact module has no scanned source file.".to_owned(),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// Check declared API entries against scanned modules and their stated exports.
+pub(crate) fn api_surface(contract: &Contract, graph: &Graph) -> Vec<Finding> {
+    let Some(declarations) = contract.declarations() else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (index, entry) in declarations.public_api().iter().enumerate() {
+        let entry = entry.as_text();
+        let (module, name) = entry.split_once(':').unwrap_or((entry, ""));
+        let scanned = graph.module_rows().find(|(_, m)| m.name() == module);
+        let claim = match scanned {
+            None => "The declared public API entry's module has not been scanned.",
+            Some((_, m))
+                if !name.is_empty()
+                    && !m.exports().is_empty()
+                    && !m.exports().iter().any(|export| export == name) =>
+            {
+                "The module states its exports and the promised name is not in them."
+            }
+            Some(_) => continue,
+        };
+        found.push((
+            GapKind::ApiSurfaceMissing,
+            format!("/declarations/public_api/{index}"),
+            entry.to_owned(),
+            claim.to_owned(),
+        ));
+    }
+    found
 }
 
 #[cfg(test)]

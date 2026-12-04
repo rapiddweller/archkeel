@@ -9,8 +9,6 @@
 //! Reference engine: `ir/dependency.py:111` `DependencySelector.select` with `component_pair`,
 //! and `check/evaluation/rules.py:1990` `_layer_order_components`.
 
-use std::collections::HashMap;
-
 use archkeel_contract::{
     Component, ComponentLabel, Contract, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
     TargetKind,
@@ -62,43 +60,45 @@ pub(crate) fn dependency_sides<'a>(
     rule: &'a ForbiddenDependency,
     components: &'a [Component],
 ) -> [Selection<'a>; 2] {
+    if let Some([source, target]) = dependency_pair(rule, components) {
+        return [owned(source), owned(target)];
+    }
+    [
+        literal(rule.source().as_text(), *rule.source_match()),
+        literal(rule.target().as_text(), *rule.target_match()),
+    ]
+}
+
+pub(crate) fn dependency_pair<'a>(
+    rule: &ForbiddenDependency,
+    components: &'a [Component],
+) -> Option<[&'a Component; 2]> {
     let source = rule.source().as_text();
     let target = rule.target().as_text();
     let whole = rule.target_symbol().is_none()
         && *rule.source_match() == SelectorMatch::Prefix
         && *rule.target_match() == SelectorMatch::Prefix
         && *rule.target_kind() == TargetKind::Module;
-    if whole {
-        // `component_pair`: one owner label each, by an exact package; the last component of a
-        // label gives its modules.
-        let owners_of = |name: &str| {
-            let mut labels: Vec<&str> = components
-                .iter()
-                .filter(|component| component.packages().iter().any(|p| p.as_text() == name))
-                .map(|component| component.label().as_text())
-                .collect();
-            labels.sort_unstable();
-            labels.dedup();
-            labels
-        };
-        if let ([source_label], [target_label]) =
-            (owners_of(source).as_slice(), owners_of(target).as_slice())
-        {
-            let by_label: HashMap<&str, &Component> = components
-                .iter()
-                .map(|component| (component.label().as_text(), component))
-                .collect();
-            if let (Some(source), Some(target)) =
-                (by_label.get(source_label), by_label.get(target_label))
-            {
-                return [owned(source), owned(target)];
-            }
-        }
+    if !whole {
+        return None;
     }
-    [
-        literal(source, *rule.source_match()),
-        literal(target, *rule.target_match()),
-    ]
+    // One label per exact package; the last component with that label gives its modules.
+    let owner = |name: &str| {
+        let mut claims = components.iter().filter(|component| {
+            component
+                .packages()
+                .iter()
+                .any(|package| package.as_text() == name)
+        });
+        let label = claims.next()?.label();
+        if claims.any(|component| component.label() != label) {
+            return None;
+        }
+        components
+            .iter()
+            .rfind(|component| component.label() == label)
+    };
+    Some([owner(source)?, owner(target)?])
 }
 
 fn owned(component: &Component) -> Selection<'_> {

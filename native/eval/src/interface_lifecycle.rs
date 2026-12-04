@@ -53,7 +53,7 @@ const IMPORT_SEEN: (&str, &str) = (
 type Row = ((GapKind, String, String, String), Option<&'static str>);
 
 /// The findings of the contract of `index` (the root when `None`) in the order of its components.
-pub fn interface_lifecycle(
+pub(crate) fn interface_lifecycle(
     tree: &ModelTree,
     mounts: &[InsideMount],
     index: Option<usize>,
