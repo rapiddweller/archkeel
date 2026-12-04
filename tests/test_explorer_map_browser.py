@@ -14,6 +14,62 @@ from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
+def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Path) -> None:
+    (tmp_path / "a.rs").write_text("use b;\n")
+    (tmp_path / "b.rs").write_text("")
+    snapshot = tmp_path / "static.sqlite"
+    topology = {
+        "version": 1,
+        "complete": False,
+        "components": [
+            {"id": "a", "name": "A", "parent": None},
+            {"id": "b", "name": "B", "parent": None},
+        ],
+        "modules": [
+            {"name": "app.a", "path": "a.rs", "component": "a"},
+            {"name": "app.b", "path": "b.rs", "component": "b"},
+        ],
+        "edges": [],
+        "locations": {"E1": {"path": "a.rs", "line": 1}},
+        "explorer": [{
+            "language": "rust",
+            "imports": [{
+                "id": "I1", "source_module": "app.a", "target_module": "app.b",
+                "resolution": "local", "evidence_class": "FACT", "evidence_ids": ["E1"],
+            }],
+        }],
+    }
+    publish_snapshot(
+        snapshot, SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path), "UNKNOWN",
+    )
+    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(tmp_path / "profile") as page:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait("document.querySelector('.map-edges .map-static') !== null")
+                page.evaluate(
+                    "document.querySelectorAll('.map-edge-label').forEach(e => e.remove())"
+                )
+                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
+                page.wait(
+                    "document.querySelector('#details')?.textContent"
+                    ".includes('Outgoing Import · observed, static × 1')"
+                )
+                page.evaluate(
+                    "[...document.querySelectorAll('#details button')]"
+                    ".find(e => e.textContent.includes('Outgoing Import · observed, static'))"
+                    ".click()"
+                )
+                page.wait("document.querySelectorAll('#details .detail-btn').length > 0")
+                page.evaluate("document.querySelector('#details .detail-btn').click()")
+                page.wait("document.querySelector('#details')?.textContent.includes('a.rs:1')")
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
 @pytest.mark.parametrize(("width", "height"), [(1440, 900), (3440, 1440)])
 def test_map_opens_owner_overview_and_animates_one_directed_edge(
     tmp_path: Path, width: int, height: int
