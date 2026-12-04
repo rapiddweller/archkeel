@@ -367,9 +367,10 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             name: name.clone(),
             identity: identity.clone(),
             prefix: *prefix,
-            origin: origin
-                .as_ref()
-                .and_then(|(module, name)| Some((lookup(module)?, name.clone()))),
+            origin: match origin {
+                Some((module, name)) => Some((lookup(module)?, name.clone())),
+                None => None,
+            },
         },
         Use::Operation {
             module,
