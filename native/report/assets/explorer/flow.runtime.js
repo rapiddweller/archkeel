@@ -1136,7 +1136,7 @@
     const statuses = [...counts].map(([status, count]) =>
       `${status.replaceAll("_", " ")} ${count}`).join(" · ");
     const recordedChecks = `<section class="atlas-scoped-findings"><h3>Recorded checks${component ? ` · ${esc(component.label)}` : ""}</h3>
-      <p>${findings.length ? `${REPORT_SCENE.countLabel(findings.length, "finding")} recorded in this scope.` : (component ? "No violation in this component." : "No violation in this scope.")}</p>
+      <p>${findings.length ? `${REPORT_SCENE.countLabel(findings.length, "finding")} recorded in this scope.` : (component && !component.system_part ? "No violation in this component." : "No violation in this scope.")}</p>
       ${failureGroups.size ? `<ul class="plain">${[...failureGroups].map(([ruleId, count]) => {
         const href = atlasFindingHref(findings, ruleId), label = esc(atlasPlainFindings(ruleId, count));
         return `<li>${href ? `<a href="${esc(href)}">${label}</a>` : label} <small class="muted">(${esc(ruleId)})</small></li>`;
@@ -1200,6 +1200,7 @@
   }
   // What a box is: a layer or a group of components, or a component.
   function atlasBoxKind(component) {
+    if (component.system_part) return "Part";
     if (component.directory) return "Directory";
     if (atlasBoxHoldsOneComponent(component)) return "Component";
     return component.layer_rank !== null && component.layer_rank !== undefined ? "Layer" : "Group";
@@ -1326,7 +1327,7 @@
     inspectorContent.innerHTML = `<div class="kicker">${atlasBoxKind(component)} fact sheet · ${S.view === "target" ? "Declared intent" : "Core facts"}</div>
       <h2>${esc(component.label)}</h2><p><button type="button" class="flow-fit" data-browse-component>${moduleCount ? `Browse ${REPORT_SCENE.countLabel(moduleCount, "module")}` : `Browse ${esc(component.label)}`}</button>${component.layer ? ` <span class="muted">layer ${esc(component.layer)}</span>` : ""}</p>
       ${component.responsibilities.length ? `<p>${esc(component.responsibilities[0])}</p>` : ""}
-      <details><summary>Component details</summary>${boundaryPermissionMarkup(component.id)}${list(component.directory ? "About" : "Responsibility", component.responsibilities)}
+      <details><summary>${component.system_part ? "Part" : "Component"} details</summary>${boundaryPermissionMarkup(component.id)}${list(component.directory ? "About" : "Responsibility", component.responsibilities)}
       ${list("Not responsible for", component.not_responsible_for)}${atlasProvidesMarkup(component.public)}
       ${list("Planned interface", component.planned)}${atlasRequiresMarkup(component)}
       ${S.view === "target" ? "" : atlasRuleAssessmentMarkup(level, component)}${S.view !== "target" ? `<h3>In this run</h3><p>${REPORT_SCENE.countLabel(component.observed_modules, "module")}${component.observed_symbols == null ? "" : ` · ${REPORT_SCENE.countLabel(component.observed_symbols, "observed symbol")}`}</p>${usedBy ? `<h3>Used by</h3><p>${usedBy}</p>` : ""}` : ""}
@@ -1445,7 +1446,7 @@
   }
   function atlasComponentNavigation(id) {
     const component = id && REPORT_SCENE.atlasComponent(id);
-    return component && ATLAS.components.some((item) => item.parent_id === id)
+    return component && REPORT_SCENE.atlasNodes.some((item) => item.parent_id === id)
       ? { scope: id, selected: null }
       : component ? { scope: component.parent_id, selected: id } : { scope: null, selected: null };
   }
@@ -1585,7 +1586,7 @@
 
 
   const atlasOwnerPalette = ["var(--line-strong)", "var(--ink-subtle)", "var(--ink-muted)", "var(--line-strong)", "var(--ink-subtle)", "var(--ink-muted)"];
-  const atlasComponentIds = ATLAS.components.map((item) => item.id).sort();
+  const atlasComponentIds = REPORT_SCENE.atlasNodes.map((item) => item.id).sort();
   function atlasOwnerColor(componentId) {
     const index = atlasComponentIds.indexOf(componentId);
     return index < 0 ? null : { index, color: atlasOwnerPalette[index % atlasOwnerPalette.length] };
@@ -1641,7 +1642,7 @@
 
   async function layoutAtlasScene(scene, level) {
     const layoutEdges = scene.componentOverview ? scene.layoutEdges : scene.edges;
-    const componentsById = new Map(ATLAS.components.map((component) => [component.id, component]));
+    const componentsById = new Map(REPORT_SCENE.atlasNodes.map((component) => [component.id, component]));
     const result = await REPORT_LAYOUT.layoutAtlas({
       componentOverview: scene.componentOverview,
       parentId: level.parent_id,
@@ -1649,7 +1650,7 @@
         label: node.module?.path || node.module?.name || node.label })),
       edges: layoutEdges.map((edge) => ({ id: edge.id, layoutId: edge.layoutId || edge.id,
         source: edge.source, target: edge.target, label: edge.label || "" })),
-      components: ATLAS.components.map((component) => ({
+      components: REPORT_SCENE.atlasNodes.map((component) => ({
         id: component.id, parentId: atlasFrameParentId(component, componentsById), label: component.label,
       })),
       cardWidth: CARD.w,
@@ -1696,7 +1697,7 @@
     const content = level.component_ids.length ? S.content === "modules" && modules.length ? "modules" : "components" : "modules";
     root.dataset.content = content;
     choice.hidden = !atlasHasChoice(level);
-    const componentLabel = !level.parent_id && level.component_ids.every((id) => id.startsWith("PART:"))
+    const componentLabel = !level.parent_id && level.component_ids.every((id) => REPORT_SCENE.atlasComponent(id)?.system_part)
       ? "Parts" : "Components";
     choice.innerHTML = [["components", level.component_ids.length, componentLabel], ["modules", modules.length, "Modules"]].map(([kind, count, label]) =>
       `<button type="button" class="flow-fit" data-content="${kind}" aria-pressed="${content === kind}">${label} (${count})</button>`).join("");
