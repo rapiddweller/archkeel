@@ -25,6 +25,9 @@ from test_cli_native_python_imports import BASE, project, rows, verdict
         "import importlib\nimportlib.import_module(name=f'.client', package=f'app')\n",
         "import importlib\nimportlib.import_module('app', package='app')\n",
         "import importlib\nimportlib.import_module(name='app', package=None)\n",
+        "import importlib\nimportlib.import_module('os', package=1)\n",
+        "import importlib\nimportlib.import_module('os', package=None)\n",
+        "import importlib\npackage = 1\nimportlib.import_module('os', package=package)\n",
     ],
 )
 def test_written_literal_loader_target_fails(
@@ -52,6 +55,8 @@ def test_written_literal_loader_target_fails(
         "__import__(name='app', fromlist=['client'])\n",
         "__import__(name='app', level=1)\n",
         "g = {}\n__import__(name='app', globals=g)\n",
+        "import importlib\nimportlib.import_module('.x', package=1)\n",
+        "import importlib\nimportlib.import_module('.x')\n",
     ],
 )
 def test_computed_loader_target_stays_a_window(

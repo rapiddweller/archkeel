@@ -116,18 +116,10 @@ impl Proof {
         }
         let name = args[0]?;
         if loader == Loader::ImportModule {
-            return match args[1] {
-                None => member(name),
-                Some(package) => {
-                    if !matches!(package, Expr::NoneLiteral(_)) {
-                        text(package)?;
-                    }
-                    if text(name)?.starts_with('.') {
-                        relative(name, package)
-                    } else {
-                        member(name)
-                    }
-                }
+            return if text(name)?.starts_with('.') {
+                relative(name, args[1]?)
+            } else {
+                member(name)
             };
         }
         for arg in &args[1..3] {
