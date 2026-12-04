@@ -4027,10 +4027,11 @@
       "label": "rs-reply",
       "layer": "collector",
       "packages": [
+        "native.archkeel_rust_collector.claims",
         "native.archkeel_rust_collector.reply"
       ],
       "responsibilities": [
-        "Encode the builder as a collection reply."
+        "Encode the builder as a collection reply and check the Rust claims in that reply."
       ],
       "forbidden_responsibilities": [
         "Reading source."
@@ -4062,6 +4063,7 @@
         }
       ],
       "public": [
+        "native.archkeel_rust_collector.claims:check",
         "native.archkeel_rust_collector.reply:Builder",
         "native.archkeel_rust_collector.reply:Collected"
       ],
@@ -4209,6 +4211,7 @@
       "public": [
         "native.archkeel_rust_collector:TEST_FEATURES",
         "native.archkeel_rust_collector:WorkspaceMembers",
+        "native.archkeel_rust_collector:check",
         "native.archkeel_rust_collector:provenance",
         "native.archkeel_rust_collector:typed_reply"
       ],

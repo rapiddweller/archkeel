@@ -129,7 +129,8 @@ pub fn check(facts: &Facts) -> Result<(), String> {
     match facts.profile {
         Profile::Python => archkeel_python_collector::check(facts),
         Profile::Dart => archkeel_dart_collector::check(facts),
-        Profile::TypeScript | Profile::Rust => Ok(()),
+        Profile::Rust => archkeel_rust_collector::check(facts),
+        Profile::TypeScript => Ok(()),
     }
 }
 
