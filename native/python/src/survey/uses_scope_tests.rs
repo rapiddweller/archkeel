@@ -103,3 +103,33 @@ fn a_global_or_nonlocal_declaration_opens_the_receiver() {
         assert!(found.unknowns.iter().any(|gap| gap.data.data().runtime_hazard), "{writer}");
     }
 }
+
+#[test]
+fn class_construction_must_not_hide_a_metaclass() {
+    for (definition, expected) in [
+        ("class Local: pass\n", false),
+        ("class Local(object): pass\n", false),
+        ("object = Other\nclass Local(object): pass\n", true),
+        ("class Local(metaclass=Meta): pass\n", true),
+        (
+            "class Base(metaclass=Meta): pass\nclass Local(Base): pass\n",
+            true,
+        ),
+        // A written base stays open even when the base is a plain local class.
+        ("class Other: pass\nclass Local(Other): pass\n", true),
+    ] {
+        let writer = format!("{definition}Local.page = 7\n");
+        let line = i64::try_from(writer.lines().count()).unwrap();
+        let found = surveyed(&[("src/app/writer.py", &writer)]);
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/writer.py")
+                    && data.line == Some(line)
+            }),
+            expected,
+            "{definition}"
+        );
+    }
+}

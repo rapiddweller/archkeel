@@ -34,6 +34,7 @@ pub(super) struct Scope {
     assigned: HashSet<String>,
     local: HashSet<String>,
     parameters: HashSet<String>,
+    object_bases: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -164,6 +165,7 @@ pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
             || scope.parameters.contains(name)
             || scope.imported.contains_key(name)
             || scope.imported.contains_key("*")
+            || (scope.object_bases.contains(name) && !unbound(&stack[..=at], "object"))
     })
 }
 
@@ -224,6 +226,7 @@ struct Binds {
     assigned: HashSet<String>,
     local: HashSet<String>,
     parameters: HashSet<String>,
+    object_bases: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -237,6 +240,7 @@ impl Binds {
             assigned: self.assigned,
             local: self.local,
             parameters: self.parameters,
+            object_bases: self.object_bases,
             global: self.global,
             nonlocal: self.nonlocal,
         }
@@ -264,7 +268,20 @@ impl<'a> Visitor<'a> for Binds {
             }
             Stmt::ClassDef(node) => {
                 self.other.insert(node.name.to_string());
-                if !self.local.insert(node.name.to_string()) || !node.decorator_list.is_empty() {
+                if node.arguments.as_ref().is_some_and(|arguments| {
+                    matches!(arguments.args.as_slice(), [Expr::Name(name)] if name.id.as_str() == "object")
+                }) {
+                    self.object_bases.insert(node.name.to_string());
+                }
+                let plain_bases = node.arguments.as_ref().is_none_or(|arguments| {
+                    arguments.keywords.is_empty()
+                        && (arguments.args.is_empty()
+                            || matches!(arguments.args.as_slice(), [Expr::Name(name)] if name.id.as_str() == "object"))
+                });
+                if !self.local.insert(node.name.to_string())
+                    || !node.decorator_list.is_empty()
+                    || !plain_bases
+                {
                     self.assigned.insert(node.name.to_string());
                 }
                 for decorator in &node.decorator_list {

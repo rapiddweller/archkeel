@@ -75,13 +75,26 @@ def test_class_write_has_a_window_at_its_site(
         "Local.patch(Store)\n",
         "class Local:\n    def __new__(cls): return Store\n"
         "receiver = Local()\nreceiver.page = lambda self: 'secret'\n",
-        "class Local: pass\nfor Local in [Store]: pass\n"
-        "Local.page = lambda self: 'secret'\n",
+        "class Local: pass\nfor Local in [Store]: pass\nLocal.page = lambda self: 'secret'\n",
         "class Local: pass\n(Local := Store)\nLocal.page = lambda self: 'secret'\n",
         "def redirect(cls): return Store\n@redirect\nclass Local: pass\n"
         "Local.page = lambda self: 'secret'\n",
+        "class Meta(type):\n    def __new__(cls, n, b, ns): return Store\n"
+        "class Local(metaclass=Meta): pass\nLocal.page = lambda self: 'secret'\n",
+        "class Meta(type):\n    def __new__(cls, n, b, ns): return Store if n == 'Local' "
+        "else super().__new__(cls, n, b, ns)\n"
+        "class Base(metaclass=Meta): pass\nclass Local(Base): pass\n"
+        "Local.page = lambda self: 'secret'\n",
     ],
-    ids=["method-parameter", "constructor-returns-class", "loop", "walrus", "decorator"],
+    ids=[
+        "method-parameter",
+        "constructor-returns-class",
+        "loop",
+        "walrus",
+        "decorator",
+        "metaclass",
+        "inherited-metaclass",
+    ],
 )
 def test_unbounded_receivers_have_a_window(release_core: Path, tmp_path: Path, patch: str) -> None:
     root = project(
