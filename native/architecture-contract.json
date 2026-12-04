@@ -133,6 +133,7 @@
         "native.archkeel_facts.measures:FileMeasures",
         "native.archkeel_facts.nested:AttributeDeclaration",
         "native.archkeel_facts.nested:BaseDeclaration",
+        "native.archkeel_facts.nested:CallOperation",
         "native.archkeel_facts.nested:Construction",
         "native.archkeel_facts.nested:DefinitionContext",
         "native.archkeel_facts.nested:MemberInventory",
@@ -141,6 +142,7 @@
         "native.archkeel_facts.nested:Parameter",
         "native.archkeel_facts.nested:ResultBinding",
         "native.archkeel_facts.nested:VisibilityDetail",
+        "native.archkeel_facts.nested:WrittenCallTarget",
         "native.archkeel_facts.nullable:Nullable",
         "native.archkeel_facts.page_load:PageLoad",
         "native.archkeel_facts.page_load:PageLoadTarget",
@@ -3727,6 +3729,7 @@
         "native.archkeel_rust_collector.scan.calls",
         "native.archkeel_rust_collector.scan.define",
         "native.archkeel_rust_collector.scan.macros",
+        "native.archkeel_rust_collector.scan.signature",
         "native.archkeel_rust_collector.scan.state",
         "native.archkeel_rust_collector.scan.use_items",
         "native.archkeel_rust_collector.site",
@@ -3760,6 +3763,7 @@
         "native.archkeel_rust_collector.definitions:MethodCall",
         "native.archkeel_rust_collector.definitions:Owner",
         "native.archkeel_rust_collector.definitions:ReceiverChain",
+        "native.archkeel_rust_collector.definitions:Signature",
         "native.archkeel_rust_collector.definitions:Root",
         "native.archkeel_rust_collector.definitions:SelfKind",
         "native.archkeel_rust_collector.definitions:Step",
@@ -3778,6 +3782,12 @@
         "native.archkeel_rust_collector.scan:Via",
         "native.archkeel_rust_collector.scan:scan",
         "native.archkeel_rust_collector.site:Site",
+        "native.archkeel_rust_collector.site:offset",
+        "native.archkeel_rust_collector.site:parameter_list_follows",
+        "native.archkeel_rust_collector.site:parameter_name",
+        "native.archkeel_rust_collector.site:signature_tail",
+        "native.archkeel_rust_collector.site:signature_text",
+        "native.archkeel_rust_collector.site:type_tokens",
         "native.archkeel_rust_collector.std_macros:NO_BIND",
         "native.archkeel_rust_collector.std_macros:PATHS_ONLY",
         "native.archkeel_rust_collector.std_macros:has",
@@ -3956,7 +3966,8 @@
         "native.archkeel_rust_collector.builder:Builder",
         "native.archkeel_rust_collector.builder:Form",
         "native.archkeel_rust_collector.builder:Origin",
-        "native.archkeel_rust_collector.builder:import_record"
+        "native.archkeel_rust_collector.builder:import_record",
+        "native.archkeel_rust_collector.builder:call_span_id"
       ],
       "decided_by": "architect"
     },
@@ -4015,6 +4026,7 @@
       ],
       "public": [
         "native.archkeel_rust_collector.calls:Builder",
+        "native.archkeel_rust_collector.calls:operation_matches",
         "native.archkeel_rust_collector.declared:Builder",
         "native.archkeel_rust_collector.edges:Builder",
         "native.archkeel_rust_collector.edges_extracted:Builder",
@@ -4040,6 +4052,16 @@
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
       ],
       "requires": [
+        {
+          "component": "rs-edges",
+          "rationale": "Check the written callee with the same operation check that the Rust producer uses.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "rs-text",
+          "rationale": "Check the same source span and token limits that the Rust syntax walk uses.",
+          "decided_by": "architect"
+        },
         {
           "component": "facts",
           "rationale": "Write and read the typed facts that the reply holds (AD-345).",

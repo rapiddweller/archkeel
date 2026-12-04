@@ -17,7 +17,7 @@ archkeel-snapshot.workspace = true
 archkeel-wire.workspace = true
 proc-macro2.workspace = true
 serde_json.workspace = true
-syn.workspace = true
+syn = { workspace = true, features = ["printing"] }
 
 [features]
 # Test only: the plants of `plant.rs`. The release binary is built without it.

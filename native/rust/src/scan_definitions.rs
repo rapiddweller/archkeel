@@ -85,6 +85,7 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
         Item::Enum(e) => found.variants = e.variants.iter().map(|v| plain(&v.ident)).collect(),
         Item::Fn(f) => {
             found.is_async = f.sig.asyncness.is_some();
+            found.signature = super::signature::read(&f.sig);
             // An attribute that is not inert can rewrite the signature (#1571).
             if inert(&f.attrs) {}
         }
@@ -109,6 +110,7 @@ pub(super) fn definition(
         variants: Vec::new(),
         receiver: false,
         is_async: false,
+        signature: None,
     }
 }
 
@@ -121,7 +123,10 @@ fn foreign_items(walker: &mut Walker<'_>, block: &syn::ItemForeignMod) {
             syn::ForeignItem::Type(t) => (Form::Alias, &t.ident, &t.vis),
             _ => continue,
         };
-        let found = definition(walker, form, ident, access(vis));
+        let mut found = definition(walker, form, ident, access(vis));
+        if let syn::ForeignItem::Fn(function) = item {
+            found.signature = super::signature::read(&function.sig);
+        }
         walker.out.definitions.push(found);
     }
 }
@@ -285,6 +290,7 @@ pub(super) fn member(walker: &mut Walker<'_>, sig: &Signature, (access, owner): 
     found.owner = owner;
     found.receiver = sig.receiver().is_some();
     found.is_async = sig.asyncness.is_some();
+    found.signature = super::signature::read(sig);
     walker.out.definitions.push(found);
 }
 

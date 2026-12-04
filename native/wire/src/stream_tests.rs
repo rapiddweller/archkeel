@@ -109,17 +109,17 @@ fn source_digest_matches_the_python_listing() {
 }
 
 #[test]
-fn the_reply_is_zlib_framed_json_of_protocol_11() {
+fn the_reply_is_zlib_framed_json_of_protocol_13() {
     for version in [Version::V8, Version::V9] {
         let wire = encode(version, head(), tail()).unwrap();
-        // The host reads a first byte 0x78 as the zlib frame of protocols 8.0.0 and 9.0.0.
+        // The host reads a first byte 0x78 as the zlib frame.
         assert_eq!(wire[0], 0x78);
         let mut plain = String::new();
         ZlibDecoder::new(wire.as_slice())
             .read_to_string(&mut plain)
             .unwrap();
         let reply: Value = serde_json::from_str(&plain).unwrap();
-        // AD-688: each request version gets the 13.0.0 reply with the validation block.
+        // AD-3028: each request version gets a Facts 13 reply.
         assert_eq!(reply["protocol_version"], "13.0.0");
         assert_eq!(reply["provider_sources"], Value::Array(vec![]));
         let facts = reply["facts"].as_object().unwrap();

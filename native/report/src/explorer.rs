@@ -9,10 +9,10 @@ use std::collections::HashMap;
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{DirectCall, MemberInventory, Parameter};
+use archkeel_facts::nested::{CallOperation, DirectCall, MemberInventory, Parameter};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{EvidenceClass, InventoryStatus, MemberKind, MethodKind, Status};
-use archkeel_facts::{CallFact, FactData, ImportFact, Record, Section, SymbolFact};
+use archkeel_facts::{CallFact, CommonData, FactData, ImportFact, Record, Section, SymbolFact};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -76,8 +76,14 @@ struct Symbol {
     parameters: Option<Vec<Parameter>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     signature_complete: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signature_evidence_id: Option<EvidenceId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parameter_list_evidence_id: Option<EvidenceId>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     returns: Nullable<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    returns_evidence_id: Option<EvidenceId>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     annotation: Nullable<String>,
     accessor_kind: Option<String>,
@@ -136,9 +142,12 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
         method_kind: method.and_then(|m| m.method_kind),
         parameters: method.map(|m| m.parameters.clone()),
         signature_complete: method.and_then(|m| m.signature_complete),
+        signature_evidence_id: method.and_then(|m| m.signature_evidence_id.clone()),
+        parameter_list_evidence_id: method.and_then(|m| m.parameter_list_evidence_id.clone()),
         returns: method.map_or(Nullable::Absent, |m| {
             m.returns.clone().map_or(Nullable::Null, Nullable::Value)
         }),
+        returns_evidence_id: method.and_then(|m| m.returns_evidence_id.clone()),
         annotation: method.map_or(Nullable::Absent, |m| m.annotation.clone()),
         accessor_kind: method.and_then(|m| m.accessor_kind.clone()),
         property_operation: method
@@ -178,6 +187,12 @@ struct Call {
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     source_definition_id: Nullable<FactId>,
     target_definition_id: Option<FactId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    written_operation: Option<CallOperation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expression_evidence_id: Option<EvidenceId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    written_source_root: Option<ModuleName>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     binding_import_id: Nullable<FactId>,
     expression: String,
@@ -232,11 +247,7 @@ fn file_reference(files: &Files<'_>, module: &str, path: Option<&str>) -> FileRe
 }
 
 fn call(row: &Record<CallFact>, witness: Option<&DirectCall>, files: &Files<'_>) -> Call {
-    let (CallFact::Calls(d)
-    | CallFact::Call(d)
-    | CallFact::ResolvedCall(d)
-    | CallFact::PartiallyResolvedCall(d)
-    | CallFact::UnresolvedCall(d)) = &row.data;
+    let d = row.data.data();
     Call {
         id: row.id.clone(),
         provenance: RelationProvenance::Observed,
@@ -244,10 +255,24 @@ fn call(row: &Record<CallFact>, witness: Option<&DirectCall>, files: &Files<'_>)
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
         source_file: file_reference(files, d.source_module.as_str(), None),
         source_definition_id: d.source_definition_id.clone(),
-        target_definition_id: witness.map(|(_, declaration, _)| declaration.clone()),
+        target_definition_id: d
+            .written_target
+            .as_ref()
+            .map(|target| target.definition_id.clone())
+            .or_else(|| witness.map(|(_, declaration, _)| declaration.clone())),
+        written_operation: d.written_target.as_ref().map(|target| target.operation),
+        expression_evidence_id: d
+            .written_target
+            .as_ref()
+            .map(|target| target.expression_evidence_id.clone()),
+        written_source_root: d
+            .written_target
+            .as_ref()
+            .map(|target| target.source_root.clone()),
         binding_import_id: match witness {
             Some((_, _, Some(binding))) => Nullable::Value(binding.clone()),
             Some((_, _, None)) => Nullable::Null,
+            None if d.written_target.is_some() => Nullable::Null,
             None => Nullable::Absent,
         },
         expression: d.expression.clone(),

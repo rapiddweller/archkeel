@@ -370,6 +370,9 @@ pub(crate) use extracted::Tally;
 #[path = "scan_definitions.rs"]
 mod define;
 
+#[path = "scan_signature.rs"]
+mod signature;
+
 /// Which attributes keep an item as written, and which inline modules a `cfg` may remove.
 #[path = "scan_gates.rs"]
 mod gates;

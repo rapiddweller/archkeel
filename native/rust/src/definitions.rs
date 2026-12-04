@@ -55,6 +55,15 @@ pub(crate) struct Definition {
     /// A function with a `self` parameter.
     pub receiver: bool,
     pub is_async: bool,
+    pub signature: Option<Signature>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Signature {
+    pub site: Site,
+    pub list: Site,
+    pub parameters: Vec<(String, Site, Option<Site>)>,
+    pub return_type: Option<Site>,
 }
 
 /// What the walk is inside: it decides which members are definitions.
@@ -93,6 +102,7 @@ pub(crate) struct Call {
     pub(crate) expression: String,
     pub(crate) site: Site,
     pub(crate) end_column: i64,
+    pub(crate) callee: Option<Site>,
     pub(crate) reason: Option<&'static str>,
     pub(crate) self_method: Option<SelfMethod>,
 }

@@ -1818,6 +1818,10 @@
           },
           "description": "The parameters in order."
         },
+        "parameter_list_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the text between the parameter parentheses."
+        },
         "parameters_contained": {
           "type": [
             "boolean",
@@ -1861,6 +1865,10 @@
           ],
           "description": "The return annotation as written."
         },
+        "returns_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the written return type tokens."
+        },
         "returns_shape": {
           "anyOf": [
             {
@@ -1893,6 +1901,10 @@
             "null"
           ],
           "description": "True when the collector reads the whole signature."
+        },
+        "signature_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the whole written signature."
         },
         "signature_decorators_proven": {
           "type": [
@@ -2149,6 +2161,14 @@
             "null"
           ],
           "description": "The annotation as written."
+        },
+        "annotation_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the written type tokens."
+        },
+        "position_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the whole parameter."
         },
         "default": {
           "type": [
@@ -3205,6 +3225,10 @@
             "type": "string"
           },
           "description": "The qualified names that it resolves to."
+        },
+        "written_target": {
+          "$ref": "#/$defs/WrittenCallTarget",
+          "description": "The exact target of the written operation when the producer proves it."
         }
       },
       "required": [
@@ -3577,6 +3601,50 @@
         "target_kind"
       ],
       "description": "The binding of a result to a name, with its initializer."
+    },
+    "WrittenCallTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "definition_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The declaration chosen for this operation."
+        },
+        "expression_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "The exact callee text, including the receiver for a method call."
+        },
+        "source_root": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The measured root of the source target used to qualify the written path."
+        },
+        "operation": {
+          "$ref": "#/$defs/CallOperation",
+          "description": "The kind of source proof that identifies the callee."
+        }
+      },
+      "required": [
+        "definition_id",
+        "expression_evidence_id",
+        "source_root",
+        "operation"
+      ],
+      "description": "A producer's direct target bound to a written operation."
+    },
+    "CallOperation": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "function_path",
+          "description": "A written path to a function."
+        },
+        {
+          "type": "string",
+          "const": "self_receiver",
+          "description": "A call on a written `self` with a proven inherent method."
+        }
+      ],
+      "description": "The written operation that supports a direct target."
     },
     "Record_ReferenceFact": {
       "type": "object",

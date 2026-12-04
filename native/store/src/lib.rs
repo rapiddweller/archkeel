@@ -14,6 +14,7 @@
 #![deny(unreachable_pub)]
 
 mod bindings;
+mod call_witnesses;
 mod decode;
 mod features;
 mod record_identity;
@@ -32,7 +33,7 @@ mod construct_tests;
 #[cfg(test)]
 mod construct_consistency_tests;
 
-use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply, SavedReply};
+use archkeel_facts::envelope::{EvidenceFacts, Facts, ProtocolVersion, Reply, SavedReply};
 use archkeel_facts::Section;
 
 pub use crate::standard::{
@@ -105,24 +106,24 @@ mod sealed {
 /// The two closed fact shapes that the Store admits through its typed door.
 pub trait StoreFacts: sealed::Sealed {
     /// Validate the shape and links before storing the reply.
-    fn admit(&self) -> Result<(), String>;
+    fn admit(&self, version: ProtocolVersion) -> Result<(), String>;
 }
 
 impl StoreFacts for Facts {
-    fn admit(&self) -> Result<(), String> {
+    fn admit(&self, version: ProtocolVersion) -> Result<(), String> {
         validate::invariants(self)?;
         let names: Vec<&str> = self.sections.iter().map(Section::name).collect();
-        validate::envelope(self, &names)?;
+        validate::envelope(self, &names, version)?;
         validation::check(self)?;
         let index = validate::index(self);
         records::records(self, &index)?;
         records::written_sites(self, &index)?;
-        records::direct_calls(self)
+        call_witnesses::check(self, &index, version)
     }
 }
 
 impl StoreFacts for EvidenceFacts {
-    fn admit(&self) -> Result<(), String> {
+    fn admit(&self, _version: ProtocolVersion) -> Result<(), String> {
         validate::source(self)
     }
 }
@@ -140,7 +141,7 @@ pub fn ingest_typed<F: StoreFacts>(reply: Reply<F>) -> Result<Ingested<F>, Strin
 /// The one validation of a reply after its decode: the version, the envelope, the registered
 /// sets, the records and their bindings. Both front doors (`ingest_reply`, `ingest_typed`) end here.
 fn validated<F: StoreFacts>(reply: Reply<F>, linked: bool) -> Result<Ingested<F>, String> {
-    reply.facts.admit()?;
+    reply.facts.admit(reply.protocol_version)?;
     Ok(Ingested {
         store: Store::new(reply),
         linked,

@@ -2068,10 +2068,40 @@
             "null"
           ]
         },
+        "signature_evidence_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameter_list_evidence_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "returns": {
           "type": [
             "string",
             "null"
+          ]
+        },
+        "returns_evidence_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceId"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "annotation": {
@@ -2248,6 +2278,14 @@
             "null"
           ],
           "description": "The annotation as written."
+        },
+        "annotation_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the written type tokens."
+        },
+        "position_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the whole parameter."
         },
         "default": {
           "type": [
@@ -2833,6 +2871,36 @@
             }
           ]
         },
+        "written_operation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallOperation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expression_evidence_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "written_source_root": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModuleName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "binding_import_id": {
           "anyOf": [
             {
@@ -2897,6 +2965,25 @@
       "enum": [
         "observed"
       ]
+    },
+    "CallOperation": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "function_path",
+          "description": "A written path to a function."
+        },
+        {
+          "type": "string",
+          "const": "self_receiver",
+          "description": "A call on a written `self` with a proven inherent method."
+        }
+      ],
+      "description": "The written operation that supports a direct target."
+    },
+    "ModuleName": {
+      "type": "string",
+      "description": "A module identity: a dotted name (Python, Dart) or `identity::module_identity` (TypeScript)."
     },
     "Import": {
       "type": "object",
@@ -9031,10 +9118,6 @@
       ],
       "description": "An import: one record for each statement or bound name (TypeScript, Rust), or for each\nimported name (Python, Dart). `script_global` and `script_member` belong to `script_global`."
     },
-    "ModuleName": {
-      "type": "string",
-      "description": "A module identity: a dotted name (Python, Dart) or `identity::module_identity` (TypeScript)."
-    },
     "PackageName": {
       "type": "string",
       "description": "The package of a module, or the package of an external dependency."
@@ -10723,6 +10806,10 @@
           },
           "description": "The parameters in order."
         },
+        "parameter_list_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the text between the parameter parentheses."
+        },
         "parameters_contained": {
           "type": [
             "boolean",
@@ -10766,6 +10853,10 @@
           ],
           "description": "The return annotation as written."
         },
+        "returns_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the written return type tokens."
+        },
         "returns_shape": {
           "anyOf": [
             {
@@ -10798,6 +10889,10 @@
             "null"
           ],
           "description": "True when the collector reads the whole signature."
+        },
+        "signature_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "Evidence of the whole written signature."
         },
         "signature_decorators_proven": {
           "type": [
@@ -11756,6 +11851,10 @@
             "type": "string"
           },
           "description": "The qualified names that it resolves to."
+        },
+        "written_target": {
+          "$ref": "#/$defs/WrittenCallTarget",
+          "description": "The exact target of the written operation when the producer proves it."
         }
       },
       "required": [
@@ -12128,6 +12227,35 @@
         "target_kind"
       ],
       "description": "The binding of a result to a name, with its initializer."
+    },
+    "WrittenCallTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "definition_id": {
+          "$ref": "#/$defs/FactId",
+          "description": "The declaration chosen for this operation."
+        },
+        "expression_evidence_id": {
+          "$ref": "#/$defs/EvidenceId",
+          "description": "The exact callee text, including the receiver for a method call."
+        },
+        "source_root": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The measured root of the source target used to qualify the written path."
+        },
+        "operation": {
+          "$ref": "#/$defs/CallOperation",
+          "description": "The kind of source proof that identifies the callee."
+        }
+      },
+      "required": [
+        "definition_id",
+        "expression_evidence_id",
+        "source_root",
+        "operation"
+      ],
+      "description": "A producer's direct target bound to a written operation."
     },
     "Record_ReferenceFact": {
       "type": "object",

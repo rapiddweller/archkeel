@@ -252,6 +252,22 @@ pub struct Parameter {
     #[serde(deserialize_with = "crate::nullable::required")]
     #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
+    /// Evidence of the written type tokens.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::envelope::present"
+    )]
+    #[schemars(with = "EvidenceId")]
+    pub annotation_evidence_id: Option<EvidenceId>,
+    /// Evidence of the whole parameter.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::envelope::present"
+    )]
+    #[schemars(with = "EvidenceId")]
+    pub position_evidence_id: Option<EvidenceId>,
     /// The default value as written.
     #[serde(deserialize_with = "crate::nullable::required")]
     #[schemars(required, with = "Nullable<String>")]
@@ -441,6 +457,30 @@ pub struct EffectiveReturn {
 
 /// A live call site, its exact declaration and the import that binds it, if any.
 pub type DirectCall = (FactId, FactId, Option<FactId>);
+
+/// A producer's direct target bound to a written operation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WrittenCallTarget {
+    /// The declaration chosen for this operation.
+    pub definition_id: FactId,
+    /// The exact callee text, including the receiver for a method call.
+    pub expression_evidence_id: EvidenceId,
+    /// The measured root of the source target used to qualify the written path.
+    pub source_root: ModuleName,
+    /// The kind of source proof that identifies the callee.
+    pub operation: CallOperation,
+}
+
+closed! {
+    /// The written operation that supports a direct target.
+    pub enum CallOperation {
+        /// A written path to a function.
+        FunctionPath = "function_path",
+        /// A call on a written `self` with a proven inherent method.
+        SelfReceiver = "self_receiver",
+    }
+}
 
 /// A written callee and its matching declaration. These locations provide source navigation only.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

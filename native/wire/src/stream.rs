@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The reply of protocols 8.0.0 and 9.0.0, written section by section into the compressor.
+//! The collection reply, written section by section into the compressor.
 //!
 //! A reply with a tree of all facts is several times the size of the facts, and a list of all
 //! records of a project is large too. Each record of a section is written when the caller makes it

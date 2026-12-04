@@ -149,6 +149,10 @@ facts_data! {
         [read] package: PackageName,
         /// The parameters in order.
         [read] parameters: Vec<Parameter>,
+        /// Evidence of the text between the parameter parentheses.
+        #[serde(deserialize_with = "crate::envelope::present")]
+        #[schemars(with = "EvidenceId")]
+        [read skip] parameter_list_evidence_id: Option<EvidenceId>,
         /// True when the collector reads each parameter.
         [read skip] parameters_contained: Option<bool>,
         /// The qualified name of the parent symbol.
@@ -163,6 +167,10 @@ facts_data! {
         /// The return annotation as written.
         #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] returns: Option<String>,
+        /// Evidence of the written return type tokens.
+        #[serde(deserialize_with = "crate::envelope::present")]
+        #[schemars(with = "EvidenceId")]
+        [read skip] returns_evidence_id: Option<EvidenceId>,
         /// The shape of the written return type.
         [read skip] returns_shape: Option<TypeShape>,
         /// The shape of the function body, as a digest text.
@@ -171,6 +179,10 @@ facts_data! {
         [read skip] shape_nodes: Option<i64>,
         /// True when the collector reads the whole signature.
         [read skip] signature_complete: Option<bool>,
+        /// Evidence of the whole written signature.
+        #[serde(deserialize_with = "crate::envelope::present")]
+        #[schemars(with = "EvidenceId")]
+        [read skip] signature_evidence_id: Option<EvidenceId>,
         /// True when the decorators of the signature are proven.
         [read skip] signature_decorators_proven: Option<bool>,
         /// True when no statement rebinds the name.
@@ -349,16 +361,19 @@ impl CallableData {
             overloaded: None,
             package: header.package,
             parameters: Vec::new(),
+            parameter_list_evidence_id: None,
             parameters_contained: None,
             parent: header.parent,
             property_binding: None,
             qualified_name: header.qualified_name,
             receiver_parameter: Nullable::Absent,
             returns: None,
+            returns_evidence_id: None,
             returns_shape: None,
             shape: None,
             shape_nodes: None,
             signature_complete: Some(false),
+            signature_evidence_id: None,
             signature_decorators_proven: None,
             source_binding_static: None,
             source_binding_unique: Some(header.unique),
