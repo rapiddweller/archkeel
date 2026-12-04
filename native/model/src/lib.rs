@@ -20,9 +20,8 @@
 //!
 //! - Slice S4: coverage observations. Eval decides whether they cover the scope of each rule.
 //!
-//! - Slice S5: the import matchers of the direction kinds (`direction.rs`, AD-380): one matcher
-//!   per kind serves the violations of the evaluator and the undecided positions of the scope
-//!   proof, and the receipt and the dynamic import reach of each direction kind.
+//! - Slice S5: observed crossings, written bindings and publication evidence. Eval decides
+//!   requires and interface conformance. The remaining direction matchers use `direction.rs`.
 //!
 //! - Slice S7: scan roots, component cycles and unresolved import pairs (AD-384).
 //! - The tree (`tree.rs`, AD-385): one model for each contract of an inside-contract tree, with
@@ -32,15 +31,8 @@
 //!
 #![deny(unreachable_pub)]
 
-mod construct_match;
-pub use construct_match::matches as construct_matches;
+pub use constructs::{ConstructSite, Constructs};
 mod constructs;
-
-#[cfg(test)]
-mod construct_tests;
-
-#[cfg(test)]
-mod construct_replay_tests;
 
 mod published_items;
 pub use published_items::PublicItem;
@@ -54,7 +46,6 @@ mod door_reach;
 pub use direction::item_route_hold;
 pub use door_match::{near as nearby_reach_sites, sites_of as reach_sites, TrojanHorse};
 pub use door_reach::{Applied, ReachEvidence, TrojanHorseProblem, TrojanHorses};
-mod direction_types;
 mod edges;
 mod gap_class;
 mod premises;
@@ -65,9 +56,7 @@ mod graph;
 mod ids;
 mod imports;
 mod interface;
-pub use interface::{
-    interface_crossings, interface_publications, publishes, withheld_cause, withheld_hops,
-};
+pub use interface::{withheld_cause, withheld_hops};
 mod measures;
 mod model;
 pub use measures::{measure_facts, Measures};
@@ -99,7 +88,7 @@ pub use direction::unused_allowances;
 pub use edges::{Edge, Level};
 pub use graph::{DoorInventory, Graph};
 pub use ids::{ComponentId, ModuleId};
-pub use imports::{FixedRuntimeLoad, Import, Resolved, UnresolvedImport};
+pub use imports::{FixedRuntimeLoad, Import, OwnedImport, Resolved, UnresolvedImport};
 pub use model::{Model, UnassignedModule};
 pub use modules::Module;
 pub use ownership::{claims, in_scope, owner_of};
@@ -118,13 +107,11 @@ mod causes;
 mod causes_interface;
 mod observed;
 mod page_boundary;
-pub use construct_match::receipt as construct_receipt;
-pub use construct_match::word as contract_word;
-pub use interface::unresolved_publications;
 pub use observed::{Dynamic, Observed, Runtime as RuntimeObservation};
 pub use pair_gaps::{PairGap, Pairs};
 pub use roots::Roots;
 pub use selection::{dependency_sides, layer_components, Selection};
+pub use selection::{unused_by_module, UnusedAllowance};
 
 pub use causes::{Cause, Held, Part};
 pub use causes_interface::{HeldImport, InterfaceGap, InterfaceHold};
@@ -136,10 +123,9 @@ mod direction;
 mod selection;
 
 pub use direction::{
-    chains_readable, crossings, dependency_named, forbidden, forbidden_chains, grant_covers, peers,
-    port_matches, published_impl, symbol_named,
+    chains_readable, dependency_named, forbidden, forbidden_chains, peers, symbol_named,
 };
-pub use written_doors::unresolved_receipt as unresolved_written_sites;
+pub use written_doors::{WrittenCrossing, WrittenRoute};
 
 // Slice S7: the scan roots, the cycle receipts, the component cycles and the rules that each
 // pair gap can change (AD-384).

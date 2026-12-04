@@ -5,6 +5,7 @@
 //! The facts and coverage of the UML comparison (AD-494).
 
 use archkeel_contract::Entity;
+use archkeel_facts::door::UnresolvedCause;
 
 use crate::graph::Graph;
 use crate::imports::Import;
@@ -46,14 +47,13 @@ impl<'m> UmlFacts<'m> {
         (!doors.complete()).then(|| "missing Rust written site coverage".to_owned())
     }
 
-    /// An unresolved written site in a source that the import comparison reads.
-    pub fn unresolved_import_gap(&self, reads: impl Fn(&str) -> bool) -> Option<String> {
-        let doors = self.model.graph().written_doors()?;
-        crate::written_doors::unresolved_receipt(doors, |source| {
-            self.model.selects(source) && reads(source)
-        })
-        .err()
-        .map(|reason| reason.to_string())
+    /// The unresolved written imports in this model's source domain.
+    pub fn unresolved_imports(&self) -> impl Iterator<Item = (UnresolvedCause, &'m Import)> + '_ {
+        self.graph()
+            .written_doors()
+            .into_iter()
+            .flat_map(crate::graph::DoorInventory::unresolved)
+            .filter(|(_, import)| self.model.selects(import.source_module()))
     }
 
     /// The admitted symbol table of the run, or the reason that it is unavailable (AD-512).

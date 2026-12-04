@@ -7,8 +7,7 @@
 use archkeel_contract::Rule;
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
 use archkeel_model::{
-    crossings, dependency_sides, in_scope, interface_crossings, Cause, HeldImport, InterfaceGap,
-    Model, Producer, Reason,
+    dependency_sides, in_scope, Cause, Import, InterfaceGap, Model, Producer, Reason,
 };
 
 pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
@@ -37,29 +36,27 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
         _ => {}
     }
     let found = match rule {
-        Rule::CompleteRequires(rule) => crossings(model, rule),
-        Rule::InterfaceBoundary(rule) => interface_crossings(model, rule),
+        Rule::CompleteRequires(rule) => crate::requires::crossings(model, rule),
+        Rule::InterfaceBoundary(rule) => crate::provider_door::interface_crossings(model, rule),
         _ => {
-            holds.extend(
-                archkeel_model::unresolved_written_sites(doors, |source| {
-                    model.selects(source)
-                        && match rule {
-                            Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                                dependency_sides(rule, model.contract().components())[0]
-                                    .matches(source)
-                            }
-                            Rule::SiblingIsolation(rule) => rule
-                                .members()
-                                .iter()
-                                .any(|member| in_scope(source, member.as_text())),
-                            Rule::CompleteExternalScope(rule) => {
-                                in_scope(source, rule.source().as_text())
-                            }
-                            _ => true,
+            let unresolved = doors.unresolved().filter(|(_, import)| {
+                let source = import.source_module();
+                model.selects(source)
+                    && match rule {
+                        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+                            dependency_sides(rule, model.contract().components())[0].matches(source)
                         }
-                })
-                .err(),
-            );
+                        Rule::SiblingIsolation(rule) => rule
+                            .members()
+                            .iter()
+                            .any(|member| in_scope(source, member.as_text())),
+                        Rule::CompleteExternalScope(rule) => {
+                            in_scope(source, rule.source().as_text())
+                        }
+                        _ => true,
+                    }
+            });
+            holds.extend(unresolved_reason(unresolved));
             return holds;
         }
     };
@@ -68,28 +65,37 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
             Cause::Receipt("A written Rust site names a module that no component owns").into(),
         );
     }
-    let unresolved: Vec<_> = found
+    let unresolved = found
         .into_iter()
         .filter(|site| site.permission.is_none())
-        .map(|site| HeldImport {
-            gap: InterfaceGap::UnreadBinding,
-            source: site.import.source_module().to_owned(),
-            target: site.import.target_module().to_owned(),
-            name: site.import.symbol().map(str::to_owned),
-            cause: None,
-            written_cause: site.written_cause,
-            site_id: (site.written_cause == Some(UnresolvedCause::UnlocatedSpan))
-                .then(|| site.import.id().to_owned()),
-            evidence: site.import.evidence().to_vec(),
-        })
-        .collect();
-    if !unresolved.is_empty() {
-        holds.push(Cause::WrittenSites(unresolved).into());
-    }
+        .map(|site| (site.import, site.written_cause));
+    holds.extend(binding_reason(unresolved));
     if matches!(rule, Rule::InterfaceBoundary(_))
         && !model.graph().module_rows().any(|(id, _)| model.holds(id))
     {
         holds.push(Reason::NoSubjects);
     }
     holds
+}
+
+/// Read a binding hold from unresolved written sites selected by the caller.
+pub(crate) fn unresolved_reason<'m>(
+    unresolved: impl Iterator<Item = (UnresolvedCause, &'m Import)>,
+) -> Option<Reason> {
+    binding_reason(unresolved.map(|(cause, import)| (import, Some(cause))))
+}
+
+fn binding_reason<'m>(
+    unresolved: impl Iterator<Item = (&'m Import, Option<UnresolvedCause>)>,
+) -> Option<Reason> {
+    let sites: Vec<_> = unresolved
+        .map(|(import, cause)| {
+            let mut held = import.held_binding(InterfaceGap::UnreadBinding, import.symbol());
+            held.written_cause = cause;
+            held.site_id =
+                (cause == Some(UnresolvedCause::UnlocatedSpan)).then(|| import.id().to_owned());
+            held
+        })
+        .collect();
+    (!sites.is_empty()).then(|| Cause::WrittenSites(sites).into())
 }

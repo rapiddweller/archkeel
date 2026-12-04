@@ -44,6 +44,13 @@ closed_enum!(
     }
 );
 
+impl ConstructKind {
+    /// The contract word for this construct.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
 record!(
     pub(crate),
     /// One allowed suppression: its scope, line, statement and exact tag.
@@ -86,6 +93,13 @@ closed_enum!(
         Endswith,
     }
 );
+
+impl SelectorRole {
+    /// The contract word for this selector role.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
 
 record!(
     pub(crate),

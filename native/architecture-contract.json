@@ -472,6 +472,7 @@
         "native.archkeel_contract.model:RuleHead",
         "native.archkeel_contract.model_declarations:Declarations",
         "native.archkeel_contract.model_uml:Parameter",
+        "native.archkeel_contract.model_constructs:SelectorRole",
         "native.archkeel_contract.model_constructs:TypeIgnore",
         "native.archkeel_contract.model_uml:Visibility",
         "native.archkeel_contract.model_declarations:MeasurementBudget",
@@ -554,6 +555,8 @@
         "native.archkeel_model:Cause",
         "native.archkeel_model:ComponentCycle",
         "native.archkeel_model:ComponentId",
+        "native.archkeel_model:ConstructSite",
+        "native.archkeel_model:Constructs",
         "native.archkeel_model:CoverageGap",
         "native.archkeel_model:Cycle",
         "native.archkeel_model:Direction",
@@ -577,6 +580,7 @@
         "native.archkeel_model:Need",
         "native.archkeel_model:Needs",
         "native.archkeel_model:Observed",
+        "native.archkeel_model:OwnedImport",
         "native.archkeel_model:PairOrigin",
         "native.archkeel_model:Part",
         "native.archkeel_model:PremiseKind",
@@ -602,6 +606,7 @@
         "native.archkeel_model:UmlTarget",
         "native.archkeel_model:read_uml_tree",
         "native.archkeel_model:UnassignedModule",
+        "native.archkeel_model:UnusedAllowance",
         "native.archkeel_model:UnresolvedImport",
         "native.archkeel_model:Unsupported",
         "native.archkeel_model:UsedPremise",
@@ -609,6 +614,8 @@
         "native.archkeel_model:WindowComponent",
         "native.archkeel_model:WindowDiagnosis",
         "native.archkeel_model:WindowOrigin",
+        "native.archkeel_model:WrittenCrossing",
+        "native.archkeel_model:WrittenRoute",
         "native.archkeel_model:DoorInventory",
         "native.archkeel_model:Dynamic",
         "native.archkeel_model:PairGap",
@@ -618,10 +625,6 @@
         "native.archkeel_model:Selection",
         "native.archkeel_model:claims",
         "native.archkeel_model:chains_readable",
-        "native.archkeel_model:construct_matches",
-        "native.archkeel_model:construct_receipt",
-        "native.archkeel_model:contract_word",
-        "native.archkeel_model:crossings",
         "native.archkeel_model:cycle_path",
         "native.archkeel_model:cycles_of_components",
         "native.archkeel_model:dependency_named",
@@ -629,12 +632,8 @@
         "native.archkeel_model:forbidden",
         "native.archkeel_model:forbidden_chains",
         "native.archkeel_model:gap_kind",
-        "native.archkeel_model:grant_covers",
         "native.archkeel_model:in_scope",
         "native.archkeel_model:indirect_anchor",
-        "native.archkeel_model:interface_crossings",
-        "native.archkeel_model:interface_publications",
-        "native.archkeel_model:unresolved_publications",
         "native.archkeel_model:item_route_hold",
         "native.archkeel_model:kind_word",
         "native.archkeel_model:layer_components",
@@ -644,16 +643,13 @@
         "native.archkeel_model:owner_of",
         "native.archkeel_model:peers",
         "native.archkeel_model:premise_words",
-        "native.archkeel_model:port_matches",
-        "native.archkeel_model:publishes",
-        "native.archkeel_model:published_impl",
         "native.archkeel_model:reach_sites",
         "native.archkeel_model:shape",
         "native.archkeel_model:stable",
         "native.archkeel_model:symbol_module_id",
         "native.archkeel_model:symbol_named",
         "native.archkeel_model:unused_allowances",
-        "native.archkeel_model:unresolved_written_sites",
+        "native.archkeel_model:unused_by_module",
         "native.archkeel_model:HeldImport",
         "native.archkeel_model:withheld_cause",
         "native.archkeel_model:withheld_hops"
@@ -801,7 +797,6 @@
       ],
       "public": [
         "native.archkeel_model.condensation:component_members",
-        "native.archkeel_model.constructs:ConstructMatch",
         "native.archkeel_model.constructs:ConstructSite",
         "native.archkeel_model.constructs:Constructs",
         "native.archkeel_model.constructs:Work",
@@ -827,6 +822,7 @@
         "native.archkeel_model.graph:Graph",
         "native.archkeel_model.imports:FixedRuntimeLoad",
         "native.archkeel_model.imports:Import",
+        "native.archkeel_model.imports:OwnedImport",
         "native.archkeel_model.imports:Resolved",
         "native.archkeel_model.imports:UnresolvedImport",
         "native.archkeel_model.measures:Measures",
@@ -838,11 +834,9 @@
         "native.archkeel_model.observed:Runtime",
         "native.archkeel_model.ownership:claims",
         "native.archkeel_model.ownership:in_scope",
-        "native.archkeel_model.ownership:may_publish",
         "native.archkeel_model.ownership:owner_of",
         "native.archkeel_model.ownership:owners",
         "native.archkeel_model.ownership:source_modules",
-        "native.archkeel_model.ownership:symbol_port",
         "native.archkeel_model.published_items:PublicItem",
         "native.archkeel_model.settings:Producer",
         "native.archkeel_model.settings:Settings",
@@ -927,7 +921,7 @@
         "native.archkeel_model.tree"
       ],
       "responsibilities": [
-        "Build the model of one run and of each mount of its contract tree, with the facts behind the scope proof (AD-363, AD-378, AD-385).",
+        "Build the model of one run and each mount. Expose observed crossings and their owners within the selected source domain.",
         "Assign page loads with the premise selected by eval when the contract supplies one (AD-2460)."
       ],
       "forbidden_responsibilities": [
@@ -981,14 +975,13 @@
       "packages": [
         "native.archkeel_model.closed_path",
         "native.archkeel_model.component_cycles",
-        "native.archkeel_model.construct_match",
         "native.archkeel_model.direction",
-        "native.archkeel_model.direction_types",
         "native.archkeel_model.interface",
         "native.archkeel_model.written_doors"
       ],
       "responsibilities": [
-        "Match the facts of the model with one rule: the direction kinds, the interface, the constructs and the component cycles (AD-380, AD-408, AD-428)."
+        "Match observations for the remaining direction rules and component cycles (AD-380).",
+        "Expose written crossing, publication and unresolved binding evidence."
       ],
       "forbidden_responsibilities": [
         "Writing a violation and making a PASS.",
@@ -1033,35 +1026,22 @@
         "native.archkeel_model.closed_path:cycle_path",
         "native.archkeel_model.component_cycles:ComponentCycle",
         "native.archkeel_model.component_cycles:cycles_of_components",
-        "native.archkeel_model.construct_match:matches",
-        "native.archkeel_model.construct_match:receipt",
-        "native.archkeel_model.construct_match:unused_allowances",
-        "native.archkeel_model.construct_match:word",
-        "native.archkeel_model.direction:grant_covers",
         "native.archkeel_model.direction:chains_readable",
-        "native.archkeel_model.direction:crossings",
         "native.archkeel_model.direction:dependency_named",
         "native.archkeel_model.direction:forbidden",
         "native.archkeel_model.direction:forbidden_chains",
         "native.archkeel_model.direction:item_route_hold",
         "native.archkeel_model.direction:peers",
-        "native.archkeel_model.direction:port_matches",
-        "native.archkeel_model.direction:published_impl",
         "native.archkeel_model.direction:symbol_named",
         "native.archkeel_model.direction:undecided",
         "native.archkeel_model.direction:unused_allowances",
         "native.archkeel_model.direction:unused_dependency_allowances",
         "native.archkeel_model.direction:unused_scope_allowances",
-        "native.archkeel_model.interface:interface_crossings",
-        "native.archkeel_model.interface:interface_publications",
         "native.archkeel_model.interface:opaque_surface",
-        "native.archkeel_model.interface:publishes",
-        "native.archkeel_model.interface:unresolved_publications",
         "native.archkeel_model.interface:withheld_cause",
         "native.archkeel_model.interface:withheld_hops",
-        "native.archkeel_model.written_doors:unresolved_receipt",
-        "native.archkeel_model.direction_types:Crossing",
-        "native.archkeel_model.direction_types:Publication"
+        "native.archkeel_model.written_doors:WrittenCrossing",
+        "native.archkeel_model.written_doors:WrittenRoute"
       ],
       "decided_by": "architect"
     },
@@ -1288,8 +1268,10 @@
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:evaluate_verification",
+        "native.archkeel_eval:publishes",
         "native.archkeel_eval:rule_window_kinds",
-        "native.archkeel_eval:static_serving"
+        "native.archkeel_eval:static_serving",
+        "native.archkeel_eval:unused_construct_allowances"
       ],
       "decided_by": "architect"
     },
@@ -1351,24 +1333,32 @@
       "layer": "evaluation",
       "packages": [
         "native.archkeel_eval.assignment",
+        "native.archkeel_eval.construct_match",
         "native.archkeel_eval.constructs",
+        "native.archkeel_eval.crossing",
         "native.archkeel_eval.cycles",
         "native.archkeel_eval.direction",
         "native.archkeel_eval.external",
         "native.archkeel_eval.interface",
+        "native.archkeel_eval.interface_written",
         "native.archkeel_eval.layout",
+        "native.archkeel_eval.provider_door",
         "native.archkeel_eval.published",
+        "native.archkeel_eval.requires",
+        "native.archkeel_eval.requires_written",
         "native.archkeel_eval.unused_public"
       ],
       "responsibilities": [
-        "Turn what the model matched into the violations of each rule kind: assignment, layout, external scope, direction, cycles, interface and constructs (AD-370, AD-372, AD-380, AD-384)."
+        "Decide requires and interface permissions over observed crossings. Select construct sites and check their receipt against producer evidence.",
+        "Write violations from the rule decisions and the remaining Model matches."
       ],
       "forbidden_responsibilities": [
-        "Matching an import again and making a PASS."
+        "Repeating a match that another component owns. Folding rule outcomes into a verdict."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
-        "docs/architecture/decisions/ad-370-the-core-decides-the-rule-kinds-of-modules-and-ownership.md"
+        "docs/architecture/decisions/ad-370-the-core-decides-the-rule-kinds-of-modules-and-ownership.md",
+        "docs/architecture/decisions/ad-3026-eval-applies-the-provider-door-and-keeps-rule-findings.md"
       ],
       "requires": [
         {
@@ -1409,13 +1399,21 @@
         },
         {
           "component": "model-selection",
-          "rationale": "Relate public users to the measured scope of their components.",
+          "rationale": "Relate public users to measured scope and check whether construct exemptions name observed sites.",
+          "decided_by": "architect"
+        },
+        {
+          "component": "model-terms",
+          "rationale": "Name the typed holds for a construct receipt or exhausted construct work.",
           "decided_by": "architect"
         }
       ],
       "public": [
         "native.archkeel_eval.assignment:check",
+        "native.archkeel_eval.construct_match:receipt",
+        "native.archkeel_eval.construct_match:unused_construct_allowances",
         "native.archkeel_eval.constructs:check",
+        "native.archkeel_eval.crossing:Crossing",
         "native.archkeel_eval.cycles:check",
         "native.archkeel_eval.direction:forbidden",
         "native.archkeel_eval.direction:layers",
@@ -1425,12 +1423,19 @@
         "native.archkeel_eval.external:dependency_scope",
         "native.archkeel_eval.interface:check",
         "native.archkeel_eval.layout:check",
+        "native.archkeel_eval.provider_door:interface_crossings",
+        "native.archkeel_eval.provider_door:publishes",
+        "native.archkeel_eval.provider_door:unresolved_publications",
         "native.archkeel_eval.published:PublicUse",
         "native.archkeel_eval.published:Unused",
         "native.archkeel_eval.published:judge",
         "native.archkeel_eval.published:reads_pair",
         "native.archkeel_eval.published:receipt",
         "native.archkeel_eval.published:window_targets_without_door_users",
+        "native.archkeel_eval.requires:crossings",
+        "native.archkeel_eval.requires:pair_permitted",
+        "native.archkeel_eval.requires:port_matches",
+        "native.archkeel_eval.requires:published_impl",
         "native.archkeel_eval.unused_public:check"
       ],
       "decided_by": "architect"
@@ -1517,7 +1522,7 @@
         },
         {
           "component": "eval-rules",
-          "rationale": "Use the same public use decision for findings, premises and coverage.",
+          "rationale": "Read the same requires and construct decisions as the findings path. Use the same public use decision for findings, premises and coverage.",
           "decided_by": "architect"
         },
         {
@@ -2383,6 +2388,15 @@
           "component": "model-selection",
           "rationale": "Read unused allowance rows to report contract hygiene.",
           "decided_by": "agent"
+        },
+        {
+          "component": "eval",
+          "through": [
+            "native.archkeel_eval:publishes",
+            "native.archkeel_eval:unused_construct_allowances"
+          ],
+          "rationale": "Read proved publication use and unused construct exemptions for hygiene.",
+          "decided_by": "architect"
         }
       ],
       "public": [

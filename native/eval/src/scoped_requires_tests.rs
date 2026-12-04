@@ -62,33 +62,27 @@ fn a_kept_gap_of_a_runtime_without_the_proof_is_a_fact_for_complete_requires() {
 }
 
 #[test]
-fn an_observed_pair_that_cannot_violate_requires_does_not_hold_its_receipt() {
-    for (source, target) in [(INDEX, ORDER), (PAGE, INDEX)] {
-        let found = run(unchanged, gap(source, target), rooted()).unwrap_or_else(failed);
-        assert_eq!(
-            requires(&found),
-            ("PASS".to_owned(), None),
-            "{source} -> {target}"
-        );
-        assert!(found.1.is_err(), "the run still has a pair gap");
-    }
-}
-
-#[test]
-fn an_unrestricted_declared_target_does_not_hold_the_receipt() {
-    let found = run(unchanged, gap(PAGE, INDEX), rooted()).unwrap_or_else(failed);
+fn a_pair_within_one_component_does_not_hold_the_requires_receipt() {
+    let found = run(unchanged, gap(INDEX, ORDER), rooted()).unwrap_or_else(failed);
     assert_eq!(requires(&found), ("PASS".to_owned(), None));
+    assert!(found.1.is_err(), "the run still has a pair gap");
 }
 
 #[test]
-fn a_module_port_covers_known_and_possible_edges_but_a_symbol_port_does_not_cover_a_pair() {
+fn an_unrestricted_declared_target_does_not_resolve_a_missing_name() {
+    let found = run(unchanged, gap(PAGE, INDEX), rooted()).unwrap_or_else(failed);
+    assert!(kept(&found, 1));
+}
+
+#[test]
+fn a_module_port_covers_a_known_edge_but_does_not_prove_a_missing_name() {
     for port in ["shop.src.domain", INDEX] {
         let contract = |value: &mut Value| {
             value["components"][1]["requires"][0]["through"] = json!([port]);
         };
         let possible = run(contract, gap(PAGE, INDEX), rooted()).unwrap_or_else(failed);
         let known = run(contract, unchanged, rooted()).unwrap_or_else(failed);
-        assert_eq!(requires(&possible), ("PASS".to_owned(), None), "{port}");
+        assert!(kept(&possible, 1), "{port}: {:?}", requires(&possible));
         assert_eq!(requires(&known), ("PASS".to_owned(), None), "{port}");
         assert!(possible.1.is_err());
     }

@@ -28,9 +28,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::hygiene_entries::{lists_name, written_entry};
 use archkeel_contract::policy::InsideMount;
 use archkeel_contract::Component;
-use archkeel_model::{
-    publishes, withheld_cause, withheld_hops, ComponentId, Graph, Import, Model, ModelTree,
-};
+use archkeel_eval::publishes;
+use archkeel_model::{withheld_cause, withheld_hops, ComponentId, Graph, Import, Model, ModelTree};
 
 use crate::hygiene_refs::Finding;
 

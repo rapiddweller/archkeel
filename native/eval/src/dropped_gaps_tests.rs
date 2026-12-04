@@ -8,7 +8,7 @@ use archkeel_contract::{Contract, ParsedContract};
 
 use super::holds;
 use crate::pair_reads::reads;
-use archkeel_model::PairGap;
+use archkeel_model::{Model, PairGap};
 
 const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "architect""#;
 
@@ -53,8 +53,15 @@ fn gap(observed: bool, external: bool) -> PairGap {
 
 /// True when the dropped gap holds the rule, read with the components of its contract.
 fn held(gap: &PairGap, contract: &Contract) -> bool {
+    let reply = crate::tests::reply(|_| {});
+    let model = reply
+        .as_ref()
+        .and_then(|reply| Model::derive(contract, reply, crate::tests::shop_settings()).ok());
+    assert!(model.is_some(), "derive model for pair coverage");
+    let Some(model) = model else { return false };
     let rule = &contract.rules()[0];
     holds(
+        &model,
         gap,
         rule,
         &reads(rule, contract.components(), contract.rules()),
@@ -65,12 +72,13 @@ const CYCLES: &str = r#""kind": "no_component_cycles", "level": "module""#;
 const REQUIRES: &str = r#""kind": "complete_requires""#;
 
 #[test]
-fn a_dropped_gap_between_two_seen_modules_holds_no_cycle_and_no_requires_rule() {
-    // The drop rule proves both: no cycle through the edge, a plain `requires` or one component.
-    for fields in [CYCLES, REQUIRES, r#""kind": "no_component_cycles""#] {
+fn a_dropped_gap_between_two_seen_modules_can_still_hide_a_private_import() {
+    for fields in [CYCLES, r#""kind": "no_component_cycles""#] {
         let Some(rule) = rule(fields) else { return };
         assert!(!held(&gap(true, true), &rule), "{fields}");
     }
+    let Some(rule) = rule(REQUIRES) else { return };
+    assert!(held(&gap(true, true), &rule));
 }
 
 #[test]

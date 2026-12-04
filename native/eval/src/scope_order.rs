@@ -259,7 +259,7 @@ fn interface_receipt(model: &Model, subject: Subject<'_>) -> Result<(), Reason> 
         )));
     }
     if let Some(hold) =
-        InterfaceHold::of(archkeel_model::unresolved_publications(model, rule).into_iter())
+        InterfaceHold::of(crate::provider_door::unresolved_publications(model, rule).into_iter())
     {
         return Err(Reason::Interface(hold));
     }
@@ -368,9 +368,9 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
             let components = model.contract().components();
             let dropped = model.pairs().dropped.iter().filter(|gap| {
                 crate::window_effects::keeps_pair(model, gap, effects)
-                    && rules
-                        .iter()
-                        .any(|rule| dropped_gaps::holds(gap, rule, &reads(rule, components, rules)))
+                    && rules.iter().any(|rule| {
+                        dropped_gaps::holds(model, gap, rule, &reads(rule, components, rules))
+                    })
             });
             holds(dropped.map(identity), Cause::AllowedPairGaps)
         }

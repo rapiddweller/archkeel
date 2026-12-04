@@ -156,7 +156,7 @@ pub(crate) fn unused_entries(
 
 /// Both entry fields of a rule against the modules of its subjects: `allowed_sources` by scope,
 /// `exact_sources` by name. `hidden` names an entry that a gap of the scan can use.
-pub(crate) fn unused_by_module(
+pub fn unused_by_module(
     allowed: &[Selector],
     exact: &[Selector],
     modules: &[&str],

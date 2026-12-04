@@ -107,7 +107,7 @@ pub(crate) fn run_limits(
             if UNMEASURED.contains(budget.name()) && !compared.contains(budget.name()) {
                 found.push(Limit::Certain(format!(
                     "declarations.measurement_budgets.{}",
-                    word(budget.name())
+                    budget.name().word()
                 )));
             }
         }
@@ -202,7 +202,7 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
             let unexamined: Vec<String> = rule
                 .constructs()
                 .iter()
-                .map(word)
+                .map(|kind| kind.word())
                 .filter(|kind| !examined.contains(kind.as_str()))
                 .collect();
             if !unexamined.is_empty() {
@@ -311,9 +311,6 @@ pub(crate) fn layer_gaps<'a>(contract: &'a Contract, rule: &LayerOrder) -> Vec<&
         })
         .collect()
 }
-
-/// The word of a closed contract value (`string_literal_compare`).
-use archkeel_model::contract_word as word;
 
 #[cfg(test)]
 #[path = "limits_tests.rs"]

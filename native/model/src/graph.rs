@@ -395,8 +395,8 @@ impl Graph {
         &self.cycles
     }
 
-    /// The original construct inventory and actual named owners of the reply.
-    pub(crate) fn constructs(&self) -> &Constructs {
+    /// Construct observations and producer coverage before rule selection.
+    pub fn constructs(&self) -> &Constructs {
         &self.constructs
     }
 

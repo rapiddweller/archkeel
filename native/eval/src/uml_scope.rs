@@ -31,9 +31,14 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
         .contains(&RelationshipKind::Imports);
     let import_hold = || {
         imports
-            .then(|| facts.unresolved_import_gap(|source| within(name, module, source)))
+            .then(|| {
+                let unresolved = facts
+                    .unresolved_imports()
+                    .filter(|(_, import)| within(name, module, import.source_module()));
+                crate::written_coverage::unresolved_reason(unresolved)
+            })
             .flatten()
-            .map(Assessed::Unknown)
+            .map(|reason| Assessed::Unknown(reason.to_string()))
     };
     if *item.mode() == CompletenessMode::Open {
         return vec![import_hold().unwrap_or(Assessed::Pass)];

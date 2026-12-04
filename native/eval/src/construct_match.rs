@@ -9,23 +9,29 @@ use archkeel_facts::data::SelectorData;
 use archkeel_facts::envelope::ConstructSupport;
 use archkeel_facts::vocab::Status;
 
-use crate::causes::Cause;
-use crate::constructs::{ConstructMatch, ConstructSite, Constructs, Work};
-use crate::model::Model;
-use crate::ownership::in_scope;
-use crate::reason::Reason;
-use crate::selection::{unused_by_module, UnusedAllowance};
+use archkeel_model::{
+    in_scope, unused_by_module, Cause, ConstructSite, Constructs, Model, Reason, UnusedAllowance,
+};
 
-/// The wire word of a closed contract value.
-pub fn word<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
+pub(crate) struct ConstructMatch<'a> {
+    pub(crate) site: &'a ConstructSite,
+    pub(crate) known: bool,
+}
+
+struct Work(usize);
+
+impl Work {
+    fn charge(&mut self, count: usize) -> Result<(), Reason> {
+        self.0 = self
+            .0
+            .checked_sub(count)
+            .ok_or(Reason::TooManyRows("construct work"))?;
+        Ok(())
+    }
 }
 
 /// Matching forbidden sites and any work limit. A limit keeps all matches already observed.
-pub fn matches<'a>(
+pub(crate) fn matches<'a>(
     model: &'a Model,
     rule: &ForbiddenConstruct,
 ) -> (Vec<ConstructMatch<'a>>, Option<Reason>) {
@@ -53,7 +59,7 @@ pub fn matches<'a>(
 }
 
 /// The coverage of the selected construct inventory.
-pub fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
+pub(crate) fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
     let inventory = model.graph().constructs();
     if let Some(reason) = &inventory.limit {
         return Err(reason.clone());
@@ -62,13 +68,13 @@ pub fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
     let modules = model.graph().modules().len();
     work.charge(
         inventory
-            .symbols
+            .symbols()
             .len()
             .saturating_mul(modules.saturating_add(1)),
     )?;
     work.charge(modules.saturating_mul(model.components().len().saturating_add(1)))?;
     if model.source_modules(rule.source().as_text()).is_empty()
-        && !inventory.symbols.iter().any(|(module, name)| {
+        && !inventory.symbols().iter().any(|(module, name)| {
             model.selects(module)
                 && in_scope(name, module)
                 && model
@@ -83,7 +89,7 @@ pub fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
     }
     for construct in rule.constructs() {
         work.charge(archkeel_facts::vocab::Signal::ALL.len())?;
-        let name = word(construct);
+        let name = construct.word();
         let signal = archkeel_facts::vocab::Signal::ALL
             .iter()
             .any(|s| s.construct() == Some(String::as_str(&name)));
@@ -99,7 +105,7 @@ pub fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
         let support = inventory
             .capabilities
             .iter()
-            .find(|(name, _)| name == &word(construct));
+            .find(|(reported, _)| reported == &name);
         if !matches!(
             support,
             Some((_, ConstructSupport::Supported | ConstructSupport::Decided))
@@ -128,7 +134,7 @@ pub fn receipt(model: &Model, rule: &ForbiddenConstruct) -> Result<(), Reason> {
 fn named(rule: &ForbiddenConstruct, site: &ConstructSite) -> Option<bool> {
     match (rule.selector(), &site.selector) {
         (Some(selector), Some(data)) => selector_match(selector, data),
-        (None, None) if rule.constructs().iter().any(|c| word(c) == site.construct) => Some(true),
+        (None, None) if rule.constructs().iter().any(|c| c.word() == site.construct) => Some(true),
         _ => None,
     }
 }
@@ -137,7 +143,7 @@ fn matching(rule: &ForbiddenConstruct, site: &ConstructSite) -> Option<bool> {
     named(rule, site).filter(|_| rule.selector().is_some() || !allowed_ignore(rule, site))
 }
 
-fn selector_match(
+pub(super) fn selector_match(
     selector: &archkeel_contract::ConstructSelector,
     data: &SelectorData,
 ) -> Option<bool> {
@@ -149,7 +155,7 @@ fn selector_match(
         data.member.as_ref() != Some(member)
             && !(data.member.is_none() && data.status == Status::Unknown)
     });
-    if data.selector_role.as_str() != word(selector.role()) || wrong_receiver || wrong_member {
+    if data.selector_role.as_str() != selector.role().word() || wrong_receiver || wrong_member {
         return None;
     }
     let known = data.status == Status::Decided
@@ -171,7 +177,7 @@ fn selector_receipt(
         return Ok(());
     };
     let observed = model.graph().observed();
-    if !observed.construct_selectors || !observed.inventory_complete {
+    if !observed.construct_selectors() || !observed.inventory_complete() {
         return Err(Cause::Receipt("the selector inventory is not complete").into());
     }
     let (matches, hold) = matches(model, rule);
@@ -197,7 +203,7 @@ fn selector_receipt(
         }
         if let Some(data) = &site.selector {
             // A proven different literal is a selected subject too, but not a violation.
-            any |= data.selector_role.as_str() == word(selector.role())
+            any |= data.selector_role.as_str() == selector.role().word()
                 && data.receiver_type.as_deref() == Some(selector.receiver().as_text())
                 && data.member == *selector.member()
                 && data.status == Status::Decided;
@@ -291,7 +297,10 @@ fn ignores_at<'r>(
 
 /// The exception entries of a rule that name no site that it judges (AD-1070). A rule whose
 /// receipt is not complete, or that judges no site, reports none: an unread site can be the one.
-pub(crate) fn unused_allowances(model: &Model, rule: &ForbiddenConstruct) -> Vec<UnusedAllowance> {
+pub fn unused_construct_allowances(
+    model: &Model,
+    rule: &ForbiddenConstruct,
+) -> Vec<UnusedAllowance> {
     if receipt(model, rule).is_err() {
         return Vec::new();
     }
@@ -305,7 +314,12 @@ pub(crate) fn unused_allowances(model: &Model, rule: &ForbiddenConstruct) -> Vec
     let owners: Vec<&str> = sites.iter().map(|site| owner(site)).collect();
     let (allowed, exact) = (rule.allowed_sources(), rule.exact_sources());
     // An entry that names code with a form that can hide a site is not unused: the site can be there.
-    let words: Vec<String> = rule.constructs().iter().map(word).collect();
+    let words: Vec<String> = rule
+        .constructs()
+        .iter()
+        .copied()
+        .map(archkeel_contract::ConstructKind::word)
+        .collect();
     let unseen = &model.graph().constructs().unseen;
     let hidden = |entry: &str| {
         unseen.iter().any(|(module, hidden)| {

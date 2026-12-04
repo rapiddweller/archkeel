@@ -188,7 +188,13 @@ fn unused_allowances(tree: &ModelTree, index: Option<usize>) -> Vec<hygiene_refs
     let mut found = Vec::new();
     for (model, position, rule) in rules {
         let id = archkeel_contract::head_of(rule).id().as_text();
-        for unused in archkeel_model::unused_allowances(model, rule) {
+        let unused = match rule {
+            archkeel_contract::Rule::ForbiddenConstruct(rule) => {
+                archkeel_eval::unused_construct_allowances(model, rule)
+            }
+            _ => archkeel_model::unused_allowances(model, rule),
+        };
+        for unused in unused {
             found.push((
                 GapKind::UnusedAllowance,
                 format!("/rules/{position}/{}/{}", unused.field, unused.index),

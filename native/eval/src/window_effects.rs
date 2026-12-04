@@ -6,8 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+use crate::requires::port_matches;
 use archkeel_contract::{head_of, Rule, RuleKind};
-use archkeel_model::{owner_of, port_matches, Model, PairGap};
+use archkeel_model::{owner_of, Model, PairGap};
 
 use crate::gap_effects::{self, effect_window_kinds, WindowKind};
 use crate::pair_reads::{intersects, reads, reads_dispatch_windows, Reads};

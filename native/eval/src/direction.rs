@@ -5,8 +5,7 @@
 //! The direction rule kinds (slice S5, AD-380): `forbidden_dependency`, `sibling_isolation`,
 //! `complete_requires` and `layer_order`.
 //!
-//! The import matchers live in the model (`archkeel_model::forbidden`, `peers`, `crossings`), so
-//! the violations here and the scope proof use the same observed relations.
+//! Findings and scope checks share the same rule matchers.
 //!
 //! Reference engine: `check/evaluation/rules.py:99` `_dependency_violations`, `:1387`
 //! `_sibling_violations`, `:1877` `requires_violations` and `:2008` `_layer_order_violations`,
@@ -111,7 +110,7 @@ pub(crate) fn siblings(id: &str, rule: &SiblingIsolation, model: &Model) -> Vec<
 /// The violations of a `complete_requires` rule.
 pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<Violation> {
     sorted(
-        archkeel_model::crossings(model, rule)
+        crate::requires::crossings(model, rule)
             .into_iter()
             .filter(|crossing| crossing.permission == Some(false))
             .map(|crossing| {

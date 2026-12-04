@@ -15,6 +15,7 @@ use crate::domain::Domain;
 use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
+use crate::imports::OwnedImport;
 use crate::ownership;
 use crate::page_boundary::PageBoundary;
 use crate::pair_gaps::{self, Pairs};
@@ -54,6 +55,29 @@ pub struct Model {
 static SERIALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Model {
+    /// Observed imports between uniquely owned components, in the selected source domain.
+    pub fn observed_crossings<'m>(&'m self) -> impl Iterator<Item = OwnedImport<'m>> {
+        let mut owners = HashMap::new();
+        let mut owner = move |name: &'m str| {
+            *owners
+                .entry(name)
+                .or_insert_with(|| crate::owner_of(self.components(), name))
+        };
+        self.graph().imports().iter().filter_map(move |import| {
+            if !self.selects(import.source_module()) {
+                return None;
+            }
+            let (from, to) = (
+                owner(import.source_module())?,
+                owner(import.target_module())?,
+            );
+            (from != to).then_some(OwnedImport {
+                import,
+                source: self.components().get(from)?,
+                target: self.components().get(to)?,
+            })
+        })
+    }
     /// Derive the model of a contract, a validated reply and the settings of the shell.
     pub fn derive(
         contract: &Contract,

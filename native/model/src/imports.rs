@@ -22,6 +22,8 @@ use archkeel_facts::profile_traits::TargetMarks;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::ImportFact;
 
+use crate::causes_interface::{HeldImport, InterfaceGap};
+
 #[path = "import_resolution.rs"]
 mod resolution;
 pub(crate) use resolution::covered;
@@ -66,13 +68,40 @@ pub struct Import {
     pub(crate) reexport: bool,
 }
 
+/// An observed import and the unique owner at each end.
+#[derive(Clone, Copy, Debug)]
+pub struct OwnedImport<'m> {
+    /// The observed import.
+    pub import: &'m Import,
+    /// The component of the importing module.
+    pub source: &'m archkeel_contract::Component,
+    /// The component of the imported module.
+    pub target: &'m archkeel_contract::Component,
+}
+
 impl Import {
-    pub(crate) fn written_binding(&self) -> Option<bool> {
+    /// Whether the written binding was resolved, when the producer reports it.
+    pub fn written_binding(&self) -> Option<bool> {
         self.published.written_binding
     }
 
-    pub(crate) fn written_exposure(&self) -> Option<bool> {
+    /// Whether the written binding is exposed, when the producer reports it.
+    pub fn written_exposure(&self) -> Option<bool> {
         self.published.written_exposure
+    }
+
+    /// The original import and evidence for a held binding.
+    pub fn held_binding(&self, gap: InterfaceGap, name: Option<&str>) -> HeldImport {
+        HeldImport {
+            gap,
+            source: self.source_module().to_owned(),
+            target: self.target_module().to_owned(),
+            name: name.map(str::to_owned),
+            cause: self.route_withheld().0.cloned(),
+            written_cause: None,
+            site_id: None,
+            evidence: self.evidence().to_vec(),
+        }
     }
 
     /// The id of the import record.

@@ -60,7 +60,7 @@ def tree(root: Path, source: str, *, requires_only: bool = False) -> Path:
         },
     ]
     if requires_only:
-        components[1]["public"] = ["app.src.b"]
+        components[1]["public"] = ["app.src.b.t_x2e_ts"]
         rules = rules[1:]
         source = "import { t } from '../b/t';\nexport const base = t;\n" + source
     files = {
@@ -121,6 +121,59 @@ def test_requires_links_the_computed_import_window(release_core: Path, tmp_path:
     sites = [frame["locations"][evidence] for evidence in window["evidence"]]
     assert any(site["path"] == "src/a/one.ts" and site["line"] == 3 for site in sites), window
     assert frame["rule_windows"].get("REQUIRES") == {"count": 1, "ids": [window["id"]]}, frame
+
+
+def test_requires_alone_enforces_the_provider_door(release_core: Path, tmp_path: Path) -> None:
+    target = "app.src.b.t_x2e_cts"
+    root = tree(tmp_path, "", requires_only=True)
+    (root / "src/a/one.ts").rename(root / "src/a/one.cts")
+    (root / "src/b/t.ts").rename(root / "src/b/t.cts")
+    (root / "src/a/one.cts").write_text("import '../b/t.cjs';\nexport const one = 1;\n")
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    grant = contract["components"][0]["requires"][0]
+    provider = contract["components"][1]
+    boundary = {**contract["rules"][0], "id": "BOUNDARY", "kind": "interface_boundary"}
+    original = None
+    for public, through, add_boundary, requires in [
+        ([], [], False, "FAIL"),
+        ([], [], True, "FAIL"),
+        ([], [target], False, "FAIL"),
+        ([target], [], False, "PASS"),
+        ([target], [target], False, "PASS"),
+        ([target], ["app.src.b.other"], False, "FAIL"),
+    ]:
+        provider["public"] = public
+        grant["through"] = through
+        contract["rules"] = contract["rules"][:1] + ([boundary] if add_boundary else [])
+        path.write_text(json.dumps(contract))
+        commit_tree(root)
+        result = verdict(release_core, root, "report")
+        frame = result["frame"]
+        assert frame["rules"]["REQUIRES"][1] == result["status"] == requires
+        if requires == "FAIL":
+            [finding] = frame["details"]["REQUIRES"]
+            assert finding["target"] == target
+            [evidence] = finding["evidence"]
+            location = frame["locations"][evidence]
+            assert (location["path"], location["line"]) == ("src/a/one.cts", 1)
+            if original is None:
+                original = finding
+        if add_boundary:
+            assert frame["rules"]["BOUNDARY"][1] == "FAIL"
+            [boundary_finding] = frame["details"]["BOUNDARY"]
+            assert finding == original
+            assert boundary_finding["fact_ids"] == finding["fact_ids"]
+            assert boundary_finding["evidence"] == finding["evidence"]
+
+    grant["through"] = [target]
+    path.write_text(json.dumps(contract))
+    (root / "src/a/one.cts").write_text("import '../b/missing.cjs';\nexport const one = 1;\n")
+    commit_tree(root)
+    held = verdict(release_core, root, "report")["frame"]
+    assert held["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert held["explained"]["REQUIRES"]
+    assert not held["details"].get("REQUIRES")
 
 
 def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(

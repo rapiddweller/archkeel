@@ -15,7 +15,7 @@
 use archkeel_contract::{ExternalDependencyScope, ForbiddenDependency, SiblingIsolation};
 
 use crate::causes::Cause;
-use crate::causes_interface::{HeldImport, InterfaceGap};
+use crate::causes_interface::InterfaceGap;
 use crate::imports::{Import, Resolved};
 use crate::model::Model;
 use crate::ownership::in_scope;
@@ -25,11 +25,6 @@ use crate::selection::{dependency_sides, unused_by_module, unused_entries, Unuse
 #[path = "direction_chains.rs"]
 mod chains;
 use chains::{chain_from, chain_starts, fewest_imports, hop_table};
-
-#[path = "direction_publication.rs"]
-mod publication;
-pub use publication::crossings;
-pub use publication::{grant_covers, port_matches, published_impl};
 
 /// The imports that a `forbidden_dependency` rule names before its `allowed_sources` apply. A mount
 /// judges only the imports whose source lies in its domain (AD-385).
@@ -229,32 +224,16 @@ pub fn unused_allowances(
     match rule {
         Rule::ForbiddenDependency(rule) => unused_dependency_allowances(model, rule),
         Rule::ExternalDependencyScope(rule) => unused_scope_allowances(model, rule),
-        Rule::ForbiddenConstruct(rule) => crate::construct_match::unused_allowances(model, rule),
         _ => Vec::new(),
     }
 }
 
 /// The unresolved publication route cited by this import.
 pub fn item_route_hold(import: &Import) -> Reason {
-    Cause::ItemRoute(Box::new(held_import(
-        import,
-        InterfaceGap::PublicationRoute,
-        import.symbol(),
-    )))
+    Cause::ItemRoute(Box::new(
+        import.held_binding(InterfaceGap::PublicationRoute, import.symbol()),
+    ))
     .into()
-}
-
-pub(super) fn held_import(import: &Import, gap: InterfaceGap, name: Option<&str>) -> HeldImport {
-    HeldImport {
-        gap,
-        source: import.source_module().to_owned(),
-        target: import.target_module().to_owned(),
-        name: name.map(str::to_owned),
-        cause: import.route_withheld().0.cloned(),
-        written_cause: None,
-        site_id: None,
-        evidence: import.evidence().to_vec(),
-    }
 }
 
 /// Whether an import names the item `symbol` (AD-668): by its own name, or by a re-export whose

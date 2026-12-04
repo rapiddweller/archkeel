@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from core_support import EMPTY_GRAPH
+from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 
 RULE = {"rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"}
@@ -127,6 +128,58 @@ def verdict(binary: Path, root: Path, verb: str = "validate", *flags: str) -> di
 
 def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
+
+
+def test_forbidden_dependency_does_not_hide_the_interface_finding(
+    release_core: Path, tmp_path: Path
+) -> None:
+    boundary = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
+    root = project(
+        tmp_path,
+        {**BASE, "src/app/client.py": "from app.service import VALUE\n"},
+        contract_rules=[boundary],
+    )
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["components"][2]["public"] = []
+    path.write_text(json.dumps(contract))
+    (root / "p").write_text(
+        EMPTY_GRAPH.replace("flowchart LR\n", "flowchart LR\n    client --> service\n")
+    )
+    commit_tree(root)
+    alone = verdict(release_core, root, "report")["frame"]
+    contract["rules"].append(rules()[0])
+    path.write_text(json.dumps(contract))
+    commit_tree(root)
+    together = verdict(release_core, root, "report")["frame"]
+
+    assert alone["rules"]["BOUNDARY"][1] == together["rules"]["BOUNDARY"][1] == "FAIL"
+    assert together["rules"]["FORBID"][1] == "FAIL"
+    [original] = alone["details"]["BOUNDARY"]
+    [retained] = together["details"]["BOUNDARY"]
+    [forbidden] = together["details"]["FORBID"]
+    assert retained == original
+    assert forbidden["fact_ids"] == retained["fact_ids"]
+    assert forbidden["evidence"] == retained["evidence"]
+    assert forbidden["id"] != retained["id"]
+    assert set(together["explain"]["holds"]["rules"]) == {
+        "hygiene:closed_world.observed_forbidden:architecture-contract.json/rules:client -> service"
+    }
+    assert not together["explained"]
+
+    contract["components"][2]["public"] = ["app.service:VALUE"]
+    contract["rules"] = [{**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
+    grant = contract["components"][1]["requires"][0]
+    for through, expected in [
+        ([], "PASS"),
+        (["app.service:VALUE"], "PASS"),
+        (["app.service:OTHER"], "FAIL"),
+    ]:
+        grant["through"] = through
+        path.write_text(json.dumps(contract))
+        commit_tree(root)
+        published = verdict(release_core, root, "report")
+        assert published["status"] == rows(published)["REQUIRES"] == expected
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])

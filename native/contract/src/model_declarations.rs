@@ -51,6 +51,13 @@ closed_enum!(
     }
 );
 
+impl BudgetName {
+    /// The contract word for this measure.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
 record!(
     pub(crate),
     /// A budget for one measure.

@@ -388,8 +388,11 @@ fn relationship(
     let ([from], [to]) = (modules.0.as_slice(), modules.1.as_slice()) else {
         return Assessed::Unknown("imports relationship endpoint".to_owned());
     };
-    if let Some(gap) = facts.unresolved_import_gap(|source| source == from.name()) {
-        return Assessed::Unknown(gap);
+    let unresolved = facts
+        .unresolved_imports()
+        .filter(|(_, import)| import.source_module() == from.name());
+    if let Some(gap) = crate::written_coverage::unresolved_reason(unresolved) {
+        return Assessed::Unknown(gap.to_string());
     }
     if facts.has_edge(from.name(), to.name()) {
         return Assessed::Pass;

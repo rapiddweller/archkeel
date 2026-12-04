@@ -7,10 +7,19 @@
 use std::collections::BTreeSet;
 
 use archkeel_contract::{ParsedContract, Rule};
-use archkeel_facts::envelope::Facts;
-use serde_json::Value;
+use archkeel_model::{Graph, Model, ModelTree, Producer, Settings};
+use archkeel_store::Ingested;
+use serde_json::{json, Value};
 
-use crate::{Graph, Model, ModelTree, Producer, Settings};
+fn recorded(case: &Value) -> Result<Ingested, String> {
+    let reply = serde_json::from_value(json!({
+        "protocol_version": "11.0.0",
+        "provider_sources": [],
+        "facts": case["facts"],
+    }))
+    .map_err(|err| err.to_string())?;
+    archkeel_store::ingest_typed(reply)
+}
 
 #[test]
 #[ignore = "the Python test supplies the frozen facts and reference rows"]
@@ -23,21 +32,20 @@ fn replay_frozen_construct_matching() -> Result<(), Box<dyn std::error::Error>> 
             ParsedContract::Complete(c) => c,
             _ => return Err("partial replay contract".into()),
         };
-        let facts: Facts = serde_json::from_value(case["facts"].clone())?;
+        let reply = recorded(&case)?;
         let namespace = case["namespace"].as_str().ok_or("no namespace")?;
         let settings = Settings::new(
             namespace.to_owned(),
-            facts.profile.as_str().to_owned(),
+            reply.reply().facts.profile.as_str().to_owned(),
             vec![],
         )
         .with_producer(Producer::Trusted);
-        let graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
-        let model = Model::of(&contract, graph, None).map_err(|r| r.1.to_string())?;
+        let model = Model::derive(&contract, &reply, settings).map_err(|r| r.to_string())?;
         let rule = contract.rules().first().ok_or("no replay rule")?;
         let Rule::ForbiddenConstruct(rule) = rule else {
             return Err("wrong rule".into());
         };
-        let (matches, hold) = crate::construct_matches(&model, rule);
+        let (matches, hold) = crate::construct_match::matches(&model, rule);
         assert_eq!(hold, None);
         let actual: BTreeSet<&str> = matches
             .iter()
@@ -105,7 +113,7 @@ fn corpus_case(
             let Some(expected) = expected_rules.get(id).and_then(Value::as_str) else {
                 continue;
             };
-            let (matches, hold) = crate::construct_matches(model, construct);
+            let (matches, hold) = crate::construct_match::matches(model, construct);
             assert_eq!(hold, None);
             let actual: BTreeSet<&str> = matches
                 .iter()
@@ -178,14 +186,14 @@ fn corpus_model(case: &Value) -> Result<ModelTree, String> {
     let root = case["contract_path"].as_str().ok_or("no root path")?;
     let tree = archkeel_contract::policy::assemble_tree(root, contract, &insides)
         .map_err(|e| e.to_string())?;
-    let facts: Facts = serde_json::from_value(case["facts"].clone()).map_err(|e| e.to_string())?;
+    let reply = recorded(case)?;
     let namespace = case["namespace"].as_str().ok_or("no namespace")?;
     let settings = Settings::new(
         namespace.to_owned(),
-        facts.profile.as_str().to_owned(),
+        reply.reply().facts.profile.as_str().to_owned(),
         vec![],
     )
     .with_producer(Producer::Trusted);
-    let graph = Graph::recorded(&facts, settings).map_err(|e| e.to_string())?;
+    let graph = Graph::derive(&reply, settings).map_err(|e| e.to_string())?;
     ModelTree::tree(&tree, graph, None, |_| None).map_err(|e| e.1.to_string())
 }

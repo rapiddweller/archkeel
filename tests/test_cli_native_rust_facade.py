@@ -26,7 +26,8 @@ def test_a_facade_grant_covers_only_its_published_identities(
     use_worker_facts_cache(tmp_path, monkeypatch)
     parts = _facade_parts(("b",))
     parts[2]["requires"][0].pop("through")
-    parts[3]["public"] = [f"native.app.b:{name}" for name in published]
+    parts[3]["public"] = [f"native.app.b:{name}" for name in ("make", "sibling", *published)]
+    parts[4]["public"] = ["native.app.d:Y", "native.app.d:Sibling"]
     root = repository(
         tmp_path / "facade",
         release_core,
@@ -51,7 +52,12 @@ def test_a_facade_grant_covers_only_its_published_identities(
         type_reach=True,
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["REQUIRES"][1] == ("FAIL" if denied else "PASS")
+    assert frame["rules"]["REQUIRES"][1] == ("FAIL" if denied else "UNKNOWN")
+    if not denied:
+        assert (
+            "rust_type_reach is declared but has no approved decision"
+            in frame["explained"]["REQUIRES"]
+        )
     sites = {
         (frame["locations"][key]["path"], frame["locations"][key]["line"], row["target"])
         for row in frame["details"].get("REQUIRES", [])

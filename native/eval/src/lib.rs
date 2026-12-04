@@ -70,7 +70,9 @@ mod assignment;
 mod builtin;
 #[cfg(test)]
 mod conformity;
+mod construct_match;
 mod constructs;
+mod crossing;
 mod cycles;
 mod decide;
 mod direction;
@@ -79,13 +81,17 @@ mod external;
 mod file_size;
 mod gap_effects;
 mod interface;
+mod interface_written;
 mod layout;
 mod limits;
 mod pair_reads;
 mod premises;
 mod proof;
+mod provider_door;
 mod published;
 mod receipts;
+mod requires;
+mod requires_written;
 mod run;
 mod run_proof;
 mod scope_order;
@@ -106,6 +112,10 @@ mod window_effects;
 mod written_coverage;
 
 #[cfg(test)]
+mod construct_replay_tests;
+#[cfg(test)]
+mod construct_selection_tests;
+#[cfg(test)]
 mod construct_tests;
 
 #[cfg(test)]
@@ -122,6 +132,7 @@ pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use premises::{decide_reach, static_serving};
+pub use provider_door::publishes;
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
 pub use uml::{UmlOutcome, UmlResult};
@@ -132,6 +143,8 @@ pub use violation::{
 };
 pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision};
 pub use window_effects::rule_window_kinds;
+
+pub use construct_match::unused_construct_allowances;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a

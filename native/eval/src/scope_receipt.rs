@@ -8,12 +8,12 @@
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
 use crate::pair_reads::{hold, reads, sides_match, Reads};
+use crate::requires::{crossings, pair_permitted, published_impl};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::{
-    chains_readable, construct_receipt, crossings, dependency_named, dependency_sides,
-    grant_covers, in_scope, layer_components, owner_of, published_impl, symbol_named, Cause, Held,
-    Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
+    chains_readable, dependency_named, dependency_sides, in_scope, layer_components, owner_of,
+    symbol_named, Cause, Held, Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
 };
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
@@ -38,26 +38,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .iter()
         .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
-        .filter(|gap| {
-            if !matches!(rule, Rule::CompleteRequires(_)) || !gap.observed {
-                return true;
-            }
-            let components = model.components();
-            let owners = [
-                owner_of(components, &gap.source),
-                owner_of(components, &gap.target),
-            ];
-            let [Some(source), Some(target)] = owners else {
-                return true;
-            };
-            if source == target {
-                return false;
-            }
-            let Some((source, target)) = components.get(source).zip(components.get(target)) else {
-                return true;
-            };
-            grant_covers(source, target, &gap.target, None, false) != Some(true)
-        })
+        .filter(|gap| !matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
         .filter(|gap| crate::pair_reads::intersects(gap, &reading));
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
         .then(|| open_sites(model, &reading))
@@ -69,7 +50,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .iter()
         .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
-        .filter(|gap| dropped_gaps::holds(gap, rule, &reading))
+        .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
         .map(identity);
     kept.into_iter()
         .map(Cause::PairGaps)
@@ -151,7 +132,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
         Rule::ForbiddenConstruct(rule) => {
-            construct_receipt(model, rule)?;
+            crate::construct_match::receipt(model, rule)?;
             true
         }
         // Slice S5 (AD-380), `_rule_evaluation_facts_for_rule`.

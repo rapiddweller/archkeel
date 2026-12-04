@@ -143,9 +143,9 @@ fn an_interface_boundary_without_the_feature_holds_only_itself() {
         json!({"include_type_checking": false}),
     );
     let result = found(|c| add_rule(c, rule), unchanged);
-    // Its seen crossings are FAIL rows, as before AD-644; it never passes.
+    // The measured crossings are public. The missing feature still prevents PASS.
     let row = result.as_ref().and_then(|f| f.rules.get("BOUNDARY"));
-    assert_eq!(row.map(|(word, _)| word.as_str()), Some("FAIL"));
+    assert_eq!(row.map(|(word, _)| word.as_str()), Some("UNKNOWN"));
     for rule in DECIDED {
         let row = result.as_ref().and_then(|f| f.rules.get(rule));
         assert_eq!(row, Some(&("PASS".to_owned(), None)), "{rule}");
