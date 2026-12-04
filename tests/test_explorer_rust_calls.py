@@ -67,6 +67,7 @@ def test_checked_rust_call_path(
                 }
                 assert edges == {
                     (root, reservation),
+                    (reservation, reservation),
                     (stock["id"], root),
                 }
                 (can_reserve,) = [
