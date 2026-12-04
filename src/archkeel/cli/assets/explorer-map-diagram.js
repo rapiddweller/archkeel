@@ -130,7 +130,7 @@ export function paintDiagram(prepared, response, actions, painted) {
     plane.append(underlay);
     const facet = activeFacet(response, artifactNow().kind);
     const { routed, counts } = routeEdges(response, layout, facet);
-    paintEdges(plane, routed, layout.underlay.width, layout.underlay.height, (edge) => actions.showEvidence(edge).catch(showError));
+    paintEdges(plane, routed, layout.underlay.width, layout.underlay.height, [...layout.boxes.values(), ...[...layout.folded].flatMap((id) => layout.frames.get(id) ?? [])], (edge) => actions.showEvidence(edge).catch(showError));
     const sidebar = outsidePanel(response, actions);
     const width = layout.underlay.width + (sidebar.childElementCount ? 218 : 0);
     const height = Math.max(layout.underlay.height, sidebar.childElementCount ? 112 : 0);

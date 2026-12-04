@@ -142,6 +142,7 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
   const facet = activeFacet(response, artifactNow().kind);
   const { routed, counts } = routeEdges(response, layout, facet);
   paintEdges(plane, routed, layout.underlay.width, layout.underlay.height,
+    [...layout.boxes.values(), ...[...layout.folded].flatMap((id) => layout.frames.get(id) ?? [])],
     (edge) => actions.showEvidence(edge).catch(showError));
   const sidebar = outsidePanel(response, actions);
   const width = layout.underlay.width + (sidebar.childElementCount ? 218 : 0);
