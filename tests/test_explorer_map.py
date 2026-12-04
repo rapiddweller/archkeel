@@ -45,6 +45,60 @@ def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> N
     assert next(row for row in edges if row["kind"] == "import_site")["relation_id"] == "static-a-c"
 
 
+def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) -> None:
+    (tmp_path / "a.rs").write_text("use b;\n")
+    (tmp_path / "b.rs").write_text("")
+    imports = [
+        {
+            "id": f"I{i:03}",
+            "source_module": "a",
+            "target_module": "b",
+            "resolution": "local",
+            "evidence_class": "FACT",
+            "evidence_ids": [f"E{i:03}"],
+        }
+        for i in range(205)
+    ]
+    topology = {
+        "version": 1,
+        "complete": False,
+        "verdict": "UNKNOWN",
+        "components": [
+            {"id": "A", "name": "A", "parent": None},
+            {"id": "B", "name": "B", "parent": None},
+        ],
+        "modules": [
+            {"name": "a", "path": "a.rs", "component": "A"},
+            {"name": "b", "path": "b.rs", "component": "B"},
+        ],
+        "edges": [],
+        "explorer": [{"language": "rust", "imports": imports}],
+        "locations": {f"E{i:03}": {"path": "a.rs", "line": 1} for i in range(205)},
+    }
+    path = tmp_path / "static.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    result = query(path, tmp_path, "map", {"view": "components"})
+    edge = next(row for row in result["edges"] if row["kind"] == "import_site")
+    assert edge["count"] == 205
+    first = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"], "limit": 200})
+    last = query(
+        path,
+        tmp_path,
+        "relations",
+        {"aggregate": edge["aggregate_id"], "cursor": first["next_cursor"], "limit": 200},
+    )
+    sites = first["items"] + last["items"]
+    assert len(sites) == 205
+    assert {site["fact_id"] for site in sites} == {item["id"] for item in imports}
+    assert {site["evidence_ids"][0] for site in sites} == {f"E{i:03}" for i in range(205)}
+    assert last["next_cursor"] is None
+
+
 def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     for file in ("src/a/main.py", "src/a/sub/util.py", "src/b/other.py"):
         path = tmp_path / file
