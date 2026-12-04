@@ -152,6 +152,36 @@ def test_overview_displays_explorer_coverage(tmp_path: Path, state: str | None, 
             running.result(timeout=5)
 
 
+def test_historic_frame_without_coverage_rows_shows_unknown(tmp_path: Path) -> None:
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "explorer": [],
+        "collection_coverage": [],
+    }
+    snapshot = tmp_path / "historic.sqlite"
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(tmp_path / "profile") as page:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait(
+                    "document.querySelector('#details')?.textContent"
+                    ".includes('Explorer coverage: unknown.')"
+                )
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
 def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Path) -> None:
     (tmp_path / "a.rs").write_text("use b;\n")
     (tmp_path / "b.rs").write_text("")

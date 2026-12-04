@@ -173,7 +173,7 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
             part = {"part": scoped.get("part")}
             parts.append(part)
         part["explorer_state"] = scoped.get("explorer_state")
-    coverage["parts"] = parts
+    coverage["parts"] = parts or [{"part": None, "explorer_state": None}]
     packages = {
         _text(row, "target_module")
         for row in _rows(topology, "imports")

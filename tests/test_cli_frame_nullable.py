@@ -72,6 +72,8 @@ def test_real_symbol_parameters_fit_frame_schema_and_real_frame_passes_shell(
     historic["frame"]["coverage"][0].pop("explorer_state")
     old = read_frame(json.dumps(historic).encode(), 0, scan=True)
     assert old.document["coverage"][0].get("explorer_state") is None
+    historic["frame"]["coverage"] = []
+    assert read_frame(json.dumps(historic).encode(), 0, scan=True).document["coverage"] == []
     for state in ("not_requested", "unsupported", "partial", "complete"):
         response["frame"]["coverage"][0]["explorer_state"] = state
         read_frame(json.dumps(response).encode(), 0, scan=True)

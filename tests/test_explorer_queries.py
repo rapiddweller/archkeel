@@ -41,6 +41,29 @@ def test_explorer_coverage_reaches_the_shared_query(tmp_path: Path, state: str |
     assert saved["parts"][0]["explorer_state"] == state
 
 
+def test_historic_frame_without_coverage_rows_keeps_explorer_state_unknown(tmp_path: Path) -> None:
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "explorer": [],
+        "collection_coverage": [],
+    }
+    path = tmp_path / "historic.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    coverage = query(path, tmp_path, "children", {})["coverage"]
+    assert coverage["parts"] == [{"part": None, "explorer_state": None}]
+    with sqlite3.connect(path) as db:
+        saved = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
+    assert saved["parts"] == coverage["parts"]
+
+
 def test_containing_module_follows_recorded_parents_without_truncation(tmp_path: Path) -> None:
     def write(db: sqlite3.Connection) -> None:
         db.execute("CREATE TABLE analysis(root TEXT,coverage TEXT)")
