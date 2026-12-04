@@ -214,7 +214,7 @@ function paintMapConnections(scene, edges, showEvidence, showAggregates, animate
     });
     const grouped = new Map();
     for (const edge of edges) {
-        const key = ["import", "import_site"].includes(edge.kind)
+        const key = ["import", "component_import", "import_site"].includes(edge.kind)
             ? JSON.stringify(["imports", edge.source, edge.target]) : JSON.stringify(["other", edge.id]);
         grouped.set(key, [...(grouped.get(key) ?? []), edge]);
     }
@@ -223,7 +223,7 @@ function paintMapConnections(scene, edges, showEvidence, showAggregates, animate
         const route = routes.get(edge.id);
         if (!route)
             throw new Error("The map edge has no route: " + edge.id);
-        const name = origins.length === 1 ? mapEdgeName(edge) : origins.map((origin) => `${origin.kind === "import" ? "Import (model)" : "Import (observed, static)"} ${origin.count ?? 1}`).join(" · ");
+        const name = origins.length === 1 ? mapEdgeName(edge) : origins.map((origin) => `${origin.kind === "import" ? "Import (model)" : origin.kind === "component_import" ? "Import (model component)" : "Import (observed, static)"} ${origin.count ?? 1}`).join(" · ");
         const group = svgElement("g", { "data-map-edge": edge.id, "aria-label": name }, svg);
         svgElement("title", {}, group).textContent = name;
         const uncertain = edge.kind === "call" && edge.resolution !== "resolved";

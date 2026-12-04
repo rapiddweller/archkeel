@@ -170,7 +170,12 @@ def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) ->
         "edges": [{
             "id": "MODEL", "source": "a", "target": "b", "resolution": "resolved", "count": 1,
             "facts": [{"id": "SITE-1"}],
-            "evidence": [{"evidence_id": "MODEL-E", "path": "a.rs", "line": 1}],
+            "evidence": [{"evidence_id": "E000", "path": "a.rs", "line": 1}],
+        }],
+        "component_edges": [{
+            "id": "COMPONENT", "source": "A", "target": "B", "resolution": "resolved",
+            "count": 2, "facts": [{"id": "SITE-1"}, {"id": "SITE-2"}],
+            "evidence": [{"evidence_id": "COMPONENT-E", "path": "a.rs", "line": 1}],
         }],
         "explorer": [{"language": "rust", "imports": imports}],
         "locations": {f"E{i:03}": {"path": "a.rs", "line": 1} for i in range(205)},
@@ -189,7 +194,14 @@ def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) ->
     assert model["count"] == 1
     model_items = query(path, tmp_path, "relations", {"aggregate": model["aggregate_id"]})["items"]
     assert model_items[0]["facts"] == [{"id": "SITE-1"}]
-    assert model_items[0]["evidence"][0]["evidence_id"] == "MODEL-E"
+    assert model_items[0]["evidence"][0]["evidence_id"] == "E000"
+    component = next(row for row in result["edges"] if row["kind"] == "component_import")
+    assert component["count"] == 2
+    component_items = query(
+        path, tmp_path, "relations", {"aggregate": component["aggregate_id"]}
+    )["items"]
+    assert component_items[0]["facts"] == [{"id": "SITE-1"}, {"id": "SITE-2"}]
+    assert component_items[0]["evidence"][0]["evidence_id"] == "COMPONENT-E"
     first = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"], "limit": 200})
     last = query(
         path,
@@ -305,7 +317,7 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     root = query(path, tmp_path, "map", {"parent": "component:part", "view": "components"})
     assert root["total"] == 2
     assert len([g for g in root["groups"] if g["kind"] == "layer"]) == 1
-    assert {e["kind"] for e in root["edges"]} == {"import", "requires", "call"}
+    assert {e["kind"] for e in root["edges"]} == {"import", "component_import", "requires", "call"}
     component_import = next(edge for edge in root["edges"] if edge["kind"] == "import")
     assert (component_import["source"], component_import["target"]) == (
         "component:A",
@@ -315,12 +327,10 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         path, tmp_path, "relations", {"aggregate": component_import["aggregate_id"]}
     )
     assert {row["id"] for row in contributors["items"]} == {
-        "relation:component_import:component-import",
         "relation:module_import:import",
     }
-    assert (contributors["total"], contributors["count"]) == (2, 3)
+    assert (contributors["total"], contributors["count"]) == (1, 3)
     assert {row["source_kind"]: row["count"] for row in contributors["origin_counts"]} == {
-        "component": 1,
         "module": 3,
     }
     system_modules = query(path, tmp_path, "map", {"view": "modules"})
@@ -438,7 +448,6 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     focus_import = next(edge for edge in focused["edges"] if edge["kind"] == "import")
     stored = query(dense_path, tmp_path, "relations", {"aggregate": focus_import["aggregate_id"]})
     assert {row["id"] for row in stored["items"]} == {
-        "relation:component_import:component-import",
         "relation:module_import:import",
     }
     related = [
@@ -450,12 +459,12 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         ("call", "relation:call:call-site"),
         ("import", "relation:module_import:import"),
         ("requires", 'relation:requires:["component:A", "component:B"]'),
+        ("component_import", "relation:component_import:component-import"),
     }
     imported = next(edge for edge in related if edge["kind"] == "import")
     contributors = query(dense_path, tmp_path, "relations", {"aggregate": imported["aggregate_id"]})
     assert {(row["source"], row["target"]) for row in contributors["items"]} == {
         ("module:a.main", "module:b.other"),
-        ("component:A", "component:B"),
     }
     drill = query(dense_path, tmp_path, "map", {"parent": business["id"], "view": "hierarchy"})
     assert drill["module_total"] == 38 and drill["next_cursor"] is None

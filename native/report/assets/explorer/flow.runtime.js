@@ -1279,23 +1279,23 @@
       const grouped = (direction) => {
         const rows = ATLAS.cells.filter((cell) => cell[direction === "in" ? "target_id" : "source_id"] === module.id);
         const groups = new Map();
-        let outside = 0;
+        const inside = new Set(), outside = new Set();
         for (const cell of rows) {
           const id = cell[direction === "in" ? "source_id" : "target_id"];
           const other = REPORT_SCENE.atlasModuleById(id);
           const binding = ATLAS.assignments.find((item) => item.id === id);
           const known = REPORT_SCENE.atlasComponent(binding?.component_id)?.label;
           // A module that no component owns is no component: it is counted apart.
-          if (!known) outside += 1;
+          (known ? inside : outside).add(id);
           const name = known || "Outside the contract";
           if (!groups.has(name)) groups.set(name, []);
-          groups.get(name).push(`<li>${esc(other.name)} · ${REPORT_SCENE.countLabel(cell.import_sites, "site")}</li>`);
+          groups.get(name).push(`<li>${esc(other.name)} · ${cell.static_import ? "static" : "model"} · ${REPORT_SCENE.countLabel(cell.import_sites, "site")}</li>`);
         }
         if (!rows.length) return "";
         // Many modules fold behind the line that counts them, as the provided names do.
-        const components = groups.size - (outside ? 1 : 0);
-        const counted = [components ? `${REPORT_SCENE.countLabel(rows.length - outside, "module")} in ${REPORT_SCENE.countLabel(components, "component")}` : "",
-          outside ? `${REPORT_SCENE.countLabel(outside, "module")} outside the contract` : ""].filter(Boolean).join(" · ");
+        const components = groups.size - (outside.size ? 1 : 0);
+        const counted = [components ? `${REPORT_SCENE.countLabel(inside.size, "module")} in ${REPORT_SCENE.countLabel(components, "component")}` : "",
+          outside.size ? `${REPORT_SCENE.countLabel(outside.size, "module")} outside the contract` : ""].filter(Boolean).join(" · ");
         const title = `${direction === "in" ? "Imported by" : "Imports"} · ${counted}`;
         const body = [...groups].map(([name, items]) => `<h4>${esc(name)}</h4><ul class="plain">${items.join("")}</ul>`).join("");
         return rows.length > 4 ? `<details class="atlas-imports"><summary>${title}</summary>${body}</details>` : `<h3>${title}</h3>${body}`;
@@ -1332,14 +1332,21 @@
     }
     const componentLevel = ATLAS.levels.find((item) => item.parent_id === component.id);
     const moduleCount = componentLevel ? REPORT_SCENE.atlasModules(componentLevel, S.view).length : 0;
-    const usedBy = component.used_by.map((item) => `${esc(REPORT_SCENE.atlasComponent(item.component_id)?.label || item.component_id)} (${item.import_sites})`).join(", ");
+    const usedBy = component.used_by.map((item) => `${esc(REPORT_SCENE.atlasComponent(item.component_id)?.label || item.component_id)} (${item.static_import ? "static" : "model"}: ${item.import_sites})`).join(", ");
+    const componentImports = scene.edges.filter((edge) => edge.component_import &&
+      (edge.source === component.id || edge.target === component.id)).map((edge) =>
+      `${edge.source} → ${edge.target} · ${edge.import_sites} · ${edge.published_id} · ` +
+      `${edge.facts.map((fact) => `${fact.id}: ${fact.evidence_ids.join(", ")}`).join("; ")} · ` +
+      `${(edge.origin_facts || []).map((fact) => `${fact.id}: ${fact.evidence_ids.join(", ")}`).join("; ")} · ` +
+      `${edge.locations.map((location) => `${location.id}: ${location.path}:${location.line}`).join("; ")}` +
+      (edge.facts_incomplete ? " · Some facts or evidence were not published." : ""));
     inspectorContent.innerHTML = `<div class="kicker">${atlasBoxKind(component)} fact sheet · ${S.view === "target" ? "Declared intent" : "Core facts"}</div>
       <h2>${esc(component.label)}</h2><p><button type="button" class="flow-fit" data-browse-component>${moduleCount ? `Browse ${REPORT_SCENE.countLabel(moduleCount, "module")}` : `Browse ${esc(component.label)}`}</button>${component.layer ? ` <span class="muted">layer ${esc(component.layer)}</span>` : ""}</p>
       ${component.responsibilities.length ? `<p>${esc(component.responsibilities[0])}</p>` : ""}
       <details><summary>${component.system_part ? "Part" : "Component"} details</summary>${boundaryPermissionMarkup(component.id)}${list(component.directory ? "About" : "Responsibility", component.responsibilities)}
       ${list("Not responsible for", component.not_responsible_for)}${atlasProvidesMarkup(component.public)}
       ${list("Planned interface", component.planned)}${atlasRequiresMarkup(component)}
-      ${S.view === "target" ? "" : atlasRuleAssessmentMarkup(level, component)}${S.view !== "target" ? `<h3>In this run</h3><p>${REPORT_SCENE.countLabel(component.observed_modules, "module")}${component.observed_symbols == null ? "" : ` · ${REPORT_SCENE.countLabel(component.observed_symbols, "observed symbol")}`}</p>${usedBy ? `<h3>Used by</h3><p>${usedBy}</p>` : ""}` : ""}
+      ${S.view === "target" ? "" : atlasRuleAssessmentMarkup(level, component)}${S.view !== "target" ? `<h3>In this run</h3><p>${REPORT_SCENE.countLabel(component.observed_modules, "module")}${component.observed_symbols == null ? "" : ` · ${REPORT_SCENE.countLabel(component.observed_symbols, "observed symbol")}`}</p>${usedBy ? `<h3>Used by</h3><p>${usedBy}</p>` : ""}${list("Published component imports", componentImports)}` : ""}
       <p class="muted">${component.directory ? `The report made this box from the module paths; ${esc(REPORT_SCENE.atlasComponent(component.parent_id)?.label || component.parent_id)} owns the modules in the contract.` : component.decided_by === "report" ? "Grouped by the report (structure): the report made this box to keep the level readable. Each component inside keeps its own decisions in the contract." : `Decided by ${esc(component.decided_by || "the contract")}`}</p>${S.view === "target" || !component.path || component.directory ? "" : atlasOwnsMarkup(component.path)}
       ${component.provenance.length ? `<details><summary>Reasons · ${REPORT_SCENE.countLabel(component.provenance.length, "document")}</summary><ul class="plain">${component.provenance.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></details>` : ""}${inventory}
       ${S.view === "target" && componentLevel ? `<p><a href="${esc(atlasLevelHref(component.id))}" data-atlas-level-route="${esc(component.id)}">Open declared component details</a></p>` : ""}</details>`;
@@ -1745,22 +1752,23 @@
     const agentComponents = scene.nodes.filter((node) => node.component?.decided_by === "agent").length;
     const agentEdges = scene.declared.filter((edge) => edge.decided_by === "agent").length;
     const observed = scene.edges.filter((edge) => !edge.declaration);
-    const originCount = (isStatic) => {
-      const edges = observed.filter((edge) => !!edge.static_import === isStatic);
+    const originCount = (origin) => {
+      const edges = observed.filter((edge) =>
+        (edge.static_import ? "static" : edge.component_import ? "component" : "module") === origin);
       return edges.every((edge) => edge.import_sites !== null && edge.import_sites !== undefined)
         ? edges.reduce((sum, edge) => sum + edge.import_sites, 0) : null;
     };
-    const imports = `${REPORT_SCENE.countLabel(originCount(false), "model import")} · ${REPORT_SCENE.countLabel(originCount(true), "observed static import")}`;
+    const imports = `${REPORT_SCENE.countLabel(originCount("module"), "model module import")} · ${REPORT_SCENE.countLabel(originCount("component"), "model component import")} · ${REPORT_SCENE.countLabel(originCount("static"), "observed static import")}`;
     const boundary = scene.moduleOverview && scene.boundaryEdges
       ? ` · ${REPORT_SCENE.countLabel(scene.boundaryEdges, "cross-scope relationship")} not drawn at this level` : "";
     root.querySelector(".atlas-summary").textContent = scene.grouped
       ? `Current level: ${REPORT_SCENE.countLabel(scene.grouped.modules, S.view === "target" ? "declared module" : "observed module")} in ${REPORT_SCENE.countLabel(scene.nodes.length, "box", "boxes")}: more than ${scene.grouped.limit} modules are grouped by component or directory · open a box to see its modules · Search finds one module`
       : scene.moduleOverview
       ? S.view === "target" ? `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "declared module")} · ${REPORT_SCENE.countLabel(scene.edges.length, "authored module relationship")}${boundary}`
-        : `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "observed module")} · ${REPORT_SCENE.countLabel(observed.length, "local dependency", "local dependencies")} · ${imports}${boundary}`
+        : `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "observed module")} · ${imports}${boundary}`
       : S.view === "target"
       ? `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "component")} · ${REPORT_SCENE.countLabel(scene.declared.length, "dependency", "dependencies")} · agent-authored contract entries (authorship only): ${agentComponents}/${scene.nodes.length} components, ${agentEdges}/${scene.declared.length} dependencies`
-      : `Current level: ${REPORT_SCENE.countLabel(observed.length, "observed dependency", "observed dependencies")} · ${imports} · ${S.view === "diff" ? "recorded failures highlighted; unproven permission UNKNOWN" : "source facts"}`;
+      : `Current level: ${imports} · ${S.view === "diff" ? "recorded failures highlighted; unproven permission UNKNOWN" : "source facts"}`;
     const inventoryComplete = atlasGlobalSymbolsComplete();
     cardHeights.clear(); scene.nodes.forEach((node) => {
       node.inventory = S.view === "target" ? "" : atlasInventory(node, inventoryComplete);

@@ -59,8 +59,8 @@
       for (const component of atlasNodes) {
         component.provenance = component.provenance.map((index) => ATLAS.reference_ids[index]);
         if (component.public !== null) component.public = component.public.map((index) => ATLAS.reference_ids[index]);
-        component.used_by = component.used_by.map(([index, import_sites]) => ({
-          component_id: atlasNodes[index].id, import_sites,
+        component.used_by = component.used_by.map(([index, import_sites, staticImport]) => ({
+          component_id: atlasNodes[index].id, import_sites, static_import: !!staticImport,
         }));
         component.requires = component.requires.map((edge) => ({
           id: `REQ:${component.id}>${atlasNodes[edge.target_id].id}`, decided_by: "architect",
@@ -219,6 +219,7 @@
           item.target_id === edge.target_id && item.observed_imports > 0);
         const isDiff = viewMode === "diff";
         const edgeId = edge.interface_id !== undefined ? `interface:${edge.interface_id}`
+          : edge.component_import ? `component-import:${edge.part || ""}:${edge.published_id}`
           : `observed:${edge.source_id}>${edge.target_id}:${!!edge.static_import}`;
         return ({
         ...edge, id: edgeId, layoutId: edgeId,
@@ -229,7 +230,8 @@
         tooltip: edge.crossing ? `${edge.crossing}. Schema: ${edge.schema}. Interface not checked.`
           : edge.static_import ? `Observed static imports: ${edge.import_sites ?? "UNKNOWN"}. No grant decision is inferred.`
           : `Observed imports: ${edge.import_sites ?? "UNKNOWN"}. ${undeclared ? "Recorded as undeclared." : used ? "Declared dependency in use." : allowed ? "Declared dependency; use not established." : "No deviation recorded."}`,
-        label: edge.crossing || (edge.static_import ? `Import · observed, static × ${edge.import_sites}` : countLabel(edge.import_sites, "import")),
+        label: edge.crossing || (edge.static_import ? `Import · observed, static × ${edge.import_sites}`
+          : edge.component_import ? `Import · model component × ${edge.import_sites}` : countLabel(edge.import_sites, "import")),
       });
       });
       const unused = deviationIndex.unused(level.parent_id).map((row) => {

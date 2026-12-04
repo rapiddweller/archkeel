@@ -30,8 +30,8 @@ row! {
     Component { id: String, name: String, parent: Option<String>, part: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
     SystemPart { id: String, title: String, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, provides: Vec<String>, rules: Vec<String> }
     Module { name: String, path: String, component: Option<String>, language: String, part: Option<String>, fact_id: Option<String>, evidence_id: Option<String> }
-    EdgeFact { id: String, evidence_ids: Vec<String> }
-    Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String>, target_file: Option<String>, facts: Vec<EdgeFact>, facts_truncated: bool, origin_facts: Option<Vec<EdgeFact>>, origin_facts_complete: Option<bool> }
+    EdgeFact { id: String, part: Option<String>, evidence_ids: Vec<String> }
+    Edge { id: String, source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String>, target_file: Option<String>, facts: Vec<EdgeFact>, facts_truncated: bool, origin_facts: Option<Vec<EdgeFact>>, origin_facts_complete: Option<bool> }
     ExplorerImport { id: String, source_module: String, target_module: String, resolution: String, evidence_class: String, inferred_receiver: bool, evidence_ids: Vec<String> }
     ExplorerPart { part: Option<String>, imports: Option<Vec<ExplorerImport>> }
     Totals { components: usize, modules: usize, component_edges: usize, requires: usize, layers: usize }

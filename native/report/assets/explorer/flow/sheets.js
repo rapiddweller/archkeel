@@ -177,23 +177,23 @@
       const grouped = (direction) => {
         const rows = ATLAS.cells.filter((cell) => cell[direction === "in" ? "target_id" : "source_id"] === module.id);
         const groups = new Map();
-        let outside = 0;
+        const inside = new Set(), outside = new Set();
         for (const cell of rows) {
           const id = cell[direction === "in" ? "source_id" : "target_id"];
           const other = REPORT_SCENE.atlasModuleById(id);
           const binding = ATLAS.assignments.find((item) => item.id === id);
           const known = REPORT_SCENE.atlasComponent(binding?.component_id)?.label;
           // A module that no component owns is no component: it is counted apart.
-          if (!known) outside += 1;
+          (known ? inside : outside).add(id);
           const name = known || "Outside the contract";
           if (!groups.has(name)) groups.set(name, []);
-          groups.get(name).push(`<li>${esc(other.name)} · ${REPORT_SCENE.countLabel(cell.import_sites, "site")}</li>`);
+          groups.get(name).push(`<li>${esc(other.name)} · ${cell.static_import ? "static" : "model"} · ${REPORT_SCENE.countLabel(cell.import_sites, "site")}</li>`);
         }
         if (!rows.length) return "";
         // Many modules fold behind the line that counts them, as the provided names do.
-        const components = groups.size - (outside ? 1 : 0);
-        const counted = [components ? `${REPORT_SCENE.countLabel(rows.length - outside, "module")} in ${REPORT_SCENE.countLabel(components, "component")}` : "",
-          outside ? `${REPORT_SCENE.countLabel(outside, "module")} outside the contract` : ""].filter(Boolean).join(" · ");
+        const components = groups.size - (outside.size ? 1 : 0);
+        const counted = [components ? `${REPORT_SCENE.countLabel(inside.size, "module")} in ${REPORT_SCENE.countLabel(components, "component")}` : "",
+          outside.size ? `${REPORT_SCENE.countLabel(outside.size, "module")} outside the contract` : ""].filter(Boolean).join(" · ");
         const title = `${direction === "in" ? "Imported by" : "Imports"} · ${counted}`;
         const body = [...groups].map(([name, items]) => `<h4>${esc(name)}</h4><ul class="plain">${items.join("")}</ul>`).join("");
         return rows.length > 4 ? `<details class="atlas-imports"><summary>${title}</summary>${body}</details>` : `<h3>${title}</h3>${body}`;
@@ -230,14 +230,21 @@
     }
     const componentLevel = ATLAS.levels.find((item) => item.parent_id === component.id);
     const moduleCount = componentLevel ? REPORT_SCENE.atlasModules(componentLevel, S.view).length : 0;
-    const usedBy = component.used_by.map((item) => `${esc(REPORT_SCENE.atlasComponent(item.component_id)?.label || item.component_id)} (${item.import_sites})`).join(", ");
+    const usedBy = component.used_by.map((item) => `${esc(REPORT_SCENE.atlasComponent(item.component_id)?.label || item.component_id)} (${item.static_import ? "static" : "model"}: ${item.import_sites})`).join(", ");
+    const componentImports = scene.edges.filter((edge) => edge.component_import &&
+      (edge.source === component.id || edge.target === component.id)).map((edge) =>
+      `${edge.source} → ${edge.target} · ${edge.import_sites} · ${edge.published_id} · ` +
+      `${edge.facts.map((fact) => `${fact.id}: ${fact.evidence_ids.join(", ")}`).join("; ")} · ` +
+      `${(edge.origin_facts || []).map((fact) => `${fact.id}: ${fact.evidence_ids.join(", ")}`).join("; ")} · ` +
+      `${edge.locations.map((location) => `${location.id}: ${location.path}:${location.line}`).join("; ")}` +
+      (edge.facts_incomplete ? " · Some facts or evidence were not published." : ""));
     inspectorContent.innerHTML = `<div class="kicker">${atlasBoxKind(component)} fact sheet · ${S.view === "target" ? "Declared intent" : "Core facts"}</div>
       <h2>${esc(component.label)}</h2><p><button type="button" class="flow-fit" data-browse-component>${moduleCount ? `Browse ${REPORT_SCENE.countLabel(moduleCount, "module")}` : `Browse ${esc(component.label)}`}</button>${component.layer ? ` <span class="muted">layer ${esc(component.layer)}</span>` : ""}</p>
       ${component.responsibilities.length ? `<p>${esc(component.responsibilities[0])}</p>` : ""}
       <details><summary>${component.system_part ? "Part" : "Component"} details</summary>${boundaryPermissionMarkup(component.id)}${list(component.directory ? "About" : "Responsibility", component.responsibilities)}
       ${list("Not responsible for", component.not_responsible_for)}${atlasProvidesMarkup(component.public)}
       ${list("Planned interface", component.planned)}${atlasRequiresMarkup(component)}
-      ${S.view === "target" ? "" : atlasRuleAssessmentMarkup(level, component)}${S.view !== "target" ? `<h3>In this run</h3><p>${REPORT_SCENE.countLabel(component.observed_modules, "module")}${component.observed_symbols == null ? "" : ` · ${REPORT_SCENE.countLabel(component.observed_symbols, "observed symbol")}`}</p>${usedBy ? `<h3>Used by</h3><p>${usedBy}</p>` : ""}` : ""}
+      ${S.view === "target" ? "" : atlasRuleAssessmentMarkup(level, component)}${S.view !== "target" ? `<h3>In this run</h3><p>${REPORT_SCENE.countLabel(component.observed_modules, "module")}${component.observed_symbols == null ? "" : ` · ${REPORT_SCENE.countLabel(component.observed_symbols, "observed symbol")}`}</p>${usedBy ? `<h3>Used by</h3><p>${usedBy}</p>` : ""}${list("Published component imports", componentImports)}` : ""}
       <p class="muted">${component.directory ? `The report made this box from the module paths; ${esc(REPORT_SCENE.atlasComponent(component.parent_id)?.label || component.parent_id)} owns the modules in the contract.` : component.decided_by === "report" ? "Grouped by the report (structure): the report made this box to keep the level readable. Each component inside keeps its own decisions in the contract." : `Decided by ${esc(component.decided_by || "the contract")}`}</p>${S.view === "target" || !component.path || component.directory ? "" : atlasOwnsMarkup(component.path)}
       ${component.provenance.length ? `<details><summary>Reasons · ${REPORT_SCENE.countLabel(component.provenance.length, "document")}</summary><ul class="plain">${component.provenance.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></details>` : ""}${inventory}
       ${S.view === "target" && componentLevel ? `<p><a href="${esc(atlasLevelHref(component.id))}" data-atlas-level-route="${esc(component.id)}">Open declared component details</a></p>` : ""}</details>`;

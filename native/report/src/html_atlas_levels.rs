@@ -15,6 +15,9 @@ use super::atlas_tree::{Finding, Refs, Tree};
 use super::frame::{module_key, Frame, Topology};
 use super::status::Shown;
 
+#[path = "html_atlas_component_edges.rs"]
+mod component_edges;
+
 /// One import between two modules of the topology.
 struct Cell {
     source: usize,
@@ -38,7 +41,7 @@ pub(super) struct Levels {
     pub(super) deviations: Vec<Value>,
     pub(super) balance: Value,
     requires: BTreeMap<usize, Vec<(usize, usize)>>,
-    used_by: BTreeMap<usize, Vec<(usize, usize)>>,
+    used_by: BTreeMap<usize, Vec<(usize, usize, bool)>>,
 }
 
 impl Levels {
@@ -48,10 +51,14 @@ impl Levels {
     }
 
     /// The nodes that import a node at its level, with the import sites of each.
-    pub(super) fn used_by(&self, node: usize) -> Vec<[usize; 2]> {
+    pub(super) fn used_by(&self, node: usize) -> Vec<Value> {
         self.used_by
             .get(&node)
-            .map(|rows| rows.iter().map(|(n, c)| [*n, *c]).collect())
+            .map(|rows| {
+                rows.iter()
+                    .map(|(n, c, static_import)| json!([n, c, static_import]))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 }
@@ -87,21 +94,15 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
                 static_import: false,
                 evidence: e.evidence.iter().map(|location| location.evidence_id.clone())
                     .filter(|id| !id.is_empty()).collect(),
-                facts: e.origin_facts.as_ref().unwrap_or(&e.facts).iter().map(|fact| {
-                    let locations: Vec<_> = fact.evidence_ids.iter().filter_map(|id| {
-                        let location = frame.locations.get(id)?;
-                        Some(json!({"id": id, "path": location.path, "line": location.line}))
-                    }).collect();
-                    json!({"id": fact.id, "evidence_ids": fact.evidence_ids, "locations": locations})
-                }).collect(),
+                facts: component_edges::facts(frame, e),
                 facts_incomplete: e.facts_truncated || e.origin_facts_complete == Some(false)
                     || e.evidence_total > e.evidence.len(),
                 locations: e.evidence.iter().map(|location| json!({
                     "id": location.evidence_id, "path": location.path, "line": location.line
                 })).collect(),
             })
-        })
-        .collect();
+            })
+            .collect();
     let mut observed = BTreeMap::<(usize, usize), BTreeMap<&str, BTreeSet<&str>>>::new();
     for part in frame.explorer.iter().flatten() {
         for import in part.imports.iter().flatten() {
@@ -329,6 +330,8 @@ pub(super) fn levels(
         cells: &cells,
         declared: &declared,
         crossings: &crossings,
+        topology,
+        frame,
     };
     let parents = std::iter::once(None).chain(opened.into_iter().map(Some));
     for level in parents {
@@ -380,6 +383,8 @@ struct Inputs<'a> {
     cells: &'a [Cell],
     declared: &'a [(usize, usize, usize)],
     crossings: &'a [(usize, usize, &'a super::frame::Interface)],
+    topology: &'a Topology,
+    frame: &'a Frame,
 }
 
 fn level_row(
@@ -393,6 +398,8 @@ fn level_row(
         cells,
         declared,
         crossings,
+        topology,
+        frame,
     } = *inputs;
     let (observed, permitted) = pairs(level, tree, cells, declared);
     let id = |n: usize| tree.nodes[n].id.clone();
@@ -424,8 +431,11 @@ fn level_row(
     for ((s, t), imports) in &permitted {
         out.requires.entry(*s).or_default().push((*t, *imports));
     }
-    for ((s, t, _), sites) in &observed {
-        out.used_by.entry(*t).or_default().push((*s, *sites));
+    for ((s, t, static_import), sites) in &observed {
+        out.used_by
+            .entry(*t)
+            .or_default()
+            .push((*s, *sites, *static_import));
     }
     let inside =
         |owner: Option<usize>| owner.is_some_and(|o| tree.inside(level, o)) || level.is_none();
@@ -438,6 +448,7 @@ fn level_row(
         edges: observed
             .iter()
             .map(|((s, t, static_import), sites)| json!({"source_id": id(*s), "target_id": id(*t), "import_sites": sites, "static_import": static_import}))
+            .chain(component_edges::project(level, tree, topology, frame))
             .chain(crossings.iter().filter_map(|(s, t, i)| {
                 let ends = (tree.child_under(level, *s)?, tree.child_under(level, *t)?);
                 (ends.0 != ends.1).then(|| json!({

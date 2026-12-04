@@ -243,6 +243,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const text = relationDirection(relation) + " · " + relationLabel(relation);
         const link = button(text, () => showEvidence(relation), "detail-btn");
         details.append(breakPath(link, text));
+        showIdentifiers(relation);
     }
     function showRelationList(edges, title) {
         ++state.request;
@@ -281,6 +282,24 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         }
         details.focus({ preventScroll: true });
     }
+    function showIdentifiers(relation) {
+        const facts = [
+            ...(relation.fact_id ? [relation.fact_id] : []),
+            ...(relation.facts ?? []).map((fact) => fact.part ? `${fact.part}: ${fact.id}` : fact.id),
+            ...(relation.origin_facts ?? []).map((fact) => fact.part ? `${fact.part}: ${fact.id}` : fact.id),
+        ];
+        const evidence = [
+            ...(relation.evidence_ids ?? []),
+            ...(relation.origin_facts ?? []).flatMap((fact) => fact.evidence_ids),
+            ...(relation.evidence ?? []).flatMap((location) => location.evidence_id ? [location.evidence_id] : []),
+        ];
+        if (facts.length)
+            details.append(element("p", "Fact IDs: " + [...new Set(facts)].join(", "), "meta"));
+        if (evidence.length)
+            details.append(element("p", "Evidence IDs: " + [...new Set(evidence)].join(", "), "meta"));
+        if (relation.facts_truncated)
+            details.append(element("p", "Some fact IDs were not retained.", "unknown"));
+    }
     async function showEvidence(edge) {
         if (edge.aggregate && edge.aggregate_id)
             return showAggregates([edge], relationDirection(edge));
@@ -291,6 +310,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             return;
         const relation = result.relation;
         selectionHeading(relation.declaration ? (relation.expression ?? relation.declaration) : relationDirection(edge), relationLabel(relation));
+        showIdentifiers(relation);
         details.append(element("h3", relation.declaration ? "Possible declaration" : "Dependency evidence"));
         if (relation.title)
             details.append(element("p", relation.title));
@@ -319,7 +339,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
                 details.append(element("p", "This relation has no indexed source location."));
             for (const item of page.items) {
                 const role = item.role === "call_site" ? "Call site · " : item.role === "declaration" ? "Declaration · " : "";
-                const text = role + item.path + ":" + item.line;
+                const text = role + item.path + ":" + item.line + (item.evidence_id ? " · " + item.evidence_id : "");
                 const link = button(text, () => showSource(item.reference), "detail-btn");
                 details.append(breakPath(link, text));
             }

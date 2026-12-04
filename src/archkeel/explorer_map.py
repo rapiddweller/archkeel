@@ -97,7 +97,8 @@ def _projection(
             LEFT JOIN owners a ON a.id=relation.source LEFT JOIN owners b ON b.id=relation.target
             LEFT JOIN element s ON s.id=relation.source
         ), contributors AS (
-            SELECT *,origin_kind AS kind,status AS resolution
+            SELECT *,CASE WHEN origin_kind='import' AND source_kind='component'
+                THEN 'component_import' ELSE origin_kind END AS kind,status AS resolution
             FROM sites WHERE origin_kind!='import_site' OR status='local'
         )
     """
@@ -116,7 +117,7 @@ def _projected(
     where = " WHERE (source=? OR target=?) AND source IS NOT target" if focus else ""
     rows = db.execute(
         sql + ",pairs AS (SELECT source,target,kind,resolution,"
-        "count(*)>1 OR max(projected OR origin_kind IN ('source_call','import_site')) AS aggregate,"
+        "count(*)>1 OR max(projected OR priority=1 OR origin_kind IN ('source_call','import_site')) AS aggregate,"
         + _SITE_WEIGHT
         + " AS count,"
         "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) AS evidence "
