@@ -158,7 +158,7 @@ impl Outside {
     pub(super) fn add_hazards(&mut self, scan: &[Module], imports: &mut [Written]) {
         let names = scan.iter().map(|module| module.name.clone()).collect();
         let (literals, hazards) =
-            super::hazards_split::split((&self.modules, &self.binders, &self.bounds), imports, &[]);
+            super::hazards_split::split((&self.modules, &self.binders, &self.bounds), imports);
         for (index, load) in &literals {
             let hit = reached(&load.target, &names);
             let module = &self.modules[*index];

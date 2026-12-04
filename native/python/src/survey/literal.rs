@@ -8,13 +8,11 @@
 //! The scan must see no replacement of the loader. A module that accesses its namespace
 //! proves nothing. Only the call gets an edge; other references keep their gaps.
 
-use std::collections::HashMap;
-
 use archkeel_facts::identity::is_identifier;
 use ruff_python_ast::{Expr, ExprCall, InterpolatedStringElement, Number};
 use ruff_text_size::TextRange;
 
-use super::binders::Binders;
+use super::module_scopes::{self, Scope};
 
 /// A written target of a runtime load. A finite table can name targets without a fixed call.
 #[derive(Clone)]
@@ -49,53 +47,39 @@ impl Loader {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Binding {
-    Module(Loader),
-    Member(Loader),
-}
-
 /// What one module proves about the names of the two import functions.
 #[derive(Clone, Default)]
-pub(super) struct Proof {
-    bindings: HashMap<String, Binding>,
-    dunder: bool,
-}
+pub(super) struct Proof(pub bool);
 
 impl Proof {
-    pub(super) fn without_replacements(mut self, replaced: &[Loader]) -> Self {
-        self.bindings.retain(|_, binding| match binding {
-            Binding::Module(loader) | Binding::Member(loader) => !replaced.contains(loader),
-        });
-        self.dunder &= !replaced.contains(&Loader::DunderImport);
-        self
-    }
-
-    fn loader(&self, function: &Expr) -> Option<Loader> {
+    fn loader(&self, function: &Expr, scopes: &[Scope]) -> Option<Loader> {
+        if !self.0 {
+            return None;
+        }
         match function {
-            Expr::Name(node) => match self.bindings.get(node.id.as_str()) {
-                Some(Binding::Member(loader)) => Some(*loader),
-                _ => (self.dunder && node.id.as_str() == Loader::DunderImport.member())
-                    .then_some(Loader::DunderImport),
-            },
+            Expr::Name(node) => Loader::ALL.into_iter().find(|loader| {
+                let origin = format!("{}.{}", loader.module(), loader.member());
+                module_scopes::imports(scopes, node.id.as_str(), &origin)
+                    || (*loader == Loader::DunderImport
+                        && node.id.as_str() == loader.member()
+                        && module_scopes::unbound(scopes, node.id.as_str()))
+            }),
             Expr::Attribute(node) => {
                 let Expr::Name(base) = &*node.value else {
                     return None;
                 };
-                match self.bindings.get(base.id.as_str()) {
-                    Some(Binding::Module(loader)) if node.attr.as_str() == loader.member() => {
-                        Some(*loader)
-                    }
-                    _ => None,
-                }
+                Loader::ALL.into_iter().find(|loader| {
+                    node.attr.as_str() == loader.member()
+                        && module_scopes::imports(scopes, base.id.as_str(), loader.module())
+                })
             }
             _ => None,
         }
     }
 
     /// The module that a call imports, when the proof covers its function and its argument.
-    pub(super) fn target(&self, call: &ExprCall) -> Option<String> {
-        let loader = self.loader(&call.func)?;
+    pub(super) fn target(&self, call: &ExprCall, scopes: &[Scope]) -> Option<String> {
+        let loader = self.loader(&call.func, scopes)?;
         let names: &[&str] = match loader {
             Loader::ImportModule => &["name", "package"],
             Loader::DunderImport => &["name", "globals", "locals", "fromlist", "level"],
@@ -122,68 +106,33 @@ impl Proof {
                 member(name)
             };
         }
-        for arg in &args[1..3] {
-            if let Some(value) = arg {
-                match value {
-                    Expr::NoneLiteral(_) => {}
-                    Expr::Dict(node) if node.items.is_empty() => {}
-                    _ => return None,
-                }
-            }
-        }
-        if let Some(value) = args[3] {
-            match value {
-                Expr::NoneLiteral(_) => {}
-                Expr::Tuple(node) if node.elts.is_empty() => {}
-                Expr::List(node) if node.elts.is_empty() => {}
-                _ => return None,
-            }
-        }
-        if let Some(value) = args[4] {
-            if !matches!(value, Expr::NumberLiteral(node) if matches!(&node.value, Number::Int(value) if value.to_string() == "0"))
-            {
-                return None;
-            }
-        }
-        member(name)
+        dunder_target(&args)
     }
 }
 
-/// The written imports that bind a standard loader or its module.
-#[derive(Default)]
-pub(super) struct LoaderImports(HashMap<(String, Binding), usize>);
-
-impl LoaderImports {
-    pub(super) fn add(&mut self, local: &str, module: &str, member: Option<&str>, level: u32) {
-        let Some(loader) = Loader::ALL
-            .into_iter()
-            .find(|loader| loader.module() == module)
-        else {
-            return;
-        };
-        let binding = match member {
-            None => Binding::Module(loader),
-            Some(member) if level == 0 && member == loader.member() => Binding::Member(loader),
-            _ => return,
-        };
-        *self.0.entry((local.to_owned(), binding)).or_default() += 1;
-    }
-
-    pub(super) fn proof(self, binders: &Binders) -> Proof {
-        if binders.accesses_namespace {
-            return Proof::default();
-        }
-        Proof {
-            bindings: self
-                .0
-                .into_iter()
-                .filter_map(|((name, binding), count)| {
-                    (binders.count(&name) == Some(count)).then_some((name, binding))
-                })
-                .collect(),
-            dunder: binders.count(Loader::DunderImport.member()) == Some(0),
+fn dunder_target(args: &[Option<&Expr>; 5]) -> Option<String> {
+    for value in args[1..3].iter().flatten() {
+        match value {
+            Expr::NoneLiteral(_) => {}
+            Expr::Dict(node) if node.items.is_empty() => {}
+            _ => return None,
         }
     }
+    if let Some(value) = args[3] {
+        match value {
+            Expr::NoneLiteral(_) => {}
+            Expr::Tuple(node) if node.elts.is_empty() => {}
+            Expr::List(node) if node.elts.is_empty() => {}
+            _ => return None,
+        }
+    }
+    if let Some(value) = args[4] {
+        if !matches!(value, Expr::NumberLiteral(node) if matches!(&node.value, Number::Int(value) if value.to_string() == "0"))
+        {
+            return None;
+        }
+    }
+    member(args[0]?)
 }
 
 fn member(expr: &Expr) -> Option<String> {

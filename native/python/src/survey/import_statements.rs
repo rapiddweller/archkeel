@@ -17,7 +17,7 @@ use ruff_text_size::Ranged;
 use super::super::binders::{first_part, Binders};
 use super::super::bound::Bound;
 use super::super::guard::Guard;
-use super::super::literal::{Load, LoaderImports};
+use super::super::literal::Load;
 use super::super::package_body::{anchor, Lookup};
 use crate::module::{EvidenceMap, Location, Module};
 use crate::names::package_for;
@@ -62,7 +62,6 @@ pub(in crate::survey) fn literal_records(
             aliases: &mut aliases,
             bound_modules: &mut bound_modules,
             origins: HashMap::new(),
-            loaders: LoaderImports::default(),
             ambiguous: &mut ambiguous,
             submodule_parents: &mut submodule_parents,
         };
@@ -93,7 +92,6 @@ pub(super) struct Collector<'m, 'e> {
     pub(super) aliases: &'e mut Aliases,
     pub(super) bound_modules: &'e mut HashMap<String, HashSet<String>>,
     pub(super) origins: HashMap<String, Vec<String>>,
-    pub(super) loaders: LoaderImports,
     pub(super) ambiguous: &'e mut HashSet<String>,
     pub(super) submodule_parents: &'e mut Vec<(usize, String)>,
 }
@@ -130,7 +128,6 @@ impl Collector<'_, '_> {
                         attribute: false,
                     };
                     self.note_origin(binding, origin.to_owned());
-                    self.loaders.add(binding, name, None, 0);
                     self.bind(level, binding, origin.to_owned(), true);
                     self.record(place, &found, false);
                 }
@@ -154,7 +151,6 @@ impl Collector<'_, '_> {
             let binding = alias.asname.as_ref().map_or(name, |a| a.as_str());
             if let Some(module) = &written_anchor {
                 self.note_origin(binding, format!("{module}.{name}"));
-                self.loaders.add(binding, module, Some(name), node.level);
             }
             if name == "*" {
                 let found = Binding {
