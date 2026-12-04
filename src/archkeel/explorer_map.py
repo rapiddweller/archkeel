@@ -70,7 +70,11 @@ def _call_sites(visible: list[str]) -> str:
         "JOIN nearest b ON b.id=relation.target AND b.rank=1 "
         "WHERE relation.target IS NOT NULL AND a.visible!=b.visible "
         "AND (relation.kind='source_call' OR (relation.kind='call' AND "
-        "json_extract(relation.body,'$.resolution')='resolved')) "
+        "json_extract(relation.body,'$.resolution')='resolved') OR "
+        "(relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local' "
+        "AND NOT EXISTS (SELECT 1 FROM relation model WHERE model.kind='import' "
+        "AND model.source=relation.source AND model.target=relation.target "
+        "AND json_extract(model.body,'$.resolution')='resolved'))) "
         ") "
     )
 
@@ -99,7 +103,11 @@ def _projected_sites() -> str:
         "ON relation.kind='import' AND oi.source=s.id AND oi.target=t.id "
         "WHERE a.visible!=b.visible AND (relation.kind='source_call' OR ("
         "relation.kind IN ('import','call') "
-        "AND json_extract(relation.body,'$.resolution')='resolved')) "
+        "AND json_extract(relation.body,'$.resolution')='resolved') OR ("
+        "relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local' "
+        "AND NOT EXISTS (SELECT 1 FROM relation model WHERE model.kind='import' "
+        "AND model.source=relation.source AND model.target=relation.target "
+        "AND json_extract(model.body,'$.resolution')='resolved'))) "
         "AND oi.source IS NULL), "
         "ranked AS (SELECT *,min(priority) OVER "
         "(PARTITION BY kind,source,target) AS best FROM sites), "
@@ -395,7 +403,7 @@ def _aggregate_relations(
     parent, view, page, size, focus, source, target, kind = token
     if not all(isinstance(item, str) for item in (parent, view, page, focus, source, target, kind)):
         raise ValueError("invalid aggregate")
-    if not 1 <= size <= 200 or kind not in {"call", "import", "source_call"}:
+    if not 1 <= size <= 200 or kind not in {"call", "import", "import_site", "source_call"}:
         raise ValueError("invalid aggregate")
     layout, aliases = _map_layout(db, parent, view, page, size)
     visible, aliases = _focus_projection(layout, aliases, focus)

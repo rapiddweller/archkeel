@@ -183,9 +183,9 @@ function paintMapConnections(scene, edges, showEvidence, animate = false) {
             throw new Error("The map edge has no route: " + edge.id);
         const group = svgElement("g", { "data-map-edge": edge.id }, svg);
         const uncertain = edge.kind === "call" && edge.resolution !== "resolved";
-        const style = uncertain ? "unknown" : edge.kind === "call" ? "map-proven" : edge.resolution;
+        const style = uncertain ? "unknown" : edge.kind === "import_site" ? "map-static" : edge.kind === "call" ? "map-proven" : edge.resolution;
         const path = svgElement("path", { d: route.d, class: style, "marker-end": "url(#map-arrow)" }, group);
-        if (!uncertain && edge.resolution === "resolved") {
+        if (!uncertain && edge.kind !== "import_site" && edge.resolution === "resolved") {
             svgElement("path", { d: route.d, class: "map-pulse", pathLength: "1" }, group);
             if (animate)
                 group.classList.add("map-active-edge");

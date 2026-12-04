@@ -3,12 +3,46 @@
 # SPDX-License-Identifier: MIT
 """The map retains actual ownership, layer and measured relationship boundaries."""
 
+import sqlite3
 from pathlib import Path
 
 import pytest
 
+from archkeel.explorer_map import _projected
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+
+def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> None:
+    db = sqlite3.connect(":memory:")
+    db.executescript(
+        "CREATE TABLE element(id TEXT PRIMARY KEY, parent TEXT, kind TEXT, body TEXT);"
+        "CREATE TABLE relation(id TEXT PRIMARY KEY, source TEXT, target TEXT, "
+        "kind TEXT, body TEXT);"
+    )
+    db.executemany(
+        "INSERT INTO element VALUES (?,?,?,?)",
+        [
+            ("component:A", None, "component", "{}"),
+            ("component:B", None, "component", "{}"),
+            ("module:a", "component:A", "module", '{"component":"component:A"}'),
+            ("module:b", "component:B", "module", '{"component":"component:B"}'),
+            ("module:c", "component:B", "module", '{"component":"component:B"}'),
+        ],
+    )
+    db.executemany(
+        "INSERT INTO relation VALUES (?,?,?,?,?)",
+        [
+            ("static-a-b", "module:a", "module:b", "import_site", '{"resolution":"local"}'),
+            ("static-a-c", "module:a", "module:c", "import_site", '{"resolution":"local"}'),
+            ("unresolved", "module:a", "module:c", "import_site", '{"resolution":"unresolved"}'),
+            ("model-a-b", "module:a", "module:b", "import", '{"resolution":"resolved"}'),
+        ],
+    )
+    edges, total = _projected(db, [], ["component:A", "component:B"], [])
+    assert total == 2
+    assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 1)}
+    assert next(row for row in edges if row["kind"] == "import_site")["relation_id"] == "static-a-c"
 
 
 def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
