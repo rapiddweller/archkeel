@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "api",
+  "responsibilities": ["Accept requests."],
+  "forbidden_responsibilities": [],
+  "planned": ["system.api:serve"]
+}

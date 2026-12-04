@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "domain",
+  "responsibilities": ["Own the domain."],
+  "forbidden_responsibilities": [],
+  "planned": ["system.domain:Model"]
+}
