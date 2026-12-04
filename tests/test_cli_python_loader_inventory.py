@@ -111,3 +111,91 @@ def test_unreadable_root_shadow_still_keeps_loader_identity_open(
         window["file"] == "src/app/client.py" and "loader identity ambiguous" in window["cause"]
         for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     )
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "def fake(name):\n    return 17\ndef f(x=(__import__ := fake)):\n    pass",
+        "def f(x=(__import__ := fake)):\n    pass",
+        "def f(*, x=(__import__ := fake)):\n    pass",
+        "def f(x: (__import__ := fake)):\n    pass",
+        "def f(*, x: (__import__ := fake)):\n    pass",
+        "def f() -> (__import__ := fake):\n    pass",
+        "@(__import__ := fake)\ndef f():\n    pass",
+        "@(__import__ := fake)\nclass C:\n    pass",
+        "class C((__import__ := fake)):\n    pass",
+        "class C(metaclass=(__import__ := fake)):\n    pass",
+        "f = lambda x=(__import__ := fake): x",
+        "def f(x=[(__import__ := fake) for item in [1]]):\n    pass",
+        "values = [(__import__ := fake) for x in [1]]",
+        "values = [(lambda x=(__import__ := fake): x) for x in [1]]",
+    ],
+)
+def test_header_binding_keeps_loader_call_a_window(
+    release_core: Path, tmp_path: Path, header: str
+) -> None:
+    source = (
+        "class Fake:\n    def __init__(self, *args, **kwargs):\n        pass\n"
+        "fake = Fake\n" + header + "\n__import__('app')\n"
+    )
+    code = compile(source, "client.py", "exec")
+    exec(code, {})
+    result = verdict(
+        release_core,
+        project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[]),
+    )
+    assert rows(result)["FIXED-RUNTIME-LOAD"] != "FAIL"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    call_line = len(source.splitlines())
+    assert any(
+        window["file"] == "src/app/client.py" and window["line"] == call_line
+        for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
+    )
+
+
+def test_lambda_body_binding_does_not_shadow_enclosing_loader(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = "fake = 1\nf = lambda: (__import__ := fake)\n__import__('app')\n"
+    compile(source, "client.py", "exec")
+    result = verdict(
+        release_core,
+        project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[]),
+    )
+    assert rows(result)["FIXED-RUNTIME-LOAD"] == "FAIL"
+
+
+def test_header_without_binding_keeps_the_fixed_loader(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = "def f(x=1):\n    pass\n__import__('app')\n"
+    result = verdict(
+        release_core,
+        project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[]),
+    )
+    assert rows(result)["FIXED-RUNTIME-LOAD"] == "FAIL"
+
+
+def test_nested_header_binding_keeps_a_window_at_the_call(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = (
+        "def fake(name):\n    return 17\n"
+        "def outer():\n"
+        "    def f(x=(__import__ := fake)):\n        pass\n"
+        "    return __import__('app')\n"
+        "outer()\n"
+    )
+    code = compile(source, "client.py", "exec")
+    exec(code, {})
+    result = verdict(
+        release_core,
+        project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[]),
+    )
+    assert rows(result)["FIXED-RUNTIME-LOAD"] != "FAIL"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert any(
+        window["file"] == "src/app/client.py" and window["line"] == 6
+        for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
+    )

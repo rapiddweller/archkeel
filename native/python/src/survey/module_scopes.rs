@@ -211,8 +211,31 @@ impl Binds {
 impl<'a> Visitor<'a> for Binds {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(node) => drop(self.other.insert(node.name.to_string())),
-            Stmt::ClassDef(node) => drop(self.other.insert(node.name.to_string())),
+            Stmt::FunctionDef(node) => {
+                self.other.insert(node.name.to_string());
+                for decorator in &node.decorator_list {
+                    self.visit_decorator(decorator);
+                }
+                if let Some(params) = &node.type_params {
+                    self.visit_type_params(params);
+                }
+                self.visit_parameters(&node.parameters);
+                if let Some(returns) = &node.returns {
+                    self.visit_annotation(returns);
+                }
+            }
+            Stmt::ClassDef(node) => {
+                self.other.insert(node.name.to_string());
+                for decorator in &node.decorator_list {
+                    self.visit_decorator(decorator);
+                }
+                if let Some(params) = &node.type_params {
+                    self.visit_type_params(params);
+                }
+                if let Some(arguments) = &node.arguments {
+                    self.visit_arguments(arguments);
+                }
+            }
             Stmt::Import(node) => {
                 for alias in &node.names {
                     let full = alias.name.as_str();
@@ -251,8 +274,11 @@ impl<'a> Visitor<'a> for Binds {
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
             Expr::Name(node) if !node.ctx.is_load() => drop(self.other.insert(node.id.to_string())),
-            // A lambda is a scope of its own.
-            Expr::Lambda(_) => {}
+            Expr::Lambda(node) => {
+                if let Some(parameters) = &node.parameters {
+                    self.visit_parameters(parameters);
+                }
+            }
             // A comprehension binds its targets; a walrus in it binds in this scope.
             Expr::ListComp(_) | Expr::SetComp(_) | Expr::DictComp(_) | Expr::Generator(_) => {
                 let mut walrus = Walrus(&mut self.other);
@@ -287,7 +313,11 @@ struct Walrus<'s>(&'s mut HashSet<String>);
 impl<'a> Visitor<'a> for Walrus<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Lambda(_) => {}
+            Expr::Lambda(node) => {
+                if let Some(parameters) = &node.parameters {
+                    self.visit_parameters(parameters);
+                }
+            }
             Expr::Named(node) => {
                 if let Expr::Name(target) = &*node.target {
                     self.0.insert(target.id.to_string());
