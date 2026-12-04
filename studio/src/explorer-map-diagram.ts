@@ -3,7 +3,7 @@ import { state } from "./studio-state.js";
 import type { MapResponse, StudioItem } from "./studio-model.js";
 import { architecturePorts } from "./explorer-map-graph.js";
 import type { ArchitecturePort } from "./explorer-map-graph.js";
-import { header, placeArchitectureBands, tileWidth, tileHeight } from "./explorer-map-bands.js";
+import { placeArchitectureBands, tileWidth, tileHeight } from "./explorer-map-bands.js";
 import { inspector, mapPosition, zoomMap } from "./explorer-map-layout.js";
 import { activeFacet, declaredSignature, externalResources, type FacetId } from "./explorer-map-view.js";
 import { paintEdges, routeEdges, type EdgeCounts } from "./explorer-map-edges.js";
@@ -146,8 +146,7 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
   mapPosition(underlay, 0, 0, layout.underlay.width, layout.underlay.height);
   plane.append(underlay);
   const facet = activeFacet(response, state.artifact.kind);
-  const scopeBox = { left: 0, right: layout.underlay.width, top: 0, bottom: header - 12 };
-  const { routed, counts } = routeEdges(response, { ...layout, scope: scopeBox }, facet);
+  const { routed, counts } = routeEdges(response, layout, facet);
   paintEdges(plane, routed, layout.underlay.width, layout.underlay.height,
     (edge) => actions.showEvidence(edge).catch(showError));
   const sidebar = outsidePanel(response, actions);

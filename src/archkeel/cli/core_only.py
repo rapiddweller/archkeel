@@ -44,7 +44,7 @@ from .core_output import read_timings
 from .core_text import header, refusal, render, summary
 from .core_words import fix_for, plain
 from .init_draft import DOCUMENT, SYSTEM
-from .native_scan import SCAN_PROTOCOL, exchange, identity, scan_progress
+from .native_scan import SCAN_PROTOCOL, SCAN_RESPONSE_BYTES, exchange, identity, scan_progress
 
 
 def run(argv: Sequence[str]) -> int:
@@ -306,7 +306,12 @@ def _explore(options: Options, mode: OutputMode) -> int:
             request["mode"] = "discovery"
             confirm(binary)
             with scan_progress(target.path):
-                stdout, status_code = exchange(str(binary), "scan", json.dumps(request).encode())
+                stdout, status_code = exchange(
+                    str(binary),
+                    "scan",
+                    json.dumps(request).encode(),
+                    max_output_bytes=SCAN_RESPONSE_BYTES,
+                )
             return stdout, read_discovery(stdout, status_code, request)
         return _exchange_scan(report, target, binary, [])
 
@@ -324,9 +329,13 @@ def _exchange_scan(
     payload = json.dumps(request).encode()
     with scan_progress(project.path):
         if options.timings is None:  # #659: the phase seconds come on standard error only if asked
-            stdout, status_code = exchange(str(binary), "scan", payload)
+            stdout, status_code = exchange(
+                str(binary), "scan", payload, max_output_bytes=SCAN_RESPONSE_BYTES
+            )
         else:
-            stdout, status_code = exchange(str(binary), "scan", payload, stderr_sink=sink)
+            stdout, status_code = exchange(
+                str(binary), "scan", payload, stderr_sink=sink, max_output_bytes=SCAN_RESPONSE_BYTES
+            )
     frame = read_frame(
         stdout,
         status_code,

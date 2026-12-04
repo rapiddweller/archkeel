@@ -73,7 +73,7 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-edge.kind-interface .map-edge-line { stroke-dasharray: 5 3; }
 .map-edge.dim { opacity: .18; }
 .map-edges.dense .map-edge { opacity: .16; }
-.map-edges.dense.selecting .map-edge.dim { opacity: .04; }
+.map-edges.dense.selecting .map-edge.dim { opacity: .1; }
 .map-edges.dense.selecting .map-edge:not(.dim), .map-edges.dense .map-edge:hover { opacity: 1; }
 .map-edge-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 .map-edge:is(:hover, :focus-within) .map-edge-line { stroke-width: 2.5; }

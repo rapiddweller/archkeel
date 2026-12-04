@@ -34,6 +34,10 @@ SCAN_PROTOCOL: Final = "archkeel-core-scan-2"
 # stops it after `_TIMEOUT_SECONDS` of silence, so a long cold compiler-facts build is no timeout
 # and a hung collector is. The ceiling bounds a core that moves and never answers.
 _HEARTBEAT: Final = b"archkeel-core-heartbeat\n"
+# The largest measured frame of this repository is 73 MB (the Explorer scan of ArchKeel itself).
+# The bound is seven times that: a larger frame would not fit the shell heap in any case.
+SCAN_RESPONSE_BYTES: Final = 512 << 20
+_CHUNK_BYTES: Final = 1 << 20
 _TIMEOUT_SECONDS: Final = 600
 _CEILING_SECONDS: Final = 2 * 3600
 # Git calls have no heartbeat: they keep one fixed limit.
@@ -188,9 +192,15 @@ def exchange(
         if max_output_bytes is None:
             pieces["out"] = process.stdout.read()
         else:
-            pieces["out"] = process.stdout.read(max_output_bytes + 1)
-            if len(pieces["out"]) > max_output_bytes:
-                oversized.set()
+            chunks: list[bytes] = []
+            size = 0
+            while chunk := process.stdout.read(_CHUNK_BYTES):
+                chunks.append(chunk)
+                size += len(chunk)
+                if size > max_output_bytes:
+                    oversized.set()
+                    break
+            pieces["out"] = b"".join(chunks)
 
     def write_stdin() -> None:
         assert process.stdin is not None

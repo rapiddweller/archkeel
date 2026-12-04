@@ -93,3 +93,34 @@ def test_an_oversized_response_stops_a_writer(tmp_path: Path) -> None:
 def test_a_response_at_the_byte_limit_is_accepted(tmp_path: Path) -> None:
     binary = _core(tmp_path, "sys.stdout.write('12345')\n")
     assert native_scan.exchange(binary, "scan", b"{}", max_output_bytes=5) == (b"12345", 0)
+
+
+def test_a_frame_larger_than_the_largest_measured_one_is_accepted(tmp_path: Path) -> None:
+    """The self scan of this repository gives 73 MB. The Verification bound must not refuse more."""
+    size = 80 << 20
+    binary = _core(tmp_path, f"sys.stdout.buffer.write(b'x' * {size})\n")
+    out, code = native_scan.exchange(
+        binary, "scan", b"{}", max_output_bytes=native_scan.SCAN_RESPONSE_BYTES
+    )
+    assert (len(out), code) == (size, 0)
+
+
+def test_a_verification_scan_and_a_target_read_use_the_same_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from archkeel.cli import core_only, core_target
+
+    seen: list[int | None] = []
+
+    def exchange(*args: object, max_output_bytes: int | None = None, **_: object):
+        seen.append(max_output_bytes)
+        return b"", 2
+
+    monkeypatch.setattr(core_only, "exchange", exchange)
+    monkeypatch.setattr(core_target, "exchange", exchange)
+    monkeypatch.setattr(core_only, "confirm", lambda binary: None)
+    project = core_only.ProjectRoot.of(tmp_path, None)
+    options = core_only.Options(command=core_only.Command.REPORT, config=project.config)
+    with pytest.raises(CoreError):  # the empty reply is refused after the call
+        core_only._exchange_scan(options, project, tmp_path / "core", [])
+    assert seen == [native_scan.SCAN_RESPONSE_BYTES]
