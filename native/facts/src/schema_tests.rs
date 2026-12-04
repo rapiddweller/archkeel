@@ -10,7 +10,7 @@ use super::{request_schema, request_text, schema, text, PATH, REQUEST_PATH};
 fn saved_reply_schema_comes_from_the_writer_type() {
     let schema = super::saved_reply_schema();
     let saved = &schema["$defs"]["SavedReply"];
-    assert_eq!(saved["properties"]["protocol_version"]["const"], "12.0.0");
+    assert_eq!(saved["properties"]["protocol_version"]["const"], "14.0.0");
     let facts = &schema["$defs"]["SavedFacts"];
     assert!(facts.to_string().contains("written_sites"));
     assert!(facts.to_string().contains("scope_premise"));
@@ -107,14 +107,13 @@ fn the_request_schema_lists_the_versions_of_the_one_list() {
 }
 
 #[test]
-fn every_request_version_gets_the_reply_of_protocol_11() {
+fn every_request_version_gets_the_current_collection_reply() {
     use crate::envelope::ProtocolVersion;
     use crate::protocol::reply_version;
     use crate::protocol::Version;
-    // AD-688: each native collector writes the 11.0.0 reply with its validation block.
     for version in Version::ALL {
         let reply = reply_version(*version).compressed();
-        assert_eq!(reply, Some(ProtocolVersion::V11), "{version:?}");
+        assert_eq!(reply, Some(ProtocolVersion::V13), "{version:?}");
     }
     assert_eq!(Version::V3.compressed(), None);
 }

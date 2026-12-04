@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The checks of the validation block of a protocol 11 reply (AD-688).
+//! The checks of the validation block introduced by protocol 11 (AD-688).
 //!
 //! The collector states its own table in the block: its registered capability sets, what an
 //! interface statement needs and the owner key of its standard library. The block can only add
@@ -12,8 +12,8 @@
 //! its key names the list of its adapter (`scan.rs`, `check.rs` of the core).
 //! A symbol statement needs a feature that writes the symbol of each import. Then the
 //! capabilities of the reply must be exactly one registered set, and an interface statement must
-//! agree with the need of the block. Each reply is a protocol 11 reply: the decode refuses an
-//! older one, which had no block. The store reads no language here.
+//! agree with the need of the block. The decode refuses replies older than protocol 11.
+//! The store reads no language here.
 
 use std::collections::BTreeSet;
 

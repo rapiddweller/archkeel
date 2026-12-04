@@ -74,7 +74,7 @@ fn shared_source_facts_keep_their_wire_bytes() {
     );
     let saved = super::SavedReply::new(&decoded);
     let saved: Value = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
-    assert_eq!(saved["protocol_version"], "12.0.0");
+    assert_eq!(saved["protocol_version"], "14.0.0");
     assert_eq!(saved["facts"]["source"], reply()["facts"]["source"]);
     assert_eq!(saved["facts"]["coverage"], reply()["facts"]["coverage"]);
     assert!(saved["facts"].get("written_sites").is_none());

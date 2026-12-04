@@ -227,12 +227,12 @@ fn a_saved_rust_reply_keeps_its_written_inventory_without_live_authority() {
     );
     assert_eq!(
         saved.reply().protocol_version,
-        archkeel_facts::envelope::ProtocolVersion::V12
+        archkeel_facts::envelope::ProtocolVersion::V14
     );
 }
 
 #[test]
-fn rust_archive_reads_legacy_and_rejects_a_damaged_inventory() {
+fn rust_archive_reads_current_replies_and_rejects_a_damaged_inventory() {
     use std::io::Read;
 
     let root = repository();
