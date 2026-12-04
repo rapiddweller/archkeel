@@ -26,6 +26,7 @@ use archkeel_facts::vocab::RouteWithheld;
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::Visitor;
+use ruff_python_ast::{Comprehension, Expr};
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -38,6 +39,31 @@ use visit::{Binding, Site, Uses, NAMESPACE};
 #[path = "uses_visit.rs"]
 mod visit;
 use crate::module::Module;
+
+impl Uses<'_, '_> {
+    fn comprehension<'a>(
+        &mut self,
+        generators: &'a [Comprehension],
+        values: [Option<&'a Expr>; 2],
+    ) {
+        let Some((first, rest)) = generators.split_first() else {
+            return;
+        };
+        self.visit_expr(&first.iter);
+        self.scopes.push(Scope::comprehension(generators));
+        self.visit_expr(&first.target);
+        for test in &first.ifs {
+            self.visit_expr(test);
+        }
+        for generator in rest {
+            self.visit_comprehension(generator);
+        }
+        for value in values.into_iter().flatten() {
+            self.visit_expr(value);
+        }
+        self.scopes.pop();
+    }
+}
 
 /// Read each source against the same scanned import and package facts.
 pub(super) fn escaped(
@@ -183,3 +209,7 @@ fn read(
 #[cfg(test)]
 #[path = "uses_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "uses_scope_tests.rs"]
+mod scope_tests;
