@@ -41,6 +41,7 @@ mod rules;
 mod scan;
 mod scan_contracts;
 mod section_rows;
+#[cfg(test)]
 mod system_topology;
 
 /// The exit code of a frame that names an unsupported or refused part.

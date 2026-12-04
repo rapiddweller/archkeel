@@ -201,6 +201,7 @@ fn group(
         // A group of directory boxes is a directory box; both are made by the report.
         directory: files,
         grouped: true,
+        system_part: false,
     }
 }
 
@@ -224,6 +225,7 @@ mod tests {
             rank: None,
             directory: false,
             grouped: false,
+            system_part: false,
         }
     }
 

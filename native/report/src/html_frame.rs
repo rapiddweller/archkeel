@@ -27,7 +27,8 @@ row! {
     pub(super),
     Location { path: String, line: i64 }
     Detail { source: String, target: Option<String>, cause: String, evidence: Vec<String>, possible: bool, members: Vec<String> }
-    Component { id: String, name: String, parent: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
+    Component { id: String, name: String, parent: Option<String>, part: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
+    SystemPart { id: String, title: String, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, provides: Vec<String> }
     Module { name: String, path: String, component: Option<String>, language: String }
     Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String> }
     Totals { components: usize, modules: usize, component_edges: usize, requires: usize, layers: usize }
@@ -79,6 +80,7 @@ pub(super) struct Frame {
     pub(super) topology: Option<Topology>,
     /// What crosses between the parts of a system: a crossing that is no import.
     pub(super) interfaces: Vec<Interface>,
+    pub(super) system_parts: Vec<SystemPart>,
     /// The title of the system of a system frame, empty for the run of one configuration.
     pub(super) system_title: String,
     /// The system that this page is a part of, when the request names one (E4).
@@ -190,6 +192,7 @@ impl Frame {
             topology: serde_json::from_value(frame["topology"].clone()).ok(),
             explain: field(frame, "explain"),
             interfaces: field(&frame["system"], "interfaces"),
+            system_parts: field(&frame["system"], "parts"),
             system_title: frame["system"]["title"]
                 .as_str()
                 .unwrap_or_default()

@@ -22,6 +22,7 @@
       }))),
     };
     if (ATLAS) {
+      ATLAS.components = [...(ATLAS.parts || []), ...ATLAS.components];
       ATLAS.modules = ATLAS.modules.map((module) => ({
         name: module.id, ...module, rank: null, evidence_ids: [], symbol_coverage: 0, symbols: null,
       }));
@@ -118,7 +119,7 @@
         members.get(owner.id).modules.push(module);
       }
       const nodes = [...members.values()].map(({ component, modules: inside }) => ({
-        id: component.id, label: component.label, kind: component.directory ? "package" : "component", component, group: inside.length,
+        id: component.id, label: component.label, kind: component.system_part ? "part" : component.directory ? "package" : "component", component, group: inside.length,
         entity: null, sourceGraph: null, sections: [], outside: false,
         meta: "Open the box to see its modules.",
         tooltip: `${component.label}: ${countLabel(inside.length, "module")}`,
@@ -192,7 +193,7 @@
       const declared = children.flatMap((component) => component.requires
         .filter((edge) => ids.has(edge.target_id)).map((edge) => ({ ...edge, source_id: component.id })));
       const nodes = children.map((component) => ({
-        id: component.id, label: component.label, kind: component.directory ? "package" : "component",
+        id: component.id, label: component.label, kind: component.system_part ? "part" : component.directory ? "package" : "component",
         entity: null, sourceGraph: null,
         meta: (component.layer_rank != null && component.groups > 1
           ? component.responsibilities[0] : component.responsibilities.join(" ").slice(0, 126)) || "Not declared",
@@ -246,7 +247,7 @@
       const path = (item) => componentRoute(item.id).map((parent) => parent.label).join(" / ");
       const modules = viewMode === "target" ? ATLAS.declared_modules : ATLAS.modules;
       return [
-        ...ATLAS.components.map((item) => ({ kind: "component", id: item.id, label: item.label,
+        ...ATLAS.components.map((item) => ({ kind: item.system_part ? "part" : "component", id: item.id, label: item.label,
           sub: [path(item), item.layer].filter(Boolean).join(" · "), status: item.status,
           text: `${item.label} ${item.path || ""} ${item.id} ${path(item)}`.toLowerCase() })),
         ...modules.map((item) => ({ kind: "module", id: item.id, label: item.name.split(".").at(-1),

@@ -255,6 +255,7 @@ fn directory(
         rank: None,
         directory: true,
         grouped: false,
+        system_part: false,
     }
 }
 

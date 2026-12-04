@@ -70,6 +70,7 @@
 
   // ---------- search (pure index + deterministic ranking) ----------
   const KIND = {
+    part: { order: 0, letter: "P", color: "var(--accent)", group: "Parts" },
     component: { order: 0, letter: "C", color: "var(--accent)", group: "Components" },
     module: { order: 1, letter: "M", color: "var(--ink-muted)", group: "Modules" },
     rule: { order: 2, letter: "R", color: "var(--line-strong)", group: "Rules" },
@@ -82,7 +83,7 @@
       (F.state().scene?.nodes || []).map((node) => node.id));
   }
   function openResult(row) {
-    if (row.kind === "component") showComponent(componentById.get(row.id));
+    if (row.kind === "component" || row.kind === "part") showComponent(componentById.get(row.id));
     else if (row.kind === "module") showModule(row.module);
     else showRule(row.rule);
   }
