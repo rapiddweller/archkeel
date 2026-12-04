@@ -12,6 +12,7 @@ from corpus_support import commit_tree
 from rust_repository import component, outcome, repository, rule
 from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
+from test_collector_false_pass_rust_unread_macro import PLANTS, D, _files
 
 pytestmark = needs_rustc_dev
 
@@ -105,3 +106,95 @@ def test_target_symbol_in_definition_module(release_core: Path, tmp_path: Path) 
     _rustc_accepts(tmp_path)
     _, result = outcome(tmp_path)
     assert runtime_statuses(result)["NO-PROFILE"] == "FAIL", result
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        "mod vocab; pub mod facade { pub use crate::vocab::Profile as Middle; } "
+        "pub use facade::Middle as Lang;",
+        "mod vocab; mod facade { pub use crate::vocab::Profile as Middle; } "
+        "pub use facade::Middle as Lang;",
+        "mod vocab; mod a { pub use crate::vocab::Profile as Middle; } "
+        "mod b { pub use crate::a::Middle as Next; } pub use b::Next as Lang;",
+        "mod vocab; mod a { pub use crate::vocab::Profile as Middle; } "
+        "mod b { pub use crate::a::*; } pub use b::Middle as Lang;",
+        "mod vocab; mod a { pub use crate::vocab::Profile as Middle; } "
+        "mod b { pub use crate::a::Middle as Other; } pub use b::Other as Lang;",
+    ],
+    ids=["public", "private", "three", "glob", "renamed"],
+)
+def test_intermediate_reexport_never_passes(release_core: Path, tmp_path: Path, base: str) -> None:
+    parts = (component("base", "base_crate"), component("app", "app", ("base",)))
+    rules = tuple(
+        rule(
+            name,
+            "forbidden_dependency",
+            source="native.app",
+            target="native",
+            target_symbol="Middle",
+            include_type_checking=True,
+            **options,
+        )
+        for name, options in (("NO-MIDDLE", {}), ("SOURCE-NAMES", {"source_symbol_only": True}))
+    )
+    rules += tuple(
+        rule(
+            identifier,
+            "forbidden_dependency",
+            source="native.app",
+            target="native",
+            target_symbol=symbol,
+            include_type_checking=True,
+        )
+        for identifier, symbol in (
+            ("NO-LANG", "Lang"),
+            ("NO-PROFILE", "Profile"),
+            ("NO-SAFE", "Safe"),
+        )
+    )
+    repository(
+        tmp_path,
+        release_core,
+        {
+            "crates/base/src/lib.rs": base,
+            "crates/base/src/vocab.rs": VOCAB + "pub struct Safe;\n",
+            "crates/app/src/lib.rs": ALIAS,
+        },
+        parts,
+        rules,
+        type_reach=False,
+    )
+    path = tmp_path / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.19.0"
+    path.write_text(json.dumps(contract))
+    commit_tree(tmp_path)
+    _rustc_accepts(tmp_path)
+    _, result = outcome(tmp_path)
+    statuses = runtime_statuses(result)
+    assert statuses["NO-MIDDLE"] in ("UNKNOWN", "FAIL"), result
+    assert statuses["SOURCE-NAMES"] in ("UNKNOWN", "FAIL"), result
+    assert statuses["NO-LANG"] == "FAIL", result
+    assert statuses["NO-PROFILE"] == "FAIL", result
+    assert statuses["NO-SAFE"] == "PASS", result
+    assert result["frame"]["status"] != "PASS", result
+
+
+def test_unmeasured_macro_expansion_keeps_its_hold(release_core: Path, tmp_path: Path) -> None:
+    source, _, _ = PLANTS["a procedural macro in a fn body, by path"]
+    forbidden = rule(
+        "NO-F",
+        "forbidden_dependency",
+        source="native.app.a",
+        target="native.app.d",
+        target_symbol="f",
+        include_type_checking=True,
+    )
+    repository(tmp_path, release_core, _files(source, D), rules=(forbidden,), type_reach=True)
+    _rustc_accepts(tmp_path)
+    _, result = outcome(tmp_path)
+    assert runtime_statuses(result)["NO-F"] in ("UNKNOWN", "FAIL"), result
+    assert result["frame"]["status"] != "PASS", result
+    assert result["frame"]["collection_gaps"], result
+    assert any(hold["gap_ids"] for hold in result["frame"]["rule_holds"]["NO-F"]), result

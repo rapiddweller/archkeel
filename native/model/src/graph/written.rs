@@ -136,6 +136,33 @@ impl DoorInventory {
         })
     }
 
+    /// Bindings with the same compiler identity as a written re-export use.
+    pub(crate) fn possible_reexport_names(&self, name: &str) -> Vec<(&Import, &str)> {
+        let mut found = Vec::new();
+        for config in &self.configurations {
+            for (used, imports) in &config.sites {
+                let Use::Entry {
+                    identity,
+                    origin: Some(_),
+                    ..
+                } = used
+                else {
+                    continue;
+                };
+                for binding in &config.bindings {
+                    if binding.exposed && binding.name == name && binding.identity == *identity {
+                        found.extend(
+                            imports
+                                .iter()
+                                .map(|import| (import, binding.module.as_str())),
+                        );
+                    }
+                }
+            }
+        }
+        found
+    }
+
     pub(super) fn read(facts: &WrittenSites) -> Self {
         let configurations = facts
             .configurations
