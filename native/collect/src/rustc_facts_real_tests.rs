@@ -12,6 +12,10 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "rustc_facts_seal_tests.rs"]
+#[cfg(unix)]
+mod seal_tests;
+
 /// The real runs use one test at a time to limit disk and CPU use.
 static REAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -230,7 +234,13 @@ fn failed_rebuild_does_not_publish_old_receipts(
     manifest: &Path,
 ) {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::write(raw.with_extension("index"), "corrupt").unwrap();
+    let receipt = std::fs::read_dir(raw)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(receipt, "stale").unwrap();
     let wrapper = cache.join("refuse-clean");
     let rustup = PathBuf::from(std::env::var("HOME").unwrap()).join(".cargo/bin/rustup");
     std::fs::write(
@@ -248,6 +258,57 @@ fn failed_rebuild_does_not_publish_old_receipts(
         .unwrap();
     assert!(!blocked.release.runs[0].complete);
     assert!(blocked.release.runs[0].run.units.is_empty());
+    assert!(!raw.with_extension("index").exists());
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
+fn a_binary_changed_during_a_cold_build_cannot_give_complete_receipts() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = scratch("changing-binary-cache");
+    let dir = scratch("changing-binary-workspace");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"changing_binary\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"changing_binary\"\nversion = \"0.0.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/lib.rs"),
+        "pub static DATA: &[u8] = include_bytes!(\"asset.bin\");\n",
+    )
+    .unwrap();
+    let asset = dir.join("src/asset.bin");
+    std::fs::write(&asset, [0xff]).unwrap();
+    let rustup = PathBuf::from(std::env::var("HOME").unwrap()).join(".cargo/bin/rustup");
+    let wrapper = cache.join("change-after-build");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nif [ \"$4\" = build ] && [ -n \"$AK_FACTS_DIR\" ]; then\n  \"{}\" \"$@\"\n  status=$?\n  printf x >> \"{}\"\n  exit \"$status\"\nfi\nexec \"{}\" \"$@\"\n",
+            rustup.display(),
+            asset.display(),
+            rustup.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let made = FactsTools { rustup: wrapper }
+        .produce(&dir, &dir.join("Cargo.toml"), &cache)
+        .map_err(|error| error.describe())
+        .unwrap();
+    assert!(made.release.runs.iter().all(|run| !run.complete));
+    for config in std::fs::read_dir(work_dirs(&cache).remove(0).join("indirect-release")).unwrap() {
+        assert!(!config.unwrap().path().join("raw.index").exists());
+    }
 }
 
 fn changed_bindings_rebuild(

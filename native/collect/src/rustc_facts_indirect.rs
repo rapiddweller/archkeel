@@ -7,7 +7,7 @@
 use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
-use crate::rustc_facts_records::{check_header, load, ReceiptIdentity};
+use crate::rustc_facts_records::{check_header, load, sources_match, ReceiptIdentity};
 use crate::rustc_facts_release_cache as release_cache;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
@@ -67,6 +67,11 @@ fn build_receipt(
         cmd
     };
     let hit = !force && release_cache::valid(&raw, job, &config.cfg_name(), keep_written);
+    match std::fs::remove_file(raw.with_extension("index")) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
     if !hit {
         if target.is_dir()
             && !run("clean")
@@ -111,26 +116,42 @@ fn build_receipt(
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
     if output.status.success() && !matched && !force {
+        eprintln!(
+            "rustc facts: {} has missing or incomplete receipts; rebuilding",
+            config.cfg_name()
+        );
         return build_receipt(job, config, keep_written, true);
     }
     let complete = output.status.success() && matched;
     let sealed = complete
-        .then(|| release_cache::seal(&raw, job, &config.cfg_name(), keep_written))
+        .then(|| release_cache::receipt_hashes(&raw, job, &config.cfg_name()))
         .flatten();
-    if hit && sealed.is_none() {
-        return build_receipt(job, config, keep_written, true);
+    if sealed.is_none() && (hit || complete) {
+        eprintln!(
+            "rustc facts: {} receipt validation failed",
+            config.cfg_name()
+        );
+        return if force {
+            None
+        } else {
+            build_receipt(job, config, keep_written, true)
+        };
     }
-    std::fs::create_dir_all(&published).ok()?;
-    for unit in &units {
-        let name = format!("{unit}.jsonl");
-        let bytes = std::fs::read(raw.join(&name)).ok()?;
-        if sealed
-            .as_ref()
-            .is_some_and(|hashes| hashes.get(&name) != Some(&sha256_hex(&bytes)))
-        {
+    release_cache::publish(&raw, &published, &units, sealed.as_ref())?;
+    if let Some(hashes) = &sealed {
+        if release_cache::seal(&raw, job, &config.cfg_name(), keep_written, hashes).is_none() {
+            eprintln!("rustc facts: {} receipt seal failed", config.cfg_name());
             return None;
         }
-        std::fs::write(published.join(name), bytes).ok()?;
+        if std::fs::copy(
+            raw.with_extension("index"),
+            published.with_extension("index"),
+        )
+        .is_err()
+        {
+            let _ = std::fs::remove_file(raw.with_extension("index"));
+            return None;
+        }
     }
     Some((published, units, complete))
 }
@@ -196,15 +217,17 @@ fn unit_target(path: &Path) -> Option<(String, String)> {
 pub(crate) fn read(
     receipts: Option<&CompilerReceipts>,
     facts: &Facts,
+    root: &Path,
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
     receipts
-        .map(|receipts| verified(receipts, facts))
+        .map(|receipts| verified(receipts, facts, root))
         .unwrap_or_default()
 }
 
 fn verified(
     receipts: &CompilerReceipts,
     facts: &Facts,
+    root: &Path,
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
     let inventory = &receipts.release;
     let mut complete = inventory.complete && !inventory.runs.is_empty();
@@ -237,7 +260,7 @@ fn verified(
                 continue;
             }
             let Some((files, observed, finished)) =
-                read_unit(&run.dir, (unit, &name), receipts, &inputs)
+                read_unit(&run.dir, (unit, &name), receipts, &inputs, root)
             else {
                 complete = false;
                 continue;
@@ -351,6 +374,7 @@ fn read_unit(
     identity: (&str, &str),
     receipts: &CompilerReceipts,
     inputs: &BTreeMap<&str, &str>,
+    root: &Path,
 ) -> Option<UnitObservation> {
     let text = std::fs::read_to_string(dir.join(format!("{}.jsonl", identity.0))).ok()?;
     let (header, rows, decoded) = load(&text)?;
@@ -365,6 +389,9 @@ fn read_unit(
         },
         inputs,
     )?;
+    if !sources_match(&header, root) {
+        return None;
+    }
     let mut observed = BTreeMap::new();
     let finished = observe(&rows, &mut observed);
     Some((files, observed, decoded && finished))
