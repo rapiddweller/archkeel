@@ -54,6 +54,7 @@ def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
 
 
 def _scope_order(db: sqlite3.Connection, owner: str, orders: dict[str, list[str]]) -> list[str]:
+    """The order of the nearest scope that declares layers; none when no scope above does."""
     seen: set[str] = set()
     while owner not in seen:
         seen.add(owner)

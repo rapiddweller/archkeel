@@ -47,10 +47,12 @@ function route(from, to, shift, boxes, width, bus) {
     if (Math.abs(from.bottom - to.bottom) < 4) {
         return [{ x: x1, y: from.bottom }, { x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: to.bottom }];
     }
-    const y2 = to.bottom + 5 + Math.abs(shift);
+    // A folded band is entered from the side that faces the source, so the arrowhead points at it.
+    const fromTop = to.bottom - to.top < 40 && to.top > from.bottom;
+    const y2 = fromTop ? to.top - 5 - Math.abs(shift) : to.bottom + 5 + Math.abs(shift);
     const laneX = (x1 + x2) / 2 < width / 2 ? 6 + bus * 3 : width - 6 - bus * 3;
     return [{ x: x1, y: from.bottom }, { x: x1, y: y1 }, { x: laneX, y: y1 }, { x: laneX, y: y2 },
-        { x: x2, y: y2 }, { x: x2, y: to.bottom }];
+        { x: x2, y: y2 }, { x: x2, y: fromTop ? to.top : to.bottom }];
 }
 export function routeEdges(response, anchors, facet) {
     const kinds = facets.find((item) => item.id === facet)?.kinds ?? [];
