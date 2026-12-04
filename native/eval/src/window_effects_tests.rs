@@ -2,13 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_contract::ParsedContract;
+use archkeel_contract::{fixed_runtime_load::FixedRuntimeLoadRule, ParsedContract};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{envelope::Reply, GapFact, Record, Section};
 use serde_json::{json, Value};
 
-use archkeel_model::{Graph, Model, Producer, Settings};
+use archkeel_model::{Cause, Graph, Model, ModelTree, Producer, Reason, Settings};
 
 const PAGE: &str = "shop.src.presentation.page_x2e_ts";
 const ORDER: &str = "shop.src.domain.order_x2e_ts";
@@ -61,8 +61,8 @@ fn add_execution(
 }
 
 #[test]
-fn a_return_path_through_another_window_keeps_both_windows_open(
-) -> Result<(), Box<dyn std::error::Error>> {
+fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn std::error::Error>>
+{
     let mut reply = empty_reply(|_| {})?;
     let mut contract: Value = serde_json::from_str(include_str!(
         "../../../fixtures/H-typescript/architecture-contract.json"
@@ -96,17 +96,15 @@ fn a_return_path_through_another_window_keeps_both_windows_open(
         let graph = Graph::derive(&ingested, settings).map_err(|reason| reason.to_string())?;
         assert!(graph.imports().is_empty());
         let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
-        let effects = super::analyze(&model);
-        assert_eq!(effects.len(), ingested.reply().facts.coverage.gaps.len());
-        assert!(effects.values().all(|effect| {
-            (effect.unproven || effect.rules.values().any(Option::is_none)) == (index > 0)
-        }));
+        let outcomes = crate::evaluate(&model, None);
+        assert_eq!(model.graph().windows().len(), index + 1);
+        assert_eq!(outcomes[0].result().windows().len(), 2 * index);
     }
     Ok(())
 }
 
 #[test]
-fn a_through_port_discharge_needs_the_provider_publication(
+fn an_execution_pair_holds_coverage_even_with_a_published_port(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let reply = empty_reply(|reply| {
         crate::gap_scope_tests::dropping(reply);
@@ -116,50 +114,87 @@ fn a_through_port_discharge_needs_the_provider_publication(
         reply["facts"]["validation"]["interface"]["feature"] = json!("rust-item-routes-v2");
     })?;
     let settings = crate::gap_scope_tests::dropping_settings().with_door_rules(true);
-    for (public, through, no_name_route, open, dropped) in [
-        (json!([]), json!([ORDER]), true, true, false),
-        (
-            json!([format!("{ORDER}:Order")]),
-            json!([ORDER]),
-            true,
-            true,
-            false,
-        ),
-        (json!([ORDER]), json!([ORDER]), true, false, false),
-        (json!([ORDER]), json!([ORDER]), false, true, false),
-        (json!([ORDER]), json!([]), true, true, true),
+    let mut reply = reply;
+    add_execution(&mut reply, EXECUTION, (PAGE, ORDER), ORDER, true)?;
+    let ingested = archkeel_store::ingest_typed(reply)?;
+    // AD-2260: publication and a grant do not approve a window or establish its effect.
+    for (public, through) in [
+        (json!([ORDER]), json!([ORDER])),
+        (json!([]), json!([ORDER])),
+        (json!([ORDER]), json!([])),
     ] {
-        let mut reply = reply.clone();
-        add_execution(&mut reply, EXECUTION, (PAGE, ORDER), ORDER, no_name_route)?;
-        let ingested = archkeel_store::ingest_typed(reply)?;
         let contract = crate::tests::contract(|contract| {
             contract.as_object_mut().unwrap().remove("declarations");
             contract["rules"]
                 .as_array_mut()
                 .unwrap()
-                .retain(|rule| rule["id"] == "REQUIRES");
+                .retain(|rule| rule["id"] == "REQUIRES" || rule["id"] == "LAYOUT");
             contract["components"][1]["requires"][0]["through"] = through;
             contract["components"][3]["public"] = public;
         })
         .ok_or("complete contract")?;
         let graph = Graph::derive(&ingested, settings.clone()).map_err(|why| why.to_string())?;
         assert!(graph.windows().contains_key(EXECUTION));
-        let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+        let tree =
+            ModelTree::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
+        let model = tree.root();
         let [gap] = model.pairs() else {
             return Err("one observed execution pair".into());
         };
         assert!(gap.observed && gap.execution);
-        assert_eq!(gap.no_name_route, no_name_route);
-        assert_eq!(crate::pair_dropped(&model, gap), dropped);
-        let effects = super::analyze(&model);
-        assert_eq!(super::keeps_pair(&model, gap, &effects), open);
-        let outcomes = crate::evaluate(&model, None);
-        let [outcome] = outcomes.as_slice() else {
-            return Err("one rule outcome".into());
+        assert!(gap.no_name_route);
+        assert!(!crate::pair_dropped(model, gap));
+        let rows = crate::evaluate_verification(
+            Ok(&tree),
+            None,
+            None,
+            None,
+            Some(&FixedRuntimeLoadRule::Standalone),
+        );
+        let evaluated = crate::decide_run(rows, Ok(&tree), false, &Default::default(), None)
+            .map_err(|gap| format!("{gap:?}"))?;
+        let (rows, run) = evaluated.into_parts();
+        let holds_window = |holds: &[Reason]| {
+            holds.iter().any(|reason| match reason {
+                Reason::NotComplete(Cause::PairGaps(pairs)) => {
+                    pairs.ids().iter().flatten().any(|id| id == EXECUTION)
+                }
+                _ => false,
+            })
         };
+        assert!(
+            holds_window(run.scope_holds().0),
+            "{:?}",
+            run.scope_holds().0
+        );
+        assert_eq!(run.observation(), crate::Conformity::Unknown);
+        assert_eq!(run.status(), crate::Conformity::Fail);
+        let outcomes = &rows.rules[0].1;
+        let requires = outcomes
+            .iter()
+            .find(|row| row.rule() == "REQUIRES")
+            .unwrap()
+            .result();
+        assert!(holds_window(requires.holds()));
+        assert_eq!(requires.conformity(), crate::Conformity::Unknown);
+        assert_eq!(requires.windows(), &[EXECUTION]);
+        let layout = outcomes
+            .iter()
+            .find(|row| row.rule() == "LAYOUT")
+            .unwrap()
+            .result();
+        assert!(layout.holds().is_empty(), "{:?}", layout.holds());
+        assert!(layout.windows().is_empty());
+        assert_eq!(layout.conformity(), crate::Conformity::Pass);
+        let (inventory, _) = rows.builtins.unwrap();
+        assert_eq!(inventory.result.conformity(), crate::Conformity::Fail);
+        assert_eq!(inventory.findings.as_ref().unwrap().len(), 1);
         assert_eq!(
-            outcome.result().windows(),
-            if open { &[EXECUTION][..] } else { &[] }
+            inventory
+                .violations()
+                .map(|window| window.id.as_str())
+                .collect::<Vec<_>>(),
+            [EXECUTION]
         );
     }
     Ok(())

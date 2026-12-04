@@ -35,9 +35,7 @@ use archkeel_model::{Model, PairGap};
 /// the collector cannot place a method of an `impl` block of another file (AD-357).
 pub(crate) fn holds(model: &Model, gap: &PairGap, rule: &Rule, reading: &Reads<'_>) -> bool {
     match rule {
-        Rule::CompleteRequires(_) => {
-            !crate::requires::pair_permitted(model, gap, crate::requires::Grants::Any)
-        }
+        Rule::CompleteRequires(_) => !crate::requires::pair_permitted(model, gap),
         _ => intersects(gap, reading),
     }
 }

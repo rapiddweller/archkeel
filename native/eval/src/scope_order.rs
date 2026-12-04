@@ -14,14 +14,13 @@ use crate::pair_reads::reads;
 use crate::proof::{self, Scope, State};
 use crate::receipts;
 use crate::scope_receipt::{dynamic_imports, identity, pair_holds, receipt, rescued, scan_roots};
-use crate::window_effects::PairEffects;
 use archkeel_model::{Cause, Held, Incomplete, Model, Part, Reason};
 
 /// What a scope proof is for: one rule of the contract, or the whole run.
 #[derive(Clone, Copy)]
 enum Subject<'a> {
     Rule(&'a Rule),
-    Run(RunCoverage, &'a PairEffects),
+    Run(RunCoverage),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -185,25 +184,19 @@ pub(crate) fn read_rule(
 /// `Ok` when the model saw the whole scope of the run: no source holds and no part is unread.
 #[cfg(test)]
 pub(crate) fn run(model: &Model) -> Result<(), Reason> {
-    run_causes(
-        model,
-        RunCoverage::All,
-        &crate::window_effects::analyze(model),
-        &Scope::of(model, None),
-    )
-    .0
-    .into_iter()
-    .next()
-    .map_or(Ok(()), Err)
+    run_causes(model, RunCoverage::All, &Scope::of(model, None))
+        .0
+        .into_iter()
+        .next()
+        .map_or(Ok(()), Err)
 }
 
 pub(crate) fn run_causes(
     model: &Model,
     coverage: RunCoverage,
-    effects: &PairEffects,
     scope: &Scope,
 ) -> (Vec<Reason>, bool) {
-    let subject = Subject::Run(coverage, effects);
+    let subject = Subject::Run(coverage);
     let mut carry = Carry::default();
     for &source in order(model, subject) {
         if let Err(reason) = read(model, source, subject, &mut carry, scope) {
@@ -252,7 +245,7 @@ fn read(
         Source::ScopedGaps => scoped_gaps(model, subject),
         Source::PageLoads => match subject {
             Subject::Rule(rule) if !crate::gap_effects::reads_page_loads(model, rule) => Ok(()),
-            Subject::Run(RunCoverage::Written, _) => Ok(()),
+            Subject::Run(RunCoverage::Written) => Ok(()),
             _ => crate::gap_effects::page_load_hold(model).map_or(Ok(()), Err),
         },
         Source::PairGaps => pair_gaps(model, subject, carry),
@@ -347,8 +340,8 @@ fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Resu
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
-        Subject::Run(RunCoverage::All, _) => crate::gap_effects::every(model),
-        Subject::Run(RunCoverage::Written, _) => None,
+        Subject::Run(RunCoverage::All) => crate::gap_effects::every(model),
+        Subject::Run(RunCoverage::Written) => None,
     };
     found.map_or(Ok(()), |scoped| {
         Err(Reason::NotComplete(Cause::ScopedGaps(scoped)))
@@ -367,12 +360,11 @@ fn pair_gaps(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(
             );
             Ok(())
         }
-        Subject::Run(_, effects) => {
+        Subject::Run(_) => {
             let kept = model
                 .pairs()
                 .iter()
                 .filter(|gap| !crate::requires::pair_dropped(model, gap))
-                .filter(|gap| crate::window_effects::keeps_pair(model, gap, effects))
                 .map(identity);
             holds(kept, Cause::PairGaps)
         }
@@ -392,11 +384,10 @@ fn holds<'a>(
 fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
         Subject::Rule(_) => Ok(()),
-        Subject::Run(_, effects) => {
+        Subject::Run(_) => {
             let rules = model.contract().rules();
             let dropped = model.pairs().iter().filter(|gap| {
                 crate::requires::pair_dropped(model, gap)
-                    && crate::window_effects::keeps_pair(model, gap, effects)
                     && rules
                         .iter()
                         .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))

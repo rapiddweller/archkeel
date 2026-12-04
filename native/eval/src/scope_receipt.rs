@@ -7,8 +7,8 @@
 
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
-use crate::pair_reads::{hold, reads, sides_match, Reads};
-use crate::requires::{pair_dropped, pair_permitted, Grants};
+use crate::pair_reads::{hold, intersects, intersects_window, reads, sides_match, Reads};
+use crate::requires::{pair_dropped, pair_permitted};
 use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
@@ -27,16 +27,17 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
         && pairs.iter().any(|gap| gap.observed && gap.dispatch);
     let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
-    let missing = |id: &str| !model.graph().windows().contains_key(id);
     let held = pairs
         .iter()
         .filter(|gap| !pair_dropped(model, gap))
-        .filter(|gap| missing(&gap.id))
-        .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| {
-            !matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap, Grants::Any)
-        })
-        .filter(|gap| crate::pair_reads::intersects(gap, &reading));
+            if gap.execution {
+                return intersects_window(model, gap, &reading);
+            }
+            reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target))
+                && (!matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
+                && intersects(gap, &reading)
+        });
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
         .then(|| open_sites(model, &reading))
         .into_iter()
@@ -45,7 +46,6 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let dropped = pairs
         .iter()
         .filter(|gap| pair_dropped(model, gap))
-        .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
         .map(identity);

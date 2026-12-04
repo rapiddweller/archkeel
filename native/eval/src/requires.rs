@@ -15,7 +15,7 @@ use crate::crossing::Crossing;
 use crate::provider_door::{covers_port, import_publication, published_names, published_path};
 
 pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
-    grant_covers(source, target, Grants::Any, |_| Some(true)) == Some(true)
+    grant_covers(source, target, |_| Some(true)) == Some(true)
 }
 
 pub(super) fn has_grants(source: &Component) -> bool {
@@ -23,9 +23,13 @@ pub(super) fn has_grants(source: &Component) -> bool {
 }
 
 fn symbol_port(source: &Component, target: &Component) -> bool {
-    grant_covers(source, target, Grants::ThroughOnly, |port| {
-        Some(port.contains(':'))
-    }) == Some(true)
+    source.requires().iter().flatten().any(|entry| {
+        entry.component() == target.label()
+            && entry
+                .through()
+                .iter()
+                .any(|port| port.as_text().contains(':'))
+    })
 }
 
 /// A possible publication route withholds a decision on the selected impl (AD-1136, #2069).
@@ -54,7 +58,7 @@ fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], mod
         owner.map_or_else(
             || has_grants(source),
             |provider| {
-                grant_covers(source, provider, Grants::Any, |port| {
+                grant_covers(source, provider, |port| {
                     let module = port.split_once(':').map_or(port, |(module, _)| module);
                     Some(in_scope(facade, module))
                 }) == Some(true)
@@ -113,14 +117,14 @@ pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Cr
             && (!import.under_type_checking() || import.symbol().is_none())
             && import.symbol() != Some("*");
         let (module, symbol) = (import.target_module(), import.symbol());
-        let grant = grant_covers(source, target, Grants::Any, |port| {
+        let grant = grant_covers(source, target, |port| {
             port_matches(port, module, symbol, named)
         });
         let public = import_publication(model, target, import, false).ok();
         let mut permission = both(grant, public);
         let assess = |publisher, module, symbol| {
             let publisher = components.get(publisher)?;
-            let grant = grant_covers(source, publisher, Grants::Any, |port| {
+            let grant = grant_covers(source, publisher, |port| {
                 port_matches(port, module, Some(symbol), symbols)
             });
             let public = covers_port(model, publisher, module, symbol).ok();
@@ -181,18 +185,10 @@ fn operand_port<'a>(
     None
 }
 
-/// Window proofs require an explicit port (AD-1860).
-#[derive(Clone, Copy)]
-pub(crate) enum Grants {
-    Any,
-    ThroughOnly,
-}
-
 /// Whether a requirement covers a known import or a possible edge without a proven symbol.
 fn grant_covers(
     source: &Component,
     target: &Component,
-    grants: Grants,
     mut assess: impl FnMut(&str) -> Option<bool>,
 ) -> Option<bool> {
     let mut undecided = false;
@@ -202,7 +198,7 @@ fn grant_covers(
         .flatten()
         .filter(|entry| entry.component() == target.label())
     {
-        if matches!(grants, Grants::Any) && entry.through().is_empty() {
+        if entry.through().is_empty() {
             return Some(true);
         }
         for port in entry.through() {
@@ -225,7 +221,7 @@ pub(super) fn permits_written(
     exposed: bool,
 ) -> bool {
     if published_path(provider, module, name, false, exposed) {
-        return grant_covers(caller, provider, Grants::Any, |port| {
+        return grant_covers(caller, provider, |port| {
             if prefix && name.is_none() && port.contains(':') {
                 return Some(port.split_once(':').is_some_and(|(at, _)| at == module));
             }
@@ -239,14 +235,14 @@ pub(super) fn permits_written(
     prefix
         && name.is_none()
         && published_names(provider, module).any(|published| {
-            grant_covers(caller, provider, Grants::Any, |port| {
+            grant_covers(caller, provider, |port| {
                 port_matches(port, module, Some(published), true)
             }) == Some(true)
         })
 }
 
 /// Whether an observed pair gap cannot change the decision of `complete_requires`.
-pub(crate) fn pair_permitted(model: &Model, gap: &PairGap, grants: Grants) -> bool {
+pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
     let [Some(source), Some(target)] = gap
         .owners
         .map(|owner| owner.and_then(|id| model.component_by_id(id)))
@@ -257,7 +253,7 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap, grants: Grants) -> bo
         && (source == target
             || (gap.no_name_route
                 && published_path(target, &gap.target, None, false, false)
-                && grant_covers(source, target, grants, |port| {
+                && grant_covers(source, target, |port| {
                     port_matches(port, &gap.target, None, false)
                 }) == Some(true)))
 }
@@ -267,7 +263,8 @@ pub fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
     use archkeel_contract::CycleLevel;
     use archkeel_facts::profile_traits::PairGapDrop;
     let contract = model.contract();
-    if model.graph().observed().analysis().pair_gap_drop != PairGapDrop::Allowed
+    if gap.execution
+        || model.graph().observed().analysis().pair_gap_drop != PairGapDrop::Allowed
         || named(contract, [&gap.source, &gap.target])
         || contract.rules().iter().any(|rule| {
             matches!(rule, Rule::NoComponentCycles(cycle)
@@ -287,7 +284,7 @@ pub fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
             .component_by_id(from)
             .zip(model.component_by_id(to))
             .is_some_and(|(source, target)| {
-                grant_covers(source, target, Grants::Any, |_| Some(false)) == Some(true)
+                grant_covers(source, target, |_| Some(false)) == Some(true)
             })
 }
 

@@ -162,7 +162,6 @@ pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
         hold,
         None,
         &WindowApprovals::decide(model),
-        &window_effects::analyze(model),
         &proof::Scope::of(model, None),
     )
 }
@@ -173,7 +172,6 @@ fn evaluate_scanned(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
-    effects: &window_effects::PairEffects,
     scope: &proof::Scope,
 ) -> Vec<Outcome> {
     let rules = model.contract().rules();
@@ -187,7 +185,6 @@ fn evaluate_scanned(
                 tree_hold,
                 test_scope,
                 approvals,
-                effects,
                 (scope, &component_cycles),
             )
         })
@@ -212,11 +209,10 @@ pub fn evaluate_verification<'m>(
         .flat_map(|(tree, scope)| tree.models().map(move |model| (model, scope)))
         .map(|(model, scope)| {
             let decisions = WindowApprovals::decide(model);
-            let effects = window_effects::analyze(model);
-            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, &effects, scope);
+            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, scope);
             coverage.insert(
                 model.serial(),
-                scope_order::run_causes(model, scope_order::RunCoverage::All, &effects, scope),
+                scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
             );
             approvals.insert(model.serial(), decisions);
             (model, rows)
@@ -253,14 +249,7 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
     let scope = proof::Scope::of(tree.root(), Some(tree));
     tree.models()
         .flat_map(|model| {
-            evaluate_scanned(
-                model,
-                None,
-                None,
-                &WindowApprovals::decide(model),
-                &window_effects::analyze(model),
-                &scope,
-            )
+            evaluate_scanned(model, None, None, &WindowApprovals::decide(model), &scope)
         })
         .collect()
 }
@@ -296,7 +285,6 @@ fn outcome(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
-    effects: &window_effects::PairEffects,
     (scope, component_cycles): (&proof::Scope, &OnceCell<Vec<ComponentCycle>>),
 ) -> Outcome {
     #[cfg(feature = "test-rule-count")]
@@ -357,7 +345,7 @@ fn outcome(
     };
     let evidence = decide::RuleEvidence {
         holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope, assessed_holds),
-        windows: window_effects::rule_windows(model, rule, effects),
+        windows: window_effects::rule_windows(model, rule),
         premises: premises::for_rule(model, rule, public.stated_users),
     };
     let mut outcome = decide::decide(

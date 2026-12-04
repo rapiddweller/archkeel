@@ -73,6 +73,10 @@ pub(crate) fn reads_dispatch_windows(kind: RuleKind) -> bool {
         || matches!(by_kind(kind), Reads::Interface | Reads::Every)
 }
 
+pub(crate) fn intersects_window(model: &Model, gap: &PairGap, reading: &Reads<'_>) -> bool {
+    (model.selects(&gap.source) || matches!(reading, Reads::Cycles(..))) && intersects(gap, reading)
+}
+
 pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
     if !gap.observed {
         return true;

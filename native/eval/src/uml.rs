@@ -232,7 +232,7 @@ fn scope_evidence(
         }
     }
     use crate::scope_order::{run_causes, RunCoverage};
-    let (mut holds, _) = run_causes(model, RunCoverage::Written, &Default::default(), scope);
+    let (mut holds, _) = run_causes(model, RunCoverage::Written, scope);
     let dropped = model.pairs().iter().filter(|gap| {
         crate::requires::pair_dropped(model, gap)
             && (modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str()))
