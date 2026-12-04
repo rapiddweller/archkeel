@@ -390,7 +390,6 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     assert {stub["id"] for stub in functions["stubs"]} == {
         "definition:target",
         "module:b.other",
-        "module:a.main",
     }
     topology["modules"].extend(
         {"name": f"a.extra{index}", "path": "src/a/main.py", "component": "A"}

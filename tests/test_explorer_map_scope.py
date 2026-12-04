@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Verify the union of complete map pages and their underlying evidence."""
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -58,19 +59,22 @@ def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
     topology = {
         "version": 1,
         "system_parts": [{"id": "first", "title": "First"}, {"id": "second", "title": "Second"}],
-        "components": [{"id": owner, "name": owner, "parent": None} for owner in ("A", "B")],
+        "components": [
+            {"id": owner, "name": owner, "parent": None, "part": part}
+            for owner, part in (("A", "first"), ("B", "second"))
+        ],
         "modules": [
             {
                 "name": name,
                 "component": owner,
                 "path": name + ".rs",
-                "part": part,
+                "part": "first",
                 "language": "rust",
             }
-            for name, owner, part in (("inside", "A", "first"), ("outside", "B", "second"))
+            for name, owner in (("inside", "A"), ("outside", "B"))
         ],
         "edges": [],
-        "explorer": [{"language": "python", "symbols": definitions, "calls": calls}],
+        "explorer": [{"part": "first", "language": "rust", "symbols": definitions, "calls": calls}],
     }
     path = tmp_path / "scope.sqlite"
     publish_snapshot(
@@ -79,7 +83,7 @@ def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    args = {"parent": "module:inside", "view": "hierarchy"}
+    args = {"parent": 'module@["first","inside"]', "view": "hierarchy"}
     paged = {key: {} for key in ("items", "groups", "stubs", "edges")}
     cursor = ""
     while True:
@@ -97,23 +101,29 @@ def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
             break
         cursor = page["next_cursor"]
     assert set(paged["items"]) == {
-        "definition:" + row["id"] for row in definitions if row["module"] == "inside"
+        f'definition@["first","{row["id"]}"]' for row in definitions if row["module"] == "inside"
     }
     assert set(paged["stubs"]) == {
-        "definition:" + row["id"] for row in definitions if row["module"] == "outside"
+        f'definition@["first","{row["id"]}"]' for row in definitions if row["module"] == "outside"
     }
     assert all(row["language"] == "rust" for row in paged["items"].values())
-    assert set(paged["edges"]) == {"relation:call:" + row["id"] for row in calls}
-    external = paged["stubs"]["definition:external"]
-    assert external["stub"] and external["parent"] == "module:outside"
+    facts = {edge["fact_id"]: edge for edge in paged["edges"].values()}
+    assert set(facts) == {row["id"] for row in calls}
+    external = paged["stubs"]['definition@["first","external"]']
+    assert external["stub"] and external["parent"] == 'module@["first","outside"]'
     assert [row["id"] for row in external["context"]] == [
         "part:second",
         "component:B",
-        "module:outside",
+        'module@["first","outside"]',
     ]
     for relation, endpoint in (("out", "target"), ("in", "source")):
-        assert paged["edges"]["relation:call:" + relation][endpoint] == external["id"]
-    assert paged["edges"]["relation:call:open"]["target"] is None
+        assert facts[relation][endpoint] == external["id"]
+    assert facts["open"]["target"] is None
+    assert facts["open"]["origin"] == "observed_static"
+    assert facts["open"]["scope_class"] == "untargeted"
+    assert facts["out"]["scope_class"] == "boundary"
+    assert page["scope_counts"]["untargeted"] == {"drawn": 0, "underlying": 1, "not_drawn": 1}
+    assert page["scope_counts"]["boundary"] == {"drawn": 207, "underlying": 207, "not_drawn": 0}
     with pytest.raises(ValueError, match="invalid map cursor"):
         query(path, tmp_path, "map", args | {"cursor": cursor, "parent": "part:first"})
 
@@ -121,7 +131,7 @@ def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
     assert [row["id"] for row in part["items"]] == ["component:A"]
     outbound = next(edge for edge in part["edges"] if edge["target"] == external["id"])
     listed = query(path, tmp_path, "relations", {"aggregate": outbound["aggregate_id"]})
-    assert listed["count"] == 1 and listed["items"][0]["id"] == "relation:call:out"
+    assert listed["count"] == 1 and listed["items"][0]["fact_id"] == "out"
 
 
 def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -> None:
@@ -129,10 +139,12 @@ def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -
         "version": 1,
         "components": [{"id": name, "name": name, "parent": None} for name in ("A", "B")],
         "modules": [
-            {"name": "a", "path": "a.rs", "component": "A"},
-            {"name": "b", "path": "b.rs", "component": "B"},
+            {"name": "a", "path": "a.rs", "component": "A", "part": "core"},
+            {"name": "b", "path": "b.rs", "component": "B", "part": "core"},
         ],
-        "edges": [{"id": "model", "source": "a", "target": "b", "resolution": "resolved"}],
+        "edges": [
+            {"id": "model", "source": "a", "target": "b", "resolution": "resolved", "part": "core"}
+        ],
         "explorer": [
             {
                 "part": "core",
@@ -202,3 +214,32 @@ def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -
     [site] = query(path, tmp_path, "relations", {"aggregate": site["aggregate_id"]})["items"]
     assert site["evidence_ids"] == ["E1"]
     assert query(path, tmp_path, "evidence", {"relation": site["id"]})["items"][0]["path"] == "a.rs"
+
+
+def test_part_layers_follow_frame_order_and_open_direct_components(tmp_path: Path) -> None:
+    topology = {
+        "version": 1,
+        "system_parts": [{"id": "core", "title": "Core"}],
+        "components": [{"id": "A", "name": "A", "parent": None, "part": "core", "layer": "model"}],
+        "layers": [{"part": "core", "layers": ["foundation", "model", "eval"]}],
+        "modules": [],
+        "edges": [],
+    }
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, topology, tmp_path)
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": topology}),))
+
+    path = tmp_path / "layers.sqlite"
+    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "UNKNOWN")
+    layers = query(path, tmp_path, "map", {"parent": "part:core", "view": "hierarchy"})["items"]
+    assert [(item["kind"], item["name"], item["layer_rank"]) for item in layers] == [
+        ("layer", "foundation", 0),
+        ("layer", "model", 1),
+        ("layer", "eval", 2),
+    ]
+    components = query(path, tmp_path, "map", {"parent": layers[1]["id"], "view": "hierarchy"})
+    assert [(item["id"], item["layer_rank"], item["parent"]) for item in components["items"]] == [
+        ("component:A", 1, layers[1]["id"]),
+    ]

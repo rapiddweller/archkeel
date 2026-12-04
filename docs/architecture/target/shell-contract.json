@@ -907,6 +907,7 @@
       "exact_modules": [
         "archkeel.explorer_hierarchy",
         "archkeel.explorer_map",
+        "archkeel.explorer_map_relations",
         "archkeel.explorer_queries",
         "archkeel.explorer_records",
         "archkeel.explorer_source",

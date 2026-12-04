@@ -24,7 +24,6 @@ from .explorer_records import (
     _calls,
     _coverage,
     _endpoint,
-    _fact_locations,
     _imports,
     _key,
     _module_endpoint,
@@ -142,15 +141,15 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             raise ValueError("invalid Explorer part")
         observed: set[str] = set()
         for file in _records(part.get("files")):
-            module = _text(file, "module")
-            if scope is not None and module in observed:
-                raise ValueError(f"repeated module {module} in part {scope}")
-            observed.add(module)
-            key = _key("module", module, scope)
+            module_name = _text(file, "module")
+            if scope is not None and module_name in observed:
+                raise ValueError(f"repeated module {module_name} in part {scope}")
+            observed.add(module_name)
+            key = _key("module", module_name, scope)
             if key not in module_keys:
                 element(
                     key,
-                    module,
+                    module_name,
                     "module",
                     "system",
                     {
@@ -438,8 +437,7 @@ def query(
             raise ValueError("snapshot belongs to another repository")
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
-        coverage_row = _object(json.loads(coverage))
-        result = {"snapshot": path.stem, "coverage": coverage_row}
+        result = {"snapshot": path.stem, "coverage": json.loads(coverage)}
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
