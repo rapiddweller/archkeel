@@ -1205,9 +1205,8 @@
         "native.archkeel_eval:evaluate",
         "native.archkeel_eval:evaluate_tree",
         "native.archkeel_eval:evaluate_verification",
+        "native.archkeel_eval:interface_lifecycle",
         "native.archkeel_eval:pair_dropped",
-        "native.archkeel_eval:published_path",
-        "native.archkeel_eval:publishes",
         "native.archkeel_eval:rule_window_kinds",
         "native.archkeel_eval:shape",
         "native.archkeel_eval:static_serving"
@@ -1280,6 +1279,7 @@
         "native.archkeel_eval.direction",
         "native.archkeel_eval.external",
         "native.archkeel_eval.interface",
+        "native.archkeel_eval.interface_lifecycle",
         "native.archkeel_eval.interface_written",
         "native.archkeel_eval.layout",
         "native.archkeel_eval.provider_door",
@@ -1290,7 +1290,8 @@
         "native.archkeel_eval.unused_public"
       ],
       "responsibilities": [
-        "Decide requires and interface permissions over observed crossings. Select construct sites and check their receipt against producer evidence.",
+        "Decide requires and interface permissions over observed crossings. Assess the use of public and planned interface entries.",
+        "Select construct sites and check their receipt against producer evidence.",
         "Apply direction selectors, rule allowances and pair drop rules to Model evidence. Write the resulting violations and allowance findings."
       ],
       "forbidden_responsibilities": [
@@ -1360,10 +1361,9 @@
         "native.archkeel_eval.external:dependency_named",
         "native.archkeel_eval.external:dependency_scope",
         "native.archkeel_eval.interface:check",
+        "native.archkeel_eval.interface_lifecycle:interface_lifecycle",
         "native.archkeel_eval.layout:check",
         "native.archkeel_eval.provider_door:interface_crossings",
-        "native.archkeel_eval.provider_door:published_path",
-        "native.archkeel_eval.provider_door:publishes",
         "native.archkeel_eval.provider_door:unresolved_publications",
         "native.archkeel_eval.published:PublicUse",
         "native.archkeel_eval.published:Unused",
@@ -2286,15 +2286,14 @@
       "layer": "core",
       "packages": [
         "native.archkeel_core.hygiene",
-        "native.archkeel_core.hygiene_entries",
         "native.archkeel_core.hygiene_graph",
-        "native.archkeel_core.hygiene_interface",
         "native.archkeel_core.hygiene_pairs",
         "native.archkeel_core.hygiene_refs",
         "native.archkeel_core.provenance"
       ],
       "responsibilities": [
-        "Check the hygiene of the contract tree against its provenance documents: references, marked graphs, component pairs, interface lifecycle and boundary rows (AD-466, AD-514, AD-550)."
+        "Check the hygiene of the contract tree against its provenance documents: references, marked graphs and component pairs (AD-466, AD-550).",
+        "Publish interface lifecycle findings from Eval (AD-514)."
       ],
       "forbidden_responsibilities": [
         "Deciding a rule of the contract."
@@ -2341,12 +2340,11 @@
         {
           "component": "eval",
           "through": [
+            "native.archkeel_eval:interface_lifecycle",
             "native.archkeel_eval:pair_dropped",
-            "native.archkeel_eval:published_path",
-            "native.archkeel_eval:publishes",
             "native.archkeel_eval:RunRows"
           ],
-          "rationale": "Read the evaluated pair category, publication use and unused allowances.",
+          "rationale": "Publish evaluated interface lifecycle findings, pair categories and unused allowances.",
           "decided_by": "architect"
         },
         {

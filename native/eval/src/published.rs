@@ -27,6 +27,14 @@ use archkeel_contract::{PublicItemKind, Rule, UnusedPublic};
 
 use archkeel_model::{in_scope, owner_of, Hygiene, Import, Model, PublicItem, Reason, Resolved};
 
+/// Read the recorded names of the route, with the original path used by the item index.
+pub(super) fn named_route(import: &Import) -> impl Iterator<Item = (&str, &str, &str)> {
+    import.reexport_chain().iter().filter_map(|path| {
+        let (module, name) = path.rsplit_once('.')?;
+        Some((path.as_str(), module, name))
+    })
+}
+
 /// What the model observed about a public item with no proven user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unused<'a> {
@@ -354,10 +362,12 @@ impl<'a> Users<'a> {
                     && import.symbols_known()
                 {
                     self.written.insert(key.clone());
-                    self.written.extend(import.reexport_chain().iter().cloned());
+                    self.written
+                        .extend(named_route(import).map(|(path, ..)| path.to_owned()));
                 }
                 self.named.insert(key);
-                self.named.extend(import.reexport_chain().iter().cloned());
+                self.named
+                    .extend(named_route(import).map(|(path, ..)| path.to_owned()));
                 if !import.route_complete() || !import.symbols_known() {
                     self.unproven.insert(name.to_owned());
                 }
@@ -376,7 +386,8 @@ impl<'a> Users<'a> {
             Some("*") | None => (!self.open.contains(target)).then(|| target.to_owned()),
             Some(name) => {
                 self.reached.insert(format!("{target}.{name}"));
-                self.reached.extend(import.reexport_chain().iter().cloned());
+                self.reached
+                    .extend(named_route(import).map(|(path, ..)| path.to_owned()));
                 None
             }
         }

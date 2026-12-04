@@ -30,7 +30,6 @@ use archkeel_model::{
 
 use crate::contract::Usable;
 use crate::hygiene_graph::{self, Pair};
-use crate::hygiene_interface;
 use crate::hygiene_pairs;
 use crate::hygiene_refs;
 use crate::provenance::Documents;
@@ -242,7 +241,7 @@ fn interface(
         found.gap(place, "interface", INTERFACE);
         return;
     };
-    for (finding, action) in hygiene_interface::findings(tree, inside, index) {
+    for (finding, action) in archkeel_eval::interface_lifecycle(tree, inside, index) {
         let parts = vec![finding.2.clone()];
         found.insert(place, finding, parts, action);
     }

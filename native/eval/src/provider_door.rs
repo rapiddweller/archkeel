@@ -29,7 +29,7 @@ pub(super) fn published_names<'a>(
 }
 
 /// Decide whether the provider publishes the path with the given binding evidence.
-pub fn published_path(
+pub(super) fn published_path(
     provider: &Component,
     module: &str,
     name: Option<&str>,
@@ -344,7 +344,7 @@ pub(super) fn covers_port(
 /// `interface_covers_import` for a count of uses (AD-514): whether the route of an import reaches
 /// a public entry of `target`. A hop that the survey cannot read counts as not reaching it, so a
 /// caller that counts uses never counts one that it cannot prove.
-pub fn publishes(
+pub(super) fn publishes(
     model: &Model,
     target: &Component,
     module: &str,

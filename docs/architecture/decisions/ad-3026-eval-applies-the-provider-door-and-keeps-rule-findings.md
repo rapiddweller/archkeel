@@ -19,6 +19,8 @@ An operation can use a facade grant only when compiler evidence identifies the f
 A binding in an unrelated facade gives no permission. A possible but unproved route gives a hold.
 One assessment of `complete_requires` retains unresolved implementation publication and other
 undecided permissions as separate holds. A proven violation still gives FAIL.
+Eval assesses whether a use reaches a `public` or `planned` entry (AD-514). Core publishes the
+finding with its existing ID, reason and action.
 
 `interface_boundary` checks each applicable crossing even if `forbidden_dependency` fails on it.
 Each rule keeps its own finding ID and cites the original evidence.
@@ -35,7 +37,7 @@ Neither result follows from the rule under check.
 |---|---|---|
 | Requires permission | Remove Model's `crossings`, `grant_covers`, `port_matches` and `published_impl` exports. Remove written `Policy` and move grant checks out of ownership. | Eval reads `OwnedImport`, `WrittenCrossing`, `WrittenRoute`, the selected domain and producer coverage. |
 | Construct assessment | Remove Model's `construct_matches`, `construct_receipt`, `contract_word` and inventory `Work` exports. | Eval reads `Constructs` and `ConstructSite` once per rule and contract part. Core hygiene uses the unused allowances from the same outcome as the findings and holds. |
-| Interface conformance | Move `Crossing`, `Publication` and interface assessment to Eval. Remove Model's `interface_crossings`, `interface_publications`, `unresolved_publications` and `publishes` exports. | Eval reads the same crossings, written publications, exposure and withheld routes. Core hygiene asks Eval whether a use reaches a publication. |
+| Interface conformance | Move `Crossing`, `Publication` and interface assessment to Eval. Remove Model's `interface_crossings`, `interface_publications`, `unresolved_publications` and `publishes` exports. | Eval reads the same crossings, written publications, exposure and withheld routes. Core consumes Eval's lifecycle findings. |
 | Written coverage | Remove Model's `unresolved_written_sites` receipt. | Eval reads unresolved site identity, cause and original evidence. The UML comparison also uses this evidence in its own scope. |
 | Direction rules and allowances | Remove Model's dependency and layer selectors, symbol matching, and allowance checks. | Model finds shortest import paths within each observed configuration. Eval supplies edge and node filters, then applies exemptions and decides holds. Core uses allowance rows from the rule outcome. |
 | Pair gaps | Remove Model's drop candidates and rule positions. | Model measures strongly connected members over observed and possible edges at both levels. The module graph is shared by the root and mounts. Eval applies selector names, rule scopes, profile policy, and grants. |
@@ -56,6 +58,9 @@ These controls check that behavior:
 - Rust operations: compare a facade on the actual receiver path with an unrelated re-export.
   An unproved receiver route stays UNKNOWN if another facade can supply permission.
 - Interface: add an exact forbidden rule to the same Python scan. Both rules fail and cite the same original evidence.
+- Interface lifecycle: compare the full hygiene rows for the Python lifecycle plants and the
+  M-review-workflow variants. The assessment shares named route evidence with `unused_public`.
+  The rule's item inventory cannot replace a lifecycle check on a contract entry.
 - Construct: a proven violation survives the matching work limit. A missing construct receipt cannot give PASS.
   A scan counts one assessment per construct rule, including rules with hygiene findings.
 - Mount: keep a symbol hold and a mount-chain hold alongside a proven crossing in one run.

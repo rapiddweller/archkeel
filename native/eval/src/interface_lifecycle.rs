@@ -10,7 +10,7 @@
 //! reached by no import (`interface.unused`, `interface.missing`,
 //! `interface.usage_unknown`), or when a built `planned` entry is reached (`interface.planned_built`).
 //!
-//! The core reads the imports. It counts only a use that it can prove, and it names each other case:
+//! Eval reads the imports and distinguishes these lifecycle results:
 //!
 //! - a component that receives imports and has no `public` entry: `interface.undeclared`;
 //! - an import counts when it crosses components, or crates of one component (AD-622);
@@ -25,13 +25,13 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::hygiene_entries::written_entry;
 use archkeel_contract::policy::InsideMount;
 use archkeel_contract::Component;
-use archkeel_eval::publishes;
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{withheld_cause, withheld_hops, ComponentId, Graph, Import, Model, ModelTree};
 
-use crate::hygiene_refs::Finding;
+use crate::provider_door::{published_path, publishes};
+use crate::published::named_route;
 
 /// The two answers to `interface.usage_unknown` (#1963): the action word of each, and its text.
 const NO_IMPORT: (&str, &str) = (
@@ -50,10 +50,14 @@ const IMPORT_SEEN: (&str, &str) = (
 );
 
 /// A finding, and the word of the action that it asks for when its code has more than one.
-pub(crate) type Row = (Finding, Option<&'static str>);
+type Row = ((GapKind, String, String, String), Option<&'static str>);
 
 /// The findings of the contract of `index` (the root when `None`) in the order of its components.
-pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<usize>) -> Vec<Row> {
+pub fn interface_lifecycle(
+    tree: &ModelTree,
+    mounts: &[InsideMount],
+    index: Option<usize>,
+) -> Vec<Row> {
     let Some(model) = index.map_or(Some(tree.root()), |at| tree.mounts().get(at)) else {
         return Vec::new();
     };
@@ -70,6 +74,9 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
     for (position, component) in model.contract().components().iter().enumerate() {
         let records = uses.get(component.label().as_text());
         let records: &[&Import] = records.map_or(&[], Vec::as_slice);
+        let written = written
+            .get(component.label().as_text())
+            .map_or(&[][..], Vec::as_slice);
         let place = format!("{root}/{position}");
         match component.public() {
             None if !records.is_empty() => found.push((
@@ -87,12 +94,7 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
                 entries
                     .iter()
                     .enumerate()
-                    .filter(|(_, entry)| {
-                        !used(entry.as_text(), records)
-                            && !written
-                                .get(component.label().as_text())
-                                .is_some_and(|records| written_entry(records, entry.as_text()))
-                    })
+                    .filter(|(_, entry)| !used(entry.as_text(), records, written))
                     .map(|(item, entry)| {
                         unknown(format!("{place}/public/{item}"), entry.as_text(), records)
                     }),
@@ -106,7 +108,7 @@ pub(crate) fn findings(tree: &ModelTree, mounts: &[InsideMount], index: Option<u
                 continue;
             }
             let pointer = format!("{place}/planned/{item}");
-            found.push(if used(text, records) {
+            found.push(if used(text, records, &[]) {
                 (
                     (
                         archkeel_facts::reason::GapKind::InterfacePlannedBuilt,
@@ -156,7 +158,7 @@ fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
             .component(&to)
             .and_then(|id| model.component_by_id(id))
             .is_some_and(|provider| {
-                archkeel_eval::published_path(
+                published_path(
                     provider,
                     &binding.module,
                     Some(&binding.name),
@@ -370,7 +372,7 @@ fn reached(model: &Model, import: &Import, label: String) -> Option<String> {
         .planned()
         .iter()
         .flatten()
-        .any(|entry| used(entry.as_text(), &[import]));
+        .any(|entry| used(entry.as_text(), &[import], &[]));
     (public || planned).then_some(label)
 }
 
@@ -439,43 +441,23 @@ fn published(tree: &ModelTree, mounts: &[InsideMount], at: usize, import: &Impor
 /// `_entry_used`: a name of the route reaches the entry, or the import names the entry's module
 /// without a symbol of its own (`module` entry) or with unread symbols. A literal import call
 /// names a module namespace (AD-1920). Other call-form imports prove no use (AD-514).
-fn used(entry: &str, records: &[&Import]) -> bool {
-    let (module, colon, name) = match entry.split_once(':') {
-        Some((module, name)) => (module, true, name),
-        None => (entry, false, ""),
-    };
-    let entry = Entry {
-        module,
-        colon,
-        name,
-    };
-    records
-        .iter()
-        .filter(|record| !record.unbound_type())
-        .any(|record| entry.reached_by(record))
-}
-
-/// A `public` or `planned` entry: its module, whether it names a symbol, and the symbol.
-struct Entry<'e> {
-    module: &'e str,
-    colon: bool,
-    name: &'e str,
-}
-
-impl Entry<'_> {
-    fn reached_by(&self, record: &Import) -> bool {
-        if record.call_form() {
-            return !self.colon
-                && record.module_namespace()
-                && record.target_module() == self.module;
-        }
-        let hop = |hop: &String| {
-            hop.rsplit_once('.').is_some_and(|(module, name)| {
-                module == self.module && (!self.colon || name == self.name)
+fn used(entry: &str, records: &[&Import], written: &[(String, String)]) -> bool {
+    let (module, name) = entry
+        .split_once(':')
+        .map_or((entry, None), |(module, name)| (module, Some(name)));
+    let matches = |at: &str, symbol: &str| at == module && name.is_none_or(|name| name == symbol);
+    written.iter().any(|(at, symbol)| matches(at, symbol))
+        || records
+            .iter()
+            .filter(|record| !record.unbound_type())
+            .any(|record| {
+                if record.call_form() {
+                    return name.is_none()
+                        && record.module_namespace()
+                        && record.target_module() == module;
+                }
+                let module_import =
+                    record.target_module() == module && (name.is_none() || !record.symbols_known());
+                module_import || named_route(record).any(|(_, at, symbol)| matches(at, symbol))
             })
-        };
-        let module_import =
-            record.target_module() == self.module && (!self.colon || !record.symbols_known());
-        record.reexport_chain().iter().any(hop) || module_import
-    }
 }
