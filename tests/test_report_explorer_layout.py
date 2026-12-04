@@ -59,6 +59,32 @@ require('./native/report/assets/explorer/report-placement.js');
     assert result.returncode == 0
 
 
+def test_scope_layout_accepts_other_names_and_no_layer_order() -> None:
+    script = """
+global.window = global;
+global.ELK = require('./native/report/assets/explorer/elkjs-0.12.0.bundled.js');
+require('./native/report/assets/explorer/report-placement.js');
+(async () => {
+  for (const ranks of [[0, 1], [0, 1, 2, 3, 4], []]) {
+    const nodes = ranks.length
+      ? ranks.map(rank => ({id: `area-${rank}`, layerRank: rank, width: 140, height: 50}))
+      : ['observed-a', 'observed-b', 'observed-c'].map(id => ({id, width: 140, height: 50}));
+    const {graph, expected} = ArchkeelReportPlacement.buildScopeGraph(
+      nodes, [], ranks.length > 0, 'groups', 'root');
+    const layout = await ArchkeelReportPlacement.layout(graph);
+    const decoded = ArchkeelReportPlacement.decodeLayout(layout, expected);
+    if (Object.keys(decoded.positions).length !== nodes.length) process.exit(1);
+    if (ranks.length > 1 && !ranks.slice(1).every((rank) =>
+      decoded.positions[`node:area-${rank - 1}`].y > decoded.positions[`node:area-${rank}`].y))
+      process.exit(1);
+  }
+})().catch(error => { console.error(error); process.exit(1); });
+"""
+    result = subprocess.run(
+        ["node", "-e", script], cwd=Path(__file__).resolve().parents[1], check=False
+    )
+    assert result.returncode == 0
+
 @pytest.fixture(scope="module")
 def site(release_core: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     folder = tmp_path_factory.mktemp("site")
