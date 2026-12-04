@@ -11,8 +11,8 @@ fn import_and_local_bindings_are_decided_in_the_write_scope() {
         ("from app.lib import Store as item\nitem.page = 1\n", true),
         ("from app.lib import Store as self\nclass Local:\n    def __init__(self):\n        self.x = 1\n", true),
         ("from app.lib import Store as item\ndef f(item):\n    item.x = 1\n", true),
-        ("from app.lib import Store as item\nclass item: pass\nitem.x = 1\n", false),
-        ("from app.lib import Store as item\ndef item(): pass\nitem.x = 1\n", false),
+        ("from app.lib import Store as item\nclass item: pass\nitem.x = 1\n", true),
+        ("from app.lib import Store as item\ndef item(): pass\nitem.x = 1\n", true),
         ("from app.lib import Store as item\n[0 for item in values for item.x in values]\n", true),
     ] {
         let found = surveyed(&[
@@ -42,4 +42,64 @@ fn a_second_assignment_keeps_the_window_at_the_write() {
             && data.file.as_deref() == Some("src/app/writer.py")
             && data.line == Some(4)
     }));
+}
+
+#[test]
+fn another_binding_or_a_decorator_opens_a_local_definition() {
+    for (binding, expected) in [
+        ("", false),
+        ("Local = Store\n", true),
+        ("for Local in [Store]: pass\n", true),
+        ("(Local := Store)\n", true),
+        ("[(Local := Store) for _ in [0]]\n", true),
+        ("with source as Local: pass\n", true),
+        ("try: pass\nexcept Exception as Local: pass\n", true),
+        ("import app.lib as Local\n", true),
+        ("del Local\n", true),
+        ("Local += Store\n", true),
+        ("class Local: pass\n", true),
+    ] {
+        let writer =
+            format!("from app.lib import Store\nclass Local: pass\n{binding}Local.page = 7\n");
+        let line = i64::try_from(writer.lines().count()).unwrap();
+        let found = surveyed(&[
+            ("src/app/lib.py", "class Store: pass\n"),
+            ("src/app/writer.py", &writer),
+        ]);
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/writer.py")
+                    && data.line == Some(line)
+            }),
+            expected,
+            "{binding}"
+        );
+    }
+    for definition in [
+        "@redirect\nclass Local: pass\n",
+        "@redirect\ndef Local(): pass\n",
+    ] {
+        let writer = format!("{definition}Local.page = 7\n");
+        let found = surveyed(&[("src/app/writer.py", &writer)]);
+        assert!(
+            found
+                .unknowns
+                .iter()
+                .any(|gap| gap.data.data().runtime_hazard),
+            "{definition}"
+        );
+    }
+}
+
+#[test]
+fn a_global_or_nonlocal_declaration_opens_the_receiver() {
+    for writer in [
+        "class Local: pass\ndef f():\n    global Local\n    Local.page = 7\n",
+        "def outer():\n    class Local: pass\n    def f():\n        nonlocal Local\n        Local.page = 7\n",
+    ] {
+        let found = surveyed(&[("src/app/writer.py", writer)]);
+        assert!(found.unknowns.iter().any(|gap| gap.data.data().runtime_hazard), "{writer}");
+    }
 }

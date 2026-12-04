@@ -151,11 +151,18 @@ pub(super) fn resolve(stack: &[Scope], name: &str) -> Resolved {
 }
 
 pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
+    if stack
+        .last()
+        .is_some_and(|scope| scope.global.contains(name) || scope.nonlocal.contains(name))
+    {
+        return true;
+    }
     owner(stack, name).is_none_or(|at| {
         let scope = &stack[at];
         !scope.local.contains(name)
             || scope.assigned.contains(name)
             || scope.parameters.contains(name)
+            || scope.imported.contains_key(name)
     })
 }
 
@@ -233,16 +240,6 @@ impl Binds {
             nonlocal: self.nonlocal,
         }
     }
-    fn assignment(&mut self, target: &Expr) {
-        match target {
-            Expr::Name(name) => {
-                self.assigned.insert(name.id.to_string());
-            }
-            Expr::Tuple(node) => node.elts.iter().for_each(|item| self.assignment(item)),
-            Expr::List(node) => node.elts.iter().for_each(|item| self.assignment(item)),
-            _ => {}
-        }
-    }
 }
 
 impl<'a> Visitor<'a> for Binds {
@@ -250,7 +247,9 @@ impl<'a> Visitor<'a> for Binds {
         match stmt {
             Stmt::FunctionDef(node) => {
                 self.other.insert(node.name.to_string());
-                self.local.insert(node.name.to_string());
+                if !self.local.insert(node.name.to_string()) || !node.decorator_list.is_empty() {
+                    self.assigned.insert(node.name.to_string());
+                }
                 for decorator in &node.decorator_list {
                     self.visit_decorator(decorator);
                 }
@@ -264,7 +263,9 @@ impl<'a> Visitor<'a> for Binds {
             }
             Stmt::ClassDef(node) => {
                 self.other.insert(node.name.to_string());
-                self.local.insert(node.name.to_string());
+                if !self.local.insert(node.name.to_string()) || !node.decorator_list.is_empty() {
+                    self.assigned.insert(node.name.to_string());
+                }
                 for decorator in &node.decorator_list {
                     self.visit_decorator(decorator);
                 }
@@ -299,18 +300,6 @@ impl<'a> Visitor<'a> for Binds {
                     );
                 }
             }
-            Stmt::Assign(node) => {
-                for target in &node.targets {
-                    self.assignment(target);
-                }
-                visitor::walk_stmt(self, stmt);
-            }
-            Stmt::AnnAssign(node) => {
-                if node.value.is_some() {
-                    self.assignment(&node.target);
-                }
-                visitor::walk_stmt(self, stmt);
-            }
             Stmt::Global(node) => self
                 .global
                 .extend(node.names.iter().map(ToString::to_string)),
@@ -324,7 +313,10 @@ impl<'a> Visitor<'a> for Binds {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Name(node) if !node.ctx.is_load() => drop(self.other.insert(node.id.to_string())),
+            Expr::Name(node) if !node.ctx.is_load() => {
+                self.other.insert(node.id.to_string());
+                self.assigned.insert(node.id.to_string());
+            }
             Expr::Lambda(node) => {
                 if let Some(parameters) = &node.parameters {
                     self.visit_parameters(parameters);
@@ -332,7 +324,7 @@ impl<'a> Visitor<'a> for Binds {
             }
             // A comprehension binds its targets; a walrus in it binds in this scope.
             Expr::ListComp(_) | Expr::SetComp(_) | Expr::DictComp(_) | Expr::Generator(_) => {
-                let mut walrus = Walrus(&mut self.other);
+                let mut walrus = Walrus(&mut self.other, &mut self.assigned);
                 walrus.visit_expr(expr);
             }
             _ => visitor::walk_expr(self, expr),
@@ -342,6 +334,8 @@ impl<'a> Visitor<'a> for Binds {
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
         let ExceptHandler::ExceptHandler(node) = handler;
         self.other
+            .extend(node.name.as_ref().map(ToString::to_string));
+        self.assigned
             .extend(node.name.as_ref().map(ToString::to_string));
         visitor::walk_except_handler(self, handler);
     }
@@ -354,12 +348,13 @@ impl<'a> Visitor<'a> for Binds {
             _ => None,
         };
         self.other.extend(name.map(ToString::to_string));
+        self.assigned.extend(name.map(ToString::to_string));
         visitor::walk_pattern(self, pattern);
     }
 }
 
 /// The walrus targets of a comprehension, which bind in the enclosing scope.
-struct Walrus<'s>(&'s mut HashSet<String>);
+struct Walrus<'s>(&'s mut HashSet<String>, &'s mut HashSet<String>);
 
 impl<'a> Visitor<'a> for Walrus<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
@@ -372,6 +367,7 @@ impl<'a> Visitor<'a> for Walrus<'_> {
             Expr::Named(node) => {
                 if let Expr::Name(target) = &*node.target {
                     self.0.insert(target.id.to_string());
+                    self.1.insert(target.id.to_string());
                 }
                 self.visit_expr(&node.value);
             }
