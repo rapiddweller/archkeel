@@ -172,6 +172,16 @@
   ],
   "rules": [
     {
+      "id": "BROWSER-COMPLETE-ASSIGNMENT",
+      "kind": "complete_assignment",
+      "source": "browser",
+      "rationale": "Each nonblank browser module belongs to one component.",
+      "provenance": [
+        "docs/architecture/browser.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
       "id": "BROWSER-COMPLETE-REQUIRES",
       "kind": "complete_requires",
       "rationale": "Cross-owner written dependencies use the declared entry ports. Runtime effects do not constitute source bindings.",
