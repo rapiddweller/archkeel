@@ -167,7 +167,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
   async function select(item: StudioItem) {
     const request = ++state.request;
     state.selected = item.id;
-    inspector(true);
+    if (get("map").getAttribute("aria-pressed") !== "true") inspector(true);
     focusMap(item.id);
     for (const card of cards.querySelectorAll<HTMLElement>("[data-element]")) {
       card.setAttribute("aria-pressed", String(card.dataset.element === item.id));

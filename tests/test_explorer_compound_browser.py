@@ -116,11 +116,13 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                 page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'")
                 page.evaluate("""Promise.all([
                     import('/explorer-navigation.js'), import('/explorer-map-view.js'),
-                ]).then(([{createNavigation}, {mapView}]) => {
+                    import('/explorer-map-layout.js'),
+                ]).then(([{createNavigation}, {mapView}, {inspector}]) => {
                     const done = async () => {};
                     const {showScope} = createNavigation({open:done, select:done, showEvidence:done,
                         showAggregates:done, showRelationList:done, drawArrows:done}, done);
                     window.fitScope = async (item) => {
+                        if (mapView.response?.parent !== item.id) inspector(true);
                         await showScope([item]);
                         await new Promise(r => requestAnimationFrame(r));
                         const plane = document.querySelector('.map-plane');

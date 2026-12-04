@@ -5,7 +5,7 @@ import { get, details, element, viewport, notice, button, selectionHeading, show
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
 import { mapSearchArgs, prepareMap, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
 import { mapView } from "./explorer-map-view.js";
-import { loadMapScope } from "./explorer-map-layout.js";
+import { inspector, loadMapScope } from "./explorer-map-layout.js";
 import { itemKind, paintCards } from "./explorer-uml.js";
 
 function isMap(response: Page<StudioItem> | MapResponse): response is MapResponse {
@@ -55,7 +55,8 @@ export function createNavigation(
     if (query || state.search) pageTrails.clear();
     const ancestorIds = new Set(ancestors.map((item) => item.id));
     for (const id of pageTrails.keys()) if (!ancestorIds.has(id)) pageTrails.delete(id);
-    const selection = current.id === state.ancestors.at(-1)?.id && query === state.search ? state.selected : null;
+    const sameScope = current.id === state.ancestors.at(-1)?.id;
+    const selection = sameScope && query === state.search ? state.selected : null;
     if (isMap(response)) {
       const published = response.scope_chain.at(-1);
       const chain = response.scope_chain[0]?.id === system.id
@@ -77,6 +78,7 @@ export function createNavigation(
     notice.textContent = "";
     delete notice.dataset.scopeState;
     setMapControls(true);
+    if (!query && !sameScope) inspector(false);
     breadcrumbs(showScope, isMap(response) ? response.scope_chain
       : mapView.response?.parent === current.id ? mapView.response.scope_chain : []);
     get("map").setAttribute("aria-pressed", "true");
