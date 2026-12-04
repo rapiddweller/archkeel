@@ -12,10 +12,10 @@ The Python engine is deleted. The shell reads the arguments, starts the core and
 
 | Command | In this checkout |
 | --- | --- |
-| `validate`, `report` | Served by the core, as text or JSON. See [the core path](#the-core-path). |
+| `validate`, `report` | Verify with an existing configuration and Contract. Missing required input gives a refusal without a verdict. See [the core path](#the-core-path). |
 | `skill install claude\|codex` | Served by the shell. It writes the skill file. |
-| `init` | Served by the shell: drafts `archkeel.toml` and a contract from the folder layout ([guide](onboarding.md), AD-626, AD-638). `validate` and `report` do it when `archkeel.toml` is missing, unless `--no-init` or `ARCHKEEL_NO_INIT=1`. |
-| `studio` | Open the [local Explorer](explorer.md). Existing scripts can use `explore`. |
+| `init` | Drafts a configuration and Contract from the folder layout without running Verification or replacing files. See [onboarding](onboarding.md). |
+| `studio` | Opens the [local Explorer](explorer.md). `explore` is an alias. With `--discovery`, use an existing scan configuration to collect observations without a Contract or a verdict. |
 | `archkeel-mcp` | Start the [MCP stdio server](explorer.md) on a pinned snapshot. Requires the `mcp` extra. |
 
 The core supports Rust, TypeScript, Python and Dart. See [known limits](known-limits.md)
@@ -183,7 +183,9 @@ A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN 
 
 ## The core path
 
-`archkeel validate` and `archkeel report` use `archkeel-core scan` and nothing else (AD-432, AD-422).
+`archkeel validate` and `archkeel report` use `archkeel-core scan` for Verification (AD-432, AD-422).
+They never draft configuration or Contract files. Run `archkeel init` when you want a draft.
+`--no-init` is accepted for compatibility and has no effect.
 The core reads the configuration and the Git state, collects the source and decides the architecture rules.
 The shell prints the frame. PASS exits 0, FAIL exits 1, and UNKNOWN or a refusal exits 2.
 The shell also compares the root, the commit and the dirty state of the frame with its request.

@@ -32,15 +32,15 @@ run `make core` to build the core binary first.
   frame instead: `archkeel report --output report.json --format json`. Without `--output`, the
   format option is refused. No file is written by default. The parent of `PATH` must exist.
 - `archkeel studio [PATH | --root PATH]` opens the local Explorer. Existing scripts can use
-  `archkeel explore`. Without a contract it shows observed source and preserves UNKNOWN.
+  `archkeel explore`. With an existing scan configuration, use `--discovery` to inspect
+  observations without a Contract or a verdict. Use `--config PATH` to select the configuration.
 - `archkeel rules --json` lists rule forms and language support without a project.
   The Explorer MCP tool `rule_catalog` returns the same catalog.
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file.
-- `archkeel init` drafts `archkeel.toml` and a contract from the folder layout (Python packages, a
-  Cargo workspace, a package.json workspace). `validate` and `report` do it by themselves when
-  `archkeel.toml` is missing, and never replace a file (`--no-init` or `ARCHKEEL_NO_INIT=1` writes
-  nothing). Every decision in the draft is a `TODO`: the first verdict is UNKNOWN and lists them. Ask
-  the owner for each decision; never fill one in alone. The walk is in `docs/onboarding.md`.
+- Run `archkeel init` to draft configuration and Contract files from the folder layout.
+  `init` does not replace existing files or run Verification. Ask the owner about each `TODO`.
+  `validate` and `report` refuse missing configuration or a required Contract without a verdict.
+  They do not draft files. See `docs/onboarding.md`.
 
 Release 4.0.1 has `check`. Saved reports, `architecture.json`, amendments, `--component` and
 `--write-graph` are refused by option name. A refusal is not a result: never report PASS after one,

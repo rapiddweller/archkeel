@@ -249,7 +249,8 @@ def _decide(options: Options, mode: OutputMode) -> int:
                 _config_reason(options, project, f"No {project.config}"),
                 mode,
                 baseline=options.baseline is not None,
-                fix="Use `archkeel explore --discovery` to inspect observations.",
+                fix="Discovery needs a scan configuration. Choose or create one, then run "
+                "`archkeel explore --discovery --config PATH`.",
                 project=project,
             )
     options.config = project.config
