@@ -32,6 +32,9 @@ pub(super) struct Scope {
     imported: HashMap<String, Vec<String>>,
     other: HashSet<String>,
     aliases: HashMap<String, Vec<String>>,
+    assigned: HashSet<String>,
+    local: HashSet<String>,
+    parameters: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -57,7 +60,10 @@ impl Scope {
             binds.visit_stmt(stmt);
         }
         if let Some(parameters) = parameters {
-            binds.other.extend(parameter_names(parameters));
+            let names: Vec<_> = parameter_names(parameters).collect();
+            binds.other.extend(names.iter().cloned());
+            binds.parameters.extend(names.iter().cloned());
+            binds.local.extend(names);
         }
         binds.scope(kind)
     }
@@ -67,6 +73,12 @@ impl Scope {
         let mut binds = Binds::default();
         binds
             .other
+            .extend(parameters.into_iter().flat_map(parameter_names));
+        binds
+            .local
+            .extend(parameters.into_iter().flat_map(parameter_names));
+        binds
+            .parameters
             .extend(parameters.into_iter().flat_map(parameter_names));
         binds.visit_expr(body);
         binds.scope(Kind::Function)
@@ -135,6 +147,15 @@ pub(super) fn definition<'a>(
 /// What `name` reads in the innermost scope of `stack`; `stack[0]` is the module.
 pub(super) fn resolve(stack: &[Scope], name: &str) -> Resolved {
     owner(stack, name).map_or(Resolved::Unbound, |at| stack[at].decide(name))
+}
+
+pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
+    owner(stack, name).is_none_or(|at| {
+        let scope = &stack[at];
+        !scope.local.contains(name)
+            || scope.assigned.contains(name)
+            || scope.parameters.contains(name)
+    })
 }
 
 /// An import origin in the name's own scope, also through one assignment alias.
@@ -207,6 +228,9 @@ struct Binds {
     imported: HashMap<String, Vec<String>>,
     other: HashSet<String>,
     aliases: HashMap<String, Vec<String>>,
+    assigned: HashSet<String>,
+    local: HashSet<String>,
+    parameters: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -218,6 +242,9 @@ impl Binds {
             imported: self.imported,
             other: self.other,
             aliases: self.aliases,
+            assigned: self.assigned,
+            local: self.local,
+            parameters: self.parameters,
             global: self.global,
             nonlocal: self.nonlocal,
         }
@@ -231,13 +258,30 @@ impl Binds {
                 .push(value.id.to_string());
         }
     }
+
+    fn assignment(&mut self, target: &Expr) {
+        match target {
+            Expr::Name(name) => {
+                self.assigned.insert(name.id.to_string());
+            }
+            Expr::Tuple(node) => node.elts.iter().for_each(|item| self.assignment(item)),
+            Expr::List(node) => node.elts.iter().for_each(|item| self.assignment(item)),
+            _ => {}
+        }
+    }
 }
 
 impl<'a> Visitor<'a> for Binds {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(node) => drop(self.other.insert(node.name.to_string())),
-            Stmt::ClassDef(node) => drop(self.other.insert(node.name.to_string())),
+            Stmt::FunctionDef(node) => {
+                self.other.insert(node.name.to_string());
+                self.local.insert(node.name.to_string());
+            }
+            Stmt::ClassDef(node) => {
+                self.other.insert(node.name.to_string());
+                self.local.insert(node.name.to_string());
+            }
             Stmt::Import(node) => {
                 for alias in &node.names {
                     let full = alias.name.as_str();
@@ -264,12 +308,14 @@ impl<'a> Visitor<'a> for Binds {
             }
             Stmt::Assign(node) => {
                 for target in &node.targets {
+                    self.assignment(target);
                     self.alias(target, &node.value);
                 }
                 visitor::walk_stmt(self, stmt);
             }
             Stmt::AnnAssign(node) => {
                 if let Some(value) = &node.value {
+                    self.assignment(&node.target);
                     self.alias(&node.target, value);
                 }
                 visitor::walk_stmt(self, stmt);
