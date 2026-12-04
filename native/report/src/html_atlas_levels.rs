@@ -22,6 +22,9 @@ struct Cell {
     owners: (Option<usize>, Option<usize>),
     count: usize,
     findings: Vec<usize>,
+    static_import: bool,
+    evidence: Vec<String>,
+    facts: Vec<Value>,
 }
 
 /// The rows of the payload that the levels make, and the requirements of each node.
@@ -52,21 +55,27 @@ impl Levels {
 }
 
 /// The imports between the modules of the topology.
-fn cells(topology: &Topology, tree: &Tree, found: &[Finding]) -> Vec<Cell> {
-    let index: BTreeMap<&str, usize> = topology
+fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> Vec<Cell> {
+    let index: BTreeMap<(Option<&str>, &str), usize> = topology
         .modules
         .iter()
         .enumerate()
-        .map(|(i, m)| (m.name.as_str(), i))
+        .map(|(i, m)| ((m.part.as_deref(), m.name.as_str()), i))
         .collect();
-    topology
+    let model_pairs: BTreeSet<_> = topology
+        .edges
+        .iter()
+        .filter(|e| e.resolution == "resolved")
+        .map(|e| (e.part.as_deref(), e.source.as_str(), e.target.as_str()))
+        .collect();
+    let mut cells: Vec<Cell> = topology
         .edges
         .iter()
         .filter(|e| e.resolution == "resolved")
         .filter_map(|e| {
             let (source, target) = (
-                *index.get(e.source.as_str())?,
-                *index.get(e.target.as_str())?,
+                *index.get(&(e.part.as_deref(), e.source.as_str()))?,
+                *index.get(&(e.part.as_deref(), e.target.as_str()))?,
             );
             let pair = (e.source.clone(), e.target.clone());
             let owners = (
@@ -81,9 +90,76 @@ fn cells(topology: &Topology, tree: &Tree, found: &[Finding]) -> Vec<Cell> {
                 findings: (0..found.len())
                     .filter(|f| found[*f].pair.as_ref() == Some(&pair))
                     .collect(),
+                static_import: false,
+                evidence: Vec::new(),
+                facts: Vec::new(),
             })
         })
-        .collect()
+        .collect();
+    let mut observed = BTreeMap::<(usize, usize), BTreeMap<&str, BTreeSet<&str>>>::new();
+    for part in frame.explorer.iter().flatten() {
+        for import in part.imports.iter().flatten() {
+            if import.resolution != "local"
+                || import.evidence_class != "FACT"
+                || import.inferred_receiver
+                || model_pairs.contains(&(
+                    part.part.as_deref(),
+                    import.source_module.as_str(),
+                    import.target_module.as_str(),
+                ))
+            {
+                continue;
+            }
+            if let (Some(&source), Some(&target)) = (
+                index.get(&(part.part.as_deref(), import.source_module.as_str())),
+                index.get(&(part.part.as_deref(), import.target_module.as_str())),
+            ) {
+                observed
+                    .entry((source, target))
+                    .or_default()
+                    .entry(import.id.as_str())
+                    .or_default()
+                    .extend(import.evidence_ids.iter().map(String::as_str));
+            }
+        }
+    }
+    for ((source, target), facts) in observed {
+        let source_name = &topology.modules[source].name;
+        let target_name = &topology.modules[target].name;
+        cells.push(Cell {
+            source,
+            target,
+            owners: (
+                tree.place.get(source_name).copied(),
+                tree.place.get(target_name).copied(),
+            ),
+            count: facts.len(),
+            findings: Vec::new(),
+            static_import: true,
+            evidence: facts
+                .values()
+                .flatten()
+                .copied()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            facts: facts
+                .into_iter()
+                .map(|(id, evidence)| {
+                    let locations: Vec<_> = evidence
+                        .iter()
+                        .filter_map(|id| {
+                            let location = frame.locations.get(*id)?;
+                            Some(json!({"id": id, "path": location.path, "line": location.line}))
+                        })
+                        .collect();
+                    json!({"id": id, "evidence_ids": evidence, "locations": locations})
+                })
+                .collect(),
+        });
+    }
+    cells
 }
 
 fn modules(
@@ -144,6 +220,7 @@ fn modules(
 }
 
 type Pairs = BTreeMap<(usize, usize), usize>;
+type ObservedPairs = BTreeMap<(usize, usize, bool), usize>;
 
 /// The observed and the declared pairs between the children of one level.
 fn pairs(
@@ -151,8 +228,8 @@ fn pairs(
     tree: &Tree,
     cells: &[Cell],
     declared: &[(usize, usize, usize)],
-) -> (Pairs, Pairs) {
-    let mut observed = Pairs::new();
+) -> (ObservedPairs, Pairs) {
+    let mut observed = ObservedPairs::new();
     for cell in cells {
         let (Some(so), Some(to)) = cell.owners else {
             continue;
@@ -160,7 +237,7 @@ fn pairs(
         let ends = (tree.child_under(level, so), tree.child_under(level, to));
         if let (Some(s), Some(t)) = ends {
             if s != t {
-                *observed.entry((s, t)).or_default() += cell.count;
+                *observed.entry((s, t, cell.static_import)).or_default() += cell.count;
             }
         }
     }
@@ -187,7 +264,7 @@ pub(super) fn levels(
     found: &[Finding],
     refs: &mut Refs,
 ) -> Levels {
-    let cells = cells(topology, tree, found);
+    let cells = cells(frame, topology, tree, found);
     let (modules, assignments) = modules(topology, tree, &cells, refs);
     let ids: BTreeMap<&str, usize> = tree
         .nodes
@@ -265,7 +342,19 @@ pub(super) fn levels(
     }
     out.cells = cells
         .iter()
-        .map(|c| json!([c.source, c.target, c.count, null, [], c.findings, []]))
+        .map(|c| {
+            json!([
+                c.source,
+                c.target,
+                c.count,
+                null,
+                c.evidence.iter().map(|id| refs.id(id)).collect::<Vec<_>>(),
+                c.findings,
+                [],
+                c.static_import,
+                c.facts
+            ])
+        })
         .collect();
     out
 }
@@ -309,12 +398,19 @@ fn level_row(
         out.deviations.push(json!({"id": name, "kind": kind, "level_id": level_id, "source_id": id(s), "target_id": id(t)}));
         deviations.push(name);
     };
-    for pair in observed.keys().filter(|p| !permitted.contains_key(p)) {
-        deviation("undeclared", *pair, out);
+    for (s, t) in observed
+        .keys()
+        .filter(|(_, _, static_import)| !static_import)
+        .map(|(s, t, _)| (*s, *t))
+        .collect::<BTreeSet<_>>()
+    {
+        if !permitted.contains_key(&(s, t)) {
+            deviation("undeclared", (s, t), out);
+        }
     }
     let unused: Vec<(usize, usize)> = permitted
         .iter()
-        .filter(|(p, count)| **count == 0 && !observed.contains_key(p))
+        .filter(|(p, count)| **count == 0 && !observed.contains_key(&(p.0, p.1, false)))
         .map(|(p, _)| *p)
         .collect();
     for pair in &unused {
@@ -323,20 +419,20 @@ fn level_row(
     for ((s, t), imports) in &permitted {
         out.requires.entry(*s).or_default().push((*t, *imports));
     }
-    for ((s, t), sites) in &observed {
+    for ((s, t, _), sites) in &observed {
         out.used_by.entry(*t).or_default().push((*s, *sites));
     }
     let inside =
         |owner: Option<usize>| owner.is_some_and(|o| tree.inside(level, o)) || level.is_none();
     let used = permitted
         .keys()
-        .filter(|p| observed.contains_key(p))
+        .filter(|p| observed.contains_key(&(p.0, p.1, false)))
         .count();
     Row {
         children: (0..tree.nodes.len()).filter(|n| tree.nodes[*n].parent == level).map(id).collect(),
         edges: observed
             .iter()
-            .map(|((s, t), sites)| json!({"source_id": id(*s), "target_id": id(*t), "import_sites": sites}))
+            .map(|((s, t, static_import), sites)| json!({"source_id": id(*s), "target_id": id(*t), "import_sites": sites, "static_import": static_import}))
             .chain(crossings.iter().filter_map(|(s, t, i)| {
                 let ends = (tree.child_under(level, *s)?, tree.child_under(level, *t)?);
                 (ends.0 != ends.1).then(|| json!({
@@ -354,7 +450,7 @@ fn level_row(
             .collect(),
         deviations,
         balance: json!({"declared": permitted.len(), "used": used,
-            "undeclared": observed.len() - observed.keys().filter(|p| permitted.contains_key(p)).count(),
+            "undeclared": observed.keys().filter(|(_,_,static_import)| !static_import).map(|(s,t,_)| (*s,*t)).collect::<BTreeSet<_>>().iter().filter(|p| !permitted.contains_key(p)).count(),
             "allowed_unused": unused.len()}),
     }
 }

@@ -15,7 +15,7 @@ export function derivedMapGroup(item: StudioItem | undefined) {
 
 export function mapEdgeName(edge: StudioEdge) {
   const direction = relationDirection(edge);
-  const short = edge.resolution === "resolved" && ["import", "import_site", "call"].includes(edge.kind) && direction.length <= 32;
+  const short = edge.resolution === "resolved" && ["import", "call"].includes(edge.kind) && direction.length <= 32;
   const name = edge.title ?? (short ? direction : relationLabel(edge));
   return edge.count && edge.count > 1 ? name + " × " + edge.count.toLocaleString() : name;
 }
@@ -39,7 +39,7 @@ export function relationDirection(edge: StudioEdge, current?: string | null) {
 }
 
 export function relationLabel(edge: StudioEdge) {
-  const kinds: Record<string, string> = { requires: "Requires", import: "Import", import_site: "Import", interface: "Interface", call: "Call", source_call: "Call target" };
+  const kinds: Record<string, string> = { requires: "Requires", import: "Import", import_site: "Import · observed, static", interface: "Interface", call: "Call", source_call: "Call target" };
   const kind = kinds[edge.kind] ?? edge.kind;
   if (edge.kind === "call" && edge.resolution !== "resolved") return kind + " · UNKNOWN";
   const statuses: Record<string, string> = { unresolved: " · UNKNOWN", declared: " · Declared", candidate: " · UNKNOWN" };

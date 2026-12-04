@@ -3,12 +3,100 @@
 # SPDX-License-Identifier: MIT
 """The map retains actual ownership, layer and measured relationship boundaries."""
 
+import sqlite3
 from pathlib import Path
 
 import pytest
 
+from archkeel.explorer_map import _projected
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+
+def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> None:
+    db = sqlite3.connect(":memory:")
+    db.executescript(
+        "CREATE TABLE element(id TEXT PRIMARY KEY, parent TEXT, kind TEXT, body TEXT);"
+        "CREATE TABLE relation(id TEXT PRIMARY KEY, source TEXT, target TEXT, "
+        "kind TEXT, body TEXT);"
+    )
+    db.executemany(
+        "INSERT INTO element VALUES (?,?,?,?)",
+        [
+            ("component:A", None, "component", "{}"),
+            ("component:B", None, "component", "{}"),
+            ("module:a", "component:A", "module", '{"component":"component:A"}'),
+            ("module:b", "component:B", "module", '{"component":"component:B"}'),
+            ("module:c", "component:B", "module", '{"component":"component:B"}'),
+        ],
+    )
+    db.executemany(
+        "INSERT INTO relation VALUES (?,?,?,?,?)",
+        [
+            ("static-a-b", "module:a", "module:b", "import_site", '{"resolution":"local"}'),
+            ("static-a-c", "module:a", "module:c", "import_site", '{"resolution":"local"}'),
+            ("unresolved", "module:a", "module:c", "import_site", '{"resolution":"unresolved"}'),
+            ("model-a-b", "module:a", "module:b", "import", '{"resolution":"resolved"}'),
+        ],
+    )
+    edges, total = _projected(db, [], ["component:A", "component:B"], [])
+    assert total == 2
+    assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 1)}
+    assert next(row for row in edges if row["kind"] == "import_site")["relation_id"] == "static-a-c"
+
+
+def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) -> None:
+    (tmp_path / "a.rs").write_text("use b;\n")
+    (tmp_path / "b.rs").write_text("")
+    imports = [
+        {
+            "id": f"I{i:03}",
+            "source_module": "a",
+            "target_module": "b",
+            "resolution": "local",
+            "evidence_class": "FACT",
+            "evidence_ids": [f"E{i:03}"],
+        }
+        for i in range(205)
+    ]
+    topology = {
+        "version": 1,
+        "complete": False,
+        "verdict": "UNKNOWN",
+        "components": [
+            {"id": "A", "name": "A", "parent": None},
+            {"id": "B", "name": "B", "parent": None},
+        ],
+        "modules": [
+            {"name": "a", "path": "a.rs", "component": "A"},
+            {"name": "b", "path": "b.rs", "component": "B"},
+        ],
+        "edges": [],
+        "explorer": [{"language": "rust", "imports": imports}],
+        "locations": {f"E{i:03}": {"path": "a.rs", "line": 1} for i in range(205)},
+    }
+    path = tmp_path / "static.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    result = query(path, tmp_path, "map", {"view": "components"})
+    edge = next(row for row in result["edges"] if row["kind"] == "import_site")
+    assert edge["count"] == 205
+    first = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"], "limit": 200})
+    last = query(
+        path,
+        tmp_path,
+        "relations",
+        {"aggregate": edge["aggregate_id"], "cursor": first["next_cursor"], "limit": 200},
+    )
+    sites = first["items"] + last["items"]
+    assert len(sites) == 205
+    assert {site["fact_id"] for site in sites} == {item["id"] for item in imports}
+    assert {site["evidence_ids"][0] for site in sites} == {f"E{i:03}" for i in range(205)}
+    assert last["next_cursor"] is None
 
 
 def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
