@@ -150,11 +150,18 @@ pub(super) fn resolve(stack: &[Scope], name: &str) -> Resolved {
 }
 
 pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
+    if stack
+        .last()
+        .is_some_and(|scope| scope.global.contains(name) || scope.nonlocal.contains(name))
+    {
+        return true;
+    }
     owner(stack, name).is_none_or(|at| {
         let scope = &stack[at];
         !scope.local.contains(name)
             || scope.assigned.contains(name)
             || scope.parameters.contains(name)
+            || scope.imported.contains_key(name)
     })
 }
 
@@ -276,11 +283,15 @@ impl<'a> Visitor<'a> for Binds {
         match stmt {
             Stmt::FunctionDef(node) => {
                 self.other.insert(node.name.to_string());
-                self.local.insert(node.name.to_string());
+                if !self.local.insert(node.name.to_string()) || !node.decorator_list.is_empty() {
+                    self.assigned.insert(node.name.to_string());
+                }
             }
             Stmt::ClassDef(node) => {
                 self.other.insert(node.name.to_string());
-                self.local.insert(node.name.to_string());
+                if !self.local.insert(node.name.to_string()) || !node.decorator_list.is_empty() {
+                    self.assigned.insert(node.name.to_string());
+                }
             }
             Stmt::Import(node) => {
                 for alias in &node.names {
@@ -333,7 +344,10 @@ impl<'a> Visitor<'a> for Binds {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Name(node) if !node.ctx.is_load() => drop(self.other.insert(node.id.to_string())),
+            Expr::Name(node) if !node.ctx.is_load() => {
+                self.other.insert(node.id.to_string());
+                self.assigned.insert(node.id.to_string());
+            }
             Expr::Named(node) => {
                 self.alias(&node.target, &node.value);
                 visitor::walk_expr(self, expr);
@@ -342,7 +356,7 @@ impl<'a> Visitor<'a> for Binds {
             Expr::Lambda(_) => {}
             // A comprehension binds its targets; a walrus in it binds in this scope.
             Expr::ListComp(_) | Expr::SetComp(_) | Expr::DictComp(_) | Expr::Generator(_) => {
-                let mut walrus = Walrus(&mut self.other);
+                let mut walrus = Walrus(&mut self.other, &mut self.assigned);
                 walrus.visit_expr(expr);
             }
             _ => visitor::walk_expr(self, expr),
@@ -352,6 +366,8 @@ impl<'a> Visitor<'a> for Binds {
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
         let ExceptHandler::ExceptHandler(node) = handler;
         self.other
+            .extend(node.name.as_ref().map(ToString::to_string));
+        self.assigned
             .extend(node.name.as_ref().map(ToString::to_string));
         visitor::walk_except_handler(self, handler);
     }
@@ -364,12 +380,13 @@ impl<'a> Visitor<'a> for Binds {
             _ => None,
         };
         self.other.extend(name.map(ToString::to_string));
+        self.assigned.extend(name.map(ToString::to_string));
         visitor::walk_pattern(self, pattern);
     }
 }
 
 /// The walrus targets of a comprehension, which bind in the enclosing scope.
-struct Walrus<'s>(&'s mut HashSet<String>);
+struct Walrus<'s>(&'s mut HashSet<String>, &'s mut HashSet<String>);
 
 impl<'a> Visitor<'a> for Walrus<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
@@ -378,6 +395,7 @@ impl<'a> Visitor<'a> for Walrus<'_> {
             Expr::Named(node) => {
                 if let Expr::Name(target) = &*node.target {
                     self.0.insert(target.id.to_string());
+                    self.1.insert(target.id.to_string());
                 }
                 self.visit_expr(&node.value);
             }
