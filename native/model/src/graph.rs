@@ -38,7 +38,7 @@ pub use written::DoorInventory;
 pub struct Graph {
     modules: Table<ModuleId, Module>,
     packages: Table<PackageId, Package>,
-    incomplete: Option<Incomplete>,
+    incomplete: Vec<Incomplete>,
     gaps: Vec<crate::gaps::CoverageGap>,
     windows: std::collections::BTreeMap<String, crate::gaps::Window>,
     linked: bool,
@@ -294,15 +294,9 @@ impl Graph {
         self.packages.get(module.package()).map(Package::name)
     }
 
-    /// What the reply proves not seen, if anything. It can only give UNKNOWN, never PASS.
-    pub fn incomplete(&self) -> Option<Incomplete> {
-        self.incomplete
-    }
-
-    /// True when the only thing that the reply proves not seen is a set of unresolved imports that
-    /// no gap names: an unknown edge, and no unknown file (AD-1560).
-    pub fn only_unknown_imports(&self) -> bool {
-        matches!(self.incomplete, Some(Incomplete::UnknownImports(_)))
+    /// What the reply proves not seen. This evidence can hold coverage, never establish it.
+    pub fn incomplete(&self) -> &[Incomplete] {
+        &self.incomplete
     }
 
     /// Referencing sites for the unresolved imports that no coverage gap names.

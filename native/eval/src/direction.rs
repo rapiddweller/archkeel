@@ -131,11 +131,10 @@ pub(crate) fn forbidden_holds(
             .into(),
         );
     }
-    if holds.is_empty()
-        && !model
-            .graph()
-            .module_rows()
-            .any(|(id, module)| model.holds(id) && sources.matches(module.name()))
+    if !model
+        .graph()
+        .module_rows()
+        .any(|(id, module)| model.holds(id) && sources.matches(module.name()))
     {
         holds.push(Reason::NoSubjects);
     }

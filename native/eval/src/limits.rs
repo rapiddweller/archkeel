@@ -116,12 +116,15 @@ pub(crate) fn run_limits(
     found
 }
 
-/// The profile limit that holds one rule (AD-644): the limit of the rule itself (`own_limit`),
-/// else the limit of the first symbol selector that the rule reads (`symbol_reader`). Each other
-/// limit makes unknown a part that this rule does not read.
-pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Option<Limit> {
+/// The profile limits that hold one rule: its own capability and any symbol capability it reads.
+pub(crate) fn rule_limit(
+    contract: &Contract,
+    rule: &Rule,
+    graph: &Graph,
+) -> impl Iterator<Item = Limit> {
     own_limit(rule, graph)
-        .or_else(|| symbol_reader(contract, rule).and_then(|subject| symbol_limit(graph, &subject)))
+        .into_iter()
+        .chain(symbol_reader(contract, rule).and_then(|subject| symbol_limit(graph, &subject)))
 }
 
 /// A limit of a store-accepted profile for one rule. A stated unsupported feature is not a limit
@@ -180,7 +183,7 @@ fn reads(rule: &Rule) -> Reads {
 /// The limit of the part that only this rule reads (AD-644): its unexamined constructs, its
 /// public symbols, or its interface. A symbol selector is read by more
 /// rules (`symbol_reader`), so `rule_limit` gives it.
-fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
+fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
     let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
     match (reads(rule), rule) {
         (Reads::Interface, _) => match graph
@@ -189,8 +192,8 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
             .map(|limits| limits.interface_boundary)
         {
             // AD-500: `interface::receipt` refuses this rule alone without the feature.
-            Some(LimitSupport::Supported | LimitSupport::Unsupported) => None,
-            None => Some(Limit::Unread(id)),
+            Some(LimitSupport::Supported | LimitSupport::Unsupported) => Vec::new(),
+            None => vec![Limit::Unread(id)],
         },
         // The subject names what the collector lacks, so the row says why it is held.
         (Reads::Constructs, Rule::ForbiddenConstruct(rule)) => {
@@ -206,31 +209,32 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
                 .map(|kind| kind.word())
                 .filter(|kind| !examined.contains(kind.as_str()))
                 .collect();
+            let mut limits = Vec::new();
             if !unexamined.is_empty() {
                 let words = unexamined.join(", ");
-                Some(Limit::Certain(format!(
+                limits.push(Limit::Certain(format!(
                     "{id}: the collector examines no {words}"
-                )))
-            } else if rule.selector().is_some() && !graph.observed().construct_selectors() {
-                let lack = "the collector does not report a complete construct selector inventory";
-                Some(Limit::Certain(format!("{id}: {lack}")))
-            } else {
-                None
+                )));
             }
+            if rule.selector().is_some() && !graph.observed().construct_selectors() {
+                let lack = "the collector does not report a complete construct selector inventory";
+                limits.push(Limit::Certain(format!("{id}: {lack}")));
+            }
+            limits
         }
         // AD-670: an absent symbol record may be an item that nobody uses, so a PASS needs every
         // public symbol; a violation that the model sees stays FAIL (AD-718).
         (Reads::Published, _) if !graph.observed().analysis().public_symbols => {
-            Some(Limit::Certain(format!(
+            vec![Limit::Certain(format!(
                 "{id}: the collector does not state every public symbol"
-            )))
+            ))]
         }
         // No store-accepted profile limits these kinds (`profile_failures`); `rule_limit` gives
         // the limit of the own symbol of a `target_symbol` rule.
         (
             Reads::Constructs | Reads::OwnSymbol | Reads::Ports | Reads::Edges | Reads::Published,
             _,
-        ) => None,
+        ) => Vec::new(),
     }
 }
 

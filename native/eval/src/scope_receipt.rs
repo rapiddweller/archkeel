@@ -93,12 +93,19 @@ fn open_sites<'m>(
 }
 
 /// The scan proof of the model: the bound roots and the module files of the reply.
-pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Reason> {
+pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Vec<Reason>> {
     let graph = model.graph();
-    let roots = graph.settings().roots().ok_or(Part::ScanRoots)?;
-    if graph.observed().analysis().layout != Layout::ProjectFiles {
-        return Err(Part::ScanLayout.into());
+    let roots = graph.settings().roots();
+    let mut holds = Vec::new();
+    if roots.is_none() {
+        holds.push(Part::ScanRoots.into());
     }
+    if graph.observed().analysis().layout != Layout::ProjectFiles {
+        holds.push(Part::ScanLayout.into());
+    }
+    let Some(roots) = roots.filter(|_| holds.is_empty()) else {
+        return Err(holds);
+    };
     let files = graph
         .modules()
         .iter()
@@ -112,11 +119,11 @@ pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Reason> {
 }
 
 /// Find evidence that covers the selected subjects of a decided rule (AD-378).
-pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
+pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
     let modules = model.graph().modules();
     let observed = || modules.iter().filter(|(id, _)| model.holds(*id));
+    let mut holds = Vec::new();
     let selected = match rule {
-        Rule::FileSize(rule) => file_size_receipt(model, rule)?,
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
             source_has_modules(model, rule.source().as_text())
         }
@@ -124,9 +131,13 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
             observed().any(|(_, module)| in_scope(module.name(), rule.root().as_text()))
         }
         Rule::ExternalDependencyScope(rule) => {
-            observed().next().is_some()
-                && crate::external::dependency_named(model, rule.dependency().as_text())
-                    .map(|()| true)?
+            let selected = observed().next().is_some();
+            if selected {
+                holds.extend(
+                    crate::external::dependency_named(model, rule.dependency().as_text()).err(),
+                );
+            }
+            selected
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
         Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
@@ -139,41 +150,45 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
         Rule::LayerOrder(rule) => {
             // AD-385: the receipt of an inside rule cites the file of the inside contract.
             if model.is_mount() {
-                return Err(Part::MountedLayerOrder.into());
-            }
-            let digest = model.contract().digest().as_text();
-            if model.graph().settings().contract_evidence(digest).is_none() {
-                return Err(Part::ContractSource.into());
+                holds.push(Part::MountedLayerOrder.into());
+            } else {
+                let digest = model.contract().digest().as_text();
+                if model.graph().settings().contract_evidence(digest).is_none() {
+                    holds.push(Part::ContractSource.into());
+                }
             }
             !layer_components(model.contract(), rule).is_empty()
         }
         // AD-670: an item that another component may use without a proven import holds it back.
-        Rule::UnusedPublic(rule) => published::receipt(model, rule)?,
+        Rule::UnusedPublic(rule) => {
+            holds.extend(published::receipt(model, rule));
+            source_has_modules(model, rule.source().as_text())
+        }
         other @ (Rule::CompleteRequires(_)
+        | Rule::FileSize(_)
         | Rule::NoComponentCycles(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_)) => {
-            return Err(Reason::Unsupported(Unsupported::Rule(kind_of(other))));
+            return vec![Reason::Unsupported(Unsupported::Rule(kind_of(other)))];
         }
     };
-    if selected {
-        Ok(())
-    } else {
-        Err(Reason::NoSubjects)
+    if !selected {
+        holds.push(Reason::NoSubjects);
     }
+    holds
 }
 
-fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Result<bool, Reason> {
-    let sizes = model
-        .file_size(rule.head().id().as_text())
-        .ok_or_else(|| Reason::MissingSource("no file size inventory".to_owned()))?;
+pub(crate) fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Vec<Reason> {
+    let Some(sizes) = model.file_size(rule.head().id().as_text()) else {
+        return vec![Reason::MissingSource("no file size inventory".to_owned())];
+    };
     if let Some(problem) = &sizes.listing_error {
-        return Err(Reason::MissingSource(problem.clone()));
+        return vec![Reason::MissingSource(problem.clone())];
     }
     if let Some(path) = sizes.unreadable.first() {
-        return Err(Reason::MissingSource(format!("read {path} as UTF-8")));
+        return vec![Reason::MissingSource(format!("read {path} as UTF-8"))];
     }
-    Ok(!sizes.lines.is_empty())
+    sizes.lines.is_empty().then_some(Reason::NoSubjects).into_iter().collect()
 }
 
 /// Whether unresolved dynamic imports can reach a rule kind.

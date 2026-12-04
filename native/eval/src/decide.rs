@@ -119,10 +119,11 @@ impl RuleResult {
     }
 
     pub(crate) fn with_declared(mut self, collect: impl FnOnce() -> Vec<UsedPremise>) -> Self {
-        let declared = collect();
-        if let Some(first) = declared.first() {
-            self.add_holds([Cause::Receipt(unapproved_premise(first.kind)).into()]);
-        }
+        self.add_holds(
+            collect()
+                .into_iter()
+                .map(|premise| Cause::Receipt(unapproved_premise(premise.kind)).into()),
+        );
         self
     }
 
@@ -398,14 +399,24 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
 #[test]
 fn a_static_page_premise_cannot_make_a_conditional_pass() {
     let static_page = RuleResult::new(Conformity::Pass).with_declared(|| {
-        vec![UsedPremise {
-            kind: PremiseKind::Declared(
-                archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
-            ),
-            subject: "P-pages".to_owned(),
-        }]
+        vec![
+            UsedPremise {
+                kind: PremiseKind::Declared(
+                    archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+                ),
+                subject: "P-pages".to_owned(),
+            },
+            UsedPremise {
+                kind: PremiseKind::TrojanHorseReach,
+                subject: "another gap".to_owned(),
+            },
+        ]
     });
     assert_eq!(static_page.conformity(), Conformity::Unknown);
     assert!(format!("{:?}", static_page.holds()[0])
         .contains("static_pages_served_from_their_directory"));
+    assert_eq!(
+        static_page.holds()[1],
+        Cause::Receipt("trojan_horse_reach has no approved decision").into()
+    );
 }

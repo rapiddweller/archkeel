@@ -140,26 +140,21 @@ fn listed(model: &Model, item: &PublicItem) -> bool {
         })
 }
 
-/// The selected publication inventory and whether the source selects a module.
-pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason> {
-    if interface_by_contract(model) {
-        check_listed_items(model, rule)?;
-    }
-    Ok(crate::selection::source_has_modules(
-        model,
-        rule.source().as_text(),
-    ))
-}
-
-fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> {
-    let Some(items) = model.graph().published() else {
-        return Ok(());
+/// Each published item in scope that the collector did not state.
+pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Vec<Reason> {
+    let Some(items) = model
+        .graph()
+        .published()
+        .filter(|_| interface_by_contract(model))
+    else {
+        return Vec::new();
     };
     let entries = model
         .contract()
         .components()
         .iter()
         .flat_map(|component| component.public().iter().flatten());
+    let mut holds = Vec::new();
     for entry in entries {
         let text = entry.as_text();
         let (module, name) = text
@@ -173,13 +168,13 @@ fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> 
                 .any(|(_, row)| row.name() == module),
         };
         if in_scope(module, rule.source().as_text()) && !stated {
-            return Err(Reason::Hygiene(Hygiene::new(
+            holds.push(Reason::Hygiene(Hygiene::new(
                 archkeel_facts::reason::GapKind::UnusedPublicMissingItem,
                 format!("the collector did not state the listed item {text}"),
             )));
         }
     }
-    Ok(())
+    holds
 }
 
 /// The uses that cross a component, read once for all items of a rule.

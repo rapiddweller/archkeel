@@ -160,7 +160,7 @@ fn incomplete_publication_and_undecided_permission_both_hold_requires() {
             }
         })
         .expect("complete contract");
-        let model = archkeel_model::Model::derive(&contract, &reply, rooted()).unwrap();
+        let model = archkeel_model::Model::derive(&contract, &reply, shop_settings()).unwrap();
         let outcomes = crate::evaluate(&model, None);
         let requires = outcomes
             .iter()
@@ -169,6 +169,7 @@ fn incomplete_publication_and_undecided_permission_both_hold_requires() {
         let holds = requires.result().holds();
         assert!(holds.contains(&Cause::published_impl().into()), "{holds:?}");
         assert!(holds.contains(&Cause::Undecided(1).into()), "{holds:?}");
+        assert!(holds.contains(&Part::ScanRoots.into()), "{holds:?}");
         assert_eq!(requires.violations().len(), usize::from(violation));
         assert_eq!(
             requires.result().conformity(),
@@ -186,6 +187,19 @@ fn a_kept_gap_of_the_runtime_with_the_proof_stays_a_named_part() {
     // In scope of the proof: the host can accept the gap, the core cannot replay the proof.
     let found = run(unchanged, both(proving, gap(PAGE, MAIN.0)), rooted()).unwrap_or_else(failed);
     assert_eq!(requires(&found), ("UNKNOWN".to_owned(), part()));
+    let contract = crate::tests::contract(unchanged).unwrap();
+    let reply = crate::tests::reply(both(proving, gap(PAGE, MAIN.0))).unwrap();
+    let model = archkeel_model::Model::derive(&contract, &reply, rooted()).unwrap();
+    let outcomes = crate::evaluate(&model, None);
+    let result = outcomes
+        .iter()
+        .find(|row| row.rule() == "REQUIRES")
+        .unwrap()
+        .result();
+    assert!(result
+        .holds()
+        .iter()
+        .any(|reason| matches!(reason, Reason::NotComplete(Cause::PairGaps(_)))));
     // The same facts without the gap: the verdict of the host.
     let clean = run(unchanged, proving, rooted()).unwrap_or_else(failed);
     assert_eq!(requires(&clean), ("PASS".to_owned(), None));

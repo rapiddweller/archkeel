@@ -289,21 +289,37 @@ fn the_reply_proves_an_incomplete_scope_only_with_a_gap_that_no_contract_drops()
             .count();
         incomplete(coverage, whole, 0)
     };
-    assert_eq!(found(&coverage(&["a.ts"], Vec::new())), None);
+    assert!(found(&coverage(&["a.ts"], Vec::new())).is_empty());
     assert_eq!(
         found(&coverage(&[], Vec::new())),
-        Some(Incomplete::NoSourceFiles)
+        [Incomplete::NoSourceFiles]
     );
     let certain = coverage(&["a.ts"], vec![gap(None), gap(Some("shop.a"))]);
     assert_eq!(
         found(&certain),
-        Some(Incomplete::CoverageGaps {
+        [Incomplete::CoverageGaps {
             whole: 2,
             reported: 2
-        })
+        }]
     );
     // A gap between two modules can be allowed by the contract (`drop_allowed_pair_gaps`).
-    assert_eq!(found(&coverage(&["a.ts"], vec![gap(Some("shop.b"))])), None);
+    assert!(found(&coverage(&["a.ts"], vec![gap(Some("shop.b"))])).is_empty());
+}
+
+#[test]
+fn incomplete_coverage_keeps_each_independent_cause() {
+    let unread = coverage(&[], vec![gap(None)]);
+    assert_eq!(
+        incomplete(&unread, 1, 2),
+        [
+            Incomplete::NoSourceFiles,
+            Incomplete::CoverageGaps {
+                whole: 1,
+                reported: 1
+            },
+            Incomplete::UnknownImports(2),
+        ]
+    );
 }
 
 /// Fail the test with a message (clippy refuses `panic!` in this workspace).

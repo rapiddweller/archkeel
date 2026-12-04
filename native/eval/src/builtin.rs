@@ -10,7 +10,7 @@ use archkeel_facts::envelope::CollectionState;
 use archkeel_model::{Cause, Doubt, FixedRuntimeLoad, Model, ModelTree, Reason, Scoped, Window};
 
 use crate::decide::{hold_pass, Conformity, RuleResult};
-use crate::proof::{Scope, State};
+use crate::proof::Scope;
 use crate::verdict::Decision;
 use crate::window_approval::WindowApprovals;
 
@@ -35,7 +35,7 @@ pub(crate) fn fixed_runtime_load<'m>(
         Ok(tree) => tree,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
-            result.add_holds([reason.clone()]);
+            result.add_holds(std::iter::once(reason.clone()).chain(test_scope.cloned()));
             return RuntimeLoad {
                 decision: Decision::unknown(reason.clone()),
                 result,
@@ -54,10 +54,10 @@ pub(crate) fn fixed_runtime_load<'m>(
         .partition(|id| graph.windows().contains_key(id));
     let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
         .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
-    let layout_hold = layout_hold(scope);
+    let layout_holds = layout_holds(scope);
     let decision = if !loads.is_empty() {
         Decision::fail()
-    } else if let Some(reason) = load_hold.as_ref().or(layout_hold.as_ref()).or(test_scope) {
+    } else if let Some(reason) = load_hold.as_ref().or(layout_holds.first()).or(test_scope) {
         Decision::unknown(reason.clone())
     } else {
         Decision::pass(model, &rule.id())
@@ -66,7 +66,7 @@ pub(crate) fn fixed_runtime_load<'m>(
     result.add_holds(
         load_hold
             .into_iter()
-            .chain(layout_hold)
+            .chain(layout_holds)
             .chain(test_scope.cloned()),
     );
     let result = result.linked(approvals, windows);
@@ -111,7 +111,7 @@ pub(crate) fn windows_accepted(
         Ok(tree) => tree,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
-            result.add_holds([reason.clone()]);
+            result.add_holds(std::iter::once(reason.clone()).chain(test_scope.cloned()));
             return Inventory {
                 decision: Decision::unknown(reason.clone()),
                 result,
@@ -155,12 +155,12 @@ pub(crate) fn windows_accepted(
     }
 }
 
-fn layout_hold(scope: &Scope) -> Option<Reason> {
-    match &scope.layout {
-        State::Complete => None,
-        State::Incomplete(reason) => Some(reason.clone()),
-        State::Unread(part) => Some(part.clone().into()),
-    }
+fn layout_holds(scope: &Scope) -> Vec<Reason> {
+    scope
+        .rule_holds(true)
+        .cloned()
+        .chain(scope.unread.iter().cloned().map(Reason::from))
+        .collect()
 }
 
 fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
@@ -188,7 +188,7 @@ fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
     crate::gap_effects::page_load_hold(model)
         .into_iter()
         .chain(scoped)
-        .chain(layout_hold(scope))
+        .chain(layout_holds(scope))
         .chain((!graph.observed().inventory_complete()).then(|| {
             Cause::Receipt("the collector did not read and parse each selected file").into()
         }))

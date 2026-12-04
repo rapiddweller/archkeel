@@ -138,7 +138,7 @@ fn corpus_case(
             let (verdict, reason) = if !actual.is_empty() {
                 ("FAIL", None)
             } else {
-                absence(assessment.receipt)
+                absence(assessment.holds.into_iter().next().map_or(Ok(()), Err))
             };
             assert!(
                 verdict == expected || (verdict == "UNKNOWN" && expected == "PASS"),

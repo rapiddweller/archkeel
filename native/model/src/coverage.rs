@@ -46,15 +46,19 @@ pub(crate) fn incomplete(
     coverage: &Coverage,
     whole: usize,
     unknown_imports: usize,
-) -> Option<Incomplete> {
+) -> Vec<Incomplete> {
+    let mut holds = Vec::new();
     if coverage.selected_files.is_empty() {
-        return Some(Incomplete::NoSourceFiles);
+        holds.push(Incomplete::NoSourceFiles);
     }
     if whole > 0 {
         let reported = coverage.gaps.len();
-        return Some(Incomplete::CoverageGaps { whole, reported });
+        holds.push(Incomplete::CoverageGaps { whole, reported });
     }
-    (unknown_imports > 0).then_some(Incomplete::UnknownImports(unknown_imports))
+    if unknown_imports > 0 {
+        holds.push(Incomplete::UnknownImports(unknown_imports));
+    }
+    holds
 }
 
 /// True for a gap that names two different modules.

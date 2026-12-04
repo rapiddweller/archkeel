@@ -58,6 +58,37 @@ enum Evidence {
     Held(Reason),
 }
 
+#[test]
+fn an_unmeasured_construct_does_not_hide_an_independent_selector_hold(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let model = model(
+        json!({
+            "constructs": ["string_literal_compare"],
+            "selector": {"receiver": "shop.Connection", "member": "backend",
+                         "role": "equality", "literal": "forbidden"},
+        }),
+        |reply| {
+            reply["facts"]["sections"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|section| section["name"] != "constructs");
+            add_gap(reply);
+        },
+    )?;
+    let outcomes = crate::evaluate(&model, None);
+    let holds = outcomes[0].result().holds();
+    for reason in [
+        "the construct record section is not measured",
+        "the selector inventory is not complete",
+    ] {
+        assert!(
+            holds.contains(&archkeel_model::Cause::Receipt(reason).into()),
+            "{holds:?}"
+        );
+    }
+    Ok(())
+}
+
 fn observe(model: &Model) -> Result<Evidence, String> {
     let rule = model.contract().rules().first().ok_or("no rule")?;
     let Rule::ForbiddenConstruct(construct) = rule else {
@@ -70,10 +101,11 @@ fn observe(model: &Model) -> Result<Evidence, String> {
     if let Some(reason) = assessment.matching_hold {
         return Ok(Evidence::Held(reason));
     }
-    Ok(match assessment.receipt {
-        Ok(()) => Evidence::Covered,
-        Err(reason) => Evidence::Held(reason),
-    })
+    Ok(assessment
+        .holds
+        .into_iter()
+        .next()
+        .map_or(Evidence::Covered, Evidence::Held))
 }
 
 fn record(reply: &mut Value, kind: &str, data: Value) {
@@ -173,7 +205,7 @@ fn exact_and_prefix_exemptions_have_pass_fail_and_unknown_cases(
             );
             add_gap(v);
         })?;
-        assert!(incomplete.graph().incomplete().is_some());
+        assert!(!incomplete.graph().incomplete().is_empty());
         assert!(!matches!(observe(&incomplete)?, Evidence::Match));
     }
     Ok(())
@@ -297,7 +329,7 @@ fn type_ignore_allowances_bind_each_field_and_cannot_hide_an_unread_file(
             add_gap(v);
         },
     )?;
-    assert!(unknown.graph().incomplete().is_some());
+    assert!(!unknown.graph().incomplete().is_empty());
     assert!(!matches!(observe(&unknown)?, Evidence::Match));
     Ok(())
 }

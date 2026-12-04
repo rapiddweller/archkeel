@@ -337,7 +337,7 @@ fn outcome(
         Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
         Rule::ForbiddenConstruct(rule) => {
             let assessment = construct_match::assess(model, rule);
-            assessed_holds = Some(assessment.receipt.err().into_iter().collect());
+            assessed_holds = Some(assessment.holds);
             unused_allowances = assessment.unused;
             constructs::check(id, rule, assessment.matched, assessment.matching_hold)
         }

@@ -173,6 +173,31 @@ fn a_declaration_that_no_rule_reads_holds_the_run_and_no_rule() {
 }
 
 #[test]
+fn each_unmeasured_budget_survives_in_the_run_receipt() {
+    let contract = crate::tests::contract(|contract| {
+        contract["declarations"]["measurement_budgets"] = json!([
+            {"name": "private_crossings", "provenance": ["d.md"]},
+            {"name": "typing_positions", "provenance": ["d.md"]},
+        ]);
+    })
+    .unwrap();
+    let reply = crate::tests::reply(unchanged).unwrap();
+    let model =
+        archkeel_model::Model::derive(&contract, &reply, crate::tests::shop_settings()).unwrap();
+    let scope = crate::proof::Scope::of(&model, None);
+    let (holds, _) =
+        crate::scope_order::run_causes(&model, crate::scope_order::RunCoverage::All, &scope);
+    for budget in ["private_crossings", "typing_positions"] {
+        assert!(
+            holds.contains(
+                &Cause::ProfileLimit(format!("declarations.measurement_budgets.{budget}")).into()
+            ),
+            "{holds:?}"
+        );
+    }
+}
+
+#[test]
 fn a_seen_violation_beside_a_limit_stays_fail() {
     let forbid = with(
         head("FORBID", "forbidden_dependency"),

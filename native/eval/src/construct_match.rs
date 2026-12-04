@@ -20,7 +20,7 @@ pub(crate) struct ConstructMatch<'a> {
 pub(crate) struct Assessment<'a> {
     pub(crate) matched: Vec<ConstructMatch<'a>>,
     pub(crate) matching_hold: Option<Reason>,
-    pub(crate) receipt: Result<(), Reason>,
+    pub(crate) holds: Vec<Reason>,
     pub(crate) unused: Vec<UnusedAllowance>,
 }
 
@@ -99,12 +99,15 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
             }
         }
     }
+    let mut holds = Vec::new();
     let receipt = receipt(
         model,
         rule,
         (&found, matching_hold.as_ref(), selected_subject),
+        &mut holds,
     );
-    let unused = if receipt.is_ok() && matching_hold.is_none() {
+    holds.extend(receipt.err());
+    let unused = if holds.is_empty() && matching_hold.is_none() {
         unused_construct_allowances(model, rule, &subjects)
     } else {
         Vec::new()
@@ -112,7 +115,7 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
     Assessment {
         matched: found,
         matching_hold,
-        receipt,
+        holds,
         unused,
     }
 }
@@ -122,11 +125,10 @@ fn receipt(
     model: &Model,
     rule: &ForbiddenConstruct,
     selected: (&[ConstructMatch<'_>], Option<&Reason>, bool),
+    holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
     let inventory = model.graph().constructs();
-    if let Some(reason) = &inventory.limit {
-        return Err(reason.clone());
-    }
+    holds.extend(inventory.limit.iter().cloned());
     let mut work = Work(4_000_000);
     let modules = model.graph().modules().len();
     work.charge(
@@ -136,7 +138,8 @@ fn receipt(
             .saturating_mul(modules.saturating_add(1)),
     )?;
     work.charge(modules.saturating_mul(model.components().len().saturating_add(1)))?;
-    if !source_has_modules(model, rule.source().as_text())
+    if inventory.limit.is_none()
+        && !source_has_modules(model, rule.source().as_text())
         && !inventory.symbols().iter().any(|(module, name)| {
             model.selects(module)
                 && in_scope(name, module)
@@ -148,7 +151,7 @@ fn receipt(
                 && in_scope(name, rule.source().as_text())
         })
     {
-        return Err(Reason::NoSubjects);
+        holds.push(Reason::NoSubjects);
     }
     for construct in rule.constructs() {
         work.charge(archkeel_facts::vocab::Signal::ALL.len())?;
@@ -162,7 +165,7 @@ fn receipt(
             inventory.constructs_measured
         };
         if !measured {
-            return Err(Cause::Receipt("the construct record section is not measured").into());
+            holds.push(Cause::Receipt("the construct record section is not measured").into());
         }
         work.charge(inventory.capabilities.len().saturating_add(1))?;
         let support = inventory
@@ -173,7 +176,7 @@ fn receipt(
             support,
             Some((_, ConstructSupport::Supported | ConstructSupport::Decided))
         ) {
-            return Err(Cause::Receipt("construct absence is not completely observed").into());
+            holds.push(Cause::Receipt("construct absence is not completely observed").into());
         }
         // A form in a module that the rule judges can hide a site, though the survey is `supported`.
         let mut hidden = inventory
@@ -183,12 +186,14 @@ fn receipt(
             .map(|(owner, _)| owner.as_str())
             .collect::<Vec<_>>();
         hidden.sort_unstable();
-        if let Some(first) = hidden.first() {
-            return Err(Cause::UnseenForm(format!("{name} in {first}")).into());
-        }
+        holds.extend(
+            hidden
+                .into_iter()
+                .map(|owner| Cause::UnseenForm(format!("{name} in {owner}")).into()),
+        );
     }
     if rule.selector().is_some() {
-        selector_receipt(inventory, model, rule, &mut work, selected)?;
+        selector_receipt(inventory, model, rule, &mut work, selected, holds)?;
     }
     Ok(())
 }
@@ -229,16 +234,20 @@ fn selector_receipt(
     rule: &ForbiddenConstruct,
     work: &mut Work,
     (matches, hold, selected_subject): (&[ConstructMatch<'_>], Option<&Reason>, bool),
+    holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
     let observed = model.graph().observed();
-    if !observed.construct_selectors() || !observed.inventory_complete() {
-        return Err(Cause::Receipt("the selector inventory is not complete").into());
+    let complete = observed.construct_selectors() && observed.inventory_complete();
+    if !complete {
+        holds.push(Cause::Receipt("the selector inventory is not complete").into());
     }
-    if let Some(hold) = hold {
-        return Err(hold.clone());
+    let unresolved = matches.iter().any(|m| !m.known);
+    if unresolved {
+        holds.push(Cause::Receipt("unresolved selected identity").into());
     }
-    if matches.iter().any(|m| !m.known) {
-        return Err(Cause::Receipt("unresolved selected identity").into());
+    // An incomplete inventory or unresolved identity cannot establish absence.
+    if !complete || hold.is_some() || unresolved || inventory.limit.is_some() {
+        return Ok(());
     }
     let cost = model
         .graph()
@@ -249,7 +258,7 @@ fn selector_receipt(
         .saturating_add(1);
     work.charge(inventory.sites.len().saturating_mul(cost))?;
     if !selected_subject {
-        return Err(Cause::Receipt("no selected subject was observed").into());
+        holds.push(Cause::Receipt("no selected subject was observed").into());
     }
     Ok(())
 }
