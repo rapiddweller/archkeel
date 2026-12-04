@@ -78,14 +78,19 @@ def _map_node(body: str) -> _MapNode:
 def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
     if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
         return {}
-    orders: dict[str, list[str]] = {}
-    for part, name in db.execute(
-        "SELECT coalesce('part:' || json_extract(policy.value,'$.part'), 'system'), layer.value "
+    orders: dict[str, dict[int, list[str]]] = {}
+    for part, rule, name in db.execute(
+        "SELECT coalesce('part:' || json_extract(policy.value,'$.part'), 'system'), "
+        "policy.key, layer.value "
         "FROM frame, json_each(document,'$.topology.layers') AS policy, "
         "json_each(policy.value,'$.layers') AS layer ORDER BY policy.key, layer.key"
     ):
-        orders.setdefault(part, []).append(name)
-    return orders
+        orders.setdefault(part, {}).setdefault(rule, []).append(name)
+    return {
+        part: next(iter(rules.values()))
+        for part, rules in orders.items()
+        if len({tuple(order) for order in rules.values()}) == 1
+    }
 
 
 def _layer_node(part: str, name: str, rank: int) -> _MapNode:
