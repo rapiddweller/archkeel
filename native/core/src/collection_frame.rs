@@ -191,21 +191,31 @@ fn explorer_state(
     let imports = sections.iter().any(|s| matches!(s, Section::Imports(_)));
     let symbols = sections.iter().any(|s| matches!(s, Section::Symbols(_)));
     let calls = sections.iter().any(|s| matches!(s, Section::Calls(_)));
-    Some(if !imports && !symbols && !calls {
-        CollectionState::Unsupported
-    } else if all_files_parsed
-        && imports
-        && symbols
-        && calls
-        && states.is_some_and(|states| {
-            states.source == CollectionState::Complete
-                && states.source_calls == CollectionState::Complete
-        })
-    {
-        CollectionState::Complete
-    } else {
-        CollectionState::Partial
-    })
+    Some(
+        if !imports
+            && !symbols
+            && !calls
+            && all_files_parsed
+            && states.is_some_and(|states| {
+                states.source == CollectionState::Complete
+                    && states.source_calls == CollectionState::Unsupported
+            })
+        {
+            CollectionState::Unsupported
+        } else if all_files_parsed
+            && imports
+            && symbols
+            && calls
+            && states.is_some_and(|states| {
+                states.source == CollectionState::Complete
+                    && states.source_calls == CollectionState::Complete
+            })
+        {
+            CollectionState::Complete
+        } else {
+            CollectionState::Partial
+        },
+    )
 }
 
 #[cfg(test)]
@@ -229,9 +239,17 @@ mod explorer_state_tests {
             Some(CollectionState::NotRequested)
         );
         assert_eq!(explorer_state(true, false, &all, states, true), None);
+        let unsupported = Some(ScopeStates {
+            source_calls: CollectionState::Unsupported,
+            ..states.unwrap()
+        });
         assert_eq!(
-            explorer_state(true, true, &[], states, true),
+            explorer_state(true, true, &[], unsupported, true),
             Some(CollectionState::Unsupported)
+        );
+        assert_eq!(
+            explorer_state(true, true, &[], unsupported, false),
+            Some(CollectionState::Partial)
         );
         assert_eq!(
             explorer_state(true, true, &all[..1], states, true),
