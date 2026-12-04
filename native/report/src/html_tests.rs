@@ -81,6 +81,7 @@ fn incomplete_frames_show_static_imports_without_changing_the_verdict() {
         let frame = json!({
             "status": status, "rules": {"R": ["complete_requires", status]},
             "topology": components(3, &[(0, 1)]),
+            "locations": {"E2": {"path": "src/m0.rs", "line": 7}},
             "explorer": [{"imports": [
                 {"id": "I1", "source_module": "m0", "target_module": "m1",
                  "resolution": "local", "evidence_class": "FACT", "evidence_ids": ["E1"]},
@@ -98,10 +99,12 @@ fn incomplete_frames_show_static_imports_without_changing_the_verdict() {
         assert_eq!(cells.len(), 2);
         let static_cell = cells.iter().find(|cell| cell[7] == true).unwrap();
         assert_eq!(static_cell[2], 1);
-        assert_eq!(static_cell[4], json!(["E2"]));
+        let evidence_index = usize::try_from(static_cell[4][0].as_u64().unwrap()).unwrap();
+        assert_eq!(data["atlas"]["reference_ids"][evidence_index], "E2");
         assert_eq!(
             static_cell[8],
-            json!([{"id": "I2", "evidence_ids": ["E2"]}])
+            json!([{"id": "I2", "evidence_ids": ["E2"],
+                "locations": [{"id": "E2", "path": "src/m0.rs", "line": 7}]}])
         );
         assert_eq!(data["atlas"]["levels"][0]["import_status"], "UNKNOWN");
         assert!(!data["atlas"]["deviations"]

@@ -152,12 +152,14 @@
     if (S.view !== "target" && S.cell !== null) {
       const cell = ATLAS.cells[S.cell];
       const source = REPORT_SCENE.atlasModuleById(cell.source_id), target = REPORT_SCENE.atlasModuleById(cell.target_id);
+      const sites = cell.static_import ? list("Observed static sites", cell.facts.map((fact) =>
+        `${fact.id}: ${fact.locations.map((location) => `${location.path}:${location.line}`).join(", ") || "location unavailable"}`)) : "";
       inspectorContent.innerHTML = `<div class="kicker">Observed import cell</div><h2>${esc(source.name)} → ${esc(target.name)}</h2>
         <p>${atlasModuleLink(source, `Show ${source.name}`)}</p>
         <p>${cell.import_sites ?? "UNKNOWN"} import sites</p>
         <p>Permission: <strong>${esc(cell.permission)}</strong></p><p>${esc(cell.permission_reason)}</p>
         ${list("Recorded reasons", cell.reasons)}${list("Finding IDs", atlasReferences(cell, "finding_ids"))}
-        ${list("Evidence IDs", atlasReferences(cell, "evidence_ids"))}`;
+        ${list("Evidence IDs", atlasReferences(cell, "evidence_ids"))}${sites}`;
       return;
     }
     if (S.view !== "target" && S.module) {

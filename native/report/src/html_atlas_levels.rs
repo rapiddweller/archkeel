@@ -146,7 +146,16 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
                 .collect(),
             facts: facts
                 .into_iter()
-                .map(|(id, evidence)| json!({"id": id, "evidence_ids": evidence}))
+                .map(|(id, evidence)| {
+                    let locations: Vec<_> = evidence
+                        .iter()
+                        .filter_map(|id| {
+                            let location = frame.locations.get(*id)?;
+                            Some(json!({"id": id, "path": location.path, "line": location.line}))
+                        })
+                        .collect();
+                    json!({"id": id, "evidence_ids": evidence, "locations": locations})
+                })
                 .collect(),
         });
     }
@@ -339,7 +348,7 @@ pub(super) fn levels(
                 c.target,
                 c.count,
                 null,
-                c.evidence,
+                c.evidence.iter().map(|id| refs.id(id)).collect::<Vec<_>>(),
                 c.findings,
                 [],
                 c.static_import,
