@@ -377,7 +377,7 @@ pub(crate) fn discovered(
             None,
             explorer,
         )],
-        explorer: explorer_parts(Some(&reply.reply().facts), true, scanned.entry_points()),
+        explorer: explorer_parts(Some(&reply.reply().facts), explorer, scanned.entry_points()),
         collection_gaps: collection_gaps(Some(reply)),
         locations: recorded_locations(Some(reply)),
     })

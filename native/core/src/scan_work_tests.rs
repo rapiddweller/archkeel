@@ -82,6 +82,18 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     assert_eq!(archkeel_eval::rule_execution_count(), rules);
 }
 
+#[test]
+fn discovery_does_not_publish_explorer_records_when_not_requested() {
+    let root = repository("discovery-explorer-off");
+    let mut discovery = request(&root);
+    discovery["mode"] = json!("discovery");
+    discovery["explorer"] = json!(false);
+    let answer = crate::scan_answer(discovery.to_string().as_bytes()).unwrap();
+    let frame = Value::Object(answer.frame);
+    assert_eq!(frame["coverage"][0]["explorer_state"], "not_requested");
+    assert_eq!(frame["explorer"], json!([]));
+}
+
 pub(super) fn empty_contract() -> Value {
     json!({"schema_version": "3.26.0", "components": [], "rules": []})
 }
