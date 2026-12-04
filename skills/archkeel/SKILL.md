@@ -22,9 +22,9 @@ run `make core` to build the core binary first.
 
 - `archkeel validate [--root PATH] [--config PATH] [--json | --text]` checks the contract.
   PASS exits 0, FAIL exits 1, UNKNOWN and a refusal exit 2.
-  A rule can pass its written structure and still list open runtime windows. Read
-  `WINDOWS-ACCEPTED` for each frame. An open window keeps the frame UNKNOWN unless a rule fails.
-  A window marked `no effect` stays visible with reasons. It needs no approval.
+  A rule about written structure can pass while the inventory contains an unapproved window. Read
+  `WINDOWS-ACCEPTED` for each frame. An unapproved window fails this rule and the run.
+  Keep every measured window in the inventory. Missing evidence holds only the results that read it.
   An approved `declarations.window_patterns` entry covers only its exact sites and current facts.
   Use the pattern count and site IDs in the frame to review what it accepts.
 - `archkeel report` prints the same frame with the same exit codes. Add `--topology` for the bounded
@@ -97,7 +97,7 @@ without them `decided_by: "agent"`. Never treat an observed import as permission
    (each rule id with its state), not only the exit code.
 2. On FAIL, fix the code so the rule passes. Never weaken or delete a rule to make a violation
    disappear, unless the owner of the component approves the change of the contract.
-3. On UNKNOWN, read the gaps, open windows and rules that are UNKNOWN. Name them to the owner.
+3. On UNKNOWN, read the gaps and the rules they hold. Name them to the owner.
    Do not present UNKNOWN as PASS or hide a window.
 4. For a picture, run `archkeel report --topology --output report.html` and open the page.
 
