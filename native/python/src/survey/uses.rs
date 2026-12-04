@@ -14,8 +14,8 @@
 //! comprehension target, and an import of `__dict__` or `__all__` from the module. An escaped
 //! module and each module below it remain open to runtime changes.
 //!
-//! The walk does not guess what an imported name may denote (AD-2260 rules 6 and 10). A name that
-//! the import statement does not write as a module of the scan is a value, and its use is no escape.
+//! The walk does not guess what an imported name may denote (AD-2260 rules 6 and 10). A write to
+//! an imported value is a window at the write, without a claim about the affected module.
 //! A write through `sys.modules`, a computed import, `globals()` of another module, a writer
 //! outside the scan roots and a C extension are not seen here: the first two are survey gaps
 //! (AD-450); the rest is listed in `docs/known-limits.md`.

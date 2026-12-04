@@ -364,6 +364,59 @@ fn an_imported_name_that_is_no_written_module_escapes_nothing() {
 }
 
 #[test]
+fn writes_to_imported_values_keep_a_window_at_the_writer() {
+    for write in [
+        "Store.page = replacement",
+        "Store.page += replacement",
+        "del Store.page",
+        "alias = Store\nalias.page = replacement",
+        "service.Store.page = replacement",
+        "instance.__class__.page = replacement",
+        "Store.__init__ = replacement",
+        "Store.__call__ = replacement",
+        "Store.__getattr__ = replacement",
+        "Base.page = replacement",
+        "setattr(Store, 'page', replacement)",
+        "type.__setattr__(Store, 'page', replacement)",
+        "Store.__dict__['page'] = replacement",
+        "vars(Store)['page'] = replacement",
+    ] {
+        let writer =
+            format!("from app.lib import Store, Base\nfrom app import lib as service\n{write}\n");
+        let line = i64::try_from(writer.lines().count()).unwrap();
+        let found = surveyed(&[
+            (
+                "src/app/lib.py",
+                "class Base: pass\nclass Store(Base): pass\n",
+            ),
+            ("src/app/writer.py", &writer),
+        ]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/writer.py")
+                    && data.line == Some(line)
+            }),
+            "{write}: {:?}",
+            found.unknowns
+        );
+    }
+}
+
+#[test]
+fn an_in_module_plain_class_write_is_not_a_window() {
+    let found = surveyed(&[(
+        "src/app/lib.py",
+        "class Store: pass\nStore.page = lambda self: 1\n",
+    )]);
+    assert!(!found
+        .unknowns
+        .iter()
+        .any(|gap| gap.data.data().runtime_hazard));
+}
+
+#[test]
 fn a_direct_attribute_load_and_a_call_of_it_are_harmless() {
     for source in [
         "from app import lib\nvalue = lib.f\nlib.f()\nprint(lib.f.__name__)\n",
