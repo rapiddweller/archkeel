@@ -209,6 +209,12 @@ impl Walk<'_> {
                 if let Some(kind) = module_hazard(&target) {
                     self.push(kind, &target, expr);
                 }
+                for arg in &call.arguments.args {
+                    self.visit_expr(arg);
+                }
+                for keyword in &call.arguments.keywords {
+                    self.visit_expr(&keyword.value);
+                }
             }
             None if !reflect::code(expr, self.bound) && self.literal_getattr(call) => {}
             None => {

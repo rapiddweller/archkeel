@@ -32,6 +32,12 @@ fn relative_resolution_keeps_empty_package_and_positive_level_behavior() {
 fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
     for source in [
         "import importlib\nimportlib.import_module('app.service')\n",
+        "import importlib\nimportlib.import_module(name='app.service')\n",
+        "import importlib\nimportlib.import_module(f'app.service')\n",
+        "import importlib\nimportlib.import_module(name=f'app.service')\n",
+        "import importlib\nimportlib.import_module('app.service', package='app')\n",
+        "import importlib\nimportlib.import_module(name='.service', package='app')\n",
+        "__import__(name='app.service', globals={}, locals=None, fromlist=(), level=0)\n",
         "import importlib\nload = lambda: importlib.import_module('app.service')\n",
         "import importlib\ndef later():\n    importlib.import_module('app.service')\n",
         "import importlib\nimport importlib\nimportlib.import_module('app.service')\n",
@@ -52,10 +58,19 @@ fn each_neighbour_form_stays_a_dynamic_import() {
     for source in [
         "import importlib\nimportlib.import_module(name)\n",
         "import importlib\nimportlib.import_module(f'app.{name}')\n",
+        "import importlib\nimportlib.import_module(name=name)\n",
+        "import importlib\nimportlib.import_module(**kwargs)\n",
+        "import importlib\nimportlib.import_module(*args)\n",
+        "import importlib\nimportlib.import_module('app.' + 'service')\n",
+        "import importlib\nname = 'app.service'\nimportlib.import_module(name)\n",
+        "import importlib\nimportlib.import_module(f'app.' f'service')\n",
         "import importlib\nimportlib.import_module('app.' 'service')\n",
         "import importlib\nimportlib.import_module('.service')\n",
         "import importlib\nimportlib.import_module('...service', 'app.sub')\n",
-        "import importlib\nimportlib.import_module('app.service', package='app')\n",
+        "import importlib\nimportlib.import_module(name='.service', package=package)\n",
+        "__import__(name='app.service', level=level)\n",
+        "__import__('app.service', name='app.service')\n",
+        "__import__(name='app.service', fromlist=['x'])\n",
         "import importlib\nimportlib.import_module('app service')\n",
         "__import__('app.service', globals(), None, ['x'])\n",
         "import importlib.util\nimportlib.import_module('app.service')\n",
@@ -83,6 +98,15 @@ fn a_proven_call_exempts_only_its_own_callee() {
     let source = "import importlib\nimportlib.import_module('app.a')\nx = importlib.reload\n";
     let kinds: Vec<&str> = found(source).into_iter().map(|(kind, _)| kind).collect();
     assert_eq!(kinds, [LITERAL, DYNAMIC]);
+}
+
+#[test]
+fn a_fixed_load_keeps_hazards_in_its_arguments() {
+    let source = "import importlib\nimportlib.import_module('app', package=__import__('other'))\n";
+    assert_eq!(
+        found(source),
+        [(LITERAL, "app".to_owned()), (LITERAL, "other".to_owned())]
+    );
 }
 
 #[test]
