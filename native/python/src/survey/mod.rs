@@ -123,11 +123,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .collect();
     namespace_packages.sort();
     let mut writes = class_writes::ClassWrites::default();
-    let mut outside = outside::inspect(
-        &mut snapshot,
-        (&parsed.modules, &scope.selected),
-        &mut writes,
-    );
+    let mut outside = outside::inspect(&mut snapshot, (roots, &scope.selected), &mut writes);
     let settings = &request.resolver;
     let lazy_314 = crate::requirement::lazy_annotations(&mut snapshot, settings, minor.number());
     for module in &parsed.modules {
@@ -147,7 +143,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut evidence = EvidenceMap::new();
     let read = parsed.gaps.is_empty() && found.is_empty() && outside.unread.is_empty();
     let mut collected = imports::collect_all(input, &lookup, namespace, &mut evidence);
-    let (literals, hazards) = hazards_split::split(input, &mut collected.written);
+    let (literals, hazards) = hazards_split::split(input, &mut collected.written, &outside.shadows);
     let mut outside_imports = imports::collect_all(
         (&outside.modules, &outside.binders, &outside.bounds),
         &lookup,
@@ -316,7 +312,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &imports,
         (&sole_binders, &ambiguous),
         read,
-        writes.shadows("typing") || writes.shadows("typing_extensions"),
+        outside.shadows.shadows("typing") || outside.shadows.shadows("typing_extensions"),
         &mut evidence,
     );
     let (source_call_candidates, navigation_complete) = if prepared.navigation {

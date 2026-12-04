@@ -25,13 +25,18 @@ pub(super) fn split_for_tests(modules: &[Module], binders: &[Binders]) -> Split 
         .map(|module| Bound::of(&module.tree.body))
         .collect();
     let mut imports = super::imports::collect_for_hazard_tests((modules, binders, &bounds));
-    split((modules, binders, &bounds), &mut imports)
+    split(
+        (modules, binders, &bounds),
+        &mut imports,
+        &Default::default(),
+    )
 }
 
 /// Keep each open site even when a table names a possible target of the call.
 pub(super) fn split(
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
     imports: &mut [Written],
+    shadows: &super::outside::RootShadows,
 ) -> Split {
     let (mut literals, mut found) = (Vec::new(), Vec::new());
     for (module, import) in modules.iter().zip(imports.iter_mut()) {
@@ -40,7 +45,9 @@ pub(super) fn split(
     let reexports = table(imports.iter().map(|import| &import.origins));
     let each = modules.iter().zip(binders).zip(bounds).zip(imports);
     for (index, (((module, binders), body), import)) in each.enumerate() {
-        let proof = import.proof.clone();
+        let mut proof = import.proof.clone();
+        proof.shadowed_importlib = shadows.shadows(super::literal::Loader::ImportModule.module());
+        proof.shadowed_builtins = shadows.shadows(super::literal::Loader::DunderImport.module());
         let bound = &import.origins;
         let named = comprehension_trojans((&module.tree, &module.name), binders, &reexports, bound);
         for site in sites_with_bindings(&module.tree, proof, &reexports, (bound, body))

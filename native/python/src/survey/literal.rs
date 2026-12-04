@@ -4,9 +4,7 @@
 
 //! The proof that a call imports one literal module (AD-472).
 //!
-//! The module must bind a loader name only by imports of the same function or its module.
-//! The scan must see no replacement of the loader. A module that accesses its namespace
-//! proves nothing. Only the call gets an edge; other references keep their gaps.
+//! The written binding identifies a loader unless a scanned root can shadow its module.
 
 use archkeel_facts::identity::is_identifier;
 use ruff_python_ast::{Expr, ExprCall, InterpolatedStringElement, Number};
@@ -49,11 +47,15 @@ impl Loader {
 
 /// What one module proves about the names of the two import functions.
 #[derive(Clone, Default)]
-pub(super) struct Proof(pub bool);
+pub(super) struct Proof {
+    pub enabled: bool,
+    pub shadowed_importlib: bool,
+    pub shadowed_builtins: bool,
+}
 
 impl Proof {
     fn loader(&self, function: &Expr, scopes: &[Scope]) -> Option<Loader> {
-        if !self.0 {
+        if !self.enabled {
             return None;
         }
         match function {
@@ -77,9 +79,24 @@ impl Proof {
         }
     }
 
+    pub(super) fn ambiguous(&self, call: &ExprCall, scopes: &[Scope]) -> bool {
+        self.loader(&call.func, scopes)
+            .is_some_and(|loader| self.shadowed(loader))
+    }
+
+    fn shadowed(&self, loader: Loader) -> bool {
+        match loader {
+            Loader::ImportModule => self.shadowed_importlib,
+            Loader::DunderImport => self.shadowed_builtins,
+        }
+    }
+
     /// The module that a call imports, when the proof covers its function and its argument.
     pub(super) fn target(&self, call: &ExprCall, scopes: &[Scope]) -> Option<String> {
         let loader = self.loader(&call.func, scopes)?;
+        if self.shadowed(loader) {
+            return None;
+        }
         let names: &[&str] = match loader {
             Loader::ImportModule => &["name", "package"],
             Loader::DunderImport => &["name", "globals", "locals", "fromlist", "level"],

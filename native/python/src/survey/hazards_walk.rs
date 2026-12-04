@@ -208,6 +208,13 @@ impl Walk<'_> {
         evaluates
             .iter()
             .for_each(|name| self.push(DYNAMIC, name, expr));
+        if self.proof.ambiguous(call, &self.loader_scopes) {
+            self.push_text(
+                DYNAMIC,
+                "loader identity ambiguous: a scanned module has the name of the standard module",
+                expr,
+            );
+        }
         match self.proof.target(call, &self.loader_scopes) {
             Some(target) => {
                 self.push(LITERAL, &target, expr);

@@ -158,7 +158,10 @@ impl Collected {
                 collector.body(&module.tree.body, true, false);
                 self.written.push(Written {
                     origins: collector.origins,
-                    proof: Proof(true),
+                    proof: Proof {
+                        enabled: true,
+                        ..Proof::default()
+                    },
                 });
                 self.aliases.push(found);
                 continue;
