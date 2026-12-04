@@ -94,7 +94,6 @@ def assert_symbol_refusal(core: Path, root: Path, *entries: str) -> None:
     ("source", "expected"),
     [
         ("import { t } from '../b/missing';\nexport const used = t;\n", "UNKNOWN"),
-        ("export const load = (name: string) => import(name);\n", "UNKNOWN"),
         ("export const alone = 1;\n", "PASS"),
     ],
 )
@@ -108,6 +107,20 @@ def test_requires_with_typescript_import_limits(
         assert frame["explained"].get("REQUIRES") or frame["rule_windows"]["REQUIRES"]["ids"]
     else:
         assert result["status"] == "PASS"
+
+
+def test_requires_links_the_computed_import_window(release_core: Path, tmp_path: Path) -> None:
+    source = "export const load = (name: string) => import(name);\n"
+    result = verdict(release_core, tree(tmp_path, source, requires_only=True))
+    assert (result["exit_code"], result["status"]) == (1, "FAIL"), result
+    frame = result["frame"]
+    assert frame["rules"]["REQUIRES"] == ["complete_requires", "PASS"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert "Computed" in window["cause"], window
+    sites = [frame["locations"][evidence] for evidence in window["evidence"]]
+    assert any(site["path"] == "src/a/one.ts" and site["line"] == 3 for site in sites), window
+    assert frame["rule_windows"].get("REQUIRES") == {"count": 1, "ids": [window["id"]]}, frame
 
 
 def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(
