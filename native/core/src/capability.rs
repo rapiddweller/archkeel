@@ -75,6 +75,7 @@ impl Capability {
                 | Kind::ForbiddenDependency
                 | Kind::SiblingIsolation
                 | Kind::NoComponentCycles
+                | Kind::UnusedPublic
                 | Kind::ExternalDependencyScope
                 | Kind::CompleteExternalScope,
             ) => RuleSupport::CompilerFactsRequired,

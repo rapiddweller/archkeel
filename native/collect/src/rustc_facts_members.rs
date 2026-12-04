@@ -228,17 +228,19 @@ pub(crate) fn set_driver_vars(
 
 /// The members of the workspace of each scan root that has a `Cargo.toml` at or above it. `roots` lists those scan roots and
 /// `members` the directory of each member, relative to the repository root, without a closing slash.
+/// A single compiler build matrix can cover only one workspace.
 pub(crate) fn for_scan(
     repository: &Path,
     scan_roots: &[String],
     build: bool,
     metadata: &mut WorkspaceMetadata<'_>,
-) -> Result<WorkspaceMembers, String> {
+) -> Result<(WorkspaceMembers, bool), String> {
     let real = repository
         .canonicalize()
         .map_err(|why| format!("cannot read the repository root: {why}"))?;
     let (mut roots, mut found, mut names) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let mut held = BTreeSet::new();
+    let mut workspaces = BTreeSet::new();
     // A member below no scan root is not read: the scan treats it as code outside.
     let scanned: Vec<String> = (scan_roots.iter())
         .filter_map(|r| real.join(r).canonicalize().ok())
@@ -282,13 +284,18 @@ pub(crate) fn for_scan(
                 .iter()
                 .map(|d| d.replace('\\', "/").trim_end_matches('/').to_owned()),
         );
+        workspaces.insert(all.manifests);
     }
-    Ok(WorkspaceMembers {
-        roots,
-        dirs: found,
-        names,
-        held,
-    })
+    let single_workspace = workspaces.len() == 1 && roots.len() == scan_roots.len();
+    Ok((
+        WorkspaceMembers {
+            roots,
+            dirs: found,
+            names,
+            held,
+        },
+        single_workspace,
+    ))
 }
 
 /// The `Cargo.toml` in the scan root, else in the nearest directory above it, up to the repository root. A

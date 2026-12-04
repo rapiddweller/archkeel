@@ -42,9 +42,17 @@ def test_unused_public_requires_coverage_of_written_users(
             + (GAP if gap else ""),
         },
         rules=(rule("USERS", "unused_public", source="native.base_crate"),),
-        type_reach=True,
+        type_reach=False,
     )
-    frame = validate(root)["frame"]
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.16.0"
+    path.write_text(json.dumps(contract))
+    commit_tree(root)
+
+    result = validate(root)
+    assert "frame" in result, result
+    frame = result["frame"]
     assert frame["rules"]["USERS"][1] == expected, frame["rules"]
 
 
@@ -231,7 +239,7 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
             for key, receipt in linked.items()
             if key != "WINDOWS-ACCEPTED" and window["id"] in receipt["ids"]
         } == readers | {"PROVEN"}
-        assert not closure_sites, closure_sites
+        assert closure_sites == {("crates/app/src/lib.rs", 2)}, closure_sites
 
         path = root / "architecture-contract.json"
         contract = json.loads(path.read_text())

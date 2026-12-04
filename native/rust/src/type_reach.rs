@@ -258,7 +258,7 @@ fn read_receipts(
             site: Some(name.clone()),
             message: "the facts cannot be read".to_owned(),
         })?;
-        facts.configuration = Some(name);
+        facts.configuration = run.config.clone();
         facts.release_matrix_complete = release.complete;
         facts.linked_written = linked_written(release, &want, scanned);
         all.push(facts);

@@ -195,6 +195,7 @@ fn verified(
     } in &inventory.runs
     {
         let name = run.config.cfg_name();
+        let linked_name = run.config.linked_name();
         let config_valid = configurations.insert(name.clone());
         complete &= config_valid;
         complete &= *run_complete && !run.units.is_empty();
@@ -215,7 +216,7 @@ fn verified(
             digests.extend(files);
             record_configured(
                 &mut configured,
-                &name,
+                &linked_name,
                 &observed,
                 config_valid && *run_complete && finished,
             );

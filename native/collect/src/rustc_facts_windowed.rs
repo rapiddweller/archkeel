@@ -61,6 +61,7 @@ mod tests {
     use archkeel_facts::door::{Configuration, Site};
     use archkeel_facts::ids::EvidenceId;
     use archkeel_facts::indirect_calls::{IndirectCall, IndirectKind, IndirectSite};
+    use archkeel_facts::type_reach::Config;
 
     fn evidence(id: &str, file: &str, line: i64, column: i64) -> Evidence {
         Evidence {
@@ -165,20 +166,24 @@ mod tests {
     }
 
     #[test]
-    fn a_default_window_does_not_remove_another_configuration_gap() {
+    fn a_release_window_does_not_remove_check_or_other_configuration_gaps() {
         let closure = || Use::Unresolved(UnresolvedCause::ClosureCall);
         let mut written = WrittenSites {
             platform_coverage: Vec::new(),
             complete: true,
             unavailable: None,
-            configurations: ["default", "all-features"]
-                .into_iter()
-                .map(|name| Configuration {
-                    name: name.to_owned(),
-                    bindings: Vec::new(),
-                    sites: vec![row("same", closure())],
-                })
-                .collect(),
+            configurations: [
+                Config::Default.linked_name(),
+                Config::Default.cfg_name(),
+                Config::AllFeatures.linked_name(),
+            ]
+            .into_iter()
+            .map(|name| Configuration {
+                name,
+                bindings: Vec::new(),
+                sites: vec![row("same", closure())],
+            })
+            .collect(),
         };
         let calls = IndirectCalls {
             provenance: None,
@@ -188,7 +193,7 @@ mod tests {
             external_sites: 0,
         };
         let configured = BTreeMap::from([(
-            "default".to_owned(),
+            Config::Default.linked_name(),
             BTreeSet::from([calls.sites[0].site.clone()]),
         )]);
         drop_windowed(
@@ -199,6 +204,7 @@ mod tests {
         );
         assert!(written.configurations[0].sites.is_empty());
         assert_eq!(written.configurations[1].sites.len(), 1);
+        assert_eq!(written.configurations[2].sites.len(), 1);
     }
 
     #[test]

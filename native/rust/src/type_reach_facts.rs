@@ -6,6 +6,7 @@
 
 use crate::type_reach_written::Written;
 use archkeel_facts::door::SourceTarget;
+use archkeel_facts::type_reach::Config;
 use serde_json::Value;
 use std::path::Path;
 
@@ -15,7 +16,7 @@ pub struct Facts {
     pub(crate) written: Written,
     pub(crate) linked_written: Option<Written>,
     pub(crate) release_matrix_complete: bool,
-    pub(crate) configuration: Option<String>,
+    pub(crate) configuration: Config,
 }
 
 impl Facts {
@@ -30,7 +31,7 @@ impl Facts {
     }
 
     pub(crate) fn absorb(&mut self, text: &str) -> Option<()> {
-        let mut lines = text.lines();
+        let mut lines = text.lines().peekable();
         let build: Value = serde_json::from_str(lines.next()?).ok()?;
         let target_kind = build
             .get("target_kind")
@@ -41,21 +42,27 @@ impl Facts {
             return Some(());
         }
         let table: Value = serde_json::from_str(lines.next()?).ok()?;
+        if table.get("k")?.as_str()? != "str" {
+            return None;
+        }
         let names: Vec<String> = table
             .get("v")?
             .as_array()?
             .iter()
             .map(|name| name.as_str().map(str::to_owned))
             .collect::<Option<_>>()?;
-        for line in lines {
+        while let Some(line) = lines.next() {
             let record: Value = serde_json::from_str(line).ok()?;
             let kind = record.get("k")?.as_str()?;
-            if matches!(
-                kind,
-                "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate"
-            ) && !record.get("test").map_or(Some(false), Value::as_bool)?
-            {
-                self.written.read(kind, &record, &names, target_kind)?;
+            match kind {
+                "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {
+                    if !record.get("test").map_or(Some(false), Value::as_bool)? {
+                        self.written.read(kind, &record, &names, target_kind)?;
+                    }
+                }
+                "indirect_inventory" | "indirect_call" | "test_registration" => {}
+                "end" if lines.peek().is_none() => {}
+                _ => self.written.unrecognized_record = true,
             }
         }
         Some(())

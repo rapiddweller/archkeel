@@ -6,10 +6,12 @@
 import os
 import shlex
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import APP, CRATE_RULES, repository, rule, validate
+from corpus_support import commit_tree
+from rust_repository import APP, BASE, CRATE_RULES, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
 pytestmark = [needs_rustc_dev, pytest.mark.skipif(os.name != "posix", reason="Uses a shell shim")]
@@ -64,6 +66,8 @@ def _observe_cargo(
             '        mv "$receipt" "$receipt.missing" ;;\n'
             """      release:corrupt:*) awk 'NR==3 {$0="corrupt"} {print}' "$receipt" """
             '> "$receipt.tmp" && mv "$receipt.tmp" "$receipt" ;;\n'
+            """      release:unknown-kind:*) sed 's/"k":"door_site"/"k":"unknown_site"/' """
+            '"$receipt" > "$receipt.tmp" && mv "$receipt.tmp" "$receipt" ;;\n'
             "    esac\n"
             "  done\n"
             f'  [ "$stage:{release_fault}" != release:failed ] || exit 1\n'
@@ -82,9 +86,10 @@ def _observe_cargo(
         (True, "missing"),
         (True, "failed"),
         (True, "corrupt"),
+        (True, "unknown-kind"),
         (True, "partial"),
     ],
-    ids=["written", "windows-only", "missing", "failed", "corrupt", "partial"],
+    ids=["written", "windows-only", "missing", "failed", "corrupt", "unknown-kind", "partial"],
 )
 def test_release_door_coverage_requires_verified_receipts(
     tmp_path: Path,
@@ -109,6 +114,12 @@ def test_release_door_coverage_requires_verified_receipts(
         include_type_checking=True,
     )
     release_feature = {**forbidden, "id": "FEATURE-DOOR", "source": "native.app.feature_only"}
+    reverse = {
+        **forbidden,
+        "id": "REVERSE",
+        "source": "native.base_crate",
+        "target": "native.app",
+    }
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -125,15 +136,16 @@ def test_release_door_coverage_requires_verified_receipts(
             '#[cfg_attr(not(feature = "slot"), cfg(any()))]\n'
             "pub fn run() { base_crate::make(); }\n",
         },
-        rules=(CRATE_RULES[0], forbidden, check_door, release_feature)
+        rules=(CRATE_RULES[0], forbidden, check_door, release_feature, reverse)
         if configured
         else (CRATE_RULES[0],),
-        type_reach=configured,
+        type_reach=False,
     )
     trace = _observe_cargo(tmp_path, monkeypatch, release_fault)
     frame = validate(root)["frame"]
     if configured:
         assert frame["rules"]["CHECK-DOOR"][1] == "FAIL", frame["rules"]
+        assert frame["rules"]["REVERSE"][1] == ("UNKNOWN" if release_fault else "PASS")
     if release_fault:
         expected = "FAIL" if release_fault == "partial" else "UNKNOWN"
         assert frame["rules"]["RELEASE-DOOR"][1] == expected, frame["rules"]
@@ -174,3 +186,47 @@ def test_release_door_coverage_requires_verified_receipts(
             assert check_rows <= records["check", config] <= check_rows | {"door_unlocated"}
         else:
             assert kinds == window_rows
+
+
+def test_unbuilt_workspace_keeps_its_door_unknown(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    covered = rule(
+        "BUILT",
+        "forbidden_dependency",
+        source="native.app",
+        target="native.base_crate",
+        include_type_checking=True,
+    )
+    unbuilt = {
+        **covered,
+        "id": "UNBUILT",
+        "source": "native.other_app",
+        "target": "native.other_base",
+    }
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={
+            "other/Cargo.toml": '[workspace]\nmembers = ["base", "app"]\nresolver = "2"\n',
+            "other/base/Cargo.toml": BASE.replace("base-crate", "other-base"),
+            "other/base/src/lib.rs": "pub fn make() {}\n",
+            "other/app/Cargo.toml": APP.replace('"app"', '"other-app"').replace(
+                "base-crate", "other-base"
+            ),
+            "other/app/src/lib.rs": "pub fn run() { other_base::make(); }\n",
+        },
+        rules=(covered, unbuilt),
+        type_reach=False,
+    )
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root / "other", check=True)
+    path = root / "archkeel.toml"
+    path.write_text(path.read_text().replace('["crates"]', '["crates", "other"]'))
+    commit_tree(root)
+
+    frame = validate(root)["frame"]
+    assert "other/app/src/lib.rs" in frame["coverage"][0]["selected_files"]
+    assert frame["rules"]["BUILT"][1] == "FAIL", frame["rules"]
+    assert frame["rules"]["UNBUILT"][1] == "UNKNOWN", frame["rules"]
+    assert "written site coverage" in str(frame["explained"]["UNBUILT"])

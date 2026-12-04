@@ -57,6 +57,7 @@ impl Drop for ScanReceipts {
 pub(crate) struct RustInputs {
     receipts: Option<ScanReceipts>,
     members: Option<Result<WorkspaceMembers, String>>,
+    single_workspace: bool,
 }
 
 pub(crate) struct RustPlan {
@@ -110,10 +111,15 @@ impl RustPlan {
                     )),
                 })
         });
-        let members = rustc_facts_members::for_scan(root.path(), roots, self.build, &mut metadata);
+        let (members, single_workspace) =
+            match rustc_facts_members::for_scan(root.path(), roots, self.build, &mut metadata) {
+                Ok((members, single_workspace)) => (Ok(members), single_workspace),
+                Err(reason) => (Err(reason), false),
+            };
         RustInputs {
             receipts,
             members: Some(members),
+            single_workspace,
         }
     }
 }
@@ -148,7 +154,9 @@ impl RustInputs {
         };
         let (mut calls, configured) =
             rustc_facts::read_indirect(facts.receipts.as_ref(), &reply.facts);
+        calls.complete &= self.single_workspace;
         if let Some(written) = reply.facts.written_sites.as_mut() {
+            written.complete &= self.single_workspace;
             crate::rustc_facts_windowed::drop_windowed(
                 written,
                 &reply.facts.evidence,

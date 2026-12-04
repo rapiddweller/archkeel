@@ -15,9 +15,10 @@ pub const PREMISE: &str = "rust_type_reach";
 pub const MAX_FEATURES: usize = 16;
 
 /// One Cargo configuration of the matrix that the facts cover.
-#[derive(PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Config {
     /// No feature flag.
+    #[default]
     Default,
     /// `--no-default-features`.
     NoDefaultFeatures,
@@ -100,6 +101,11 @@ impl Config {
             Config::AllFeatures => "all-features".to_string(),
             Config::Feature { package, feature } => format!("feature:{package}/{feature}"),
         }
+    }
+
+    /// The release profile has a separate evidence scope from the check profile.
+    pub fn linked_name(&self) -> String {
+        format!("release:{}", self.cfg_name())
     }
 
     /// A name that is safe as a directory name.

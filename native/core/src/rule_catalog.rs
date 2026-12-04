@@ -116,9 +116,8 @@ mod tests {
             assert!(rule(RuleKind::ForbiddenConstruct).status[language] == RuleSupport::Refused);
         }
         assert!(rule(RuleKind::ForbiddenConstruct).status["python"] == RuleSupport::Decided);
-        for language in ["python", "rust"] {
-            assert!(rule(RuleKind::UnusedPublic).status[language] == RuleSupport::Decided);
-        }
+        assert!(rule(RuleKind::UnusedPublic).status["python"] == RuleSupport::Decided);
+        assert!(rule(RuleKind::UnusedPublic).status["rust"] == RuleSupport::CompilerFactsRequired);
         assert!(rule(RuleKind::ForbiddenConstruct).status["rust"] == RuleSupport::Refused);
         assert!(catalog.rules.iter().all(|entry| entry
             .status

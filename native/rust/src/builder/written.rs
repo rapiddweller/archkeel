@@ -41,9 +41,12 @@ impl Builder {
             let checked = std::mem::take(&mut facts.written);
             let linked = facts.linked_written.take();
             result.complete &= facts.release_matrix_complete && linked.is_some();
-            for written in std::iter::once(checked).chain(linked) {
+            let config = &facts.configuration;
+            let check = (config.cfg_name(), checked);
+            let release = linked.map(|written| (config.linked_name(), written));
+            for (name, written) in std::iter::once(check).chain(release) {
                 let (mut configuration, complete) = written.resolve(
-                    facts.configuration.as_deref().unwrap_or_default(),
+                    &name,
                     &selected,
                     |name, file| index.compiler_owner(name, file),
                     &mut cite,

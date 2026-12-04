@@ -31,14 +31,23 @@ STATIC = [
 
 
 @pytest.mark.parametrize("source", [FN_POINTER, DYN_FN])
-def test_a_run_time_call_is_one_window_and_no_gap(
+def test_a_release_window_keeps_the_check_profile_gap(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
-    """The MIR window is at the site, so the written row drops. No approval keeps it open."""
+    """The release receipt proves the window. The check profile has no matching window receipt."""
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
-    assert "unapproved window" in frame["explained"]["REQUIRES"]
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["id"] in frame["rule_windows"]["REQUIRES"]["ids"]
+    check_gaps = {
+        (frame["locations"][site]["path"], frame["locations"][site]["line"])
+        for page in frame["explain"]["audit"]["pages"]
+        for row in page
+        if row["rule"] == "REQUIRES" and row.get("written_cause") == "closure_call"
+        for site in row["evidence"]
+    }
+    assert check_gaps == {(window["file"], window["line"])}
 
 
 @pytest.mark.parametrize("source", STATIC)

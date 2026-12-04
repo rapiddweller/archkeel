@@ -17,6 +17,7 @@ pub(crate) struct Written {
     sites: BTreeSet<WrittenSite>,
     unlocated: BTreeSet<(String, String, u64)>,
     gates: BTreeMap<GateKey, Gate>,
+    pub(crate) unrecognized_record: bool,
 }
 
 /// Where a cfg-gated item is written: file, then the start and end as line and column.
@@ -174,7 +175,7 @@ impl Written {
             ..Configuration::default()
         };
         let mut modules = BTreeMap::new();
-        let mut complete = true;
+        let mut complete = !self.unrecognized_record;
         for (key, inventory) in &self.modules {
             if !selected.contains(inventory.file.as_str()) {
                 continue;
