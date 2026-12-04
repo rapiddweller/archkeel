@@ -30,8 +30,9 @@ The operation distinguishes a function path from an inherent method on written `
 The witness records the measured crate target root so the check can bind `crate::` paths.
 The operation citation binds the call ID, declaration ID, root, and proof kind.
 Written text without this binding cannot supply a direct target.
-The Rust check also matches the callee bytes at their column in the captured source line.
-A hash of the callee fields alone does not establish those bytes.
+The live Rust check reads the file again through the snapshot reader and checks its recorded input digest.
+It matches the captured source line to that file and the callee bytes to their column on that line.
+A reply without the checked snapshot can carry an observation, but Explorer does not publish it as a verified target.
 The Store checks references and ranges. Its legacy import-bound witness check stays in place.
 The Frame carries the checked facts to Shared Query.
 

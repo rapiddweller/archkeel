@@ -279,6 +279,11 @@ impl Snapshot {
             .map(|(path, (digest, selected))| record(path, digest, *selected))
             .collect()
     }
+
+    /// The digest captured by the last successful read of this path.
+    pub fn input_digest(&self, path: &str) -> Option<&str> {
+        self.inputs.get(path).map(|(digest, _)| digest.as_str())
+    }
 }
 
 pub(super) fn digest(bytes: &[u8]) -> String {

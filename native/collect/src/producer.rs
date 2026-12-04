@@ -126,6 +126,10 @@ impl Ready {
 
 /// Run the checks that only the collector of the reply profile knows (AD-688).
 pub fn check(facts: &Facts) -> Result<(), String> {
+    check_at(facts, None)
+}
+
+pub(crate) fn check_at(facts: &Facts, source_root: Option<&str>) -> Result<(), String> {
     if facts.profile != Profile::Rust
         && facts
             .sections
@@ -139,7 +143,7 @@ pub fn check(facts: &Facts) -> Result<(), String> {
     match facts.profile {
         Profile::Python => archkeel_python_collector::check(facts),
         Profile::Dart => archkeel_dart_collector::check(facts),
-        Profile::Rust => archkeel_rust_collector::check(facts),
+        Profile::Rust => archkeel_rust_collector::check(facts, source_root),
         Profile::TypeScript => Ok(()),
     }
 }

@@ -261,7 +261,9 @@ pub(crate) fn evaluate(
     let trust = (run.trust)(run.namespace, engine.reply());
     let explorer_enabled = run.explorer && trust.gap.is_none();
     let explorer = archkeel_report::explorer_parts(
-        engine.reply().map(|reply| &reply.reply().facts),
+        engine
+            .reply()
+            .map(|reply| (&reply.reply().facts, reply.linked())),
         explorer_enabled,
         run.entry_points,
     );

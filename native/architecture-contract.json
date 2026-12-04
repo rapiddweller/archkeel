@@ -4080,12 +4080,17 @@
         "Encode the builder as a collection reply and check the Rust claims in that reply."
       ],
       "forbidden_responsibilities": [
-        "Reading source."
+        "Selecting source files for collection."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md"
       ],
       "requires": [
+        {
+          "component": "rs-workspace",
+          "rationale": "Read Rust text through the existing bounded snapshot reader for callable claim checks.",
+          "decided_by": "architect"
+        },
         {
           "component": "rs-edges",
           "rationale": "Check the written callee with the same operation check that the Rust producer uses.",

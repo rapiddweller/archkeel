@@ -149,13 +149,14 @@ const STACK_BYTES: usize = 256 << 20;
 /// The typed reply of the request bytes, validated by the store, or why there is none.
 #[cfg(test)]
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
-    let request =
+    let request: Request =
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
+    let root = request.snapshot.root.clone();
     crate::Prepared::new(request)
         .collect(
             None::<&fn() -> Duration>,
             move |request| crate::producer::Ready::default().language(profile, request, false),
-            check,
+            |facts| crate::producer::check_at(facts, Some(&root)),
         )
         .map(|(ingested, _, _)| ingested)
 }

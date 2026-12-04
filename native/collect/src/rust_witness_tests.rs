@@ -210,6 +210,43 @@ fn rejects_a_rehashed_callee_that_disagrees_with_the_source_line() {
 }
 
 #[test]
+fn rejects_coherent_call_evidence_from_different_file_bytes() {
+    let root = repository();
+    let path = root.join("src/lib.rs");
+    let actual = "fn first() {}\nfn second() {}\nfn run(f: fn()) { first(); f(); }\n";
+    let forged = "fn first() {}\nfn second() {}\nfn run(f: fn()) {second(); f(); }\n";
+    fs::write(&path, actual).unwrap();
+    let observed = collected(&root);
+    let root_path = root.to_str().unwrap();
+    let check = |facts: &Facts| crate::producer::check_at(facts, Some(root_path));
+    check(&observed.facts).unwrap();
+
+    // Generate every position, digest and ID from the alternate text.
+    fs::write(&path, forged).unwrap();
+    let mut alternate = collected(&root);
+    check(&alternate.facts).unwrap();
+    assert!(call_at(&mut alternate.facts, "second", ".run")
+        .data
+        .data()
+        .written_target
+        .is_some());
+    fs::write(&path, actual).unwrap();
+
+    let stored = archkeel_store::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
+    assert_eq!(
+        check(&stored.reply().facts).unwrap_err(),
+        "Rust call source digest changed: src/lib.rs"
+    );
+    alternate.facts.inputs = observed.facts.inputs.clone();
+    alternate.facts.source.source_digest = observed.facts.source.source_digest.clone();
+    let stored = archkeel_store::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
+    assert_eq!(
+        check(&stored.reply().facts).unwrap_err(),
+        "Rust call source differs at src/lib.rs:3"
+    );
+}
+
+#[test]
 fn rejects_a_rehashed_excerpt_with_the_same_normalized_name_and_position() {
     let mut forged = observe("fn first() {}\nfn run() { first (); }\n");
     let row = call_at(&mut forged.facts, "first", ".run");
