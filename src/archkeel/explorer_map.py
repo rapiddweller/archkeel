@@ -16,6 +16,7 @@ from .explorer_hierarchy import (
     _groups,
     _layer_cards,
     _layer_orders,
+    _layer_underlays,
     _map_node,
     _MapLayout,
     _MapNode,
@@ -268,7 +269,9 @@ def _map_layout(
     has_parts = db.execute(
         "SELECT 1 FROM element WHERE parent='system' AND kind='part' LIMIT 1"
     ).fetchone()
-    layer_scope = view == "hierarchy" and parent.startswith('["layer","part:')
+    layer_scope = view == "hierarchy" and parent.startswith(
+        ('["layer","part:', '["layer","system",')
+    )
     if (
         view == "hierarchy"
         and not layer_scope
@@ -304,6 +307,7 @@ def _map_layout(
         params = (part, layer)
     else:
         if parent == "system":
+            part = None if has_parts else parent
             base = (
                 "SELECT id,body FROM element WHERE parent=? "
                 "AND kind IN ('part','component','module')"
@@ -337,13 +341,10 @@ def _map_layout(
                 item["layer_rank"] = order.index(layer)
     elif view == "hierarchy" and scope is not None and scope[0] == "part":
         items, aliases = _layer_cards(parent, order, items)
-    groups = [] if view == "hierarchy" else _groups(db, parent, items)
-    if order and not layer_scope and view != "hierarchy":
-        ranks = {name: rank for rank, name in enumerate(order)}
-        for item in [*items, *groups]:
-            rank = ranks.get(item["name"] if item["kind"] == "layer" else item.get("layer") or "")
-            if rank is not None:
-                item["layer_rank"] = rank
+    if view == "components" and part is not None:
+        groups = _layer_underlays(parent, order, items)
+    else:
+        groups = [] if view == "hierarchy" else _groups(db, parent, items)
     return {
         "parent": parent,
         "view": view,

@@ -80,7 +80,7 @@ def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
         return {}
     orders: dict[str, list[str]] = {}
     for part, name in db.execute(
-        "SELECT 'part:' || json_extract(policy.value,'$.part'), layer.value "
+        "SELECT coalesce('part:' || json_extract(policy.value,'$.part'), 'system'), layer.value "
         "FROM frame, json_each(document,'$.topology.layers') AS policy, "
         "json_each(policy.value,'$.layers') AS layer ORDER BY policy.key, layer.key"
     ):
@@ -115,6 +115,17 @@ def _layer_cards(
             if language:
                 group["languages"] = sorted({*group.get("languages", []), language})
     return direct, aliases
+
+
+def _layer_underlays(parent: str, order: list[str], items: list[_MapNode]) -> list[_MapNode]:
+    layers = {name: _layer_node(parent, name, rank) for rank, name in enumerate(order)}
+    for item in items:
+        layer = layers.get(item.get("layer") or "")
+        if item["kind"] == "component" and layer is not None:
+            item["parent"] = layer["id"]
+            if "layer_rank" in layer:
+                item["layer_rank"] = layer["layer_rank"]
+    return list(layers.values())
 
 
 def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[_MapNode]:
