@@ -121,8 +121,8 @@ fn decided(contract: &Contract) -> Vec<Pair> {
         .collect()
 }
 
-/// The pairs that the contract permits through `requires`.
-pub(crate) fn permitted(contract: &Contract) -> BTreeSet<Pair> {
+/// The declared grant pairs for the target graph. A pair alone authorizes no import.
+pub(crate) fn declared_grants(contract: &Contract) -> BTreeSet<Pair> {
     let requires = contract.components().iter().flat_map(|component| {
         let source = component.label().as_text();
         component

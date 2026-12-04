@@ -137,7 +137,7 @@ pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use premises::{decide_reach, static_serving};
-pub use provider_door::publishes;
+pub use provider_door::{published_path, publishes};
 pub use requires::pair_dropped;
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};

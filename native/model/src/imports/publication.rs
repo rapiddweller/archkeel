@@ -16,7 +16,6 @@ pub(crate) struct Published {
     pub(crate) chain: Vec<String>,
     pub(crate) complete: bool,
     pub(crate) module_namespace: bool,
-    pub(crate) needs_item_route_end: bool,
     pub(crate) outside: Option<String>,
     pub(crate) other_crate: bool,
     pub(crate) withheld: Option<(RouteWithheld, Option<String>)>,
@@ -42,7 +41,6 @@ impl Published {
             complete,
             module_namespace: analysis.import_call_names_namespace
                 && matches!(fact, ImportFact::DynamicImport(_)),
-            needs_item_route_end,
             outside: data.published_as.clone(),
             other_crate: data.other_crate == Some(true),
             withheld,

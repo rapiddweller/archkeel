@@ -374,6 +374,81 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check() {
 }
 
 #[test]
+fn incomplete_routes_and_unread_names_both_hold_a_forbidden_symbol_rule() {
+    let rule = json!({
+        "id": "SYMBOL", "kind": "forbidden_dependency", "rationale": "r",
+        "provenance": ["p"], "decided_by": "architect",
+        "source": "shop.src", "target": "shop.src.domain", "target_symbol": "Order",
+        "include_type_checking": true,
+    });
+    let contract = contract(|contract| contract["rules"] = json!([rule])).unwrap();
+    for (extra_route, proven) in [(false, false), (false, true), (true, true)] {
+        let reply = crate::tests::reply_or_refusal(|value| {
+            let imports = records(value);
+            let sets = [crate::gap_scope_tests::PAGE, LOCAL.0];
+            imports.retain(|row| {
+                let source = row["data"]["source_module"].as_str().unwrap();
+                sets.contains(&source)
+                    || (extra_route && source == REMOTE.0)
+                    || (proven && source == crate::tree_tests::REPO)
+            });
+            for row in imports.iter_mut() {
+                let data = &mut row["data"];
+                match data["source_module"].as_str().unwrap() {
+                    source if [crate::gap_scope_tests::PAGE, REMOTE.0].contains(&source) => {
+                        data["route_complete"] = json!(false);
+                    }
+                    source if source == LOCAL.0 => {
+                        data["symbol"] = Value::Null;
+                        data["symbols_known"] = json!(false);
+                    }
+                    _ => {}
+                }
+            }
+            let ids: Vec<_> = imports.iter().map(|row| row["id"].clone()).collect();
+            value["facts"]["imports"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|target| ids.contains(&target["import_id"]));
+        })
+        .expect("validated bound imports");
+        let model = Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let outcomes = evaluate(&model, None);
+        let outcome = &outcomes[0];
+        let holds = outcome.result().holds();
+        assert!(holds.contains(&Cause::Undecided(1).into()), "{holds:?}");
+        let mut routes = holds.iter().filter_map(|hold| match hold {
+            Reason::NotComplete(Cause::ItemRoute(route)) => Some(route.as_ref()),
+            _ => None,
+        });
+        for source in [crate::gap_scope_tests::PAGE]
+            .into_iter()
+            .chain(extra_route.then_some(REMOTE.0))
+        {
+            let route = routes
+                .find(|route| route.source == source)
+                .expect("route hold for selected import");
+            let import = model
+                .graph()
+                .imports()
+                .iter()
+                .find(|import| import.source_module() == source)
+                .unwrap();
+            assert_eq!(route.evidence, import.evidence());
+        }
+        assert_eq!(outcome.violations().len(), usize::from(proven));
+        assert_eq!(
+            outcome.result().conformity(),
+            if proven {
+                crate::Conformity::Fail
+            } else {
+                crate::Conformity::Unknown
+            }
+        );
+    }
+}
+
+#[test]
 fn a_peer_import_fails_the_sibling_rule_and_a_type_only_peer_does_not() {
     // Import 0 is `data.local -> domain.repository`; point it at `data.remote`.
     let peer = point(0, REMOTE.0, REMOTE.1, true);

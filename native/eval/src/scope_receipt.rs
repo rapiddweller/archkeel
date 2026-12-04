@@ -8,7 +8,7 @@
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
 use crate::pair_reads::{hold, reads, sides_match, Reads};
-use crate::requires::{crossings, pair_dropped, pair_permitted, published_impl};
+use crate::requires::{crossings, pair_dropped, pair_permitted, published_impl, Grants};
 use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
@@ -33,7 +33,9 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| missing(&gap.id))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
-        .filter(|gap| !matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
+        .filter(|gap| {
+            !matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap, Grants::Any)
+        })
         .filter(|gap| crate::pair_reads::intersects(gap, &reading));
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
         .then(|| open_sites(model, &reading))

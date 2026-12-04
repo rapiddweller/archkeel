@@ -11,6 +11,7 @@ use archkeel_facts::door::Binding;
 use archkeel_model::{owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute};
 
 use crate::crossing::Crossing;
+use crate::provider_door::{published_path, publishes_nothing};
 
 pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<Crossing<'m>> {
     let mut seen = BTreeSet::new();
@@ -110,28 +111,4 @@ fn published_operation(
                 )
         })
     })
-}
-
-/// An absent or empty `public` list publishes nothing (AD-2260 rule 4).
-pub(super) fn publishes_nothing(component: &Component) -> bool {
-    component.public().iter().flatten().next().is_none()
-}
-
-pub(crate) fn published_path(
-    provider: &Component,
-    module: &str,
-    name: Option<&str>,
-    prefix: bool,
-    exposed: bool,
-) -> bool {
-    provider
-        .public()
-        .iter()
-        .flatten()
-        .any(|entry| match entry.as_text().split_once(':') {
-            Some((at, promised)) => {
-                at == module && (name == Some(promised) || prefix && name.is_none())
-            }
-            None => module == entry.as_text() && (name.is_none() || exposed),
-        })
 }

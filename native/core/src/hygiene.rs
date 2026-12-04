@@ -328,7 +328,7 @@ fn root(
         };
         texts.push((reference, text));
     }
-    let permitted: BTreeSet<Pair> = hygiene_pairs::permitted(contract);
+    let declared: BTreeSet<Pair> = hygiene_pairs::declared_grants(contract);
     let model = models.root();
     let dropped = model
         .pairs()
@@ -339,7 +339,7 @@ fn root(
     let edges = (&observed, &unconfirmed);
     let incomplete =
         model.graph().observed().analysis().written_sites_required && !model.has_written_coverage();
-    for (code, subject, claim) in hygiene_graph::findings(&texts, edges, &permitted, incomplete) {
+    for (code, subject, claim) in hygiene_graph::findings(&texts, edges, &declared, incomplete) {
         found.defect(path, (code, "/components".to_owned(), subject, claim));
     }
 }

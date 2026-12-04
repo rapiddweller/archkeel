@@ -9,17 +9,23 @@ use std::collections::HashMap;
 use archkeel_contract::{CompleteRequires, Component, Contract, Rule, RuleKind};
 use archkeel_facts::envelope::LimitSupport;
 
-use archkeel_model::{in_scope, owner_of, ComponentId, Import, Model, OwnedImport, PairGap};
+use archkeel_model::{in_scope, owner_of, ComponentId, Graph, Import, Model, OwnedImport, PairGap};
 
 use crate::crossing::Crossing;
-use crate::interface_written::published_path;
-use crate::provider_door::{covers_port, import_publication};
+use crate::provider_door::{covers_port, import_publication, published_names, published_path};
+
+pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
+    grant_covers(source, target, Grants::Any, |_| Some(true)) == Some(true)
+}
+
+pub(super) fn has_grants(source: &Component) -> bool {
+    source.requires().iter().flatten().next().is_some()
+}
 
 fn symbol_port(source: &Component, target: &Component) -> bool {
-    source.requires().iter().flatten().any(|entry| {
-        entry.component() == target.label()
-            && entry.through().iter().any(|p| p.as_text().contains(':'))
-    })
+    grant_covers(source, target, Grants::ThroughOnly, |port| {
+        Some(port.contains(':'))
+    }) == Some(true)
 }
 
 /// A possible publication route withholds a decision on the selected impl (AD-1136, #2069).
@@ -29,8 +35,7 @@ fn may_publish(
     module: &str,
     (model, reexports): (&Model, &[(&str, &str)]),
 ) -> bool {
-    let mut entries = source.requires().iter().flatten();
-    entries.any(|e| e.component() == target.label())
+    has_grant(source, target)
         || symbol_port_above(source, module)
         || reexported(source, model, reexports, module)
 }
@@ -44,31 +49,19 @@ fn symbol_port_above(source: &Component, module: &str) -> bool {
 }
 
 fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], module: &str) -> bool {
-    let entries: Vec<_> = source.requires().iter().flatten().collect();
     let covers = |facade: &str| {
         let owner = owner_of(model.components(), facade).and_then(|id| model.component_by_id(id));
-        entries.iter().any(|e| {
-            let ports = e.through();
-            let named = owner.is_some_and(|o| o.label() == e.component());
-            (ports.is_empty() && named)
-                || ports.iter().any(|p| {
-                    let at = p.as_text().split_once(':').map_or(p.as_text(), |(m, _)| m);
-                    in_scope(facade, at)
-                })
-        })
+        owner.map_or_else(
+            || has_grants(source),
+            |provider| {
+                grant_covers(source, provider, Grants::Any, |port| {
+                    let module = port.split_once(':').map_or(port, |(module, _)| module);
+                    Some(in_scope(facade, module))
+                }) == Some(true)
+            },
+        )
     };
-    // A facade can re-export through another facade: follow the chain until no module is added.
-    let mut reached = vec![module];
-    let mut next = 0;
-    while let Some(&target) = reached.get(next) {
-        next += 1;
-        for (facade, _) in reexports.iter().filter(|(_, t)| *t == target) {
-            if !reached.contains(facade) {
-                reached.push(facade);
-            }
-        }
-    }
-    reached.iter().skip(1).any(|facade| covers(facade))
+    Graph::reexport_facades(module, reexports).any(covers)
 }
 
 /// Each import between owned components and the grant that covers it, in reply order.
@@ -120,14 +113,14 @@ pub(crate) fn crossings<'m>(model: &'m Model, rule: &CompleteRequires) -> Vec<Cr
             && (!import.under_type_checking() || import.symbol().is_none())
             && import.symbol() != Some("*");
         let (module, symbol) = (import.target_module(), import.symbol());
-        let grant = grant_covers(source, target, |port| {
+        let grant = grant_covers(source, target, Grants::Any, |port| {
             port_matches(port, module, symbol, named)
         });
         let public = import_publication(model, target, import, false).ok();
         let mut permission = both(grant, public);
         let assess = |publisher, module, symbol| {
             let publisher = components.get(publisher)?;
-            let grant = grant_covers(source, publisher, |port| {
+            let grant = grant_covers(source, publisher, Grants::Any, |port| {
                 port_matches(port, module, Some(symbol), symbols)
             });
             let public = covers_port(model, publisher, module, symbol).ok();
@@ -188,20 +181,28 @@ fn operand_port<'a>(
     None
 }
 
+/// Window proofs require an explicit port (AD-1860).
+#[derive(Clone, Copy)]
+pub(crate) enum Grants {
+    Any,
+    ThroughOnly,
+}
+
 /// Whether a requirement covers a known import or a possible edge without a proven symbol.
-pub(super) fn grant_covers(
+fn grant_covers(
     source: &Component,
     target: &Component,
+    grants: Grants,
     mut assess: impl FnMut(&str) -> Option<bool>,
 ) -> Option<bool> {
-    let entries = source
+    let mut undecided = false;
+    for entry in source
         .requires()
         .iter()
         .flatten()
-        .filter(|entry| entry.component() == target.label());
-    let mut undecided = false;
-    for entry in entries {
-        if entry.through().is_empty() {
+        .filter(|entry| entry.component() == target.label())
+    {
+        if matches!(grants, Grants::Any) && entry.through().is_empty() {
             return Some(true);
         }
         for port in entry.through() {
@@ -215,8 +216,37 @@ pub(super) fn grant_covers(
     (!undecided).then_some(false)
 }
 
+pub(super) fn permits_written(
+    caller: &Component,
+    provider: &Component,
+    module: &str,
+    name: Option<&str>,
+    prefix: bool,
+    exposed: bool,
+) -> bool {
+    if published_path(provider, module, name, false, exposed) {
+        return grant_covers(caller, provider, Grants::Any, |port| {
+            if prefix && name.is_none() && port.contains(':') {
+                return Some(port.split_once(':').is_some_and(|(at, _)| at == module));
+            }
+            if name.is_some() && !exposed && !port.contains(':') {
+                return Some(false);
+            }
+            port_matches(port, module, name, true)
+        }) == Some(true);
+    }
+    // At a prefix, the publication and the grant must name the same path.
+    prefix
+        && name.is_none()
+        && published_names(provider, module).any(|published| {
+            grant_covers(caller, provider, Grants::Any, |port| {
+                port_matches(port, module, Some(published), true)
+            }) == Some(true)
+        })
+}
+
 /// Whether an observed pair gap cannot change the decision of `complete_requires`.
-pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
+pub(crate) fn pair_permitted(model: &Model, gap: &PairGap, grants: Grants) -> bool {
     let [Some(source), Some(target)] = gap
         .owners
         .map(|owner| owner.and_then(|id| model.component_by_id(id)))
@@ -227,7 +257,7 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
         && (source == target
             || (gap.no_name_route
                 && published_path(target, &gap.target, None, false, false)
-                && grant_covers(source, target, |port| {
+                && grant_covers(source, target, grants, |port| {
                     port_matches(port, &gap.target, None, false)
                 }) == Some(true)))
 }
@@ -257,7 +287,7 @@ pub fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
             .component_by_id(from)
             .zip(model.component_by_id(to))
             .is_some_and(|(source, target)| {
-                grant_covers(source, target, |_| Some(false)) == Some(true)
+                grant_covers(source, target, Grants::Any, |_| Some(false)) == Some(true)
             })
 }
 
@@ -289,12 +319,7 @@ const EDGE_FREE: &[RuleKind] = &[
     RuleKind::NoComponentCycles,
 ];
 /// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
-pub(crate) fn port_matches(
-    port: &str,
-    module: &str,
-    symbol: Option<&str>,
-    known: bool,
-) -> Option<bool> {
+fn port_matches(port: &str, module: &str, symbol: Option<&str>, known: bool) -> Option<bool> {
     let Some((port_module, port_symbol)) = port.split_once(':') else {
         return Some(in_scope(module, port));
     };

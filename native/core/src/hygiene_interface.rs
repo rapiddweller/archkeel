@@ -25,7 +25,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::hygiene_entries::{lists_name, written_entry};
+use crate::hygiene_entries::written_entry;
 use archkeel_contract::policy::InsideMount;
 use archkeel_contract::Component;
 use archkeel_eval::publishes;
@@ -152,7 +152,19 @@ fn written_uses(model: &Model) -> HashMap<String, Vec<(String, String)>> {
                 .push((binding.module.clone(), binding.name.clone()));
             continue;
         }
-        if lists_name(model, &to, &binding.module, &binding.name) {
+        if model
+            .component(&to)
+            .and_then(|id| model.component_by_id(id))
+            .is_some_and(|provider| {
+                archkeel_eval::published_path(
+                    provider,
+                    &binding.module,
+                    Some(&binding.name),
+                    false,
+                    binding.exposed,
+                )
+            })
+        {
             operations.entry(import.id()).or_default().insert((
                 to,
                 binding.module.clone(),

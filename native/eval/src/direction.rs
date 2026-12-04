@@ -101,24 +101,26 @@ pub(crate) fn forbidden_holds(
     let [sources, targets] = dependency_sides(rule, model.contract().components());
     let mut holds = Vec::new();
     if let Some(symbol) = rule.target_symbol() {
-        let unread = pairs.iter().filter(|(_, named)| named.is_none());
-        if let Some((import, _)) = unread
-            .clone()
-            .find(|(import, _)| import.incomplete_item_route())
-        {
-            holds.push(item_route_hold(import));
-        } else {
-            let count = unread.count();
-            if count != 0 {
-                holds.push(Cause::Undecided(count).into());
-            } else if !target_symbol_observed(model, &targets, symbol) {
-                holds.push(
-                    Cause::Receipt(
-                        "the target symbol is named by no import and declared in no target module",
-                    )
-                    .into(),
-                );
+        let mut undecided = 0;
+        for (import, _) in pairs.iter().filter(|(_, named)| named.is_none()) {
+            if import.incomplete_item_route() {
+                let hold = item_route_hold(import);
+                if !holds.contains(&hold) {
+                    holds.push(hold);
+                }
+            } else {
+                undecided += 1;
             }
+        }
+        if undecided != 0 {
+            holds.push(Cause::Undecided(undecided).into());
+        } else if holds.is_empty() && !target_symbol_observed(model, &targets, symbol) {
+            holds.push(
+                Cause::Receipt(
+                    "the target symbol is named by no import and declared in no target module",
+                )
+                .into(),
+            );
         }
     }
     if *rule.indirect() && model.is_mount() {
@@ -194,12 +196,7 @@ pub(crate) fn requires(id: &str, rule: &CompleteRequires, model: &Model) -> Vec<
             .filter(|crossing| crossing.permission == Some(false))
             .map(|crossing| {
                 let target = crossing.target.label();
-                let has_grant = crossing
-                    .source
-                    .requires()
-                    .iter()
-                    .flatten()
-                    .any(|entry| entry.component() == target);
+                let has_grant = crate::requires::has_grant(crossing.source, crossing.target);
                 let (id, rule, cited) = Cited::of(id, crossing.import);
                 Violation::Unrequired {
                     id,

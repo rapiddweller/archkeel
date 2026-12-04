@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use super::check;
 use crate::contract::{answer, ContractInput};
-use crate::hygiene_pairs::{closed_world, permitted};
+use crate::hygiene_pairs::{closed_world, declared_grants};
 use crate::provenance::Documents;
 use crate::scan::tests::{fixture_repository, request};
 
@@ -198,7 +198,7 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
         ]
     );
     let expected: BTreeSet<(String, String)> = [("a".to_owned(), "b".to_owned())].into();
-    assert_eq!(permitted(&contract), expected);
+    assert_eq!(declared_grants(&contract), expected);
 }
 
 #[test]

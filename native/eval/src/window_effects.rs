@@ -6,12 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use crate::requires::port_matches;
 use archkeel_contract::{head_of, Rule, RuleKind};
-use archkeel_model::{owner_of, Model, PairGap};
+use archkeel_model::{Model, PairGap};
 
 use crate::gap_effects::{self, effect_window_kinds, WindowKind};
 use crate::pair_reads::{intersects, reads, reads_dispatch_windows, Reads};
+use crate::requires::{pair_permitted, Grants};
 use crate::scope_receipt::{dynamic_imports, reads_dynamic_imports};
 
 pub(crate) type PairEffects = BTreeMap<String, PairWindowEffect>;
@@ -103,7 +103,10 @@ fn read_effect(
     unbounded_cycle: bool,
 ) -> Option<Option<&'static str>> {
     match rule {
-        Rule::CompleteRequires(_) => Some(permission(model, gap)),
+        Rule::CompleteRequires(_) => Some(
+            pair_permitted(model, gap, Grants::ThroughOnly)
+                .then_some("The possible edge stays inside one component or uses a published path with a grant."),
+        ),
         Rule::UnusedPublic(_) => Some(
             public_targets
                 .is_some_and(|targets| !targets.contains(gap.target.as_str()))
@@ -118,26 +121,6 @@ fn read_effect(
         ),
         _ => intersects(gap, reading).then_some(None),
     }
-}
-
-fn permission(model: &Model, gap: &PairGap) -> Option<&'static str> {
-    let components = Model::components(model);
-    let source = owner_of(components, &gap.source)?;
-    let target = owner_of(components, &gap.target)?;
-    if source == target {
-        return Some("Both modules have the same component owner.");
-    }
-    let from = components.get(source)?;
-    let to = components.get(target)?;
-    let entries = from.requires().iter().flatten();
-    let ports = entries
-        .filter(|entry| entry.component() == to.label())
-        .flat_map(|entry| entry.through());
-    // A pair gap identifies the implementation module but proves no symbol.
-    let permitted = ports
-        .into_iter()
-        .any(|port| port_matches(port.as_text(), &gap.target, None, false) == Some(true));
-    permitted.then_some("The implementation module is inside the declared through port.")
 }
 
 fn reads_window(

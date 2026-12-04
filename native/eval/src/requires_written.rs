@@ -8,13 +8,11 @@ use std::collections::BTreeSet;
 
 use archkeel_contract::Component;
 use archkeel_facts::door::Binding;
-use archkeel_model::{
-    in_scope, owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute,
-};
+use archkeel_model::{owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute};
 
 use crate::crossing::Crossing;
-use crate::interface_written::{published_path, publishes_nothing};
-use crate::requires::{grant_covers, port_matches};
+use crate::provider_door::publishes_nothing;
+use crate::requires::{has_grants, permits_written};
 
 pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<Crossing<'m>> {
     let mut seen = BTreeSet::new();
@@ -43,7 +41,7 @@ fn crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>
             exposed,
         } => (
             (resolved || publishes_nothing(target))
-                .then(|| permits(source, target, module, name, prefix, exposed)),
+                .then(|| permits_written(source, target, module, name, prefix, exposed)),
             None,
         ),
         WrittenRoute::Implementation(bindings) => (
@@ -88,51 +86,16 @@ fn crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>
     })
 }
 
-fn permits(
-    caller: &Component,
-    provider: &Component,
-    module: &str,
-    name: Option<&str>,
-    prefix: bool,
-    exposed: bool,
-) -> bool {
-    let granted = |name: Option<&str>, prefix| {
-        grant_covers(caller, provider, |port| {
-            Some(match port.split_once(':') {
-                Some((at, promised)) => {
-                    at == module && (name == Some(promised) || prefix && name.is_none())
-                }
-                None => in_scope(module, port) && (name.is_none() || exposed),
-            })
-        }) == Some(true)
-    };
-    if published_path(provider, module, name, false, exposed) {
-        return granted(name, prefix);
-    }
-    // At a prefix, a named publication and a narrow grant must cover the same name.
-    prefix
-        && name.is_none()
-        && provider.public().iter().flatten().any(|entry| {
-            let Some((at, published)) = entry.as_text().split_once(':') else {
-                return false;
-            };
-            at == module
-                && grant_covers(caller, provider, |port| {
-                    port_matches(port, module, Some(published), true)
-                }) == Some(true)
-        })
-}
-
 fn implementation(
     caller: &Component,
     provider: &Component,
     module: &str,
     bindings: &[Binding],
 ) -> bool {
-    permits(caller, provider, module, None, false, false)
+    permits_written(caller, provider, module, None, false, false)
         || bindings.iter().any(|binding| {
             binding.module == module
-                && permits(
+                && permits_written(
                     caller,
                     provider,
                     module,
@@ -155,7 +118,7 @@ fn operation(
         let publisher =
             owner_of(model.components(), &binding.module).and_then(|id| model.component_by_id(id));
         publisher.is_some_and(|publisher| {
-            permits(
+            permits_written(
                 caller,
                 publisher,
                 &binding.module,
@@ -184,10 +147,7 @@ fn operation(
     if bindings.iter().any(allowed) {
         return None;
     }
-    if bindings.is_empty()
-        && provider.public().iter().flatten().next().is_some()
-        && caller.requires().iter().flatten().next().is_some()
-    {
+    if bindings.is_empty() && !publishes_nothing(provider) && has_grants(caller) {
         None
     } else {
         Some(false)

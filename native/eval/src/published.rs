@@ -119,14 +119,16 @@ fn interface_by_contract(model: &Model) -> bool {
 
 /// The `public` list of the component that owns the item names the item or its module.
 fn listed(model: &Model, item: &PublicItem) -> bool {
-    let symbol = format!("{}:{}", item.module, item.name);
     owner_of(model.components(), &item.module)
         .and_then(|owner| model.components().get(owner))
-        .and_then(|component| component.public().as_ref())
-        .is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|entry| entry.as_text() == item.module || entry.as_text() == symbol)
+        .is_some_and(|component| {
+            crate::provider_door::published_path(
+                component,
+                &item.module,
+                Some(&item.name),
+                false,
+                true,
+            )
         })
 }
 

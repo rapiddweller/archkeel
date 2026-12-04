@@ -330,6 +330,24 @@ impl Graph {
         &self.imports
     }
 
+    /// Walk reverse re-export edges from a module. A cycle visits each module once.
+    pub fn reexport_facades<'a>(
+        module: &'a str,
+        reexports: &[(&'a str, &'a str)],
+    ) -> impl Iterator<Item = &'a str> {
+        let mut reached = vec![module];
+        let mut next = 0;
+        while let Some(&target) = reached.get(next) {
+            next += 1;
+            for (facade, _) in reexports.iter().filter(|(_, to)| *to == target) {
+                if !reached.contains(facade) {
+                    reached.push(facade);
+                }
+            }
+        }
+        reached.into_iter().skip(1)
+    }
+
     /// Fixed targets from the linked collector, before dependency resolution or declarations.
     pub fn fixed_runtime_loads(&self) -> &[FixedRuntimeLoad] {
         &self.fixed_runtime_loads

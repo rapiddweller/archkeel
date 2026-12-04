@@ -11,7 +11,40 @@ use archkeel_facts::envelope::LimitSupport;
 use archkeel_model::{owner_of, HeldImport, Import, InterfaceGap, Model, OwnedImport};
 
 use crate::crossing::{Crossing, Publication};
-use crate::interface_written::{published_path, publishes_nothing};
+
+/// An absent or empty `public` list publishes nothing (AD-2260 rule 4).
+pub(super) fn publishes_nothing(component: &Component) -> bool {
+    component.public().iter().flatten().next().is_none()
+}
+
+/// The names a provider explicitly lists at a module.
+pub(super) fn published_names<'a>(
+    provider: &'a Component,
+    module: &'a str,
+) -> impl Iterator<Item = &'a str> {
+    provider.public().iter().flatten().filter_map(move |entry| {
+        let (at, name) = entry.as_text().split_once(':')?;
+        (at == module).then_some(name)
+    })
+}
+
+/// Decide whether the provider publishes the path with the given binding evidence.
+pub fn published_path(
+    provider: &Component,
+    module: &str,
+    name: Option<&str>,
+    prefix: bool,
+    exposed: bool,
+) -> bool {
+    ((name.is_none() || exposed)
+        && provider
+            .public()
+            .iter()
+            .flatten()
+            .any(|entry| entry.as_text() == module))
+        || published_names(provider, module)
+            .any(|published| name == Some(published) || prefix && name.is_none())
+}
 
 /// Crossings and their relation to the target component's published names.
 pub(crate) fn interface_crossings<'m>(
@@ -165,27 +198,24 @@ pub(crate) fn import_publication(
     {
         return Err(InterfaceGap::TypePublication);
     }
-    let public: Vec<&str> = target
-        .public()
-        .iter()
-        .flatten()
-        .map(|p| p.as_text())
-        .collect();
     let module = import.target_module();
     if import.declared() {
-        return declared_module(&public, module);
+        return declared_module(target, module);
     }
     if !import.symbols_known()
         && import.symbol().is_none()
         && (import.module_namespace() || surface_stated(model))
     {
-        return whole_namespace(&public, module, import);
+        return match declared_module(target, module) {
+            Ok(false) if !import.route_complete() => Err(InterfaceGap::PublicationRoute),
+            decision => decision,
+        };
     }
     if !import.symbols_known() || import.symbol() == Some("*") {
         return Err(InterfaceGap::UnreadBinding);
     }
     let Some(name) = import.symbol() else {
-        return Ok(public.contains(&module) || module_object);
+        return Ok(published_path(target, module, None, false, false) || module_object);
     };
     if name.starts_with('_') {
         return Ok(false);
@@ -246,13 +276,7 @@ fn python_written_entry(
     {
         return Ok(true);
     }
-    if name.is_some()
-        && exposure.is_none()
-        && provider
-            .public()
-            .iter()
-            .flatten()
-            .any(|entry| entry.as_text() == module)
+    if name.is_some() && exposure.is_none() && published_path(provider, module, None, false, false)
     {
         return Err(InterfaceGap::PublicationSurface);
     }
@@ -270,11 +294,10 @@ fn module_object_granted(rule: &InterfaceBoundary, import: &Import) -> bool {
 /// on the module. It passes when `public` lists the module, and it is a gap when `public` lists
 /// only names of it. Otherwise no name of it is public: the import fails, as for a loaded module
 /// that is not below the interface.
-fn declared_module(public: &[&str], module: &str) -> Result<bool, InterfaceGap> {
-    let prefix = format!("{module}:");
-    if public.contains(&module) {
+fn declared_module(provider: &Component, module: &str) -> Result<bool, InterfaceGap> {
+    if published_path(provider, module, None, false, false) {
         Ok(true)
-    } else if public.iter().any(|entry| entry.starts_with(&prefix)) {
+    } else if published_names(provider, module).next().is_some() {
         Err(InterfaceGap::UnreadBinding)
     } else {
         Ok(false)
@@ -290,24 +313,6 @@ fn surface_stated(model: &Model) -> bool {
         .is_some_and(|p| p.publication_surface == LimitSupport::Supported)
 }
 
-/// A TypeScript import call gives a module namespace. A profile with a stated publication surface
-/// (AD-749) can also give a whole-module import. Without evidence of named uses, it passes when `public`
-/// lists the module. It fails only when no name of the module can be public: no `module:name`
-/// entry, and a complete route, so no re-export of the module can pass on a name of another
-/// module. Any other case is a gap.
-fn whole_namespace(public: &[&str], module: &str, import: &Import) -> Result<bool, InterfaceGap> {
-    let prefix = format!("{module}:");
-    if public.contains(&module) {
-        Ok(true)
-    } else if public.iter().any(|entry| entry.starts_with(&prefix)) {
-        Err(InterfaceGap::UnreadBinding)
-    } else if !import.route_complete() {
-        Err(InterfaceGap::PublicationRoute)
-    } else {
-        Ok(false)
-    }
-}
-
 /// `facade_covers`: one hop of a route against the public entries of the target component.
 pub(super) fn covers_port(
     model: &Model,
@@ -318,11 +323,10 @@ pub(super) fn covers_port(
     if name.starts_with('_') {
         return Ok(false);
     }
-    let entries = || target.public().iter().flatten();
-    if entries().any(|entry| entry.as_text().split_once(':') == Some((module, name))) {
+    if published_path(target, module, Some(name), false, false) {
         return Ok(true);
     }
-    if !entries().any(|entry| entry.as_text() == module) {
+    if !published_path(target, module, None, false, false) {
         return Ok(false);
     }
     let file = model
@@ -350,7 +354,7 @@ pub fn publishes(
     let Some(name) = symbol else {
         return published_path(target, module, None, false, false);
     };
-    if target.public().is_none() || name.starts_with('_') {
+    if publishes_nothing(target) || name.starts_with('_') {
         return false;
     }
     hops.iter().any(|hop| {

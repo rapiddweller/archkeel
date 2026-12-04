@@ -201,7 +201,7 @@ impl Import {
 
     /// The import names an item through an unresolved route.
     pub fn incomplete_item_route(&self) -> bool {
-        self.published.needs_item_route_end && !self.route_complete()
+        self.symbol().is_some_and(|name| name != "*") && !self.route_complete()
     }
 
     /// The name that the record publishes outside the package of its module, when it is a
