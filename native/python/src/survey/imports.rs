@@ -11,7 +11,7 @@ use archkeel_facts::{ImportFact, Record};
 use super::binders::Binders;
 use super::bound::Bound;
 use super::guard::Guard;
-use super::literal::{LoaderImports, Proof};
+use super::literal::Proof;
 use super::package_body::Lookup;
 use crate::module::{EvidenceMap, Module};
 
@@ -151,7 +151,6 @@ impl Collected {
                 aliases: &mut found,
                 bound_modules: &mut self.bound_modules,
                 origins: HashMap::new(),
-                loaders: LoaderImports::default(),
                 ambiguous: &mut self.ambiguous,
                 submodule_parents: &mut self.submodule_parents,
             };
@@ -159,7 +158,7 @@ impl Collected {
                 collector.body(&module.tree.body, true, false);
                 self.written.push(Written {
                     origins: collector.origins,
-                    proof: collector.loaders.proof(binders),
+                    proof: Proof(true),
                 });
                 self.aliases.push(found);
                 continue;

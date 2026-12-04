@@ -19,6 +19,7 @@ use super::super::hazards_names::{
     BUILTIN_TROJAN_HORSES, DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, LITERAL, TROJAN_HORSE_STRINGS,
 };
 use super::super::literal::{Loader, Proof};
+use super::super::module_scopes::{Kind, Scope};
 use super::bind::imported;
 use super::reexport::Reexports;
 use super::trojan_horse::Site;
@@ -34,6 +35,7 @@ pub(super) struct Walk<'r> {
     uncertain_code: bool,
     class_body: bool,
     proof: Proof,
+    loader_scopes: Vec<Scope>,
     // Class namespaces are skipped by nested function and comprehension lookups.
     locals: Vec<(HashSet<String>, HashSet<String>, bool)>,
     getattr_bound: bool,
@@ -58,7 +60,10 @@ impl Walk<'_> {
             HashSet::new(),
             false,
         ));
+        self.loader_scopes
+            .push(Scope::lambda(node.parameters.as_deref(), &node.body));
         self.visit_expr(&node.body);
+        self.loader_scopes.pop();
         self.locals.pop();
     }
 
@@ -203,7 +208,7 @@ impl Walk<'_> {
         evaluates
             .iter()
             .for_each(|name| self.push(DYNAMIC, name, expr));
-        match self.proof.target(call) {
+        match self.proof.target(call, &self.loader_scopes) {
             Some(target) => {
                 self.push(LITERAL, &target, expr);
                 if let Some(kind) = module_hazard(&target) {
@@ -354,6 +359,7 @@ impl<'r> Walk<'r> {
             uncertain_code: module_bindings.opaque || reflect::deleted_code(tree),
             class_body: false,
             proof,
+            loader_scopes: vec![Scope::of(Kind::Module, &tree.body, None)],
             locals: Vec::new(),
             getattr_bound: !module_bindings.unbound("getattr"),
             rebound_loaders: Loader::ALL.map(|loader| {
@@ -401,10 +407,16 @@ impl<'r> Walk<'r> {
             self.class_body = false;
             let (locals, globals) = super::super::globals_locals::local_scope(node);
             self.locals.push((locals, globals, false));
+            self.loader_scopes.push(Scope::of(
+                Kind::Function,
+                &node.body,
+                Some(&node.parameters),
+            ));
             self.scope.enter(stmt);
             self.visit_body(&node.body);
             self.scope.leave();
             self.locals.pop();
+            self.loader_scopes.pop();
             self.class_body = previous;
             return;
         }
@@ -424,10 +436,13 @@ impl<'r> Walk<'r> {
                 super::super::globals_locals::class_blockers(&node.body),
                 true,
             ));
+            self.loader_scopes
+                .push(Scope::of(Kind::Class, &node.body, None));
             self.scope.enter(stmt);
             self.visit_body(&node.body);
             self.scope.leave();
             self.locals.pop();
+            self.loader_scopes.pop();
             self.class_body = previous;
             return;
         }
@@ -466,11 +481,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
         if let Some((first, rest, targets, values)) = comprehension::parts(expr) {
             self.visit_expr(&first.iter);
             self.locals.push((targets, HashSet::new(), false));
+            self.loader_scopes
+                .push(Scope::comprehension(std::iter::once(first).chain(rest)));
             self.visit_expr(&first.target);
             first.ifs.iter().for_each(|test| self.visit_expr(test));
             rest.iter().for_each(|item| self.visit_comprehension(item));
             values.into_iter().for_each(|value| self.visit_expr(value));
             self.locals.pop();
+            self.loader_scopes.pop();
             return;
         }
         match expr {

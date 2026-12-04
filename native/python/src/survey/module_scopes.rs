@@ -31,7 +31,6 @@ pub(super) struct Scope {
     kind: Kind,
     imported: HashMap<String, Vec<String>>,
     other: HashSet<String>,
-    aliases: HashMap<String, Vec<String>>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -73,7 +72,9 @@ impl Scope {
     }
 
     /// The scope of a comprehension: its targets.
-    pub(super) fn comprehension(generators: &[Comprehension]) -> Self {
+    pub(super) fn comprehension<'a>(
+        generators: impl IntoIterator<Item = &'a Comprehension>,
+    ) -> Self {
         let mut binds = Binds::default();
         for generator in generators {
             binds.visit_expr(&generator.target);
@@ -137,38 +138,23 @@ pub(super) fn resolve(stack: &[Scope], name: &str) -> Resolved {
     owner(stack, name).map_or(Resolved::Unbound, |at| stack[at].decide(name))
 }
 
-/// An import origin in the name's own scope, also through one assignment alias.
-pub(super) fn may_read_import(stack: &[Scope], name: &str, origin: &str) -> bool {
+/// A name bound only by written imports of this origin in its lexical scope.
+pub(super) fn imports(stack: &[Scope], name: &str, origin: &str) -> bool {
     let Some(at) = owner(stack, name) else {
         return false;
     };
     let scope = &stack[at];
-    scope.imports(name, origin)
-        || alias_reads_import(stack, at, name, origin)
-        // Class bodies can read the module binding before their own store.
-        || (scope.kind == Kind::Class
-            && stack.first().is_some_and(|module| module.imports(name, origin)))
-}
-
-fn alias_reads_import(stack: &[Scope], at: usize, name: &str, origin: &str) -> bool {
-    let defining_scopes = &stack[..=at];
-    stack[at]
-        .aliases
-        .get(name)
-        .into_iter()
-        .flatten()
-        .any(|source| {
-            owner(defining_scopes, source)
-                .is_some_and(|alias_at| defining_scopes[alias_at].imports(source, origin))
+    !scope.imported.contains_key("*")
+        && scope.decide(name) == Resolved::Imported
+        && scope.imported.get(name).is_some_and(|origins| {
+            !origins.is_empty() && origins.iter().all(|found| found == origin)
         })
 }
 
-impl Scope {
-    fn imports(&self, name: &str, origin: &str) -> bool {
-        self.imported
-            .get(name)
-            .is_some_and(|origins| origins.iter().any(|found| found == origin))
-    }
+/// A star import can replace an otherwise unbound builtin name.
+pub(super) fn unbound(stack: &[Scope], name: &str) -> bool {
+    resolve(stack, name) == Resolved::Unbound
+        && stack.iter().all(|scope| !scope.imported.contains_key("*"))
 }
 
 fn owner(stack: &[Scope], name: &str) -> Option<usize> {
@@ -206,7 +192,6 @@ fn parameter_names(parameters: &Parameters) -> impl Iterator<Item = String> + '_
 struct Binds {
     imported: HashMap<String, Vec<String>>,
     other: HashSet<String>,
-    aliases: HashMap<String, Vec<String>>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -217,18 +202,8 @@ impl Binds {
             kind,
             imported: self.imported,
             other: self.other,
-            aliases: self.aliases,
             global: self.global,
             nonlocal: self.nonlocal,
-        }
-    }
-
-    fn alias(&mut self, target: &Expr, value: &Expr) {
-        if let (Expr::Name(target), Expr::Name(value)) = (target, value) {
-            self.aliases
-                .entry(target.id.to_string())
-                .or_default()
-                .push(value.id.to_string());
         }
     }
 }
@@ -262,18 +237,6 @@ impl<'a> Visitor<'a> for Binds {
                     );
                 }
             }
-            Stmt::Assign(node) => {
-                for target in &node.targets {
-                    self.alias(target, &node.value);
-                }
-                visitor::walk_stmt(self, stmt);
-            }
-            Stmt::AnnAssign(node) => {
-                if let Some(value) = &node.value {
-                    self.alias(&node.target, value);
-                }
-                visitor::walk_stmt(self, stmt);
-            }
             Stmt::Global(node) => self
                 .global
                 .extend(node.names.iter().map(ToString::to_string)),
@@ -288,10 +251,6 @@ impl<'a> Visitor<'a> for Binds {
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
             Expr::Name(node) if !node.ctx.is_load() => drop(self.other.insert(node.id.to_string())),
-            Expr::Named(node) => {
-                self.alias(&node.target, &node.value);
-                visitor::walk_expr(self, expr);
-            }
             // A lambda is a scope of its own.
             Expr::Lambda(_) => {}
             // A comprehension binds its targets; a walrus in it binds in this scope.

@@ -145,10 +145,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let lookup = package_body::Lookup::of(modules, &bounds, (module_names, directories));
     let input = (modules.as_slice(), binders.as_slice(), bounds.as_slice());
     let mut evidence = EvidenceMap::new();
-    let replaced = module_uses::replaced_loaders(modules, &binders, |name| writes.shadows(name));
     let read = parsed.gaps.is_empty() && found.is_empty() && outside.unread.is_empty();
     let mut collected = imports::collect_all(input, &lookup, namespace, &mut evidence);
-    let (literals, hazards) = hazards_split::split(input, &mut collected.written, &replaced);
+    let (literals, hazards) = hazards_split::split(input, &mut collected.written);
     let mut outside_imports = imports::collect_all(
         (&outside.modules, &outside.binders, &outside.bounds),
         &lookup,
