@@ -108,6 +108,39 @@ fn a_saved_rust_reply_keeps_its_written_inventory_without_live_authority() {
 }
 
 #[test]
+fn reads_a_version_12_archive_written_by_the_previous_tool() {
+    use archkeel_facts::envelope::ProtocolVersion;
+    use archkeel_facts::vocab::Status;
+    use archkeel_facts::{CommonData, Section};
+
+    // The Rust collector and Store writer at ec7c2c372 captured functions, methods, and calls.
+    let bytes = include_bytes!("../tests/fixtures/rust-v12.zlib");
+    let saved = archkeel_store::ingest_reply(bytes, 1 << 26).unwrap();
+    assert!(!saved.linked());
+    let reply = saved.reply();
+    assert_eq!(reply.protocol_version, ProtocolVersion::V12);
+    run::check(&reply.facts).unwrap();
+    assert!(reply.facts.written_sites.is_some());
+    assert!(reply.facts.scope_premise.is_some());
+    let calls = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| match section {
+            Section::Calls(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(calls.len(), 4);
+    assert!(calls
+        .iter()
+        .any(|row| row.data.data().status == Status::Resolved));
+    assert!(calls
+        .iter()
+        .all(|row| row.data.data().written_target.is_none()));
+}
+
+#[test]
 fn rust_archive_reads_current_replies_and_rejects_a_damaged_inventory() {
     use std::io::Read;
 
