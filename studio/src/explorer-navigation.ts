@@ -3,6 +3,7 @@ import type { MapResponse, StudioItem } from "./studio-model.js";
 import { state, pageTrails, system } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
+import { isTarget } from "./explorer-artifact.js";
 import { mapSearchArgs, prepareMap, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
 import { mapView } from "./explorer-map-view.js";
 import { inspector, loadMapScope } from "./explorer-map-layout.js";
@@ -79,8 +80,8 @@ export function createNavigation(
     delete notice.dataset.scopeState;
     setMapControls(true);
     if (!query && !sameScope) inspector(false);
-    breadcrumbs(showScope, isMap(response) ? response.scope_chain
-      : mapView.response?.parent === current.id ? mapView.response.scope_chain : []);
+    breadcrumbs(showScope, isMap(response) ? ancestors
+      : mapView.response?.parent === current.id ? [system, ...mapView.response.scope_chain] : []);
     get("map").setAttribute("aria-pressed", "true");
     get("story").setAttribute("aria-pressed", "false");
     const kind = itemKind(current, response.coverage?.observed_only);
@@ -88,7 +89,7 @@ export function createNavigation(
     selectionHeading(query ? "Search results" : current.display_name ?? current.name,
       query ? "Search" : group ? kind + " · includes descendants" : kind);
     details.append(element("p", "Select an element or open it with Enter or a double-click."));
-    if (current.kind === "part") {
+    if (current.kind === "part" && !isTarget()) {
       const part = response.coverage?.parts?.find((item) => "part:" + item.part === current.id);
       entryPointNotes(current.name, part?.entry_points);
     }

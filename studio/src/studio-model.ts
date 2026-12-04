@@ -10,6 +10,7 @@ export interface StudioItem {
   language?: string | null;
   languages?: string[];
   language_unknown?: boolean;
+  planned?: boolean;
   layer_rank?: number;
   stub?: boolean;
   context?: StudioItem[];
@@ -78,6 +79,15 @@ export interface StudioCoverage {
   truncated?: boolean;
   complete?: boolean;
   external_imports?: { total: number; packages: string[] };
+}
+
+export type ArtifactKind = "target" | "discovery" | "verification";
+export interface StudioArtifact {
+  kind: ArtifactKind;
+  contract_revision?: string;
+}
+export interface StudioOverview {
+  artifact?: StudioArtifact;
 }
 
 export type ScopeClass = "internal" | "boundary" | "external" | "untargeted";

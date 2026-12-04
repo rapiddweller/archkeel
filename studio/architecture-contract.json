@@ -8,9 +8,11 @@
       "packages": [],
       "exact_modules": [
         "studio.studio.src.explorer_x2e_ts",
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts"
+        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
+        "studio.studio.src.explorer_x2d_artifact_x2e_ts"
       ],
       "public": [
+        "studio.studio.src.explorer_x2d_artifact_x2e_ts",
         "studio.studio.src.explorer_x2d_navigation_x2e_ts",
         "studio.studio.src.explorer_x2e_ts"
       ],
@@ -57,6 +59,7 @@
         "studio.studio.src.explorer_x2d_map_x2d_graph_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_bands_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_diagram_x2e_ts",
+        "studio.studio.src.explorer_x2d_map_x2d_edges_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
         "studio.studio.src.explorer_x2d_tree_x2e_ts",

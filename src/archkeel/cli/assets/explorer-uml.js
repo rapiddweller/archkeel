@@ -105,7 +105,7 @@ function umlTitle(item) {
     return item.display_name ?? (item.kind === "class" ? item.name.split(".").at(-1) ?? item.name : item.name);
 }
 export function umlCard(item, { open, select, drawArrows }, previewMembers = true) {
-    const language = itemLanguage(item);
+    const language = state.artifact.kind === "target" ? "" : itemLanguage(item);
     const card = button("", () => select(item), "card uml-card " + (item.language ?? ""));
     card.dataset.element = item.id;
     card.dataset.umlKind = item.kind;

@@ -4,6 +4,7 @@ import { createExplorer, showRules } from "./explorer.js";
 import { bindMap, mapSearchArgs } from "./explorer-map.js";
 import { zoomMap } from "./explorer-map-layout.js";
 import { createNavigation } from "./explorer-navigation.js";
+import { loadArtifact } from "./explorer-artifact.js";
 import { createStory } from "./explorer-story.js";
 
 const explorer = createExplorer({
@@ -85,4 +86,4 @@ story.bind();
 bindMap(showScope);
 new ResizeObserver(drawArrows).observe(canvas);
 const initialStory = new URLSearchParams(location.search).get("story");
-(initialStory ? story.loadStory(initialStory) : showScope([system])).catch(showError);
+loadArtifact().then(() => initialStory ? story.loadStory(initialStory) : showScope([system])).catch(showError);

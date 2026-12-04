@@ -1,9 +1,14 @@
 .arrow-key { margin-inline-start: auto; color: var(--ink-muted); font-size: 12px; }
 body:has(#story[aria-pressed="true"]) .arrow-key { display: none; }
 .canvas-toolbar { min-width: 0; }
-.architecture-actions, #map-modes, #map-layouts { display: flex; align-items: center; gap: 4px; }
-#map-modes[hidden], #map-layouts[hidden], #structure-pane[hidden], #details[hidden] { display: none; }
-#map-layouts { padding-inline-start: 5px; border-inline-start: 1px solid var(--line-strong); }
+.architecture-actions, #map-modes, #map-facets { display: flex; align-items: center; gap: 4px; }
+#map-modes[hidden], #structure-pane[hidden], #details[hidden] { display: none; }
+#map-facets { padding-inline-end: 5px; border-inline-end: 1px solid var(--line-strong); }
+#map-facets button:disabled { opacity: .5; cursor: not-allowed; }
+#artifact-banner {
+  margin: 0 4px 6px; padding: 4px 10px; font-size: 12px; color: var(--accent-text);
+  background: var(--accent-subtle); border: 1px solid var(--accent); border-radius: 7px;
+}
 body:has(#story[aria-pressed="true"]) .architecture-actions { display: none; }
 
 body:has(#map[aria-pressed="true"]) {
@@ -59,6 +64,19 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-plane .card, .map-group { position: absolute; }
 .map-plane .card { z-index: 3; overflow: visible; text-wrap: pretty; }
 .map-plane .map-tile { position: absolute; z-index: 3; }
+.map-plane .map-tile.planned .card { border-style: dashed; opacity: .85; font-style: italic; }
+.map-edges { position: absolute; inset: 0 auto auto 0; z-index: 2; overflow: visible; pointer-events: none; }
+.map-edge-line { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; }
+.map-edge-head { fill: var(--ink-muted); stroke: none; }
+.map-edge.origin-declared :is(.map-edge-line, .map-edge-head) { stroke: var(--accent); }
+.map-edge.origin-declared .map-edge-head { fill: var(--accent); }
+.map-edge.kind-interface .map-edge-line { stroke-dasharray: 5 3; }
+.map-edge.dim { opacity: .18; }
+.map-edges.dense .map-edge { opacity: .16; }
+.map-edges.dense.selecting .map-edge.dim { opacity: .04; }
+.map-edges.dense.selecting .map-edge:not(.dim), .map-edges.dense .map-edge:hover { opacity: 1; }
+.map-edge-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+.map-edge:is(:hover, :focus-within) .map-edge-line { stroke-width: 2.5; }
 .map-plane .map-tile .card { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
 .map-plane .map-tile .uml-head { padding: 5px 9px; }
 .map-plane .map-tile .uml-name { display: block; font-size: 14px; margin-top: 2px; }

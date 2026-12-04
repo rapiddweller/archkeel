@@ -5,6 +5,7 @@ import { focusMap, mapParents, appendSelectionNotes, unknownCalls } from "./expl
 import { declaredSignature, derivedMapGroup, mapDisplayCounts, mapEdgeName, mapView, originLabels, relationDirection, relationLabel, scopeLabels } from "./explorer-map-view.js";
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
+import { hasVerdicts, isTarget } from "./explorer-artifact.js";
 const entryKinds = {
     python_script: "Python script", python_gui_script: "Python GUI script", python_main_module: "Python __main__ module",
     cargo_bin: "Cargo binary", package_bin: "package.json bin", package_main: "package.json main",
@@ -36,8 +37,11 @@ export function updateOverview({ coverage = {} }) {
             summary.push(count.toLocaleString() + " " + noun + (count === 1 ? "" : "s"));
     }
     get("overview").textContent = summary.join(" · ");
-    get("native-report").hidden = Boolean(coverage.observed_only);
-    get("rule-verdicts").hidden = Boolean(coverage.observed_only);
+    const hideChecks = Boolean(coverage.observed_only) || !hasVerdicts();
+    get("native-report").hidden = hideChecks;
+    get("rule-verdicts").hidden = hideChecks;
+    if (isTarget())
+        return;
     if (coverage.observed_only)
         details.append(element("p", "Observed structure grouped by layout."));
     if (coverage.truncated)
@@ -174,10 +178,11 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const signature = declaredSignature(item);
         if (signature)
             details.append(element("p", signature, "meta"));
-        const coverage = mapView.response?.coverage;
+        const coverage = isTarget() ? undefined : mapView.response?.coverage;
         const coverageNote = coverage?.complete === true && !coverage.truncated
             ? "Topology complete within the scan scope." : "Snapshot coverage incomplete or unknown; connections may be missing.";
-        details.append(element("p", coverageNote, "meta"));
+        if (!isTarget())
+            details.append(element("p", coverageNote, "meta"));
         if (item.path)
             details.append(breakPath(element("p", "", "meta"), item.path));
         const parts = (coverage?.parts ?? []).filter(part => !item.language || part.language === item.language);

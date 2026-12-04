@@ -1,10 +1,39 @@
-import type { MapResponse, RelationOrigin, ScopeClass, StudioEdge, StudioItem } from "./studio-model.js";
+import type { ArtifactKind, MapResponse, RelationOrigin, ScopeClass, StudioEdge, StudioItem } from "./studio-model.js";
 import { known } from "./studio-state.js";
+
+export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces" | "diff";
 
 export const mapView: {
   mode: "components" | "modules";
   response: MapResponse | null;
-} = { mode: "components", response: null };
+  facet: FacetId | null;
+  repaint: (() => void) | null;
+} = { mode: "components", response: null, facet: null, repaint: null };
+
+// A facet selects published relation kinds. It never computes a relation.
+export const facets: { id: FacetId; label: string; kinds: readonly string[] }[] = [
+  { id: "structure", label: "Structure", kinds: [] },
+  { id: "declared", label: "Declared", kinds: ["requires"] },
+  { id: "imports", label: "Imports", kinds: ["import", "import_site"] },
+  { id: "calls", label: "Calls", kinds: ["call", "source_call"] },
+  { id: "interfaces", label: "Interfaces", kinds: ["interface"] },
+  { id: "diff", label: "Diff", kinds: [] },
+];
+
+const declaredFacets: readonly FacetId[] = ["declared", "interfaces"];
+const observedFacets: readonly FacetId[] = ["imports", "calls"];
+
+// Returns why a facet is not offered, or null when it is offered. Diff stays in the Native report.
+export function facetRefusal(id: FacetId, artifact: ArtifactKind, observedOnly: boolean): string | null {
+  const noContract = artifact === "discovery" || observedOnly;
+  if (id === "diff") {
+    return artifact === "verification" && !noContract ? null
+      : "Not offered: a Diff needs a contract and a source scan.";
+  }
+  if (artifact === "target" && observedFacets.includes(id)) return "Not offered: a target has no source scan.";
+  if (noContract && declaredFacets.includes(id)) return "Not offered: Discovery reads no contract.";
+  return null;
+}
 
 export const originLabels: Record<RelationOrigin, string> = {
   declared: "Declared", observed_static: "Observed (static)", runtime_observed: "Runtime observed", unknown: "UNKNOWN",
@@ -86,4 +115,15 @@ export function relationLabel(edge: StudioEdge) {
   const statuses: Record<string, string> = { unresolved: " · UNKNOWN", declared: " · Declared", candidate: " · UNKNOWN" };
   const status = statuses[edge.resolution] ?? "";
   return kind + status;
+}
+
+// The chosen facet, or the first offered facet that has a drawable relation in this scope.
+export function activeFacet(response: MapResponse, artifact: ArtifactKind): FacetId {
+  const observedOnly = response.coverage?.observed_only === true;
+  const offered = (id: FacetId) => !facetRefusal(id, artifact, observedOnly);
+  if (mapView.facet && offered(mapView.facet)) return mapView.facet;
+  const found = facets.find((facet) => facet.kinds.length && offered(facet.id) && response.edges.some((edge) =>
+    edge.drawn && edge.scope_class === "internal" && edge.target !== null && edge.source !== edge.target
+      && facet.kinds.includes(edge.kind)));
+  return found?.id ?? "structure";
 }

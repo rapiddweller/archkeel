@@ -110,7 +110,7 @@ function umlTitle(item: StudioItem) {
 }
 
 export function umlCard(item: StudioItem, { open, select, drawArrows }: CardActions, previewMembers = true) {
-  const language = itemLanguage(item);
+  const language = state.artifact.kind === "target" ? "" : itemLanguage(item);
   const card = button("", () => select(item), "card uml-card " + (item.language ?? ""));
   card.dataset.element = item.id;
   card.dataset.umlKind = item.kind;

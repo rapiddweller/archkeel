@@ -227,6 +227,8 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
     )
 
     def source_reply(path, root, operation, arguments):
+        if operation == "overview":
+            return query(path, root, operation, arguments)
         assert operation == "source"
         assert arguments["reference"] == reference
         reply = query(path, root, operation, arguments)

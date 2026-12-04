@@ -1,15 +1,21 @@
-import { button, cards, details, element, selectionHeading } from "./studio-dom.js";
+import { button, cards, details, element, selectionHeading, showError } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 import type { MapResponse, StudioItem } from "./studio-model.js";
 import { architecturePorts } from "./explorer-map-graph.js";
 import type { ArchitecturePort } from "./explorer-map-graph.js";
 import { placeArchitectureBands, tileWidth, tileHeight } from "./explorer-map-bands.js";
 import { inspector, mapPosition, zoomMap } from "./explorer-map-layout.js";
-import { declaredSignature, externalResources } from "./explorer-map-view.js";
+import { activeFacet, declaredSignature, externalResources, type FacetId } from "./explorer-map-view.js";
+import { paintEdges, routeEdges, type EdgeCounts } from "./explorer-map-edges.js";
 import { itemKind, itemLanguage, umlCard } from "./explorer-uml.js";
 import type { MapActions } from "./explorer-map.js";
 
 type Prepared = Map<string, HTMLElement>;
+export interface DiagramPaint {
+  facet: FacetId;
+  counts: EdgeCounts;
+  shown: ReadonlySet<string>;
+}
 const bandChoices = new Map<string, Map<string, boolean>>();
 const text = (item: StudioItem) => item.display_name ?? item.name;
 
@@ -26,6 +32,10 @@ export function prepareDiagram(response: MapResponse, actions: MapActions): Prep
     const stereotype = head?.querySelector(".uml-stereotype");
     if (response.coverage?.observed_only && item.kind === "component" && stereotype) {
       stereotype.textContent = `${itemKind(item, true)} · ${itemLanguage(item)}`;
+    }
+    if (item.planned && stereotype) {
+      stereotype.textContent = `${stereotype.textContent} · planned`;
+      tile.classList.add("planned");
     }
     const signature = declaredSignature(item);
     if (signature) card.title += ` ${signature}`;
@@ -116,7 +126,7 @@ function outsidePanel(response: MapResponse, actions: MapActions) {
   return panel;
 }
 
-export function paintDiagram(prepared: Prepared, response: MapResponse, actions: MapActions, redraw: () => void) {
+export function paintDiagram(prepared: Prepared, response: MapResponse, actions: MapActions, painted: (paint: DiagramPaint) => void) {
   const scope = state.ancestors.at(-1);
   const key = `${response.snapshot}:${response.parent}`;
   const choices = bandChoices.get(key) ?? new Map<string, boolean>();
@@ -132,6 +142,10 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
 
   mapPosition(underlay, 0, 0, layout.underlay.width, layout.underlay.height);
   plane.append(underlay);
+  const facet = activeFacet(response, state.artifact.kind);
+  const { routed, counts } = routeEdges(response, layout, facet);
+  paintEdges(plane, routed, layout.underlay.width, layout.underlay.height,
+    (edge) => actions.showEvidence(edge).catch(showError));
   const sidebar = outsidePanel(response, actions);
   const width = layout.underlay.width + (sidebar.childElementCount ? 218 : 0);
   const height = Math.max(layout.underlay.height, sidebar.childElementCount ? 112 : 0);
@@ -145,8 +159,7 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
   function toggleScope(id: string) {
     choices.set(id, layout.folded.has(id));
     bandChoices.set(key, choices);
-    paintDiagram(prepared, response, actions, redraw);
-    redraw();
+    paintDiagram(prepared, response, actions, painted);
     zoomMap(0);
   }
   if (layout.folded.has(response.parent) || choices.has(response.parent)) {
@@ -156,7 +169,8 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
     underlay.append(toggle);
   }
   if (!response.items.length && !response.groups.length) {
-    const message = scope && declaredSignature(scope) || "No contents in this scope";
+    const message = state.artifact.kind === "target" && state.ancestors.length < 2
+      ? "No components declared yet" : scope && declaredSignature(scope) || "No contents in this scope";
     const note = element("p", message, "map-empty");
     note.title = message;
     underlay.append(note);
@@ -204,4 +218,5 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
     (host ?? underlay).append(tile);
   }
   cards.replaceChildren(plane);
+  painted({ facet, counts, shown: new Set(routed.map(({ edge }) => edge.id)) });
 }

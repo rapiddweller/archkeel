@@ -345,7 +345,8 @@ def test_map_keeps_ports_and_tree_navigation_available(
                 )
                 assert page.evaluate(context + " !== null")
                 assert (
-                    page.evaluate("document.getElementById('breadcrumbs').textContent.trim()") == ""
+                    page.evaluate("document.getElementById('breadcrumbs').textContent.trim()")
+                    == "System"
                 )
                 page.evaluate(entry + direction % "ArrowLeft")
                 assert page.evaluate(module + ".getClientRects().length") == 0
