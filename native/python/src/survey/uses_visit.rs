@@ -323,6 +323,28 @@ impl Uses<'_, '_> {
         true
     }
 
+    fn foreign_value_write(&mut self, node: &ExprAttribute, expr: &Expr) -> bool {
+        if node.ctx.is_load() {
+            return false;
+        }
+        let foreign = match &*node.value {
+            Expr::Name(name) => {
+                self.by_import(&node.value)
+                    || self.local.get(name.id.as_str()) == Some(&Local::Alias)
+            }
+            Expr::Attribute(base) => {
+                base.attr.as_str() == "__class__"
+                    || (!self.denotes(&base.value).is_empty()
+                        && self.denotes(&node.value).is_empty())
+            }
+            _ => false,
+        };
+        if foreign {
+            self.record_operation(expr, RouteWithheld::EscapedWrite, Vec::new());
+        }
+        foreign
+    }
+
     fn module_import(&self, name: &str) -> bool {
         let Some([binding]) = self.names.get(name).map(Vec::as_slice) else {
             return false;
@@ -354,7 +376,13 @@ impl Uses<'_, '_> {
             self.local.insert(name, Local::Alias);
         }
         for name in import_bindings(stmt) {
-            if self.module_import(&name) {
+            if self.module_import(&name)
+                || self.names.get(name.as_str()).is_some_and(|bindings| {
+                    bindings
+                        .iter()
+                        .any(|binding| matches!(binding, Binding::Attribute(..)))
+                })
+            {
                 introduced.push(name.clone());
                 self.local.insert(name, Local::Import);
             }
@@ -406,7 +434,10 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Attribute(node) = expr {
-            if self.alias_write(node, expr) || self.attribute(node, expr) {
+            if self.alias_write(node, expr)
+                || self.attribute(node, expr)
+                || self.foreign_value_write(node, expr)
+            {
                 return;
             }
         }
