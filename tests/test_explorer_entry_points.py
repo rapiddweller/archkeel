@@ -3,18 +3,18 @@
 # SPDX-License-Identifier: MIT
 """The Explorer snapshot carries the entry points that manifests and files prove (#2040)."""
 
-import hashlib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
 from corpus_support import commit_tree
 
-from archkeel.cli import core_explorer, core_only
+from archkeel.cli import core_only
 from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_frame import CoreCommand, CoreFrame
+from archkeel.cli.core_frame import CoreCommand, read_discovery
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
@@ -23,22 +23,27 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 def _scan(root: Path, built: Path) -> list[dict[str, Any]]:
     """The `explorer` parts of the contract-free scan of a committed tree."""
-    commit_tree(root)
-    names = [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
-    digests = {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-        for name in names
-        if not name.startswith(".git/")
-    }
-
-    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame]:
-        options = Options(
-            command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
+    config = root / "archkeel.toml"
+    if not config.exists():
+        language, roots = (
+            ("rust", '["."]') if (root / "Cargo.toml").exists() else ("python", '["src"]')
         )
-        return core_only._exchange_scan(options, target, built / "archkeel-core", [])
-
-    stdout, _ = core_explorer._observed_scan(ProjectRoot.of(root, None), digests, scan)
-    parts: list[dict[str, Any]] = json.loads(stdout)["explorer"]
+        config.write_text(f'[scan]\nlanguage = "{language}"\nroots = {roots}\nnamespace = "app"\n')
+    commit_tree(root)
+    target = ProjectRoot.of(root, None)
+    options = Options(
+        command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
+    )
+    request = core_only._request(options, target)
+    request["mode"] = "discovery"
+    done = subprocess.run(
+        [str(built / "archkeel-core"), "scan"],
+        input=json.dumps(request).encode(),
+        capture_output=True,
+        check=False,
+    )
+    frame = read_discovery(done.stdout, done.returncode, request)
+    parts: list[dict[str, Any]] = frame["explorer"]
     return parts
 
 
@@ -83,6 +88,8 @@ def test_a_real_python_project_without_entry_evidence_is_not_given_a_guess(
     """The pinned FastAPI project declares no script and has no `__main__.py`."""
     root = tmp_path / "k"
     shutil.copytree(FIXTURES / "K-python-realworld", root)
+    with (root / "archkeel.toml").open("a") as config:
+        config.write('python = "3.13"\n')
     parts = _scan(root, built)
     assert parts[0]["entry_points"] == {"entries": [], "unread": []}
 
