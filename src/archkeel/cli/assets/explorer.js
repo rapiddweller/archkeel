@@ -172,7 +172,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         await loadMapFocus(item);
         if (request !== state.request)
             return;
-        focusMap(item.id, showEvidence);
+        focusMap(item.id, showEvidence, showAggregates);
         for (const card of cards.querySelectorAll("[data-element]")) {
             card.setAttribute("aria-pressed", String(card.dataset.element === item.id));
         }
@@ -385,7 +385,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             breadcrumbs(showScope, true);
         }
     }
-    return { drawArrows, open, select, showEvidence, showSource };
+    return { drawArrows, open, select, showEvidence, showAggregates, showSource };
 }
 export async function showRules(cursor = "") {
     const panel = get("rule-verdicts");

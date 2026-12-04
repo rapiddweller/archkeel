@@ -208,6 +208,75 @@ def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Pat
             running.result(timeout=5)
 
 
+def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path: Path) -> None:
+    (tmp_path / "a.rs").write_text("use b;\n")
+    (tmp_path / "b.rs").write_text("")
+    snapshot = tmp_path / "overlap.sqlite"
+    topology = {
+        "version": 1,
+        "complete": False,
+        "components": [
+            {"id": "a", "name": "A", "parent": None},
+            {"id": "b", "name": "B", "parent": None},
+        ],
+        "modules": [
+            {"name": "app.a", "path": "a.rs", "component": "a"},
+            {"name": "app.b", "path": "b.rs", "component": "b"},
+        ],
+        "edges": [{
+            "id": "model", "source": "app.a", "target": "app.b", "resolution": "resolved",
+            "count": 1, "facts": [{"id": "SITE-1"}],
+            "evidence": [{"path": "a.rs", "line": 1, "evidence_id": "M1"}],
+        }],
+        "locations": {"E1": {"path": "a.rs", "line": 1}, "E2": {"path": "a.rs", "line": 1}},
+        "explorer": [{
+            "language": "rust",
+            "imports": [
+                {"id": name, "source_module": "app.a", "target_module": "app.b",
+                 "resolution": "local", "evidence_class": "FACT", "evidence_ids": [evidence]}
+                for name, evidence in [("I1", "E1"), ("I2", "E2")]
+            ],
+        }],
+    }
+    publish_snapshot(
+        snapshot, SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path), "UNKNOWN",
+    )
+    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(tmp_path / "profile") as page:
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait("document.querySelector('.map-edges [data-map-edge] title') !== null")
+                assert (
+                    page.evaluate("document.querySelectorAll('.map-edges [data-map-edge]').length")
+                    == 1
+                )
+                title = page.evaluate(
+                    "document.querySelector('.map-edges [data-map-edge] title').textContent"
+                )
+                assert "Import (model) 1" in title and "Import (observed, static) 2" in title
+                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
+                page.wait(
+                    "document.querySelector('#details')?.textContent"
+                    ".includes('Outgoing Import · observed, static × 2')"
+                )
+                assert page.evaluate(
+                    "document.querySelector('#details').textContent.includes('Outgoing Import × 1')"
+                )
+                page.evaluate(
+                    "[...document.querySelectorAll('#details button')]"
+                    ".find(e => e.textContent.includes('Outgoing Import · observed, static'))"
+                    ".click()"
+                )
+                page.wait("document.querySelectorAll('#details .detail-btn').length === 2")
+                page.evaluate("document.querySelector('#details .detail-btn').click()")
+                page.wait("document.querySelector('#details')?.textContent.includes('a.rs:1')")
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
 @pytest.mark.parametrize(("width", "height"), [(1440, 900), (3440, 1440)])
 def test_map_opens_owner_overview_and_animates_one_directed_edge(
     tmp_path: Path, width: int, height: int
