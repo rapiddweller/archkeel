@@ -86,6 +86,15 @@ fn a_proven_call_exempts_only_its_own_callee() {
 }
 
 #[test]
+fn a_fixed_load_keeps_hazards_in_its_arguments() {
+    let source = "import importlib\nimportlib.import_module('app', package=__import__('other'))\n";
+    assert_eq!(
+        found(source),
+        [(LITERAL, "app".to_owned()), (LITERAL, "other".to_owned())]
+    );
+}
+
+#[test]
 fn a_trojan_horse_in_any_position_other_than_the_exempt_callee_is_a_gap() {
     for source in [
         "__import__.__call__('app.service')\n",

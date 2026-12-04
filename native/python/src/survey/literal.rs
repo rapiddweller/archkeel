@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use archkeel_facts::identity::is_identifier;
-use ruff_python_ast::{Expr, ExprCall};
+use ruff_python_ast::{Expr, ExprCall, InterpolatedStringElement, Number};
 use ruff_text_size::TextRange;
 
 use super::binders::Binders;
@@ -96,23 +96,56 @@ impl Proof {
     /// The module that a call imports, when the proof covers its function and its argument.
     pub(super) fn target(&self, call: &ExprCall) -> Option<String> {
         let loader = self.loader(&call.func)?;
-        match (
-            call.arguments.args.as_ref(),
-            call.arguments.keywords.as_ref(),
-        ) {
-            ([arg @ Expr::StringLiteral(_)], []) => member(arg),
-            ([name, package], []) if loader == Loader::ImportModule => relative(name, package),
-            ([name], [keyword])
-                if loader == Loader::ImportModule
-                    && keyword
-                        .arg
-                        .as_ref()
-                        .is_some_and(|arg| arg.as_str() == "package") =>
-            {
-                relative(name, &keyword.value)
-            }
-            _ => None,
+        let names: &[&str] = match loader {
+            Loader::ImportModule => &["name", "package"],
+            Loader::DunderImport => &["name", "globals", "locals", "fromlist", "level"],
+        };
+        let mut args = [None; 5];
+        if call.arguments.args.len() > names.len() {
+            return None;
         }
+        for (index, arg) in call.arguments.args.iter().enumerate() {
+            args[index] = Some(arg);
+        }
+        for keyword in &call.arguments.keywords {
+            let name = keyword.arg.as_ref()?;
+            let index = names.iter().position(|item| *item == name.as_str())?;
+            if args[index].replace(&keyword.value).is_some() {
+                return None;
+            }
+        }
+        let name = args[0]?;
+        if loader == Loader::ImportModule {
+            return if text(name)?.starts_with('.') {
+                relative(name, args[1]?)
+            } else {
+                member(name)
+            };
+        }
+        for arg in &args[1..3] {
+            if let Some(value) = arg {
+                match value {
+                    Expr::NoneLiteral(_) => {}
+                    Expr::Dict(node) if node.items.is_empty() => {}
+                    _ => return None,
+                }
+            }
+        }
+        if let Some(value) = args[3] {
+            match value {
+                Expr::NoneLiteral(_) => {}
+                Expr::Tuple(node) if node.elts.is_empty() => {}
+                Expr::List(node) if node.elts.is_empty() => {}
+                _ => return None,
+            }
+        }
+        if let Some(value) = args[4] {
+            if !matches!(value, Expr::NumberLiteral(node) if matches!(&node.value, Number::Int(value) if value.to_string() == "0"))
+            {
+                return None;
+            }
+        }
+        member(name)
     }
 }
 
@@ -154,8 +187,24 @@ impl LoaderImports {
 }
 
 fn member(expr: &Expr) -> Option<String> {
-    let text = string(expr)?;
+    let text = text(expr)?;
     text.split('.').all(is_identifier).then(|| text.to_owned())
+}
+
+fn text(expr: &Expr) -> Option<&str> {
+    Some(match expr {
+        Expr::FString(node) if !node.value.is_implicit_concatenated() => {
+            let mut elements = node.value.elements();
+            let Some(InterpolatedStringElement::Literal(literal)) = elements.next() else {
+                return None;
+            };
+            if elements.next().is_some() {
+                return None;
+            }
+            &literal.value
+        }
+        _ => string(expr)?,
+    })
 }
 
 pub(super) fn string(expr: &Expr) -> Option<&str> {
@@ -166,7 +215,7 @@ pub(super) fn string(expr: &Expr) -> Option<&str> {
 }
 
 fn relative(name: &Expr, package: &Expr) -> Option<String> {
-    let name = string(name)?;
+    let name = text(name)?;
     if !name.starts_with('.') {
         return None;
     }
