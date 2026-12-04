@@ -24,6 +24,7 @@ class _MapEdge(TypedDict):
     target: str | None
     kind: str
     resolution: str
+    origin: NotRequired[str]
     relation_id: NotRequired[str]
     aggregate_id: NotRequired[str]
     count: NotRequired[int]
@@ -36,7 +37,9 @@ def _is_map_edge(value: object) -> TypeGuard[_MapEdge]:
         and all(isinstance(value.get(key), str) for key in ("id", "source", "kind", "resolution"))
         and "target" in value
         and (value["target"] is None or isinstance(value["target"], str))
-        and all(isinstance(value.get(key, ""), str) for key in ("relation_id", "aggregate_id"))
+        and all(
+            isinstance(value.get(key, ""), str) for key in ("relation_id", "aggregate_id", "origin")
+        )
         and isinstance(value.get("count", 0), int)
         and isinstance(value.get("aggregate", False), bool)
     )

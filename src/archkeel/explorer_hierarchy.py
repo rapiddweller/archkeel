@@ -17,6 +17,7 @@ class _MapNode(TypedDict):
     parent: str
     path: NotRequired[str | None]
     layer: NotRequired[str | None]
+    planned: NotRequired[bool]
     source: NotRequired[str | None]
     owner: NotRequired[str]
     module_count: NotRequired[int]
@@ -55,6 +56,7 @@ def _is_map_node(value: object) -> TypeGuard[_MapNode]:
             for key in ("module_count", "recorded_calls", "unresolved_calls")
         )
         and isinstance(value.get("collapsed", False), bool)
+        and isinstance(value.get("planned", False), bool)
     )
 
 

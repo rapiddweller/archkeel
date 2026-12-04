@@ -111,6 +111,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
         }
     shop = overview["items"][0]
     assert shop["planned"] and shop["responsibilities"] == ["Sell goods"]
+    assert query(path, tmp_path, "map", {})["items"][0]["planned"] is True
     relation = query(path, tmp_path, "relations", {"element": shop["id"]})["items"][0]
     assert relation["origin"] == "declared"
 
