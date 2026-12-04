@@ -26,17 +26,27 @@ def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Pat
                     for name in ("a", "b")],
         "edges": [],
         "locations": {"E1": {"path": "a.rs", "line": 1}},
-        "explorer": [{
-            "language": "rust",
-            "imports": [{
-                "id": "I1", "source_module": "app.a", "target_module": "app.b",
-                "resolution": "local", "evidence_class": "FACT", "evidence_ids": ["E1"],
-            }],
-        }],
+        "explorer": [
+            {
+                "language": "rust",
+                "imports": [
+                    {
+                        "id": "I1",
+                        "source_module": "app.a",
+                        "target_module": "app.b",
+                        "resolution": "local",
+                        "evidence_class": "FACT",
+                        "evidence_ids": ["E1"],
+                    }
+                ],
+            }
+        ],
     }
     publish_snapshot(
-        snapshot, SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path), "UNKNOWN",
+        snapshot,
+        SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
     )
     with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
@@ -91,18 +101,28 @@ def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path
             "evidence": [{"path": "a.rs", "line": 1, "evidence_id": "M2"}],
         }],
         "locations": {"E1": {"path": "a.rs", "line": 1}, "E2": {"path": "a.rs", "line": 1}},
-        "explorer": [{
-            "language": "rust",
-            "imports": [
-                {"id": name, "source_module": "app.a", "target_module": "app.b",
-                 "resolution": "local", "evidence_class": "FACT", "evidence_ids": [evidence]}
-                for name, evidence in [("I1", "E1"), ("I2", "E2")]
-            ],
-        }],
+        "explorer": [
+            {
+                "language": "rust",
+                "imports": [
+                    {
+                        "id": name,
+                        "source_module": "app.a",
+                        "target_module": "app.b",
+                        "resolution": "local",
+                        "evidence_class": "FACT",
+                        "evidence_ids": [evidence],
+                    }
+                    for name, evidence in [("I1", "E1"), ("I2", "E2")]
+                ],
+            }
+        ],
     }
     publish_snapshot(
-        snapshot, SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path), "UNKNOWN",
+        snapshot,
+        SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
     )
     with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
@@ -161,9 +181,9 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
     projected = []
     project = explorer_map._map_project
 
-    def count_projection(db, parent, view, focus, stored=None):
+    def count_projection(db, parent, view, focus, stored=None, pages=None):
         projected.append(parent)
-        return project(db, parent, view, focus, stored)
+        return project(db, parent, view, focus, stored, pages)
 
     monkeypatch.setattr(explorer_map, "_map_project", count_projection)
     snapshot = tmp_path / "paged.sqlite"

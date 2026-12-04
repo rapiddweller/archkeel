@@ -17,7 +17,12 @@ body:has(#map[aria-pressed="true"]) main {
 body:has(#map[aria-pressed="true"]) .heading { margin: 0 4px 7px; justify-content: start; gap: 12px; }
 body:has(#map[aria-pressed="true"]) .heading h1 { font-size: 17px; letter-spacing: 0; }
 body:has(#map[aria-pressed="true"]) #overview { margin: 0; font-size: 12px; }
-body:has(#map[aria-pressed="true"]) #notice { font-size: 12px; padding-inline: 5px; }
+body:has(#map[aria-pressed="true"]) #notice:not(:empty) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+  position: static; transform: none; max-width: none; padding: 3px 12px 6px;
+  font-size: 12px; color: var(--ink); background: transparent; border: 0; box-shadow: none;
+}
+.map-summary { padding: 3px 8px; }
 body:has(#map[aria-pressed="true"]) .workspace {
   display: grid; grid-template-rows: auto minmax(0, 1fr); grid-row: 3; min-height: 0; position: relative;
   border-radius: 0;
@@ -33,20 +38,21 @@ body:has(#map[aria-pressed="true"]) #breadcrumbs { min-height: 34px; border: 0; 
 .architecture-actions #search-form { gap: 4px; }
 .architecture-actions #search { width: min(140px, 38vw); }
 body:has(#map[aria-pressed="true"]) .body-grid {
-  grid-template-columns: auto minmax(0, 1fr); min-height: 0; position: relative;
+  grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; position: relative;
 }
 body:has(#map[aria-pressed="true"]) .work-area { grid-column: 2; grid-row: 1; min-height: 0; }
 body:has(#map[aria-pressed="true"]) #details {
-  position: absolute; inset: 0 0 0 auto; z-index: 8;
-  width: var(--inspector-width); overflow: auto; box-shadow: var(--shadow-pop);
+  grid-column: 3; grid-row: 1;
+  width: var(--inspector-width); min-height: 0; overflow: auto;
 }
+body:has(#map[aria-pressed="true"]) #details summary { padding: 8px 0; cursor: pointer; }
 body:has(#map[aria-pressed="true"]) #viewport { max-height: none; min-height: 0; }
 body:has(#map[aria-pressed="true"]) .view-tools {
   position: absolute; bottom: 12px; left: 12px; border: 1px solid var(--line);
   border-radius: 9px; padding: 4px; z-index: 6; box-shadow: var(--shadow-pop);
 }
 body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20px 56px; }
-#canvas:has(.map-plane) { display: grid; align-content: center; overflow: visible; }
+#canvas:has(.map-plane) { display: grid; align-content: safe center; overflow: visible; }
 #canvas:has(.map-plane):is([data-zoom]) { zoom: 1; min-width: 0; }
 #cards:has(.map-plane) { display: block; }
 .map-plane { position: relative; margin: auto; isolation: isolate; }
@@ -55,7 +61,15 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-measure { position: absolute; visibility: hidden; inset: 0 auto auto 0; }
 .map-measure :is(.card, .map-group-title) { position: relative; }
 .map-plane .map-collapsed { border-style: dashed; }
-.map-plane .map-stub { border-style: dotted; background: var(--surface-2); }
+.map-plane .map-layer { min-height: 46px; padding: 6px 10px; }
+.map-plane .map-stub { border: 1px dashed var(--line-strong); min-height: 38px; padding: 5px 8px; background: var(--surface-1); }
+.map-plane .map-stub .uml-head .uml-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-plane .map-stub .uml-head { padding: 0; }
+.map-boundary {
+  position: absolute; padding: 7px 14px; border: 1px dashed var(--line-strong);
+  border-radius: 9px; background: var(--surface-2); color: var(--ink);
+  font: 12px var(--font-mono);
+}
 .map-plane .uml-head :is(.uml-name, .uml-stereotype, .uml-purpose, .map-stub-context, .map-card-path, .map-public-entry) {
   display: block; white-space: normal; overflow-wrap: anywhere;
 }
@@ -86,26 +100,26 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
   color: var(--ink-muted); font: 10px var(--font-mono);
 }
 .map-group-title strong { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.map-plane .map-dim { filter: saturate(.2); opacity: .5; }
-.map-plane .map-group.map-dim { opacity: .35; }
-.map-plane .map-dim:focus-visible, .map-plane .map-dim:hover { opacity: 1; }
 .map-edges { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: visible; }
-.map-edges g path { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
-.map-edges marker path { fill: var(--line-strong); fill: context-stroke; }
-.map-edges g :is(.declared, .candidate, .unresolved, .open) { stroke-dasharray: 5 4; }
-.map-edges g path.unknown { stroke: var(--unknown); stroke-dasharray: 2 5; }
-.map-edges g path.map-proven { stroke: var(--pass); }
-.map-edges g path.map-static { stroke: #8b5cf6; stroke-dasharray: 2 3; }
+.map-edges g path { fill: none; stroke: var(--origin-ink); stroke-width: 1.5; stroke-dasharray: var(--origin-dash); }
+.map-edges marker path { fill: context-stroke; }
+.origin-declared { --origin-ink: var(--accent-text); --origin-dash: 7 4; }
+.origin-observed_static { --origin-ink: var(--ink-muted); --origin-dash: none; }
+.origin-runtime_observed { --origin-ink: var(--pass-text); --origin-dash: 8 3 2 3; }
+.origin-unknown { --origin-ink: var(--unknown-text); --origin-dash: 2 4; }
+.map-edges g[data-scope-class="boundary"] > path:not(.map-edge-hit) { opacity: .62; }
+.map-edges g:is(.map-active-edge, :hover, :focus-within) > path:not(.map-edge-hit) { opacity: 1; stroke-width: 2.8; }
 .map-edges g path.map-edge-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .map-edges g path.map-edge-hit:focus-visible { stroke: var(--accent); stroke-width: 4; outline: none; }
-.map-edges g path.map-pulse { display: none; stroke: var(--accent); stroke-width: 3; }
-.map-edges .map-active-edge path.map-pulse {
-  display: block; stroke-dasharray: .055 .945; animation: map-direction 2.2s linear infinite;
+.map-edges g path.map-pulse {
+  stroke: var(--accent-text); stroke-dasharray: .055 .945; animation: map-direction 2.2s linear infinite;
 }
 @keyframes map-direction { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .map-edges .map-active-edge path.map-pulse { display: none; animation: none; }
-}
+@media (prefers-reduced-motion: reduce) { .map-edges g path.map-pulse { display: none; animation: none; } }
+.map-legend { display: inline-flex; gap: 12px; flex-wrap: wrap; margin-inline-start: 12px; color: var(--ink); }
+.map-legend span::before { content: ""; display: inline-block; width: 15px; margin-inline-end: 4px; vertical-align: middle; border-top: 2px solid var(--origin-ink); }
+.map-legend :is(.origin-declared, .origin-runtime_observed)::before { border-top-style: dashed; }
+.map-legend .origin-unknown::before { border-top-style: dotted; }
 .map-edge-label {
   position: absolute; z-index: 4; transform: translate(0, -2px); padding: 2px 6px;
   color: var(--ink-muted); font-size: 12px; max-width: 225px; overflow-wrap: anywhere;
@@ -140,7 +154,7 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
   display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 4px 5px;
   color: var(--ink); font-size: 12px; line-height: 1.45; border-radius: 5px;
 }
-.tree-row .tree-select[aria-pressed="true"] {
+.tree-row .tree-select:is([aria-pressed="true"], [aria-current="location"]) {
   border-color: var(--accent); color: var(--accent-text); background: var(--accent-subtle);
 }
 .tree-node-name { min-width: 0; overflow-wrap: anywhere; }
@@ -166,12 +180,11 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 @media (max-width: 860px) {
   body:has(#map[aria-pressed="true"]) .canvas-toolbar,
   .architecture-actions { justify-content: flex-start; }
-  body:has(#map[aria-pressed="true"]) #structure-pane,
-  body:has(#map[aria-pressed="true"]) #details {
+  body:has(#map[aria-pressed="true"]) #structure-pane {
     position: absolute; inset-block: 0; z-index: 8; width: min(82vw, 340px);
   }
   body:has(#map[aria-pressed="true"]) #structure-pane { left: 0; }
-  body:has(#map[aria-pressed="true"]) #details { right: 0; }
+  body:has(#map[aria-pressed="true"]) #details { width: min(42vw, var(--inspector-width)); }
 }
 @media (max-width: 740px) {
   body:has(#map[aria-pressed="true"]) .bar { gap: 4px; }

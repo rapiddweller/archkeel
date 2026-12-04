@@ -2,7 +2,7 @@ import { api, fetchSource } from "./studio-api.js";
 import { state, label } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
 import { focusMap, mapParents, appendSelectionNotes, unknownCalls } from "./explorer-map.js";
-import { derivedMapGroup, mapView, relationDirection, relationLabel } from "./explorer-map-view.js";
+import { derivedMapGroup, mapDisplayCounts, mapEdgeName, mapView, originLabels, relationDirection, relationLabel, scopeLabels } from "./explorer-map-view.js";
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
 const entryKinds = {
@@ -158,7 +158,8 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     async function select(item) {
         const request = ++state.request;
         state.selected = item.id;
-        inspector(true);
+        if (get("map").getAttribute("aria-pressed") !== "true")
+            inspector(true);
         focusMap(item.id, showEvidence, showAggregates);
         for (const card of cards.querySelectorAll("[data-element]")) {
             card.setAttribute("aria-pressed", String(card.dataset.element === item.id));
@@ -245,12 +246,34 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         details.append(breakPath(link, text));
         showIdentifiers(relation);
     }
-    function showRelationList(edges, title) {
+    function showRelationList(edges, title, scope, shown) {
         ++state.request;
         inspector(true);
         selectionHeading(title, "Relations");
-        for (const edge of edges)
-            appendRelation(edge);
+        if (scope && shown) {
+            details.append(element("p", "One line can represent separate import records. Open a record for its underlying sites and evidence."));
+            const counts = mapDisplayCounts(scope, shown);
+            const classes = ["internal", "boundary", "external", "untargeted"];
+            for (const kind of classes) {
+                const { drawn, underlying, not_drawn } = counts[kind];
+                if (!underlying)
+                    continue;
+                const section = element("details", "");
+                const label = `${scopeLabels[kind]}: ${drawn.toLocaleString()} shown records · ${underlying.toLocaleString()} underlying · ${not_drawn.toLocaleString()} not drawn`;
+                section.append(element("summary", label));
+                if (kind === "internal" || kind === "boundary") {
+                    section.append(element("p", "Records without two distinct boxes have no line. Dense maps show fewer lines. Select a box to see its connections first."));
+                }
+                for (const edge of scope.edges.filter((edge) => edge.scope_class === kind)) {
+                    const text = `${originLabels[edge.origin]} · ${edge.resolution} · ${shown.has(edge.id) ? "Shown" : "Not drawn"} · ${mapEdgeName(edge)}`;
+                    section.append(breakPath(button("", () => showEvidence(edge), "detail-btn"), text));
+                }
+                details.append(section);
+            }
+        }
+        else
+            for (const edge of edges)
+                appendRelation(edge);
         details.focus({ preventScroll: true });
     }
     async function showAggregates(edges, title) {
@@ -404,7 +427,6 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         }
     }
     async function showSymbol(item, request) {
-        inspector(true);
         const edges = mapView.response?.edges.filter((edge) => edge.source === item.id || edge.target === item.id) ?? [];
         if (edges.length)
             details.append(button("Symbol relations · " + edges.length, () => showRelationList(edges, item.name), "detail-btn"));

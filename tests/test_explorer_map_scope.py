@@ -220,10 +220,14 @@ def test_part_layers_follow_frame_order_and_open_direct_components(tmp_path: Pat
     topology = {
         "version": 1,
         "system_parts": [{"id": "core", "title": "Core"}],
-        "components": [{"id": "A", "name": "A", "parent": None, "part": "core", "layer": "model"}],
+        "components": [
+            {"id": key, "name": key, "parent": None, "part": "core", "layer": layer}
+            for key, layer in (("A", "model"), ("B", "eval"))
+        ],
         "layers": [{"part": "core", "layers": ["foundation", "model", "eval"]}],
         "modules": [],
         "edges": [],
+        "requires": [{"source": "A", "target": "B", "resolution": "declared"}],
     }
 
     def build(db: sqlite3.Connection) -> None:
@@ -243,3 +247,6 @@ def test_part_layers_follow_frame_order_and_open_direct_components(tmp_path: Pat
     assert [(item["id"], item["layer_rank"], item["parent"]) for item in components["items"]] == [
         ("component:A", 1, layers[1]["id"]),
     ]
+    [stub] = components["stubs"]
+    assert stub["parent"] == layers[2]["id"]
+    assert [item["id"] for item in stub["context"]] == ["part:core", layers[2]["id"]]

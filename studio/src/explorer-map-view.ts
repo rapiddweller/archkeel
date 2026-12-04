@@ -1,4 +1,4 @@
-import type { MapResponse, StudioEdge, StudioItem } from "./studio-model.js";
+import type { MapResponse, RelationOrigin, ScopeClass, StudioEdge, StudioItem } from "./studio-model.js";
 import { known } from "./studio-state.js";
 import type { MapScene } from "./explorer-map-layout.js";
 
@@ -7,6 +7,29 @@ export const mapView: {
   response: MapResponse | null;
   scene: MapScene | null;
 } = { mode: "components", response: null, scene: null };
+
+export const originLabels: Record<RelationOrigin, string> = {
+  declared: "Declared", observed_static: "Observed (static)", runtime_observed: "Runtime observed", unknown: "UNKNOWN",
+};
+
+export const scopeLabels: Record<ScopeClass, string> = {
+  internal: "Internal", boundary: "Outside scope (in repository)", external: "External", untargeted: "No linked target",
+};
+
+export function mapDisplayCounts(response: MapResponse, shown: ReadonlySet<string>) {
+  const counts = {
+    internal: { ...response.scope_counts.internal },
+    boundary: { ...response.scope_counts.boundary },
+    external: { ...response.scope_counts.external },
+    untargeted: { ...response.scope_counts.untargeted },
+  };
+  for (const edge of response.edges) {
+    if (!edge.drawn || shown.has(edge.id)) continue;
+    counts[edge.scope_class].drawn -= 1;
+    counts[edge.scope_class].not_drawn += edge.count ?? 1;
+  }
+  return counts;
+}
 
 export function derivedMapGroup(item: StudioItem | undefined) {
   return !!item && ["layer", "directory", "file_group"].includes(item.kind);

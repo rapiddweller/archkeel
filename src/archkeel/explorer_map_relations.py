@@ -3,8 +3,14 @@
 # SPDX-License-Identifier: MIT
 """Classify projected relations for a map without changing their evidence."""
 
+import json
+import sqlite3
+from collections.abc import Callable
 from enum import StrEnum
 from typing import NotRequired, TypedDict
+
+from .explorer_hierarchy import _layer_node, _map_node, _MapLayout, _MapNode
+from .explorer_records import _OPEN_MODULE
 
 
 class _ScopeClass(StrEnum):
@@ -58,6 +64,64 @@ def _origin(edge: _MapEdge) -> _Origin:
     return _Origin.UNKNOWN
 
 
+def _boundary_stubs(
+    db: sqlite3.Connection,
+    layout: _MapLayout,
+    endpoints: set[str],
+    layer_orders: Callable[[], dict[str, list[str]]],
+) -> list[_MapNode]:
+    inside = {item["id"] for item in [*layout["items"], *layout["groups"]]} | {layout["parent"]}
+    candidates = endpoints - inside
+    if not candidates:
+        return []
+    rows = db.execute(
+        "WITH RECURSIVE context(id) AS (SELECT value FROM json_each(?) UNION "
+        "SELECT element.parent FROM context JOIN element USING(id)) "
+        "SELECT body FROM context JOIN element USING(id)",
+        (json.dumps(sorted(candidates)),),
+    )
+    nodes = {node["id"]: node for node in (_map_node(body) for (body,) in rows)}
+    orders = None
+    for node in list(nodes.values()):
+        part = nodes.get(node["parent"])
+        name = node.get("layer")
+        if node["kind"] == "component" and name and part is not None and part["kind"] == "part":
+            if orders is None:
+                orders = layer_orders()
+            order = orders.get(part["id"], [])
+            if name in order:
+                rank = order.index(name)
+                layer = _layer_node(part["id"], name, rank)
+                nodes[layer["id"]] = layer
+                node["parent"] = layer["id"]
+                node["layer_rank"] = rank
+    result = []
+    for key in sorted(candidates & nodes.keys()):
+        stub = nodes[key].copy()
+        context: list[_MapNode] = []
+        seen = {key}
+        owner = stub["parent"]
+        while owner in nodes and owner not in seen:
+            node = nodes[owner]
+            item: _MapNode = {
+                "id": node["id"],
+                "name": node["name"],
+                "kind": node["kind"],
+                "parent": node["parent"],
+                "source": node.get("source"),
+                "language": node.get("language"),
+            }
+            if "layer_rank" in node:
+                item["layer_rank"] = node["layer_rank"]
+            context.append(item)
+            seen.add(owner)
+            owner = node["parent"]
+        stub["stub"] = True
+        stub["context"] = context[::-1]
+        result.append(stub)
+    return result
+
+
 def _classify(
     edges: list[_MapEdge], visible: set[str], parent: str, outside: set[str]
 ) -> tuple[list[_ScopedEdge], dict[_ScopeClass, _RelationCounts]]:
@@ -71,14 +135,17 @@ def _classify(
         source, target = edge["source"], edge["target"]
         if target is None:
             kind = _ScopeClass.UNTARGETED
-        elif target not in inside and edge["resolution"] in {"external", "builtin"}:
-            kind = _ScopeClass.EXTERNAL
-        elif target not in inside and target not in outside:
-            kind = _ScopeClass.UNTARGETED
         elif source in inside and target in inside:
             kind = _ScopeClass.INTERNAL
-        else:
+        elif target in inside or target in outside:
             kind = _ScopeClass.BOUNDARY
+        elif target.partition(":")[0] == _OPEN_MODULE and edge["resolution"] in {
+            "external",
+            "builtin",
+        }:
+            kind = _ScopeClass.EXTERNAL
+        else:
+            kind = _ScopeClass.UNTARGETED
         drawn = (
             kind in {_ScopeClass.INTERNAL, _ScopeClass.BOUNDARY}
             and source != target
