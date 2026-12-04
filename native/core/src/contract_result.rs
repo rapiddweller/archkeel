@@ -3,9 +3,17 @@
 // SPDX-License-Identifier: MIT
 
 //! The declared contract result, without source observations or verdicts.
+//!
+//! This is a display projection. The node schema marker is checked at input and has no display
+//! role. Absent and empty `public`, `requires` and `rules` lists have the same display. Rules
+//! retain their headers, component lists and layer order; their other fields and provenance
+//! stay in Contract. Declarations show premise IDs and names, and counts of windows and budgets.
+//! Other declaration data (public API, compatibility, UML, reach and record detail) stays in
+//! Contract because this projection does not display or edit it.
 
 use std::collections::BTreeMap;
 
+use archkeel_contract::{DecidedBy, PremiseName, RuleKind};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -20,6 +28,8 @@ pub(crate) struct ContractResult {
     pub(crate) components: Vec<Component>,
     pub(crate) requires: Vec<Require>,
     pub(crate) layers: Vec<LayerOrder>,
+    pub(crate) rules: Vec<RuleSummary>,
+    pub(crate) declarations: Option<DeclarationSummary>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -68,7 +78,10 @@ pub(crate) struct Component {
     pub(crate) responsibilities: Vec<String>,
     pub(crate) forbidden_responsibilities: Vec<String>,
     pub(crate) layer: Option<String>,
-    pub(crate) planned: bool,
+    pub(crate) is_planned: bool,
+    pub(crate) planned: Option<Vec<String>>,
+    #[schemars(with = "Option<String>")]
+    pub(crate) decided_by: Option<DecidedBy>,
     pub(crate) public: Vec<String>,
     pub(crate) scan: Option<ScanSummary>,
 }
@@ -79,6 +92,7 @@ pub(crate) struct ScanSummary {
     pub(crate) language: String,
     pub(crate) roots: Vec<String>,
     pub(crate) namespace: String,
+    pub(crate) tsconfig: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -88,6 +102,8 @@ pub(crate) struct Require {
     pub(crate) target: String,
     pub(crate) rationale: String,
     pub(crate) through: Vec<String>,
+    #[schemars(with = "Option<String>")]
+    pub(crate) decided_by: Option<DecidedBy>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -95,6 +111,37 @@ pub(crate) struct Require {
 pub(crate) struct LayerOrder {
     pub(crate) rule: String,
     pub(crate) layers: Vec<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RuleSummary {
+    pub(crate) id: String,
+    #[schemars(with = "String")]
+    pub(crate) kind: RuleKind,
+    pub(crate) rationale: String,
+    #[schemars(with = "String")]
+    pub(crate) decided_by: DecidedBy,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) components: Option<Vec<String>>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DeclarationSummary {
+    pub(crate) premises: Vec<PremiseSummary>,
+    pub(crate) window_patterns: usize,
+    pub(crate) measurement_budgets: usize,
+    pub(crate) facade_budgets: usize,
+    pub(crate) coupling_budgets: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PremiseSummary {
+    pub(crate) id: String,
+    #[schemars(with = "String")]
+    pub(crate) name: PremiseName,
 }
 
 #[cfg(test)]
@@ -108,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn committed_schema_matches() {
+    fn committed_schema_matches_contract_projection() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../schema/archkeel-core-contract-1.schema.json");
         assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), text());

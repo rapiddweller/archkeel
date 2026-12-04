@@ -72,10 +72,104 @@ fn contract_returns_declared_architecture_for_a_folder_without_code_or_configura
     );
     assert_eq!(result["components"][1]["parent"], "shop");
     assert_eq!(result["components"][1]["name"], "payment-folder");
-    assert_eq!(result["components"][1]["planned"], true);
+    assert_eq!(result["components"][1]["is_planned"], true);
+    assert_eq!(result["components"][1]["planned"], json!([]));
     assert_eq!(result["requires"][0]["target"], "payments");
     assert_eq!(result["layers"][0]["layers"], json!(["outer", "inner"]));
     assert_eq!(result["revision"]["files"].as_object().unwrap().len(), 2);
+}
+
+#[test]
+fn contract_preserves_all_projected_node_fields() {
+    let root = folder("target-fields");
+    // The projection limits are listed in contract_result.rs.
+    let shop = json!({
+        "schema": archkeel_contract::NODE_SCHEMA,
+        "id": "shop",
+        "responsibilities": ["Take orders."],
+        "forbidden_responsibilities": ["Do not process payments."],
+        "layer": "entry",
+        "decided_by": "architect",
+        "public": ["shop.api:Order"],
+        "planned": ["shop.api:Future"],
+        "scan": {
+            "language": "typescript", "roots": ["src"], "namespace": "shop",
+            "tsconfig": "tsconfig.json"
+        },
+        "requires": [{
+            "component": "payments", "rationale": "Charge the order.",
+            "through": ["shop.pay:charge"], "decided_by": "agent"
+        }],
+        "rules": [{
+            "id": "cycles", "kind": "no_component_cycles", "rationale": "Keep direction.",
+            "decided_by": "architect", "components": ["payments"], "provenance": ["design.md"]
+        }, {
+            "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the public API.",
+            "decided_by": "architect", "include_type_checking": true, "provenance": ["design.md"]
+        }],
+        "declarations": {
+            "premises": [{
+                "id": "stdlib", "name": "standard_library_unchanged",
+                "rationale": "The project leaves the standard library unchanged.",
+                "provenance": ["design.md"]
+            }],
+            "window_patterns": [{
+                "id": "window", "premise_id": "approval", "window_kind": "python_import_system",
+                "site": {
+                    "path": "tools/run.py", "caller": "run",
+                    "witness": {"exact_operation": {
+                        "anchor": "1".repeat(64), "digest": "2".repeat(64)
+                    }}
+                },
+                "decided_by": "agent", "authored_by": "agent", "approved_by": "reviewer",
+                "rationale": "Review this operation.", "entry_digest": "0".repeat(64)
+            }],
+            "measurement_budgets": [{"name": "cycle_edges", "provenance": ["design.md"]}],
+            "facade_budgets": [{"component": "shop", "max_names": 2, "provenance": ["design.md"]}],
+            "coupling_budgets": [{
+                "source": "payments", "target": "shop", "max_names": 1, "provenance": ["design.md"]
+            }],
+            "public_api": ["shop.api:Order"], "public_api_provenance": ["design.md"]
+        }
+    });
+    put(&root.0, &shop);
+    put(&root.0.join("payments"), &node("payments"));
+    let result = read(&root.0);
+    assert_eq!(result["outcome"], "completed", "{result}");
+    assert_eq!(
+        result["components"][0],
+        json!({
+            "id": "shop", "path": "", "parent": null, "name": root.0.file_name().unwrap().to_str(),
+            "responsibilities": shop["responsibilities"],
+            "forbidden_responsibilities": shop["forbidden_responsibilities"],
+            "layer": "entry", "is_planned": false, "planned": ["shop.api:Future"],
+            "decided_by": "architect", "public": ["shop.api:Order"], "scan": shop["scan"]
+        })
+    );
+    assert_eq!(
+        result["requires"],
+        json!([{
+            "source": "shop", "target": "payments", "rationale": "Charge the order.",
+            "through": ["shop.pay:charge"], "decided_by": "agent"
+        }])
+    );
+    assert_eq!(
+        result["rules"],
+        json!([{
+            "id": "cycles", "kind": "no_component_cycles", "rationale": "Keep direction.",
+            "decided_by": "architect", "components": ["payments"]
+        }, {
+            "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the public API.",
+            "decided_by": "architect"
+        }])
+    );
+    assert_eq!(
+        result["declarations"],
+        json!({
+            "premises": [{"id": "stdlib", "name": "standard_library_unchanged"}],
+            "window_patterns": 1, "measurement_budgets": 1, "facade_budgets": 1, "coupling_budgets": 1
+        })
+    );
 }
 
 #[test]

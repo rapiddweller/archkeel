@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::{parse_node, NODE_SCHEMA};
-use crate::{ErrorKind, Lifecycle};
+use crate::{DecidedBy, ErrorKind, Lifecycle};
 use serde_json::json;
 
 #[test]
@@ -68,7 +68,7 @@ fn rejects_bad_node_fields() {
         (
             "requires",
             json!([{"component": "api", "rationale": "Call the API.",
-                             "decided_by": "architect"}]),
+                             "decided_by": "reviewer"}]),
         ),
     ] {
         let mut node = valid.clone();
@@ -84,4 +84,24 @@ fn rejects_bad_node_fields() {
         ErrorKind::DuplicateKey
     );
     assert_eq!(parse_node(b"{").unwrap_err().kind, ErrorKind::Invalid);
+}
+
+#[test]
+fn decisions_are_optional_and_use_the_existing_decider_type() {
+    let node = json!({
+        "schema": NODE_SCHEMA,
+        "id": "shop",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "decided_by": "architect",
+        "requires": [
+            {"component": "payments", "rationale": "Charge the order.", "decided_by": "agent"},
+            {"component": "delivery", "rationale": "Send the order."}
+        ]
+    });
+    let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+    assert_eq!(parsed.component().decided_by(), &Some(DecidedBy::Architect));
+    let requires = parsed.component().requires().as_ref().unwrap();
+    assert_eq!(requires[0].decided_by(), &Some(DecidedBy::Agent));
+    assert_eq!(requires[1].decided_by(), &None);
 }
