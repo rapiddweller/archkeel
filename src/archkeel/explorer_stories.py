@@ -106,6 +106,8 @@ def _identity(db: sqlite3.Connection, root: Path) -> tuple[_StorySnapshot, dict[
     stored, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
     if Path(stored) != root.resolve():
         raise ValueError("snapshot belongs to another repository")
+    if coverage is None:
+        raise ValueError("stories are not available without collected evidence")
     identity = db.execute("SELECT source,contract FROM snapshot WHERE complete=1").fetchone()
     data: object = json.loads(coverage)
     if not isinstance(data, dict):

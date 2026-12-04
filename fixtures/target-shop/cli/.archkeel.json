@@ -1,0 +1,9 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "cli",
+  "responsibilities": ["Accept commands."],
+  "forbidden_responsibilities": [],
+  "layer": "Edge",
+  "public": ["shop.cli:main"],
+  "requires": [{"component": "app", "rationale": "Place orders."}]
+}

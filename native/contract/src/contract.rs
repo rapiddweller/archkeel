@@ -7,16 +7,15 @@
 
 use crate::budgets::check_interface_budgets;
 use crate::component::parse_component;
-use crate::declarations::{
-    budgets, declarations_object, finish, later_records, record_ids, Records,
-};
+use crate::declarations::{budgets, declarations_object, finish, later_records, record_ids};
 use crate::document::{classify, Contract, ParsedContract};
 use crate::error::{invalid, ErrorKind, ParseError, Parsed};
 use crate::graph::check_declared_graph;
 use crate::json::{field, read, Json};
 use crate::model::{Component, ComponentLabel, ContractDigest, ItemId};
+use crate::model_declarations::Declarations;
 use crate::read::{fields, given, nonempty, present, repeats};
-use crate::rule::{head_of, Rule};
+use crate::rule::{head_of, rule_components, Rule};
 use crate::rules::{check_rule_features, parse_rule, rule_kind};
 use crate::version::{version_of, ContractVersion};
 
@@ -171,7 +170,7 @@ fn reject_retired(root: &crate::json::Object) -> Parsed<()> {
 }
 
 /// Check the rule kinds and feature gates before parsing the rule bodies.
-fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
+pub(crate) fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
     let kinds = rules_raw
         .iter()
         .enumerate()
@@ -242,14 +241,9 @@ fn check_labels(components: &[Component]) -> Parsed<()> {
 }
 
 /// The `components` of a cycle rule or a layer rule name declared components.
-fn check_rule_components(components: &[Component], rules: &[Rule]) -> Parsed<()> {
+pub(crate) fn check_rule_components(components: &[Component], rules: &[Rule]) -> Parsed<()> {
     for (index, rule) in rules.iter().enumerate() {
-        let named = match rule {
-            Rule::NoComponentCycles(rule) => rule.components.as_ref(),
-            Rule::LayerOrder(rule) => rule.components.as_ref(),
-            _ => None,
-        };
-        let unknown = named.into_iter().flatten().find(|label| {
+        let unknown = rule_components(rule).into_iter().flatten().find(|label| {
             !components
                 .iter()
                 .any(|component| component.label == **label)
@@ -268,10 +262,22 @@ fn check_rule_components(components: &[Component], rules: &[Rule]) -> Parsed<()>
 /// rules, and the entities and relationships of the UML Target.
 fn check_unique_ids(
     components: &[Component],
-    records: Option<&Records>,
+    records: Option<&Declarations>,
     rules: &[Rule],
 ) -> Parsed<()> {
     let mut ids: Vec<&ItemId> = components.iter().map(|component| &component.id).collect();
+    ids.extend(rule_declaration_ids(records, rules));
+    if repeats(&ids) {
+        return Err(invalid("duplicate contract ID"));
+    }
+    Ok(())
+}
+
+pub(crate) fn rule_declaration_ids<'a>(
+    records: Option<&'a Declarations>,
+    rules: &'a [Rule],
+) -> Vec<&'a ItemId> {
+    let mut ids = Vec::new();
     if let Some(records) = records {
         ids.extend(record_ids(records));
     }
@@ -280,10 +286,7 @@ fn check_unique_ids(
         ids.extend(target.entities.iter().map(|entity| &entity.id));
         ids.extend(target.relationships.iter().map(|edge| &edge.id));
     }
-    if repeats(&ids) {
-        return Err(invalid("duplicate contract ID"));
-    }
-    Ok(())
+    ids
 }
 
 #[cfg(test)]

@@ -1,0 +1,399 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ContractResult",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "$ref": "#/$defs/Outcome"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Revision"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "git_head": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dirty": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Issue"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Component"
+      }
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Require"
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LayerOrder"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RuleSummary"
+      }
+    },
+    "declarations": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeclarationSummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "outcome",
+    "issues",
+    "components",
+    "requires",
+    "layers",
+    "rules"
+  ],
+  "$defs": {
+    "Outcome": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "refused"
+      ]
+    },
+    "Revision": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "type": "string"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "digest",
+        "files"
+      ]
+    },
+    "Issue": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/IssueKind"
+        },
+        "path": {
+          "type": "string"
+        },
+        "component_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "path",
+        "message"
+      ]
+    },
+    "IssueKind": {
+      "type": "string",
+      "enum": [
+        "missing_root",
+        "invalid_node",
+        "unsafe_path",
+        "unreadable",
+        "too_many_files",
+        "too_deep",
+        "duplicate_id",
+        "unknown_reference"
+      ]
+    },
+    "Component": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "responsibilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "forbidden_responsibilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "layer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_planned": {
+          "type": "boolean"
+        },
+        "planned": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "decided_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "public": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScanSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "name",
+        "responsibilities",
+        "forbidden_responsibilities",
+        "is_planned",
+        "public"
+      ]
+    },
+    "ScanSummary": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "type": "string"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "tsconfig": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "roots",
+        "namespace"
+      ]
+    },
+    "Require": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "through": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "decided_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "target",
+        "rationale",
+        "through"
+      ]
+    },
+    "LayerOrder": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "layers"
+      ]
+    },
+    "RuleSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "components": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "rationale",
+        "decided_by"
+      ]
+    },
+    "DeclarationSummary": {
+      "type": "object",
+      "properties": {
+        "premises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PremiseSummary"
+          }
+        },
+        "window_patterns": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "measurement_budgets": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "facade_budgets": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "coupling_budgets": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "premises",
+        "window_patterns",
+        "measurement_budgets",
+        "facade_budgets",
+        "coupling_budgets"
+      ]
+    },
+    "PremiseSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ]
+    }
+  }
+}

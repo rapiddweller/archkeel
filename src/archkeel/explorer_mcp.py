@@ -4,7 +4,10 @@
 """Serve the local Explorer snapshot over MCP stdio."""
 
 import argparse
+import json
+import sys
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -177,10 +180,14 @@ def _story_tools(server: "FastMCP", path: Path, root: Path) -> None:
 def main() -> None:
     """Bind a trusted snapshot and repository before the client connects."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--snapshot", type=Path)
+    source.add_argument("--target", action="store_true")
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--config")
     session = parser.parse_args()
+    if session.target and session.config is not None:
+        parser.error("--target reads the contract tree; omit --config")
     try:
         from fastmcp import FastMCP
     except ModuleNotFoundError as error:
@@ -191,13 +198,25 @@ def main() -> None:
             "Install the MCP extra: pip install 'archkeel[mcp]' "
             "(or uv sync --extra mcp in a checkout).\n",
         )
-    path = session.snapshot.resolve(strict=True)
     root = session.root.resolve(strict=True)
-    with open_snapshot(path):
+    with ExitStack() as lease:
+        if session.target:
+            from .cli.core_explorer import prepare_target
+            from .cli.core_target import TargetRefused
+
+            try:
+                path, _ = prepare_target(root, lease)
+            except TargetRefused as error:
+                print(json.dumps({"issues": error.issues}), file=sys.stderr)
+                raise SystemExit(2) from error
+        else:
+            path = session.snapshot.resolve(strict=True)
+        lease.enter_context(open_snapshot(path))
         query(path, root, "overview", {"limit": 1})
         server = FastMCP("ArchKeel Explorer")
         _query_tools(server, path, root)
-        _verdict_tools(server, path, root, lambda: configured_identity(root, session.config))
+        fingerprint = None if session.target else lambda: configured_identity(root, session.config)
+        _verdict_tools(server, path, root, fingerprint)
         _story_tools(server, path, root)
         server.run(transport="stdio")
 

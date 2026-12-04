@@ -258,7 +258,29 @@ def _decide(options: Options, mode: OutputMode) -> int:
 
 
 def _explore(options: Options, mode: OutputMode) -> int:
-    from .core_explorer import launch
+    from .core_explorer import launch, launch_target
+
+    if options.target:
+        from .core_target import TargetRefused
+
+        project = ProjectRoot.top(options.root)
+        try:
+            return launch_target(options, mode, project, locate_core())
+        except TargetRefused as error:
+            code = exit_for(Outcome.COMMAND_REFUSED, None, baseline=False)
+            if mode is OutputMode.JSON:
+                print(
+                    json.dumps(
+                        envelope(options.command, Outcome.COMMAND_REFUSED, None, code)
+                        | {
+                            "issues": error.issues,
+                        }
+                    )
+                )
+            else:
+                for issue in error.issues:
+                    print(f"{issue['kind']}: {issue['path']}: {issue['message']}")
+            return code
 
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
     configured = (project.path / project.config).is_file()

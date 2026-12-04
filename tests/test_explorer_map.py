@@ -9,9 +9,88 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_map import _map_layout, _projected
+from archkeel.explorer_map import _projected
+from archkeel.explorer_map_layout import _map_layout
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer_verdict import VerdictRows
+
+
+def test_verified_part_layer_order_keeps_declared_rank(tmp_path: Path) -> None:
+    topology = {
+        "version": 1,
+        "components": [
+            {"id": "shop", "name": "Shop", "parent": None},
+            {"id": "cli", "name": "CLI", "parent": "shop", "layer": "Edge"},
+            {"id": "model", "name": "Model", "parent": "shop", "layer": "Core"},
+            {"id": "other", "name": "Other", "parent": None},
+            {"id": "other-cli", "name": "Other CLI", "parent": "other", "layer": "Edge"},
+        ],
+        "modules": [],
+        "edges": [],
+    }
+
+    def build(db) -> None:
+        populate(db, topology, tmp_path, VerdictRows("PASS", 0, 0, 0, None, {}, (), (), {}))
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute(
+            "INSERT INTO frame VALUES (?)",
+            (
+                json.dumps(
+                    {
+                        "topology": {
+                            "layers": [
+                                {"part": "shop", "layers": ["Edge", "Adapters", "Core"]},
+                                {"part": "other", "layers": ["Core", "Edge"]},
+                            ]
+                        }
+                    }
+                ),
+            ),
+        )
+
+    path = tmp_path / "verified.sqlite"
+    publish_snapshot(path, SnapshotIdentity("rev", "policy", "source"), build, "complete")
+    scene = query(path, tmp_path, "map", {"parent": "component:shop"})
+    assert {group["name"]: group["layer_rank"] for group in scene["groups"]} == {
+        "Edge": 0,
+        "Core": 2,
+    }
+    other = query(path, tmp_path, "map", {"parent": "component:other"})
+    assert other["groups"][0]["layer_rank"] == 1
+
+
+def test_target_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) -> None:
+    from archkeel.explorer_queries import ContractRevision
+
+    topology = {
+        "version": 1,
+        "components": [
+            {"id": "shop", "name": "Shop", "parent": None},
+            {"id": "cli", "name": "CLI", "parent": "shop", "layer": "Edge"},
+        ],
+        "modules": [],
+        "edges": [],
+    }
+    path = tmp_path / "target.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "policy", "source"),
+        lambda db: populate(
+            db,
+            topology,
+            tmp_path,
+            contract_revision=ContractRevision("digest", {}),
+            target_layers=(
+                {"rule": "first", "layers": ["Edge", "Core"]},
+                {"rule": "second", "layers": ["Core", "Edge"]},
+            ),
+        ),
+        "not collected",
+    )
+    scene = query(path, tmp_path, "map", {"parent": "component:shop"})
+    assert "layer_rank" not in scene["groups"][0]
+    assert "layer_rank" not in scene["items"][0]
 
 
 def test_system_parts_keep_empty_and_unknown_component_ownership(tmp_path: Path) -> None:
@@ -105,7 +184,7 @@ def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
                 "INSERT INTO element VALUES (?, ?, ?, ?, ?)",
                 (kind, kind, kind, "module:m", json.dumps(body)),
             )
-        layout, _ = _map_layout(db, "module:m", "hierarchy")
+        layout, _ = _map_layout(db, "module:m", "hierarchy", {})
         found = [item["kind"] for item in layout["items"]]
         assert found == ["alias", "constant", "function", "macro", "type_alias"]
 

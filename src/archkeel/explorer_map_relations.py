@@ -5,19 +5,13 @@
 
 import json
 import sqlite3
-from collections.abc import Callable
 from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 from .cli.core_words import readable
-from .explorer_hierarchy import (
-    _layer_node,
-    _map_node,
-    _MapLayout,
-    _MapNode,
-    _range_scope,
-    _scope_id,
-)
+from .explorer_hierarchy import _range_scope, _scope_id
+from .explorer_layers import _layer_of
+from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
 from .explorer_records import _OPEN_MODULE
 
 
@@ -108,7 +102,7 @@ def _boundary_stubs(
     db: sqlite3.Connection,
     layout: _MapLayout,
     endpoints: set[str],
-    layer_orders: Callable[[], dict[str, list[str]]],
+    orders: dict[str, list[str]],
 ) -> list[_MapNode]:
     inside = {item["id"] for item in [*layout["items"], *layout["groups"]]} | {layout["parent"]}
     candidates = endpoints - inside
@@ -121,25 +115,15 @@ def _boundary_stubs(
         (json.dumps(sorted(candidates)),),
     )
     nodes = {node["id"]: node for node in (_map_node(body) for (body,) in rows)}
-    orders = None
     for node in list(nodes.values()):
-        part = nodes.get(node["parent"])
-        name = node.get("layer")
-        owner = node["parent"]
-        if (
-            node["kind"] == "component"
-            and name
-            and (owner == "system" or part is not None and part["kind"] == "part")
-        ):
-            if orders is None:
-                orders = layer_orders()
-            order = orders.get(owner, [])
-            if name in order:
-                rank = order.index(name)
-                layer = _layer_node(owner, name, rank)
-                nodes[layer["id"]] = layer
-                node["parent"] = layer["id"]
-                node["layer_rank"] = rank
+        if node["kind"] != "component":
+            continue
+        layer = _layer_of(db, orders, node["parent"], node)
+        if layer is not None:
+            nodes[layer["id"]] = layer
+            node["parent"] = layer["id"]
+            if "layer_rank" in layer:
+                node["layer_rank"] = layer["layer_rank"]
     result = []
     for key in sorted(candidates & nodes.keys()):
         stub = nodes[key].copy()

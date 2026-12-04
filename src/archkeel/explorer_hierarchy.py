@@ -7,141 +7,14 @@ import json
 import sqlite3
 from collections import defaultdict
 from pathlib import PurePosixPath
-from typing import NotRequired, TypedDict, TypeGuard
+
+from .explorer_layers import _layer_groups
+from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
 
 
-class _PublicName(TypedDict):
-    identity: str
-    display_name: str
-
-
-class _MapNode(TypedDict):
-    id: str
-    name: str
-    kind: str
-    parent: str
-    display_name: NotRequired[str]
-    public: NotRequired[list[str]]
-    public_names: NotRequired[list[_PublicName]]
-    path: NotRequired[str | None]
-    layer: NotRequired[str | None]
-    layer_rank: NotRequired[int]
-    source: NotRequired[str | None]
-    owner: NotRequired[str]
-    module_count: NotRequired[int]
-    collapsed: NotRequired[bool]
-    open_target: NotRequired[str]
-    has_children: NotRequired[bool]
-    recorded_calls: NotRequired[int]
-    unresolved_calls: NotRequired[int]
-    language: NotRequired[str | None]
-    languages: NotRequired[list[str]]
-    language_unknown: NotRequired[bool]
-    stub: NotRequired[bool]
-    context: NotRequired[list["_MapNode"]]
-
-
-class _MapLayout(TypedDict):
-    """Visible map nodes and their read coverage."""
-
-    parent: str
-    view: str
-    module_overview: bool
-    module_total: int | None
-    items: list[_MapNode]
-    groups: list[_MapNode]
-    total: int
-    coarse: NotRequired[bool]
-    scope_truncated: NotRequired[bool]
-
-
-def _display_group(node: _MapNode) -> bool:
-    return node["kind"] in {"layer", "directory", "file_group"}
-
-
-def _is_map_node(value: object) -> TypeGuard[_MapNode]:
-    return (
-        isinstance(value, dict)
-        and all(isinstance(value.get(key), str) for key in ("id", "name", "kind", "parent"))
-        and all(
-            value.get(key) is None or isinstance(value[key], str)
-            for key in ("path", "layer", "source")
-        )
-        and all(isinstance(value.get(key, ""), str) for key in ("owner", "open_target"))
-        and all(
-            isinstance(value.get(key, 0), int)
-            for key in ("layer_rank", "module_count", "recorded_calls", "unresolved_calls")
-        )
-        and isinstance(value.get("collapsed", False), bool)
-    )
-
-
-def _map_node(body: str) -> _MapNode:
-    value: object = json.loads(body)
-    if not _is_map_node(value):
-        raise ValueError("invalid map node in snapshot")
-    return value
-
-
-def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
-    if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
-        return {}
-    orders: dict[str, dict[int, list[str]]] = {}
-    for part, rule, name in db.execute(
-        "SELECT coalesce('part:' || json_extract(policy.value,'$.part'), 'system'), "
-        "policy.key, layer.value "
-        "FROM frame, json_each(document,'$.topology.layers') AS policy, "
-        "json_each(policy.value,'$.layers') AS layer ORDER BY policy.key, layer.key"
-    ):
-        orders.setdefault(part, {}).setdefault(rule, []).append(name)
-    return {
-        part: next(iter(rules.values()))
-        for part, rules in orders.items()
-        if len({tuple(order) for order in rules.values()}) == 1
-    }
-
-
-def _layer_node(part: str, name: str, rank: int) -> _MapNode:
-    return {
-        "id": json.dumps(["layer", part, name], separators=(",", ":")),
-        "kind": "layer",
-        "name": name,
-        "parent": part,
-        "layer_rank": rank,
-        "collapsed": True,
-    }
-
-
-def _layer_cards(
-    part: str, order: list[str], components: list[_MapNode]
-) -> tuple[list[_MapNode], list[tuple[str, str]]]:
-    layers = {name: _layer_node(part, name, rank) for rank, name in enumerate(order)}
-    direct = list(layers.values())
-    aliases = []
-    for item in components:
-        group = layers.get(item.get("layer") or "")
-        if group is None:
-            direct.append(item)
-        else:
-            aliases.append((group["id"], item["id"]))
-            language = item.get("language")
-            if language:
-                group["languages"] = sorted({*group.get("languages", []), language})
-    return direct, aliases
-
-
-def _layer_underlays(parent: str, order: list[str], items: list[_MapNode]) -> list[_MapNode]:
-    layers = {name: _layer_node(parent, name, rank) for rank, name in enumerate(order)}
-    for item in items:
-        layer = layers.get(item.get("layer") or "")
-        if item["kind"] == "component" and layer is not None:
-            item["parent"] = layer["id"]
-            if "layer_rank" in layer:
-                item["layer_rank"] = layer["layer_rank"]
-    return list(layers.values())
-
-
-def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[_MapNode]:
+def _groups(
+    db: sqlite3.Connection, parent: str, items: list[_MapNode], orders: dict[str, list[str]]
+) -> list[_MapNode]:
     groups: dict[str, _MapNode] = {}
     pending = [item["parent"] for item in items if item["parent"] != parent]
     while pending:
@@ -187,16 +60,12 @@ def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[
                 )
                 current = key
             item["parent"] = current
-    for item in [*groups.values(), *items]:
-        layer = item.get("layer")
-        if item.get("kind") != "component" or not isinstance(layer, str) or not layer:
-            continue
-        owner = item["parent"]
-        group_id = json.dumps(["layer", owner, layer], separators=(",", ":"))
-        groups.setdefault(
-            group_id, {"id": group_id, "name": layer, "kind": "layer", "parent": owner}
-        )
-        item["parent"] = group_id
+    groups.update(
+        {
+            group["id"]: group
+            for group in _layer_groups(db, orders, [*groups.values(), *items], groups)
+        }
+    )
     for group in groups.values():
         members = []
         for item in items:
@@ -398,7 +267,7 @@ def _bound_branch(
 
 
 def _module_count(item: _MapNode) -> int:
-    return 1 if item["kind"] == "module" else item.get("module_count", 0)
+    return 1 if item["kind"] == "module" else item.get("module_count") or 0
 
 
 def _module_hierarchy(
@@ -417,7 +286,7 @@ def _module_hierarchy(
         raise ValueError("unknown map parent")
     parents = {item["parent"] for item in scoped}
     leaves = [node for node in scoped if node["id"] not in parents]
-    nodes = [*_groups(db, owner, leaves), *leaves]
+    nodes = [*_groups(db, owner, leaves, {}), *leaves]
     if kind == "directory":
         for node in nodes:
             if node["parent"] == owner:

@@ -6,9 +6,10 @@
 import hashlib
 import json
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from .explorer_elements import _elements, _Reference, _symbols
 from .explorer_hierarchy import _element_status
 from .explorer_map import (
     _SYSTEM_SCOPE,
@@ -22,7 +23,8 @@ from .explorer_map import (
 )
 from .explorer_records import (
     _OPEN_MODULE,
-    _calls,
+    _artifact,
+    _containing_module,
     _coverage,
     _endpoint,
     _imports,
@@ -32,7 +34,12 @@ from .explorer_records import (
     _origin_locations,
     _records,
     _source_calls,
-    _strings,
+    _story_step,
+    _target_metadata,
+    _unmeasured_nodes,
+)
+from .explorer_records import (
+    ContractRevision as ContractRevision,
 )
 from .explorer_source import (
     _number,
@@ -42,7 +49,6 @@ from .explorer_source import (
     _text,
 )
 from .explorer_store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_symbols import _symbol_rows
 from .explorer_verdict import _ANSWERS, VerdictRows, _freshness, _store
 
 _SCHEMA = (
@@ -57,171 +63,35 @@ _SCHEMA = (
 
 
 Row = dict[str, object]
-_AddElement = Callable[[str, str, str, str, Row], None]
-_Reference = Callable[[str, int], str]
-
-
-def _elements(topology: Row, element: _AddElement, reference: _Reference) -> None:
-    parts = list(_records(topology.get("system_parts")))
-    part_ids = {_text(part, "id") for part in parts}
-    modules = list(_records(topology["modules"]))
-    component_parts: dict[str, set[str]] = {}
-    component_languages: dict[str, set[str]] = {}
-    unknown_languages: set[str] = set()
-    unknown_parts: set[str] = set()
-    for module in modules:
-        owner, part, language = module.get("component"), module.get("part"), module.get("language")
-        if not isinstance(owner, str):
-            continue
-        if isinstance(part, str):
-            component_parts.setdefault(owner, set()).add(part)
-        else:
-            unknown_parts.add(owner)
-        if isinstance(language, str) and language:
-            component_languages.setdefault(owner, set()).add(language)
-        else:
-            unknown_languages.add(owner)
-    for part in parts:
-        key = _text(part, "id")
-        files = [module for module in modules if module.get("part") == key]
-        langs = sorted(
-            {lang for module in files if isinstance(lang := module.get("language"), str)}
-        )
-        unknown = not files or any(not module.get("language") for module in files)
-        element(
-            _key("part", key),
-            _text(part, "title"),
-            "part",
-            "system",
-            dict(
-                part,
-                languages=langs,
-                language_unknown=unknown,
-                language=langs[0] if len(langs) == 1 and not unknown else None,
-            ),
-        )
-    for row in _records(topology["components"]):
-        key = _text(row, "id")
-        owners = component_parts.get(key, set())
-        part = row.get("part")
-        if "part" not in row and len(owners) == 1 and key not in unknown_parts:
-            part = next(iter(owners))
-        parent = _endpoint("component", row["parent"])
-        assigned_part = part if isinstance(part, str) and part in part_ids else None
-        if parent is None and assigned_part is not None:
-            parent = _key("part", assigned_part)
-        langs = sorted(component_languages.get(key, set()))
-        element(
-            _key("component", key),
-            _text(row, "name"),
-            "component",
-            parent or "system",
-            dict(
-                row,
-                language=langs[0] if len(langs) == 1 and key not in unknown_languages else None,
-                languages=langs,
-                language_unknown=key in unknown_languages or not langs,
-                part_ownership="assigned" if assigned_part else "unknown",
-                part_candidates=sorted(owners),
-            ),
-        )
-    module_keys: set[str] = set()
-    for row in modules:
-        owner = _endpoint("component", row["component"])
-        key = _key("module", _text(row, "name"), row.get("part"))
-        element(
-            key,
-            _text(row, "name"),
-            "module",
-            owner or "system",
-            dict(row, component=owner, source=reference(_text(row, "path"), 1)),
-        )
-        module_keys.add(key)
-    for part in _records(topology.get("explorer")):
-        scope = part.get("part")
-        if parts and scope not in part_ids:
-            raise ValueError("invalid Explorer part")
-        observed: set[str] = set()
-        for file in _records(part.get("files")):
-            module_name = _text(file, "module")
-            if scope is not None and module_name in observed:
-                raise ValueError(f"repeated module {module_name} in part {scope}")
-            observed.add(module_name)
-            key = _key("module", module_name, scope)
-            if key not in module_keys:
-                element(
-                    key,
-                    module_name,
-                    "module",
-                    "system",
-                    {
-                        "path": file["path"],
-                        "source": reference(_text(file, "path"), 1),
-                        "language": part.get("language"),
-                        "ownership": "unknown",
-                        "part": scope,
-                        "fact_id": file.get("id"),
-                        "evidence_id": file.get("evidence_id"),
-                    },
-                )
-                module_keys.add(key)
-
-
-def _symbols(
-    db: sqlite3.Connection, topology: Row, element: _AddElement, reference: _Reference
-) -> list[Iterator[Row]]:
-    calls: list[Iterator[Row]] = []
-    locations = _object(topology.get("locations", {}))
-    for part in _records(topology.get("explorer")):
-        scope = part.get("part")
-        for row in _symbol_rows(list(_records(part.get("symbols")))):
-            name = row.get("qualified_name")
-            if not isinstance(name, str) or not row.get("module"):
-                continue
-            key = _key("definition", _text(row, "id"), scope)
-            domain, parent = _text(row, "parent_domain"), _text(row, "parent")
-            owner = (
-                _module_endpoint(db, parent, scope, row.get("module_file"))
-                if domain == "module"
-                else _key(domain, parent, scope)
-            )
-            evidence = []
-            for evidence_id in _strings(row, "evidence_ids"):
-                if evidence_id in locations:
-                    loc = _object(locations[evidence_id])
-                    loc.update(
-                        evidence_id=evidence_id,
-                        reference=reference(_text(loc, "path"), _number(loc, "line", 1, 2**31 - 1)),
-                    )
-                    evidence.append(loc)
-            anchor = evidence[0]["reference"] if evidence else None
-            element(
-                key,
-                name,
-                _text(row, "kind"),
-                owner or "system",
-                _object(row["body"])
-                | {
-                    "source": anchor,
-                    "language": part.get("language"),
-                    "part": scope,
-                    "declaration_evidence": evidence,
-                },
-            )
-        calls.append(_calls(db, part, locations))
-    return calls
 
 
 def populate(
-    connection: sqlite3.Connection, topology: Row, root: Path, verdict: VerdictRows | None = None
+    connection: sqlite3.Connection,
+    topology: Row,
+    root: Path,
+    verdict: VerdictRows | None = None,
+    *,
+    contract_revision: ContractRevision | None = None,
+    target_layers: tuple[Row, ...] = (),
+    target_rules: tuple[Row, ...] = (),
+    target_declarations: Row | None = None,
 ) -> None:
     """Project the same scan as the report and retain its coverage and truncation."""
     if topology.get("version") != 1:
         raise ValueError("unsupported topology version")
     for statement in _SCHEMA:
         connection.execute(statement)
-    _store(connection, verdict)
-    _coverage(connection, topology, root)
+    if contract_revision is None:
+        _store(connection, verdict)
+        _coverage(connection, topology, root)
+    else:
+        if verdict is not None:
+            raise ValueError("a target artifact cannot contain a verdict")
+        _target_metadata(connection, root, contract_revision, target_rules, target_declarations)
+        connection.execute("CREATE TABLE declared_layers(body TEXT NOT NULL)")
+        connection.executemany(
+            "INSERT INTO declared_layers VALUES (?)", ((json.dumps(row),) for row in target_layers)
+        )
     digests: dict[str, str | None] = {}
 
     def reference(name: str, line: int) -> str:
@@ -340,29 +210,6 @@ def _relations(
             )
 
 
-def _story_step(db: sqlite3.Connection, args: Row) -> Row:
-    row = db.execute(
-        "SELECT body FROM relation WHERE id=? AND kind='call'", (_text(args, "id"),)
-    ).fetchone()
-    if not row:
-        return {"status": "UNKNOWN", "reason": "No call evidence for this step", "items": []}
-    hop = json.loads(row[0])
-    return {"status": hop["resolution"], "items": [hop]}
-
-
-def _containing_module(db: sqlite3.Connection, parent: str) -> str | None:
-    seen: set[str] = set()
-    while parent and parent != "system" and parent not in seen:
-        seen.add(parent)
-        row = db.execute("SELECT name,kind,parent FROM element WHERE id=?", (parent,)).fetchone()
-        if row is None:
-            break
-        if row[1] == "module":
-            return str(row[0])
-        parent = row[2]
-    return None
-
-
 def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
     """Encode the canonical system edges for the Store's publication transaction."""
     for edge in _map_project(db, *_SYSTEM_SCOPE).edges:
@@ -378,14 +225,32 @@ def query(
     current: SnapshotIdentity | None = None,
     map_pages: MapScopePages | None = None,
 ) -> Row:
-    """Serve one bounded operation against an immutable published database."""
+    """Serve one bounded operation against an immutable published database.
+
+    A Target has null coverage and null measured counts because it has no source collection.
+    """
     with open_snapshot(path) as db:
         saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
+        artifact = _artifact(db)
+        if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows"}:
+            return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
-        result = {"snapshot": path.stem, "coverage": json.loads(coverage)}
+        result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
+        if operation == "overview":
+            result["artifact"] = artifact
+            if artifact["kind"] == "target":
+                result["layers"] = [
+                    json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
+                ]
+                rules, declarations = db.execute(
+                    "SELECT rules,declarations FROM contract_revision"
+                ).fetchone()
+                result.update(
+                    declared_rules=json.loads(rules), declarations=json.loads(declarations)
+                )
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
@@ -436,6 +301,7 @@ def query(
                 focus,
                 map_pages,
                 stored,
+                measured=artifact["kind"] != "target",
             )
         if operation == "source":
             return {**result, **_source(db, root, args)}
@@ -444,12 +310,15 @@ def query(
         if operation == "story":
             return result | _story_step(db, args)
         if operation == "relations" and "aggregate" in args:
-            return result | _aggregate_relations(
+            aggregate = _aggregate_relations(
                 db,
                 _text(args, "aggregate"),
                 _text(args, "cursor", ""),
                 _number(args, "limit", 50, 200),
             )
+            if artifact["kind"] == "target":
+                aggregate.update(total=None, count=None)
+            return result | aggregate
         table = "element"
         if operation in {"overview", "children"}:
             where, params = "parent=?", [_text(args, "parent", "system")]
@@ -485,6 +354,8 @@ def query(
         items = [json.loads(r[1]) for r in rows[:limit]]
         if table == "element":
             _open_targets(db, items)
+            if artifact["kind"] == "target":
+                _unmeasured_nodes(items)
         return result | {
             "items": items,
             "next_cursor": rows[limit - 1][0] if len(rows) > limit else None,

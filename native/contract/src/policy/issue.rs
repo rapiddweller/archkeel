@@ -6,8 +6,10 @@
 
 use std::fmt;
 
-use crate::error::ErrorKind;
+use crate::error::{ErrorKind, ParseError};
+use crate::node::NODE_FILE;
 use crate::policy::reference::identity;
+use crate::policy::tree_reader::ReadFailure;
 
 /// Why one declared inside cannot be mounted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,12 +120,57 @@ pub enum TreeError {
     Source(SourceProblem, Vec<String>),
     /// Each declared inside that cannot be mounted, in the order of Python.
     Issues(Vec<TreeIssue>),
+    /// The repository root has no directory contract file.
+    MissingRoot,
+    /// The repository reader refused the path.
+    Read {
+        /// The repository-relative file or directory.
+        path: String,
+        /// Why the reader refused it.
+        failure: ReadFailure,
+    },
+    /// The directory is deeper than the tree limit.
+    TooDeep {
+        /// The repository-relative directory.
+        path: String,
+    },
+    /// The node or its root policy is invalid.
+    Node {
+        /// The repository-relative contract file.
+        path: String,
+        /// The error in the contract.
+        error: ParseError,
+    },
+    /// Two records in the tree declare the same ID.
+    DuplicateId {
+        /// The repeated ID.
+        id: String,
+        /// The first contract file that declares the ID.
+        first_path: String,
+        /// The next contract file that declares the ID.
+        second_path: String,
+    },
+    /// A requirement names a component that is not in the tree.
+    UnknownReference {
+        /// The contract file that declares the requirement.
+        path: String,
+        /// The unknown component ID.
+        id: String,
+    },
+    /// A component requires itself.
+    SelfDependency {
+        /// The contract file that declares the requirement.
+        path: String,
+        /// The component ID.
+        id: String,
+    },
 }
 
 impl TreeError {
     /// A mounted contract names a retired field.
     pub fn is_retired(&self) -> bool {
-        matches!(self, TreeError::Issues(issues) if issues.iter().any(|issue|
+        matches!(self, TreeError::Node { error, .. } if error.is_retired())
+            || matches!(self, TreeError::Issues(issues) if issues.iter().any(|issue|
             issue.kind == IssueKind::Contract(ErrorKind::Retired)))
     }
 
@@ -163,6 +210,24 @@ impl fmt::Display for TreeError {
                     })
                     .collect();
                 formatter.write_str(&lines.join("; "))
+            }
+            TreeError::MissingRoot => write!(formatter, "missing root {NODE_FILE}"),
+            TreeError::Read { path, failure } => write!(formatter, "{path:?}: {failure:?}"),
+            TreeError::TooDeep { path } => write!(formatter, "directory {path:?} is too deep"),
+            TreeError::Node { path, error } => write!(formatter, "{path:?}: {error}"),
+            TreeError::DuplicateId {
+                id,
+                first_path,
+                second_path,
+            } => write!(
+                formatter,
+                "contract ID {id:?} repeats in {first_path:?} and {second_path:?}"
+            ),
+            TreeError::UnknownReference { path, id } => {
+                write!(formatter, "{path:?}: requires unknown component {id:?}")
+            }
+            TreeError::SelfDependency { path, id } => {
+                write!(formatter, "{path:?}: component {id:?} requires itself")
             }
         }
     }

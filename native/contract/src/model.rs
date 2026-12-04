@@ -126,8 +126,24 @@ record!(
         /// The lifecycle of the component.
         #[serde(skip_serializing_if = "Option::is_none")]
         lifecycle: Option<Lifecycle>,
+        /// The derived repository-relative directory, when assembled from a directory tree.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        /// The scan settings that this component declares.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        scan: Option<crate::ScanScope>,
     }
 );
+
+impl Component {
+    /// The directory name, or the component label when no directory name is available.
+    pub fn display_name(&self) -> &str {
+        self.path
+            .as_deref()
+            .and_then(|path| path.rsplit('/').find(|name| !name.is_empty()))
+            .unwrap_or(self.label.as_text())
+    }
+}
 
 closed_enum!(
     /// The rule kinds of the grammar (`ArchitectureRuleKind`).

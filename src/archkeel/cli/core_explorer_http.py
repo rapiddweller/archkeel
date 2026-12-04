@@ -62,6 +62,7 @@ _OPERATIONS = frozenset(
         "map",
         "rules",
         "findings",
+        "verdict",
         "verify",
         "unknowns",
         "windows",

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -27,12 +28,14 @@ from archkeel.explorer_store import (
 from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
 
 from .core_arguments import Options, OutputMode
+from .core_binary import locate_core
 from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _fingerprint, current_identity
 from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus
 from .core_json import as_object, as_text, as_texts
+from .core_target import publish_target, read_contract
 
 _REPORT_CACHE_BYTES = 64 << 20
 _ReportPresentation = Callable[[str | None, Mapping[str, object]], tuple[str, tuple[str, bytes]]]
@@ -273,6 +276,31 @@ def _prepare_snapshot(
     return path, snapshot
 
 
+def prepare_target(
+    root: Path, lease: ExitStack, binary: Path | None = None
+) -> tuple[Path, SnapshotIdentity]:
+    """Read declared intent and publish it without collecting source."""
+    binary = binary or locate_core()
+    contract = read_contract(root, binary)
+    with binary.open("rb") as stream:
+        policy = hashlib.file_digest(stream, "sha256").hexdigest()
+    snapshot = SnapshotIdentity(contract.revision.digest, policy, "target")
+    base = _cache_location(root, snapshot)
+    path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
+    path.parent.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    lease.enter_context(snapshot_lease(path))
+    with repository_writer(path):
+        publish_target(path, root, snapshot, contract)
+    return path, snapshot
+
+
+def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, binary: Path) -> int:
+    """Publish a target and serve it through the existing Explorer."""
+    with ExitStack() as lease:
+        path, snapshot = prepare_target(project.path, lease, binary)
+        return _launch_snapshot(options, mode, project, binary, snapshot, path, None)
+
+
 def launch(
     options: Options,
     mode: OutputMode,
@@ -300,6 +328,8 @@ def _launch_snapshot(
 ) -> int:
 
     def confirm_snapshot() -> None:
+        if options.target:
+            return
         if _fingerprint(project, binary, discovery=present_report is None)[0] != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
@@ -336,7 +366,9 @@ def _launch_snapshot(
             report if present_report else None,
             options.port,
             confirm_snapshot,
-            lambda: current_identity(project, binary, discovery=present_report is None),
+            None
+            if options.target
+            else lambda: current_identity(project, binary, discovery=present_report is None),
         ) as server,
     ):
         confirm_snapshot()

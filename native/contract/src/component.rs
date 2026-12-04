@@ -10,9 +10,10 @@ use crate::model::{
     wrap_all, Component, ComponentLabel, Lifecycle, Package, Requirement, Selector,
 };
 use crate::names::{dotted_name, public_entry};
+use crate::node::{node_fields, NodeObject};
 use crate::read::{
-    contract_strings, decided_by, fields, given, nonempty, nonempty_field, object,
-    optional_nonempty, record, strings_field, text,
+    contract_strings, decided_by, given, nonempty, nonempty_field, object, optional_nonempty,
+    record, strings_field, text,
 };
 use crate::version::{supports, ContractVersion, Feature};
 use crate::words::value_of;
@@ -85,10 +86,12 @@ pub(crate) fn parse_component(
             None => None,
         },
         lifecycle,
+        path: None,
+        scan: None,
     })
 }
 
-fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
+pub(crate) fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
     let Some(raw) = field(item, "lifecycle") else {
         return Ok(None);
     };
@@ -98,14 +101,21 @@ fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
         .ok_or_else(|| invalid(format!("{value:?} is not a valid ComponentLifecycle")))
 }
 
-fn optional_decided_by(item: &Object, label: &str) -> Parsed<Option<crate::model::DecidedBy>> {
+pub(crate) fn optional_decided_by(
+    item: &Object,
+    label: &str,
+) -> Parsed<Option<crate::model::DecidedBy>> {
     given(item, "decided_by")
         .map(|value| decided_by(value, &format!("{label}.decided_by")))
         .transpose()
 }
 
 /// `_public_entries`: `None` when absent or `null`, else entries of the `pkg.module[:Name]` form.
-fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Selector>>> {
+pub(crate) fn public_entries(
+    item: &Object,
+    key: &str,
+    label: &str,
+) -> Parsed<Option<Vec<Selector>>> {
     let Some(raw) = given(item, key) else {
         return Ok(None);
     };
@@ -118,7 +128,7 @@ fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Se
     }
 }
 
-fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
+pub(crate) fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
     let entries = match given(item, "requires") {
         None => return Ok(None),
         Some(Json::Array(entries)) => entries,
@@ -133,12 +143,7 @@ fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
 }
 
 fn requirement(raw: &Json, label: &str) -> Parsed<Requirement> {
-    let item = fields(
-        raw,
-        &["component", "rationale"],
-        &["through", "decided_by"],
-        label,
-    )?;
+    let item = node_fields(raw, NodeObject::Requirement, false, label)?;
     let through = match field(item, "through") {
         Some(value) => contract_strings(value, &format!("{label}.through"), false)?,
         None => Vec::new(),
