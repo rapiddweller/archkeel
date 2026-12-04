@@ -48,6 +48,8 @@ mod premises;
 mod read;
 mod rule;
 mod rules;
+mod scan_scope;
+pub use scan_scope::ScanScope;
 mod structure;
 mod trojan_horse_reach;
 mod uml;

@@ -88,7 +88,7 @@ pub(crate) fn parse_component(
     })
 }
 
-fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
+pub(crate) fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
     let Some(raw) = field(item, "lifecycle") else {
         return Ok(None);
     };
@@ -105,7 +105,11 @@ fn optional_decided_by(item: &Object, label: &str) -> Parsed<Option<crate::model
 }
 
 /// `_public_entries`: `None` when absent or `null`, else entries of the `pkg.module[:Name]` form.
-fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Selector>>> {
+pub(crate) fn public_entries(
+    item: &Object,
+    key: &str,
+    label: &str,
+) -> Parsed<Option<Vec<Selector>>> {
     let Some(raw) = given(item, key) else {
         return Ok(None);
     };
@@ -118,7 +122,7 @@ fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Se
     }
 }
 
-fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
+pub(crate) fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
     let entries = match given(item, "requires") {
         None => return Ok(None),
         Some(Json::Array(entries)) => entries,

@@ -16,7 +16,7 @@ mod clip;
 mod heads;
 mod issue;
 mod printable;
-mod reference;
+pub(crate) mod reference;
 mod revision;
 mod scope;
 mod tree;
