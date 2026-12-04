@@ -23,6 +23,7 @@ pub(crate) struct File {
     pub bytes: Vec<u8>,
     pub real: String,
     pub writes: Vec<(Span, Option<RuntimeSite>)>,
+    pub dynamic: Vec<(Span, Option<RuntimeSite>)>,
     pub unresolved: Vec<Span>,
     pub standalone: bool,
 }
@@ -111,6 +112,7 @@ pub(crate) fn read(
                 bytes,
                 real,
                 writes: Vec::new(),
+                dynamic: Vec::new(),
                 unresolved: Vec::new(),
                 standalone: false,
             },
@@ -173,6 +175,7 @@ fn page_context(
     if !complete {
         for file in files.values_mut() {
             file.writes.clear();
+            file.dynamic.clear();
             file.unresolved.clear();
         }
     }
@@ -212,7 +215,10 @@ fn measure(
         let (part, mapped) = map(&write.span, spans, files)?;
         let site = crate::outside_forms::runtime_site(root, &write.span, source, &part.path);
         let file = files.get_mut(&part.path)?;
-        if write.opaque {
+        if write.dynamic {
+            file.dynamic.push((mapped, site));
+        } else if write.opaque {
+            file.dynamic.push((mapped.clone(), site));
             file.unresolved.push(mapped);
         } else {
             file.writes.push((mapped, site));
@@ -247,3 +253,7 @@ fn map<'a>(
 #[cfg(test)]
 #[path = "assembly_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "assembly_identity_tests.rs"]
+mod identity_tests;

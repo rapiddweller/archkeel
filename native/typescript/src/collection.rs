@@ -87,6 +87,16 @@ impl Collection<'_> {
                 GapKind::RuntimeExport(site),
             );
         }
+        for span in &parsed.dynamic_operations {
+            let evidence = self.cite(rel, span);
+            let site = parsed.runtime_site(span, module);
+            self.gap(
+                "Unbounded runtime operation in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
         for span in &parsed.global_accesses {
             let evidence = self.cite(rel, span);
             self.gap(

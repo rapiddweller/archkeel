@@ -202,7 +202,7 @@ fn with_scope_keeps_the_write_unresolved() {
         .iter()
         .find(|span| span.excerpt == "window.changed = 1")
         .expect("the assignment stays unresolved");
-    assert!(parsed.runtime_site(assignment, "test").is_none());
+    assert!(parsed.runtime_site(assignment, "test").is_some());
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn direct_eval_keeps_the_enclosing_scope_unresolved() {
             .iter()
             .find(|span| span.excerpt == "window.changed = 1")
             .expect("the assignment stays unresolved");
-        assert!(parsed.runtime_site(assignment, "test").is_none());
+        assert!(parsed.runtime_site(assignment, "test").is_some());
     }
 }
 

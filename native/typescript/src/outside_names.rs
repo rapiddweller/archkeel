@@ -6,6 +6,25 @@
 
 use tree_sitter::Node;
 
+pub(crate) fn named_children(node: Node) -> Vec<Node> {
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor).collect()
+}
+
+/// The nodes of the tree in document order, without a recursion.
+pub(crate) fn all_nodes(root: Node) -> Vec<Node> {
+    let mut found = Vec::new();
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        found.push(node);
+        let mut cursor = node.walk();
+        let mut children: Vec<_> = node.named_children(&mut cursor).collect();
+        children.reverse();
+        pending.extend(children);
+    }
+    found
+}
+
 /// The kinds that pass a declared name up to its declaration.
 const PATTERNS: [&str; 9] = [
     "object_pattern",

@@ -10,7 +10,9 @@ use std::collections::HashMap;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use tree_sitter::Node;
 
-use crate::outside_names::{binding_scope, declaration, declares, execution_scope, opaque_scope};
+use crate::outside_names::{
+    all_nodes, binding_scope, declaration, declares, execution_scope, named_children, opaque_scope,
+};
 use crate::source::{Source, Span};
 use crate::source_input::is_window_name;
 
@@ -19,6 +21,7 @@ pub(crate) struct Found {
     pub span: Span,
     pub target: std::ops::Range<usize>,
     pub opaque: bool,
+    pub dynamic: bool,
 }
 
 impl Found {
@@ -27,6 +30,7 @@ impl Found {
             span,
             target: node.byte_range(),
             opaque: false,
+            dynamic: false,
         }
     }
 }
@@ -57,17 +61,9 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         declared: HashMap::new(),
     };
     let nodes = all_nodes(root);
-    let eval_scopes: Vec<_> = nodes
+    let eval_calls = direct_eval_calls(&nodes, bytes);
+    let eval_scopes: Vec<_> = eval_calls
         .iter()
-        .filter(|node| {
-            node.kind() == "call_expression"
-                && node
-                    .child_by_field_name("function")
-                    .map(unwrapped)
-                    .is_some_and(|callee| {
-                        callee.kind() == "identifier" && callee.utf8_text(bytes) == Ok("eval")
-                    })
-        })
         .filter_map(|node| execution_scope(*node))
         .collect();
     for node in &nodes {
@@ -82,6 +78,12 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         }
     }
     let mut found = Vec::new();
+    for node in eval_calls {
+        let callee = node.child_by_field_name("function").unwrap_or(node);
+        let mut operation = Found::global(reader.source.span(node, None), callee);
+        operation.dynamic = true;
+        found.push(operation);
+    }
     let module = module
         || named_children(root)
             .iter()
@@ -144,6 +146,22 @@ pub(crate) fn writes_of(root: Node, bytes: &[u8], module: bool) -> Vec<Found> {
         }
     }
     found
+}
+
+fn direct_eval_calls<'tree>(nodes: &[Node<'tree>], bytes: &[u8]) -> Vec<Node<'tree>> {
+    nodes
+        .iter()
+        .copied()
+        .filter(|node| {
+            node.kind() == "call_expression"
+                && node
+                    .child_by_field_name("function")
+                    .map(unwrapped)
+                    .is_some_and(|callee| {
+                        callee.kind() == "identifier" && callee.utf8_text(bytes) == Ok("eval")
+                    })
+        })
+        .collect()
 }
 
 fn opaque_target(target: Node) -> bool {
@@ -222,19 +240,6 @@ fn enclosing_item(root: Node, span: &Span, bytes: &[u8]) -> Option<String> {
 /// A top-level `import` or `export` makes a program a module.
 fn top_level_module(node: Node) -> bool {
     matches!(Node::kind(&node), "import_statement" | "export_statement")
-}
-
-/// The nodes of the tree in document order, without a recursion.
-fn all_nodes(root: Node) -> Vec<Node> {
-    let mut found = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        Vec::push(&mut found, node);
-        let mut children = named_children(node);
-        children.reverse();
-        pending.extend(children);
-    }
-    found
 }
 
 impl Reader<'_, '_> {
@@ -453,12 +458,6 @@ impl Reader<'_, '_> {
         }
         found
     }
-}
-
-/// The named children of a node.
-fn named_children(node: Node) -> Vec<Node> {
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor).collect()
 }
 
 /// A name without escapes; a name with an escape is one that the reader does not read.
