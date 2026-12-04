@@ -60,6 +60,12 @@ pub(super) fn collect(
         .collect();
     let definition_ids: HashMap<_, _> = symbols
         .iter()
+        .filter(|row| {
+            matches!(
+                row.data,
+                SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
+            )
+        })
         .filter_map(|row| Some((row.data.fields().qualified_name?, &row.id)))
         .collect();
     let mut definitions = Declarations::new();
