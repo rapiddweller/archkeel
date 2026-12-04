@@ -11,6 +11,7 @@ export interface StudioItem {
   languages?: string[];
   language_unknown?: boolean;
   planned?: boolean;
+  layer?: string | null;
   layer_rank?: number;
   stub?: boolean;
   context?: StudioItem[];

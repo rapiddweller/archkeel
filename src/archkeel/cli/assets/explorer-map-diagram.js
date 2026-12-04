@@ -11,6 +11,7 @@ const text = (item) => item.display_name ?? item.name;
 export function prepareDiagram(response, actions) {
     const tiles = new Map();
     const ports = architecturePorts(response);
+    const groupIds = new Set(response.groups.map((group) => group.id));
     for (const item of response.items) {
         const tile = element("div", "", `map-tile tile-${item.kind}`);
         tile.style.width = `${tileWidth}px`;
@@ -21,6 +22,9 @@ export function prepareDiagram(response, actions) {
         const stereotype = head?.querySelector(".uml-stereotype");
         if (response.coverage?.observed_only && item.kind === "component" && stereotype) {
             stereotype.textContent = `${itemKind(item, true)} · ${itemLanguage(item)}`;
+        }
+        if (item.layer && stereotype && !groupIds.has(item.parent ?? "")) {
+            stereotype.textContent = `${stereotype.textContent} · ${item.layer}`;
         }
         if (item.planned && stereotype) {
             stereotype.textContent = `${stereotype.textContent} · planned`;
