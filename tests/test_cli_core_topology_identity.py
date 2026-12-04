@@ -5,10 +5,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from archkeel.cli.core_json import CoreError
 from archkeel.cli.core_topology import LIMITS, frame_topology
+from archkeel.explorer_queries import populate, query
+from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
 def _edge(edge_id: str, count: int) -> dict[str, object]:
@@ -149,3 +153,111 @@ def test_legacy_system_edges_keep_unqualified_identity() -> None:
     topology = frame_topology(_system_frame([_edge("EDGE-1", 1)]), {})
     assert topology is not None
     assert topology.component_edges[0].part is None
+
+
+def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> None:
+    frame = _system_frame([])
+    topology_row = frame["topology"]
+    assert isinstance(topology_row, dict)
+    modules = [
+        {
+            "part": part,
+            "name": name,
+            "path": f"{part}/{name}.py",
+            "fact_id": f"FILE-{part}-{name}",
+            "evidence_id": f"LOC-{part}-{name}",
+            "component": None,
+            "ownership": "unowned",
+            "language": "python",
+        }
+        for part in ("one", "two")
+        for name in ("app", "service")
+    ]
+    edges = [
+        dict(
+            _edge("EDGE-1", 1),
+            part=part,
+            source="app",
+            target="service",
+            evidence=[{"path": f"{part}/app.py", "line": 1, "evidence_id": f"LOC-{part}-app"}],
+            evidence_total=1,
+        )
+        for part in ("one", "two")
+    ]
+    topology_row.update(modules=modules, edges=edges)
+    topology_row["total"].update(modules=4, edges=2)
+    topology = frame_topology(frame, {})
+    assert topology is not None
+    assert [(m.part, m.fact_id) for m in topology.modules if m.name == "app"] == [
+        ("one", "FILE-one-app"),
+        ("two", "FILE-two-app"),
+    ]
+    assert topology.edges[0].evidence[0].evidence_id == "LOC-one-app"
+
+    sites = [
+        {
+            "part": part,
+            "imports": [
+                {
+                    "id": "SITE-same",
+                    "source_module": "app",
+                    "target_module": "service",
+                    "source_file": {"kind": "observed", "id": f"FILE-{part}-app"},
+                    "target_file": (
+                        {"kind": "observed", "id": "FILE-one-service"}
+                        if part == "one"
+                        else {"kind": "ambiguous"}
+                    ),
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+            ],
+        }
+        for part in ("one", "two")
+    ]
+    snapshot = tmp_path / "system.sqlite"
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(
+            db, dict(topology_row, system_part_ids=["one", "two"], explorer=sites), tmp_path
+        ),
+        "complete",
+    )
+    result = query(snapshot, tmp_path, "search", {"text": "app"})
+    items = {item["part"]: item for item in result["items"]}
+    assert set(items) == {"one", "two"}
+    targets = query(snapshot, tmp_path, "search", {"text": "service"})["items"]
+    for part, item in items.items():
+        assert item["fact_id"] == f"FILE-{part}-app"
+        relations = query(
+            snapshot, tmp_path, "relations", {"element": item["id"], "kind": "import"}
+        )["items"]
+        assert [(row["part"], row["edge_id"]) for row in relations] == [(part, "EDGE-1")]
+        target = next(row["id"] for row in targets if row["part"] == part)
+        assert relations[0]["target"] == target
+        imports = query(
+            snapshot, tmp_path, "relations", {"element": item["id"], "kind": "import_site"}
+        )["items"]
+        assert [(row["part"], row["fact_id"], row["target"]) for row in imports] == [
+            (part, "SITE-same", target if part == "one" else None)
+        ]
+        evidence = query(snapshot, tmp_path, "evidence", {"relation": relations[0]["id"]})
+        assert [(row["part"], row["evidence_id"], row["path"]) for row in evidence["items"]] == [
+            (part, f"LOC-{part}-app", f"{part}/app.py")
+        ]
+    bare = query(snapshot, tmp_path, "relations", {"element": "module:app"})
+    assert bare["element_status"] == "unknown"
+    assert bare["items"] == []
+
+    modules[0]["part"] = "two"
+    with pytest.raises(CoreError):
+        frame_topology(frame, {})
+    modules[0]["part"] = "one"
+    edges[0].pop("part")
+    with pytest.raises(CoreError):
+        frame_topology(frame, {})
+    edges[0]["part"] = "one"
+    modules[1]["name"] = "local_service"
+    with pytest.raises(CoreError, match="module edge names no listed module"):
+        frame_topology(frame, {})

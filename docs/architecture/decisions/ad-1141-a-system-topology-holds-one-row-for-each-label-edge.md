@@ -1,6 +1,7 @@
 # AD-1141 A system topology holds one row for each label edge
 
 **Status.** Accepted. Issue #2067. It extends [AD-618](ad-618-the-report-draws-one-page-for-a-system.md).
+The module name rule now follows [AD-3031](ad-3031-system-module-names-belong-to-their-part.md).
 
 **Reason.** A real checkout (`jlowin/fastmcp` at `fbdb50f8a`) runs as a system of many parts. Each part writes the component edges `unowned -> external` and `unowned -> unresolved`. These edges name no component, so their id (level, source, target, resolution) is the same in each part. `system_topology.rs` appended the lists of all parts. The shell then refused the run with `core_error: topology: repeated identity`, and Studio had no first view. The message named no identity.
 

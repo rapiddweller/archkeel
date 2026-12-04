@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use super::atlas_levels::{levels, Levels};
 use super::atlas_tree::{held, Finding, Node, Refs, Tree};
 use super::cases::{one_line, Names};
-use super::frame::{Frame, Topology};
+use super::frame::{module_key, Frame, Topology};
 use super::places::{Kind, Places};
 use super::status::run_word;
 use crate::head::{RuleVerdict, Status};
@@ -41,6 +41,10 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
         };
         let at = evidence.and_then(|e| frame.locations.get(&e).cloned());
         let rules: Vec<&str> = place.rules.iter().map(|r| r.rule.as_str()).collect();
+        let part = rules
+            .first()
+            .and_then(|rule| frame.rule_parts.get(*rule))
+            .map(String::as_str);
         let kind = rules
             .first()
             .and_then(|r| frame.rules.get(*r))
@@ -52,8 +56,9 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
                 "title": one_line(names, place), "remedy_ref": refs.id(cause),
                 "path": at.as_ref().map(|l| l.path.clone()), "line": at.map(|l| l.line),
             }),
-            modules,
-            pair,
+            modules: modules.iter().map(|name| module_key(part, name)).collect(),
+            pair: pair
+                .map(|(source, target)| (module_key(part, &source), module_key(part, &target))),
         });
     }
     found
@@ -62,18 +67,30 @@ fn findings(frame: &Frame, places: &Places, names: &Names<'_>, refs: &mut Refs) 
 /// The FAIL and UNKNOWN counts of each node, from the places and the gaps inside it.
 fn exceptions(frame: &Frame, tree: &Tree, found: &[Finding]) -> (Vec<usize>, Vec<usize>) {
     let topology = frame.topology.as_ref();
-    let paths: BTreeMap<&str, &str> = topology
-        .into_iter()
-        .flat_map(|t| &t.modules)
-        .map(|m| (m.path.as_str(), m.name.as_str()))
-        .collect();
+    let mut subjects: BTreeMap<&str, Option<String>> = BTreeMap::new();
+    for module in topology.into_iter().flat_map(|t| &t.modules) {
+        for subject in [module.name.as_str(), module.path.as_str()] {
+            let key = module.key();
+            subjects
+                .entry(subject)
+                .and_modify(|previous| {
+                    if previous.as_ref() != Some(&key) {
+                        *previous = None;
+                    }
+                })
+                .or_insert(Some(key));
+        }
+    }
     let all = tree.nodes.len();
     // The nodes that own the modules of a subject list; `None` when the list is empty or a module
     // has no owner: that subject is unscoped.
     let owners = |subjects: &[&str]| -> Option<BTreeSet<usize>> {
         let mut nodes = BTreeSet::new();
         for subject in subjects {
-            let module = paths.get(subject).copied().unwrap_or(subject);
+            let module = match subjects.get(subject) {
+                Some(key) => key.as_deref()?,
+                None => subject,
+            };
             nodes.extend(tree.chain(*tree.place.get(module)?));
         }
         (!nodes.is_empty()).then_some(nodes)

@@ -55,6 +55,7 @@ class Component:
     responsibilities: tuple[str, ...]
     forbidden_responsibilities: tuple[str, ...]
     planned_public: tuple[str, ...]
+    part: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +67,9 @@ class _Module:
     component: str | None
     ownership: _Ownership
     language: str
+    fact_id: str | None = None
+    evidence_id: str | None = None
+    part: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +158,7 @@ def _component(value: object) -> Component:
         _strings(row["responsibilities"]),
         _strings(row["forbidden_responsibilities"]),
         _strings(row["planned_public"]),
+        _optional(row.get("part")),
     )
 
 
@@ -172,6 +177,9 @@ def _module(value: object) -> _Module:
         component,
         ownership,
         as_text(row["language"], "language"),
+        _optional(row.get("fact_id")),
+        _optional(row.get("evidence_id")),
+        as_text(row["part"], "topology.module.part") if "part" in row else None,
     )
 
 
@@ -185,7 +193,11 @@ def _edge(value: object, rules: Mapping[str, object]) -> _Edge:
     for item in _list(row["evidence"], LIMITS["evidence_per_edge"]):
         location = as_object(item, "topology.location")
         evidence.append(
-            Location(as_text(location["path"], "path"), as_count(location["line"], "line"))
+            Location(
+                as_text(location["path"], "path"),
+                as_count(location["line"], "line"),
+                _optional(location.get("evidence_id")),
+            )
         )
     count = as_count(row["count"], "count")
     total = as_count(row["evidence_total"], "evidence_total")
@@ -237,14 +249,18 @@ def _check_references(topology: "Topology") -> None:
 
     A local target without a module row names its file. Component edges name assigned components."""
     components = {item.id for item in topology.components}
-    modules = {item.name for item in topology.modules}
+    modules = {(item.part, item.name) for item in topology.modules}
+    qualified = any(part is not None for part, _ in modules)
     cut_components = topology.total["components"] > len(components)
     cut_modules = topology.total["modules"] > len(modules)
     for edge in topology.edges:
         local = edge.resolution is _Resolution.RESOLVED
+        part = edge.part if qualified else None
+        if qualified and part is None:
+            raise CoreError("topology: module edge has no part")
         if not cut_modules and (
-            edge.source not in modules
-            or (local and edge.target not in modules and not edge.target_file)
+            (part, edge.source) not in modules
+            or (local and (part, edge.target) not in modules and not edge.target_file)
         ):
             raise CoreError("topology: a module edge names no listed module")
     for edge in topology.component_edges:
@@ -297,27 +313,24 @@ def _read_topology(
         tuple(_require(item) for item in lists["requires"]),
         tuple(_layer_order(item) for item in lists["layers"]),
     )
-    _check_references(topology)
+    if any(module.part is not None for module in topology.modules):
+        if parts is None or any(module.part not in parts for module in topology.modules):
+            raise CoreError("topology: module part is missing or not a system part")
     all_edges = (*topology.edges, *topology.component_edges)
     if any(edge.part is not None for edge in all_edges):
         if parts is None or any(edge.part not in parts for edge in all_edges):
             raise CoreError("topology: edge part is missing or not a system part")
     identities = (
-        ("components", topology.components),
-        ("modules", topology.modules),
+        ("components", Counter((None, item.id) for item in topology.components)),
+        ("modules", Counter((item.part, item.name) for item in topology.modules)),
+        ("edges", Counter((item.part, item.id) for item in topology.edges)),
+        ("component_edges", Counter((item.part, item.id) for item in topology.component_edges)),
     )
-    for label, items in identities:
-        keys = [item.name if isinstance(item, _Module) else item.id for item in items]
-        repeated = sorted(key for key, seen in Counter(keys).items() if seen > 1)
+    for label, counts in identities:
+        repeated = sorted({key for (_, key), count in counts.items() if count > 1})
         if repeated:
             raise CoreError(f"topology: repeated identity in {label}: {', '.join(repeated[:5])}")
-    for label, edges in (("edges", topology.edges), ("component_edges", topology.component_edges)):
-        counts = Counter((edge.part, edge.id) for edge in edges)
-        repeated = [edge_id for (_, edge_id), count in counts.items() if count > 1]
-        if repeated:
-            raise CoreError(
-                f"topology: repeated identity in {label}: {', '.join(sorted(set(repeated))[:5])}"
-            )
+    _check_references(topology)
     pairs = [(item.source, item.target) for item in topology.requires]
     orders = [item.rule for item in topology.layers]
     if len(set(pairs)) != len(pairs) or len(set(orders)) != len(orders):

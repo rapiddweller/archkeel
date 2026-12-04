@@ -78,7 +78,7 @@ struct Group {
     evidence: Vec<String>,
 }
 
-type Grouped = BTreeMap<(String, Option<String>, bool), Group>;
+type Grouped<'a> = BTreeMap<(Option<&'a str>, String, Option<String>, bool), Group>;
 
 impl Group {
     /// Add one row. A place lists each rule and cause once, also when several sites of the place
@@ -105,6 +105,7 @@ impl Places {
         let mut cycles: Vec<(CyclePath, Violated)> = Vec::new();
         for (rule, rows) in &frame.details {
             let listed = frame.explain.cycles.get(rule);
+            let part = frame.rule_parts.get(rule).map(String::as_str);
             for (index, row) in rows.iter().enumerate() {
                 let violated = Violated {
                     rule: rule.clone(),
@@ -113,7 +114,7 @@ impl Places {
                 match cycle_at(row, listed, index) {
                     Some(cycle) => cycles.push((cycle, violated)),
                     None => imports
-                        .entry((row.source.clone(), row.target.clone(), row.possible))
+                        .entry((part, row.source.clone(), row.target.clone(), row.possible))
                         .or_default()
                         .add(violated, &row.evidence),
                 }
@@ -121,7 +122,7 @@ impl Places {
         }
         let mut all: Vec<(Kind, Vec<Violated>)> = imports
             .into_iter()
-            .map(|((source, target, possible), group)| {
+            .map(|((_, source, target, possible), group)| {
                 let kind = Kind::Import {
                     source,
                     target,
