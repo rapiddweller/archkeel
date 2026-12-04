@@ -86,11 +86,9 @@ pub fn decide_reach(contract: &Contract, facts: &Facts, settings: &Settings) -> 
     let mut problems = Vec::new();
     for (index, declaration) in entries.iter().enumerate() {
         match selected_reach(declaration, &evidence) {
-            Ok(sites) => {
-                for site in sites {
-                    by_gap.entry(site.gap).or_default().push(index);
-                    matches.push((index, declaration, site));
-                }
+            Ok(site) => {
+                by_gap.entry(site.gap).or_default().push(index);
+                matches.push((index, declaration, site));
             }
             Err(problem) => problems.push((index, declaration.id().as_text().to_owned(), problem)),
         }
@@ -123,7 +121,10 @@ pub fn decide_reach(contract: &Contract, facts: &Facts, settings: &Settings) -> 
 fn selected_reach<'a, 'f>(
     declaration: &TrojanHorseReach,
     evidence: &'a ReachEvidence<'f>,
-) -> Result<Vec<&'a TrojanHorse<'f>>, TrojanHorseProblem> {
+) -> Result<&'a TrojanHorse<'f>, TrojanHorseProblem> {
+    if declaration.site_count().is_some() {
+        return Err(TrojanHorseProblem::LegacyCount);
+    }
     if declaration.scope().is_some() && declaration.statement().is_none() {
         return Err(TrojanHorseProblem::ScopeWithoutStatement);
     }
@@ -133,20 +134,14 @@ fn selected_reach<'a, 'f>(
     } else {
         Some(TrojanHorseForm::of_word(word).ok_or(TrojanHorseProblem::Form)?)
     };
-    let expected = declaration
-        .site_count()
-        .map_or(1, |count| usize::try_from(count).unwrap_or(0));
-    let sites = reach_sites(&evidence.sites, declaration, form, expected);
-    if sites.is_empty() || sites.len() < expected {
-        Err(TrojanHorseProblem::Unmatched(nearby_reach_sites(
+    match reach_sites(&evidence.sites, declaration, form).as_slice() {
+        [] => Err(TrojanHorseProblem::Unmatched(nearby_reach_sites(
             &evidence.sites,
             declaration,
             form,
-        )))
-    } else if sites.len() > expected {
-        Err(TrojanHorseProblem::Ambiguous(sites.len()))
-    } else {
-        Ok(sites)
+        ))),
+        [site] => Ok(*site),
+        sites => Err(TrojanHorseProblem::Ambiguous(sites.len())),
     }
 }
 

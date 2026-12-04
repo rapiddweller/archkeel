@@ -35,8 +35,8 @@ record!(
         /// `__self__`). Contract 3.20.0 (AD-1052).
         #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
         site_name: Option<String>,
-        /// How many sites the module has with this name and scope (and line, when the record has no
-        /// scope); the declaration applies to all of them or to none. Contract 3.20.0.
+        /// Historical count of matching sites (contract 3.20.0). Kept for canonical reads;
+        /// evaluation refuses declarations that use it.
         #[serde(rename = "count", skip_serializing_if = "Option::is_none")]
         site_count: Option<u64>,
         /// The line of the site, counted from 1. With a `scope` it is only a hint (AD-1480): the site

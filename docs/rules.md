@@ -541,13 +541,17 @@ the approval fields in [AD-1810](architecture/decisions/ad-1810-independent-appr
 
 A record that names a `scope` must also state `statement`, the hash that the collector prints for the code of the
 site (AD-1480). Without it the record is `trojan_horse_reach.invalid` and never applies: add the hash or drop the
-scope. The record is anchored by the module, the form or `name`, the scope and the hash; its `line` is only a hint,
-so an edit above the site does not stop it, and an edit of the site does. When the scope holds exactly `count` such
-sites (one by default) they are the sites. When it holds more, the line picks among them; if it does not pick exactly
-`count`, the record is `trojan_horse_reach.ambiguous`. A site that moved to another function or class, that changed,
-or that was deleted gives `trojan_horse_reach.unmatched`, and its row lists the sites of the module with that name
-and their hashes. A record with a `line` and no `scope` needs the exact `line`. The scope of a module-level site is
-the empty text.
+scope. The record is anchored by the module, the form or `name`, the scope and the hash. If the
+anchor matches more than one site, the `line` must select exactly one. Otherwise, the record
+is `trojan_horse_reach.ambiguous`. A site that changes, moves to a different scope, or no longer
+exists gives `trojan_horse_reach.unmatched`. Its row lists nearby sites and their hashes. A record
+with a `line` and no `scope` needs the exact `line`. The scope of a module-level site is the empty text.
+
+The contract reader preserves the historical `count` field from schema 3.20.0. Verification reports
+`trojan_horse_reach.invalid` for any record with this field. Remove that record. Use a written
+dependency or leave the window open. For a uniquely witnessed operation, use one entry in
+`declarations.window_patterns` (schema 3.25.0 or later) when the run can verify an independent human
+approval.
 
 For a computed TypeScript `import()`, use `loader` and name its module and line. The collector
 does not state the enclosing scope, so a scope selector does not match.

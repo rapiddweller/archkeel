@@ -191,38 +191,22 @@ def test_the_module_may_use_its_binding_only_as_an_attribute_base(
         assert ("trojan_horse_reach.invalid" not in kinds) == applied, (name, kinds)
 
 
-def anchored(**fields: Any) -> dict[str, Any]:
-    """A declaration of the string `__self__` that is anchored by its scope (AD-1480)."""
-    return named(scope="", line=1) | fields
-
-
 def kinds(result: dict[str, Any]) -> set[str]:
     return {gap["kind"] for gap in result["gaps"]}
 
 
-def hashed(
-    root: Path, files: dict[str, str], record: dict[str, Any], binary: Path
-) -> dict[str, Any]:
-    """`record` with the statement hash that the collector states for its site."""
-    return with_statement(binary, root, files, record, VERSION)
-
-
-def test_two_sites_in_one_scope_need_the_count_and_a_change_of_their_number_is_a_gap(
+def test_a_matching_legacy_count_is_refused_with_a_migration_hint(
     release_core: Path, tmp_path: Path
 ) -> None:
-    def twin(number: int) -> dict[str, str]:
-        body = "".join("    '__self__'\n" for _ in range(number))
-        return {MODEL: f"def build():\n{body}"}
-
-    probe = anchored(scope="build", line=90, count=2)
-    declared = [hashed(tmp_path / "p", twin(2), probe, release_core)]
-    assert_doors_pass_with_open_windows(run(tmp_path / "a", twin(2), declared, release_core))
-    three = run(tmp_path / "b", twin(3), declared, release_core)
-    assert "trojan_horse_reach.ambiguous" in kinds(three)
-    one = run(tmp_path / "c", twin(1), declared, release_core)
-    assert "trojan_horse_reach.unmatched" in kinds(one)
-    for result in (three, one):
-        assert "PASS" not in {v for k, v in runtime_statuses(result).items() if k not in ON_FILES}
+    files = {MODEL: "def build():\n    '__self__'\n    '__self__'\n"}
+    probe = named(scope="build", line=90)
+    record = with_statement(release_core, tmp_path / "probe", files, probe) | {"count": 2}
+    result = run(tmp_path / "counted", files, [record], release_core)
+    (gap,) = [gap for gap in result["gaps"] if gap["kind"] == "trojan_horse_reach.invalid"]
+    assert "`count`, which cannot identify an operation" in gap["reason"], gap
+    assert "`declarations.window_patterns` (schema 3.25.0 or later)" in gap["reason"], gap
+    assert not result["frame"].get("trojan_horse_reach"), result
+    assert runtime_status(result["frame"], "WINDOWS-ACCEPTED") == "FAIL", result
 
 
 FORMULA = "def build():\n    return eval('1+1')\n"
