@@ -38,10 +38,11 @@
           ...entry, id: ATLAS.reference_ids[entry.id],
         })),
       }));
-      ATLAS.cells = ATLAS.cells.map(([source, target, count, status, evidence, findings, reasons, staticImport, facts]) => ({
+      ATLAS.cells = ATLAS.cells.map(([source, target, count, status, evidence, findings, reasons, staticImport, facts, incomplete, locations]) => ({
         source_id: ATLAS.modules[source].id, target_id: ATLAS.modules[target].id, import_sites: count,
         static_import: !!staticImport,
         facts: facts || [],
+        facts_incomplete: !!incomplete, locations: locations || [],
         status, permission: "UNKNOWN", permission_reason: ATLAS.reference_ids[ATLAS.cell_permission_reason_ref],
         evidence_ids: evidence, finding_ids: findings,
         reasons: reasons.map((index) => ATLAS.reference_ids[index]),
@@ -214,6 +215,8 @@
       const observedEdges = level.edges.filter((edge) => viewMode !== "diff" || !edge.static_import).map((edge) => {
         const undeclared = deviationIndex.isUndeclared(level.parent_id, edge.source_id, edge.target_id);
         const allowed = permitted.has(pairKey(edge.source_id, edge.target_id));
+        const used = declared.some((item) => item.source_id === edge.source_id &&
+          item.target_id === edge.target_id && item.observed_imports > 0);
         const isDiff = viewMode === "diff";
         const edgeId = edge.interface_id !== undefined ? `interface:${edge.interface_id}`
           : `observed:${edge.source_id}>${edge.target_id}:${!!edge.static_import}`;
@@ -224,7 +227,8 @@
         edgeClass: isDiff ? allowed ? "atlas-permitted" : "atlas-observed" : "",
         // A crossing between two parts of a system is no import: its title names it.
         tooltip: edge.crossing ? `${edge.crossing}. Schema: ${edge.schema}. Interface not checked.`
-          : `Observed imports: ${edge.import_sites ?? "UNKNOWN"}. ${undeclared ? "Recorded as undeclared." : allowed ? "Declared dependency in use." : "No deviation recorded."}`,
+          : edge.static_import ? `Observed static imports: ${edge.import_sites ?? "UNKNOWN"}. No grant decision is inferred.`
+          : `Observed imports: ${edge.import_sites ?? "UNKNOWN"}. ${undeclared ? "Recorded as undeclared." : used ? "Declared dependency in use." : allowed ? "Declared dependency; use not established." : "No deviation recorded."}`,
         label: edge.crossing || (edge.static_import ? `Import · observed, static × ${edge.import_sites}` : countLabel(edge.import_sites, "import")),
       });
       });

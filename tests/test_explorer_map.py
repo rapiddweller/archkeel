@@ -99,7 +99,7 @@ def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
         assert found == ["alias", "constant", "function", "macro", "type_alias"]
 
 
-def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> None:
+def test_static_imports_keep_both_origins_for_the_same_pair() -> None:
     db = sqlite3.connect(":memory:")
     db.executescript(
         "CREATE TABLE element(id TEXT PRIMARY KEY, parent TEXT, kind TEXT, body TEXT);"
@@ -127,8 +127,7 @@ def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> N
     )
     edges, total = _projected(db, [], ["component:A", "component:B"], [])
     assert total == 2
-    assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 1)}
-    assert next(row for row in edges if row["kind"] == "import_site")["relation_id"] == "static-a-c"
+    assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 2)}
 
 
 def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) -> None:
@@ -157,7 +156,11 @@ def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) ->
             {"name": "a", "path": "a.rs", "component": "A"},
             {"name": "b", "path": "b.rs", "component": "B"},
         ],
-        "edges": [],
+        "edges": [{
+            "id": "MODEL", "source": "a", "target": "b", "resolution": "resolved", "count": 1,
+            "facts": [{"id": "SITE-1"}],
+            "evidence": [{"evidence_id": "MODEL-E", "path": "a.rs", "line": 1}],
+        }],
         "explorer": [{"language": "rust", "imports": imports}],
         "locations": {f"E{i:03}": {"path": "a.rs", "line": 1} for i in range(205)},
     }
@@ -171,6 +174,11 @@ def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) ->
     result = query(path, tmp_path, "map", {"view": "components"})
     edge = next(row for row in result["edges"] if row["kind"] == "import_site")
     assert edge["count"] == 205
+    model = next(row for row in result["edges"] if row["kind"] == "import")
+    assert model["count"] == 1
+    model_items = query(path, tmp_path, "relations", {"aggregate": model["aggregate_id"]})["items"]
+    assert model_items[0]["facts"] == [{"id": "SITE-1"}]
+    assert model_items[0]["evidence"][0]["evidence_id"] == "MODEL-E"
     first = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"], "limit": 200})
     last = query(
         path,
@@ -182,6 +190,9 @@ def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) ->
     assert len(sites) == 205
     assert {site["fact_id"] for site in sites} == {item["id"] for item in imports}
     assert {site["evidence_ids"][0] for site in sites} == {f"E{i:03}" for i in range(205)}
+    assert {(site["evidence"][0]["path"], site["evidence"][0]["line"]) for site in sites} == {
+        ("a.rs", 1)
+    }
     assert last["next_cursor"] is None
 
 

@@ -153,14 +153,21 @@
     if (S.view !== "target" && S.cell !== null) {
       const cell = ATLAS.cells[S.cell];
       const source = REPORT_SCENE.atlasModuleById(cell.source_id), target = REPORT_SCENE.atlasModuleById(cell.target_id);
-      const sites = cell.static_import ? list("Observed static sites", cell.facts.map((fact) =>
-        `${fact.id}: ${fact.locations.map((location) => `${location.path}:${location.line}`).join(", ") || "location unavailable"}`)) : "";
+      const origins = ATLAS.cells.filter((item) =>
+        item.source_id === cell.source_id && item.target_id === cell.target_id).map((item) => {
+        const sites = list(item.static_import ? "Observed static sites" : "Model import facts", item.facts.map((fact) =>
+          `${fact.id}: ${fact.locations.map((location) => `${location.path}:${location.line}`).join(", ") || "location unavailable"}`));
+        const locations = list("Recorded locations", item.locations.map((location) =>
+          `${location.id}: ${location.path}:${location.line}`));
+        return `<h3>${item.static_import ? "Import · observed, static" : "Import · model"} · ${item.import_sites ?? "UNKNOWN"}</h3>
+          ${list("Evidence IDs", atlasReferences(item, "evidence_ids"))}${locations}${sites}
+          ${item.facts_incomplete ? "<p>Some model facts or evidence were not published.</p>" : ""}`;
+      }).join("");
       inspectorContent.innerHTML = `<div class="kicker">Observed import cell</div><h2>${esc(source.name)} → ${esc(target.name)}</h2>
         <p>${atlasModuleLink(source, `Show ${source.name}`)}</p>
-        <p>${cell.import_sites ?? "UNKNOWN"} import sites</p>
         <p>Permission: <strong>${esc(cell.permission)}</strong></p><p>${esc(cell.permission_reason)}</p>
         ${list("Recorded reasons", cell.reasons)}${list("Finding IDs", atlasReferences(cell, "finding_ids"))}
-        ${list("Evidence IDs", atlasReferences(cell, "evidence_ids"))}${sites}`;
+        ${origins}`;
       return;
     }
     if (S.view !== "target" && S.module) {

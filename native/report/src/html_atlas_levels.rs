@@ -25,6 +25,8 @@ struct Cell {
     static_import: bool,
     evidence: Vec<String>,
     facts: Vec<Value>,
+    facts_incomplete: bool,
+    locations: Vec<Value>,
 }
 
 /// The rows of the payload that the levels make, and the requirements of each node.
@@ -62,12 +64,6 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
         .enumerate()
         .map(|(i, m)| (m.key(), i))
         .collect();
-    let model_pairs: BTreeSet<_> = topology
-        .edges
-        .iter()
-        .filter(|e| e.resolution == "resolved")
-        .map(|e| (e.part.as_deref(), e.source.as_str(), e.target.as_str()))
-        .collect();
     let mut cells: Vec<Cell> = topology
         .edges
         .iter()
@@ -89,8 +85,20 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
                     .filter(|f| found[*f].pair.as_ref() == Some(&pair))
                     .collect(),
                 static_import: false,
-                evidence: Vec::new(),
-                facts: Vec::new(),
+                evidence: e.evidence.iter().map(|location| location.evidence_id.clone())
+                    .filter(|id| !id.is_empty()).collect(),
+                facts: e.origin_facts.as_ref().unwrap_or(&e.facts).iter().map(|fact| {
+                    let locations: Vec<_> = fact.evidence_ids.iter().filter_map(|id| {
+                        let location = frame.locations.get(id)?;
+                        Some(json!({"id": id, "path": location.path, "line": location.line}))
+                    }).collect();
+                    json!({"id": fact.id, "evidence_ids": fact.evidence_ids, "locations": locations})
+                }).collect(),
+                facts_incomplete: e.facts_truncated || e.origin_facts_complete == Some(false)
+                    || e.evidence_total > e.evidence.len(),
+                locations: e.evidence.iter().map(|location| json!({
+                    "id": location.evidence_id, "path": location.path, "line": location.line
+                })).collect(),
             })
         })
         .collect();
@@ -100,11 +108,6 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
             if import.resolution != "local"
                 || import.evidence_class != "FACT"
                 || import.inferred_receiver
-                || model_pairs.contains(&(
-                    part.part.as_deref(),
-                    import.source_module.as_str(),
-                    import.target_module.as_str(),
-                ))
             {
                 continue;
             }
@@ -155,6 +158,8 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
                     json!({"id": id, "evidence_ids": evidence, "locations": locations})
                 })
                 .collect(),
+            facts_incomplete: false,
+            locations: Vec::new(),
         });
     }
     cells
@@ -350,7 +355,9 @@ pub(super) fn levels(
                 c.findings,
                 [],
                 c.static_import,
-                c.facts
+                c.facts,
+                c.facts_incomplete,
+                c.locations
             ])
         })
         .collect();
