@@ -44,7 +44,11 @@ fn a_scan_without_timings_does_not_read_the_clock() {
         calls.set(calls.get() + 1);
         Duration::from_millis(calls.get())
     };
-    let answer = crate::scan::answer(input.as_bytes(), &now).unwrap();
+    let answer = match operation(input.as_bytes(), &now).unwrap() {
+        ScanResult::Measured(answer) => Some(answer),
+        ScanResult::Contract(_) => None,
+    }
+    .expect("expected a measurement result");
     assert!(!answer.timings_asked);
     assert_eq!(calls.get(), 0);
 }
