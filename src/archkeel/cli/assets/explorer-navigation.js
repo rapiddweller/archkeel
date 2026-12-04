@@ -95,7 +95,7 @@ export function createNavigation(actions, stopStoryPlayback) {
             try {
                 showMapResponse(response, actions, prepared);
                 notice.dataset.scopeState = "complete";
-                if (current.id.startsWith("definition:"))
+                if (current.declaration_evidence !== undefined)
                     await actions.showSymbol(current, request);
             }
             catch (error) {

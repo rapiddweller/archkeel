@@ -24,6 +24,9 @@ export interface StudioItem {
   member_coverage?: Record<string, string>;
   members_complete?: boolean;
   annotation?: string;
+  parameters?: { name: string; annotation?: string | null }[];
+  signature_complete?: boolean;
+  returns?: string | null;
   evidence_ids?: string[];
   declaration_evidence?: { path: string; line: number; evidence_id: string; reference: string }[];
   open_target?: "map" | "source";
@@ -49,6 +52,7 @@ export interface StudioEdge {
   declaration?: string;
   reason?: string;
   rationale?: string;
+  through?: string[];
   schema?: string;
   aggregate?: boolean;
   aggregate_id?: string;

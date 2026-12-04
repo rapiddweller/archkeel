@@ -2,7 +2,7 @@ import { api, fetchSource } from "./studio-api.js";
 import { state, label } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
 import { focusMap, mapParents, appendSelectionNotes, unknownCalls } from "./explorer-map.js";
-import { derivedMapGroup, mapDisplayCounts, mapEdgeName, mapView, originLabels, relationDirection, relationLabel, scopeLabels } from "./explorer-map-view.js";
+import { declaredSignature, derivedMapGroup, mapDisplayCounts, mapEdgeName, mapView, originLabels, relationDirection, relationLabel, scopeLabels } from "./explorer-map-view.js";
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
 const entryKinds = {
@@ -29,7 +29,7 @@ export function updateOverview({ coverage = {} }) {
     const displayNames = { python: "Python", rust: "Rust", dart: "Dart", typescript: "TypeScript", javascript: "JavaScript" };
     const languages = new Set((coverage.parts ?? []).flatMap((part) => part.language ? [part.language] : []).filter(Boolean));
     const facts = [...languages].sort().map((language) => displayNames[language] ?? language);
-    const summary = [facts.join(", ")].filter(Boolean);
+    const summary = [coverage.observed_only ? "Discovery" : "", facts.join(", ")].filter(Boolean);
     for (const [key, noun] of [["components", coverage.observed_only ? "layout group" : "component"], ["modules", "module"]]) {
         const count = coverage.total?.[key];
         if (typeof count === "number")
@@ -37,6 +37,7 @@ export function updateOverview({ coverage = {} }) {
     }
     get("overview").textContent = summary.join(" · ");
     get("native-report").hidden = Boolean(coverage.observed_only);
+    get("rule-verdicts").hidden = Boolean(coverage.observed_only);
     if (coverage.observed_only)
         details.append(element("p", "Observed structure grouped by layout."));
     if (coverage.truncated)
@@ -167,6 +168,9 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const group = ["component", "layer", "directory", "file_group"].includes(item.kind);
         const kind = itemKind(item, mapView.response?.coverage?.observed_only);
         selectionHeading(item.name, group ? kind + " · includes descendants" : kind);
+        const signature = declaredSignature(item);
+        if (signature)
+            details.append(element("p", signature, "meta"));
         const coverage = mapView.response?.coverage;
         const coverageNote = coverage?.complete === true && !coverage.truncated
             ? "Topology complete within the scan scope." : "Snapshot coverage incomplete or unknown; connections may be missing.";
@@ -314,6 +318,11 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             return;
         const relation = result.relation;
         selectionHeading(relation.declaration ? (relation.expression ?? relation.declaration) : relationDirection(edge), relationLabel(relation));
+        if (relation.kind === "requires") {
+            const through = relation.through?.length ? "Published port names: " + relation.through.join(", ")
+                : "No named port is published for this dependency.";
+            details.append(element("p", through, "meta"));
+        }
         details.append(element("h3", relation.declaration ? "Possible declaration" : "Dependency evidence"));
         if (relation.title)
             details.append(element("p", relation.title));
@@ -407,6 +416,9 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         }
     }
     async function showSymbol(item, request) {
+        const signature = declaredSignature(item);
+        if (signature)
+            details.append(element("p", signature, "meta"));
         const edges = mapView.response?.edges.filter((edge) => edge.source === item.id || edge.target === item.id) ?? [];
         if (edges.length)
             details.append(button("Symbol relations · " + edges.length, () => showRelationList(edges, item.name), "detail-btn"));

@@ -16,6 +16,25 @@ export const scopeLabels: Record<ScopeClass, string> = {
   internal: "Internal", boundary: "Outside scope (in repository)", external: "External", untargeted: "No linked target",
 };
 
+export function declaredSignature(item: StudioItem) {
+  if (item.kind !== "function" && item.kind !== "method") return null;
+  const parameters = item.parameters ?? [];
+  if (!item.signature_complete && !parameters.length && item.returns == null) return "Declared signature absent";
+  const input = parameters.map((parameter) => `${parameter.name}: ${parameter.annotation ?? "absent"}`).join(", ");
+  return `(${input}) → ${item.returns ?? "absent"}${item.signature_complete ? "" : " · incomplete"}`;
+}
+
+export function externalResources(response: MapResponse) {
+  const resources = new Map<string, StudioEdge[]>();
+  for (const edge of response.edges) {
+    if (edge.scope_class !== "external" || edge.target === null) continue;
+    const records = resources.get(edge.target);
+    if (records) records.push(edge);
+    else resources.set(edge.target, [edge]);
+  }
+  return resources;
+}
+
 export function mapDisplayCounts(response: MapResponse, shown: ReadonlySet<string>) {
   const counts = {
     internal: { ...response.scope_counts.internal },

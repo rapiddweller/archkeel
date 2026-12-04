@@ -54,6 +54,7 @@
       "packages": [],
       "exact_modules": [
         "studio.studio.src.explorer_x2d_map_x2e_ts",
+        "studio.studio.src.explorer_x2d_map_x2d_graph_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
         "studio.studio.src.explorer_x2d_tree_x2e_ts",

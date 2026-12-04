@@ -40,6 +40,7 @@ _ROUTES = {
     "/explorer-map-view.js": ("explorer-map-view.js", "text/javascript; charset=utf-8"),
     "/explorer-map.css": ("explorer-map.css", "text/css; charset=utf-8"),
     "/explorer-map-layout.js": ("explorer-map-layout.js", "text/javascript; charset=utf-8"),
+    "/explorer-map-graph.js": ("explorer-map-graph.js", "text/javascript; charset=utf-8"),
     "/report-layout.js": ("report-layout.js", "text/javascript; charset=utf-8"),
     "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
     "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),

@@ -1,94 +1,11 @@
 import { canvas, cards, details, get, showError, viewport } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 import { api } from "./studio-api.js";
+import { buildArchitectureGraph, mapCardWidth } from "./explorer-map-graph.js";
+import { externalResources } from "./explorer-map-view.js";
 let mapLayout = "groups";
-export const mapCardWidth = 224;
-function mapGraph(response, heights, mode, edgeName) {
-    const { parent, groups, edges } = response;
-    const items = response.items;
-    const included = new Set([...items, ...groups].map((node) => node.id));
-    const drawn = edges.filter((edge) => edge.drawn && edge.target !== null);
-    const graphEdges = drawn.filter((edge) => edge.scope_class === "internal");
-    const ranked = new Set(items.flatMap((item) => item.layer_rank === undefined ? [] : [item.layer_rank])).size > 1;
-    const compact = !ranked && !graphEdges.length;
-    const graphRoot = "map-root";
-    const children = new Map();
-    const options = {
-        "elk.algorithm": compact ? "rectpacking" : "layered",
-        "elk.direction": ranked ? "UP" : mode === "down" || mode === "groups" && items.length > 4 && graphEdges.length > 8 ? "DOWN" : "RIGHT",
-        "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
-        "elk.padding": "[top=24,left=24,bottom=24,right=24]",
-        "elk.separateConnectedComponents": String(!ranked), "elk.spacing.nodeNode": "32",
-        "elk.layered.spacing.nodeNodeBetweenLayers": ranked ? "18" : "42",
-        "elk.rectpacking.widthApproximation.targetWidth": "936",
-        "elk.aspectRatio": "1.5",
-        ...(ranked ? { "elk.partitioning.activate": "true" }
-            : graphEdges.length > 8 ? { "elk.layered.wrapping.strategy": "MULTI_EDGE" } : {}),
-    };
-    const nodeId = (id) => "node:" + id;
-    const groupChildren = (id) => {
-        const existing = children.get(id);
-        if (existing)
-            return existing;
-        const nodes = [];
-        children.set(id, nodes);
-        return nodes;
-    };
-    const append = (owner, node) => {
-        const id = owner && owner !== parent && included.has(owner) ? nodeId(owner) : graphRoot;
-        groupChildren(id).push(node);
-    };
-    for (const group of groups) {
-        const id = nodeId(group.id);
-        const header = heights.get(group.id) ?? 35;
-        append(group.parent, {
-            id, children: groupChildren(id), width: mapCardWidth, height: 64,
-            layoutOptions: {
-                ...(compact ? { "elk.algorithm": "rectpacking" } : {}),
-                "elk.padding": `[top=${header + 17},left=22,bottom=22,right=22]`, "elk.aspectRatio": "0.8",
-                "elk.rectpacking.widthApproximation.targetWidth": "400",
-            },
-        });
-    }
-    for (const item of [...items].sort((a, b) => (a.layer_rank ?? Infinity) - (b.layer_rank ?? Infinity) || a.id.localeCompare(b.id))) {
-        append(item.parent, {
-            id: nodeId(item.id), width: mapCardWidth,
-            height: heights.get(item.id) ?? 0,
-            layoutOptions: ranked && item.layer_rank !== undefined
-                ? { "elk.partitioning.partition": String(item.layer_rank) } : undefined,
-        });
-    }
-    // A stable subset guides dense placement. Every measured edge remains available for focus.
-    const represented = (compact ? [] : placementEdges(graphEdges, ranked ? 12 : 24)).map((edge) => {
-        const text = edgeName(edge);
-        return { id: edge.id, sources: [nodeId(edge.source)], targets: [nodeId(edge.target)],
-            labels: graphEdges.length > 8 ? [] : [{ id: "label:" + edge.id, text, width: Math.min(225, text.length * 7 + 16), height: 26 }] };
-    });
-    return {
-        graph: { id: graphRoot, children: children.get(graphRoot) ?? [], edges: represented, layoutOptions: options },
-        expected: {
-            nodeIds: items.map((item) => nodeId(item.id)), frameIds: groups.map((group) => nodeId(group.id)),
-            edgeIds: represented.map(({ id }) => id), labelIds: represented.flatMap((edge) => edge.labels?.map(({ id }) => id) ?? []),
-        },
-        edges: drawn,
-    };
-}
-function placementEdges(edges, limit) {
-    if (edges.length <= limit)
-        return edges;
-    const degree = new Map();
-    return [...edges].sort((a, b) => Number(b.origin === "declared") - Number(a.origin === "declared")
-        || (b.count ?? 1) - (a.count ?? 1) || a.id.localeCompare(b.id))
-        .filter((edge) => {
-        const count = degree.get(edge.source) ?? 0;
-        if (count === 2)
-            return false;
-        degree.set(edge.source, count + 1);
-        return true;
-    }).slice(0, limit);
-}
-export async function layoutMap(response, heights, edgeName, mode = mapLayout) {
-    const { graph, expected, edges } = mapGraph(response, heights, mode, edgeName);
+export async function layoutMap(response, heights, edgeName, mode = mapLayout, ports = [], offsets = new Map()) {
+    const { graph, expected, edges, portRoutes, boundTargets } = buildArchitectureGraph(response, heights, ports, offsets, mode, edgeName);
     const placement = globalThis.ArchkeelReportPlacement;
     const model = await placement.layout(graph);
     const graphNodes = [];
@@ -98,12 +15,23 @@ export async function layoutMap(response, heights, edgeName, mode = mapLayout) {
     };
     graph.children.forEach(walk);
     const decoded = placement.decodeLayout(model, expected);
+    for (const [id, routes] of portRoutes) {
+        decoded.routes.set(id, { d: routes.map((route) => decoded.routes.get(route)?.d).join(" ") });
+    }
+    const guides = new Set(decoded.routes.keys());
     const width = Math.max(model.width, mapCardWidth + 48);
     const fitHeight = model.height;
-    if (!response.stubs.length)
-        return { ...decoded, width, height: fitHeight, fitHeight, graphNodes, edges, heights };
-    const left = width + 50;
-    let y = 52;
+    const underlay = { width, height: fitHeight };
+    const portAnchors = new Map();
+    const externalCount = externalResources(response).size;
+    if (!response.stubs.length && !externalCount) {
+        return { ...decoded, width, height: fitHeight, fitHeight, graphNodes, edges, heights, portRoutes, boundTargets, portAnchors, guides, underlay };
+    }
+    const left = width + 30;
+    const right = left + mapCardWidth + 28;
+    const external = externalCount ? { left, right, top: 24, bottom: 72 + Math.min(externalCount, 5) * 32 } : undefined;
+    const top = external ? external.bottom + 16 : 24;
+    let y = top + 28;
     for (const stub of response.stubs) {
         const id = "node:" + stub.id;
         const height = heights.get(stub.id) ?? 0;
@@ -111,10 +39,15 @@ export async function layoutMap(response, heights, edgeName, mode = mapLayout) {
         decoded.positions[id] = { x: left + 14, y };
         y += height + 12;
     }
-    const right = left + mapCardWidth + 28;
+    for (const port of ports) {
+        const at = decoded.positions["node:" + port.node];
+        if (at)
+            portAnchors.set(port.id, { x: at.x - 8, y: at.y + (offsets.get(port.id) ?? 24) - 4 });
+    }
     const bottom = Math.max(fitHeight, y);
-    return { ...decoded, width: right + 24, height: bottom + 12, fitHeight, graphNodes, edges, heights,
-        margin: { left, right, top: 24, bottom } };
+    return { ...decoded, width: right + 24, height: bottom + 12, fitHeight: Math.max(fitHeight, external?.bottom ?? 0),
+        graphNodes, edges, heights, portRoutes, boundTargets, portAnchors, guides, underlay, external,
+        margin: response.stubs.length ? { left, right, top, bottom } : undefined };
 }
 export function mapRoutes(layout, edges) {
     if (edges.every((edge) => layout.routes.has(edge.id)))
@@ -131,13 +64,29 @@ export function mapRoutes(layout, edges) {
     for (const [id, frame] of Object.entries(frames))
         positions[id] = { x: frame.left, y: frame.top };
     const nodeSizes = Object.fromEntries(layout.graphNodes.filter((node) => !node.children && available(node.id)).map(({ id, width, height }) => [withoutPrefix(id), { width, height }]));
+    const originals = new Map();
+    const routes = edges.filter((edge) => !layout.routes.has(edge.id)).flatMap((edge) => {
+        const targets = layout.boundTargets.get(edge.id) ?? [edge.target];
+        return targets.map((target) => {
+            const anchor = layout.portAnchors.get(target);
+            const id = anchor ? JSON.stringify([edge.id, target]) : edge.id;
+            if (anchor) {
+                positions[target] = anchor;
+                nodeSizes[target] = { width: 8, height: 8 };
+                originals.set(id, edge.id);
+            }
+            return { id, source: edge.source, target, relationshipKind: edge.kind === "call" ? "calls" : edge.kind };
+        });
+    });
     const result = globalThis.ArchkeelReportLayout.routeUmlRelationships({
-        positions, nodeSizes, edges: edges.filter((edge) => !layout.routes.has(edge.id))
-            .map((edge) => ({ ...edge, relationshipKind: edge.kind === "call" ? "calls" : edge.kind })),
+        positions, nodeSizes, edges: routes,
         frames, cardWidth: mapCardWidth, gap: 24, laneGap: 18, rowGap: 34,
     });
-    for (const route of result)
-        layout.routes.set(route.edgeId, route);
+    for (const route of result) {
+        const id = originals.get(route.edgeId) ?? route.edgeId;
+        const prior = layout.routes.get(id);
+        layout.routes.set(id, { d: prior ? `${prior.d} ${route.d}` : route.d });
+    }
     return layout.routes;
 }
 export function showMapLayoutControls(show) {
@@ -202,9 +151,12 @@ export function zoomMap(delta, whole = false) {
     const inset = 2 * parseFloat(getComputedStyle(canvas).paddingInlineEnd);
     const canvasFit = (viewport.clientWidth - inset - 12) / plane.offsetWidth;
     const fitHeight = Number(plane.dataset.fitHeight);
+    const room = viewport.clientHeight - 58;
+    const fullHeightFit = room / plane.offsetHeight;
+    const heightFit = whole || fullHeightFit >= .60 ? fullHeightFit : room / fitHeight;
     const scale = delta
         ? Math.max(.12, Math.min(2.4, (parseFloat(plane.style.zoom) || 1) * (delta > 0 ? 1.2 : 1 / 1.2)))
-        : Math.max(whole || !details.hidden ? .12 : .58, Math.min(1.24, canvasFit, (viewport.clientHeight - 58) / fitHeight));
+        : Math.max(whole || !details.hidden ? .12 : .60, Math.min(1.24, canvasFit, heightFit));
     plane.style.zoom = String(scale);
     get("zoom-level").textContent = Math.round(scale * 100) + "%";
     get("zoom-in").disabled = scale >= 2.4;
@@ -214,7 +166,7 @@ export function zoomMap(delta, whole = false) {
     return true;
 }
 export async function loadMapScope(current, active) {
-    const view = current.id === "system" ? "components" : "hierarchy";
+    const view = current.id === "system" || current.kind === "part" ? "components" : "hierarchy";
     let scope;
     let cursor = null;
     const cursors = new Set();

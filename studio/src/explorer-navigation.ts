@@ -92,7 +92,7 @@ export function createNavigation(
       try {
         showMapResponse(response, actions, prepared);
         notice.dataset.scopeState = "complete";
-        if (current.id.startsWith("definition:")) await actions.showSymbol(current, request);
+        if (current.declaration_evidence !== undefined) await actions.showSymbol(current, request);
       } catch (error) {
         failed(error);
       }

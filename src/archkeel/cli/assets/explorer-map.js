@@ -1,7 +1,8 @@
 import { button, cards, details, element, get, notice, showError, svgElement } from "./studio-dom.js";
 import { known, pageTrails, state, system } from "./studio-state.js";
-import { bindMapLayouts, bindMapPanes, inspector, layoutMap, mapCardWidth, mapPosition, mapRoutes, panMapTo, placeMapLabel, showMapLayoutControls, showMapPanes, structure, zoomMap } from "./explorer-map-layout.js";
-import { derivedMapGroup, mapDisplayCounts, mapEdgeName, mapView, originLabels, relationDirection, relationLabel } from "./explorer-map-view.js";
+import { bindMapLayouts, bindMapPanes, inspector, layoutMap, mapPosition, mapRoutes, panMapTo, placeMapLabel, showMapLayoutControls, showMapPanes, structure, zoomMap } from "./explorer-map-layout.js";
+import { architecturePorts, mapCardWidth } from "./explorer-map-graph.js";
+import { declaredSignature, derivedMapGroup, externalResources, mapDisplayCounts, mapEdgeName, mapView, originLabels, relationDirection, relationLabel } from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, itemKind, itemLanguage, paintCards, umlCard } from "./explorer-uml.js";
 export function mapScope(item, query) {
@@ -76,14 +77,17 @@ export function appendSelectionNotes(item, showAggregates) {
 }
 function mapCard(item, actions, response) {
     const card = umlCard(item, item.stub ? { ...actions, select: actions.open } : actions, false);
-    if (item.kind === "layer")
+    if (item.kind === "part")
+        card.classList.add("map-part-underlay");
+    if (item.kind === "layer" && item.layer_rank !== undefined)
         card.classList.add("map-layer");
     if (item.collapsed)
         card.classList.add("map-collapsed");
     if (derivedMapGroup(item) || item.kind === "component" && response.coverage?.observed_only) {
         const stereotype = card.querySelector(".uml-stereotype");
-        const description = item.kind === "layer" && item.layer_rank !== undefined
-            ? "Layer " + (item.layer_rank + 1) : itemKind(item, true) + " · " + itemLanguage(item);
+        const description = item.kind === "layer"
+            ? item.layer_rank === undefined ? "Group" : "Layer " + (item.layer_rank + 1)
+            : itemKind(item, true) + " · " + itemLanguage(item);
         if (stereotype)
             stereotype.textContent = description;
         card.setAttribute("aria-label", description + " · " + item.name);
@@ -107,11 +111,9 @@ function mapCard(item, actions, response) {
         const mark = element("span", item.module_count.toLocaleString() + (item.module_count === 1 ? " module" : " modules"), "map-component-meta");
         head.append(mark);
     }
-    if (item.kind === "component" && item.public?.length) {
-        const entry = element("span", "Public surface", "map-public-entry");
-        entry.title = item.public[0];
-        head.append(entry);
-    }
+    const signature = declaredSignature(item);
+    if (signature)
+        head.append(element("span", signature, "map-signature"));
     const unresolved = item.kind === "part" ? unknownCalls(item, true) : null;
     if (unresolved)
         head.append(unresolved);
@@ -127,7 +129,8 @@ function groupTitle(group, actions, observed) {
         event.preventDefault();
         actions.open(group).catch(showError);
     });
-    title.append(element("small", itemKind(group, observed)), element("strong", group.name));
+    const kind = group.kind === "layer" && group.layer_rank === undefined ? "Group" : itemKind(group, observed);
+    title.append(element("small", kind), element("strong", group.name));
     const unresolved = unknownCalls(group, true);
     if (unresolved)
         title.append(unresolved);
@@ -144,19 +147,59 @@ export async function prepareMap(response, actions, mode) {
         card.style.width = mapCardWidth + "px";
         measurement.append(card);
     }
+    const ports = architecturePorts(response);
+    const markers = new Map();
+    for (const port of ports) {
+        const row = element("span", port.label, `map-port map-port-${port.kind} map-port-${port.side.toLowerCase()}`);
+        if (port.kind === "public")
+            row.classList.add("map-public-entry");
+        row.title = port.label;
+        row.dataset.port = port.id;
+        elements.get(port.node)?.append(row);
+        markers.set(port.id, row);
+    }
     cards.append(measurement);
     const heights = new Map([...elements].map(([id, card]) => [id, card.offsetHeight]));
+    const offsets = new Map(ports.map(({ id, node }) => {
+        const row = markers.get(id).getBoundingClientRect();
+        return [id, row.top + row.height / 2 - elements.get(node).getBoundingClientRect().top];
+    }));
     measurement.remove();
     for (const title of elements.values())
         if (title.classList.contains("map-group-title"))
             title.style.removeProperty("width");
-    return { elements, layout: await layoutMap(response, heights, mapEdgeName, mode) };
+    return { elements, layout: await layoutMap(response, heights, mapEdgeName, mode, ports, offsets) };
 }
-function paintMapScene({ layout, elements }, response) {
+function paintMapScene({ layout, elements }, response, actions) {
     const plane = element("section", "", "map-plane");
     plane.setAttribute("aria-label", "Architecture graph");
     plane.dataset.fitHeight = String(layout.fitHeight);
     mapPosition(plane, 0, 0, layout.width, layout.height);
+    const scope = state.ancestors.at(-1);
+    const component = state.ancestors.slice().reverse().find((item) => item.kind === "component");
+    const underlay = element("section", "", "map-scope-underlay");
+    underlay.dataset.scopeKind = component?.kind ?? scope?.kind ?? "system";
+    underlay.append(element("h2", response.parent === "system" ? "Application" : component?.name ?? scope?.name ?? response.parent));
+    mapPosition(underlay, 0, 0, layout.underlay.width);
+    underlay.style.height = layout.underlay.height + "px";
+    plane.append(underlay);
+    if (layout.external) {
+        const { left, right, top, bottom } = layout.external;
+        const resources = externalResources(response);
+        const margin = element("aside", "", "map-external");
+        margin.append(element("h3", "External resources · " + resources.size));
+        const list = element("div", "", "map-external-list");
+        for (const [id, edges] of resources) {
+            const name = edges[0].target_name ?? id;
+            const entry = button(name, () => actions.showRelationList(edges, name), "map-external-resource");
+            entry.title = name;
+            list.append(entry);
+        }
+        margin.append(list);
+        mapPosition(margin, left, top, right - left);
+        margin.style.height = bottom - top + "px";
+        plane.append(margin);
+    }
     if (layout.margin) {
         const { left, right, top, bottom } = layout.margin;
         const margin = element("div", "Outside scope · " + response.stubs.length, "map-boundary");
@@ -180,12 +223,14 @@ function paintMapScene({ layout, elements }, response) {
             throw new Error("The map group is missing: " + id);
         const frame = layout.frames["node:" + id];
         const owner = layout.frames["node:" + group.parent];
-        const parent = owner && group.parent ? ensureContainer(group.parent) : plane;
-        const section = element("section", "", "map-group " + group.kind);
+        const parent = owner && group.parent ? ensureContainer(group.parent) : underlay;
+        const kind = group.kind === "layer" && group.layer_rank === undefined ? "navigation-group" : group.kind;
+        const section = element("section", "", "map-group " + kind);
         section.setAttribute("aria-label", group.name);
         section.dataset.group = id;
         section.append(elements.get(id));
         mapPosition(section, frame.left - (owner?.left ?? 0), frame.top - (owner?.top ?? 0), frame.right - frame.left, frame.bottom - frame.top);
+        section.style.height = frame.bottom - frame.top + "px";
         parent.append(section);
         containers.set(id, section);
         return section;
@@ -202,7 +247,7 @@ function paintMapScene({ layout, elements }, response) {
             throw new Error("The map item has no size: " + item.id);
         mapPosition(card, at.x - (parent?.left ?? 0), at.y - (parent?.top ?? 0), size.width);
         card.style.minHeight = size.height + "px";
-        (parent ? containers.get(item.parent ?? "") ?? plane : plane).append(card);
+        (item.stub ? plane : parent ? containers.get(item.parent ?? "") ?? underlay : underlay).append(card);
     }
     cards.replaceChildren(plane);
     return { plane, svg, layout, shown: new Set() };
@@ -224,6 +269,9 @@ function paintMapConnections(scene, showEvidence, showAggregates, focused) {
         const { x, y } = layout.positions[id];
         return { left: x, top: y, right: x + width, bottom: y + height };
     });
+    for (const [id, frame] of Object.entries(layout.frames)) {
+        obstacles.push({ ...frame, bottom: frame.top + (layout.heights.get(id.slice(5)) ?? 35) });
+    }
     const grouped = new Map();
     for (const edge of layout.edges) {
         const key = ["import", "import_site"].includes(edge.kind)
@@ -231,10 +279,14 @@ function paintMapConnections(scene, showEvidence, showAggregates, focused) {
         grouped.set(key, [...(grouped.get(key) ?? []), edge]);
     }
     const ordered = [...grouped.values()].sort(([a], [b]) => Number(focused.has(b.id)) - Number(focused.has(a.id))
+        || Number(layout.portRoutes.has(b.id) || layout.boundTargets.has(b.id))
+            - Number(layout.portRoutes.has(a.id) || layout.boundTargets.has(a.id))
+        || Number(layout.guides.has(b.id)) - Number(layout.guides.has(a.id))
         || Number(b.origin === "declared") - Number(a.origin === "declared")
         || (b.count ?? 1) - (a.count ?? 1) || a.id.localeCompare(b.id));
     const margin = layout.margin;
-    const inside = ordered.filter(([edge]) => edge.scope_class === "internal").slice(0, 24);
+    const inside = ordered.filter(([edge]) => edge.scope_class === "internal")
+        .slice(0, Object.keys(layout.frames).length ? 14 : 24);
     const boundary = ordered.filter(([edge]) => edge.scope_class === "boundary"
         && (!margin || [edge.source, edge.target].every((id) => (layout.positions["node:" + id]?.y ?? 0) <= layout.fitHeight + 260 || focused.has(edge.id))))
         .slice(0, 10);
@@ -252,6 +304,7 @@ function paintMapConnections(scene, showEvidence, showAggregates, focused) {
         const group = svgElement("g", {
             "data-map-edge": edge.id, "aria-label": name, class: active ? "map-active-edge" : "",
             "data-scope-class": edge.scope_class,
+            "data-named-port": String(layout.portRoutes.has(edge.id) || layout.boundTargets.has(edge.id)),
         }, svg);
         svgElement("title", {}, group).textContent = `${originLabels[edge.origin]} · ${name}`;
         const style = "origin-" + edge.origin + (edge.kind === "import_site" ? " map-static" : "");
@@ -362,9 +415,8 @@ export function showMapResponse(response, actions, prepared) {
         paintCards(actions);
     }
     else {
-        mapView.scene = paintMapScene(prepared, response);
-        const ranks = new Set(response.items.flatMap((item) => item.layer_rank === undefined ? [] : [item.layer_rank]));
-        showMapLayoutControls(ranks.size < 2);
+        mapView.scene = paintMapScene(prepared, response, actions);
+        showMapLayoutControls(!response.groups.some((group) => group.layer_rank !== undefined));
         paintStructure(response, actions);
     }
     get("structure-toggle").disabled = false;
@@ -378,12 +430,14 @@ export function showMapResponse(response, actions, prepared) {
     focusMap(state.selected, actions.showEvidence, actions.showAggregates);
     if (response.edges.length) {
         notice.append(" ", button(mapSummary(response), () => actions.showRelationList(response.edges, "Map relations", response, mapView.scene?.shown), "map-summary"));
-        const legend = element("span", "", "map-legend");
+    }
+    const legend = element("span", "", "map-legend");
+    legend.append(element("span", "Underlay", "legend-underlay"), element("span", "Public interface", "legend-port"), element("span", "Dependency", "legend-dependency"));
+    if (response.edges.length)
         for (const [origin, text] of Object.entries(originLabels)) {
             legend.append(element("span", text, "origin-" + origin));
         }
-        notice.append(legend);
-    }
+    notice.append(legend);
     zoomMap(0);
 }
 export function bindMap(actions, showScope) {
@@ -403,7 +457,7 @@ export function bindMap(actions, showScope) {
         if (ticket !== layoutSwitch || previous !== mapView.scene || request !== state.request)
             return;
         const active = [...previous.plane.querySelectorAll(".map-active-edge")].map((edge) => edge.getAttribute("data-map-edge"));
-        const scene = paintMapScene(result, response);
+        const scene = paintMapScene(result, response, actions);
         mapView.scene = scene;
         commitLayout();
         focusMap(state.selected, actions.showEvidence, actions.showAggregates);

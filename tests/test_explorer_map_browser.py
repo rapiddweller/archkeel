@@ -386,13 +386,16 @@ def test_map_opens_owner_overview_and_animates_one_directed_edge(
                     "document.querySelector('[data-element=\"component:entry\"]').click()"
                 )
                 page.wait("document.querySelector('#details h2')?.textContent === 'Entry'")
-                for mode, dimension in [("down", "Height"), ("right", "Width")]:
+                for mode, axis in [("down", "top"), ("right", "left")]:
                     control = f'document.querySelector("[data-map-layout={mode}]")'
                     page.evaluate(control + ".click()")
                     page.wait(control + ".getAttribute('aria-pressed') === 'true'")
-                    plane = "document.querySelector('.map-plane')"
-                    other = "Height" if dimension == "Width" else "Width"
-                    assert page.evaluate(f"{plane}.offset{dimension} > {plane}.offset{other}")
+                    assert page.evaluate(f"""(() => {{
+                        const at = id => document
+                            .querySelector(`[data-element="component:${{id}}"]`)
+                            .getBoundingClientRect().{axis};
+                        return at('data') > at('entry');
+                    }})()""")
                     assert page.evaluate("document.querySelector('#details h2').textContent") == (
                         "Entry"
                     )
@@ -549,7 +552,7 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
             running.result(timeout=5)
 
 
-def test_expanded_group_highlights_relations(tmp_path: Path) -> None:
+def test_group_keeps_evidence_without_becoming_a_dependency_endpoint(tmp_path: Path) -> None:
     snapshot = tmp_path / "cache" / "groups.sqlite"
     topology = {
         "version": 1,
@@ -628,7 +631,7 @@ def test_expanded_group_highlights_relations(tmp_path: Path) -> None:
                 )
                 assert (
                     page.evaluate("document.querySelectorAll('.map-edges [data-map-edge]').length")
-                    > 0
+                    == 0
                 )
                 page.evaluate(
                     "document.querySelector('[data-element=\"module:a.first.one\"]').click()"
@@ -653,23 +656,11 @@ def test_expanded_group_highlights_relations(tmp_path: Path) -> None:
                         page.evaluate(
                             "document.querySelectorAll('.map-edges [data-map-edge]').length"
                         )
-                        > 0
+                        == 0
                     )
-                    assert page.evaluate("""(() => {
-                      const source = document.querySelector('[data-element="module:a.first.one"]');
-                      const target = [...document.querySelectorAll('.map-plane .uml-card')]
-                        .find(node => node.textContent.includes('second'));
-                      const path = document.querySelector(
-                        '.map-edges [data-map-edge] path[marker-end]');
-                      if (!source || !target || !path) return false;
-                      const point = at => path.getPointAtLength(at)
-                        .matrixTransform(path.getScreenCTM());
-                      const near = (p, rect) => Math.hypot(
-                        Math.max(rect.left - p.x, 0, p.x - rect.right),
-                        Math.max(rect.top - p.y, 0, p.y - rect.bottom)) < 5;
-                      return near(point(0), source.getBoundingClientRect()) &&
-                        near(point(path.getTotalLength()), target.getBoundingClientRect());
-                    })()""")
+                    assert page.evaluate(
+                        "document.querySelector('#details').textContent.includes('Outgoing Import')"
+                    )
 
         finally:
             server.shutdown()
