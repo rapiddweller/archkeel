@@ -506,7 +506,7 @@ def query(
                 _text(args, "focus", ""),
             )
         if operation == "source":
-            return result | _source(db, root, args)
+            return {**result, **_source(db, root, args)}
         if operation == "evidence":
             return result | _relation_evidence(db, args)
         if operation == "story":

@@ -193,8 +193,14 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
             }
         ],
     }
-    valid = {"path": "app.py", "start": 2, "line": 3, "lines": ["", "def first():"]}
-    replies = iter([dict(valid, lines=[42]), valid])
+    valid = {
+        "path": "app.py",
+        "start": 2,
+        "line": 3,
+        "lines": ["", "def first():"],
+        "truncated_lines": [3],
+    }
+    replies = iter([dict(valid, lines=[42]), dict(valid, truncated_lines=[4]), valid])
 
     def query(_path, _root, operation, arguments):
         assert operation == "source"
@@ -213,16 +219,20 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     )
                     link = "document.querySelector('#details button[title=\"app.py:3\"]')"
                     page.wait(link + " !== null")
-                    page.evaluate(link + ".click()")
-                    page.wait(
+                    invalid = (
                         "document.getElementById('notice').textContent === 'Invalid source reply.'"
                     )
-                    assert page.evaluate("document.querySelector('.story-board') !== null")
+                    for _ in range(2):
+                        page.evaluate("document.getElementById('notice').replaceChildren()")
+                        page.evaluate(link + ".click()")
+                        page.wait(invalid)
+                        assert page.evaluate("document.querySelector('.story-board') !== null")
                     page.evaluate(link + ".click()")
                     page.wait("document.querySelector('.source .marked') !== null")
-                    assert page.evaluate(
-                        "document.querySelector('.source .marked').textContent"
-                    ) == ("   3  def first():")
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked').textContent")
+                        == "   3  def first(): [Line continues; text omitted.]"
+                    )
                     page.evaluate(
                         "[...document.querySelectorAll('#details button')]"
                         ".find(button => button.textContent === 'Back to Story').click()"

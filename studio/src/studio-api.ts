@@ -26,6 +26,7 @@ interface SourceExcerpt {
   start: number;
   line: number;
   lines: string[];
+  truncated_lines: number[];
 }
 
 function isLineNumber(value: unknown): value is number {
@@ -38,8 +39,13 @@ function decodeSource(value: unknown): SourceExcerpt {
       "start" in value && isLineNumber(value.start) &&
       "line" in value && isLineNumber(value.line) &&
       "lines" in value && Array.isArray(value.lines) &&
-      value.lines.every((line: unknown) => typeof line === "string")) {
-    return { path: value.path, start: value.start, line: value.line, lines: value.lines };
+      value.lines.every((line: unknown) => typeof line === "string") &&
+      "truncated_lines" in value && Array.isArray(value.truncated_lines)) {
+    const { path, start, line, lines, truncated_lines } = value;
+    if (truncated_lines.every((number: unknown) =>
+      isLineNumber(number) && number >= start && number - start < lines.length)) {
+      return { path, start, line, lines, truncated_lines };
+    }
   }
   throw new Error("Invalid source reply.");
 }

@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
+from typing import Literal, TypedDict
 
 from .explorer_source import Row, _number, _source_path, _text
 from .explorer_store import SnapshotIdentity
@@ -182,8 +183,14 @@ def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
         )
 
 
-def _untrusted(text: str) -> Row:
-    return {"text": text[:_TEXT_CHARS], "untrusted": True}
+class _UntrustedText(TypedDict):
+    text: str
+    untrusted: Literal[True]
+    truncated: bool
+
+
+def _untrusted(text: str) -> _UntrustedText:
+    return {"text": text[:_TEXT_CHARS], "untrusted": True, "truncated": len(text) > _TEXT_CHARS}
 
 
 def _bounded(answer: Row) -> Row:
