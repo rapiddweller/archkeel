@@ -180,15 +180,10 @@ pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
 
 /// An excluded file can hold a rule only if it can change facts in its read set.
 pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
-    let (roots, exact) = model.parent_scopes();
-    let selects = |name: &str| {
-        !model.is_mount()
-            || roots.iter().any(|root| in_scope(name, root))
-            || exact.iter().any(|module| module == name)
-    };
-    // The observed domain cannot decide membership for a file the collector did not read.
     let affected = |module| {
-        let read = read_set(model, rule, module, selects);
+        let read = read_set(model, rule, module, |name| {
+            model.source_scope_contains(name)
+        });
         read.layout || read.any()
     };
     let excluded = model.excluded_sources();

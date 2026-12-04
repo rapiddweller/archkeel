@@ -57,6 +57,10 @@ impl Domain {
         self.names.contains(module)
     }
 
+    pub(crate) fn source_scope_contains(&self, module: &str) -> bool {
+        self.below_roots(module) || self.exact.iter().any(|name| name == module)
+    }
+
     pub(crate) fn below_roots(&self, package: &str) -> bool {
         self.roots.iter().any(|root| in_scope(package, root))
     }

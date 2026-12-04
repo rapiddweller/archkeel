@@ -126,7 +126,7 @@ impl Model {
             }
             None => ownership::owners(&components, modules.iter()),
         };
-        // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
+        // Eval reads the pairs in each rule's scope, even when the tree keeps them for run coverage.
         let pairs = pair_gaps::pairs(&components, &graph);
         let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
@@ -320,6 +320,13 @@ impl Model {
         self.domain
             .as_ref()
             .is_none_or(|domain| domain.selects(module))
+    }
+
+    /// True when the declared source scope contains this name, even without an observed file.
+    pub fn source_scope_contains(&self, module: &str) -> bool {
+        self.domain
+            .as_ref()
+            .is_none_or(|domain| domain.source_scope_contains(module))
     }
 
     /// True when a package of the reply lies below a package of the parent of this mount

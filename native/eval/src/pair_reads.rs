@@ -126,7 +126,7 @@ pub(crate) fn missing_assignment(model: &Model, gap: &PairGap, scope: &str) -> b
             .zip(gap.owners)
             .any(|(name, owner)| {
                 owner.is_none()
-                    && model.selects(name)
+                    && model.source_scope_contains(name)
                     && in_scope(name, scope)
                     && !model
                         .graph()
