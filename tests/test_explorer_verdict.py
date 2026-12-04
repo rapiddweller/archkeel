@@ -143,7 +143,11 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
     assert row["at"] == f"{ENTITIES}:{line}"
     assert row["fact_id"]
     assert row["evidence_ids"]
-    assert row["reason"] == {"text": "dynamic_import: eval", "untrusted": True}
+    assert row["reason"] == {
+        "text": "dynamic_import: eval",
+        "untrusted": True,
+        "truncated": False,
+    }
     assert row["accepted_by_baseline"] is False
     assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
 
