@@ -739,7 +739,7 @@
         "archkeel.cli.core_schema"
       ],
       "responsibilities": [
-        "Check a frame against the one JSON schema that the core generates from its types (`schema/archkeel-core-frame-2.schema.json`). The shell keeps no list of frame keys."
+        "Check Core results against the JSON schemas that the Core generates from its types."
       ],
       "forbidden_responsibilities": [
         "Decide a verdict, read a frame field for its meaning, or start a process."
@@ -756,6 +756,7 @@
       "public": [
         "archkeel.cli.core_schema:budget",
         "archkeel.cli.core_schema:check_frame",
+        "archkeel.cli.core_schema:check_contract",
         "archkeel.cli.core_schema:check_refusal",
         "archkeel.cli.core_schema:frame_variants",
         "archkeel.cli.core_schema:schema_file"
@@ -868,6 +869,11 @@
         {
           "component": "json",
           "rationale": "Read the topology and the system declared by the frame."
+        },
+        {
+          "component": "schema",
+          "rationale": "Validate the Core contract result before publication.",
+          "decided_by": "architect"
         },
         {
           "component": "launch",

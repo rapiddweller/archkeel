@@ -21,6 +21,7 @@ from .core_json import CoreError
 
 _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
+_CONTRACT_NAME: Final = "archkeel-core-contract-1.schema.json"
 # Keywords that describe and never constrain.
 _NOTES: Final = frozenset({"$schema", "title", "description", "format", "$defs"})
 _CHECKS: Final = frozenset(
@@ -101,6 +102,11 @@ def check_frame(frame: object) -> None:
 def check_refusal(refusal: object) -> None:
     """Refuse a stderr refusal that the refusal schema does not accept."""
     _check(refusal, _REFUSAL_NAME, "refusal")
+
+
+def check_contract(contract: object) -> None:
+    """Refuse a contract result that the Core schema does not accept."""
+    _check(contract, _CONTRACT_NAME, "contract")
 
 
 def _check(value: object, name: str, what: str) -> None:

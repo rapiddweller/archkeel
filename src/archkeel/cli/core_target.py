@@ -15,6 +15,7 @@ from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 from .core_binary import confirm
 from .core_json import CoreError, as_object, as_text, as_text_list, as_texts
+from .core_schema import check_contract
 from .native_scan import SCAN_PROTOCOL, exchange
 
 
@@ -95,6 +96,8 @@ class ContractResult:
     components: tuple[Component, ...]
     requires: tuple[Require, ...]
     layers: tuple[LayerOrder, ...]
+    git_head: str | None
+    dirty: bool | None
 
 
 def _rows(value: object, field: str) -> tuple[Row, ...]:
@@ -149,7 +152,9 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
     if status != 0:
         raise CoreError(f"the Core contract operation failed with exit {status}")
     try:
-        document = as_object(json.loads(raw), "contract")
+        value: object = json.loads(raw)
+        check_contract(value)
+        document = as_object(value, "contract")
         issues: tuple[Issue, ...] = tuple(
             {
                 "kind": IssueKind(as_text(row["kind"], "issue.kind")),
@@ -186,7 +191,13 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
             }
             for row in _rows(document["layers"], "layers")
         )
-        return ContractResult(ContractRevision(digest, files), components, requires, layers)
+        git_head = _optional_text(document.get("git_head"), "git_head")
+        dirty = document.get("dirty")
+        if dirty is not None and not isinstance(dirty, bool):
+            raise CoreError("the Core contract dirty field is not a boolean")
+        return ContractResult(
+            ContractRevision(digest, files), components, requires, layers, git_head, dirty
+        )
     except (KeyError, ValueError, UnicodeDecodeError) as error:
         raise CoreError("the Core gave an invalid contract result") from error
 
