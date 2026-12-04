@@ -7,11 +7,16 @@ Each test loads a real page of this repository over a local server, acts as a us
 click, Back) and reads the state of the Explorer, its URL and the browser history.
 """
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.request import urlopen
 
 import pytest
+from core_support import ROOT
 from explorer_support import Browser, browser, serve, write_pages
+from test_collector_false_pass_ts_outside_script import _page_contract
+from ts_validate import _validate
 
 SYSTEM = "docs/architecture/architecture-system.json"
 PAGES: dict[str, tuple[str | None, str, *tuple[str, ...]]] = {
@@ -84,6 +89,70 @@ def test_selection_opens_details_and_drilling_closes_them(site: str, page: Brows
     page.evaluate("ArchkeelFlow.dispatch({type: 'openLevel', id: 'PART:shell'})")
     page.settle()
     assert (page.state()["scope"], page.state()["details"]) == ("PART:shell", False)
+
+
+def test_emitted_report_binds_flow_fragments_and_runs_in_browser(
+    site: str, page: Browser, release_core: Path, tmp_path: Path
+) -> None:
+    page.open(f"{site}/system.html")
+    page.evaluate("document.querySelector('#flow [data-uml-id=\"PART:shell\"]').focus()")
+    page.press(" ")
+    assert (page.state()["selection"], page.state()["details"]) == ("PART:shell", True)
+
+    with urlopen(f"{site}/system.html") as response:  # noqa: S310 - the local fixture server
+        emitted = response.read().decode("utf-8")
+    manifest_path = "native/report/assets/explorer/flow.assembly.json"
+    manifest = json.loads((ROOT / manifest_path).read_text())
+    page_path = "native/report/assets/explorer/report.html"
+    sources = [*manifest["parts"], manifest["artifact"], manifest_path]
+    files = {path: (ROOT / path).read_text() for path in sources}
+    files.update(
+        {
+            page_path: emitted,
+            "architecture-contract.json": json.dumps(_page_contract(premise=True)),
+            "tsconfig.json": json.dumps(
+                {"compilerOptions": {"allowJs": True}, "files": manifest["parts"]}
+            ),
+            "archkeel.toml": (
+                '[scan]\nlanguage = "typescript"\n'
+                'roots = ["native/report/assets/explorer"]\nnamespace = "app"\n'
+                'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+                f'assembly_manifest = "{manifest_path}"\nassembly_page = "{page_path}"\n'
+            ),
+        }
+    )
+    frame = _validate(tmp_path, release_core, files)["frame"]
+    context = json.dumps(frame)
+    assert "The declared assembly context is incomplete" not in context, frame
+    assert "Runtime dispatch coverage for the assembled context is incomplete" in context, frame
+    assert frame["window_inventory"]["WINDOWS-ACCEPTED"]["complete"] is False, frame
+    windows = frame.get("windows", {}).get("WINDOWS-ACCEPTED", [])
+    locations = [
+        frame["locations"][evidence]
+        for window in windows
+        for evidence in window["evidence"]
+        if evidence in frame["locations"]
+    ]
+    start = "native/report/assets/explorer/flow/start.js"
+    state = "native/report/assets/explorer/flow/state.js"
+    global_line = next(
+        i for i, line in enumerate(files[start].splitlines(), 1) if "window.ArchkeelFlow =" in line
+    )
+    local_line = next(
+        i
+        for i, line in enumerate(files[state].splitlines(), 1)
+        if 'historyMode = "replace";' in line
+    )
+    assert any(
+        (window.get("runtime_site") or {}).get("path") == start
+        and any(
+            frame["locations"].get(evidence, {}).get("line") == global_line
+            and frame["locations"].get(evidence, {}).get("path") == start
+            for evidence in window["evidence"]
+        )
+        for window in windows
+    ), frame
+    assert not any(row["path"] == state and row["line"] == local_line for row in locations), frame
 
 
 def first_module(page: Browser) -> str:
