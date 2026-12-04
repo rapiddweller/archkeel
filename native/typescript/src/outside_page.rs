@@ -32,6 +32,7 @@ pub(crate) struct PageScripts {
     pub(crate) base_uncertain: bool,
     pub(crate) import_map: bool,
     pub(crate) admission_incomplete: bool,
+    pub(crate) markup: Vec<std::ops::Range<usize>>,
 }
 
 /// Keep observed scripts even when another context cannot be classified.
@@ -43,6 +44,7 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         base_uncertain: false,
         import_map: false,
         admission_incomplete: false,
+        markup: Vec::new(),
     };
     let mut at = 0;
     while let Some(start) = find(&lower, b"<", at) {
@@ -77,8 +79,11 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
             let bounded = if matches!(open, b"<style" | b"<title") {
                 find(&lower, &close[..close.len() - 1], start) == Some(end - close.len())
             } else {
-                open == b"<svg" && bounded_svg(&lower, start, end)
+                open == b"<svg" && bounded_svg(&lower, start, end, &mut result.markup)
             };
+            if let Some(tag_close) = tag_end(&lower, start + open.len()) {
+                result.markup.push(start..tag_close + 1);
+            }
             if !bounded {
                 result.admission_incomplete = true;
             }
@@ -112,12 +117,24 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
             result.admission_incomplete = true;
             break;
         };
+        if tag_at(&lower, start, b"<script") {
+            if let Some(close) = tag_end(&lower, start + SCRIPT_TAG) {
+                result.markup.push(start..close + 1);
+            }
+        } else {
+            result.markup.push(start..end_tag + 1);
+        }
         at = end_tag + 1;
     }
     result
 }
 
-fn bounded_svg(data: &[u8], start: usize, end: usize) -> bool {
+fn bounded_svg(
+    data: &[u8],
+    start: usize,
+    end: usize,
+    markup: &mut Vec<std::ops::Range<usize>>,
+) -> bool {
     let Some(open_end) = tag_end(data, start + 4) else {
         return false;
     };
@@ -150,6 +167,7 @@ fn bounded_svg(data: &[u8], start: usize, end: usize) -> bool {
         let Some(next) = svg_tag(data, at, close, &mut stack) else {
             return false;
         };
+        markup.push(at..next);
         at = next;
     }
     stack.is_empty()

@@ -7,6 +7,58 @@ use archkeel_snapshot::test_tree::Tree;
 use crate::collect::tests::{assembled_facts, provenance, request};
 
 #[test]
+fn page_markup_does_not_confuse_script_text_with_an_independent_load() {
+    let first = "let historyMode = false;\n";
+    let second = "historyMode = true;\nlet oncanvas = 1;\noncanvas = 2;\n";
+    let artifact = format!("(function () {{\n{first}\n{second}}})();\n");
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    for (extra, standalone) in [
+        ("<p>&#183;</p>", false),
+        (
+            "<script type=\"application/json\">{\"oncanvas =\": \"&#183;\"}</script>",
+            false,
+        ),
+        ("<button onclick=\"load()\">Run</button>", true),
+        ("<a href=\"javascript:load()\">Run</a>", true),
+        ("<a href=\"java&#x73;cript:load()\">Run</a>", true),
+        ("<script src=\"b.js\"></script>", true),
+        (
+            "<script src=\"https://example.invalid/x.js\"></script>",
+            true,
+        ),
+        ("<svg><path onload=\"load()\"/></svg>", true),
+    ] {
+        let page = format!("<script>{artifact}</script>{extra}");
+        let tree = Tree::new(&[
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js"]}"#,
+            ),
+            ("assembly.json", manifest),
+            ("src/a.js", first),
+            ("src/b.js", second),
+            ("out.js", &artifact),
+            ("src/index.html", &page),
+        ]);
+        let mut request = request(&tree, true);
+        request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+            manifest: "assembly.json".to_owned(),
+            page: "src/index.html".to_owned(),
+        });
+        let facts = crate::collect::gather(&request, provenance(), true).0;
+        let found = facts.evidence.iter().any(|evidence| {
+            evidence.file == "src/b.js"
+                && evidence.excerpt == "historyMode = true"
+                && facts.gaps.iter().any(|gap| {
+                    gap.title == "Global write in a scanned module"
+                        && gap.evidence_ids.contains(&evidence.id)
+                })
+        });
+        assert_eq!(found, standalone, "{extra}");
+    }
+}
+
+#[test]
 fn report_like_page_keeps_unrelated_gaps_and_observes_inline_bytes() {
     let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
     let page = format!(

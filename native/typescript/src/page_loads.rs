@@ -59,12 +59,14 @@ impl Collection<'_> {
             .map(|(_, data)| data.clone())
             .or_else(|| self.snapshot.read(path));
         let Some(data) = data else {
+            self.mark_standalone(None);
             self.page_loads.push(
                 LoadSite::new(path, 1, None).fact(path, unresolved("cannot read the HTML page")),
             );
             return;
         };
         if std::str::from_utf8(&data).is_err() {
+            self.mark_standalone(None);
             self.page_loads.push(
                 LoadSite::new(path, 1, None)
                     .fact(path, unresolved("cannot decode the HTML page as UTF-8")),
@@ -110,7 +112,11 @@ impl Collection<'_> {
                 }
             }
         }
-        if crate::unselected::page_with_other_code(&data) {
+        if scripts
+            .markup
+            .iter()
+            .any(|range| crate::unselected::page_with_other_code(&data[range.clone()]))
+        {
             self.mark_standalone(None);
             self.page_loads.push(LoadSite::new(path, 1, None).fact(
                 path,
