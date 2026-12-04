@@ -60,7 +60,6 @@ See the [story format and query guide](https://github.com/rapiddweller/archkeel/
 ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
 Rule coverage depends on the language and the available evidence.
 Python and Dart support import and interface boundary checks.
-Python also checks direct function calls for `call_owner`.
 Dart checks cycles when the package map is complete.
 Unsupported or unproved cases remain UNKNOWN.
 Python and Dart can check named imports against a declared `interface_boundary`.

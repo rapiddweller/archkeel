@@ -10,7 +10,6 @@ What each language decides on main. The README quotes this block, and `tests/tes
 ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
 Rule coverage depends on the language and the available evidence.
 Python and Dart support import and interface boundary checks.
-Python also checks direct function calls for `call_owner`.
 Dart checks cycles when the package map is complete.
 Unsupported or unproved cases remain UNKNOWN.
 Python and Dart can check named imports against a declared `interface_boundary`.
@@ -83,7 +82,6 @@ the last two were fixed after it and are checked on main at `157dc8851`:
   `tests/test_collector_false_pass_ts_lookup.py`; a value that is only tested keeps its PASS.
 
 Main supports Rust and TypeScript projects, and the import rules of Python (AD-450) and Dart (AD-468) projects.
-The linked Python collector also proves direct function calls for `call_owner` (AD-1002).
 An open import route keeps call identity unproved. An unrelated open call does not hide a proven violation.
 A dynamic import, an import-system change and the other gaps of AD-450 can hold rules that read them.
 A contract can declare the reach of an `eval`, `exec`, `compile`, unpickler, loader or `__import__`
@@ -366,23 +364,6 @@ receipts keep their rows and aggregate verdict UNKNOWN. Only Python initializers
 with no AST statements may be unowned without breaking this proof; docstrings and
 imports are statements. An empty violation list is insufficient.
 
-Python `call_owner` supports stable plain top-level functions, plain parameter
-annotations, one typed parameter copied to a stable `self` field, proven default
-construction, and uniquely inherited method origins for an otherwise admitted
-receiver. Inheriting a default constructor alone remains UNKNOWN. Its native witnesses are
-limited to import-bound `random.random`, `random.Random` methods,
-`datetime.datetime.now`, and `secrets.token_hex`. Other external targets,
-constructors, dynamic attributes, custom allocation, descriptors, ambiguous
-inheritance, decorated functions/methods, and mutated or revoked bindings remain
-UNKNOWN. Dynamic `setattr` or `delattr` with an unresolved member name revokes
-native identities under the affected provider. It proves the declared static
-boundary, not runtime conformance. See
-[AD-252](architecture/decisions/ad-252-bounded-call-identity.md).
-This rule requires a source/contract/inventory/call-bound receipt for its exact
-claim and observation version; legacy saved observations cannot certify it.
-Re-observe pre-release artifacts with inventory-only proofs. These consistency
-bindings do not authenticate artifacts. Other language profiles do not support it.
-
 `bounded_numeric_operand` is Python syntax evidence for `%` and `%=` only. It
 selects written Name/Attribute terminal identifiers and proves bounded exact
 integer/Boolean literals, unary signs, powers and unique preceding aliases.
@@ -400,19 +381,6 @@ intervals, including defaults, remain UNKNOWN because their header scopes are no
 replayed independently. Literal operands remain provable; decorators stay in their
 outer scope.
 
-`forbidden_call_argument` requires a unique, statically proven target
-declaration and observed callable signature. Only explicit actuals with
-complete, valid bindings are considered; spreads, duplicates, missing
-signatures and unproven calls leave the scope UNKNOWN. Omitted defaults are not
-actuals. Calls without canonical binding carry `call_arguments: null`; a
-canonical call whose complete actual inventory cannot be tied to a bounded
-source excerpt also keeps its binding but carries null arguments and remains
-UNKNOWN for argument rules. Both cases differ from a proven call with an empty
-argument list. The first slice
-recognizes written string constants, including empty and adjacent literals;
-f-strings, concatenations and named expressions remain unclaimed. It does not
-check actual type compatibility. Argument facts require
-observation 2.5 and contract 3.10; older readers reject the new evidence.
 `forbidden_effect_under_condition` proves only declared Boolean parameters or members,
 truth/negation, `if`/`else`, ternary expressions, and early `return`/`raise` domination.
 It follows at most one unique private helper whose actuals bind to its observed signature.
