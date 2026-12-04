@@ -18,6 +18,7 @@ export interface DiagramPaint {
 }
 const bandChoices = new Map<string, Map<string, boolean>>();
 const text = (item: StudioItem) => item.display_name ?? item.name;
+const isPlanned = (item: StudioItem) => item.is_planned === true || item.planned === true;
 
 export function prepareDiagram(response: MapResponse, actions: MapActions): Prepared {
   const tiles = new Map<string, HTMLElement>();
@@ -36,9 +37,9 @@ export function prepareDiagram(response: MapResponse, actions: MapActions): Prep
     }
     if (stereotype) {
       const kind = item.layer && !groupIds.has(item.parent ?? "") ? item.layer : stereotype.textContent;
-      stereotype.textContent = item.planned ? `${kind} · planned` : kind;
+      stereotype.textContent = isPlanned(item) ? `${kind} · planned` : kind;
     }
-    if (item.planned) tile.classList.add("planned");
+    if (isPlanned(item)) tile.classList.add("planned");
     const signature = declaredSignature(item);
     if (signature) card.title += ` ${signature}`;
     if (item.kind === "module" && item.path) {

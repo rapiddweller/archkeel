@@ -30,7 +30,7 @@ def test_target_shows_its_revision_and_no_source_checks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     data = topology(["Edge", "Core"], 2, part=False, planned=False)
-    data["components"][0]["planned"] = True
+    data["components"][0].update(is_planned=True, planned=["edge-0:serve"])
     snapshot = publish(tmp_path, data)
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
@@ -57,6 +57,9 @@ def test_target_shows_its_revision_and_no_source_checks(
         assert page.evaluate(
             "!document.querySelector('.map-tile .uml-stereotype').textContent.includes('unknown')"
         )
+        page.evaluate("document.querySelector('.map-tile.planned [data-element]').click()")
+        page.evaluate("document.getElementById('inspector-toggle').click()")
+        page.wait("document.getElementById('details').innerText.includes('Planned public surface')")
 
 
 def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(

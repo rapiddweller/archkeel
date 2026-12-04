@@ -41,7 +41,8 @@ def topology(
             "part": "main" if part else None,
             "parent": None,
             "layer": layers[index // per_layer] if layers else None,
-            "planned": planned,
+            "is_planned": planned,
+            "planned": [f"{name}:serve"] if planned else [],
             "public": [f"{name}:open"] if index % 3 == 0 else [],
         }
         for index, name in enumerate(names)

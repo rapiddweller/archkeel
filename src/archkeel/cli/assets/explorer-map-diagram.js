@@ -8,6 +8,7 @@ import { paintEdges, routeEdges } from "./explorer-map-edges.js";
 import { itemKind, itemLanguage, umlCard } from "./explorer-uml.js";
 const bandChoices = new Map();
 const text = (item) => item.display_name ?? item.name;
+const isPlanned = (item) => item.is_planned === true || item.planned === true;
 export function prepareDiagram(response, actions) {
     const tiles = new Map();
     const ports = architecturePorts(response);
@@ -25,9 +26,9 @@ export function prepareDiagram(response, actions) {
         }
         if (stereotype) {
             const kind = item.layer && !groupIds.has(item.parent ?? "") ? item.layer : stereotype.textContent;
-            stereotype.textContent = item.planned ? `${kind} · planned` : kind;
+            stereotype.textContent = isPlanned(item) ? `${kind} · planned` : kind;
         }
-        if (item.planned)
+        if (isPlanned(item))
             tile.classList.add("planned");
         const signature = declaredSignature(item);
         if (signature)

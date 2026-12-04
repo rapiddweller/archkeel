@@ -74,6 +74,10 @@ function componentPublic(item: StudioItem) {
       if (name.identity !== name.display_name) section.append(element("code", name.identity));
     }
   }
+  if (Array.isArray(item.planned) && item.planned.length) {
+    section.append(element("h3", "Planned public surface"));
+    for (const name of item.planned) section.append(element("code", name));
+  }
   return section;
 }
 

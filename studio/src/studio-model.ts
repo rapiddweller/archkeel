@@ -10,7 +10,9 @@ export interface StudioItem {
   language?: string | null;
   languages?: string[];
   language_unknown?: boolean;
-  planned?: boolean;
+  // Planned public names of a declared but unbuilt component; `is_planned` marks the component.
+  planned?: boolean | string[] | null;
+  is_planned?: boolean;
   layer?: string | null;
   layer_rank?: number;
   stub?: boolean;
