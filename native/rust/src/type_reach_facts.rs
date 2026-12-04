@@ -53,17 +53,28 @@ impl Facts {
             .collect::<Option<_>>()?;
         while let Some(line) = lines.next() {
             let record: Value = serde_json::from_str(line).ok()?;
-            let kind = record.get("k")?.as_str()?;
-            match kind {
-                "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {
-                    if !record.get("test").map_or(Some(false), Value::as_bool)? {
-                        self.written.read(kind, &record, &names, target_kind)?;
-                    }
+            self.read_record(&record, &names, target_kind, lines.peek().is_none())?;
+        }
+        Some(())
+    }
+
+    fn read_record(
+        &mut self,
+        record: &Value,
+        names: &[String],
+        target_kind: Option<SourceTarget>,
+        last: bool,
+    ) -> Option<()> {
+        let kind = record.get("k")?.as_str()?;
+        match kind {
+            "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {
+                if !record.get("test").map_or(Some(false), Value::as_bool)? {
+                    self.written.read(kind, record, names, target_kind)?;
                 }
-                "indirect_inventory" | "indirect_call" | "test_registration" => {}
-                "end" if lines.peek().is_none() => {}
-                _ => self.written.unrecognized_record = true,
             }
+            "indirect_inventory" | "indirect_call" | "test_registration" => {}
+            "end" if last => {}
+            _ => self.written.unrecognized_record = true,
         }
         Some(())
     }
