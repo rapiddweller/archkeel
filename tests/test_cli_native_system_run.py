@@ -344,7 +344,7 @@ def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(
 
 
 def test_system_report_browser_distinguishes_parts_from_components(
-    tmp_path: Path, core_binary: Path
+    tmp_path: Path, release_core: Path
 ) -> None:
     interface = {
         "id": "wire",
@@ -353,7 +353,7 @@ def test_system_report_browser_distinguishes_parts_from_components(
         "title": "Wire protocol",
         "schema": "unrelated.json",
     }
-    root = _system(tmp_path, core_binary, {"one": (), "two": ()}, [], [interface])
+    root = _system(tmp_path, release_core, {"one": (), "two": ()}, [], [interface])
     (root / "unrelated.json").write_text("{}")
     for name in ("one", "two"):
         path = root / f"{name}-contract.json"
@@ -372,7 +372,8 @@ def test_system_report_browser_distinguishes_parts_from_components(
         )
     commit_tree(root)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(core_only, "locate_core", lambda: core_binary)
+        patch.setattr(core_only, "locate_core", lambda: release_core)
+        patch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
         _, result = run(
             "report",
             "--root",
