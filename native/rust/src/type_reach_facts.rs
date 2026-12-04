@@ -56,9 +56,7 @@ impl Facts {
             let kind = record.get("k")?.as_str()?;
             match kind {
                 "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {
-                    if !record.get("test").map_or(Some(false), Value::as_bool)? {
-                        self.written.read(kind, &record, &names, target_kind)?;
-                    }
+                    self.read_written_record(kind, &record, &names, target_kind)?;
                 }
                 "indirect_inventory" | "indirect_call" | "test_registration" => {}
                 "end" if lines.peek().is_none() => {}
@@ -66,5 +64,18 @@ impl Facts {
             }
         }
         Some(())
+    }
+
+    fn read_written_record(
+        &mut self,
+        kind: &str,
+        record: &Value,
+        names: &[String],
+        target_kind: Option<SourceTarget>,
+    ) -> Option<()> {
+        if record.get("test").map_or(Some(false), Value::as_bool)? {
+            return Some(());
+        }
+        self.written.read(kind, record, names, target_kind)
     }
 }
