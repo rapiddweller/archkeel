@@ -908,6 +908,7 @@
         "archkeel.explorer_hierarchy",
         "archkeel.explorer_map",
         "archkeel.explorer_queries",
+        "archkeel.explorer_records",
         "archkeel.explorer_source",
         "archkeel.explorer_symbols",
         "archkeel.explorer_verdict"

@@ -46,6 +46,7 @@ class Location:
 
     path: str
     line: int
+    evidence_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

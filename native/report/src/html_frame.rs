@@ -28,8 +28,8 @@ row! {
     Location { path: String, line: i64 }
     Detail { source: String, target: Option<String>, cause: String, evidence: Vec<String>, possible: bool, members: Vec<String> }
     Component { id: String, name: String, parent: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
-    Module { name: String, path: String, component: Option<String>, language: String }
-    Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String> }
+    Module { name: String, path: String, component: Option<String>, language: String, part: Option<String>, fact_id: Option<String>, evidence_id: Option<String> }
+    Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String>, target_file: Option<String> }
     Totals { components: usize, modules: usize, component_edges: usize, requires: usize, layers: usize }
     Require { source: String, target: String, imports: usize, rationale: String, through: Vec<String> }
     LayerOrder { rule: String, layers: Vec<String>, part: Option<String> }
@@ -43,10 +43,24 @@ row! {
     CollectionGap { kind: String, subjects: Vec<String>, reason: String, evidence: Vec<String>, detail: Option<String> }
     Holds { rules: BTreeMap<String, RuleHolds> }
     Interface { id: String, source: String, target: String, title: String, schema: String }
+    SystemPart { id: String, rules: Vec<String> }
     PremiseRow { kind: String, subject: String }
     ReachRow { user_code: bool }
     Note { code: String, text: String }
     Explain { rules: BTreeMap<String, Shape>, cycles: BTreeMap<String, Cycles>, holds: Holds }
+}
+
+pub(super) fn module_key(part: Option<&str>, name: &str) -> String {
+    part.map_or_else(
+        || name.to_owned(),
+        |part| serde_json::json!([part, name]).to_string(),
+    )
+}
+
+impl Module {
+    pub(super) fn key(&self) -> String {
+        module_key(self.part.as_deref(), &self.name)
+    }
 }
 
 /// What names the run: the snapshot, the bound contract and the core.
@@ -81,6 +95,7 @@ pub(super) struct Frame {
     pub(super) interfaces: Vec<Interface>,
     /// The title of the system of a system frame, empty for the run of one configuration.
     pub(super) system_title: String,
+    pub(super) rule_parts: BTreeMap<String, String>,
     /// The system that this page is a part of, when the request names one (E4).
     pub(super) part_of: Option<PartOf>,
     pub(super) explain: Explain,
@@ -155,6 +170,7 @@ impl Frame {
                 .to_owned(),
         };
         let premises: BTreeMap<String, Vec<PremiseRow>> = field(frame, "premises");
+        let system_parts: Vec<SystemPart> = field(&frame["system"], "parts");
         let reaches: Vec<ReachRow> = field(frame, "trojan_horse_reach");
         let used: Option<Vec<_>> = premises
             .values()
@@ -190,6 +206,14 @@ impl Frame {
             topology: serde_json::from_value(frame["topology"].clone()).ok(),
             explain: field(frame, "explain"),
             interfaces: field(&frame["system"], "interfaces"),
+            rule_parts: system_parts
+                .into_iter()
+                .flat_map(|part| {
+                    part.rules
+                        .into_iter()
+                        .map(move |rule| (rule, part.id.clone()))
+                })
+                .collect(),
             system_title: frame["system"]["title"]
                 .as_str()
                 .unwrap_or_default()

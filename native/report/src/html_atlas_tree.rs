@@ -207,7 +207,7 @@ impl Tree {
         let owner: BTreeMap<String, usize> = topology
             .modules
             .iter()
-            .filter_map(|m| Some((m.name.clone(), *index.get(m.component.as_deref()?)?)))
+            .filter_map(|m| Some((m.key(), *index.get(m.component.as_deref()?)?)))
             .collect();
         let mut place = owner.clone();
         place.extend(directories);
@@ -218,7 +218,7 @@ impl Tree {
             place,
         };
         for module in topology.modules.iter().filter(|m| !m.language.is_empty()) {
-            let Some(owner) = tree.place.get(&module.name).copied() else {
+            let Some(owner) = tree.place.get(&module.key()).copied() else {
                 continue;
             };
             for node in tree.chain(owner).collect::<Vec<_>>() {

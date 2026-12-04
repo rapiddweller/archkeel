@@ -45,8 +45,16 @@ pub(crate) fn join(
         return Err("system: each part must have exactly one verification".to_owned());
     }
     let names = || scans.iter().filter_map(|scan| scan.system_names.as_ref());
-    unique(names().flat_map(|part| &part.components), "component")?;
-    unique(names().flat_map(|part| &part.modules), "module")?;
+    unique(names().flat_map(|part| &part.components), |id| {
+        format!("system: two parts name the component {id}")
+    })?;
+    for (part, scan) in system.parts.iter().zip(&scans) {
+        if let Some(names) = &scan.system_names {
+            unique(names.modules.iter(), |id| {
+                format!("system: the part {} repeats the module {id}", part.id)
+            })?;
+        }
+    }
     let outcome = archkeel_eval::decide_system(scans.iter().map(|scan| {
         (
             Some(scan.verification.status),
@@ -67,11 +75,14 @@ pub(crate) fn join(
     joined.finish(system, status, scope, topology)
 }
 
-fn unique<'a>(ids: impl Iterator<Item = &'a String>, kind: &str) -> Result<(), String> {
+fn unique<'a>(
+    ids: impl Iterator<Item = &'a String>,
+    duplicate: impl Fn(&str) -> String,
+) -> Result<(), String> {
     let mut seen = BTreeSet::new();
     for id in ids {
         if !seen.insert(id) {
-            return Err(format!("system: two parts name the {kind} {id}"));
+            return Err(duplicate(id));
         }
     }
     Ok(())
