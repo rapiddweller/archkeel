@@ -12,6 +12,94 @@ use crate::tests::{commit, copy, identity, scan};
 use archkeel_facts::envelope::{CollectionState, LimitSupport};
 use serde_json::Value;
 
+#[test]
+fn rust_witnesses_reject_wrong_targets_and_leave_dispatch_open() {
+    use archkeel_facts::vocab::Status;
+    use archkeel_facts::{CallFact, Section, SymbolFact};
+
+    let root = repository();
+    fs::write(
+        root.join("src/lib.rs"),
+        r#"
+        fn first() {}
+        fn second() {}
+        fn run(f: fn()) { first(); f(); }
+        struct A;
+        struct B;
+        impl A {
+            fn start(&self) { self.finish(); }
+            fn finish(&self) {}
+            fn open(&self, other: &A) { other.finish(); }
+        }
+        impl B { fn finish(&self) {} }
+    "#,
+    )
+    .unwrap();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let reply = scanned.reply.reply().clone();
+    let symbols = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| match section {
+            Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    let find = |suffix: &str| {
+        symbols
+            .iter()
+            .find(|row| match &row.data {
+                SymbolFact::Function(data) | SymbolFact::Method(data) => {
+                    data.qualified_name.ends_with(suffix)
+                }
+                _ => false,
+            })
+            .unwrap()
+            .id
+            .clone()
+    };
+    let first = find(".first");
+    let second = find(".second");
+    let a_finish = find(".A.finish");
+    let b_finish = find(".B.finish");
+    let witnesses = reply.facts.direct_calls.as_ref().unwrap();
+    assert!(witnesses.iter().any(|link| link.1 == first));
+    assert!(witnesses.iter().any(|link| link.1 == a_finish));
+    for (from, to) in [(first, second), (a_finish, b_finish)] {
+        let mut forged = reply.clone();
+        let link = forged
+            .facts
+            .direct_calls
+            .as_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|link| link.1 == from)
+            .unwrap();
+        link.1 = to;
+        assert!(archkeel_store::ingest_typed(forged).is_err());
+    }
+    let calls = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| match section {
+            Section::Calls(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    for expression in ["f", "finish"] {
+        let open = calls
+            .iter()
+            .find(|row| {
+                matches!(&row.data, CallFact::Calls(data)
+            if data.expression == expression && data.status == Status::Unresolved)
+            })
+            .unwrap();
+        assert!(!witnesses.iter().any(|link| link.0 == open.id));
+    }
+}
+
 pub(super) fn repository() -> crate::repository::tests::Scratch {
     let root = crate::repository::tests::scratch("rust");
     fs::create_dir_all(root.join("src")).unwrap();
