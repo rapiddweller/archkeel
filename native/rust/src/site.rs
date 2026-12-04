@@ -15,6 +15,7 @@ pub(crate) struct Site {
 }
 
 pub(super) const MAX_SIGNATURE_BYTES: usize = 4096;
+pub(super) const MAX_CALL_LINE_BYTES: usize = 4096;
 
 impl Site {
     pub(super) fn exact(span: Span) -> Option<Self> {
@@ -89,6 +90,17 @@ fn clear_tokens(text: &str) -> bool {
             let first = chars.next();
             first == Some('\\') || (first.is_some() && chars.next() == Some('\''))
         })
+}
+
+/// Match a callee at its byte position in one complete source line.
+pub(crate) fn call_line_matches(line: &str, column: i64, callee: &str) -> bool {
+    line.len() <= MAX_CALL_LINE_BYTES
+        && !line.contains('\n')
+        && !line.contains("*/")
+        && clear_tokens(line)
+        && offset(line, (1, 0), (1, column))
+            .and_then(|start| line.get(start..))
+            .is_some_and(|text| text.starts_with(callee))
 }
 
 /// Keep a type span from consuming the comma of another parameter.

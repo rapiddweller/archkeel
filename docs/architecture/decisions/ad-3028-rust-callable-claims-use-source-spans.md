@@ -30,6 +30,8 @@ The operation distinguishes a function path from an inherent method on written `
 The witness records the measured crate target root so the check can bind `crate::` paths.
 The operation citation binds the call ID, declaration ID, root, and proof kind.
 Written text without this binding cannot supply a direct target.
+The Rust check also matches the callee bytes at their column in the captured source line.
+A hash of the callee fields alone does not establish those bytes.
 The Store checks references and ranges. Its legacy import-bound witness check stays in place.
 The Frame carries the checked facts to Shared Query.
 
@@ -40,6 +42,7 @@ This includes signatures over 4,096 bytes and comments or literals that prevent 
 An incomplete signature has no position claims.
 Calls with no direct source proof remain unresolved.
 A resolved name can remain unlinked. For example, an alias can name a function whose declaration does not match the written path.
+Calls stay unlinked when one bounded source line cannot establish the callee outside comments and literals.
 
 ## Alternatives
 
