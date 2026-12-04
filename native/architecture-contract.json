@@ -2569,8 +2569,7 @@
         "native.archkeel_core.refusal",
         "native.archkeel_core.rule_catalog",
         "native.archkeel_core.scan",
-        "native.archkeel_core.scan_contracts",
-        "native.archkeel_core.system_topology"
+        "native.archkeel_core.scan_contracts"
       ],
       "responsibilities": [
         "Serve scan, check and refusal requests (AD-390, AD-399, AD-406, AD-420).",
