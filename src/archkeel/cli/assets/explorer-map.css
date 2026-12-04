@@ -58,6 +58,30 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-plane { position: relative; margin: auto; isolation: isolate; }
 .map-plane .card, .map-group { position: absolute; }
 .map-plane .card { z-index: 3; overflow: visible; text-wrap: pretty; }
+.map-plane .map-tile { position: absolute; z-index: 3; }
+.map-plane .map-tile .card { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
+.map-plane .map-tile .uml-head { padding: 5px 9px; }
+.map-plane .map-tile .uml-name { display: block; font-size: 14px; margin-top: 2px; }
+.map-plane .map-tile .uml-glyph { display: none; }
+.tile-part .card { border-radius: 12px; }
+.map-port-group {
+  position: absolute; z-index: 4; inset: auto 8px -6px auto; padding: 1px 6px;
+  background: var(--surface-2); color: var(--accent-text); border-radius: 7px; font-size: 12px;
+}
+.map-band-heading {
+  position: absolute; inset: 2px 6px auto; display: flex; align-items: center; gap: 8px;
+  padding: 2px 5px; min-height: 28px; color: var(--ink);
+}
+.map-band-heading strong { margin-inline-end: auto; min-width: 0; }
+.map-band-heading button { flex: none; padding: 1px 6px; font-size: 12px; }
+.map-outside-panel {
+  position: absolute; padding: 9px; border: 1px dashed var(--line-strong); border-radius: 9px;
+  background: var(--surface-1); overflow: auto; overflow-wrap: anywhere;
+}
+.map-outside-panel h3 { margin: 0 0 4px; }
+.map-outside-panel details { padding: 3px 4px; }
+.map-outside-panel summary { cursor: pointer; font-size: 12px; }
+.map-outside-panel button { display: block; padding: 2px 6px; font-size: 11px; text-align: left; }
 .map-scope-underlay {
   position: absolute; border-radius: 16px;
   background: color-mix(in srgb, var(--surface-1) 76%, transparent);
@@ -67,55 +91,23 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
   position: absolute; inset: 12px 20px auto; color: var(--ink);
   font: 650 14px/1.3 var(--font-sans); overflow-wrap: anywhere;
 }
-.map-plane .map-part-underlay {
-  border: 1px solid var(--line-strong); border-inline-start: 4px solid #a38bc5;
-  border-radius: 15px; background: var(--surface-2);
-}
 .map-plane [data-uml-kind="component"] { border-radius: 5px; border-block-start: 3px solid #8788d4; }
 .map-plane [data-uml-kind="component"]:not(.map-stub) .uml-head { padding-block: 8px; }
 .map-plane [data-uml-kind="module"] { border-radius: 3px 14px 3px 3px; border-block-start: 3px solid #72b3d5; }
 .map-plane [data-uml-kind="class"] { border-radius: 4px; border: 3px double #b29bd4; }
 .map-plane :is([data-uml-kind="function"], [data-uml-kind="method"]) { border-radius: 14px; border-block-start: 3px solid #71acc8; }
 .map-plane :is([data-uml-kind="constant"], [data-uml-kind="static_constant"]) { border-radius: 3px; border-inline-start: 4px solid #bd9aba; }
-.map-signature { margin-top: 5px; font-size: 11px; overflow-wrap: anywhere; }
-.map-plane .map-port {
-  position: relative; display: block; padding: 1px 12px;
-  color: var(--ink); font: 11px/1.35 var(--font-mono); overflow-wrap: anywhere;
+.map-plane :is(.uml-name, .uml-stereotype, .map-band-heading strong, h2, .map-empty),
+#breadcrumbs :is(button, strong), .map-outside-panel :is(summary, button) {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.map-plane .map-stub .map-port { margin-inline: -8px; }
-.map-plane .map-port::before {
-  content: ""; position: absolute; top: 50%; left: -1px; transform: translate(-50%, -50%);
-  width: 8px; height: 8px; border: 2px solid #818bda; border-radius: 50%; background: var(--surface-0);
-}
-.map-plane .map-port-interface::before { border-radius: 1px; border-color: #b19cf0; }
-.map-plane .map-part-underlay .map-port-west::before { left: -4px; }
-.map-plane .map-port-east::before { left: auto; right: -1px; transform: translate(50%, -50%); }
-.map-external {
-  position: absolute; display: flex; flex-direction: column; padding: 8px 12px; border: 1px dashed #9a8eb0;
-  border-radius: 11px; background: var(--surface-1);
-}
-.map-external h3 { margin: 0 0 8px; }
-.map-external-list { flex: 1; min-height: 0; overflow: auto; }
-.map-external-resource {
-  display: block; width: 100%; height: 32px; border-radius: 12px; padding-block: 4px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start;
-}
-.map-measure { position: absolute; visibility: hidden; inset: 0 auto auto 0; }
-.map-measure :is(.card, .map-group-title) { position: relative; }
-.map-plane .map-collapsed { border-style: dashed; }
-.map-plane .map-layer { min-height: 46px; padding: 6px 10px; }
-.map-plane .map-stub { border: 1px dashed var(--line-strong); min-height: 38px; padding: 5px 8px; background: var(--surface-1); }
-.map-plane .map-stub .uml-head .uml-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.map-plane .map-stub .uml-head { padding: 0; }
-.map-boundary {
-  position: absolute; padding: 7px 14px; border: 1px dashed var(--line-strong);
-  border-radius: 9px; background: var(--surface-2); color: var(--ink);
-  font: 12px var(--font-mono);
-}
-.map-plane .uml-head :is(.uml-name, .uml-stereotype, .uml-purpose, .map-stub-context, .map-card-path, .map-public-entry) {
-  display: block; white-space: normal; overflow-wrap: anywhere;
-}
-.map-plane :is(.map-stub-context, .map-card-path) { margin-top: 4px; font-size: 10px; }
+#breadcrumbs :is(button, strong) { max-width: 165px; }
+.map-outside-panel button { max-width: 100%; }
+.map-outside-panel details details { border-inline-start: 1px solid var(--line); margin-inline-start: 4px; }
+.map-empty { position: absolute; inset: 36px 20px auto; margin: 0; }
+.map-content-toggle { position: absolute; inset: 42px auto auto 14px; padding: 2px 6px; }
+.map-content-toggle[aria-expanded="true"] { inset: 8px 8px auto auto; }
+.map-scope-underlay:has(.map-content-toggle[aria-expanded="true"]) h2 { inset-inline-end: 155px; }
 .symbol-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 .map-component-meta { margin-top: 5px; white-space: nowrap; }
 .map-plane .map-public-entry { color: var(--accent-text); }
@@ -135,47 +127,6 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
   border: 0; box-shadow: inset 0 0 0 1px #7f7ca4;
 }
 .map-group.directory { background: transparent; border-color: var(--line); }
-.map-group-title {
-  position: absolute; z-index: 3; display: flex; align-items: center; gap: 6px;
-  inset: 0 0 auto; min-height: 35px; padding: 6px 12px; border: 0; border-radius: 10px 10px 0 0;
-  background: var(--surface-1); overflow-wrap: anywhere; font-weight: 650;
-}
-.map-group-title small {
-  flex: none; padding-inline-end: 6px; border-inline-end: 1px solid var(--line-strong);
-  color: var(--ink-muted); font: 10px var(--font-mono);
-}
-.map-group-title strong { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.map-edges { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: visible; }
-.map-edges g path { fill: none; stroke: var(--origin-ink); stroke-width: 1.5; stroke-dasharray: var(--origin-dash); }
-.map-edges marker path { fill: context-stroke; }
-.origin-declared { --origin-ink: var(--accent-text); --origin-dash: 7 4; }
-.origin-observed_static { --origin-ink: var(--ink-muted); --origin-dash: none; }
-.origin-runtime_observed { --origin-ink: #68aabd; --origin-dash: 8 3 2 3; }
-.origin-unknown { --origin-ink: #a68ed1; --origin-dash: 2 4; }
-.map-edges g[data-scope-class="boundary"] > path:not(.map-edge-hit) { opacity: .62; }
-.map-edges g:is(.map-active-edge, :hover, :focus-within) > path:not(.map-edge-hit) { opacity: 1; stroke-width: 2.8; }
-.map-edges g path.map-edge-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
-.map-edges g path.map-edge-hit:focus-visible { stroke: var(--accent); stroke-width: 4; outline: none; }
-.map-edges g path.map-pulse {
-  stroke: var(--accent-text); stroke-dasharray: .055 .945; animation: map-direction 2.2s linear infinite;
-}
-@keyframes map-direction { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .map-edges g path.map-pulse { display: none; animation: none; } }
-.map-legend { display: inline-flex; gap: 12px; flex-wrap: wrap; margin-inline-start: 12px; color: var(--ink); }
-.map-legend span::before { content: ""; display: inline-block; width: 15px; margin-inline-end: 4px; vertical-align: middle; border-top: 2px solid var(--origin-ink); }
-.map-legend :is(.origin-declared, .origin-runtime_observed)::before { border-top-style: dashed; }
-.map-legend .origin-unknown::before { border-top-style: dotted; }
-.map-legend .legend-underlay::before { height: 9px; border: 1px solid #7f7ca4; border-radius: 3px; }
-.map-legend .legend-port::before { width: 8px; height: 8px; border: 2px solid #818bda; border-radius: 50%; }
-.map-legend .legend-dependency::before { content: "→"; border: 0; font-weight: bold; }
-.map-edge-label {
-  position: absolute; z-index: 4; transform: translate(0, -2px); padding: 2px 6px;
-  color: var(--ink-muted); font-size: 12px; max-width: 225px; overflow-wrap: anywhere;
-  box-shadow: 0 0 0 2px var(--surface-0);
-}
-.map-edge-label.centered { transform: translate(-50%, -50%); }
-.map-edge-label.map-unknown { color: var(--unknown-text); }
-
 #structure-pane {
   grid-column: 1; grid-row: 1; width: clamp(200px, 18vw, 275px); overflow: auto; padding: 12px 9px;
   background: var(--surface-1); border-inline-end: 1px solid var(--line);

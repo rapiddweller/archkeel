@@ -71,7 +71,7 @@ function treeBranch(actions, scope, item, name, type, description, row, branch, 
         const pending = element("li", "Loading…", "tree-message");
         branch.append(pending);
         try {
-            const result = await loadMapScope(item, () => branch.isConnected);
+            const result = await loadMapScope(item, () => branch.isConnected, true);
             if (!result)
                 return;
             loaded = true;

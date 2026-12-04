@@ -1,6 +1,6 @@
 import { api, type Page } from "./studio-api.js";
 import type { MapResponse, StudioItem } from "./studio-model.js";
-import { state, pageTrails } from "./studio-state.js";
+import { state, pageTrails, system } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
 import { mapSearchArgs, prepareMap, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
@@ -19,7 +19,7 @@ export function createNavigation(
   async function showScope(ancestors: StudioItem[], query: string | null = null) {
     const request = ++state.request;
     stopStoryPlayback();
-    const current = ancestors.at(-1)!;
+    let current = ancestors.at(-1)!;
     const trail = query || state.search ? [""] : (pageTrails.get(current.id) ?? [""]);
     const cursor = trail.at(-1) ?? "";
     const active = () => request === state.request;
@@ -41,7 +41,7 @@ export function createNavigation(
         ? api<Page<StudioItem>>("search", { ...mapSearchArgs(current.id, query), limit: 12, cursor })
         : loadMapScope(current, active));
       if (!response || !active()) return;
-      if (isMap(response) && (response.items.length || response.groups.length || response.stubs.length)) {
+      if (isMap(response)) {
         prepared = await prepareMap(response, actions);
       }
       if (!active()) return;
@@ -56,6 +56,17 @@ export function createNavigation(
     const ancestorIds = new Set(ancestors.map((item) => item.id));
     for (const id of pageTrails.keys()) if (!ancestorIds.has(id)) pageTrails.delete(id);
     const selection = current.id === state.ancestors.at(-1)?.id && query === state.search ? state.selected : null;
+    if (isMap(response)) {
+      const published = response.scope_chain.at(-1);
+      const chain = response.scope_chain[0]?.id === system.id
+        ? response.scope_chain : [system, ...response.scope_chain];
+      if (published?.id === current.id) {
+        current = { ...current, ...published };
+        ancestors = [...chain.slice(0, -1), current];
+      } else {
+        ancestors = current.id === system.id ? chain : [...chain, current];
+      }
+    }
     state.ancestors = ancestors;
     state.selected = selection;
     state.items = response.items;
@@ -66,12 +77,14 @@ export function createNavigation(
     notice.textContent = "";
     delete notice.dataset.scopeState;
     setMapControls(true);
-    breadcrumbs(showScope);
+    breadcrumbs(showScope, isMap(response) ? response.scope_chain
+      : mapView.response?.parent === current.id ? mapView.response.scope_chain : []);
     get("map").setAttribute("aria-pressed", "true");
     get("story").setAttribute("aria-pressed", "false");
     const kind = itemKind(current, response.coverage?.observed_only);
     const group = ["component", "layer", "directory", "file_group"].includes(current.kind);
-    selectionHeading(query ? "Search results" : current.name, query ? "Search" : group ? kind + " · includes descendants" : kind);
+    selectionHeading(query ? "Search results" : current.display_name ?? current.name,
+      query ? "Search" : group ? kind + " · includes descendants" : kind);
     details.append(element("p", "Select an element or open it with Enter or a double-click."));
     if (current.kind === "part") {
       const part = response.coverage?.parts?.find((item) => "part:" + item.part === current.id);
@@ -99,7 +112,6 @@ export function createNavigation(
       return;
     }
     mapView.response = null;
-    mapView.scene = null;
     setMapTree(current, response, query, actions);
     paintCards(actions);
     try { await readEdges(actions.drawArrows); }

@@ -27,8 +27,10 @@ from .explorer_hierarchy import (
 from .explorer_map_relations import (
     _boundary_stubs,
     _classify,
+    _display_names,
     _MapEdge,
     _RelationCounts,
+    _scope_chain,
     _ScopeClass,
     _ScopedEdge,
 )
@@ -258,6 +260,7 @@ def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
         )
     }
     for item in items:
+        _display_names(item)
         item["open_target"] = "map"
         item["has_children"] = item["id"] in parents or _display_group(item)
 
@@ -269,29 +272,29 @@ def _map_layout(
     has_parts = db.execute(
         "SELECT 1 FROM element WHERE parent='system' AND kind='part' LIMIT 1"
     ).fetchone()
-    layer_scope = view == "hierarchy" and parent.startswith(
+    layer_scope = view in {"hierarchy", "contents"} and parent.startswith(
         ('["layer","part:', '["layer","system",')
     )
-    if (
-        view == "hierarchy"
-        and not layer_scope
-        and (parent.startswith("[") or not has_parts and (scope is None or scope[0] == "component"))
+    if not layer_scope and (
+        view in {"hierarchy", "contents"}
+        and parent.startswith("[")
+        or view == "hierarchy"
+        and not has_parts
+        and (scope is None or scope[0] == "component")
     ):
         return _module_hierarchy(db, parent)
-    if view not in {"components", "modules", "hierarchy"}:
+    if view not in {"components", "modules", "hierarchy", "contents"}:
         raise ValueError("invalid map view")
     if parent != "system" and scope is None and not layer_scope:
         raise ValueError("unknown map parent")
-    module_total = None
-    overview = False
-    part = None
+    module_total, overview, part = None, False, None
+    params: tuple[object, ...] = (parent,)
     if view == "modules" and (scope is None or scope[0] == "component"):
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT ? UNION SELECT element.id FROM element "
             "JOIN scope ON element.parent=scope.id WHERE element.kind='component') "
             "SELECT id,body FROM element WHERE kind='module' AND parent IN (SELECT id FROM scope)"
         )
-        params: tuple[object, ...] = (parent,)
         module_total = db.execute("SELECT count(*) FROM (" + base + ")", params).fetchone()[0]
         if (parent == "system" or module_total > 36) and db.execute(
             "SELECT 1 FROM element WHERE parent=? AND kind='component' LIMIT 1", params
@@ -312,19 +315,15 @@ def _map_layout(
                 "SELECT id,body FROM element WHERE parent=? "
                 "AND kind IN ('part','component','module')"
             )
-            params = (parent,)
         elif scope is not None and scope[0] == "part":
             part = parent
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
-            params = (parent,)
-        elif scope is None or scope[0] == "component":
+        elif view != "contents" and (scope is None or scope[0] == "component"):
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
-            params = (parent,)
             if not db.execute(base + " LIMIT 1", params).fetchone():
                 base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
         else:
             base = "SELECT id,body FROM element WHERE parent=?"
-            params = (parent,)
     items = [_map_node(row[1]) for row in db.execute(base + " ORDER BY id", params)]
     aliases: list[tuple[str, str]] = []
     order = (
@@ -344,7 +343,7 @@ def _map_layout(
     if view == "components" and part is not None:
         groups = _layer_underlays(parent, order, items)
     else:
-        groups = [] if view == "hierarchy" else _groups(db, parent, items)
+        groups = [] if view in {"hierarchy", "contents"} else _groups(db, parent, items)
     return {
         "parent": parent,
         "view": view,
@@ -452,6 +451,7 @@ def _map_view(
         "stub_total": len(stubs),
         "edge_total": len(edges),
         "scope_counts": counts,
+        "scope_chain": _scope_chain(db, parent),
         "next_cursor": None if complete else f"{scope}:{end}",
         "scope_complete": complete,
     }

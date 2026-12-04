@@ -1,12 +1,10 @@
 import type { MapResponse, RelationOrigin, ScopeClass, StudioEdge, StudioItem } from "./studio-model.js";
 import { known } from "./studio-state.js";
-import type { MapScene } from "./explorer-map-layout.js";
 
 export const mapView: {
   mode: "components" | "modules";
   response: MapResponse | null;
-  scene: MapScene | null;
-} = { mode: "components", response: null, scene: null };
+} = { mode: "components", response: null };
 
 export const originLabels: Record<RelationOrigin, string> = {
   declared: "Declared", observed_static: "Observed (static)", runtime_observed: "Runtime observed", unknown: "UNKNOWN",
@@ -71,8 +69,10 @@ export function relationDirection(edge: StudioEdge, current?: string | null) {
     interface: ["declares an interface to", "declared interface from"],
   };
   const [outbound, inbound] = directions[edge.kind] ?? ["→", "←"];
-  const from = known.get(edge.source)?.name ?? edge.source_name ?? edge.source;
-  const to = edge.declaration ?? (edge.target ? known.get(edge.target)?.name : undefined) ?? edge.target_name ?? edge.target ?? "UNKNOWN target";
+  const source = known.get(edge.source);
+  const target = edge.target ? known.get(edge.target) : undefined;
+  const from = source?.display_name ?? source?.name ?? edge.source_name ?? edge.source;
+  const to = edge.declaration ?? target?.display_name ?? target?.name ?? edge.target_name ?? edge.target ?? "UNKNOWN target";
   if (current === edge.target) return inbound + " " + from;
   if (current === edge.source) return outbound + " " + to;
   const site = edge.kind === "source_call" ? edge.evidence?.find((item) => item.role === "call_site") : undefined;

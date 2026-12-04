@@ -1,140 +1,12 @@
-import { canvas, cards, details, get, showError, viewport } from "./studio-dom.js";
+import { canvas, cards, details, get, viewport } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 import { api } from "./studio-api.js";
-import { buildArchitectureGraph, mapCardWidth } from "./explorer-map-graph.js";
-import { externalResources } from "./explorer-map-view.js";
-let mapLayout = "groups";
-export async function layoutMap(response, heights, edgeName, mode = mapLayout, ports = [], offsets = new Map()) {
-    const { graph, expected, edges, portRoutes, boundTargets } = buildArchitectureGraph(response, heights, ports, offsets, mode, edgeName);
-    const placement = globalThis.ArchkeelReportPlacement;
-    const model = await placement.layout(graph);
-    const graphNodes = [];
-    const walk = (item) => {
-        graphNodes.push(item);
-        item.children?.forEach(walk);
-    };
-    graph.children.forEach(walk);
-    const decoded = placement.decodeLayout(model, expected);
-    for (const [id, routes] of portRoutes) {
-        decoded.routes.set(id, { d: routes.map((route) => decoded.routes.get(route)?.d).join(" ") });
-    }
-    const guides = new Set(decoded.routes.keys());
-    const width = Math.max(model.width, mapCardWidth + 48);
-    const fitHeight = model.height;
-    const underlay = { width, height: fitHeight };
-    const portAnchors = new Map();
-    const externalCount = externalResources(response).size;
-    if (!response.stubs.length && !externalCount) {
-        return { ...decoded, width, height: fitHeight, fitHeight, graphNodes, edges, heights, portRoutes, boundTargets, portAnchors, guides, underlay };
-    }
-    const left = width + 30;
-    const right = left + mapCardWidth + 28;
-    const external = externalCount ? { left, right, top: 24, bottom: 72 + Math.min(externalCount, 5) * 32 } : undefined;
-    const top = external ? external.bottom + 16 : 24;
-    let y = top + 28;
-    for (const stub of response.stubs) {
-        const id = "node:" + stub.id;
-        const height = heights.get(stub.id) ?? 0;
-        graphNodes.push({ id, height, width: mapCardWidth });
-        decoded.positions[id] = { x: left + 14, y };
-        y += height + 12;
-    }
-    for (const port of ports) {
-        const at = decoded.positions["node:" + port.node];
-        if (at)
-            portAnchors.set(port.id, { x: at.x - 8, y: at.y + (offsets.get(port.id) ?? 24) - 4 });
-    }
-    const bottom = Math.max(fitHeight, y);
-    return { ...decoded, width: right + 24, height: bottom + 12, fitHeight: Math.max(fitHeight, external?.bottom ?? 0),
-        graphNodes, edges, heights, portRoutes, boundTargets, portAnchors, guides, underlay, external,
-        margin: response.stubs.length ? { left, right, top, bottom } : undefined };
-}
-export function mapRoutes(layout, edges) {
-    if (edges.every((edge) => layout.routes.has(edge.id)))
-        return layout.routes;
-    const withoutPrefix = (id) => id.slice(5);
-    const active = new Set(edges.flatMap((edge) => [edge.source, edge.target]));
-    const available = (id) => !layout.margin || layout.positions[id].x < layout.margin.left || active.has(withoutPrefix(id));
-    const positions = Object.fromEntries(Object.entries(layout.positions).filter(([id]) => available(id))
-        .map(([id, at]) => [withoutPrefix(id), at]));
-    const frames = Object.fromEntries(Object.entries(layout.frames).map(([id, bounds]) => {
-        const key = withoutPrefix(id);
-        return [key, { ...bounds, header: layout.heights.get(key) ?? 35 }];
-    }));
-    for (const [id, frame] of Object.entries(frames))
-        positions[id] = { x: frame.left, y: frame.top };
-    const nodeSizes = Object.fromEntries(layout.graphNodes.filter((node) => !node.children && available(node.id)).map(({ id, width, height }) => [withoutPrefix(id), { width, height }]));
-    const originals = new Map();
-    const routes = edges.filter((edge) => !layout.routes.has(edge.id)).flatMap((edge) => {
-        const targets = layout.boundTargets.get(edge.id) ?? [edge.target];
-        return targets.map((target) => {
-            const anchor = layout.portAnchors.get(target);
-            const id = anchor ? JSON.stringify([edge.id, target]) : edge.id;
-            if (anchor) {
-                positions[target] = anchor;
-                nodeSizes[target] = { width: 8, height: 8 };
-                originals.set(id, edge.id);
-            }
-            return { id, source: edge.source, target, relationshipKind: edge.kind === "call" ? "calls" : edge.kind };
-        });
-    });
-    const result = globalThis.ArchkeelReportLayout.routeUmlRelationships({
-        positions, nodeSizes, edges: routes,
-        frames, cardWidth: mapCardWidth, gap: 24, laneGap: 18, rowGap: 34,
-    });
-    for (const route of result) {
-        const id = originals.get(route.edgeId) ?? route.edgeId;
-        const prior = layout.routes.get(id);
-        layout.routes.set(id, { d: prior ? `${prior.d} ${route.d}` : route.d });
-    }
-    return layout.routes;
-}
-export function showMapLayoutControls(show) {
-    const controls = get("map-layouts");
-    controls.hidden = !show;
-    for (const button of controls.querySelectorAll("button")) {
-        button.setAttribute("aria-pressed", String(button.dataset.mapLayout === mapLayout));
-    }
-}
-export function bindMapLayouts(switchLayout) {
-    get("map-layouts").addEventListener("click", (event) => {
-        if (!(event.target instanceof Element))
-            return;
-        const mode = event.target.closest("button")?.dataset.mapLayout;
-        if (mode === "groups" || mode === "right" || mode === "down") {
-            switchLayout(mode, mapLayout, () => { mapLayout = mode; showMapLayoutControls(true); }).catch(showError);
-        }
-    });
-}
 export function panMapTo(card) {
     if (!card)
         return;
     const box = card.getBoundingClientRect();
     const stage = viewport.getBoundingClientRect();
     viewport.scrollBy(box.x - stage.x - (stage.width - box.width) / 2, box.y - stage.y - (stage.height - box.height) / 2);
-}
-export function placeMapLabel(path, label, obstacles) {
-    const halfWidth = label.offsetWidth / 2;
-    const halfHeight = label.offsetHeight / 2;
-    const width = path.ownerSVGElement?.width.baseVal.value ?? 0;
-    const height = path.ownerSVGElement?.height.baseVal.value ?? 0;
-    const length = path.getTotalLength();
-    const candidates = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((fraction) => {
-        const { x, y } = path.getPointAtLength(length * fraction);
-        const box = { left: x - halfWidth, top: y - halfHeight,
-            right: x + halfWidth, bottom: y + halfHeight };
-        const clipped = box.left < 0 || box.top < 0 || box.right > width || box.bottom > height;
-        const overlaps = clipped ? Infinity : obstacles.filter((other) => box.left < other.right &&
-            box.right > other.left && box.top < other.bottom && box.bottom > other.top).length;
-        return { x, y, box, overlaps };
-    });
-    const at = candidates.reduce((best, next) => next.overlaps < best.overlaps ? next : best);
-    if (at.overlaps) {
-        label.remove();
-        return;
-    }
-    obstacles.push(at.box);
-    mapPosition(label, at.x, at.y);
 }
 export function mapPosition(node, x, y, width, height) {
     node.style.left = x + "px";
@@ -144,19 +16,16 @@ export function mapPosition(node, x, y, width, height) {
     if (height)
         node.style.height = height + "px";
 }
-export function zoomMap(delta, whole = false) {
+export function zoomMap(delta, _whole = false) {
     const plane = cards.querySelector(".map-plane");
     if (!plane)
         return false;
     const inset = 2 * parseFloat(getComputedStyle(canvas).paddingInlineEnd);
     const canvasFit = (viewport.clientWidth - inset - 12) / plane.offsetWidth;
-    const fitHeight = Number(plane.dataset.fitHeight);
-    const room = viewport.clientHeight - 58;
-    const fullHeightFit = room / plane.offsetHeight;
-    const heightFit = whole || fullHeightFit >= .60 ? fullHeightFit : room / fitHeight;
+    const heightFit = (viewport.clientHeight - 84) / plane.offsetHeight;
     const scale = delta
         ? Math.max(.12, Math.min(2.4, (parseFloat(plane.style.zoom) || 1) * (delta > 0 ? 1.2 : 1 / 1.2)))
-        : Math.max(whole || !details.hidden ? .12 : .60, Math.min(1.24, canvasFit, heightFit));
+        : Math.max(.70, Math.min(1.24, canvasFit, heightFit));
     plane.style.zoom = String(scale);
     get("zoom-level").textContent = Math.round(scale * 100) + "%";
     get("zoom-in").disabled = scale >= 2.4;
@@ -165,8 +34,8 @@ export function zoomMap(delta, whole = false) {
         viewport.scrollTo(0, 0);
     return true;
 }
-export async function loadMapScope(current, active) {
-    const view = current.id === "system" || current.kind === "part" ? "components" : "hierarchy";
+export async function loadMapScope(current, active, tree = false) {
+    const view = current.id === "system" || current.kind === "part" ? "components" : tree ? "hierarchy" : "contents";
     let scope;
     let cursor = null;
     const cursors = new Set();

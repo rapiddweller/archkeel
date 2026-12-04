@@ -10,11 +10,19 @@ from pathlib import PurePosixPath
 from typing import NotRequired, TypedDict, TypeGuard
 
 
+class _PublicName(TypedDict):
+    identity: str
+    display_name: str
+
+
 class _MapNode(TypedDict):
     id: str
     name: str
     kind: str
     parent: str
+    display_name: NotRequired[str]
+    public: NotRequired[list[str]]
+    public_names: NotRequired[list[_PublicName]]
     path: NotRequired[str | None]
     layer: NotRequired[str | None]
     layer_rank: NotRequired[int]

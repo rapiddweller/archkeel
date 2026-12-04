@@ -15,7 +15,7 @@ from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
-def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Path) -> None:
+def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
     (tmp_path / "a.rs").write_text("use b;\n")
     (tmp_path / "b.rs").write_text("")
     snapshot = tmp_path / "static.sqlite"
@@ -59,10 +59,7 @@ def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Pat
         try:
             with browser(tmp_path / "profile") as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('.map-edges .map-static') !== null")
-                page.evaluate(
-                    "document.querySelectorAll('.map-edge-label').forEach(e => e.remove())"
-                )
+                page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'")
                 page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
                 page.wait(
                     "document.querySelector('#details')?.textContent"
@@ -81,7 +78,7 @@ def test_static_import_remains_reachable_when_its_label_is_removed(tmp_path: Pat
             running.result(timeout=5)
 
 
-def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path: Path) -> None:
+def test_overlapping_import_origins_keep_separate_evidence(tmp_path: Path) -> None:
     (tmp_path / "a.rs").write_text("use b;\n")
     (tmp_path / "b.rs").write_text("")
     snapshot = tmp_path / "overlap.sqlite"
@@ -136,15 +133,7 @@ def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path
         try:
             with browser(tmp_path / "profile") as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('.map-edges [data-map-edge] title') !== null")
-                assert (
-                    page.evaluate("document.querySelectorAll('.map-edges [data-map-edge]').length")
-                    == 1
-                )
-                title = page.evaluate(
-                    "document.querySelector('.map-edges [data-map-edge] title').textContent"
-                )
-                assert "Import (model) 1" in title and "Import (observed, static) 2" in title
+                page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'")
                 page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
                 page.wait(
                     "document.querySelector('#details')?.textContent"
@@ -257,7 +246,7 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
 
 
 @pytest.mark.parametrize(("width", "height"), [(1440, 900), (3440, 1440)])
-def test_map_opens_owner_overview_and_animates_one_directed_edge(
+def test_map_keeps_ports_and_tree_navigation_available(
     tmp_path: Path, width: int, height: int
 ) -> None:
     snapshot = tmp_path / "cache" / "sample.sqlite"
@@ -303,115 +292,22 @@ def test_map_opens_owner_overview_and_animates_one_directed_edge(
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 page.wait("document.querySelector('.map-plane [data-element]') !== null")
                 assert page.evaluate("document.getElementById('map-modes').hidden")
+                assert (
+                    page.evaluate(
+                        "document.querySelector('.map-plane .map-port-group').textContent"
+                    )
+                    == "1 public"
+                )
                 assert page.evaluate(
-                    "document.querySelector('.map-plane .map-public-entry').title"
-                ) == ("app.entry.start")
+                    "!document.querySelector('.map-plane').textContent.includes('app.entry.start')"
+                )
                 assert (
                     page.evaluate("document.querySelectorAll('.map-plane .uml-card').length") == 2
                 )
-                assert page.evaluate(
-                    "document.querySelector('.map-plane').offsetWidth > "
-                    "document.querySelector('.map-plane').offsetHeight"
-                )
-                assert (
-                    page.evaluate("parseInt(document.getElementById('zoom-level').textContent, 10)")
-                    >= 78
-                )
-                assert page.evaluate(
-                    """(() => {
-                      const path = document.querySelector('.map-edges path[marker-end]');
-                      const point = path.getPointAtLength(path.getTotalLength() / 2)
-                        .matrixTransform(path.getScreenCTM());
-                      const button = document.querySelector('.map-edge-label');
-                      const label = button.getBoundingClientRect();
-                      return Math.hypot(label.x + label.width/2 - point.x,
-                                        label.y + label.height/2 - point.y) < 2;
-                    })()"""
-                )
-                page.evaluate("document.querySelector('.map-edge-label').click()")
+                page.evaluate("document.querySelector('.map-port-group').click()")
                 page.wait(
-                    "document.querySelector('#details h2')?.textContent === 'Entry imports Data'"
+                    "document.querySelector('#details').textContent.includes('app.entry.start')"
                 )
-                page.evaluate("""(() => {
-                    const width = Object.getOwnPropertyDescriptor(
-                        HTMLElement.prototype, 'offsetWidth');
-                    Object.defineProperty(HTMLButtonElement.prototype, 'offsetWidth', {
-                        configurable: true,
-                        get() {
-                            return this.matches('.map-edge-label') ? 100000 : width.get.call(this);
-                        },
-                    });
-                    document.querySelector('[data-element="component:entry"]').click();
-                })()""")
-                page.wait("document.querySelector('#details h2')?.textContent === 'Entry'")
-                assert page.evaluate("document.querySelector('.map-edge-label') === null")
-                hit = "document.querySelector('.map-edge-hit')"
-                assert (
-                    page.evaluate(hit + ".getAttribute('aria-label')")
-                    == "Entry imports Data · Import"
-                )
-                point = page.evaluate(f"""(() => {{
-                    const path = {hit};
-                    for (const fraction of [.5, .4, .6, .3, .7, .2, .8]) {{
-                        const {{x, y}} = path.getPointAtLength(path.getTotalLength() * fraction)
-                            .matrixTransform(path.getScreenCTM());
-                        if (document.elementFromPoint(x, y) === path) return {{x, y}};
-                    }}
-                    return null;
-                }})()""")
-                assert point is not None
-                for event in ("mousePressed", "mouseReleased"):
-                    page.send(
-                        "Input.dispatchMouseEvent", type=event, button="left", clickCount=1, **point
-                    )
-                page.wait(
-                    "document.querySelector('#details h2')?.textContent === 'Entry imports Data'",
-                    timeout=8,
-                )
-                assert page.evaluate("!document.getElementById('details').hidden")
-                page.evaluate(
-                    "document.querySelector('[data-element=\"component:entry\"]').click()"
-                )
-                page.wait("document.querySelector('#details h2')?.textContent === 'Entry'")
-                page.evaluate(hit + ".focus()")
-                assert page.evaluate("document.activeElement === " + hit)
-                page.press("Enter")
-                page.wait(
-                    "document.querySelector('#details h2')?.textContent === 'Entry imports Data'",
-                    timeout=8,
-                )
-                assert page.evaluate("!document.getElementById('details').hidden")
-                page.evaluate("delete HTMLButtonElement.prototype.offsetWidth")
-                page.evaluate(
-                    "document.querySelector('[data-element=\"component:entry\"]').click()"
-                )
-                page.wait("document.querySelector('#details h2')?.textContent === 'Entry'")
-                for mode, axis in [("down", "top"), ("right", "left")]:
-                    control = f'document.querySelector("[data-map-layout={mode}]")'
-                    page.evaluate(control + ".click()")
-                    page.wait(control + ".getAttribute('aria-pressed') === 'true'")
-                    assert page.evaluate(f"""(() => {{
-                        const at = id => document
-                            .querySelector(`[data-element="component:${{id}}"]`)
-                            .getBoundingClientRect().{axis};
-                        return at('data') > at('entry');
-                    }})()""")
-                    assert page.evaluate("document.querySelector('#details h2').textContent") == (
-                        "Entry"
-                    )
-                    assert (
-                        page.evaluate(
-                            "document.querySelector('[data-element=\"component:entry\"]').getAttribute('aria-pressed')"
-                        )
-                        == "true"
-                    )
-                pulse = "getComputedStyle(document.querySelector('.map-active-edge .map-pulse'))"
-                assert page.evaluate(pulse + ".animationName") == "map-direction"
-                page.send(
-                    "Emulation.setEmulatedMedia",
-                    features=[{"name": "prefers-reduced-motion", "value": "reduce"}],
-                )
-                assert page.evaluate(pulse + ".display") == "none"
                 entry = (
                     "document.querySelector('#structure-tree [data-tree-node=\"component:entry\"]')"
                 )
@@ -449,8 +345,7 @@ def test_map_opens_owner_overview_and_animates_one_directed_edge(
                 )
                 assert page.evaluate(context + " !== null")
                 assert (
-                    page.evaluate("document.getElementById('breadcrumbs').textContent.trim()")
-                    == "System"
+                    page.evaluate("document.getElementById('breadcrumbs').textContent.trim()") == ""
                 )
                 page.evaluate(entry + direction % "ArrowLeft")
                 assert page.evaluate(module + ".getClientRects().length") == 0
@@ -522,9 +417,6 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                     "document.querySelector('#details')?.textContent"
                     ".includes('Outgoing Import × 2')"
                 )
-                assert page.evaluate("document.querySelectorAll('.map-edge-hit').length") == 1
-                label = page.evaluate("document.querySelector('.map-edge-label').textContent")
-                assert "Import (model) 2" in label and "Import (observed, static) 1" in label
                 page.evaluate(
                     "[...document.querySelectorAll('#details button')]"
                     ".find(b => b.textContent.includes('Outgoing Import × 2')).click()"
@@ -540,19 +432,20 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                 assert "no indexed source location" in page.evaluate(
                     "document.getElementById('details').textContent"
                 )
-                page.evaluate("document.querySelector('.map-edge-label').click()")
-                page.wait("document.querySelectorAll('#details .detail-btn').length === 3")
+                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
                 page.evaluate(
                     "[...document.querySelectorAll('#details .detail-btn')]"
                     ".find(b => b.textContent.includes('observed, static')).click()"
                 )
+                page.wait("document.querySelector('#details .detail-btn') !== null")
+                page.evaluate("document.querySelector('#details .detail-btn').click()")
                 page.wait("document.querySelector('#details')?.textContent.includes('a/one.py:1')")
         finally:
             server.shutdown()
             running.result(timeout=5)
 
 
-def test_group_keeps_evidence_without_becoming_a_dependency_endpoint(tmp_path: Path) -> None:
+def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path) -> None:
     snapshot = tmp_path / "cache" / "groups.sqlite"
     topology = {
         "version": 1,
@@ -617,51 +510,19 @@ def test_group_keeps_evidence_without_becoming_a_dependency_endpoint(tmp_path: P
                             clickCount=count,
                             **box,
                         )
-                page.wait("document.querySelector('.map-group-title') !== null")
-                assert "Package group · includes descendants" in page.evaluate(
-                    "document.getElementById('details').textContent"
+                module = (
+                    """document.querySelector('.map-plane [data-element="module:a.first.one"]')"""
                 )
-                page.evaluate(
-                    "[...document.querySelectorAll('.map-group-title')]"
-                    ".find(b => b.textContent.includes('first')).click()"
-                )
-                page.wait(
-                    "document.querySelector('#details')?.textContent"
-                    ".includes('Outgoing Import × 2')"
-                )
+                page.wait(module + " !== null")
                 assert (
-                    page.evaluate("document.querySelectorAll('.map-edges [data-map-edge]').length")
-                    == 0
+                    page.evaluate("document.querySelectorAll('.map-plane .map-tile').length") == 15
                 )
-                page.evaluate(
-                    "document.querySelector('[data-element=\"module:a.first.one\"]').click()"
-                )
+                assert page.evaluate("document.querySelector('.map-plane .map-group') === null")
+                page.evaluate(module + ".click()")
                 page.wait("document.querySelector('#details h2')?.textContent === 'a.first.one'")
-                for mode in ("right", "down", "groups"):
-                    control = f'document.querySelector("[data-map-layout={mode}]")'
-                    page.evaluate(control + ".click()")
-                    page.wait(
-                        control + ".getAttribute('aria-pressed') === 'true' || "
-                        "document.getElementById('notice').textContent.includes('Exception')"
-                    )
-                    assert page.evaluate(control + ".getAttribute('aria-pressed')") == "true"
-                    assert (
-                        page.evaluate(
-                            "document.querySelector('[data-element=\"module:a.first.one\"]')"
-                            ".getAttribute('aria-pressed')"
-                        )
-                        == "true"
-                    )
-                    assert (
-                        page.evaluate(
-                            "document.querySelectorAll('.map-edges [data-map-edge]').length"
-                        )
-                        == 0
-                    )
-                    assert page.evaluate(
-                        "document.querySelector('#details').textContent.includes('Outgoing Import')"
-                    )
-
+                assert page.evaluate(
+                    "document.querySelector('#details').textContent.includes('Outgoing Import')"
+                )
         finally:
             server.shutdown()
             running.result(timeout=5)

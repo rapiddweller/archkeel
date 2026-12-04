@@ -21,6 +21,7 @@ def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
         "coverage": {},
         "items": items,
         "groups": [],
+        "scope_chain": [],
         "stubs": [],
         "edges": [],
         "total": len(items),

@@ -927,6 +927,11 @@
         {
           "component": "explorer-store",
           "rationale": "Read a pinned snapshot."
+        },
+        {
+          "component": "words",
+          "through": ["archkeel.cli.core_words:readable"],
+          "rationale": "Use the same readable identity names as the shell text."
         }
       ],
       "public": [

@@ -7,8 +7,8 @@ export function architecturePorts(response) {
     for (const item of [...response.items, ...response.stubs]) {
         if (item.kind !== "component")
             continue;
-        for (const label of new Set(item.public ?? [])) {
-            ports.push({ node: item.id, label, id: publicPortId(item.id, label), side: "WEST", kind: "public" });
+        for (const name of item.public_names ?? []) {
+            ports.push({ node: item.id, label: name.display_name, identity: name.identity, id: publicPortId(item.id, name.identity), side: "WEST", kind: "public" });
         }
     }
     for (const edge of response.edges) {

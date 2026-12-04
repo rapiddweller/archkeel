@@ -78,7 +78,7 @@ function treeBranch(actions: Pick<CardActions, "open" | "select">, scope: string
     const pending = element("li", "Loading…", "tree-message");
     branch.append(pending);
     try {
-      const result = await loadMapScope(item, () => branch.isConnected);
+      const result = await loadMapScope(item, () => branch.isConnected, true);
       if (!result) return;
       loaded = true;
       for (const child of [...(result.groups ?? []), ...result.items]) known.set(child.id, child);

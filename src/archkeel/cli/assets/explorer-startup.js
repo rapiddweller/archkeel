@@ -84,7 +84,7 @@ get("theme").addEventListener("click", () => {
     get("theme").setAttribute("aria-label", "Switch to " + (dark ? "dark" : "light") + " theme");
 });
 story.bind();
-bindMap(explorer, showScope);
+bindMap(showScope);
 new ResizeObserver(drawArrows).observe(canvas);
 const initialStory = new URLSearchParams(location.search).get("story");
 (initialStory ? story.loadStory(initialStory) : showScope([system])).catch(showError);

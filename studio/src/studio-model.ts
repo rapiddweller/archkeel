@@ -16,6 +16,7 @@ export interface StudioItem {
   has_children?: boolean;
   responsibilities?: string[];
   public?: string[];
+  public_names?: { identity: string; display_name: string }[];
   collapsed?: boolean;
   module_count?: number;
   recorded_calls?: number;
@@ -94,6 +95,7 @@ export interface MapResponse {
   view: string;
   items: StudioItem[];
   groups: StudioItem[];
+  scope_chain: StudioItem[];
   stubs: StudioItem[];
   edges: MapEdge[];
   scope_counts: Record<ScopeClass, ScopeCounts>;

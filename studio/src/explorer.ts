@@ -1,6 +1,6 @@
 import { api, fetchSource, type Page } from "./studio-api.js";
 import type { MapResponse, ScopeClass, StudioCoverage, StudioEntryPoint, StudioItem, StudioEdge } from "./studio-model.js";
-import { state, label } from "./studio-state.js";
+import { state, label, known } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
 import { focusMap, mapParents, appendSelectionNotes, unknownCalls } from "./explorer-map.js";
 import { declaredSignature, derivedMapGroup, mapDisplayCounts, mapEdgeName, mapView, originLabels, relationDirection, relationLabel, scopeLabels } from "./explorer-map-view.js";
@@ -71,23 +71,22 @@ export function updateOverview({ coverage = {} }: {coverage?: StudioCoverage}) {
     details.append(element("h3", "Observed external imports"), element("p", names));
   }
 }
-export function breadcrumbs(showScope: (ancestors: StudioItem[]) => Promise<void>, source = false) {
+export function breadcrumbs(showScope: (ancestors: StudioItem[]) => Promise<void>, chain: StudioItem[]) {
   const nav = get("breadcrumbs");
   nav.replaceChildren();
-  state.ancestors.forEach((item, index) => {
+  chain.forEach((item, index) => {
     if (index > 0) nav.append(element("span", "/", "muted"));
-    if (index === state.ancestors.length - 1 && !source) {
-      const current = element("strong", item.name);
+    if (index === chain.length - 1 && item.id === state.ancestors.at(-1)?.id) {
+      const current = element("strong", item.display_name ?? item.name);
+      current.title = current.textContent ?? "";
       current.setAttribute("aria-current", "page");
       nav.append(current);
     } else {
-      nav.append(button(item.name, () => showScope(state.ancestors.slice(0, index + 1))));
+      const crumb = button(item.display_name ?? item.name, () => showScope(chain.slice(0, index + 1)));
+      crumb.title = crumb.textContent ?? "";
+      nav.append(crumb);
     }
   });
-  if (source) {
-    nav.append(element("span", "/", "muted"));
-    nav.append(element("strong", "Source"));
-  }
 }
 export async function readEdges(drawArrows: () => void) {
   const displayed = state.items;
@@ -168,14 +167,18 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
   async function select(item: StudioItem) {
     const request = ++state.request;
     state.selected = item.id;
-    if (get("map").getAttribute("aria-pressed") !== "true") inspector(true);
-    focusMap(item.id, showEvidence, showAggregates);
+    inspector(true);
+    focusMap(item.id);
     for (const card of cards.querySelectorAll<HTMLElement>("[data-element]")) {
       card.setAttribute("aria-pressed", String(card.dataset.element === item.id));
     }
     const group = ["component", "layer", "directory", "file_group"].includes(item.kind);
     const kind = itemKind(item, mapView.response?.coverage?.observed_only);
-    selectionHeading(item.name, group ? kind + " · includes descendants" : kind);
+    selectionHeading(item.display_name ?? item.name, group ? kind + " · includes descendants" : kind);
+    details.append(element("p", `Identity: ${item.id}`, "meta"));
+    if (item.display_name !== undefined && item.display_name !== item.name) {
+      details.append(element("p", `Published name: ${item.name}`, "meta"));
+    }
     const signature = declaredSignature(item);
     if (signature) details.append(element("p", signature, "meta"));
     const coverage = mapView.response?.coverage;
@@ -244,13 +247,16 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     const text = relationDirection(relation) + " · " + relationLabel(relation);
     const link = button(text, () => showEvidence(relation), "detail-btn");
     details.append(breakPath(link, text));
+    const target = relation.target ? known.get(relation.target) : undefined;
+    const signature = target && declaredSignature(target);
+    if (signature) details.append(element("p", signature, "meta"));
+    if (relation.evidence_ids?.length) details.append(element("p", relation.evidence_ids.join(", "), "meta"));
   }
   function showRelationList(edges: StudioEdge[], title: string, scope?: MapResponse, shown?: ReadonlySet<string>) {
     ++state.request;
     inspector(true);
     selectionHeading(title, "Relations");
     if (scope && shown) {
-      details.append(element("p", "One line can represent separate import records. Open a record for its underlying sites and evidence."));
       const counts = mapDisplayCounts(scope, shown);
       const classes: ScopeClass[] = ["internal", "boundary", "external", "untargeted"];
       for (const kind of classes) {
@@ -260,7 +266,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const label = `${scopeLabels[kind]}: ${drawn.toLocaleString()} shown records · ${underlying.toLocaleString()} underlying · ${not_drawn.toLocaleString()} not drawn`;
         section.append(element("summary", label));
         if (kind === "internal" || kind === "boundary") {
-          section.append(element("p", "Records without two distinct boxes have no line. Dense maps show fewer lines. Select a box to see its connections first."));
+          section.append(element("p", "Select a tile to see its connections."));
         }
         for (const edge of scope.edges.filter((edge) => edge.scope_class === kind)) {
           const text = `${originLabels[edge.origin]} · ${edge.resolution} · ${shown.has(edge.id) ? "Shown" : "Not drawn"} · ${mapEdgeName(edge)}`;
@@ -389,7 +395,6 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         element("span", "/", "muted"), element("strong", "Source"));
     } else {
       details.append(button("Back to scope", () => showScope(state.ancestors), "detail-btn"));
-      breadcrumbs(showScope, true);
     }
   }
 

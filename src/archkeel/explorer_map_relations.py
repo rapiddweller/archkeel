@@ -9,8 +9,48 @@ from collections.abc import Callable
 from enum import StrEnum
 from typing import NotRequired, TypedDict
 
-from .explorer_hierarchy import _layer_node, _map_node, _MapLayout, _MapNode
+from .cli.core_words import readable
+from .explorer_hierarchy import (
+    _layer_node,
+    _map_node,
+    _MapLayout,
+    _MapNode,
+    _range_scope,
+    _scope_id,
+)
 from .explorer_records import _OPEN_MODULE
+
+
+def _display_names(node: _MapNode) -> None:
+    if "display_name" not in node:
+        node["display_name"] = readable(node["name"])
+    public = node.get("public")
+    if isinstance(public, list):
+        node["public_names"] = [
+            {"identity": name, "display_name": readable(name)}
+            for name in dict.fromkeys(value for value in public if isinstance(value, str))
+        ]
+    for ancestor in node.get("context", []):
+        _display_names(ancestor)
+
+
+def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
+    narrowed = _range_scope(parent)
+    key = narrowed[0] if narrowed else parent
+    if key.startswith("["):
+        _, key, _ = _scope_id(db, key)
+    chain = []
+    seen = set()
+    while key and key not in seen:
+        row = db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()
+        if row is None:
+            break
+        node = _map_node(row[0])
+        _display_names(node)
+        chain.append(node)
+        seen.add(key)
+        key = node["parent"]
+    return chain[::-1]
 
 
 class _ScopeClass(StrEnum):
@@ -85,13 +125,18 @@ def _boundary_stubs(
     for node in list(nodes.values()):
         part = nodes.get(node["parent"])
         name = node.get("layer")
-        if node["kind"] == "component" and name and part is not None and part["kind"] == "part":
+        owner = node["parent"]
+        if (
+            node["kind"] == "component"
+            and name
+            and (owner == "system" or part is not None and part["kind"] == "part")
+        ):
             if orders is None:
                 orders = layer_orders()
-            order = orders.get(part["id"], [])
+            order = orders.get(owner, [])
             if name in order:
                 rank = order.index(name)
-                layer = _layer_node(part["id"], name, rank)
+                layer = _layer_node(owner, name, rank)
                 nodes[layer["id"]] = layer
                 node["parent"] = layer["id"]
                 node["layer_rank"] = rank
