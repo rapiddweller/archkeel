@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The JSON schema of the protocol 11 wire, generated from the types (schemars).
+//! The JSON schema of the current collection wire, generated from the types (schemars).
 //!
 //! The schema is a bundle: each type is a definition under `$defs`. A reader refers to
 //! `#/$defs/Section` for a section and to `#/$defs/Record_GapFact` for a coverage gap. The
-//! committed file `native/facts/schema/archkeel-facts-11.schema.json` must equal `schema()` (`schema_tests`).
-//! Protocol 11 adds the validation block of the facts (AD-688).
+//! committed file `native/facts/schema/archkeel-facts-13.schema.json` must equal `schema()` (`schema_tests`).
+//! Protocol 13 adds written callable evidence (AD-3028).
 //! A published schema never changes, so a type change that changes the schema needs a new protocol.
 
 use schemars::generate::SchemaSettings;
@@ -21,9 +21,9 @@ use crate::sections::{GapFact, Section};
 use crate::vocab::Kind;
 
 /// The path of the committed schema, relative to the crate.
-pub(crate) const PATH: &str = "schema/archkeel-facts-11.schema.json";
+pub(crate) const PATH: &str = "schema/archkeel-facts-13.schema.json";
 
-/// The schema bundle of protocol 11.
+/// The schema bundle of protocol 13.
 pub(crate) fn schema() -> Value {
     let mut generator = SchemaSettings::draft2020_12().into_generator();
     generator.subschema_for::<Section>();
@@ -35,7 +35,7 @@ pub(crate) fn schema() -> Value {
     let definitions = generator.take_definitions(true);
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "archkeel-facts protocol 11",
+        "title": "archkeel-facts protocol 13",
         "description": "The source records of a collector reply. Generated from the Rust types.",
         "$defs": definitions,
     })

@@ -262,6 +262,7 @@ impl Collection<'_> {
                         bytes,
                         real,
                         writes: Vec::new(),
+                        dynamic: Vec::new(),
                         unresolved: Vec::new(),
                         standalone: false,
                     },

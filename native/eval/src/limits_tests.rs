@@ -8,7 +8,7 @@ use archkeel_contract::{Contract, ParsedContract};
 
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
-use super::{stated_reader, symbol_reader};
+use super::{stated_readers, symbol_readers};
 
 const HEAD: &str = r#""rationale": "r", "provenance": ["p"], "decided_by": "architect""#;
 
@@ -49,7 +49,7 @@ fn kind(id: &str, kind: &str) -> String {
 }
 
 /// The reader of each rule of the contract, by rule id.
-fn readers(rules: &[&str], extra_a: &str, extra_b: &str) -> Vec<(String, Option<String>)> {
+fn readers(rules: &[&str], extra_a: &str, extra_b: &str) -> Vec<(String, Vec<String>)> {
     let Some(contract) = contract(rules, extra_a, extra_b) else {
         return Vec::new();
     };
@@ -58,15 +58,20 @@ fn readers(rules: &[&str], extra_a: &str, extra_b: &str) -> Vec<(String, Option<
         .iter()
         .map(|rule| {
             let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
-            (id, symbol_reader(&contract, rule))
+            (id, symbol_readers(&contract, rule))
         })
         .collect()
 }
 
-fn pairs(expected: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
+fn pairs(expected: &[(&str, Option<&str>)]) -> Vec<(String, Vec<String>)> {
     expected
         .iter()
-        .map(|(id, reader)| ((*id).to_owned(), reader.map(str::to_owned)))
+        .map(|(id, reader)| {
+            (
+                (*id).to_owned(),
+                reader.iter().map(|value| (*value).to_owned()).collect(),
+            )
+        })
         .collect()
 }
 
@@ -109,7 +114,9 @@ fn a_symbol_port_holds_each_complete_requires_rule_only() {
             ("BOUNDARY", None)
         ])
     );
-    assert!(readers(&rules, module, "").iter().all(|(_, r)| r.is_none()));
+    assert!(readers(&rules, module, "")
+        .iter()
+        .all(|(_, r)| r.is_empty()));
 }
 
 #[test]
@@ -129,11 +136,11 @@ fn a_symbol_public_entry_holds_each_interface_rule_only() {
         ])
     );
     let module = readers(&rules, "", r#", "public": ["x.b"]"#);
-    assert!(module.iter().all(|(_, r)| r.is_none()));
+    assert!(module.iter().all(|(_, r)| r.is_empty()));
 }
 
 /// The rule that holds each rule of the contract under `stated` (AD-749), by rule id.
-fn holds(rules: &[&str], extra_b: &str, stated: ProfileLimits) -> Vec<(String, Option<String>)> {
+fn holds(rules: &[&str], extra_b: &str, stated: ProfileLimits) -> Vec<(String, Vec<String>)> {
     let Some(contract) = contract(rules, "", extra_b) else {
         return Vec::new();
     };
@@ -142,7 +149,7 @@ fn holds(rules: &[&str], extra_b: &str, stated: ProfileLimits) -> Vec<(String, O
         .iter()
         .map(|rule| {
             let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
-            (id, stated_reader(&contract, rule, stated))
+            (id, stated_readers(&contract, rule, stated))
         })
         .collect()
 }

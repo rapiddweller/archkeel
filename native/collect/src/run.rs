@@ -102,7 +102,7 @@ where
         self,
         clock: Option<&impl Fn() -> Duration>,
         produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, String> + Send,
-        check: impl FnOnce(&F) -> Result<(), String>,
+        check: impl FnOnce(&F) -> Result<(), String> + Send,
     ) -> Result<(archkeel_store::Ingested<F>, Duration, Duration), Refusal> {
         collect_timed(
             clock,
@@ -149,13 +149,15 @@ const STACK_BYTES: usize = 256 << 20;
 /// The typed reply of the request bytes, validated by the store, or why there is none.
 #[cfg(test)]
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
-    let request =
+    let request: Request =
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
+    let root = request.snapshot.root.clone();
+    let exclude_tests = request.scope.exclude_test_sources.unwrap_or(false);
     crate::Prepared::new(request)
         .collect(
             None::<&fn() -> Duration>,
             move |request| crate::producer::Ready::default().language(profile, request, false),
-            check,
+            |facts| crate::producer::check_at(facts, Some((&root, exclude_tests))),
         )
         .map(|(ingested, _, _)| ingested)
 }
@@ -164,7 +166,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
 pub(crate) fn collect_timed<F: StoreFacts + Send>(
     clock: Option<&impl Fn() -> Duration>,
     produce: impl FnOnce() -> Result<Reply<F>, String> + Send,
-    check: impl FnOnce(&F) -> Result<(), String>,
+    check: impl FnOnce(&F) -> Result<(), String> + Send,
 ) -> Result<(Ingested<F>, Duration, Duration), Refusal> {
     let started = clock.map(|now| now());
     crate::progress::step();
@@ -180,7 +182,11 @@ pub(crate) fn collect_timed<F: StoreFacts + Send>(
             format!("the store refuses the reply of the collector: {reason}"),
         )
     })?;
-    check(&ingested.reply().facts).map_err(|reason| {
+    let ingested = isolated(move || {
+        check(&ingested.reply().facts)?;
+        Ok::<_, String>(ingested)
+    })?
+    .map_err(|reason| {
         refused(
             "collector",
             format!("the store refuses the reply of the collector: {reason}"),

@@ -287,7 +287,7 @@ impl<'tcx> Written<'_, 'tcx> {
         callable: DefId,
         owner: Option<DefId>,
         implementation: Option<DefId>,
-        nominal: bool,
+        (nominal, facade): (bool, Option<DefId>),
     ) {
         let mut inside = |def| crate::body::inside(self.state, self.tcx, def);
         let here = module_of(self.tcx, source);
@@ -311,7 +311,10 @@ impl<'tcx> Written<'_, 'tcx> {
             |owner| self.identity(owner).to_string(),
         );
         let callable_id = self.identity(callable);
-        let facade = self.identity(owner.unwrap_or(callable).krate.as_def_id());
+        let facade = facade.map_or_else(
+            || "null".to_owned(),
+            |module| format!("[{}]", self.identity(module)),
+        );
         let name = self
             .state
             .names

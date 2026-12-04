@@ -379,7 +379,7 @@ pub fn render_ruling(
             violations: rows.violations,
             details: rows.details,
             unknown_kinds: rows.unknown_kinds,
-            beyond: rows.beyond,
+            beyond: BTreeMap::new(),
             premises,
             scope_holds,
         },
@@ -467,7 +467,9 @@ fn collect_holds(rows: &mut Rows, outcome: &Outcome, doors: &mut BTreeMap<String
     let holds = outcome.result().holds();
     if let Some(primary) = rows.causes.get(id) {
         link_door(doors, id, primary);
-        rows.explain.secondary(id, primary, holds.to_vec());
+        rows.explain.secondary(id, Some(primary), holds);
+    } else if outcome.result().conformity() == archkeel_eval::Conformity::Fail {
+        rows.explain.secondary(id, None, holds);
     }
     for reason in holds {
         link_door(doors, id, reason);

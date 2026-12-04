@@ -255,7 +255,11 @@ pub(crate) fn discovered(scanned: &Scanned, html: bool) -> Result<Answered, Stri
         mode: RunMode::Discovery,
         outcome: super::frame_parts::COMPLETED,
         coverage: vec![ScopedCoverage::of(reply, &scanned.request.snapshot, None)],
-        explorer: explorer_parts(Some(&reply.reply().facts), true, scanned.entry_points()),
+        explorer: explorer_parts(
+            Some((&reply.reply().facts, reply.linked())),
+            true,
+            scanned.entry_points(),
+        ),
         collection_gaps: collection_gaps(Some(reply)),
         locations: recorded_locations(Some(reply)),
     })

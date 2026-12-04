@@ -258,21 +258,23 @@ fn each_simple_alias_write_is_a_writer_site() {
 }
 
 #[test]
-fn an_unproved_alias_keeps_the_escape_without_a_writer_claim() {
-    for writer in [
-        "from app import lib\np = lib\np = other\np.f = 1\n",
-        "from app import lib\np = lib\nq = p\nq.f = 1\n",
-        "from app import lib\nif flag:\n    p = lib\np.f = 1\n",
-        "from app import lib\nclass Scope:\n    p = lib\n    def patch(self):\n        p.f = 1\n",
-        "from app import lib\np = lib\nclass Scope:\n    p: Thing\n    def patch(self):\n        p.f = 1\n",
+fn an_assignment_bound_write_keeps_the_escape_and_writer() {
+    // AD-2260: the assignment does not show the receiver at the write.
+    for (writer, expected) in [
+        ("from app import lib\np = lib\np = other\np.f = 1\n", true),
+        ("from app import lib\np = lib\nq = p\nq.f = 1\n", true),
+        ("from app import lib\nif flag:\n    p = lib\np.f = 1\n", true),
+        ("from app import lib\nclass Scope:\n    p = lib\n    def patch(self):\n        p.f = 1\n", true),
+        ("from app import lib\np = lib\nclass Scope:\n    p: Thing\n    def patch(self):\n        p.f = 1\n", true),
     ] {
         let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", writer)]);
         assert!(found.unknowns.iter().any(|gap| gap.title.contains("without locating a write")), "{writer}");
-        assert!(
-            !found.unknowns.iter().any(|gap| {
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
                 gap.data.data().runtime_site_kind
                     == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
             }),
+            expected,
             "{writer}"
         );
     }
@@ -361,6 +363,58 @@ fn an_imported_name_that_is_no_written_module_escapes_nothing() {
     // The scan does not guess what an imported name may denote (AD-2260 rule 6).
     assert!(named("from app.dyn import DYN\nDYN.run = 1\nuse(DYN)\n").is_empty());
     assert!(named("from app.lib import f\nf()\nf.run = 1\nuse(f)\n").is_empty());
+}
+
+#[test]
+fn writes_to_imported_values_keep_a_window_at_the_writer() {
+    for write in [
+        "Store.page = replacement",
+        "Store.page += replacement",
+        "del Store.page",
+        "service.Store.page = replacement",
+        "instance.__class__.page = replacement",
+        "Store.__init__ = replacement",
+        "Store.__call__ = replacement",
+        "Store.__getattr__ = replacement",
+        "Base.page = replacement",
+        "setattr(Store, 'page', replacement)",
+        "type.__setattr__(Store, 'page', replacement)",
+        "Store.__dict__['page'] = replacement",
+        "vars(Store)['page'] = replacement",
+    ] {
+        let writer =
+            format!("from app.lib import Store, Base\nfrom app import lib as service\n{write}\n");
+        let line = i64::try_from(writer.lines().count()).unwrap();
+        let found = surveyed(&[
+            (
+                "src/app/lib.py",
+                "class Base: pass\nclass Store(Base): pass\n",
+            ),
+            ("src/app/writer.py", &writer),
+        ]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.data.data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/writer.py")
+                    && data.line == Some(line)
+            }),
+            "{write}: {:?}",
+            found.unknowns
+        );
+    }
+}
+
+#[test]
+fn an_in_module_plain_class_write_is_not_a_window() {
+    let found = surveyed(&[(
+        "src/app/lib.py",
+        "class Store: pass\nStore.page = lambda self: 1\n",
+    )]);
+    assert!(!found
+        .unknowns
+        .iter()
+        .any(|gap| gap.data.data().runtime_hazard));
 }
 
 #[test]

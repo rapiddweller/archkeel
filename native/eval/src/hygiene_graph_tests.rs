@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{findings, text, Pair};
+use super::{findings, Pair};
 
 const COMPONENT: &str = "<!-- archkeel-component-graph -->";
 const TARGET: &str = "<!-- archkeel-target-graph -->";
@@ -59,14 +59,6 @@ fn quoted_labels_and_entities_name_the_components() {
     let body = "    n_0[\"rs-flow\"]\n    n_1[\"a#35;b\"]\n    n_0 --> n_1\n";
     let page = block(COMPONENT, body);
     assert!(codes(&[("d.md", page)], &[("rs-flow", "a#b")], &[]).is_empty());
-}
-
-#[test]
-fn universal_newlines_read_a_windows_page() {
-    let page = block(COMPONENT, "    a --> b\n").replace('\n', "\r\n");
-    let read = text(page.as_bytes()).unwrap_or_default();
-    assert!(codes(&[("d.md", read)], &[("a", "b")], &[]).is_empty());
-    assert_eq!(text(&[0xff, 0xfe]), None);
 }
 
 #[test]

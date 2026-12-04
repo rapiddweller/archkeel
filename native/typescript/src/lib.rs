@@ -28,6 +28,7 @@ mod layer;
 mod manifest;
 mod options;
 mod options_target;
+mod outside_dynamic;
 mod outside_forms;
 mod outside_names;
 mod outside_page;

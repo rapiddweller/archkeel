@@ -13,8 +13,8 @@
 
 use archkeel_contract::{kind_of, Component, Contract, Rule, RuleKind};
 
-use crate::ownership::in_scope;
 use crate::selection::dependency_sides;
+use archkeel_model::in_scope;
 
 /// How a rule relates its two sides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

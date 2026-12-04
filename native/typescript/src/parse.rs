@@ -47,6 +47,7 @@ pub(crate) struct Parsed {
     pub syntax: Syntax,
     pub global_writes: Vec<crate::source::Span>,
     pub global_accesses: Vec<crate::source::Span>,
+    pub dynamic_operations: Vec<crate::source::Span>,
     runtime_sites: BTreeMap<(usize, usize), RuntimeSite>,
 }
 
@@ -102,12 +103,14 @@ pub(crate) fn parse_for(
             syntax: Syntax::default(),
             global_writes: Vec::new(),
             global_accesses: Vec::new(),
+            dynamic_operations: Vec::new(),
             runtime_sites: BTreeMap::new(),
         };
     };
     let source = Source::new(data);
     let root = tree.root_node();
-    let (global_writes, global_accesses) = runtime_effects(root, data, measure_runtime);
+    let (global_writes, global_accesses, dynamic_operations) =
+        runtime_effects(root, data, measure_runtime);
     let cx = Cx {
         kinds: &grammar.map,
         source: &source,
@@ -140,7 +143,10 @@ pub(crate) fn parse_for(
         root,
         data,
         rel,
-        global_writes.iter().chain(&syntax.exports.runtime_exports),
+        global_writes
+            .iter()
+            .chain(&dynamic_operations)
+            .chain(&syntax.exports.runtime_exports),
         &references,
     );
     let directives = concerns::type_directives(&source, root, &found_nodes, reach.type_roots);
@@ -168,6 +174,7 @@ pub(crate) fn parse_for(
         syntax,
         global_writes,
         global_accesses,
+        dynamic_operations,
         runtime_sites,
     }
 }
@@ -176,9 +183,13 @@ fn runtime_effects(
     root: tree_sitter::Node<'_>,
     data: &[u8],
     measure: bool,
-) -> (Vec<crate::source::Span>, Vec<crate::source::Span>) {
+) -> (
+    Vec<crate::source::Span>,
+    Vec<crate::source::Span>,
+    Vec<crate::source::Span>,
+) {
     if !measure {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), Vec::new());
     }
     let writes = crate::outside_forms::writes_of(root, data, false);
     let mut accesses = crate::outside_forms::global_accesses(root, data, |node| {
@@ -187,14 +198,18 @@ fn runtime_effects(
         })
     });
     let mut globals = Vec::new();
+    let mut dynamic = Vec::new();
     for write in writes {
-        if write.opaque {
+        if write.dynamic {
+            dynamic.push(write.span);
+        } else if write.opaque {
+            dynamic.push(write.span.clone());
             accesses.push(write.span);
         } else {
             globals.push(write.span);
         }
     }
-    (globals, accesses)
+    (globals, accesses, dynamic)
 }
 
 fn runtime_sites<'a>(

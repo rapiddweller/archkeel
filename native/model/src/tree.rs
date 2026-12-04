@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use archkeel_contract::policy::{clip_inside, ContractTree, InsideMount};
-use archkeel_contract::{head_of, Component, Contract, Package};
+use archkeel_contract::{Component, Contract, Package};
 use archkeel_facts::envelope::{Facts, Target};
 
 use crate::causes::Cause;
@@ -72,17 +72,6 @@ struct Clip {
 }
 
 impl ModelTree {
-    /// The model whose contract holds this scoped rule id.
-    pub fn model_of(&self, id: &str) -> Option<&Model> {
-        self.models().find(|model| {
-            model
-                .contract()
-                .rules()
-                .iter()
-                .any(|rule| head_of(rule).id().as_text() == id)
-        })
-    }
-
     /// The models of a contract without mounts: the root model alone.
     pub fn of(
         contract: &Contract,

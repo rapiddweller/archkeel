@@ -274,8 +274,13 @@ def test_real_system_gap_parts_and_fail_match_mcp_and_http(
                 running.result(timeout=3)
 
 
+@pytest.mark.parametrize(("decided", "exit_code"), [(False, 2), (True, 0)])
 def test_real_system_homonyms_keep_calls_and_report_edges_in_their_part(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    decided: bool,
+    exit_code: int,
 ) -> None:
     root = tmp_path / "source"
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
@@ -298,7 +303,17 @@ def test_real_system_homonyms_keep_calls_and_report_edges_in_their_part(
                 {
                     "schema_version": "2.2.0",
                     "components": [component(part, ["app"])],
-                    "rules": [],
+                    "rules": [
+                        {
+                            "id": f"{part}-CYCLES",
+                            "kind": "no_component_cycles",
+                            "rationale": "Keep the boundary.",
+                            "provenance": ["p"],
+                            "decided_by": "architect",
+                        }
+                    ]
+                    if decided
+                    else [],
                 }
             )
         )
@@ -373,7 +388,7 @@ def test_real_system_homonyms_keep_calls_and_report_edges_in_their_part(
     code, result = run(
         "report", "--root", str(root), "--config", "system.json", "--output", str(report)
     )
-    assert code == 0, result
+    assert code == exit_code, result
     data = json.loads(
         report.read_text().split('id="flow-data" type="application/json">')[1].split("</script>")[0]
     )

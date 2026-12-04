@@ -136,6 +136,33 @@ impl DoorInventory {
         })
     }
 
+    /// Bindings with the same compiler identity as a written re-export use.
+    pub fn possible_reexport_names(&self, name: &str) -> Vec<(&Import, &str)> {
+        let mut found = Vec::new();
+        for config in &self.configurations {
+            for (used, imports) in &config.sites {
+                let Use::Entry {
+                    identity,
+                    origin: Some(_),
+                    ..
+                } = used
+                else {
+                    continue;
+                };
+                for binding in &config.bindings {
+                    if binding.exposed && binding.name == name && binding.identity == *identity {
+                        found.extend(
+                            imports
+                                .iter()
+                                .map(|import| (import, binding.module.as_str())),
+                        );
+                    }
+                }
+            }
+        }
+        found
+    }
+
     pub(super) fn read(facts: &WrittenSites) -> Self {
         let configurations = facts
             .configurations
@@ -146,10 +173,9 @@ impl DoorInventory {
                     .iter()
                     .map(|site| (site.used.clone(), imports(site)))
                     .collect();
-                Configuration {
-                    bindings: config.bindings.clone(),
-                    sites,
-                }
+                let mut bindings = config.bindings.clone();
+                bindings.sort_by(|a, b| a.identity.cmp(&b.identity));
+                Configuration { bindings, sites }
             })
             .collect();
         Self {
@@ -286,7 +312,16 @@ fn imports(site: &Site) -> Vec<Import> {
             symbols_known: !matches!(site.used, Use::Unresolved(_)),
             inferred_receiver: matches!(site.used, Use::Operation { .. }),
             call_form: false,
-            published: Published::complete(site.other_crate),
+            published: Published {
+                chain: match &site.used {
+                    Use::Entry {
+                        origin: Some((module, name)),
+                        ..
+                    } => vec![format!("{module}.{name}")],
+                    _ => Vec::new(),
+                },
+                ..Published::complete(site.other_crate)
+            },
             relative: false,
             resolved,
             evidence: vec![site.evidence.clone()],
@@ -324,6 +359,28 @@ fn imports(site: &Site) -> Vec<Import> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reexport_keeps_its_compiler_origin() {
+        let site = Site {
+            source: "app.consumer".to_owned(),
+            target_kind: None,
+            other_crate: true,
+            evidence: "EVD-alias".to_owned(),
+            identity: None,
+            used: Use::Entry {
+                module: "app.provider".to_owned(),
+                name: Some("Lang".to_owned()),
+                identity: "profile".to_owned(),
+                prefix: false,
+                origin: Some(("app.provider.vocab".to_owned(), "Profile".to_owned())),
+            },
+        };
+        assert_eq!(
+            imports(&site)[0].reexport_chain(),
+            ["app.provider.vocab.Profile"]
+        );
+    }
 
     #[test]
     fn unlocated_sites_with_the_same_evidence_keep_distinct_ids() {
@@ -416,7 +473,7 @@ mod tests {
     #[test]
     fn a_no_typeck_row_keeps_the_receipt_of_its_module_open(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use archkeel_contract::{Contract, ParsedContract, Rule};
+        use archkeel_contract::{Contract, ParsedContract};
         use archkeel_facts::door::UnresolvedCause;
         use serde_json::{json, Value};
 
@@ -459,17 +516,11 @@ mod tests {
             }));
             let model =
                 Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
-            let rule = contract
-                .rules()
-                .iter()
-                .find_map(|rule| match rule {
-                    Rule::CompleteRequires(rule) => Some(rule),
-                    _ => None,
-                })
-                .ok_or("the requires rule")?;
-            Ok(crate::crossings(&model, rule)
-                .iter()
-                .all(|site| site.permission.is_some()))
+            let doors = model.graph().written_doors().ok_or("written doors")?;
+            let covered = doors
+                .owned_sites(&model)
+                .all(|site| !matches!(site.route, crate::WrittenRoute::Unresolved(_)));
+            Ok(covered)
         };
         let site = |used| Site {
             source: "shop.app.orders".to_owned(),

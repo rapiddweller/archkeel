@@ -130,6 +130,19 @@ impl Collection<'_> {
                 GapKind::RuntimeExport(site),
             );
         }
+        for (span, site) in assembly.dynamic {
+            let evidence = self.cite(rel, &span);
+            let site = site.map(|mut site| {
+                site.caller = module.to_owned();
+                site
+            });
+            self.gap(
+                "Unbounded runtime operation in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
         for span in assembly.unresolved {
             let evidence = self.cite(rel, &span);
             self.gap(

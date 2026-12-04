@@ -25,15 +25,11 @@ macro_rules! row {
 
 row! {
     pub(super),
-    Location { path: String, line: i64, evidence_id: String }
+    Location { path: String, line: i64 }
     Detail { source: String, target: Option<String>, cause: String, evidence: Vec<String>, possible: bool, members: Vec<String> }
     Component { id: String, name: String, parent: Option<String>, part: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
-    SystemPart { id: String, title: String, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, provides: Vec<String>, rules: Vec<String> }
     Module { name: String, path: String, component: Option<String>, language: String, part: Option<String>, fact_id: Option<String>, evidence_id: Option<String> }
-    EdgeFact { id: String, evidence_ids: Vec<String> }
-    Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String>, target_file: Option<String>, facts: Vec<EdgeFact>, facts_truncated: bool, origin_facts: Option<Vec<EdgeFact>>, origin_facts_complete: Option<bool> }
-    ExplorerImport { id: String, source_module: String, target_module: String, resolution: String, evidence_class: String, inferred_receiver: bool, evidence_ids: Vec<String> }
-    ExplorerPart { part: Option<String>, imports: Option<Vec<ExplorerImport>> }
+    Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String>, target_file: Option<String> }
     Totals { components: usize, modules: usize, component_edges: usize, requires: usize, layers: usize }
     Require { source: String, target: String, imports: usize, rationale: String, through: Vec<String> }
     LayerOrder { rule: String, layers: Vec<String>, part: Option<String> }
@@ -47,6 +43,7 @@ row! {
     CollectionGap { kind: String, subjects: Vec<String>, reason: String, evidence: Vec<String>, detail: Option<String> }
     Holds { rules: BTreeMap<String, RuleHolds> }
     Interface { id: String, source: String, target: String, title: String, schema: String }
+    SystemPart { id: String, title: String, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, provides: Vec<String>, rules: Vec<String> }
     PremiseRow { kind: String, subject: String }
     ReachRow { user_code: bool }
     Note { code: String, text: String }
@@ -94,7 +91,6 @@ pub(super) struct Frame {
     pub(super) details: BTreeMap<String, Vec<Detail>>,
     pub(super) locations: BTreeMap<String, Location>,
     pub(super) topology: Option<Topology>,
-    pub(super) explorer: Option<Vec<ExplorerPart>>,
     /// What crosses between the parts of a system: a crossing that is no import.
     pub(super) interfaces: Vec<Interface>,
     pub(super) system_parts: Vec<SystemPart>,
@@ -209,7 +205,6 @@ impl Frame {
             details: field(frame, "details"),
             locations: field(frame, "locations"),
             topology: serde_json::from_value(frame["topology"].clone()).ok(),
-            explorer: serde_json::from_value(frame["explorer"].clone()).ok(),
             explain: field(frame, "explain"),
             interfaces: field(&frame["system"], "interfaces"),
             rule_parts: system_parts

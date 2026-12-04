@@ -21,8 +21,8 @@ fn planned(model: &Model) -> bool {
 pub(crate) fn cycle(
     model: &Model,
     rule: &NoComponentCycles,
-    scan: Result<Roots<'_>, Reason>,
-) -> Result<(), Reason> {
+    scan: Result<Roots<'_>, Vec<Reason>>,
+) -> Vec<Reason> {
     let selected = |label: &str| {
         rule.components()
             .as_ref()
@@ -30,8 +30,9 @@ pub(crate) fn cycle(
     };
     // AD-500: without a proof that the reply sees each local package, a cycle can close through
     // a package that it does not see.
+    let mut holds = Vec::new();
     if !model.graph().observed().analysis().cycle_scope {
-        return Err(
+        holds.push(
             Cause::Receipt("the collector does not prove that it sees each local package").into(),
         );
     }
@@ -45,28 +46,23 @@ pub(crate) fn cycle(
                     .is_some_and(|component| selected(component.label().as_text()))
             });
             if !any {
-                return Err(Reason::NoSubjects);
+                holds.push(Reason::NoSubjects);
             }
-            let roots = scan?;
-            // `cycle_graph_components` holds every component, and the contract has one.
-            let components = model.contract().components();
-            let covered = components.iter().all(|component| {
-                let packages: Vec<&str> =
-                    component.packages().iter().map(|p| p.as_text()).collect();
-                let exact: Vec<&str> = component
-                    .exact_modules()
-                    .iter()
-                    .map(|e| e.as_text())
-                    .collect();
-                component.lifecycle() != &Some(Lifecycle::Planned)
-                    && roots.covers(&packages, &exact)
-            });
-            if components.is_empty() || !covered {
-                return Err(Cause::Receipt(
-                    "a component is planned or lies outside the scan roots",
-                )
-                .into());
-            }
+            holds.extend(check_scan(scan, |roots| {
+                if model.contract().components().iter().any(|component| {
+                    let packages: Vec<&str> =
+                        component.packages().iter().map(|p| p.as_text()).collect();
+                    let exact: Vec<&str> = component
+                        .exact_modules()
+                        .iter()
+                        .map(|e| e.as_text())
+                        .collect();
+                    !roots.covers(&packages, &exact)
+                }) {
+                    return Err(Cause::Receipt("a component lies outside the scan roots").into());
+                }
+                Ok(())
+            }));
         }
         CycleLevel::Module => {
             let scope: Vec<_> = model
@@ -79,53 +75,67 @@ pub(crate) fn cycle(
                 rule.components().is_none() || scope.iter().any(|c| claims(c, module.name()))
             });
             if !any {
-                return Err(Reason::NoSubjects);
+                holds.push(Reason::NoSubjects);
             }
-            let roots = scan?;
-            let namespace = model.graph().settings().namespace();
-            let inside = !roots.files().is_empty()
-                && roots.files().iter().all(|(name, file)| {
-                    (namespace.is_empty() || in_scope(name, namespace)) && roots.under(file)
-                });
-            if !inside {
-                return Err(Cause::Receipt(
-                    "a module lies outside the namespace or the scan roots",
-                )
-                .into());
-            }
-            if planned(model) {
-                return Err(Cause::Receipt("the contract has a planned component").into());
-            }
+            holds.extend(check_scan(scan, |roots| {
+                let namespace = model.graph().settings().namespace();
+                if roots.files().iter().any(|(name, file)| {
+                    !(namespace.is_empty() || in_scope(name, namespace)) || !roots.under(file)
+                }) {
+                    return Err(Cause::Receipt(
+                        "a module lies outside the namespace or the scan roots",
+                    )
+                    .into());
+                }
+                Ok(())
+            }));
         }
     }
-    Ok(())
+    if planned(model) {
+        holds.push(Cause::Receipt("the contract has a planned component").into());
+    }
+    holds
 }
 
 /// The receipt of a `complete_requires` rule: the scan roots hold each component domain, the
 /// collector read each selected file, and one component owns each module of the reply.
-pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Reason>) -> Result<(), Reason> {
-    let roots = scan?;
+pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
+    let (roots, mut holds) = match scan {
+        Ok(roots) => (Some(roots), Vec::new()),
+        Err(holds) => (None, holds),
+    };
     let contract = model.contract();
     if contract.rules().iter().any(selector_source) {
-        return Err(Part::ReceiptSources.into());
+        holds.push(Part::ReceiptSources.into());
     }
     if !model.graph().observed().inventory_complete() {
-        return Err(
-            Cause::Receipt("the collector did not read and parse each selected file").into(),
-        );
+        holds
+            .push(Cause::Receipt("the collector did not read and parse each selected file").into());
     }
-    covered(model, &roots)?;
-    ownership(model)
+    if let Some(roots) = roots {
+        holds.extend(covered(model, &roots).err());
+    }
+    holds.extend(ownership(model));
+    holds
 }
 
 /// The receipt of an `interface_boundary` rule: the scan roots hold each component domain and
 /// one component owns each module of the domain (`receipt_scope_complete` and
 /// `_inside_rule_scope_is_complete` of 4.0.1, which `complete_requires` shares, AD-480).
-pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Reason>) -> Result<(), Reason> {
-    let roots = scan?;
-    covered(model, &roots)?;
-    ownership(model)?;
-    Ok(())
+pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
+    let mut holds = check_scan(scan, |roots| covered(model, roots));
+    holds.extend(ownership(model));
+    holds
+}
+
+fn check_scan(
+    scan: Result<Roots<'_>, Vec<Reason>>,
+    assess: impl FnOnce(&Roots<'_>) -> Result<(), Reason>,
+) -> Vec<Reason> {
+    match scan {
+        Ok(roots) => assess(&roots).err().into_iter().collect(),
+        Err(holds) => holds,
+    }
 }
 
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
@@ -164,23 +174,24 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
 /// The one ownership-completeness proof shared by dependency and interface receipts. It reads
 /// the modules of the source domain of the model: every module for a root, and the modules of
 /// its mount for an inside contract (`_inside_rule_scope_is_complete`, AD-480).
-pub(crate) fn ownership(model: &Model) -> Result<(), Reason> {
+pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
     let modules: Vec<_> = model
         .graph()
         .modules()
         .iter()
         .filter(|(id, _)| model.holds(*id))
         .collect();
+    let mut holds = Vec::new();
     if modules.is_empty() {
-        return Err(Reason::NoSubjects);
+        holds.push(Reason::NoSubjects);
     }
     if planned(model) {
-        return Err(Cause::Receipt("the contract has a planned component").into());
+        holds.push(Cause::Receipt("the contract has a planned component").into());
     }
     if modules.iter().any(|(id, _)| model.owner(*id).is_none()) {
-        return Err(Cause::Receipt("a module has not exactly one owner").into());
+        holds.push(Cause::Receipt("a module has not exactly one owner").into());
     }
-    Ok(())
+    holds
 }
 
 /// The kinds of the edges whose rules add no receipt scope (`scope_receipts_complete`).

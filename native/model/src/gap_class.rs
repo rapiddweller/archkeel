@@ -28,7 +28,7 @@ use archkeel_facts::envelope::Coverage;
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
 
-use crate::coverage::{data_of, droppable};
+use crate::coverage::{data_of, is_pair};
 
 /// How much one gap leaves unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +110,7 @@ pub(crate) fn classes(coverage: &Coverage, is_module: impl Fn(&str) -> bool) -> 
 
 fn class(gap: &GapFact, is_module: &impl Fn(&str) -> bool) -> Class {
     let data = data_of(gap);
-    let pair = droppable(data);
+    let pair = is_pair(data);
     let Some(effect) = effect_of(gap) else {
         return if pair { Class::Pair } else { Class::Whole };
     };
@@ -137,7 +137,7 @@ pub(crate) fn effect_of(gap: &GapFact) -> Option<GapEffect> {
     let resolution = matches!(gap, GapFact::SourceResolutionGap(_));
     data.effect
         .clone()
-        .or_else(|| (resolution && !droppable(data)).then_some(GapEffect::EveryModule))
+        .or_else(|| (resolution && !is_pair(data)).then_some(GapEffect::EveryModule))
 }
 
 /// One gap with an effect: its id and its effect.

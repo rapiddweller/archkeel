@@ -6,6 +6,98 @@
 
 use tree_sitter::Node;
 
+pub(crate) fn target_root(target: Node) -> Node {
+    let mut root = unwrapped(target);
+    while let Some(object) = matches!(root.kind(), "member_expression" | "subscript_expression")
+        .then(|| root.child_by_field_name("object"))
+        .flatten()
+    {
+        root = unwrapped(object);
+    }
+    root
+}
+
+pub(crate) struct Binding<'tree> {
+    pub scope: Option<Node<'tree>>,
+    pub shown: bool,
+}
+
+pub(crate) fn binding(decl: Node) -> Binding {
+    let shown = match decl.kind() {
+        "variable_declarator" => decl
+            .child_by_field_name("value")
+            .map(unwrapped)
+            .is_some_and(|value| matches!(value.kind(), "object" | "array" | "class")),
+        "class_declaration" => true,
+        _ => false,
+    };
+    Binding {
+        scope: binding_scope(decl),
+        shown,
+    }
+}
+
+pub(crate) fn shown_receiver(
+    bindings: &[Binding],
+    node: Node,
+    assigned: Option<&Vec<Node>>,
+) -> bool {
+    let mut found = false;
+    for binding in bindings {
+        let Some(scope) = binding.scope else {
+            return false;
+        };
+        if scope.start_byte() <= node.start_byte() && node.end_byte() <= scope.end_byte() {
+            let reassigned = assigned.into_iter().flatten().any(|assignment| {
+                scope.start_byte() <= assignment.start_byte()
+                    && assignment.end_byte() <= scope.end_byte()
+            });
+            if found || !binding.shown || reassigned {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
+}
+
+pub(crate) fn named_children(node: Node) -> Vec<Node> {
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor).collect()
+}
+
+pub(crate) fn unwrapped(node: Node) -> Node {
+    let mut at = node;
+    while matches!(
+        at.kind(),
+        "parenthesized_expression"
+            | "as_expression"
+            | "non_null_expression"
+            | "satisfies_expression"
+            | "type_assertion"
+    ) {
+        match named_children(at).first() {
+            Some(inner) => at = *inner,
+            None => break,
+        }
+    }
+    at
+}
+
+/// The nodes of the tree in document order, without a recursion.
+pub(crate) fn all_nodes(root: Node) -> Vec<Node> {
+    let mut found = Vec::new();
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        found.push(node);
+        let mut cursor = node.walk();
+        let mut children: Vec<_> = node.named_children(&mut cursor).collect();
+        children.reverse();
+        pending.extend(children);
+    }
+    found
+}
+
 /// The kinds that pass a declared name up to its declaration.
 const PATTERNS: [&str; 9] = [
     "object_pattern",
@@ -117,18 +209,15 @@ pub(crate) fn binding_scope(decl: Node) -> Option<Node> {
             } else {
                 parent
             };
-            (scope.kind() == "program").then_some(scope)
+            (scope.kind() == "program"
+                || (decl.kind() == "class_declaration" && scope.kind() == "statement_block"))
+                .then_some(scope)
         }
         "function_expression" | "generator_function" | "class" => Some(decl),
         "arrow_function" => Some(decl),
         "catch_clause" => decl.child_by_field_name("body"),
         _ => None,
     }
-}
-
-/// The identifier is a declared name: a name, a pattern or a parameter of a declaration.
-pub(crate) fn declares(node: Node) -> bool {
-    declaration(node).is_some()
 }
 
 /// The declaration that binds the identifier, when the pattern is known.

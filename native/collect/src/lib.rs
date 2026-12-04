@@ -40,6 +40,7 @@ mod rustc_facts_job;
 mod rustc_facts_members;
 mod rustc_facts_preparation;
 mod rustc_facts_records;
+mod rustc_facts_release_cache;
 mod rustc_facts_windowed;
 mod system;
 
@@ -200,13 +201,23 @@ impl LanguagePrepared {
             producer,
             ..
         } = self;
+        let preparing = clock.map(|now| now());
         let producer = producer.prepare(&root, &config);
+        let prepared = prepared
+            + clock
+                .zip(preparing)
+                .map_or(Duration::ZERO, |(now, start)| now() - start);
         let receipt = request.request.clone();
         let profile = config.profile;
         let collected_reply = request.collect(
             clock,
             move |request| producer.language(profile, request, explorer),
-            check,
+            |facts| {
+                crate::producer::check_at(
+                    facts,
+                    Some((&receipt.snapshot.root, config.exclude_test_sources)),
+                )
+            },
         );
         let (reply, collected, validated) = collected_reply?;
         let bound = match config.profile {

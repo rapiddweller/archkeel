@@ -125,7 +125,7 @@ fn a_mount_without_a_module_has_no_subjects() {
     let found = tree("ghost", Some(ghost), &mounted);
     assert_eq!(found.as_ref().map(|tree| tree.mounts().len()), Some(1));
     for model in found.iter().flat_map(ModelTree::mounts) {
-        assert_eq!(super::ownership(model), Err(Reason::NoSubjects));
+        assert_eq!(super::ownership(model), [Reason::NoSubjects]);
     }
 }
 
@@ -136,10 +136,9 @@ fn a_mount_with_a_planned_component_has_no_ownership_receipt() {
     let found = tree("domain", None, &inside(components, "2.4.0"));
     assert_eq!(found.as_ref().map(|tree| tree.mounts().len()), Some(1));
     for model in found.iter().flat_map(ModelTree::mounts) {
-        let why = super::ownership(model)
-            .err()
-            .map(|reason| reason.to_string());
-        assert!(why.is_some_and(|text| text.contains("planned component")));
+        assert!(super::ownership(model)
+            .iter()
+            .any(|reason| reason.to_string().contains("planned component")));
     }
 }
 
@@ -174,13 +173,11 @@ fn a_mount_without_a_complete_inventory_has_no_requires_receipt() {
     assert_eq!(found.as_ref().map(|tree| tree.mounts().len()), Some(1));
     for model in found.iter().flat_map(ModelTree::mounts) {
         let why = super::requires(model, crate::scope_receipt::scan_roots(model));
-        let text = why
-            .err()
-            .map(|reason| reason.to_string())
-            .unwrap_or_default();
         assert!(
-            text.contains("did not read and parse each selected file"),
-            "{text}"
+            why.iter().any(|reason| reason
+                .to_string()
+                .contains("did not read and parse each selected file")),
+            "{why:?}"
         );
     }
 }
@@ -196,13 +193,13 @@ fn a_mount_has_no_pass_for_an_indirect_rule() {
     let found = tree("domain", None, &mounted);
     assert_eq!(found.as_ref().map(|tree| tree.mounts().len()), Some(1));
     for model in found.iter().flat_map(ModelTree::mounts) {
-        let rule = model.contract().rules().iter().next();
-        let why = rule.map(|rule| crate::scope_receipt::receipt(model, rule));
-        let text = why.and_then(Result::err).map(|reason| reason.to_string());
+        let rule = &model.contract().rules()[0];
+        let holds = crate::scope_order::rule_causes(model, rule, false);
         assert!(
-            text.as_deref()
-                .is_some_and(|text| text.contains("indirect")),
-            "{text:?}"
+            holds
+                .iter()
+                .any(|reason| reason.to_string().contains("indirect")),
+            "{holds:?}"
         );
     }
 }

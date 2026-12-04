@@ -9,63 +9,97 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::Component;
 use archkeel_facts::door::{Binding, UnresolvedCause, Use};
 
-use crate::causes::Cause;
-use crate::causes_interface::{HeldImport, InterfaceGap};
-use crate::direction_types::{Crossing, Publication};
 use crate::graph::DoorInventory;
 use crate::ids::ComponentId;
-use crate::imports::Import;
+use crate::imports::{Import, OwnedImport};
 use crate::model::Model;
-use crate::ownership::{in_scope, owner_of};
-use crate::reason::Reason;
+use crate::ownership::owner_of;
 
-/// The policy is the only difference between the two consumers of a written site.
-pub(crate) enum Policy {
-    Requires,
-    Interface,
+/// An owned compiler site with the binding evidence for its route.
+pub struct WrittenCrossing<'m> {
+    /// The observed import and owners.
+    pub owned: OwnedImport<'m>,
+    /// The route stated by the compiler.
+    pub route: WrittenRoute<'m>,
+}
+
+/// Binding evidence for a compiler site, before contract checks.
+pub enum WrittenRoute<'m> {
+    /// A named entry or module prefix.
+    Entry {
+        /// The written module.
+        module: &'m str,
+        /// The written name, absent for a module prefix.
+        name: Option<&'m str>,
+        /// The site denotes a prefix.
+        prefix: bool,
+        /// A binding establishes the name, or the site denotes a module.
+        resolved: bool,
+        /// The compiler exposes the binding.
+        exposed: bool,
+    },
+    /// An implementation edge separate from the operation's written module.
+    Implementation(&'m [Binding]),
+    /// An operation at its written module.
+    Operation {
+        /// The facade stated by the compiler, if any.
+        facade: Option<&'m str>,
+        /// All bindings of the selected identity in this configuration.
+        bindings: &'m [Binding],
+        /// No named binding of the selected identity is present at the implementation module.
+        through_impl: bool,
+    },
+    /// The compiler did not resolve the site.
+    Unresolved(UnresolvedCause),
 }
 
 impl DoorInventory {
     /// Written sites with an unresolved import.
     pub fn unresolved(&self) -> impl Iterator<Item = (UnresolvedCause, &Import)> {
+        let mut seen = BTreeSet::new();
         self.sites()
             .filter_map(|(used, imports)| match used {
                 Use::Unresolved(cause) => Some((*cause, imports)),
                 _ => None,
             })
             .flat_map(|(cause, imports)| imports.iter().map(move |import| (cause, import)))
+            .filter(move |(cause, import)| seen.insert((*cause, import.id())))
     }
 
-    pub(crate) fn crossings<'m>(&'m self, model: &'m Model, policy: Policy) -> Vec<Crossing<'m>> {
+    /// Owned import sites and their binding evidence in the selected source domain.
+    pub fn owned_sites<'m>(
+        &'m self,
+        model: &'m Model,
+    ) -> impl Iterator<Item = WrittenCrossing<'m>> {
         let components = model.components();
-        let mut found = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut first = |site: &Crossing<'m>| {
-            seen.insert((site.import.id(), site.permission, site.written_cause))
-        };
-        let mut owners = BTreeMap::<&str, Option<ComponentId>>::new();
-        let mut owner = |module: &'m str| {
+        let mut owners = BTreeMap::new();
+        let mut owner = move |module: &'m str| {
             *owners
                 .entry(module)
                 .or_insert_with(|| owner_of(components, module))
         };
-        for (bound, sites) in self.configurations() {
-            let mut bindings = BTreeMap::<&str, Vec<&Binding>>::new();
-            for binding in bound {
-                bindings.entry(&binding.identity).or_default().push(binding);
-            }
-            let sites =
-                sites.flat_map(|(used, imports)| imports.iter().map(move |import| (used, import)));
-            for (used, import) in sites.filter(|(_, import)| model.selects(import.source_module()))
-            {
-                found.extend(
-                    policy
-                        .crossing(model, used, import, &bindings, &mut owner)
-                        .filter(&mut first),
-                );
-            }
-        }
-        found
+        self.configurations()
+            .flat_map(|(bound, sites)| {
+                sites.flat_map(move |(used, imports)| {
+                    imports.iter().map(move |import| (bound, used, import))
+                })
+            })
+            .filter_map(move |(bound, used, import)| {
+                if !model.selects(import.source_module()) {
+                    return None;
+                }
+                let from = owner(import.source_module())?;
+                let to = owner(import.target_module())?;
+                let route = route(used, import.target_module(), bound, to, &mut owner)?;
+                Some(WrittenCrossing {
+                    owned: OwnedImport {
+                        import,
+                        source: components.get(from)?,
+                        target: components.get(to)?,
+                    },
+                    route,
+                })
+            })
     }
 
     /// At least one local written site lacks a unique component at one end.
@@ -83,318 +117,88 @@ impl DoorInventory {
             })
     }
 
-    pub(crate) fn publications<'m>(&'m self, model: &'m Model) -> Vec<Publication<'m>> {
+    /// Written publications and their owners, before contract checks.
+    pub fn publications<'m>(
+        &'m self,
+        model: &'m Model,
+    ) -> impl Iterator<Item = (&'m Import, &'m Component, &'m str)> {
         let components = model.components();
         let mut seen = BTreeSet::new();
-        self.sites()
-            .filter_map(|(used, imports)| {
-                let Use::Publication { name } = used else {
-                    return None;
-                };
-                let [import] = imports else {
-                    return None;
-                };
-                let module = import.source_module();
-                if !model.selects(module) || !seen.insert(import.id()) {
-                    return None;
-                }
-                let component = components.get(owner_of(components, module)?)?;
-                let listed = component.public().as_ref()?.iter().any(|entry| {
-                    let entry = entry.as_text();
-                    entry == module || entry.split_once(':') == Some((module, name.as_str()))
-                });
-                Some(Publication {
-                    import,
-                    component,
-                    name,
-                    listed,
-                    name_known: true,
-                })
-            })
-            .collect()
-    }
-}
-
-/// AD-2260 rule 4: an absent or empty `public` list publishes nothing.
-pub(crate) fn publishes_nothing(component: &Component) -> bool {
-    component.public().iter().flatten().next().is_none()
-}
-
-/// The unresolved import observations that match the supplied source filter.
-pub fn unresolved_receipt(
-    doors: &DoorInventory,
-    reads: impl Fn(&str) -> bool,
-) -> Result<(), Reason> {
-    let mut seen = BTreeSet::new();
-    let unresolved: Vec<_> = doors
-        .unresolved()
-        .filter(|(cause, import)| {
-            reads(import.source_module()) && seen.insert((*cause, import.id()))
-        })
-        .map(|(cause, import)| HeldImport {
-            gap: InterfaceGap::UnreadBinding,
-            source: import.source_module().to_owned(),
-            target: import.target_module().to_owned(),
-            name: None,
-            cause: None,
-            written_cause: Some(cause),
-            site_id: (cause == UnresolvedCause::UnlocatedSpan).then(|| import.id().to_owned()),
-            evidence: import.evidence().to_vec(),
-        })
-        .collect();
-    if unresolved.is_empty() {
-        Ok(())
-    } else {
-        Err(Reason::NotComplete(Cause::WrittenSites(unresolved)))
-    }
-}
-
-/// An operation reached through the impl block that holds its method, with no published binding at that module.
-fn through_impl(used: &Use, bindings: &BTreeMap<&str, Vec<&Binding>>) -> bool {
-    match used {
-        Use::Operation {
-            module: Some(module),
-            implementation: Some(implementation),
-            owner: Some(identity),
-            ..
-        } if module == implementation => bindings
-            .get(identity.as_str())
-            .is_some_and(|entries| entries.iter().all(|binding| binding.module != *module)),
-        _ => false,
-    }
-}
-
-impl Policy {
-    fn crossing<'m>(
-        &self,
-        model: &'m Model,
-        used: &'m Use,
-        import: &'m Import,
-        bindings: &BTreeMap<&str, Vec<&Binding>>,
-        owner: &mut impl FnMut(&'m str) -> Option<ComponentId>,
-    ) -> Option<Crossing<'m>> {
-        let from = owner(import.source_module())?;
-        let to = owner(import.target_module())?;
-        let components = model.components();
-        let (source, target) = (components.get(from)?, components.get(to)?);
-        let through_impl = through_impl(used, bindings);
-        if !matches!(used, Use::Unresolved(_))
-            && from == to
-            && !(through_impl && matches!(self, Self::Interface))
-        {
-            return None;
-        }
-        let unpublished = matches!(self, Self::Interface)
-            && matches!(used, Use::Entry { .. } | Use::Operation { .. })
-            && publishes_nothing(target);
-        let (resolved, allowed) = match used {
-            Use::Entry { .. } => self.entry_use(source, target, used, bindings),
-            Use::Operation { .. } => {
-                let inputs = (model, source, target, import);
-                (
-                    true,
-                    self.operation_use(inputs, used, bindings, through_impl, to, owner)?,
-                )
+        self.sites().filter_map(move |(used, imports)| {
+            let Use::Publication { name } = used else {
+                return None;
+            };
+            let [import] = imports else {
+                return None;
+            };
+            let module = import.source_module();
+            if !model.selects(module) || !seen.insert(import.id()) {
+                return None;
             }
-            Use::Unresolved(_) => (false, false),
-            Use::External { .. } | Use::Publication { .. } => return None,
-        };
-        Some(Crossing {
-            import,
-            source,
-            target,
-            permission: (resolved || unpublished).then_some(allowed && !unpublished),
-            written_cause: match used {
-                Use::Unresolved(cause) => Some(*cause),
-                _ => None,
-            },
+            let component = components.get(owner_of(components, module)?)?;
+            Some((import, component, name.as_str()))
         })
     }
+}
 
-    /// Whether the written entry names a bound item, and whether the policy lets the caller use it.
-    fn entry_use(
-        &self,
-        source: &Component,
-        target: &Component,
-        used: &Use,
-        bindings: &BTreeMap<&str, Vec<&Binding>>,
-    ) -> (bool, bool) {
-        let Use::Entry {
+fn route<'m>(
+    used: &'m Use,
+    at: &str,
+    bound: &'m [Binding],
+    target: ComponentId,
+    owner: &mut impl FnMut(&'m str) -> Option<ComponentId>,
+) -> Option<WrittenRoute<'m>> {
+    match used {
+        Use::Entry {
             module,
             name,
             identity,
             prefix,
             ..
-        } = used
-        else {
-            return (true, false);
-        };
-        let entries = bindings.get(identity.as_str()).into_iter().flatten();
-        let matching = entries.filter(|entry| {
-            entry.module == *module && Some(entry.name.as_str()) == name.as_deref()
-        });
-        let resolved = name.is_none() || matching.clone().next().is_some();
-        let allowed = self.path(
-            source,
-            target,
-            module,
-            name.as_deref(),
-            *prefix,
-            matching.into_iter().any(|entry| entry.exposed),
-        );
-        (resolved, allowed)
-    }
-
-    /// Whether the policy lets the caller use the operation. `None`: the owner is the target component itself.
-    fn operation_use<'m>(
-        &self,
-        (model, source, target, import): (&Model, &Component, &Component, &Import),
-        used: &'m Use,
-        bindings: &BTreeMap<&str, Vec<&Binding>>,
-        through_impl: bool,
-        to: ComponentId,
-        owner: &mut impl FnMut(&'m str) -> Option<ComponentId>,
-    ) -> Option<bool> {
-        let Use::Operation {
+        } => {
+            let matching = bindings(bound, identity).iter().filter(|entry| {
+                entry.module == *module && Some(entry.name.as_str()) == name.as_deref()
+            });
+            Some(WrittenRoute::Entry {
+                module,
+                name: name.as_deref(),
+                prefix: *prefix,
+                resolved: name.is_none() || matching.clone().next().is_some(),
+                exposed: matching.into_iter().any(|entry| entry.exposed),
+            })
+        }
+        Use::Operation {
             module,
             facade,
             owner: identity,
+            implementation,
             ..
-        } = used
-        else {
-            return Some(false);
-        };
-        let entries = identity
-            .as_deref()
-            .and_then(|identity| bindings.get(identity))
-            .map_or(&[][..], Vec::as_slice);
-        let at = import.target_module();
-        if module.as_deref() != Some(at) {
-            let other = module.as_deref().and_then(owner);
-            return if other == Some(to) {
-                None
+        } => {
+            let entries = identity
+                .as_deref()
+                .map_or(&[][..], |id| bindings(bound, id));
+            if module.as_deref() != Some(at) {
+                (module.as_deref().and_then(owner) != Some(target))
+                    .then_some(WrittenRoute::Implementation(entries))
             } else {
-                Some(self.implementation(source, target, at, entries))
-            };
-        }
-        if through_impl && matches!(self, Self::Requires) {
-            return Some(self.implementation(source, target, at, entries));
-        }
-        let facade = facade.as_deref();
-        Some(self.operation(model, source, target, facade, entries, through_impl))
-    }
-
-    pub(crate) fn path(
-        &self,
-        caller: &Component,
-        provider: &Component,
-        module: &str,
-        name: Option<&str>,
-        prefix: bool,
-        exposed: bool,
-    ) -> bool {
-        let matches = |entry: &str, module_scope: bool| match entry.split_once(':') {
-            Some((at, promised)) => {
-                at == module && (name == Some(promised) || prefix && name.is_none())
-            }
-            None => {
-                let describes = if module_scope {
-                    in_scope(module, entry)
-                } else {
-                    module == entry
-                };
-                describes && (name.is_none() || exposed)
-            }
-        };
-        match self {
-            Self::Interface => provider
-                .public()
-                .iter()
-                .flatten()
-                .any(|entry| matches(entry.as_text(), false)),
-            Self::Requires => caller
-                .requires()
-                .iter()
-                .flatten()
-                .filter(|entry| entry.component() == provider.label())
-                .any(|entry| {
-                    entry.through().is_empty()
-                        || entry
-                            .through()
-                            .iter()
-                            .any(|port| matches(port.as_text(), true))
-                }),
-        }
-    }
-
-    fn implementation(
-        &self,
-        caller: &Component,
-        provider: &Component,
-        module: &str,
-        entries: &[&Binding],
-    ) -> bool {
-        self.path(caller, provider, module, None, false, false)
-            || entries
-                .iter()
-                .filter(|binding| binding.module == module)
-                .any(|binding| {
-                    self.path(
-                        caller,
-                        provider,
-                        module,
-                        Some(&binding.name),
-                        false,
-                        binding.exposed,
-                    )
+                Some(WrittenRoute::Operation {
+                    facade: facade.as_deref(),
+                    bindings: entries,
+                    through_impl: module == implementation
+                        && !entries.is_empty()
+                        && entries.iter().all(|binding| binding.module != at),
                 })
-    }
-
-    fn operation(
-        &self,
-        model: &Model,
-        caller: &Component,
-        provider: &Component,
-        facade: Option<&str>,
-        bindings: &[&Binding],
-        through_impl: bool,
-    ) -> bool {
-        let owner = |binding: &Binding| {
-            owner_of(model.components(), &binding.module).and_then(|id| model.components().get(id))
-        };
-        let permits = |policy: &Self, publisher: &Component, binding: &Binding| {
-            policy.path(
-                caller,
-                publisher,
-                &binding.module,
-                Some(&binding.name),
-                false,
-                binding.exposed,
-            )
-        };
-        match self {
-            Self::Interface => bindings.iter().copied().any(|binding| {
-                owner(binding).is_some_and(|publisher| {
-                    (publisher == provider || facade == Some(&binding.module) || through_impl)
-                        && (through_impl && publisher.public().is_none()
-                            || permits(self, publisher, binding))
-                })
-            }),
-            Self::Requires => {
-                let needs = || caller.requires().iter().flatten();
-                needs().any(|entry| {
-                    entry.component() == provider.label() && entry.through().is_empty()
-                }) || bindings
-                    .iter()
-                    .copied()
-                    .filter_map(|binding| Some((owner(binding)?, binding)))
-                    .any(|(publisher, binding)| {
-                        (publisher == provider || permits(&Self::Interface, publisher, binding))
-                            && permits(self, publisher, binding)
-                    })
             }
         }
+        Use::Unresolved(cause) => Some(WrittenRoute::Unresolved(*cause)),
+        Use::External { .. } | Use::Publication { .. } => None,
     }
+}
+
+fn bindings<'m>(bound: &'m [Binding], identity: &str) -> &'m [Binding] {
+    let start = bound.partition_point(|entry| entry.identity.as_str() < identity);
+    let end = bound.partition_point(|entry| entry.identity.as_str() <= identity);
+    bound.get(start..end).unwrap_or_default()
 }
 
 #[cfg(test)]

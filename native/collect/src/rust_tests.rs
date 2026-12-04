@@ -12,135 +12,11 @@ use crate::tests::{commit, copy, identity, scan};
 use archkeel_facts::envelope::{CollectionState, LimitSupport};
 use serde_json::Value;
 
-#[test]
-fn rust_witnesses_reject_wrong_targets_and_leave_dispatch_open() {
-    use archkeel_facts::vocab::Status;
-    use archkeel_facts::{CallFact, Section, SymbolFact};
+#[path = "rust_signature_tests.rs"]
+mod signatures;
 
-    let root = repository();
-    fs::write(
-        root.join("src/lib.rs"),
-        r#"
-        fn first() {}
-        fn second() {}
-        fn run(f: fn()) { first(); f(); }
-        struct A;
-        struct B;
-        impl A {
-            fn start(&self) { self.finish(); }
-            fn finish(&self) {}
-            fn open(&self, other: &A) { other.finish(); }
-        }
-        impl B { fn finish(&self) {} }
-    "#,
-    )
-    .unwrap();
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
-    let reply = scanned.reply.reply().clone();
-    let symbols = reply
-        .facts
-        .sections
-        .iter()
-        .find_map(|section| match section {
-            Section::Symbols(rows) => Some(rows),
-            _ => None,
-        })
-        .unwrap();
-    let find = |suffix: &str| {
-        symbols
-            .iter()
-            .find(|row| match &row.data {
-                SymbolFact::Function(data) | SymbolFact::Method(data) => {
-                    data.qualified_name.ends_with(suffix)
-                }
-                _ => false,
-            })
-            .unwrap()
-            .id
-            .clone()
-    };
-    let first = find(".first");
-    let second = find(".second");
-    let a_finish = find(".A.finish");
-    let b_finish = find(".B.finish");
-    assert!(crate::run::check(&reply.facts).is_ok());
-    let witnesses = reply.facts.direct_calls.as_ref().unwrap();
-    assert!(witnesses.iter().any(|link| link.1 == first));
-    assert!(witnesses.iter().any(|link| link.1 == a_finish));
-    for (from, to) in [(first, second), (a_finish.clone(), b_finish.clone())] {
-        let mut forged = reply.clone();
-        let link = forged
-            .facts
-            .direct_calls
-            .as_mut()
-            .unwrap()
-            .iter_mut()
-            .find(|link| link.1 == from)
-            .unwrap();
-        link.1 = to;
-        assert!(crate::run::check(&forged.facts).is_err());
-    }
-    let other_method = symbols.iter().find(|row| row.id == b_finish).unwrap();
-    rejects_method_with_another_owner(reply.facts.clone(), &a_finish, other_method);
-    let calls = reply
-        .facts
-        .sections
-        .iter()
-        .find_map(|section| match section {
-            Section::Calls(rows) => Some(rows),
-            _ => None,
-        })
-        .unwrap();
-    for expression in ["f", "finish"] {
-        let open = calls
-            .iter()
-            .find(|row| {
-                matches!(&row.data, CallFact::Calls(data)
-            if data.expression == expression && data.status == Status::Unresolved
-                && data.targets.is_empty() && data.target_evidence_ids.is_none())
-            })
-            .unwrap();
-        assert!(!witnesses.iter().any(|link| link.0 == open.id));
-    }
-}
-
-fn rejects_method_with_another_owner(
-    mut forged: archkeel_facts::envelope::Facts,
-    original: &archkeel_facts::ids::FactId,
-    other: &archkeel_facts::Record<archkeel_facts::SymbolFact>,
-) {
-    use archkeel_facts::{CallFact, Section, SymbolFact};
-
-    let other_data = match &other.data {
-        SymbolFact::Method(data) => Some(data),
-        _ => None,
-    }
-    .expect("expected B.finish");
-    let link = forged
-        .direct_calls
-        .as_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|link| &link.1 == original)
-        .unwrap();
-    link.1 = other.id.clone();
-    let call = forged
-        .sections
-        .iter_mut()
-        .filter_map(|section| match section {
-            Section::Calls(rows) => Some(rows),
-            _ => None,
-        })
-        .flatten()
-        .find_map(|row| match &mut row.data {
-            CallFact::Calls(data) if row.id == link.0 => Some(data),
-            _ => None,
-        })
-        .unwrap();
-    call.targets = vec![other_data.qualified_name.clone()];
-    call.target_evidence_ids = Some(other.evidence_ids.clone());
-    assert!(crate::run::check(&forged).is_err());
-}
+#[path = "rust_witness_tests.rs"]
+mod witnesses;
 
 pub(super) fn repository() -> crate::repository::tests::Scratch {
     let root = crate::repository::tests::scratch("rust");
@@ -179,12 +55,7 @@ fn equal(request: &[u8]) {
     // Linked-only route and scope states have no archive witness; all other facts remain equal.
     let mut stated = linked.reply().clone();
     let states = stated.facts.coverage.scope_states.take().unwrap();
-    let expected = if binary.reply().facts.coverage.full_scope {
-        CollectionState::Complete
-    } else {
-        CollectionState::Partial
-    };
-    assert_eq!(states.source, expected);
+    assert_eq!(states.source, CollectionState::Complete);
     let limits = stated.facts.profile_limits.take().unwrap();
     assert_eq!(limits.interface_boundary, LimitSupport::Supported);
     assert_eq!(limits.dependency_symbols, LimitSupport::Supported);
@@ -232,12 +103,45 @@ fn a_saved_rust_reply_keeps_its_written_inventory_without_live_authority() {
     );
     assert_eq!(
         saved.reply().protocol_version,
-        archkeel_facts::envelope::ProtocolVersion::V12
+        archkeel_facts::envelope::ProtocolVersion::V14
     );
 }
 
 #[test]
-fn rust_archive_reads_legacy_and_rejects_a_damaged_inventory() {
+fn reads_a_version_12_archive_written_by_the_previous_tool() {
+    use archkeel_facts::envelope::ProtocolVersion;
+    use archkeel_facts::vocab::Status;
+    use archkeel_facts::{CommonData, Section};
+
+    // The Rust collector and Store writer at ec7c2c372 captured functions, methods, and calls.
+    let bytes = include_bytes!("../tests/fixtures/rust-v12.zlib");
+    let saved = archkeel_store::ingest_reply(bytes, 1 << 26).unwrap();
+    assert!(!saved.linked());
+    let reply = saved.reply();
+    assert_eq!(reply.protocol_version, ProtocolVersion::V12);
+    run::check(&reply.facts).unwrap();
+    assert!(reply.facts.written_sites.is_some());
+    assert!(reply.facts.scope_premise.is_some());
+    let calls = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| match section {
+            Section::Calls(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(calls.len(), 4);
+    assert!(calls
+        .iter()
+        .any(|row| row.data.data().status == Status::Resolved));
+    assert!(calls
+        .iter()
+        .all(|row| row.data.data().written_target.is_none()));
+}
+
+#[test]
+fn rust_archive_reads_current_replies_and_rejects_a_damaged_inventory() {
     use std::io::Read;
 
     let root = repository();

@@ -38,11 +38,8 @@
           ...entry, id: ATLAS.reference_ids[entry.id],
         })),
       }));
-      ATLAS.cells = ATLAS.cells.map(([source, target, count, status, evidence, findings, reasons, staticImport, facts, incomplete, locations]) => ({
+      ATLAS.cells = ATLAS.cells.map(([source, target, count, status, evidence, findings, reasons]) => ({
         source_id: ATLAS.modules[source].id, target_id: ATLAS.modules[target].id, import_sites: count,
-        static_import: !!staticImport,
-        facts: facts || [],
-        facts_incomplete: !!incomplete, locations: locations || [],
         status, permission: "UNKNOWN", permission_reason: ATLAS.reference_ids[ATLAS.cell_permission_reason_ref],
         evidence_ids: evidence, finding_ids: findings,
         reasons: reasons.map((index) => ATLAS.reference_ids[index]),
@@ -133,10 +130,10 @@
       })));
       const boxOf = (id) => groupOf.get(id) || id, shown = new Set(nodes.map((node) => node.id));
       const pairs = new Map();
-      const add = (source, target, sites, staticImport = false) => {
+      const add = (source, target, sites) => {
         const [from, to] = [boxOf(source), boxOf(target)];
         if (from === to || !shown.has(from) || !shown.has(to)) return;
-        const key = `${from}\0${to}\0${staticImport}`, pair = pairs.get(key) || { source: from, target: to, sites: 0, staticImport };
+        const key = `${from}\0${to}`, pair = pairs.get(key) || { source: from, target: to, sites: 0 };
         pair.sites = pair.sites === null || sites === null || sites === undefined ? null : pair.sites + sites;
         pairs.set(key, pair);
       };
@@ -146,16 +143,15 @@
       } else {
         for (const index of level.cells) {
           const cell = ATLAS.cells[index];
-          if (viewMode !== "diff" || !cell.static_import) add(cell.source_id, cell.target_id, cell.import_sites, cell.static_import);
+          add(cell.source_id, cell.target_id, cell.import_sites);
         }
       }
       const edges = [...pairs.values()].map((pair) => ({
-        id: `module-group:${pair.source}>${pair.target}:${pair.staticImport}`, source: pair.source, target: pair.target,
+        id: `module-group:${pair.source}>${pair.target}`, source: pair.source, target: pair.target,
         kind: "dependency", relationshipKind: viewMode === "target" ? "requires" : "imports",
         state: viewMode === "target" ? "declared" : "observed",
-        static_import: pair.staticImport,
         import_sites: viewMode === "target" ? undefined : pair.sites,
-        label: viewMode === "target" ? "relationships" : pair.staticImport ? `Import · observed, static × ${pair.sites}` : countLabel(pair.sites, "import"),
+        label: viewMode === "target" ? "relationships" : countLabel(pair.sites, "import"),
         tooltip: viewMode === "target" ? "Authored module relationships between the two groups."
           : `${pair.sites ?? "UNKNOWN"} import sites between the modules of the two groups.`,
       }));
@@ -177,10 +173,10 @@
       const edges = viewMode === "target" ? declared.map((edge) => ({ ...edge,
         source: edge.source_id, target: edge.target_id, relationshipKind: edge.kind, state: "declared", declaration: edge,
         tooltip: `${edge.kind}: ${edge.id}. ${edge.reason || "Authored module relationship"}`, label: edge.kind,
-      })) : level.cells.filter((index) => ids.has(ATLAS.cells[index].source_id) && ids.has(ATLAS.cells[index].target_id) && (viewMode !== "diff" || !ATLAS.cells[index].static_import))
+      })) : level.cells.filter((index) => ids.has(ATLAS.cells[index].source_id) && ids.has(ATLAS.cells[index].target_id))
         .map((index) => { const cell = ATLAS.cells[index]; return { ...cell, id: `module-cell:${index}`, cell: index,
           source: cell.source_id, target: cell.target_id, kind: "dependency", relationshipKind: "imports",
-          state: "observed", label: cell.static_import ? `Import · observed, static × ${cell.import_sites}` : countLabel(cell.import_sites, "import"),
+          state: "observed", label: countLabel(cell.import_sites, "import"),
           tooltip: `${cell.import_sites ?? "UNKNOWN"} import sites; permission ${cell.permission}.`,
         }; });
       const boundaryEdges = viewMode === "target"
@@ -212,14 +208,12 @@
       }));
       const pairKey = (source, target) => `${source}\0${target}`;
       const permitted = new Set(declared.map((edge) => pairKey(edge.source_id, edge.target_id)));
-      const observedEdges = level.edges.filter((edge) => viewMode !== "diff" || !edge.static_import).map((edge) => {
+      const observedEdges = level.edges.map((edge) => {
         const undeclared = deviationIndex.isUndeclared(level.parent_id, edge.source_id, edge.target_id);
         const allowed = permitted.has(pairKey(edge.source_id, edge.target_id));
-        const used = declared.some((item) => item.source_id === edge.source_id &&
-          item.target_id === edge.target_id && item.observed_imports > 0);
         const isDiff = viewMode === "diff";
         const edgeId = edge.interface_id !== undefined ? `interface:${edge.interface_id}`
-          : `observed:${edge.source_id}>${edge.target_id}:${!!edge.static_import}`;
+          : `observed:${edge.source_id}>${edge.target_id}`;
         return ({
         ...edge, id: edgeId, layoutId: edgeId,
         source: edge.source_id, target: edge.target_id, kind: "dependency", relationshipKind: "imports",
@@ -227,9 +221,8 @@
         edgeClass: isDiff ? allowed ? "atlas-permitted" : "atlas-observed" : "",
         // A crossing between two parts of a system is no import: its title names it.
         tooltip: edge.crossing ? `${edge.crossing}. Schema: ${edge.schema}. Interface not checked.`
-          : edge.static_import ? `Observed static imports: ${edge.import_sites ?? "UNKNOWN"}. No grant decision is inferred.`
-          : `Observed imports: ${edge.import_sites ?? "UNKNOWN"}. ${undeclared ? "Recorded as undeclared." : used ? "Declared dependency in use." : allowed ? "Declared dependency; use not established." : "No deviation recorded."}`,
-        label: edge.crossing || (edge.static_import ? `Import · observed, static × ${edge.import_sites}` : countLabel(edge.import_sites, "import")),
+          : `Observed imports: ${edge.import_sites ?? "UNKNOWN"}. ${undeclared ? "Recorded as undeclared." : allowed ? "Declared dependency in use." : "No deviation recorded."}`,
+        label: edge.crossing || countLabel(edge.import_sites, "import"),
       });
       });
       const unused = deviationIndex.unused(level.parent_id).map((row) => {

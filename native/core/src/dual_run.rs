@@ -261,7 +261,9 @@ pub(crate) fn evaluate(
     let trust = (run.trust)(run.namespace, engine.reply());
     let explorer_enabled = run.explorer && trust.gap.is_none();
     let explorer = archkeel_report::explorer_parts(
-        engine.reply().map(|reply| &reply.reply().facts),
+        engine
+            .reply()
+            .map(|reply| (&reply.reply().facts, reply.linked())),
         explorer_enabled,
         run.entry_points,
     );
@@ -311,6 +313,7 @@ pub(crate) fn evaluate(
         .map(FixedRuntimeLoadRule::id);
     let holds = crate::rules::Holds {
         base,
+        allowance_paths: hygiene.allowance_paths,
         excluded_tests: run
             .scope_hold
             .map(|why| (run.part_of.as_ref().map(|part| part.part.clone()), why)),

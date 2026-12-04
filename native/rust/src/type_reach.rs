@@ -22,6 +22,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+type VerifiedRelease = (Config, BTreeMap<String, String>);
+
 /// The binding that the scan expects of every unit of one configuration.
 pub struct Expected<'a> {
     /// The text of `rustc -vV` of the pinned toolchain.
@@ -212,18 +214,20 @@ pub type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 /// Verify compiler receipts against the source bytes read in this scan.
 pub(crate) fn announced(
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
+    release: &[VerifiedRelease],
     excludes_tests: bool,
     scanned: impl FnOnce() -> BTreeMap<String, String>,
 ) -> Announced {
     Some(
         receipts?
             .map_err(Clone::clone)
-            .and_then(|receipts| read_receipts(receipts, &scanned(), excludes_tests)),
+            .and_then(|receipts| read_receipts(receipts, release, &scanned(), excludes_tests)),
     )
 }
 
 fn read_receipts(
     receipts: &CompilerReceipts,
+    verified_release: &[VerifiedRelease],
     scanned: &BTreeMap<String, String>,
     excludes_tests: bool,
 ) -> Result<(Vec<Facts>, String), FactsRefusal> {
@@ -260,7 +264,7 @@ fn read_receipts(
         })?;
         facts.configuration = run.config.clone();
         facts.release_matrix_complete = release.complete;
-        facts.linked_written = linked_written(release, &want, scanned);
+        facts.linked_written = linked_written(release, verified_release, &want, scanned);
         all.push(facts);
     }
     if all.is_empty() {
@@ -299,6 +303,7 @@ fn read_receipts(
 /// The release and check builds can see different doors under `cfg(debug_assertions)`.
 fn linked_written(
     release: &ReleaseReceipts,
+    verified_release: &[VerifiedRelease],
     checked: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
 ) -> Option<crate::type_reach_written::Written> {
@@ -324,8 +329,24 @@ fn linked_written(
         excludes_tests: false,
         ..*checked
     };
-    expected.verify_dir(&entry.run.dir, scanned).ok()?;
-    let written = Facts::load_dir(&entry.run.dir, units)?.written;
+    let mut matching = verified_release
+        .iter()
+        .filter(|item| item.0 == entry.run.config);
+    let verified = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    let files: Vec<_> = verified
+        .1
+        .iter()
+        .map(|(name, text)| (name.clone(), text.clone()))
+        .collect();
+    verify(&files, &expected, scanned).ok()?;
+    let mut facts = Facts::default();
+    for (_, text) in &files {
+        facts.absorb(text)?;
+    }
+    let written = facts.written;
     written.has_modules().then_some(written)
 }
 

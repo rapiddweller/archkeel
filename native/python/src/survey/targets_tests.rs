@@ -219,7 +219,7 @@ fn a_proven_literal_call_is_a_local_edge_without_a_gap() {
 }
 
 #[test]
-fn a_write_to_the_importlib_loader_withholds_the_literal_edge() {
+fn a_write_to_the_importlib_loader_keeps_the_literal_edge_and_window() {
     for write in [
         "from builtins import setattr as put\nput(importlib, 'import_module', other)",
         "from builtins import delattr as remove\nremove(importlib, 'import_module')",
@@ -237,18 +237,20 @@ fn a_write_to_the_importlib_loader_withholds_the_literal_edge() {
             &format!("import importlib\n{write}\nimportlib.import_module('app.service')\n"),
             "",
         );
-        assert!(!kinds(&found).contains(&"local"), "{write}");
+        // D4: the written call is a door; the write remains a window.
+        assert!(kinds(&found).contains(&"local"), "{write}");
         assert!(reasons(&found).iter().any(|reason| reason.starts_with("dynamic_import")), "{write}");
     }
 }
 
 #[test]
-fn a_loader_write_in_another_scanned_module_withholds_the_literal_edge() {
+fn a_loader_write_in_another_scanned_module_keeps_the_literal_edge() {
     let found = client(
         "import importlib\nimportlib.import_module('app.service')\n",
         "import importlib as loader\nfrom builtins import setattr as put\nput(loader, 'import_module', other)\n",
     );
-    assert!(!kinds(&found).contains(&"local"));
+    // D4: another module's write is a separate window, not a change to the call site.
+    assert!(kinds(&found).contains(&"local"));
     assert!(reasons(&found)
         .iter()
         .any(|reason| reason.starts_with("dynamic_import")));
@@ -274,7 +276,7 @@ fn a_shadowed_writer_or_receiver_does_not_withhold_the_edge() {
 }
 
 #[test]
-fn a_possible_write_in_the_imports_own_scope_still_withholds_the_edge() {
+fn a_possible_write_in_another_scope_keeps_the_edge() {
     for source in [
         "import importlib as loader\ndef f():\n    loader.import_module = other\n",
         "def f():\n    import importlib as loader\n    loader.import_module = other\n",
@@ -284,7 +286,8 @@ fn a_possible_write_in_the_imports_own_scope_still_withholds_the_edge() {
             "import importlib\nimportlib.import_module('app.service')\n",
             source,
         );
-        assert!(!kinds(&found).contains(&"local"), "{source}");
+        // D4: a possible write has its own window and does not change the written call.
+        assert!(kinds(&found).contains(&"local"), "{source}");
         assert!(reasons(&found).iter().any(|reason| reason.starts_with("dynamic_import")), "{source}");
     }
 }

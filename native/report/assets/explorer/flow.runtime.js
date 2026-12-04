@@ -1255,21 +1255,12 @@
     if (S.view !== "target" && S.cell !== null) {
       const cell = ATLAS.cells[S.cell];
       const source = REPORT_SCENE.atlasModuleById(cell.source_id), target = REPORT_SCENE.atlasModuleById(cell.target_id);
-      const origins = ATLAS.cells.filter((item) =>
-        item.source_id === cell.source_id && item.target_id === cell.target_id).map((item) => {
-        const sites = list(item.static_import ? "Observed static sites" : "Model import facts", item.facts.map((fact) =>
-          `${fact.id}: ${fact.locations.map((location) => `${location.path}:${location.line}`).join(", ") || "location unavailable"}`));
-        const locations = list("Recorded locations", item.locations.map((location) =>
-          `${location.id}: ${location.path}:${location.line}`));
-        return `<h3>${item.static_import ? "Import · observed, static" : "Import · model"} · ${item.import_sites ?? "UNKNOWN"}</h3>
-          ${list("Evidence IDs", atlasReferences(item, "evidence_ids"))}${locations}${sites}
-          ${item.facts_incomplete ? "<p>Some model facts or evidence were not published.</p>" : ""}`;
-      }).join("");
       inspectorContent.innerHTML = `<div class="kicker">Observed import cell</div><h2>${esc(source.name)} → ${esc(target.name)}</h2>
         <p>${atlasModuleLink(source, `Show ${source.name}`)}</p>
+        <p>${cell.import_sites ?? "UNKNOWN"} import sites</p>
         <p>Permission: <strong>${esc(cell.permission)}</strong></p><p>${esc(cell.permission_reason)}</p>
         ${list("Recorded reasons", cell.reasons)}${list("Finding IDs", atlasReferences(cell, "finding_ids"))}
-        ${origins}`;
+        ${list("Evidence IDs", atlasReferences(cell, "evidence_ids"))}`;
       return;
     }
     if (S.view !== "target" && S.module) {
@@ -1745,22 +1736,16 @@
     const agentComponents = scene.nodes.filter((node) => node.component?.decided_by === "agent").length;
     const agentEdges = scene.declared.filter((edge) => edge.decided_by === "agent").length;
     const observed = scene.edges.filter((edge) => !edge.declaration);
-    const originCount = (isStatic) => {
-      const edges = observed.filter((edge) => !!edge.static_import === isStatic);
-      return edges.every((edge) => edge.import_sites !== null && edge.import_sites !== undefined)
-        ? edges.reduce((sum, edge) => sum + edge.import_sites, 0) : null;
-    };
-    const imports = `${REPORT_SCENE.countLabel(originCount(false), "model import")} · ${REPORT_SCENE.countLabel(originCount(true), "observed static import")}`;
     const boundary = scene.moduleOverview && scene.boundaryEdges
       ? ` · ${REPORT_SCENE.countLabel(scene.boundaryEdges, "cross-scope relationship")} not drawn at this level` : "";
     root.querySelector(".atlas-summary").textContent = scene.grouped
       ? `Current level: ${REPORT_SCENE.countLabel(scene.grouped.modules, S.view === "target" ? "declared module" : "observed module")} in ${REPORT_SCENE.countLabel(scene.nodes.length, "box", "boxes")}: more than ${scene.grouped.limit} modules are grouped by component or directory · open a box to see its modules · Search finds one module`
       : scene.moduleOverview
       ? S.view === "target" ? `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "declared module")} · ${REPORT_SCENE.countLabel(scene.edges.length, "authored module relationship")}${boundary}`
-        : `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "observed module")} · ${REPORT_SCENE.countLabel(observed.length, "local dependency", "local dependencies")} · ${imports}${boundary}`
+        : `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "observed module")} · ${REPORT_SCENE.countLabel(observed.length, "local dependency", "local dependencies")} · ${REPORT_SCENE.countLabel(observed.every((edge) => edge.import_sites !== null) ? observed.reduce((sum, edge) => sum + edge.import_sites, 0) : null, "import site")}${boundary}`
       : S.view === "target"
       ? `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "component")} · ${REPORT_SCENE.countLabel(scene.declared.length, "dependency", "dependencies")} · agent-authored contract entries (authorship only): ${agentComponents}/${scene.nodes.length} components, ${agentEdges}/${scene.declared.length} dependencies`
-      : `Current level: ${REPORT_SCENE.countLabel(observed.length, "observed dependency", "observed dependencies")} · ${imports} · ${S.view === "diff" ? "recorded failures highlighted; unproven permission UNKNOWN" : "source facts"}`;
+      : `Current level: ${REPORT_SCENE.countLabel(observed.length, "observed dependency", "observed dependencies")} · ${REPORT_SCENE.countLabel(observed.every((edge) => edge.import_sites !== null) ? observed.reduce((sum, edge) => sum + edge.import_sites, 0) : null, "import")} · ${S.view === "diff" ? "recorded failures highlighted; unproven permission UNKNOWN" : "source facts"}`;
     const inventoryComplete = atlasGlobalSymbolsComplete();
     cardHeights.clear(); scene.nodes.forEach((node) => {
       node.inventory = S.view === "target" ? "" : atlasInventory(node, inventoryComplete);

@@ -62,33 +62,27 @@ fn a_kept_gap_of_a_runtime_without_the_proof_is_a_fact_for_complete_requires() {
 }
 
 #[test]
-fn an_observed_pair_that_cannot_violate_requires_does_not_hold_its_receipt() {
-    for (source, target) in [(INDEX, ORDER), (PAGE, INDEX)] {
-        let found = run(unchanged, gap(source, target), rooted()).unwrap_or_else(failed);
-        assert_eq!(
-            requires(&found),
-            ("PASS".to_owned(), None),
-            "{source} -> {target}"
-        );
-        assert!(found.1.is_err(), "the run still has a pair gap");
-    }
-}
-
-#[test]
-fn an_unrestricted_declared_target_does_not_hold_the_receipt() {
-    let found = run(unchanged, gap(PAGE, INDEX), rooted()).unwrap_or_else(failed);
+fn a_pair_within_one_component_does_not_hold_the_requires_receipt() {
+    let found = run(unchanged, gap(INDEX, ORDER), rooted()).unwrap_or_else(failed);
     assert_eq!(requires(&found), ("PASS".to_owned(), None));
+    assert!(found.1.is_err(), "the run still has a pair gap");
 }
 
 #[test]
-fn a_module_port_covers_known_and_possible_edges_but_a_symbol_port_does_not_cover_a_pair() {
+fn an_unrestricted_declared_target_does_not_resolve_a_missing_name() {
+    let found = run(unchanged, gap(PAGE, INDEX), rooted()).unwrap_or_else(failed);
+    assert!(kept(&found, 1));
+}
+
+#[test]
+fn a_module_port_covers_a_known_edge_but_does_not_prove_a_missing_name() {
     for port in ["shop.src.domain", INDEX] {
         let contract = |value: &mut Value| {
             value["components"][1]["requires"][0]["through"] = json!([port]);
         };
         let possible = run(contract, gap(PAGE, INDEX), rooted()).unwrap_or_else(failed);
         let known = run(contract, unchanged, rooted()).unwrap_or_else(failed);
-        assert_eq!(requires(&possible), ("PASS".to_owned(), None), "{port}");
+        assert!(kept(&possible, 1), "{port}: {:?}", requires(&possible));
         assert_eq!(requires(&known), ("PASS".to_owned(), None), "{port}");
         assert!(possible.1.is_err());
     }
@@ -146,10 +140,66 @@ fn an_observed_undeclared_crossing_fails_even_with_an_allowed_pair_gap() {
 }
 
 #[test]
+fn incomplete_publication_and_undecided_permission_both_hold_requires() {
+    let reply = crate::tests::reply_or_refusal(|reply| {
+        for row in crate::direction_tests::records(reply) {
+            let source = row["data"]["source_module"].as_str().unwrap();
+            if source == PAGE {
+                row["kind"] = json!("selected_impl");
+            } else if source != LOCAL {
+                continue;
+            }
+            row["data"]["reexport_chain"] = json!([]);
+        }
+    })
+    .expect("both unresolved crossings bind to observed modules");
+    for violation in [false, true] {
+        let contract = crate::tests::contract(|contract| {
+            if violation {
+                contract["components"][1]["public"] = json!([]);
+            }
+        })
+        .expect("complete contract");
+        let model = archkeel_model::Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let outcomes = crate::evaluate(&model, None);
+        let requires = outcomes
+            .iter()
+            .find(|row| row.rule() == "REQUIRES")
+            .unwrap();
+        let holds = requires.result().holds();
+        assert!(holds.contains(&Cause::published_impl().into()), "{holds:?}");
+        assert!(holds.contains(&Cause::Undecided(1).into()), "{holds:?}");
+        assert!(holds.contains(&Part::ScanRoots.into()), "{holds:?}");
+        assert_eq!(requires.violations().len(), usize::from(violation));
+        assert_eq!(
+            requires.result().conformity(),
+            if violation {
+                crate::Conformity::Fail
+            } else {
+                crate::Conformity::Unknown
+            },
+        );
+    }
+}
+
+#[test]
 fn a_kept_gap_of_the_runtime_with_the_proof_stays_a_named_part() {
     // In scope of the proof: the host can accept the gap, the core cannot replay the proof.
     let found = run(unchanged, both(proving, gap(PAGE, MAIN.0)), rooted()).unwrap_or_else(failed);
     assert_eq!(requires(&found), ("UNKNOWN".to_owned(), part()));
+    let contract = crate::tests::contract(unchanged).unwrap();
+    let reply = crate::tests::reply(both(proving, gap(PAGE, MAIN.0))).unwrap();
+    let model = archkeel_model::Model::derive(&contract, &reply, rooted()).unwrap();
+    let outcomes = crate::evaluate(&model, None);
+    let result = outcomes
+        .iter()
+        .find(|row| row.rule() == "REQUIRES")
+        .unwrap()
+        .result();
+    assert!(result
+        .holds()
+        .iter()
+        .any(|reason| matches!(reason, Reason::NotComplete(Cause::PairGaps(_)))));
     // The same facts without the gap: the verdict of the host.
     let clean = run(unchanged, proving, rooted()).unwrap_or_else(failed);
     assert_eq!(requires(&clean), ("PASS".to_owned(), None));

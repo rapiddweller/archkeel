@@ -14,8 +14,8 @@
 //! comprehension target, and an import of `__dict__` or `__all__` from the module. An escaped
 //! module and each module below it remain open to runtime changes.
 //!
-//! The walk does not guess what an imported name may denote (AD-2260 rules 6 and 10). A name that
-//! the import statement does not write as a module of the scan is a value, and its use is no escape.
+//! The walk does not guess a receiver's runtime value (AD-2260 rules 6 and 10). A write to an
+//! unbounded value is a window at the write, without a claim about the affected module.
 //! A write through `sys.modules`, a computed import, `globals()` of another module, a writer
 //! outside the scan roots and a C extension are not seen here: the first two are survey gaps
 //! (AD-450); the rest is listed in `docs/known-limits.md`.
@@ -26,6 +26,7 @@ use archkeel_facts::vocab::RouteWithheld;
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::Visitor;
+use ruff_python_ast::{Comprehension, Expr};
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -38,6 +39,31 @@ use visit::{Binding, Site, Uses, NAMESPACE};
 #[path = "uses_visit.rs"]
 mod visit;
 use crate::module::Module;
+
+impl Uses<'_, '_> {
+    fn comprehension<'a>(
+        &mut self,
+        generators: &'a [Comprehension],
+        values: [Option<&'a Expr>; 2],
+    ) {
+        let Some((first, rest)) = generators.split_first() else {
+            return;
+        };
+        self.visit_expr(&first.iter);
+        self.scopes.push(Scope::comprehension(generators));
+        self.visit_expr(&first.target);
+        for test in &first.ifs {
+            self.visit_expr(test);
+        }
+        for generator in rest {
+            self.visit_comprehension(generator);
+        }
+        for value in values.into_iter().flatten() {
+            self.visit_expr(value);
+        }
+        self.scopes.pop();
+    }
+}
 
 /// Read each source against the same scanned import and package facts.
 pub(super) fn escaped(
@@ -183,3 +209,7 @@ fn read(
 #[cfg(test)]
 #[path = "uses_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "uses_scope_tests.rs"]
+mod scope_tests;

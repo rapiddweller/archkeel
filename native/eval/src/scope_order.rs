@@ -3,25 +3,22 @@
 // SPDX-License-Identifier: MIT
 
 //! The one ordered list of the sources of doubt about a scope (AD-739). A rule and a whole run
-//! read the same kinds of source; each subject has its fixed order, and the first source that holds
-//! names the cause. `rule` (one rule) and `run` (the whole run) both walk this list, so a new
-//! source has one reading. Keep every relevant hold in the order that the decision uses.
+//! read the same kinds of source. Each subject keeps every relevant hold in decision order.
 
 use archkeel_contract::Rule;
 
 use crate::dropped_gaps;
 use crate::pair_reads::reads;
-use crate::proof::{self, Scope, State};
+use crate::proof::{self, Scope};
 use crate::receipts;
 use crate::scope_receipt::{dynamic_imports, identity, pair_holds, receipt, rescued, scan_roots};
-use crate::window_effects::PairEffects;
-use archkeel_model::{Cause, Held, Incomplete, Model, Part, Reason};
+use archkeel_model::{Cause, Held, Model, Part, Reason};
 
 /// What a scope proof is for: one rule of the contract, or the whole run.
 #[derive(Clone, Copy)]
 enum Subject<'a> {
     Rule(&'a Rule),
-    Run(RunCoverage, &'a PairEffects),
+    Run(RunCoverage),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -87,10 +84,9 @@ const RUN_ORDER: [Source; 6] = [
 /// What a source leaves for the end of the proof.
 #[derive(Default)]
 struct Carry {
+    assessed_holds: Option<Vec<Reason>>,
     /// A part that the core cannot read: it ends the proof after every cause was read.
-    unread: Option<Part>,
-    /// The part that a profile limit names, for the whole run.
-    limited: Option<Part>,
+    unread: Vec<Part>,
     users_proven: bool,
     holds: Vec<Reason>,
 }
@@ -116,7 +112,27 @@ fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
 /// shown (AD-1330). Empty when `rule` returns `Ok`.
 #[cfg(test)]
 pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
-    read_rule(model, rule, users_proven, &Scope::of(model, None))
+    let receipt = match rule {
+        Rule::ForbiddenConstruct(rule) => Some(crate::construct_match::assess(model, rule).holds),
+        Rule::ForbiddenDependency(spec) => Some(
+            crate::direction::forbidden(
+                archkeel_contract::head_of(rule).id().as_text(),
+                spec,
+                model,
+            )
+            .1,
+        ),
+        Rule::CompleteRequires(spec) => Some(
+            crate::direction::requires(
+                archkeel_contract::head_of(rule).id().as_text(),
+                spec,
+                model,
+            )
+            .1,
+        ),
+        _ => None,
+    };
+    read_rule(model, rule, users_proven, &Scope::of(model, None), receipt)
 }
 
 pub(crate) fn read_rule(
@@ -124,57 +140,44 @@ pub(crate) fn read_rule(
     rule: &Rule,
     users_proven: bool,
     scope: &Scope,
+    assessed_holds: Option<Vec<Reason>>,
 ) -> Vec<Reason> {
     let subject = Subject::Rule(rule);
     let mut carry = Carry {
         users_proven,
+        assessed_holds,
         ..Carry::default()
     };
     for source in order(model, subject) {
         if let Err(reason) = read(model, *source, subject, &mut carry, scope) {
+            if *source == Source::Foreign {
+                return vec![reason];
+            }
             carry.holds.push(reason);
         }
     }
-    let mut found = carry.holds;
-    found.extend(carry.unread.map(Reason::from));
-    // Keep an import hold even when the primary coverage gap masks it.
-    let imports = model.graph().unresolved_imports();
-    if matches!(imports, [_, ..])
-        && found
-            .iter()
-            .any(|reason| matches!(reason, Reason::Incomplete(Incomplete::CoverageGaps { .. })))
-        && !crate::gap_effects::reads_layout_only(model, rule)
-    {
-        let missing = Reason::Incomplete(Incomplete::UnknownImports(imports.len()));
-        if rescued(model, rule, &missing) == missing {
-            found.push(missing);
-        }
-    }
-    found
+    carry
+        .holds
+        .extend(carry.unread.into_iter().map(Reason::from));
+    carry.holds
 }
 
 /// `Ok` when the model saw the whole scope of the run: no source holds and no part is unread.
 #[cfg(test)]
 pub(crate) fn run(model: &Model) -> Result<(), Reason> {
-    run_causes(
-        model,
-        RunCoverage::All,
-        &crate::window_effects::analyze(model),
-        &Scope::of(model, None),
-    )
-    .0
-    .into_iter()
-    .next()
-    .map_or(Ok(()), Err)
+    run_causes(model, RunCoverage::All, &Scope::of(model, None))
+        .0
+        .into_iter()
+        .next()
+        .map_or(Ok(()), Err)
 }
 
 pub(crate) fn run_causes(
     model: &Model,
     coverage: RunCoverage,
-    effects: &PairEffects,
     scope: &Scope,
 ) -> (Vec<Reason>, bool) {
-    let subject = Subject::Run(coverage, effects);
+    let subject = Subject::Run(coverage);
     let mut carry = Carry::default();
     for &source in order(model, subject) {
         if let Err(reason) = read(model, source, subject, &mut carry, scope) {
@@ -183,20 +186,13 @@ pub(crate) fn run_causes(
     }
     carry
         .holds
-        .extend(finish_run(&scope.run, carry.limited).err());
-    // The mounted pair state can mask other state checks. Its pairs cannot clear that state.
-    let complete = !matches!(
-        scope.run,
-        State::Incomplete(Reason::NotComplete(Cause::PairGaps(_)))
-    );
+        .extend(carry.unread.into_iter().map(Reason::from));
+    // The mounted aggregate does not certify the scope of each underlying pair.
+    let complete = !scope
+        .holds
+        .iter()
+        .any(|reason| matches!(reason, Reason::NotComplete(Cause::PairGaps(_))));
     (carry.holds, complete)
-}
-
-fn finish_run(state: &State, limited: Option<Part>) -> Result<(), Reason> {
-    match state {
-        State::Unread(part) => Err(part.clone().into()),
-        _ => limited.map_or(Ok(()), |part| Err(part.into())),
-    }
 }
 
 /// Read one source for a subject. The match lists every source and has no catch-all arm.
@@ -217,19 +213,31 @@ fn read(
             }
             Ok(())
         }
-        Source::InterfaceReceipt => interface_receipt(model, subject),
-        Source::State => state(model, subject, carry, scope),
-        Source::ProfileLimit => profile_limit(model, subject, carry),
+        Source::InterfaceReceipt => {
+            interface_receipt(model, subject, carry);
+            Ok(())
+        }
+        Source::State => {
+            state(model, subject, carry, scope);
+            Ok(())
+        }
+        Source::ProfileLimit => {
+            profile_limit(model, subject, carry);
+            Ok(())
+        }
         Source::ScopedGaps => scoped_gaps(model, subject),
         Source::PageLoads => match subject {
             Subject::Rule(rule) if !crate::gap_effects::reads_page_loads(model, rule) => Ok(()),
-            Subject::Run(RunCoverage::Written, _) => Ok(()),
-            _ => model.page_load_hold().map_or(Ok(()), Err),
+            Subject::Run(RunCoverage::Written) => Ok(()),
+            _ => crate::gap_effects::page_load_hold(model).map_or(Ok(()), Err),
         },
         Source::PairGaps => pair_gaps(model, subject, carry),
         Source::DroppedGaps => dropped(model, subject),
         Source::DynamicImport => dynamic(model, subject),
-        Source::Receipt => rule_receipt(model, subject),
+        Source::Receipt => {
+            rule_receipt(model, subject, carry);
+            Ok(())
+        }
     }
 }
 
@@ -242,9 +250,9 @@ fn foreign(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     }
 }
 
-fn interface_receipt(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
+fn interface_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     let Subject::Rule(Rule::InterfaceBoundary(rule)) = subject else {
-        return Ok(());
+        return;
     };
     use archkeel_facts::envelope::LimitSupport;
     use archkeel_model::{InterfaceGap, InterfaceHold};
@@ -254,62 +262,49 @@ fn interface_receipt(model: &Model, subject: Subject<'_>) -> Result<(), Reason> 
         .profile_limits()
         .is_some_and(|p| p.interface_boundary == LimitSupport::Supported)
     {
-        return Err(Reason::Interface(InterfaceHold::bare(
+        carry.holds.push(Reason::Interface(InterfaceHold::bare(
             InterfaceGap::PublicationSurface,
         )));
     }
     if let Some(hold) =
-        InterfaceHold::of(archkeel_model::unresolved_publications(model, rule).into_iter())
+        InterfaceHold::of(crate::provider_door::unresolved_publications(model, rule).into_iter())
     {
-        return Err(Reason::Interface(hold));
+        carry.holds.push(Reason::Interface(hold));
     }
-    if !model.graph().module_rows().any(|(id, _)| model.holds(id)) {
-        return Err(Reason::NoSubjects);
-    }
-    Ok(())
 }
 
-fn state(
-    model: &Model,
-    subject: Subject<'_>,
-    carry: &mut Carry,
-    scope: &Scope,
-) -> Result<(), Reason> {
-    match (subject, &scope.run) {
-        // An unresolved import that no gap names leaves an edge unknown, not a file or its owner. A
-        // rule that reads only files reads the state without that cause, and every other cause of
-        // the state stays (AD-1560).
-        (
-            Subject::Rule(rule),
-            State::Incomplete(Reason::Incomplete(Incomplete::UnknownImports(_))),
-        ) if crate::gap_effects::reads_layout_only(model, rule) => match &scope.layout {
-            State::Incomplete(reason) => Err(reason.clone()),
-            State::Unread(part) => {
-                carry.unread = Some(part.clone());
-                Ok(())
+fn state(model: &Model, subject: Subject<'_>, carry: &mut Carry, scope: &Scope) {
+    match subject {
+        Subject::Rule(rule) => {
+            let layout = crate::gap_effects::reads_layout_only(model, rule);
+            for reason in scope.rule_holds(layout) {
+                retain_reason(model, rule, reason.clone(), &mut carry.holds);
             }
-            State::Complete => Ok(()),
-        },
-        (Subject::Rule(rule), State::Incomplete(reason)) => Err(rescued(model, rule, reason)),
-        (Subject::Rule(_), State::Unread(part)) => {
-            carry.unread = Some(part.clone());
-            Ok(())
         }
-        (Subject::Run(..), State::Incomplete(reason)) => Err(reason.clone()),
-        (Subject::Rule(_), State::Complete)
-        | (Subject::Run(..), State::Unread(_) | State::Complete) => Ok(()),
+        Subject::Run(_) => carry.holds.extend(scope.holds.iter().cloned()),
     }
+    carry.unread.extend(scope.unread.iter().cloned());
 }
 
 // AD-500, AD-644: a profile limit holds the subject when it reads the part that it limits.
-fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(), Reason> {
+fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     match subject {
         Subject::Rule(rule) => {
-            proof::hold_rule(model.contract(), model.graph(), rule, &mut carry.unread)
+            proof::hold_rule(
+                model.contract(),
+                model.graph(),
+                rule,
+                &mut carry.holds,
+                &mut carry.unread,
+            );
         }
         Subject::Run(..) => {
-            carry.limited = proof::hold_run(model.contract(), model.graph())?;
-            Ok(())
+            proof::hold_run(
+                model.contract(),
+                model.graph(),
+                &mut carry.holds,
+                &mut carry.unread,
+            );
         }
     }
 }
@@ -318,8 +313,8 @@ fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Resu
 fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule),
-        Subject::Run(RunCoverage::All, _) => crate::gap_effects::every(model),
-        Subject::Run(RunCoverage::Written, _) => None,
+        Subject::Run(RunCoverage::All) => crate::gap_effects::every(model),
+        Subject::Run(RunCoverage::Written) => None,
     };
     found.map_or(Ok(()), |scoped| {
         Err(Reason::NotComplete(Cause::ScopedGaps(scoped)))
@@ -331,23 +326,28 @@ fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
 fn pair_gaps(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(), Reason> {
     match subject {
         Subject::Rule(rule) => {
-            carry.holds.extend(
-                pair_holds(model, rule, carry.users_proven)
-                    .iter()
-                    .map(|reason| rescued(model, rule, reason)),
-            );
+            for reason in pair_holds(model, rule, carry.users_proven) {
+                retain_reason(model, rule, reason, &mut carry.holds);
+            }
             Ok(())
         }
-        Subject::Run(_, effects) => {
+        Subject::Run(_) => {
             let kept = model
                 .pairs()
-                .kept
                 .iter()
-                .filter(|gap| crate::window_effects::keeps_pair(model, gap, effects))
+                .filter(|gap| !crate::requires::pair_dropped(model, gap))
                 .map(identity);
             holds(kept, Cause::PairGaps)
         }
     }
+}
+
+fn retain_reason(model: &Model, rule: &Rule, reason: Reason, holds: &mut Vec<Reason>) {
+    let primary = rescued(model, rule, &reason);
+    if primary != reason {
+        holds.push(primary);
+    }
+    holds.push(reason);
 }
 
 /// The pair gaps that hold, as the cause that `cause` makes of them; `Ok` for no gap.
@@ -363,14 +363,13 @@ fn holds<'a>(
 fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
         Subject::Rule(_) => Ok(()),
-        Subject::Run(_, effects) => {
+        Subject::Run(_) => {
             let rules = model.contract().rules();
-            let components = model.contract().components();
-            let dropped = model.pairs().dropped.iter().filter(|gap| {
-                crate::window_effects::keeps_pair(model, gap, effects)
+            let dropped = model.pairs().iter().filter(|gap| {
+                crate::requires::pair_dropped(model, gap)
                     && rules
                         .iter()
-                        .any(|rule| dropped_gaps::holds(gap, rule, &reads(rule, components, rules)))
+                        .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))
             });
             holds(dropped.map(identity), Cause::AllowedPairGaps)
         }
@@ -388,20 +387,36 @@ fn dynamic(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     }
 }
 
-fn rule_receipt(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
+fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     let Subject::Rule(rule) = subject else {
-        return Ok(());
+        return;
     };
     match rule {
-        Rule::NoComponentCycles(cycle) => receipts::cycle(model, cycle, scan_roots(model))?,
-        Rule::InterfaceBoundary(_) => receipts::interface(model, scan_roots(model))?,
-        Rule::CompleteRequires(_) => {
-            receipt(model, rule)?;
-            receipts::requires(model, scan_roots(model))?;
+        Rule::NoComponentCycles(cycle) => {
+            carry
+                .holds
+                .extend(receipts::cycle(model, cycle, scan_roots(model)))
         }
-        _ => receipt(model, rule)?,
+        Rule::InterfaceBoundary(_) => carry
+            .holds
+            .extend(receipts::interface(model, scan_roots(model))),
+        Rule::FileSize(rule) => carry
+            .holds
+            .extend(crate::scope_receipt::file_size_receipt(model, rule)),
+        Rule::CompleteRequires(_) | Rule::ForbiddenConstruct(_) | Rule::ForbiddenDependency(_) => {
+            carry.holds.extend(
+                carry.assessed_holds.take().unwrap_or_else(|| {
+                    vec![Cause::Receipt("the rule assessment is missing").into()]
+                }),
+            );
+            if matches!(rule, Rule::CompleteRequires(_)) {
+                carry
+                    .holds
+                    .extend(receipts::requires(model, scan_roots(model)));
+            }
+        }
+        _ => carry.holds.extend(receipt(model, rule)),
     }
-    Ok(())
 }
 
 #[cfg(test)]

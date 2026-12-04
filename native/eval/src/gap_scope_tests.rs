@@ -214,12 +214,11 @@ fn a_scoped_cycle_can_reach_a_selected_member_that_is_not_a_gap_end() {
 }
 
 #[test]
-fn a_gap_to_a_module_that_the_scan_did_not_see_holds_every_rule() {
+fn an_unseen_module_holds_edges_and_in_scope_assignment_but_not_layout() {
     let shown = [format!("{} -> shop.nowhere", MAIN.0)];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
     let found = run(unchanged, gap(MAIN.0, "shop.nowhere"), rooted()).unwrap_or_else(failed);
     for rule in [
-        "LAYOUT",
         "ASSIGNMENT",
         "EXTERNAL-COMPLETE",
         "EXTERNAL-SHOP",
@@ -234,8 +233,43 @@ fn a_gap_to_a_module_that_the_scan_did_not_see_holds_every_rule() {
             found.0.get(rule)
         );
     }
+    // AD-2260: a missing edge cannot change layout. An unseen, unowned module in `shop`
+    // can still hide an assignment violation.
+    assert_eq!(word(&found, "LAYOUT"), "PASS");
+    let restricted = run(
+        |contract| {
+            let assignment = contract["rules"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|rule| rule["id"] == "ASSIGNMENT")
+                .unwrap();
+            assignment["source"] = json!("shop.src");
+        },
+        gap(MAIN.0, "shop.nowhere"),
+        rooted(),
+    )
+    .unwrap_or_else(failed);
+    assert_eq!(word(&restricted, "ASSIGNMENT"), "PASS");
     assert!(requires_held(&found), "{:?}", found.0.get("REQUIRES"));
     assert!(run_held(&found, &shown));
+}
+
+#[test]
+fn losing_the_owner_or_observation_of_a_cycle_end_does_not_close_the_proof() {
+    let ambiguous = |contract: &mut Value| {
+        contract["components"][2]["exact_modules"] = json!([PAGE]);
+    };
+    for (contract, source) in [
+        (unchanged as fn(&mut Value), PAGE),
+        (ambiguous, PAGE),
+        (unchanged, "shop.unseen"),
+    ] {
+        let found = run(contract, gap(source, MAIN.0), rooted()).unwrap_or_else(failed);
+        for rule in ["MODULE-CYCLES", "COMPONENT-CYCLES"] {
+            assert_eq!(word(&found, rule), "UNKNOWN", "{source}: {:?}", found.0);
+        }
+    }
 }
 
 #[test]

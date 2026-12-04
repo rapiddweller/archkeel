@@ -35,7 +35,7 @@ pub(crate) type Finding = (GapKind, String, String);
 pub(crate) fn findings(
     documents: &[(String, String)],
     (observed, unconfirmed): (&BTreeSet<Pair>, &BTreeMap<Pair, String>),
-    permitted: &BTreeSet<Pair>,
+    declared_grants: &BTreeSet<Pair>,
     incomplete: bool,
 ) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -51,12 +51,12 @@ pub(crate) fn findings(
             TARGET_MARKER,
             "target",
             false,
-            permitted,
-            "the edges the contract permits",
+            declared_grants,
+            "the grants the contract declares",
         ),
     ];
     for (marker, noun, required, edges, source) in markers {
-        // Only the component graph draws what the code uses; the target graph draws permissions.
+        // The target graph shows grant declarations even when no import uses them.
         let held = if required { Some(unconfirmed) } else { None };
         let graphs: Vec<(&str, &str)> = documents
             .iter()
@@ -129,13 +129,6 @@ pub(crate) fn findings(
         found.push((GapKind::GraphDrift, format!("{path} ({noun} graph)"), claim));
     }
     found
-}
-
-/// The text of a document with universal newlines, as the reference engine reads it, or `None`
-/// when it is not UTF-8.
-pub(crate) fn text(bytes: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
 /// Each Mermaid body that follows `marker`, before the next marker (`_marked_bodies`).

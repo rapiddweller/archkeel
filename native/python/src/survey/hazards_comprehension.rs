@@ -337,7 +337,8 @@ impl<'a> Visitor<'a> for Trojans<'_> {
             // key that the scan cannot read reaches `__builtins__` and `__code__`. Only a direct
             // subscript with a literal key is no site; `d = vars(m)` is one (AD-1058).
             Expr::Subscript(node) if dict_view(&node.value) => {
-                if !plain_literal(&node.slice)
+                if node.ctx != ExprContext::Load
+                    || !plain_literal(&node.slice)
                     || self.module_value(&node.value)
                     || (node.ctx == ExprContext::Load && self.named(&node.slice))
                 {

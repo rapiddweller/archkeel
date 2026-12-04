@@ -40,13 +40,17 @@ use rustc_middle::ty::TyCtxt;
 struct Driver {
     unit: out::Unit,
     parsed_files: cfg_probe::ParsedFiles,
+    binary_files: cfg_probe::BinaryFiles,
     state: state::State,
     test_registrations: Vec<test_registration::Registration>,
 }
 
 impl rustc_driver::Callbacks for Driver {
     fn config(&mut self, config: &mut rustc_interface::interface::Config) {
-        config.file_loader = Some(Box::new(cfg_probe::SourceLoader(self.parsed_files.clone())));
+        config.file_loader = Some(Box::new(cfg_probe::SourceLoader(
+            self.parsed_files.clone(),
+            self.binary_files.clone(),
+        )));
     }
 
     fn after_expansion<'tcx>(&mut self, _c: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
@@ -69,13 +73,27 @@ impl rustc_driver::Callbacks for Driver {
             if self.unit.linked_written {
                 sites.extend(doors);
             }
-            out::write_rows(&self.unit, tcx, state, &sites);
+            out::write_rows(
+                &self.unit,
+                tcx,
+                state,
+                &sites,
+                &self.parsed_files,
+                &self.binary_files,
+            );
             return Compilation::Continue;
         }
         if !self.unit.test {
             cfg_probe::inspect(tcx, &self.unit.root, &self.parsed_files);
         }
-        out::write(&self.unit, tcx, state, &self.test_registrations);
+        out::write(
+            &self.unit,
+            tcx,
+            state,
+            &self.test_registrations,
+            &self.parsed_files,
+            &self.binary_files,
+        );
         Compilation::Continue
     }
 }
@@ -137,6 +155,7 @@ fn main() {
         &mut Driver {
             unit,
             parsed_files: Default::default(),
+            binary_files: Default::default(),
             state,
             test_registrations: Vec::new(),
         },

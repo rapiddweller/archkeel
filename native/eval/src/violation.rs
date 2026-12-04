@@ -4,7 +4,7 @@
 
 //! Evaluated violations with stable identities and evidence.
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Import, Module, ModuleId, Reason, UnassignedModule};
+use archkeel_model::{Import, Module, ModuleId, Reason};
 
 #[derive(Default)]
 pub(crate) struct Check {
@@ -359,17 +359,17 @@ impl Violation {
             false => "undeclared component dependency",
         }
     }
-    pub(crate) fn unassigned(rule: &str, source: &str, row: UnassignedModule<'_>) -> Self {
+    pub(crate) fn unassigned(rule: &str, source: &str, module: ModuleId, row: &Module) -> Self {
         // Keep the existing finding ID when its citation uses the original file record.
-        let subject = stable_id("MOD", &[Part::Text(row.name)]);
+        let subject = stable_id("MOD", &[Part::Text(row.name())]);
         Violation::Unassigned {
             id: stable_id("VIO", &[Part::Text(rule), Part::Text(&subject)]),
             rule: rule.to_owned(),
             source: source.to_owned(),
-            module: row.module,
-            name: row.name.to_owned(),
-            fact_id: row.fact_id.to_owned(),
-            evidence: row.evidence.to_owned(),
+            module,
+            name: row.name().to_owned(),
+            fact_id: row.fact_id().to_owned(),
+            evidence: row.evidence().to_owned(),
         }
     }
 

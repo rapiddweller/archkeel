@@ -1,7 +1,7 @@
 // Archkeel
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
-//! The closed envelope of a protocol 11 reply (AD-346).
+//! The closed envelope of a collector reply (AD-346).
 use crate::door::WrittenSites;
 pub use crate::envelope_vocab::{
     ConstructSupport, Profile, ProtocolVersion, RequirementState, Role, SectionName,
@@ -43,12 +43,12 @@ pub struct Reply<F = Facts> {
     pub facts: F,
 }
 
-/// Protocol 12 writes a saved observation, not a linked producer.
+/// Protocol 14 writes a saved observation, not a linked producer.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SavedReply<'a> {
     /// The saved reply version.
-    #[schemars(extend("const" = "12.0.0"))]
+    #[schemars(extend("const" = "14.0.0"))]
     protocol_version: ProtocolVersion,
     /// Reserved; always empty.
     provider_sources: NoEntries,
@@ -56,7 +56,7 @@ pub struct SavedReply<'a> {
     facts: SavedFacts<'a>,
 }
 
-/// The facts that protocol 12 saves.
+/// The facts that protocol 14 saves.
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(extend("additionalProperties" = false))]
 pub struct SavedFacts<'a> {
@@ -77,7 +77,7 @@ impl<'a> SavedReply<'a> {
     /// Save a reply without making its observations live.
     pub fn new(reply: &'a Reply) -> Self {
         Self {
-            protocol_version: ProtocolVersion::V12,
+            protocol_version: ProtocolVersion::V14,
             provider_sources: reply.provider_sources,
             facts: SavedFacts {
                 facts: &reply.facts,
@@ -94,7 +94,7 @@ pub use source::{
     SourceFileFact, UnknownDirty,
 };
 
-fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de>,

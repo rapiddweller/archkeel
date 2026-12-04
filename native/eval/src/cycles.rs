@@ -9,23 +9,30 @@
 //! member in its scope; a module rule reports each module cycle that has a member owned by a
 //! component of its scope. The row cites each import between two members.
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use archkeel_contract::{CycleLevel, NoComponentCycles};
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{cycle_path, ComponentId, Import, Level, Link, Model};
+use archkeel_model::{cycle_path, ComponentCycle, ComponentId, Import, Level, Link, Model};
 
 use crate::violation::{CycleStep, Cyclic, Violation};
 
 /// The violations of a `no_component_cycles` rule.
-pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Violation> {
+pub(crate) fn check(
+    id: &str,
+    rule: &NoComponentCycles,
+    model: &Model,
+    component_cycles: &OnceCell<Vec<ComponentCycle>>,
+) -> Vec<Violation> {
     let in_scope = |label: &str| {
         rule.components()
             .as_ref()
             .is_none_or(|labels| labels.iter().any(|l| l.as_text() == label))
     };
     let mut found: Vec<Violation> = match rule.level() {
-        CycleLevel::Component => archkeel_model::cycles_of_components(model)
+        CycleLevel::Component => component_cycles
+            .get_or_init(|| archkeel_model::cycles_of_components(model))
             .iter()
             .filter(|cycle| cycle.members().iter().any(|label| in_scope(label)))
             .map(|cycle| {

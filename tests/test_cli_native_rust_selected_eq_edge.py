@@ -120,7 +120,7 @@ def _parts(
                     entry["through"] = ports[entry["component"]] if ports else []
         return found
 
-    return (
+    parts = (
         component("base", "base_crate"),
         part("root", ["native.app", "native.app.cargo_toml"], ("base", "a", "b", "c", "d")),
         part("a", ["native.app.a"], a_needs),
@@ -128,6 +128,10 @@ def _parts(
         part("c", ["native.app.c"], ("b", "d")),
         part("d", ["native.app.d"], ()),
     )
+    parts[3]["public"] = ["native.app.b:Y"]
+    parts[4]["public"] = ["native.app.c:made", "native.app.c:make"]
+    parts[5]["public"] = ["native.app.d:Z"]
+    return parts
 
 
 def _scan(
@@ -208,11 +212,16 @@ def test_the_violation_cites_the_call_of_the_compiler(
     assert cited == {"crates/app/src/a.rs": 2}, "the call `==` in a.rs, line 2"
 
 
-def test_a_contract_that_allows_the_edge_passes(
+def test_a_direct_grant_covers_the_selected_impl(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"))
-    assert result["frame"]["rules"]["REQUIRES"][1] == "PASS"
+    frame = result["frame"]
+    assert "REQUIRES" not in frame["details"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert (
+        "rust_type_reach is declared but has no approved decision" in frame["explained"]["REQUIRES"]
+    )
 
 
 def test_a_rule_that_counts_written_names_ignores_the_compiler_edge(
@@ -241,12 +250,17 @@ def test_a_facade_port_fails_without_a_re_export_of_the_type(
     assert statuses(result)["REQUIRES"] == "FAIL"
 
 
-def test_a_module_port_that_covers_the_impl_passes(
+def test_a_module_port_covers_the_selected_impl(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    assert result["frame"]["rules"]["REQUIRES"][1] == "PASS"
+    frame = result["frame"]
+    assert "REQUIRES" not in frame["details"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert (
+        "rust_type_reach is declared but has no approved decision" in frame["explained"]["REQUIRES"]
+    )
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(

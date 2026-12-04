@@ -29,8 +29,6 @@ pub(crate) struct ClassWrites {
     /// `globals()[k]`) or code run from a text: it can change any name of any module (AD-782).
     /// The lazy annotations of #1523 do not read it: a class namespace is no such mapping.
     namespace: bool,
-    /// A source file at an import root can shadow the standard library (AD-880).
-    shadowed: HashSet<String>,
 }
 
 /// The methods of a mapping that change it.
@@ -58,32 +56,6 @@ impl ClassWrites {
     /// True when a class namespace can get `name` after the class statement.
     pub(crate) fn can_write(&self, name: &str) -> bool {
         self.any || self.names.contains(name)
-    }
-}
-
-impl ClassWrites {
-    /// Record a module name that can be imported directly from one of the source roots.
-    pub(super) fn add_path(&mut self, roots: &HashSet<String>, rel: &str) {
-        let source =
-            str::strip_suffix(rel, "/__init__.py").or_else(|| str::strip_suffix(rel, ".py"));
-        let native = || {
-            let suffix = str::rsplit_once(rel, '.')?.1;
-            matches!(suffix, "so" | "pyd").then_some(rel)
-        };
-        let Some(module) = source.or_else(native) else {
-            return;
-        };
-        let (directory, name) = str::rsplit_once(module, '/').unwrap_or(("", module));
-        if !str::is_empty(directory) && !HashSet::contains(roots, directory) {
-            return;
-        }
-        let name = str::split_once(name, '.').map_or(name, |(module, _)| module);
-        self.shadowed.insert(name.to_owned());
-    }
-
-    /// True when a local import root can resolve this name ahead of the standard library.
-    pub(super) fn shadows(&self, module: &str) -> bool {
-        HashSet::contains(&self.shadowed, module)
     }
 }
 

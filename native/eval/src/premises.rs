@@ -204,12 +204,10 @@ pub(crate) fn for_rule(
     reach.chain(users).chain(declared(model, rule)).collect()
 }
 
-fn declared(model: &Model, rule: &Rule) -> Option<UsedPremise> {
-    if crate::gap_effects::reads_page_loads(model, rule) {
-        if let Some(premise) = page_load(model) {
-            return Some(premise);
-        }
-    }
+fn declared(model: &Model, rule: &Rule) -> impl Iterator<Item = UsedPremise> {
+    let page = crate::gap_effects::reads_page_loads(model, rule)
+        .then(|| page_load(model))
+        .flatten();
     let reads_pairs = matches!(
         rule,
         Rule::ForbiddenDependency(_)
@@ -219,16 +217,14 @@ fn declared(model: &Model, rule: &Rule) -> Option<UsedPremise> {
             | Rule::NoComponentCycles(_)
             | Rule::InterfaceBoundary(_)
     );
-    if reads_pairs
+    let rust = (reads_pairs
         && model.has_written_coverage()
-        && declared_premise_id(model.contract(), PremiseName::RustTypeReach).is_some()
-    {
-        return Some(UsedPremise {
-            kind: PremiseKind::Declared(PremiseName::RustTypeReach),
-            subject: "written Rust inventory".to_owned(),
-        });
-    }
-    None
+        && declared_premise_id(model.contract(), PremiseName::RustTypeReach).is_some())
+    .then(|| UsedPremise {
+        kind: PremiseKind::Declared(PremiseName::RustTypeReach),
+        subject: "written Rust inventory".to_owned(),
+    });
+    page.into_iter().chain(rust)
 }
 
 pub(crate) fn page_load(model: &Model) -> Option<UsedPremise> {

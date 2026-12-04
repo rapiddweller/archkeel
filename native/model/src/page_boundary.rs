@@ -10,11 +10,8 @@ use archkeel_facts::data::RuntimeSiteKind;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
-use crate::causes::Cause;
-use crate::gap_class::{Doubt, Scoped};
 use crate::gaps::{CoverageGap, Window, WindowOrigin};
 use crate::graph::Graph;
-use crate::reason::Reason;
 
 #[derive(Debug, Default)]
 pub(crate) struct PageBoundary {
@@ -87,14 +84,6 @@ impl PageBoundary {
                     diagnosis: None,
                 });
         }
-    }
-
-    pub(crate) fn hold(&self) -> Option<Reason> {
-        Scoped::of(
-            self.gaps.iter().map(|gap| gap.id.clone()).collect(),
-            vec![Doubt::WindowInventory],
-        )
-        .map(|scoped| Cause::ScopedGaps(scoped).into())
     }
 }
 

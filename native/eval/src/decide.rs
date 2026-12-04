@@ -119,10 +119,11 @@ impl RuleResult {
     }
 
     pub(crate) fn with_declared(mut self, collect: impl FnOnce() -> Vec<UsedPremise>) -> Self {
-        let declared = collect();
-        if let Some(first) = declared.first() {
-            self.add_holds([Cause::Receipt(unapproved_premise(first.kind)).into()]);
-        }
+        self.add_holds(
+            collect()
+                .into_iter()
+                .map(|premise| Cause::Receipt(unapproved_premise(premise.kind)).into()),
+        );
         self
     }
 
@@ -207,6 +208,7 @@ pub struct Outcome {
     gap: bool,
     violations: Vec<Violation>,
     declared_reach: Vec<String>,
+    pub(crate) unused_allowances: Vec<crate::selection::UnusedAllowance>,
 }
 
 impl Outcome {
@@ -244,6 +246,13 @@ impl Outcome {
     /// Every finding must cite such an edge. A hop can cite alternative suppliers.
     pub fn declared_reach(&self) -> &[String] {
         &self.declared_reach
+    }
+
+    /// Exception entries that the rule assessment proves unused.
+    pub fn unused_allowances(&self) -> impl Iterator<Item = (&'static str, usize, &str)> {
+        self.unused_allowances
+            .iter()
+            .map(|entry| (entry.field, entry.index, entry.entry.as_str()))
     }
 }
 
@@ -299,6 +308,7 @@ pub(crate) fn decide(
         gap,
         violations: found.violations,
         declared_reach,
+        unused_allowances: Vec::new(),
     }
 }
 
@@ -389,14 +399,24 @@ fn only_an_approved_window_can_make_a_conditional_pass() {
 #[test]
 fn a_static_page_premise_cannot_make_a_conditional_pass() {
     let static_page = RuleResult::new(Conformity::Pass).with_declared(|| {
-        vec![UsedPremise {
-            kind: PremiseKind::Declared(
-                archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
-            ),
-            subject: "P-pages".to_owned(),
-        }]
+        vec![
+            UsedPremise {
+                kind: PremiseKind::Declared(
+                    archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+                ),
+                subject: "P-pages".to_owned(),
+            },
+            UsedPremise {
+                kind: PremiseKind::TrojanHorseReach,
+                subject: "another gap".to_owned(),
+            },
+        ]
     });
     assert_eq!(static_page.conformity(), Conformity::Unknown);
     assert!(format!("{:?}", static_page.holds()[0])
         .contains("static_pages_served_from_their_directory"));
+    assert_eq!(
+        static_page.holds()[1],
+        Cause::Receipt("trojan_horse_reach has no approved decision").into()
+    );
 }

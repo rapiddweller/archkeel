@@ -8,7 +8,7 @@
 //! (`ir/coverage.py` `observation_complete`, `ir/decisions.py` `_rule_scope_complete`), the rule
 //! has its receipt and the rule has no undecided position (`ir/decisions.py` `_rule_status`).
 //! The observation is complete when the coverage records no failure and the run has no
-//! diagnostic. The model checks each cause of a failure here, one time per model:
+//! diagnostic. Eval records each cause here, one time per model:
 //!
 //! 1. what the reply proves not seen (`coverage.rs`, slices S1 and S2);
 //! 2. a gap between two modules that the contract does not allow (`pair_gaps.rs`): since slice
@@ -34,111 +34,89 @@ use archkeel_model::{
     RuntimeObservation,
 };
 
-/// The state of the scope of one model, made one time when the model is made.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum State {
-    /// No cause and no unread part.
-    Complete,
-    /// The first cause.
-    Incomplete(Reason),
-    /// The first part that the core cannot read.
-    Unread(Part),
-}
-
 pub(crate) struct Scope {
-    pub(crate) run: State,
-    pub(crate) layout: State,
+    pub(crate) holds: Vec<Reason>,
+    pub(crate) unread: Vec<Part>,
 }
 
 impl Scope {
     pub(crate) fn of(model: &Model, tree: Option<&ModelTree>) -> Self {
         let observed = tree.map_or_else(|| model.graph(), ModelTree::observed_graph);
-        let run = state_with(model, tree, observed, false);
-        let layout = if observed.only_unknown_imports() {
-            state_with(model, tree, observed, true)
-        } else {
-            run.clone()
-        };
-        Self { run, layout }
+        state_with(model, tree, observed)
+    }
+
+    pub(crate) fn rule_holds(&self, layout: bool) -> impl Iterator<Item = &Reason> {
+        self.holds.iter().filter(move |reason| match reason {
+            Reason::NotComplete(Cause::PairGaps(_)) => false,
+            Reason::Incomplete(archkeel_model::Incomplete::UnknownImports(_)) => !layout,
+            _ => true,
+        })
     }
 }
 
-fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph, layout: bool) -> State {
+fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph) -> Scope {
     let contract = model.contract();
-    let mut unread: Option<Part> = None;
+    let mut holds = Vec::new();
+    let mut unread = Vec::new();
     let mounting = contract
         .components()
         .iter()
         .any(|item| item.inside().is_some());
     if mounting && tree.is_none() {
-        note(&mut unread, Part::MountedTree);
+        unread.push(Part::MountedTree);
     }
-    if let Some(incomplete) = graph.incomplete() {
-        if !(layout && graph.only_unknown_imports()) {
-            return State::Incomplete(Reason::Incomplete(incomplete));
-        }
-    }
-    // Slice S7 (AD-384): without mounts a pair gap is not a cause of the state; `pair_gaps.rs`
-    // gives the rules that each kept gap holds. AD-385: `drop_allowed_pair_gaps` keeps every
-    // pair gap of a contract with mounts (`has_insides`), and the reference engine makes each
-    // rule of the tree UNKNOWN for it. So in a tree each pair gap is a cause of the one state of
-    // every model: no rule reading of one mount can release a rule of any model.
+    holds.extend(graph.incomplete().iter().copied().map(Reason::Incomplete));
+    // Keep the aggregate for run coverage (AD-385). Rules read pairs through their own scopes.
     if tree.is_some_and(|tree| !tree.mounts().is_empty()) {
         let gaps = graph
             .observed()
             .observed_pairs()
             .filter(|(_, _, id)| !graph.windows().contains_key(*id));
         if let Some(held) = Held::with_ids(gaps) {
-            return cause(Cause::PairGaps(held));
+            holds.push(Cause::PairGaps(held).into());
         }
     }
     if graph.observed().git_unknown() {
-        return cause(Cause::WorkTree);
+        holds.push(Cause::WorkTree.into());
     }
     match graph.observed().runtime_requirement() {
-        RuntimeObservation::Mismatch => return cause(Cause::Runtime),
-        RuntimeObservation::Unread => note(&mut unread, Part::RuntimeRequirement),
+        RuntimeObservation::Mismatch => holds.push(Cause::Runtime.into()),
+        RuntimeObservation::Unread => unread.push(Part::RuntimeRequirement),
         RuntimeObservation::Satisfied => {}
     }
     if graph.settings().producer() != Producer::Trusted {
-        return cause(Cause::Producer);
+        holds.push(Cause::Producer.into());
     }
     // AD-450 review: the reference engine refuses a contract that names a module outside the
     // namespace, so no rule of such a run passes here.
-    if let Some(reference) = outside_namespace(contract, graph.settings().namespace()) {
-        return cause(Cause::OutsideNamespace(reference));
-    }
+    holds.extend(
+        outside_namespace(contract, graph.settings().namespace())
+            .into_iter()
+            .map(|reference| Cause::OutsideNamespace(reference).into()),
+    );
     let all = names(model);
-    if let Some(found) = rule_failures(contract, &all) {
-        return cause(found);
-    }
-    if let Some(path) = split_owner(contract.components(), graph) {
-        return cause(Cause::OwnedFileOwner(path));
-    }
+    holds.extend(rule_failures(contract, &all));
+    holds.extend(split_owner(contract.components(), graph));
     // `_inside_rule_results`: the clip and the subject check of each mount are coverage failures
     // of the whole run; the limits of a mount hold what reads them (AD-644).
     for mount in tree.into_iter().flat_map(ModelTree::mounts) {
         if let Some(parent) = mount.clipped_parent() {
-            return cause(Cause::InsideSourceDomain(parent.to_owned()));
+            holds.push(Cause::InsideSourceDomain(parent.to_owned()).into());
         }
-        if let Some(path) = split_owner(mount.contract().components(), graph) {
-            return cause(Cause::OwnedFileOwner(path));
-        }
+        holds.extend(split_owner(mount.contract().components(), graph));
         let scoped = names(mount);
-        if let Some(found) = rule_failures(mount.contract(), &scoped) {
-            return cause(found);
-        }
+        holds.extend(rule_failures(mount.contract(), &scoped));
     }
     if let Some(parent) = tree.and_then(ModelTree::missing_parent) {
-        note(&mut unread, Part::MountParent(parent.to_owned()));
+        unread.push(Part::MountParent(parent.to_owned()));
     }
-    unread.map_or(State::Complete, State::Unread)
+    Scope { holds, unread }
 }
 
-/// The first file without a module of its own whose path module and owner module have other
+/// Each file without a module of its own whose path module and owner module have other
 /// claiming components (AD-468). A rule reads the facts of such a file as facts of its owner, so
 /// a rule of the component of its path would miss them: the scope is not complete.
-fn split_owner(components: &[Component], graph: &Graph) -> Option<String> {
+fn split_owner(components: &[Component], graph: &Graph) -> Vec<Reason> {
     let claimants = |module: &str| -> Vec<&str> {
         components
             .iter()
@@ -150,8 +128,9 @@ fn split_owner(components: &[Component], graph: &Graph) -> Option<String> {
         .observed()
         .owned_files()
         .iter()
-        .find(|(_, module, owner)| claimants(module) != claimants(owner))
-        .map(|(path, _, _)| path.clone())
+        .filter(|(_, module, owner)| claimants(module) != claimants(owner))
+        .map(|(path, _, _)| Cause::OwnedFileOwner(path.clone()).into())
+        .collect()
 }
 
 /// The names that the subject check of one contract reads: the source subjects (the domain of a
@@ -189,50 +168,52 @@ fn names(model: &Model) -> Names<'_> {
     }
 }
 
-/// The hold of one rule by its profile limit (AD-644, `limits::rule_limit`), then by a feature
+/// The holds of one rule by its profile limits (AD-644, `limits::rule_limit`), then by a feature
 /// that the collector states as unsupported and that the rule reads (AD-500). `Scope::complete`
 /// reads it after the state of the scope.
 pub(crate) fn hold_rule(
     contract: &Contract,
     graph: &Graph,
     rule: &Rule,
-    unread: &mut Option<Part>,
-) -> Result<(), Reason> {
-    hold(limits::rule_limit(contract, rule, graph), unread)?;
-    match limits::stated_hold(contract, rule, graph) {
-        Some(subject) => Err(Reason::NotComplete(Cause::ProfileLimit(subject))),
-        None => Ok(()),
+    holds: &mut Vec<Reason>,
+    unread: &mut Vec<Part>,
+) {
+    for limit in limits::rule_limit(contract, rule, graph) {
+        hold(limit, holds, unread);
     }
+    holds.extend(
+        limits::stated_holds(contract, rule, graph)
+            .into_iter()
+            .map(|subject| Cause::ProfileLimit(subject).into()),
+    );
 }
 
-/// The hold of the run by the profile limits that no rule reads (AD-644, `limits::run_limits`):
-/// the first part of some profiles, if no limit is a fact. `Scope::run` reads it.
-pub(crate) fn hold_run(contract: &Contract, graph: &Graph) -> Result<Option<Part>, Reason> {
-    let mut unread = None;
+/// The holds of the run by the profile limits that no rule reads (AD-644, `limits::run_limits`).
+pub(crate) fn hold_run(
+    contract: &Contract,
+    graph: &Graph,
+    holds: &mut Vec<Reason>,
+    unread: &mut Vec<Part>,
+) {
     for limit in limits::run_limits(contract, graph, graph.settings().compared_budgets()) {
-        hold(Some(limit), &mut unread)?;
+        hold(limit, holds, unread);
     }
-    Ok(unread)
 }
 
 /// A limit of every store-accepted profile is a fact (`Cause::ProfileLimit`); a limit of some
-/// profiles is a named part, and `unread` keeps the first part.
-fn hold(limit: Option<Limit>, unread: &mut Option<Part>) -> Result<(), Reason> {
+/// profiles is a named part. Report it after observed causes.
+fn hold(limit: Limit, holds: &mut Vec<Reason>, unread: &mut Vec<Part>) {
     match limit {
-        Some(Limit::Certain(subject)) => Err(Reason::NotComplete(Cause::ProfileLimit(subject))),
-        Some(Limit::Unread(subject)) => {
-            unread.get_or_insert(Part::ProfileLimit(subject));
-            Ok(())
-        }
-        None => Ok(()),
+        Limit::Certain(subject) => holds.push(Cause::ProfileLimit(subject).into()),
+        Limit::Unread(subject) => unread.push(Part::ProfileLimit(subject)),
     }
 }
 
-/// The first module reference of a component outside the namespace: a package, an exact module,
+/// Each module reference of a component outside the namespace: a package, an exact module,
 /// a public, planned or `through` entry (the module part before a colon).
-fn outside_namespace(contract: &Contract, namespace: &str) -> Option<String> {
+fn outside_namespace(contract: &Contract, namespace: &str) -> Vec<String> {
     if namespace.is_empty() {
-        return None;
+        return Vec::new();
     }
     contract
         .components()
@@ -254,36 +235,50 @@ fn outside_namespace(contract: &Contract, namespace: &str) -> Option<String> {
                 .collect::<Vec<&str>>()
         })
         .map(|entry| entry.split(':').next().unwrap_or(entry))
-        .find(|module| !in_scope(module, namespace))
+        .filter(|module| !in_scope(module, namespace))
         .map(str::to_owned)
+        .collect()
 }
 
-fn cause(cause: Cause) -> State {
-    State::Incomplete(Reason::NotComplete(cause))
-}
-
-/// Keep the first part that the core cannot read.
-fn note(unread: &mut Option<Part>, part: Part) {
-    if unread.is_none() {
-        *unread = Some(part);
-    }
-}
-
-/// The first rule failure of one contract, `rule_subject_failures` (with the layer metadata of
+/// The rule failures of one contract, `rule_subject_failures` (with the layer metadata of
 /// each `layer_order` rule). The profile limits of
 /// `root_limits` and `inside_limits` hold only what reads them (AD-644, `limits::rule_limit`).
-fn rule_failures(contract: &Contract, names: &Names<'_>) -> Option<Cause> {
+fn rule_failures(contract: &Contract, names: &Names<'_>) -> Vec<Reason> {
     let components = contract.components();
+    let mut holds = Vec::new();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();
         if let Rule::LayerOrder(order) = rule {
             if !limits::layer_gaps(contract, order).is_empty() {
-                return Some(Cause::LayerMetadata(id.to_owned()));
+                holds.push(Cause::LayerMetadata(id.to_owned()).into());
             }
         }
         if subjects::check(rule, components, names) == Subjects::Missing {
-            return Some(Cause::NoRuleSubjects(id.to_owned()));
+            holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
         }
     }
-    None
+    holds
+}
+
+#[cfg(test)]
+#[test]
+fn work_tree_and_producer_holds_survive_together() {
+    let contract = crate::tests::contract(|_| {}).unwrap();
+    let reply = crate::tests::reply(|reply| {
+        reply["facts"]["source"]["git_head"] = serde_json::json!("unknown");
+    })
+    .unwrap();
+    let settings = crate::gap_scope_tests::rooted().with_producer(Producer::External);
+    let model = Model::derive(&contract, &reply, settings).unwrap();
+    let scope = Scope::of(&model, None);
+    assert!(
+        scope.holds.contains(&Cause::WorkTree.into()),
+        "{:?}",
+        scope.holds
+    );
+    assert!(
+        scope.holds.contains(&Cause::Producer.into()),
+        "{:?}",
+        scope.holds
+    );
 }

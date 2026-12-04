@@ -126,10 +126,23 @@ impl RustPlan {
 
 impl RustInputs {
     pub(crate) fn collect(
-        self,
+        mut self,
         request: &RustRequest,
         version: Version,
     ) -> Result<(Reply, CollectionState), String> {
+        let verified_release = if let Some(receipts) = self
+            .receipts
+            .as_mut()
+            .and_then(|facts| facts.receipts.as_mut())
+        {
+            let checked = rustc_facts::recheck_published(
+                receipts,
+                std::path::Path::new(&request.snapshot.root),
+            );
+            rustc_facts::accept_published(receipts, checked)
+        } else {
+            Vec::new()
+        };
         let facts = self.receipts.as_ref();
         let check_receipts = facts.and_then(|facts| {
             if let Some(refusal) = &facts.check_refusal {
@@ -148,12 +161,17 @@ impl RustInputs {
             version,
             check_receipts,
             self.members,
+            &verified_release,
         )?;
         let Some(facts) = facts else {
             return Ok((reply, CollectionState::NotRequested));
         };
-        let (mut calls, configured) =
-            rustc_facts::read_indirect(facts.receipts.as_ref(), &reply.facts);
+        let (mut calls, configured) = rustc_facts::read_indirect(
+            facts.receipts.as_ref(),
+            &reply.facts,
+            std::path::Path::new(&request.snapshot.root),
+            &verified_release,
+        );
         calls.complete &= self.single_workspace;
         if let Some(written) = reply.facts.written_sites.as_mut() {
             written.complete &= self.single_workspace;

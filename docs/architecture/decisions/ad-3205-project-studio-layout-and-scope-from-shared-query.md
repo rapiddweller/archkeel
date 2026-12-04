@@ -1,4 +1,4 @@
-# AD-3031 Project Studio layout and scope from Shared Query
+# AD-3205 Project Studio layout and scope from Shared Query
 
 **Decision.** Shared Query presents the direct children of the open scope.
 It reads layer order from the stored Frame. A layer is a navigation group.

@@ -340,7 +340,18 @@ fn read_operation(fields: &[Value], text: &impl Fn(&Value) -> Option<String>) ->
     let (module, facade) = if external.as_bool()? {
         (None, None)
     } else {
-        (Some(text(module)?), Some(text(facade)?))
+        // Older producers put the owner's crate root here, which proves no written route.
+        let facade = match facade.as_array() {
+            Some(values) => {
+                let [route] = values.as_slice() else {
+                    return None;
+                };
+                Some(text(route)?)
+            }
+            None if facade.is_null() || facade.is_u64() => None,
+            None => return None,
+        };
+        (Some(text(module)?), facade)
     };
     Some(Use::Operation {
         module,
@@ -367,9 +378,10 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             name: name.clone(),
             identity: identity.clone(),
             prefix: *prefix,
-            origin: origin
-                .as_ref()
-                .and_then(|(module, name)| Some((lookup(module)?, name.clone()))),
+            origin: match origin {
+                Some((module, name)) => Some((lookup(module)?, name.clone())),
+                None => None,
+            },
         },
         Use::Operation {
             module,

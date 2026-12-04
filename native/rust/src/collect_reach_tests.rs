@@ -31,7 +31,7 @@ const APP_FILE: &str = "crates/app/src/lib.rs";
 fn saved_reply_reads_the_written_site_extension() {
     let reply = typed(reach("app", APP_FILE, BINDING));
     let mut archive = serde_json::to_value(&reply).unwrap();
-    archive["protocol_version"] = serde_json::json!("12.0.0");
+    archive["protocol_version"] = serde_json::json!("14.0.0");
     archive["facts"]["written_sites"] =
         serde_json::to_value(reply.facts.written_sites.unwrap()).unwrap();
     let saved: archkeel_facts::envelope::Reply = serde_json::from_value(archive).unwrap();
@@ -92,7 +92,7 @@ fn saved_written_sites_keep_the_compiler_inventory_and_refuse_corruption() {
         .iter()
         .any(|config| !config.sites.is_empty()));
     let mut archive = serde_json::to_value(&live).unwrap();
-    archive["protocol_version"] = serde_json::json!("12.0.0");
+    archive["protocol_version"] = serde_json::json!("14.0.0");
     archive["facts"]["written_sites"] = serde_json::to_value(written).unwrap();
     let saved: archkeel_facts::envelope::Reply = serde_json::from_value(archive.clone()).unwrap();
     assert_eq!(saved.facts.written_sites.as_ref(), Some(written));

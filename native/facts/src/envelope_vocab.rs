@@ -12,6 +12,22 @@ closed! {
         V11 = "11.0.0",
         /// Protocol 12: a saved reply can carry written-site observations.
         V12 = "12.0.0",
+        /// Protocol 13: collection replies can carry written callable evidence.
+        V13 = "13.0.0",
+        /// Protocol 14: a saved reply can carry the protocol 13 records.
+        V14 = "14.0.0",
+    }
+}
+
+impl ProtocolVersion {
+    /// Whether this version carries the written signature and call target fields.
+    pub fn has_callable_evidence(self) -> bool {
+        matches!(self, Self::V13 | Self::V14)
+    }
+
+    /// Whether this version is an archive with optional saved-only statements.
+    pub fn is_saved(self) -> bool {
+        matches!(self, Self::V12 | Self::V14)
     }
 }
 

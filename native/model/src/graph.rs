@@ -38,7 +38,7 @@ pub use written::DoorInventory;
 pub struct Graph {
     modules: Table<ModuleId, Module>,
     packages: Table<PackageId, Package>,
-    incomplete: Option<Incomplete>,
+    incomplete: Vec<Incomplete>,
     gaps: Vec<crate::gaps::CoverageGap>,
     windows: std::collections::BTreeMap<String, crate::gaps::Window>,
     linked: bool,
@@ -159,6 +159,7 @@ impl Graph {
             Producer::Trusted | Producer::External => None,
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
+        crate::pair_gaps::measure_module_cycles(&mut observed.pair_gaps, &names, &split.imports);
         let windows = if settings.door_rules() {
             crate::gaps::windows(facts, &classes, |name| names.contains(name))
         } else {
@@ -293,15 +294,9 @@ impl Graph {
         self.packages.get(module.package()).map(Package::name)
     }
 
-    /// What the reply proves not seen, if anything. It can only give UNKNOWN, never PASS.
-    pub fn incomplete(&self) -> Option<Incomplete> {
-        self.incomplete
-    }
-
-    /// True when the only thing that the reply proves not seen is a set of unresolved imports that
-    /// no gap names: an unknown edge, and no unknown file (AD-1560).
-    pub fn only_unknown_imports(&self) -> bool {
-        matches!(self.incomplete, Some(Incomplete::UnknownImports(_)))
+    /// What the reply proves not seen. This evidence can hold coverage, never establish it.
+    pub fn incomplete(&self) -> &[Incomplete] {
+        &self.incomplete
     }
 
     /// Referencing sites for the unresolved imports that no coverage gap names.
@@ -329,20 +324,27 @@ impl Graph {
         &self.imports
     }
 
+    /// Walk reverse re-export edges from a module. A cycle visits each module once.
+    pub fn reexport_facades<'a>(
+        module: &'a str,
+        reexports: &[(&'a str, &'a str)],
+    ) -> impl Iterator<Item = &'a str> {
+        let mut reached = vec![module];
+        let mut next = 0;
+        while let Some(&target) = reached.get(next) {
+            next += 1;
+            for (facade, _) in reexports.iter().filter(|(_, to)| *to == target) {
+                if !reached.contains(facade) {
+                    reached.push(facade);
+                }
+            }
+        }
+        reached.into_iter().skip(1)
+    }
+
     /// Fixed targets from the linked collector, before dependency resolution or declarations.
     pub fn fixed_runtime_loads(&self) -> &[FixedRuntimeLoad] {
         &self.fixed_runtime_loads
-    }
-
-    pub(crate) fn imports_for_symbol_rule(
-        &self,
-        source_names_only: bool,
-    ) -> impl Iterator<Item = &Import> {
-        // A saved reply does not distinguish a written name from an inferred receiver.
-        let live = self.settings.producer() == Producer::Trusted;
-        self.imports
-            .iter()
-            .filter(move |import| !source_names_only || live && import.written_name())
     }
 
     /// The source and target module of each resolved macro body (AD-670).
@@ -362,7 +364,7 @@ impl Graph {
 
     /// Whether a module-level symbol of this name lies in a module that `of_target` accepts
     /// (AD-1048).
-    pub(crate) fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
+    pub fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
         self.names.declared(of_target, symbol)
     }
 
@@ -395,8 +397,8 @@ impl Graph {
         &self.cycles
     }
 
-    /// The original construct inventory and actual named owners of the reply.
-    pub(crate) fn constructs(&self) -> &Constructs {
+    /// Construct observations and producer coverage before rule selection.
+    pub fn constructs(&self) -> &Constructs {
         &self.constructs
     }
 

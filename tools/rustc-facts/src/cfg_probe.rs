@@ -16,16 +16,17 @@ use rustc_middle::ty::TyCtxt;
 use rustc_parse::lexer::StripTokens;
 use rustc_session::parse::ParseSess;
 use rustc_span::source_map::{FileLoader, FilePathMapping, RealFileLoader, SourceMap};
-use rustc_span::{sym, Span};
-use std::collections::BTreeSet;
+use rustc_span::{sym, SourceFileHash, SourceFileHashAlgorithm, Span};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub(crate) type ParsedFiles = Arc<Mutex<BTreeSet<PathBuf>>>;
+pub(crate) type BinaryFiles = Arc<Mutex<BTreeMap<PathBuf, SourceFileHash>>>;
 
 /// Records each file that the compiler reads as Rust source. `include_str!` reads another way.
-pub(crate) struct SourceLoader(pub(crate) ParsedFiles);
+pub(crate) struct SourceLoader(pub(crate) ParsedFiles, pub(crate) BinaryFiles);
 
 impl FileLoader for SourceLoader {
     fn file_exists(&self, path: &Path) -> bool {
@@ -41,7 +42,19 @@ impl FileLoader for SourceLoader {
     }
 
     fn read_binary_file(&self, path: &Path) -> io::Result<Arc<[u8]>> {
-        RealFileLoader.read_binary_file(path)
+        let contents = RealFileLoader.read_binary_file(path)?;
+        let hash = SourceFileHash::new_in_memory(SourceFileHashAlgorithm::Sha256, &contents);
+        let path = PathBuf::from(crate::items::absolute(&path.display().to_string()));
+        let mut files = self
+            .1
+            .lock()
+            .map_err(|_| io::Error::other("binary source lock is poisoned"))?;
+        if files.insert(path, hash).is_some_and(|old| old != hash) {
+            return Err(io::Error::other(
+                "a binary source changed during compilation",
+            ));
+        }
+        Ok(contents)
     }
 
     fn current_directory(&self) -> io::Result<PathBuf> {

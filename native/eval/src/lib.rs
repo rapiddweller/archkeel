@@ -70,26 +70,40 @@ mod assignment;
 mod builtin;
 #[cfg(test)]
 mod conformity;
+mod construct_match;
 mod constructs;
+mod crossing;
 mod cycles;
 mod decide;
+mod dependency_match;
 mod direction;
 mod dropped_gaps;
 mod external;
 mod file_size;
 mod gap_effects;
+mod hygiene;
+mod hygiene_graph;
+mod hygiene_pairs;
+mod hygiene_refs;
 mod interface;
+mod interface_lifecycle;
+mod interface_written;
 mod layout;
 mod limits;
 mod pair_reads;
 mod premises;
 mod proof;
+mod provider_door;
 mod published;
 mod receipts;
+mod requires;
+mod requires_written;
 mod run;
 mod run_proof;
 mod scope_order;
 mod scope_receipt;
+mod selection;
+mod sides;
 mod subjects;
 mod uml;
 mod uml_assessment;
@@ -106,6 +120,10 @@ mod window_effects;
 mod written_coverage;
 
 #[cfg(test)]
+mod construct_replay_tests;
+#[cfg(test)]
+mod construct_selection_tests;
+#[cfg(test)]
 mod construct_tests;
 
 #[cfg(test)]
@@ -113,17 +131,21 @@ mod layout_citation_tests;
 
 use std::collections::BTreeMap;
 
+use std::cell::OnceCell;
+
 use archkeel_contract::{fixed_runtime_load::FixedRuntimeLoadRule, head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{Model, ModelTree, Reason, UmlTarget};
+use archkeel_model::{ComponentCycle, Model, ModelTree, Reason, UmlTarget};
 
 pub use builtin::{Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
+pub use hygiene::contract_hygiene;
 pub use premises::{decide_reach, static_serving};
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
+pub use sides::{shape, Direction, Shape};
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
 pub use verdict::{Decision, ScopeComplete, Verdict};
@@ -143,7 +165,6 @@ pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
         hold,
         None,
         &WindowApprovals::decide(model),
-        &window_effects::analyze(model),
         &proof::Scope::of(model, None),
     )
 }
@@ -154,15 +175,20 @@ fn evaluate_scanned(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
-    effects: &window_effects::PairEffects,
     scope: &proof::Scope,
 ) -> Vec<Outcome> {
     let rules = model.contract().rules();
+    let component_cycles = OnceCell::new();
     rules
         .iter()
         .map(|rule| {
             outcome(
-                rule, model, tree_hold, test_scope, approvals, effects, scope,
+                rule,
+                model,
+                tree_hold,
+                test_scope,
+                approvals,
+                (scope, &component_cycles),
             )
         })
         .collect()
@@ -186,11 +212,10 @@ pub fn evaluate_verification<'m>(
         .flat_map(|(tree, scope)| tree.models().map(move |model| (model, scope)))
         .map(|(model, scope)| {
             let decisions = WindowApprovals::decide(model);
-            let effects = window_effects::analyze(model);
-            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, &effects, scope);
+            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, scope);
             coverage.insert(
                 model.serial(),
-                scope_order::run_causes(model, scope_order::RunCoverage::All, &effects, scope),
+                scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
             );
             approvals.insert(model.serial(), decisions);
             (model, rows)
@@ -227,14 +252,7 @@ pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
     let scope = proof::Scope::of(tree.root(), Some(tree));
     tree.models()
         .flat_map(|model| {
-            evaluate_scanned(
-                model,
-                None,
-                None,
-                &WindowApprovals::decide(model),
-                &window_effects::analyze(model),
-                &scope,
-            )
+            evaluate_scanned(model, None, None, &WindowApprovals::decide(model), &scope)
         })
         .collect()
 }
@@ -258,14 +276,19 @@ pub fn rule_execution_counts() -> std::collections::BTreeMap<String, usize> {
     RULE_EXECUTIONS_BY_ID.with(|counts| counts.borrow().clone())
 }
 
+/// Count construct assessments on the current thread in test builds.
+#[cfg(feature = "test-rule-count")]
+pub fn construct_assessment_count() -> usize {
+    construct_match::ASSESSMENTS.get()
+}
+
 fn outcome(
     rule: &Rule,
     model: &Model,
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
-    effects: &window_effects::PairEffects,
-    scope: &proof::Scope,
+    (scope, component_cycles): (&proof::Scope, &OnceCell<Vec<ComponentCycle>>),
 ) -> Outcome {
     #[cfg(feature = "test-rule-count")]
     RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
@@ -279,24 +302,44 @@ fn outcome(
         Rule::UnusedPublic(rule) => published::judge(model, rule),
         _ => published::PublicUse::default(),
     };
+    let mut assessed_holds = None;
+    let mut unused_allowances = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
-            assignment::check(id, source, model.unassigned_modules(source)).into()
+            assignment::check(id, source, model).into()
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
         Rule::InterfaceBoundary(rule) => interface::check(id, rule, model).into(),
-        Rule::ExternalDependencyScope(rule) => external::dependency_scope(id, rule, model).into(),
+        Rule::ExternalDependencyScope(rule) => {
+            let (violations, unused) = external::dependency_scope(id, rule, model);
+            unused_allowances = unused;
+            violations.into()
+        }
         Rule::CompleteExternalScope(rule) => {
             external::complete_scope(id, rule, model.contract().rules(), model).into()
         }
-        Rule::ForbiddenDependency(rule) => direction::forbidden(id, rule, model).into(),
+        Rule::ForbiddenDependency(rule) => {
+            let (violations, holds, unused) = direction::forbidden(id, rule, model);
+            assessed_holds = Some(holds);
+            unused_allowances = unused;
+            violations.into()
+        }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
-        Rule::CompleteRequires(rule) => direction::requires(id, rule, model).into(),
+        Rule::CompleteRequires(rule) => {
+            let (violations, holds) = direction::requires(id, rule, model);
+            assessed_holds = Some(holds);
+            violations.into()
+        }
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
-        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model).into(),
-        Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
+        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
+        Rule::ForbiddenConstruct(rule) => {
+            let assessment = construct_match::assess(model, rule);
+            assessed_holds = Some(assessment.holds);
+            unused_allowances = assessment.unused;
+            constructs::check(id, rule, assessment.matched, assessment.matching_hold)
+        }
         // A missing user invalidates the proof that a public item has no user.
         Rule::UnusedPublic(_) => match test_scope {
             Some(_) => violation::Check::default(),
@@ -304,17 +347,19 @@ fn outcome(
         },
     };
     let evidence = decide::RuleEvidence {
-        holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope),
-        windows: window_effects::rule_windows(model, rule, effects),
+        holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope, assessed_holds),
+        windows: window_effects::rule_windows(model, rule),
         premises: premises::for_rule(model, rule, public.stated_users),
     };
-    decide::decide(
+    let mut outcome = decide::decide(
         model, rule, found, tree_hold, test_scope, approvals, evidence,
-    )
+    );
+    outcome.unused_allowances = unused_allowances;
+    outcome
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
-    let Some(sizes) = model.file_size(rule) else {
+    let Some(sizes) = model.file_size(id) else {
         return Vec::new();
     };
     let mut found: Vec<_> = sizes

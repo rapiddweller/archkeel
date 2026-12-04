@@ -62,13 +62,6 @@ pub(super) fn section(frame: &Frame, places: &Places, names: &Names<'_>) -> Stri
         lede.push(' ');
         lede.push_str(&escape(note));
     }
-    if frame
-        .explorer
-        .as_ref()
-        .is_none_or(|parts| parts.is_empty() || parts.iter().any(|part| part.imports.is_none()))
-    {
-        lede.push_str(" Static import records are not available in this frame.");
-    }
     if lost > 0 {
         lede.push_str(&format!(
             " {} outside any component (the module has no owner in the contract): assign the package \

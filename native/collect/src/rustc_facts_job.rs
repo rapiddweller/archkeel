@@ -15,6 +15,8 @@ pub(super) struct Job<'a> {
     pub(super) driver: &'a Path,
     pub(super) root: &'a str,
     pub(super) driver_sha256: &'a str,
+    pub(super) rustc: &'a str,
+    pub(super) target_triple: &'a str,
     pub(super) lock_sha256: &'a str,
     pub(super) identity: &'a str,
     pub(super) work: &'a Path,

@@ -54,7 +54,6 @@ fn validation() -> Validation {
 pub(crate) struct Collected {
     pub head: Head,
     pub calls: Vec<Record<CallFact>>,
-    pub direct_calls: Vec<archkeel_facts::nested::DirectCall>,
     pub imports: Vec<Record<ImportFact>>,
     pub symbols: Vec<Record<SymbolFact>>,
     pub gaps: Vec<Record<GapFact>>,
@@ -84,7 +83,6 @@ impl Collected {
     /// stream keeps its frozen statement set, as the Python survey does (AD-504).
     pub(crate) fn typed(mut self, version: Version) -> Result<Reply, String> {
         let premise = self.lock_premise;
-        let direct_calls = std::mem::take(&mut self.direct_calls);
         let host_target = self.host_target.take();
         let written_sites = self.written_sites.take();
         let platform = host_target.map(|target| {
@@ -94,9 +92,6 @@ impl Collected {
         });
         let (head, records) = self.parts();
         let mut reply = assemble(version, head, |writer| records.produce(writer))?;
-        if !direct_calls.is_empty() {
-            reply.facts.direct_calls = Some(direct_calls);
-        }
         reply.facts.profile_limits = Some(ProfileLimits {
             dependency_symbols: LimitSupport::Supported,
             interface_boundary: LimitSupport::Supported,
@@ -121,7 +116,6 @@ impl Collected {
         let Self {
             head,
             calls,
-            direct_calls: _,
             imports,
             symbols,
             gaps,
@@ -198,7 +192,6 @@ impl Builder {
             evidence,
             mut files,
             calls,
-            direct_calls,
             mut imports,
             mut symbols,
             targets,
@@ -229,7 +222,6 @@ impl Builder {
         Collected {
             head,
             calls,
-            direct_calls,
             imports,
             symbols,
             gaps,

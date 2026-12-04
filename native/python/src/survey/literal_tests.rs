@@ -35,6 +35,8 @@ fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
         "import importlib\nimportlib.import_module(name='app.service')\n",
         "import importlib\nimportlib.import_module(f'app.service')\n",
         "import importlib\nimportlib.import_module(name=f'app.service')\n",
+        // D4: a global declaration in another scope does not change this written call.
+        "import importlib\ndef f():\n    global importlib\nimportlib.import_module('app.service')\n",
         "import importlib\nimportlib.import_module('app.service', package='app')\n",
         "import importlib\nimportlib.import_module(name='.service', package='app')\n",
         "__import__(name='app.service', globals={}, locals=None, fromlist=(), level=0)\n",
@@ -48,6 +50,19 @@ fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
         assert_eq!(
             found(source),
             [(LITERAL, "app.service".to_owned())],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_written_import_alias_binds_the_loader() {
+    for source in [
+        "import importlib as il\nil.import_module('app.service')\n",
+        "from importlib import import_module as load\nload('app.service')\n",
+    ] {
+        assert!(
+            found(source).contains(&(LITERAL, "app.service".to_owned())),
             "{source}"
         );
     }
@@ -73,13 +88,10 @@ fn each_neighbour_form_stays_a_dynamic_import() {
         "__import__(name='app.service', fromlist=['x'])\n",
         "import importlib\nimportlib.import_module('app service')\n",
         "__import__('app.service', globals(), None, ['x'])\n",
-        "import importlib.util\nimportlib.import_module('app.service')\n",
         "import importlib\nimportlib = other\nimportlib.import_module('app.service')\n",
         "import importlib\ndef f(importlib):\n    importlib.import_module('app.service')\n",
         "import importlib\nfor importlib in items:\n    importlib.import_module('app.service')\n",
-        "import importlib\ndef f():\n    global importlib\nimportlib.import_module('app.service')\n",
         "import importlib\nfrom tools import *\nimportlib.import_module('app.service')\n",
-        "import importlib\nvars()\nimportlib.import_module('app.service')\n",
         "importlib.import_module('app.service')\n",
         "__import__ = hook\n__import__('app.service')\n",
         "def __import__(name):\n    return name\n__import__('app.service')\n",
@@ -91,6 +103,15 @@ fn each_neighbour_form_stays_a_dynamic_import() {
         assert!(kinds.contains(&DYNAMIC), "{source}: {kinds:?}");
         assert!(!kinds.contains(&LITERAL), "{source}: {kinds:?}");
     }
+}
+
+#[test]
+fn a_submodule_import_binds_the_written_module_name() {
+    let source = "import importlib.util\nimportlib.import_module('app.service')\n";
+    let kinds: Vec<&str> = found(source).into_iter().map(|(kind, _)| kind).collect();
+    // D4: the import binds importlib; the existing dynamic site stays a window.
+    assert!(kinds.contains(&LITERAL), "{kinds:?}");
+    assert!(kinds.contains(&DYNAMIC), "{kinds:?}");
 }
 
 #[test]
@@ -155,10 +176,12 @@ fn a_trojan_horse_in_any_position_other_than_the_exempt_callee_is_a_gap() {
 }
 
 #[test]
-fn a_locals_call_proves_nothing() {
+fn a_locals_call_keeps_its_window_beside_the_written_door() {
     let source = "import importlib\nlocals()\nimportlib.import_module('app.service')\n";
     let kinds: Vec<&str> = found(source).into_iter().map(|(kind, _)| kind).collect();
-    assert!(!kinds.contains(&LITERAL), "{kinds:?}");
+    // D4: the namespace operation stays a window; the written call is a door.
+    assert!(kinds.contains(&LITERAL), "{kinds:?}");
+    assert!(kinds.contains(&DYNAMIC), "{kinds:?}");
 }
 
 #[test]
