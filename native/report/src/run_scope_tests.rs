@@ -54,9 +54,7 @@ fn a_gap_with_an_effect_is_named_for_each_rule_that_it_holds_and_for_no_other_ru
     for passed in ["ASSIGNMENT", "LAYOUT", "DATA-PEERS"] {
         assert_eq!(value["rules"][passed][1], "PASS", "{passed}");
     }
-    let beyond = "no one of the 1 gaps with a stated effect can change the rule";
-    let passed = json!({"ASSIGNMENT": beyond, "LAYOUT": beyond, "DATA-PEERS": beyond});
-    assert_eq!(value["beyond"], passed);
+    assert_eq!(value["beyond"], json!({}));
     assert_eq!(value["rules"]["DOMAIN-NO-DATA"][1], "UNKNOWN");
     assert_eq!(value["unknown_kinds"]["DOMAIN-NO-DATA"], "scope_incomplete");
     let gaps = model.root().graph().coverage_gaps();

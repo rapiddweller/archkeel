@@ -6,24 +6,28 @@
 
 use std::collections::HashSet;
 
-use archkeel_contract::{kind_of, Component, Rule, RuleKind};
-use archkeel_model::{dependency_sides, in_scope, Held, PairGap, PairOrigin, Selection};
+use archkeel_contract::{kind_of, Component, CycleLevel, Rule, RuleKind};
+use archkeel_model::{claims, in_scope, ComponentId, Held, Model, PairGap, PairOrigin};
+
+use crate::selection::{dependency_sides, Selection};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Reads<'r> {
     NoEdge,
-    Modules,
+    Modules(&'r str),
     ExternalImports(Option<&'r str>),
     Sides([Selection<'r>; 2]),
     SourceNames([Selection<'r>; 2]),
     Members(Vec<&'r str>),
     Interface,
-    Cycles(usize),
+    Cycles(CycleLevel, Option<Vec<(ComponentId, &'r Component)>>),
     Every,
 }
 
-pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Rule]) -> Reads<'r> {
+pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
+    let components = model.contract().components();
     match rule {
+        Rule::CompleteAssignment(rule) => Reads::Modules(rule.source().as_text()),
         Rule::ForbiddenDependency(rule) if *rule.indirect() => Reads::Every,
         Rule::ForbiddenDependency(rule) if *rule.source_symbol_only() => {
             Reads::SourceNames(dependency_sides(rule, components))
@@ -35,10 +39,16 @@ pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Ru
         Rule::ExternalDependencyScope(rule) => {
             Reads::ExternalImports(Some(rule.dependency().as_text()))
         }
-        Rule::NoComponentCycles(_) => rules
-            .iter()
-            .position(|candidate| candidate == rule)
-            .map_or(Reads::Every, Reads::Cycles),
+        Rule::NoComponentCycles(rule) => Reads::Cycles(
+            *rule.level(),
+            rule.components().as_ref().map(|labels| {
+                model
+                    .components()
+                    .iter()
+                    .filter(|(_, component)| labels.contains(component.label()))
+                    .collect()
+            }),
+        ),
         other => by_kind(kind_of(other)),
     }
 }
@@ -46,8 +56,7 @@ pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Ru
 fn by_kind(kind: RuleKind) -> Reads<'static> {
     use RuleKind as K;
     match kind {
-        K::RootLayout | K::LayerOrder | K::FileSize => Reads::NoEdge,
-        K::CompleteAssignment => Reads::Modules,
+        K::RootLayout | K::LayerOrder | K::FileSize | K::CompleteAssignment => Reads::NoEdge,
         K::ExternalDependencyScope | K::CompleteExternalScope => Reads::ExternalImports(None),
         K::InterfaceBoundary => Reads::Interface,
         K::ForbiddenDependency
@@ -64,28 +73,66 @@ pub(crate) fn reads_dispatch_windows(kind: RuleKind) -> bool {
         || matches!(by_kind(kind), Reads::Interface | Reads::Every)
 }
 
+pub(crate) fn intersects_window(model: &Model, gap: &PairGap, reading: &Reads<'_>) -> bool {
+    (model.selects(&gap.source) || matches!(reading, Reads::Cycles(..))) && intersects(gap, reading)
+}
+
 pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
-    if !gap.observed {
-        return true;
-    }
     let ends = [gap.source.as_str(), gap.target.as_str()];
+    let owned = gap.owners.map(|owner| owner.is_some());
     match reads {
-        Reads::NoEdge | Reads::Modules => false,
+        // AD-2260: an unresolved edge cannot change a rule that does not read edges.
+        Reads::NoEdge | Reads::Modules(_) => false,
+        _ if !gap.observed => true,
         Reads::ExternalImports(dependency) if gap.dispatch => {
             dependency.is_some_and(|name| in_scope(ends[1], name))
         }
         Reads::ExternalImports(_) => gap.target_external,
-        Reads::Sides(sides) => sides_match(sides, ends, gap.owned),
+        Reads::Sides(sides) => sides_match(sides, ends, owned),
         Reads::SourceNames(sides) => {
-            (!gap.no_name_route || gap.owned != [true; 2]) && sides_match(sides, ends, gap.owned)
+            (!gap.no_name_route || owned != [true; 2]) && sides_match(sides, ends, owned)
         }
         Reads::Members(members) => members
             .iter()
             .any(|member| ends.iter().any(|end| in_scope(end, member))),
-        Reads::Interface => !gap.execution || gap.owned != [true; 2],
-        Reads::Cycles(rule) => gap.cycle_rules.contains(rule),
+        Reads::Interface => !gap.execution || owned != [true; 2],
+        Reads::Cycles(CycleLevel::Module, scope) => {
+            gap.module_cycle.as_ref().is_some_and(|members| {
+                scope.as_ref().is_none_or(|selected| {
+                    selected.iter().any(|(_, component)| {
+                        members.iter().any(|member| claims(component, member))
+                    })
+                })
+            })
+        }
+        Reads::Cycles(CycleLevel::Component, scope) => {
+            owned != [true; 2]
+                || gap.component_cycle.as_ref().is_some_and(|members| {
+                    scope
+                        .as_ref()
+                        .is_none_or(|selected| selected.iter().any(|(id, _)| members.contains(id)))
+                })
+        }
         Reads::Every => true,
     }
+}
+
+/// An unresolved source module can hide a nonblank file with no unique owner.
+pub(crate) fn missing_assignment(model: &Model, gap: &PairGap, scope: &str) -> bool {
+    !gap.execution
+        && !gap.observed
+        && [&gap.source, &gap.target]
+            .into_iter()
+            .zip(gap.owners)
+            .any(|(name, owner)| {
+                owner.is_none()
+                    && model.source_scope_contains(name)
+                    && in_scope(name, scope)
+                    && !model
+                        .graph()
+                        .module_rows()
+                        .any(|(_, module)| module.name() == name)
+            })
 }
 
 pub(crate) fn sides_match(sides: &[Selection<'_>; 2], ends: [&str; 2], owned: [bool; 2]) -> bool {

@@ -15,23 +15,12 @@ use crate::domain::Domain;
 use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
+use crate::imports::OwnedImport;
 use crate::ownership;
 use crate::page_boundary::PageBoundary;
-use crate::pair_gaps::{self, Pairs};
+use crate::pair_gaps::{self, PairGap};
 use crate::reason::{Reason, Unsupported};
 use crate::settings::{Producer, Settings};
-
-/// The module and evidence that EVAL needs to report a missing unique owner.
-pub struct UnassignedModule<'a> {
-    /// The held module.
-    pub module: ModuleId,
-    /// The module name.
-    pub name: &'a str,
-    /// The fact that records the module.
-    pub fact_id: &'a str,
-    /// The evidence for the module fact.
-    pub evidence: &'a str,
-}
 
 /// The model of one contract of a run: the contract, the reply part (`Graph`), the components,
 /// the owner of each module and the state of the scope (made one time, slice S4). The model of
@@ -44,7 +33,7 @@ pub struct Model {
     owners: HashMap<ModuleId, ComponentId>,
     graph: Arc<Graph>,
     clipped_parent: Option<String>,
-    pairs: Pairs,
+    pairs: Vec<PairGap>,
     pub(crate) page_boundary: PageBoundary,
     serial: u64,
     domain: Option<Domain>,
@@ -54,6 +43,29 @@ pub struct Model {
 static SERIALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Model {
+    /// Observed imports between uniquely owned components, in the selected source domain.
+    pub fn observed_crossings<'m>(&'m self) -> impl Iterator<Item = OwnedImport<'m>> {
+        let mut owners = HashMap::new();
+        let mut owner = move |name: &'m str| {
+            *owners
+                .entry(name)
+                .or_insert_with(|| crate::owner_of(self.components(), name))
+        };
+        self.graph().imports().iter().filter_map(move |import| {
+            if !self.selects(import.source_module()) {
+                return None;
+            }
+            let (from, to) = (
+                owner(import.source_module())?,
+                owner(import.target_module())?,
+            );
+            (from != to).then_some(OwnedImport {
+                import,
+                source: self.components().get(from)?,
+                target: self.components().get(to)?,
+            })
+        })
+    }
     /// Derive the model of a contract, a validated reply and the settings of the shell.
     pub fn derive(
         contract: &Contract,
@@ -114,8 +126,8 @@ impl Model {
             }
             None => ownership::owners(&components, modules.iter()),
         };
-        // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
-        let pairs = pair_gaps::pairs(&contract, &components, &graph);
+        // Eval reads the pairs in each rule's scope, even when the tree keeps them for run coverage.
+        let pairs = pair_gaps::pairs(&components, &graph);
         let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
             contract,
@@ -159,20 +171,9 @@ impl Model {
         self.clipped_parent.as_deref()
     }
 
-    /// The pair gaps of the run, classified by the drop rule (slice S7, AD-384).
-    pub fn pairs(&self) -> &Pairs {
+    /// The assigned pair gaps of the run.
+    pub fn pairs(&self) -> &[PairGap] {
         &self.pairs
-    }
-
-    /// The number of pair gaps that the drop rule keeps. The reference engine makes each rule
-    /// UNKNOWN for one; the core holds only the rules that a gap can change (AD-384).
-    pub fn kept_pair_gaps(&self) -> usize {
-        self.pairs.kept.len()
-    }
-
-    /// True when the profile needs a written inventory and the scan does not cover it.
-    pub fn needs_written_coverage(&self) -> bool {
-        self.graph.observed().analysis.written_sites_required && !self.has_written_coverage()
     }
 
     /// Whether the compiler reports a complete written inventory.
@@ -180,19 +181,6 @@ impl Model {
         self.graph
             .written_doors()
             .is_some_and(|doors| doors.complete() && doors.unavailable().is_none())
-    }
-
-    /// The number of gaps that state their effect (AD-564). The reference engine makes each rule
-    /// UNKNOWN for one; the core holds only the rules that read the effect.
-    pub fn effect_gaps(&self) -> usize {
-        self.graph.observed().effect_gaps.len()
-    }
-
-    /// The module pairs `(source, target)` of the pair gaps that the drop rule dropped because the
-    /// contract allows the edge. The code may use the edge: it is only not resolved.
-    pub fn dropped_pair_gaps(&self) -> impl Iterator<Item = (&str, &str)> {
-        let gaps = self.pairs.dropped.iter();
-        gaps.map(|gap| (gap.source.as_str(), gap.target.as_str()))
     }
 
     /// The reply part of the model.
@@ -229,14 +217,8 @@ impl Model {
     }
 
     /// The linked scan's physical line counts for this rule.
-    pub fn file_size(
-        &self,
-        rule: &archkeel_contract::FileSize,
-    ) -> Option<&archkeel_facts::data::file_sizes::FileSizes> {
-        self.graph
-            .settings()
-            .file_sizes()
-            .get(rule.head().id().as_text())
+    pub fn file_size(&self, rule_id: &str) -> Option<&archkeel_facts::data::file_sizes::FileSizes> {
+        self.graph.settings().file_sizes().get(rule_id)
     }
 
     /// The components of the contract, in contract order.
@@ -312,32 +294,11 @@ impl Model {
         }
     }
 
-    /// The nonblank modules below `source` that this model holds without a unique owner.
-    pub fn unassigned_modules(&self, source: &str) -> Vec<UnassignedModule<'_>> {
+    /// The modules this model holds without a unique owner, in observation order.
+    pub fn unassigned_modules(&self) -> impl Iterator<Item = (ModuleId, &crate::modules::Module)> {
         self.graph
-            .modules()
-            .iter()
-            .filter(|(module, row)| {
-                self.holds(*module)
-                    && !row.blank()
-                    && ownership::in_scope(row.name(), source)
-                    && self.owner(*module).is_none()
-            })
-            .map(|(module, row)| UnassignedModule {
-                module,
-                name: row.name(),
-                fact_id: row.fact_id(),
-                evidence: row.evidence(),
-            })
-            .collect()
-    }
-
-    /// The modules of the domain that a rule `source` selects (`_modules_for_rule_source` over
-    /// the observed modules of the scope).
-    pub fn source_modules(&self, source: &str) -> Vec<ModuleId> {
-        let mut found = ownership::source_modules(&self.components, self.graph.modules(), source);
-        found.retain(|module| self.holds(*module));
-        found
+            .module_rows()
+            .filter(|(id, _)| self.holds(*id) && self.owner(*id).is_none())
     }
 
     /// True when the module lies in the source domain of this model: always for a root, and for
@@ -353,6 +314,13 @@ impl Model {
         self.domain
             .as_ref()
             .is_none_or(|domain| domain.selects(module))
+    }
+
+    /// True when the declared source scope contains this name, even without an observed file.
+    pub fn source_scope_contains(&self, module: &str) -> bool {
+        self.domain
+            .as_ref()
+            .is_none_or(|domain| domain.source_scope_contains(module))
     }
 
     /// True when a package of the reply lies below a package of the parent of this mount

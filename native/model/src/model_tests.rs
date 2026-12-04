@@ -13,7 +13,7 @@ use crate::coverage::{incomplete, Incomplete};
 use crate::ids::sealed::Sealed;
 use crate::ids::{ComponentId, Id, ModuleId, Table};
 use crate::modules::Module;
-use crate::ownership::{in_scope, owner_of, source_modules};
+use crate::ownership::{in_scope, owner_of};
 use crate::reason::{Input, Reason, Unsupported};
 
 #[test]
@@ -255,54 +255,6 @@ fn a_module_has_an_owner_only_when_exactly_one_component_claims_it() {
     assert_eq!(owner_of(&table, "elsewhere"), None);
 }
 
-#[test]
-fn a_source_that_names_a_component_package_selects_all_its_modules() {
-    let Some(table) = components(&format!(
-        "[{}]",
-        component("COMP-A", r#"["shop.a", "shop.b"]"#, "[]")
-    )) else {
-        fail("one component makes a table");
-        return;
-    };
-    let files = [
-        file("shop.a.x", "shop.a", "a/x.ts"),
-        file("shop.b.y", "shop.b", "b/y.ts"),
-    ];
-    let Ok((modules, _)) = crate::modules::tables(&files) else {
-        fail("two files make a model");
-        return;
-    };
-    assert_eq!(source_modules(&table, &modules, "shop.a").len(), 2);
-    assert_eq!(source_modules(&table, &modules, "shop.b.y").len(), 1);
-    assert_eq!(source_modules(&table, &modules, "shop.c").len(), 0);
-}
-
-#[test]
-fn a_package_of_two_components_selects_the_modules_of_the_last_one() {
-    let Some(table) = components(&format!(
-        "[{}, {}]",
-        component("COMP-A", r#"["shop.a", "shop.x"]"#, "[]"),
-        component("COMP-B", r#"["shop.a", "shop.y"]"#, "[]"),
-    )) else {
-        fail("two components make a table");
-        return;
-    };
-    let files = [
-        file("shop.a.m", "shop.a", "a/m.ts"),
-        file("shop.x.m", "shop.x", "x/m.ts"),
-        file("shop.y.m", "shop.y", "y/m.ts"),
-    ];
-    let Ok((modules, _)) = crate::modules::tables(&files) else {
-        fail("three files make a model");
-        return;
-    };
-    let selected: Vec<usize> = source_modules(&table, &modules, "shop.a")
-        .into_iter()
-        .map(|id| id.index())
-        .collect();
-    assert_eq!(selected, [0, 2]);
-}
-
 fn coverage(selected: &[&str], gaps: Vec<Record<GapFact>>) -> Coverage {
     Coverage {
         scope_states: None,
@@ -337,21 +289,37 @@ fn the_reply_proves_an_incomplete_scope_only_with_a_gap_that_no_contract_drops()
             .count();
         incomplete(coverage, whole, 0)
     };
-    assert_eq!(found(&coverage(&["a.ts"], Vec::new())), None);
+    assert!(found(&coverage(&["a.ts"], Vec::new())).is_empty());
     assert_eq!(
         found(&coverage(&[], Vec::new())),
-        Some(Incomplete::NoSourceFiles)
+        [Incomplete::NoSourceFiles]
     );
     let certain = coverage(&["a.ts"], vec![gap(None), gap(Some("shop.a"))]);
     assert_eq!(
         found(&certain),
-        Some(Incomplete::CoverageGaps {
+        [Incomplete::CoverageGaps {
             whole: 2,
             reported: 2
-        })
+        }]
     );
     // A gap between two modules can be allowed by the contract (`drop_allowed_pair_gaps`).
-    assert_eq!(found(&coverage(&["a.ts"], vec![gap(Some("shop.b"))])), None);
+    assert!(found(&coverage(&["a.ts"], vec![gap(Some("shop.b"))])).is_empty());
+}
+
+#[test]
+fn incomplete_coverage_keeps_each_independent_cause() {
+    let unread = coverage(&[], vec![gap(None)]);
+    assert_eq!(
+        incomplete(&unread, 1, 2),
+        [
+            Incomplete::NoSourceFiles,
+            Incomplete::CoverageGaps {
+                whole: 1,
+                reported: 1
+            },
+            Incomplete::UnknownImports(2),
+        ]
+    );
 }
 
 /// Fail the test with a message (clippy refuses `panic!` in this workspace).

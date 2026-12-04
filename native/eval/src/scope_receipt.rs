@@ -7,13 +7,15 @@
 
 use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
-use crate::pair_reads::{hold, reads, sides_match, Reads};
+use crate::pair_reads::{
+    hold, intersects, intersects_window, missing_assignment, reads, sides_match, Reads,
+};
+use crate::requires::{pair_dropped, pair_permitted};
+use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::{
-    chains_readable, construct_receipt, crossings, dependency_named, dependency_sides,
-    grant_covers, in_scope, layer_components, owner_of, published_impl, symbol_named, Cause, Held,
-    Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
+    in_scope, owner_of, Cause, Held, Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
 };
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
@@ -22,54 +24,35 @@ pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
 
 /// The gap scope of one rule, or the kept gaps that can change what it reads.
 pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
-    let contract = model.contract();
-    let reading = reads(rule, contract.components(), contract.rules());
+    let reading = reads(rule, model);
     let pairs = model.pairs();
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
-        && pairs
-            .kept
-            .iter()
-            .chain(&pairs.dropped)
-            .any(|gap| gap.observed && gap.dispatch);
+        && pairs.iter().any(|gap| gap.observed && gap.dispatch);
     let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
-    let missing = |id: &str| !model.graph().windows().contains_key(id);
     let held = pairs
-        .kept
         .iter()
-        .filter(|gap| missing(&gap.id))
-        .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
+        .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| {
-            if !matches!(rule, Rule::CompleteRequires(_)) || !gap.observed {
-                return true;
+            if gap.execution {
+                return intersects_window(model, gap, &reading);
             }
-            let components = model.components();
-            let owners = [
-                owner_of(components, &gap.source),
-                owner_of(components, &gap.target),
-            ];
-            let [Some(source), Some(target)] = owners else {
-                return true;
-            };
-            if source == target {
-                return false;
+            if let Reads::Modules(scope) = &reading {
+                return missing_assignment(model, gap, scope);
             }
-            let Some((source, target)) = components.get(source).zip(components.get(target)) else {
-                return true;
-            };
-            grant_covers(source, target, &gap.target, None, false) != Some(true)
-        })
-        .filter(|gap| crate::pair_reads::intersects(gap, &reading));
+            reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target))
+                && (!matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
+                && intersects(gap, &reading)
+        });
     let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
         .then(|| open_sites(model, &reading))
         .into_iter()
         .flatten();
     let kept = hold(&reading, held, named);
     let dropped = pairs
-        .dropped
         .iter()
-        .filter(|gap| missing(&gap.id))
+        .filter(|gap| pair_dropped(model, gap))
         .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
-        .filter(|gap| dropped_gaps::holds(gap, rule, &reading))
+        .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
         .map(identity);
     kept.into_iter()
         .map(Cause::PairGaps)
@@ -115,12 +98,19 @@ fn open_sites<'m>(
 }
 
 /// The scan proof of the model: the bound roots and the module files of the reply.
-pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Reason> {
+pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Vec<Reason>> {
     let graph = model.graph();
-    let roots = graph.settings().roots().ok_or(Part::ScanRoots)?;
-    if graph.observed().analysis().layout != Layout::ProjectFiles {
-        return Err(Part::ScanLayout.into());
+    let roots = graph.settings().roots();
+    let mut holds = Vec::new();
+    if roots.is_none() {
+        holds.push(Part::ScanRoots.into());
     }
+    if graph.observed().analysis().layout != Layout::ProjectFiles {
+        holds.push(Part::ScanLayout.into());
+    }
+    let Some(roots) = roots.filter(|_| holds.is_empty()) else {
+        return Err(holds);
+    };
     let files = graph
         .modules()
         .iter()
@@ -134,34 +124,27 @@ pub(crate) fn scan_roots(model: &Model) -> Result<Roots<'_>, Reason> {
 }
 
 /// Find evidence that covers the selected subjects of a decided rule (AD-378).
-pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
+pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
     let modules = model.graph().modules();
     let observed = || modules.iter().filter(|(id, _)| model.holds(*id));
+    let mut holds = Vec::new();
     let selected = match rule {
-        Rule::FileSize(rule) => file_size_receipt(model, rule)?,
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
-            !model.source_modules(rule.source().as_text()).is_empty()
+            source_has_modules(model, rule.source().as_text())
         }
         Rule::RootLayout(rule) => {
             observed().any(|(_, module)| in_scope(module.name(), rule.root().as_text()))
         }
         Rule::ExternalDependencyScope(rule) => {
-            observed().next().is_some()
-                && dependency_named(model, rule.dependency().as_text()).map(|()| true)?
+            let selected = observed().next().is_some();
+            if selected {
+                holds.extend(
+                    crate::external::dependency_named(model, rule.dependency().as_text()).err(),
+                );
+            }
+            selected
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
-        Rule::ForbiddenConstruct(rule) => {
-            construct_receipt(model, rule)?;
-            true
-        }
-        // Slice S5 (AD-380), `_rule_evaluation_facts_for_rule`.
-        // An undecided position (`symbol_limits`) withholds the receipt as well.
-        Rule::ForbiddenDependency(rule) => {
-            symbol_named(model, rule)?;
-            chains_readable(model, rule)?;
-            let [sources, _] = dependency_sides(rule, model.contract().components());
-            observed().any(|(_, module)| sources.matches(module.name()))
-        }
         Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
             rule.members()
                 .iter()
@@ -172,57 +155,54 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
         Rule::LayerOrder(rule) => {
             // AD-385: the receipt of an inside rule cites the file of the inside contract.
             if model.is_mount() {
-                return Err(Part::MountedLayerOrder.into());
-            }
-            let digest = model.contract().digest().as_text();
-            if model.graph().settings().contract_evidence(digest).is_none() {
-                return Err(Part::ContractSource.into());
+                holds.push(Part::MountedLayerOrder.into());
+            } else {
+                let digest = model.contract().digest().as_text();
+                if model.graph().settings().contract_evidence(digest).is_none() {
+                    holds.push(Part::ContractSource.into());
+                }
             }
             !layer_components(model.contract(), rule).is_empty()
         }
-        // `scope_receipts_complete` reads the scan roots: `receipts::requires` (slice S7).
-        Rule::CompleteRequires(rule) => {
-            let found = crossings(model, rule);
-            if published_impl(&found) {
-                return Err(Reason::NotComplete(Cause::published_impl()));
-            }
-            undecided(found.iter().filter(|c| c.permission.is_none()).count())?;
-            true
-        }
         // AD-670: an item that another component may use without a proven import holds it back.
-        Rule::UnusedPublic(rule) => published::receipt(model, rule)?,
-        other @ Rule::NoComponentCycles(_) => {
-            // `receipts::cycle` gives the receipt of `no_component_cycles` (slice S7).
-            return Err(Reason::Unsupported(Unsupported::Rule(kind_of(other))));
+        Rule::UnusedPublic(rule) => {
+            holds.extend(published::receipt(model, rule));
+            source_has_modules(model, rule.source().as_text())
+        }
+        other @ (Rule::CompleteRequires(_)
+        | Rule::FileSize(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ForbiddenDependency(_)) => {
+            return vec![Reason::Unsupported(Unsupported::Rule(kind_of(other)))];
         }
     };
-    if selected {
-        Ok(())
-    } else {
-        Err(Reason::NoSubjects)
+    if !selected {
+        holds.push(Reason::NoSubjects);
     }
+    holds
 }
 
-fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Result<bool, Reason> {
-    let sizes = model
-        .file_size(rule)
-        .ok_or_else(|| Reason::MissingSource("no file size inventory".to_owned()))?;
-    if let Some(problem) = &sizes.listing_error {
-        return Err(Reason::MissingSource(problem.clone()));
+pub(crate) fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Vec<Reason> {
+    let Some(sizes) = model.file_size(rule.head().id().as_text()) else {
+        return vec![Reason::MissingSource("no file size inventory".to_owned())];
+    };
+    let mut holds: Vec<_> = sizes
+        .listing_error
+        .iter()
+        .cloned()
+        .map(Reason::MissingSource)
+        .chain(
+            sizes
+                .unreadable
+                .iter()
+                .map(|path| Reason::MissingSource(format!("read {path} as UTF-8"))),
+        )
+        .collect();
+    if holds.is_empty() && sizes.lines.is_empty() {
+        holds.push(Reason::NoSubjects);
     }
-    if let Some(path) = sizes.unreadable.first() {
-        return Err(Reason::MissingSource(format!("read {path} as UTF-8")));
-    }
-    Ok(!sizes.lines.is_empty())
-}
-
-/// An undecided position is a fact: the reference engine gives UNKNOWN (`_rule_status`).
-fn undecided(count: usize) -> Result<(), Reason> {
-    if count > 0 {
-        Err(Reason::NotComplete(Cause::Undecided(count)))
-    } else {
-        Ok(())
-    }
+    holds
 }
 
 /// Whether unresolved dynamic imports can reach a rule kind.

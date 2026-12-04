@@ -5,7 +5,7 @@
 //! The cycle receipts and the receipt of `complete_requires` (slice S7, AD-384) over the frozen
 //! H-typescript reply: each test removes one part of the proof and expects UNKNOWN, never PASS.
 
-use archkeel_model::{Cause, Model, Reason};
+use archkeel_model::{Cause, Model, Part, Reason};
 use serde_json::{json, Value};
 
 use crate::direction_tests::unchanged;
@@ -24,7 +24,7 @@ fn receipt(why: &'static str) -> Option<Reason> {
 }
 
 const PLANNED: &str = "the contract has a planned component";
-const OUTSIDE: &str = "a component is planned or lies outside the scan roots";
+const OUTSIDE: &str = "a component lies outside the scan roots";
 
 #[test]
 fn roots_that_are_not_the_scope_of_the_reply_refuse_the_settings() {
@@ -76,7 +76,7 @@ fn a_planned_component_withholds_the_cycle_receipts_and_the_receipt_of_requires(
     let found = run(planned, unchanged, rooted()).unwrap_or_else(failed);
     assert_eq!(
         reason(&found, "COMPONENT-CYCLES"),
-        receipt(OUTSIDE),
+        receipt(PLANNED),
         "{:?}",
         found.0
     );
@@ -95,6 +95,41 @@ fn an_unowned_module_withholds_the_receipt_of_requires() {
         reason(&found, "REQUIRES"),
         receipt("a module has not exactly one owner")
     );
+}
+
+#[test]
+fn missing_scan_roots_do_not_hide_planning_or_ownership_holds() {
+    let contract = contract(|contract| {
+        contract["schema_version"] = json!("2.4.0");
+        contract["components"][1]["packages"] =
+            json!(["shop.src.presentation", "shop.src.main_x2e_ts"]);
+        let mut planned = contract["components"][3].clone();
+        planned["id"] = json!("COMP-PLAN");
+        planned["label"] = json!("plan");
+        planned["packages"] = json!([]);
+        planned["public"] = json!([]);
+        planned["lifecycle"] = json!("planned");
+        contract["components"].as_array_mut().unwrap().push(planned);
+    })
+    .unwrap();
+    let model = Model::derive(&contract, &reply(unchanged).unwrap(), shop_settings()).unwrap();
+    let results = crate::evaluate(&model, None);
+    for id in ["REQUIRES", "COMPONENT-CYCLES", "MODULE-CYCLES"] {
+        let holds = results
+            .iter()
+            .find(|row| row.rule() == id)
+            .unwrap()
+            .result()
+            .holds();
+        assert!(holds.contains(&Part::ScanRoots.into()), "{id}: {holds:?}");
+        assert!(
+            holds.contains(&Cause::Receipt(PLANNED).into()),
+            "{id}: {holds:?}"
+        );
+        if id == "REQUIRES" {
+            assert!(holds.contains(&Cause::Receipt("a module has not exactly one owner").into()));
+        }
+    }
 }
 
 #[test]

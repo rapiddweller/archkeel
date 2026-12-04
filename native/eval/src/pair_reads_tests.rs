@@ -5,7 +5,18 @@
 //! The reading of each rule kind and the gaps that hold it (slice S7, AD-384 point 4).
 
 use super::{intersects, PairGap, Reads};
-use archkeel_model::{dependency_sides, Selection};
+use crate::selection::{dependency_sides, Selection};
+
+fn known_owner() -> archkeel_model::ComponentId {
+    static OWNER: std::sync::OnceLock<archkeel_model::ComponentId> = std::sync::OnceLock::new();
+    *OWNER.get_or_init(|| {
+        let contract = crate::tests::contract(|_| {}).unwrap();
+        let reply = crate::tests::reply(|_| {}).unwrap();
+        let model = archkeel_model::Model::derive(&contract, &reply, crate::tests::shop_settings())
+            .unwrap();
+        model.component("app").unwrap()
+    })
+}
 
 fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: bool) -> PairGap {
     PairGap {
@@ -13,23 +24,25 @@ fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: 
         source: source.to_owned(),
         target: target.to_owned(),
         observed,
-        owned,
+        owners: owned.map(|known| known.then(known_owner)),
         target_external: external,
         dispatch: false,
         execution: false,
         no_name_route: false,
-        cycle_rules: Vec::new(),
+        module_cycle: None,
+        component_cycle: None,
     }
 }
 
 const OWNED: [bool; 2] = [true, true];
 
 #[test]
-fn a_gap_with_an_end_outside_the_reply_holds_each_reading() {
+fn an_unobserved_end_holds_edge_readers_only() {
     let gap = kept("a.x", "b.y", false, OWNED, false);
+    // AD-2260: the rule must read the evidence that the gap can change.
+    assert!(!intersects(&gap, &Reads::NoEdge));
+    assert!(!intersects(&gap, &Reads::Modules("b")));
     for reads in [
-        Reads::NoEdge,
-        Reads::Modules,
         Reads::ExternalImports(None),
         Reads::Members(vec!["z"]),
         Reads::Interface,
@@ -43,7 +56,7 @@ fn a_gap_with_an_end_outside_the_reply_holds_each_reading() {
 fn a_reading_without_edges_is_never_held_by_a_proven_pair() {
     let gap = kept("a.x", "b.y", true, [false, false], true);
     assert!(!intersects(&gap, &Reads::NoEdge));
-    assert!(!intersects(&gap, &Reads::Modules));
+    assert!(!intersects(&gap, &Reads::Modules("b")));
     assert!(intersects(&gap, &Reads::Every));
 }
 
@@ -133,7 +146,7 @@ fn only_a_witnessed_execution_pair_leaves_the_named_interface_known() {
     assert!(!intersects(&gap, &Reads::Interface));
     assert!(intersects(&gap, &Reads::Every));
 
-    gap.owned[1] = false;
+    gap.owners[1] = None;
     assert!(intersects(&gap, &Reads::Interface));
 }
 
@@ -151,7 +164,7 @@ fn source_names_keep_unread_routes_but_not_proven_execution() -> Result<(), Stri
     assert!(intersects(&gap, &Reads::Sides(selected)));
     assert!(intersects(&gap, &Reads::Every));
 
-    gap.owned[1] = false;
+    gap.owners[1] = None;
     assert!(intersects(&gap, &reading));
     gap.observed = false;
     assert!(intersects(&gap, &reading));

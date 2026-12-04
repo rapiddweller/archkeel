@@ -17,26 +17,40 @@ use crate::uml_assessment::{Assessed, UmlDiff};
 
 /// The assessments of one scope.
 pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -> Vec<Assessed> {
+    let imports = item
+        .relationship_kinds()
+        .contains(&RelationshipKind::Imports);
+    let mut holds = Vec::new();
+    if imports {
+        holds.extend(crate::written_coverage::import_gap(facts.graph()).map(Assessed::Unknown));
+    }
     let Some(owner) = target.entity(item.scope_id()) else {
-        return vec![Assessed::Unknown("scope entity".to_owned())];
+        holds.push(Assessed::Unknown("scope entity".to_owned()));
+        return holds;
     };
     let name = owner.qualified_name();
     let observed = match observed(facts, owner) {
         Ok(observed) => observed,
-        Err(cause) => return vec![Assessed::Unknown(cause)],
+        Err(cause) => {
+            holds.push(Assessed::Unknown(cause));
+            return holds;
+        }
     };
     let module = *owner.kind() == EntityKind::Module;
-    let imports = item
-        .relationship_kinds()
-        .contains(&RelationshipKind::Imports);
-    let import_hold = || {
-        imports
-            .then(|| facts.unresolved_import_gap(|source| within(name, module, source)))
-            .flatten()
-            .map(Assessed::Unknown)
-    };
+    if imports {
+        let unresolved = facts
+            .unresolved_imports()
+            .filter(|(_, import)| within(name, module, import.source_module()));
+        holds.extend(
+            crate::written_coverage::unresolved_reason(unresolved)
+                .map(|reason| Assessed::Unknown(reason.to_string())),
+        );
+    }
     if *item.mode() == CompletenessMode::Open {
-        return vec![import_hold().unwrap_or(Assessed::Pass)];
+        if holds.is_empty() {
+            holds.push(Assessed::Pass);
+        }
+        return holds;
     }
     let symbol_kinds: Vec<EntityKind> = item
         .entity_kinds()
@@ -74,7 +88,6 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
         ));
     }
     let scoped = (owner, &observed);
-    let mut holds = Vec::new();
     if !symbol_kinds.is_empty() {
         match crate::uml_scope_symbols::extra_symbols(facts, target, scoped, &symbol_kinds) {
             Ok(found) => extras.extend(found),
@@ -87,9 +100,7 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
             Err(cause) => holds.push(Assessed::Unknown(cause)),
         }
     }
-    if let Some(hold) = import_hold() {
-        holds.push(hold);
-    } else if extras.is_empty() && holds.is_empty() {
+    if extras.is_empty() && holds.is_empty() {
         holds.push(complete(facts, item, symbol_owner.then_some(&observed)));
     }
     extras

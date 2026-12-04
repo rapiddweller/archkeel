@@ -7,34 +7,34 @@
 use archkeel_contract::Component;
 use archkeel_facts::door::UnresolvedCause;
 
-use crate::imports::Import;
+use archkeel_model::Import;
 
 /// One import between two components and its relation to a grant or public entry.
 #[derive(Clone, Copy, Debug)]
-pub struct Crossing<'m> {
+pub(crate) struct Crossing<'m> {
     /// The import that crosses.
-    pub import: &'m Import,
+    pub(crate) import: &'m Import,
     /// The component of the importing module.
-    pub source: &'m Component,
+    pub(crate) source: &'m Component,
     /// The component of the imported module.
-    pub target: &'m Component,
+    pub(crate) target: &'m Component,
     /// Whether a contract entry covers the site. `None` means the binding evidence
     /// does not establish that relation.
-    pub permission: Option<bool>,
+    pub(crate) permission: Option<bool>,
     /// The missing compiler evidence for a written site.
-    pub written_cause: Option<UnresolvedCause>,
+    pub(crate) written_cause: Option<UnresolvedCause>,
 }
 
 /// A name that a re-export publishes outside its package (AD-608).
-pub struct Publication<'m> {
+pub(crate) struct Publication<'m> {
     /// The re-export record.
-    pub import: &'m Import,
+    pub(crate) import: &'m Import,
     /// The component that publishes the name.
-    pub component: &'m Component,
+    pub(crate) component: &'m Component,
     /// The published name, `*` for an unresolved glob.
-    pub name: &'m str,
+    pub(crate) name: &'m str,
     /// The name or its whole module appears in `public`.
-    pub listed: bool,
+    pub(crate) listed: bool,
     /// The record states one name, rather than an unresolved glob.
-    pub name_known: bool,
+    pub(crate) name_known: bool,
 }

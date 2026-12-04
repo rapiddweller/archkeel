@@ -146,10 +146,9 @@ impl DoorInventory {
                     .iter()
                     .map(|site| (site.used.clone(), imports(site)))
                     .collect();
-                Configuration {
-                    bindings: config.bindings.clone(),
-                    sites,
-                }
+                let mut bindings = config.bindings.clone();
+                bindings.sort_by(|a, b| a.identity.cmp(&b.identity));
+                Configuration { bindings, sites }
             })
             .collect();
         Self {
@@ -416,7 +415,7 @@ mod tests {
     #[test]
     fn a_no_typeck_row_keeps_the_receipt_of_its_module_open(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use archkeel_contract::{Contract, ParsedContract, Rule};
+        use archkeel_contract::{Contract, ParsedContract};
         use archkeel_facts::door::UnresolvedCause;
         use serde_json::{json, Value};
 
@@ -459,17 +458,11 @@ mod tests {
             }));
             let model =
                 Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
-            let rule = contract
-                .rules()
-                .iter()
-                .find_map(|rule| match rule {
-                    Rule::CompleteRequires(rule) => Some(rule),
-                    _ => None,
-                })
-                .ok_or("the requires rule")?;
-            Ok(crate::crossings(&model, rule)
-                .iter()
-                .all(|site| site.permission.is_some()))
+            let doors = model.graph().written_doors().ok_or("written doors")?;
+            let covered = doors
+                .owned_sites(&model)
+                .all(|site| !matches!(site.route, crate::WrittenRoute::Unresolved(_)));
+            Ok(covered)
         };
         let site = |used| Site {
             source: "shop.app.orders".to_owned(),

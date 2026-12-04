@@ -6,9 +6,10 @@
 //!
 //! Evaluate observed users and unresolved routes. Keep a finding and an independent hold together.
 
+use crate::direction::item_route_hold;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{item_route_hold, Hygiene, PublicItem, Reason};
+use archkeel_model::{Hygiene, PublicItem, Reason};
 
 use crate::published::Unused;
 use crate::violation::{Check, UnusedItem, Violation};

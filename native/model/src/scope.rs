@@ -9,7 +9,6 @@ use archkeel_facts::envelope::CollectionState;
 
 use crate::gaps::Window;
 use crate::model::Model;
-use crate::reason::Reason;
 
 impl Model {
     /// The ID supplied for the page mapping, when the mapping used it.
@@ -40,10 +39,5 @@ impl Model {
             .effect_gaps
             .iter()
             .map(|gap| (gap.id.as_str(), &gap.effect))
-    }
-
-    /// Unresolved page loads and their coverage references, if any.
-    pub fn page_load_hold(&self) -> Option<Reason> {
-        self.page_boundary.hold()
     }
 }

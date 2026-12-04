@@ -324,8 +324,127 @@ fn the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass() {
         let Some(archkeel_contract::Rule::ForbiddenDependency(rule)) = own.rules().last() else {
             return assert_eq!("the rule loads", "");
         };
-        let found = crate::direction::forbidden("SYMBOL", rule, &model);
+        let (found, _, _) = crate::direction::forbidden("SYMBOL", rule, &model);
         assert_eq!(found.len(), violations, "{target}");
+    }
+}
+
+#[test]
+fn supported_profile_does_not_remove_the_per_import_symbol_check() {
+    use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
+    let source = "shop.src.presentation.page_x2e_ts";
+    let target = "shop.src.domain.index_x2e_ts";
+    let own = contract(|contract| {
+        contract["rules"].as_array_mut().unwrap().push(json!({
+            "id": "SYMBOL", "kind": "forbidden_dependency",
+            "rationale": "r", "provenance": ["p"], "decided_by": "architect",
+            "source": source, "target": target, "target_symbol": "Order",
+            "include_type_checking": true
+        }));
+    })
+    .unwrap();
+    let archkeel_contract::Rule::ForbiddenDependency(rule) = own.rules().last().unwrap() else {
+        panic!("expected a forbidden dependency rule");
+    };
+    for known in [true, false] {
+        let reply = crate::tests::reply_or_refusal(|value| {
+            let import = records(value)
+                .iter_mut()
+                .find(|row| row["data"]["source_module"] == source)
+                .unwrap();
+            import["data"]["symbol"] = Value::Null;
+            import["data"]["symbols_known"] = json!(known);
+        })
+        .expect("record the profile and import evidence");
+        let mut reply = reply.reply().clone();
+        reply.facts.profile_limits = Some(ProfileLimits {
+            dependency_symbols: LimitSupport::Supported,
+            interface_boundary: LimitSupport::Supported,
+            publication_surface: LimitSupport::Unsupported,
+        });
+        let reply = archkeel_store::ingest_typed(reply).unwrap();
+        let model = Model::derive(&own, &reply, shop_settings()).unwrap();
+        let imports: Vec<_> = crate::dependency_match::named_imports(&model, rule).collect();
+        let matches = crate::dependency_match::forbidden(&model, rule, &imports);
+        assert_eq!(
+            matches.iter().filter(|(_, named)| named.is_none()).count(),
+            usize::from(!known)
+        );
+    }
+}
+
+#[test]
+fn incomplete_routes_and_unread_names_both_hold_a_forbidden_symbol_rule() {
+    let rule = json!({
+        "id": "SYMBOL", "kind": "forbidden_dependency", "rationale": "r",
+        "provenance": ["p"], "decided_by": "architect",
+        "source": "shop.src", "target": "shop.src.domain", "target_symbol": "Order",
+        "include_type_checking": true,
+    });
+    let contract = contract(|contract| contract["rules"] = json!([rule])).unwrap();
+    for (extra_route, proven) in [(false, false), (false, true), (true, true)] {
+        let reply = crate::tests::reply_or_refusal(|value| {
+            let imports = records(value);
+            let sets = [crate::gap_scope_tests::PAGE, LOCAL.0];
+            imports.retain(|row| {
+                let source = row["data"]["source_module"].as_str().unwrap();
+                sets.contains(&source)
+                    || (extra_route && source == REMOTE.0)
+                    || (proven && source == crate::tree_tests::REPO)
+            });
+            for row in imports.iter_mut() {
+                let data = &mut row["data"];
+                match data["source_module"].as_str().unwrap() {
+                    source if [crate::gap_scope_tests::PAGE, REMOTE.0].contains(&source) => {
+                        data["route_complete"] = json!(false);
+                    }
+                    source if source == LOCAL.0 => {
+                        data["symbol"] = Value::Null;
+                        data["symbols_known"] = json!(false);
+                    }
+                    _ => {}
+                }
+            }
+            let ids: Vec<_> = imports.iter().map(|row| row["id"].clone()).collect();
+            value["facts"]["imports"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|target| ids.contains(&target["import_id"]));
+        })
+        .expect("validated bound imports");
+        let model = Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let outcomes = evaluate(&model, None);
+        let outcome = &outcomes[0];
+        let holds = outcome.result().holds();
+        assert!(holds.contains(&Cause::Undecided(1).into()), "{holds:?}");
+        let mut routes = holds.iter().filter_map(|hold| match hold {
+            Reason::NotComplete(Cause::ItemRoute(route)) => Some(route.as_ref()),
+            _ => None,
+        });
+        for source in [crate::gap_scope_tests::PAGE]
+            .into_iter()
+            .chain(extra_route.then_some(REMOTE.0))
+        {
+            let route = routes
+                .find(|route| route.source == source)
+                .expect("route hold for selected import");
+            let import = model
+                .graph()
+                .imports()
+                .iter()
+                .find(|import| import.source_module() == source)
+                .unwrap();
+            assert_eq!(route.evidence, import.evidence());
+        }
+        assert_eq!(outcome.violations().len(), usize::from(proven));
+        assert_eq!(
+            outcome.result().conformity(),
+            if proven {
+                crate::Conformity::Fail
+            } else {
+                crate::Conformity::Unknown
+            }
+        );
     }
 }
 

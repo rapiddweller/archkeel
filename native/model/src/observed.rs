@@ -187,6 +187,7 @@ pub(crate) struct ObservedPairGap {
     pub(crate) execution: bool,
     pub(crate) no_name_route: bool,
     pub(crate) id: String,
+    pub(crate) module_cycle: Option<std::sync::Arc<[String]>>,
 }
 
 /// One dynamic import limit of the `unknowns` section (`dynamic_dependency_limits`).
@@ -231,6 +232,7 @@ pub(crate) fn observed(
                 execution: execution_only(&gap.data),
                 no_name_route: data.no_name_route,
                 id: gap.id.as_str().to_owned(),
+                module_cycle: None,
             })
         })
         .collect();

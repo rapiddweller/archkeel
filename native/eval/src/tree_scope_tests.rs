@@ -98,6 +98,56 @@ fn a_target_side_of_a_mount_rule_reads_every_module() {
     assert_eq!(verdict(&found, "domain:F").0, "PASS");
 }
 
+#[test]
+fn a_mount_keeps_symbol_and_chain_holds_beside_proven_violations() {
+    let symbol = rule(
+        "SYMBOL",
+        "forbidden_dependency",
+        json!({"source": D, "target": ORDER, "target_symbol": "Order",
+               "include_type_checking": true}),
+    );
+    let chain = rule(
+        "CHAIN",
+        "forbidden_dependency",
+        json!({
+            "source": REPO, "target": ORDER, "include_type_checking": true, "indirect": true
+        }),
+    );
+    let mut contract = inside(three(), vec![symbol, chain]);
+    contract["schema_version"] = json!("3.21.0");
+    let tree = tree(&[("domain", "a.json")], &[("a.json", contract)]).expect("mounted contract");
+    let models = models(&tree, |reply| {
+        let imports = crate::direction_tests::records(reply);
+        let gap = imports
+            .iter_mut()
+            .find(|row| {
+                row["data"]["source_module"] == INDEX && row["data"]["target_module"] == ORDER
+            })
+            .expect("index imports order");
+        gap["data"]["symbols_known"] = json!(false);
+    })
+    .expect("mounted models");
+    let outcomes = evaluate_tree(&models);
+    for (id, hold) in [
+        ("domain:SYMBOL", Cause::Undecided(1)),
+        (
+            "domain:CHAIN",
+            Cause::Receipt(
+                "an indirect rule reads no module outside the domain of a mounted contract",
+            ),
+        ),
+    ] {
+        let outcome = crate::tree_tests::find(&outcomes, id).expect("rule outcome");
+        assert_eq!(outcome.result().conformity(), crate::Conformity::Fail);
+        assert_eq!(rows(&outcomes, id), ["repository -> order"]);
+        assert!(
+            outcome.result().holds().contains(&hold.into()),
+            "{:?}",
+            outcome.result().holds()
+        );
+    }
+}
+
 /// A gap of the reply between two modules of components that a `requires` entry allows.
 fn allowed_pair_gap(reply: &mut Value) {
     let (source, module) = ("shop.src.main_x2e_ts", "shop.src.presentation.page_x2e_ts");
@@ -121,10 +171,15 @@ fn a_tree_keeps_every_pair_gap_that_a_root_alone_can_drop() {
         assert_eq!("the tree must load", "loaded");
         return;
     };
-    let found = models(&tree, allowed_pair_gap)
-        .map(|m| evaluate_tree(&m))
-        .unwrap_or_default();
-    assert!(held_by_gaps(&found, "ASSIGNMENT", 1));
+    let models = models(&tree, allowed_pair_gap).unwrap();
+    let root = models.root();
+    let scope = crate::proof::Scope::of(root, Some(&models));
+    let (holds, _) =
+        crate::scope_order::run_causes(root, crate::scope_order::RunCoverage::All, &scope);
+    assert!(holds.iter().any(
+        |reason| matches!(reason, Reason::NotComplete(Cause::PairGaps(gaps)) if gaps.count() == 1)
+    ));
+    assert_eq!(verdict(&evaluate_tree(&models), "ASSIGNMENT").0, "PASS");
 }
 
 /// True when the rule is UNKNOWN because `count` pair gaps hold it.
@@ -149,12 +204,9 @@ fn inner_gap(reply: &mut Value) {
     reply["facts"]["coverage"]["full_scope"] = json!(false);
 }
 
-/// Review of #1086 after #1084: a kept gap inside mount A holds the rule of A that reads it, and
-/// it does not release the rule of mount B that it cannot change. `drop_allowed_pair_gaps`
-/// keeps every gap of a tree and the reference engine holds each rule of the tree, so the gap
-/// scope of slice S7 never applies inside a tree (AD-385).
+/// AD-2260 keeps the pair in run coverage without holding a rule that does not read it.
 #[test]
-fn a_gap_inside_one_mount_holds_its_rule_and_releases_no_rule_of_another_mount() {
+fn a_gap_inside_one_mount_holds_its_edge_rule_and_not_other_assignment_rules() {
     let forbid = rule(
         "F",
         "forbidden_dependency",
@@ -179,9 +231,8 @@ fn a_gap_inside_one_mount_holds_its_rule_and_releases_no_rule_of_another_mount()
         .unwrap_or_default();
     // The gap order -> index can change the reading of `domain:F`.
     assert!(held_by_gaps(&found, "domain:F", 1));
-    // `data:B` reads the modules only, which no proven pair changes; still the tree holds it.
-    assert!(held_by_gaps(&found, "data:B", 1));
-    assert!(held_by_gaps(&found, "ASSIGNMENT", 1));
+    assert_eq!(verdict(&found, "data:B").0, "PASS");
+    assert_eq!(verdict(&found, "ASSIGNMENT").0, "PASS");
 }
 
 fn dynamic_import(source: &'static str) -> impl FnOnce(&mut Value) {
@@ -275,7 +326,7 @@ fn a_layer_order_rule_of_a_mount_is_named_by_its_rows_and_by_its_receipt() {
     let rule = &mount.contract().rules()[0];
     let scope = crate::proof::Scope::of(models.root(), Some(&models));
     assert_eq!(
-        crate::scope_order::read_rule(mount, rule, false, &scope)
+        crate::scope_order::read_rule(mount, rule, false, &scope, None)
             .into_iter()
             .next(),
         Some(part)

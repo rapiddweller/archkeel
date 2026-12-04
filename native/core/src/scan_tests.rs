@@ -178,6 +178,7 @@ fn the_core_runs_the_collector_and_derives_the_request() {
     let root = repository("decide");
     import_only(&root);
     let before = archkeel_eval::rule_execution_count();
+    let before_by_rule = archkeel_eval::rule_execution_counts();
     let (frame, _) = frame(&request(&root));
     assert_eq!(frame["mode"], "verification");
     assert_eq!(frame["outcome"], "completed");
@@ -185,6 +186,15 @@ fn the_core_runs_the_collector_and_derives_the_request() {
     assert!(frame["status"].is_string());
     let rules = frame["self_test"]["contract"]["rules"].as_object().unwrap();
     assert_eq!(archkeel_eval::rule_execution_count() - before, rules.len());
+    let after_by_rule = archkeel_eval::rule_execution_counts();
+    for rule in rules.keys() {
+        assert_eq!(
+            after_by_rule.get(rule).copied().unwrap_or_default()
+                - before_by_rule.get(rule).copied().unwrap_or_default(),
+            1,
+            "{rule}"
+        );
+    }
     let derived = derived(&frame).unwrap();
     assert_eq!(derived["protocol_version"], "8.0.0");
     assert_eq!(derived["snapshot"]["root"], root.to_str().unwrap());

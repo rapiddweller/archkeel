@@ -40,7 +40,7 @@ impl Written<'_, '_> {
                     definition,
                     Some(definition),
                     None,
-                    true,
+                    (true, None),
                 );
                 self.external_macro(author, &data);
             }

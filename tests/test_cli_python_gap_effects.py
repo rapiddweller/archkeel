@@ -260,5 +260,3 @@ def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(
     (gap,) = holds["gaps"]
     assert sorted(gap["rules"]) == sorted(held)
     assert gap["id"] == holds["rules"]["CLIENT-NO-SECRET"]["gaps"][0]
-    # A PASS beside the gap is a PASS beyond the reference engine, and the frame says so.
-    assert set(frame["beyond"]) == {"SERVICE-NO-CLIENT", "ASSIGN", "LAYOUT"}

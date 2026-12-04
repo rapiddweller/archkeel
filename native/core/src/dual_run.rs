@@ -311,6 +311,7 @@ pub(crate) fn evaluate(
         .map(FixedRuntimeLoadRule::id);
     let holds = crate::rules::Holds {
         base,
+        allowance_paths: hygiene.allowance_paths,
         excluded_tests: run
             .scope_hold
             .map(|why| (run.part_of.as_ref().map(|part| part.part.clone()), why)),

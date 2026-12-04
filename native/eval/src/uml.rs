@@ -232,9 +232,10 @@ fn scope_evidence(
         }
     }
     use crate::scope_order::{run_causes, RunCoverage};
-    let (mut holds, _) = run_causes(model, RunCoverage::Written, &Default::default(), scope);
-    let dropped = model.pairs().dropped.iter().filter(|gap| {
-        modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str())
+    let (mut holds, _) = run_causes(model, RunCoverage::Written, scope);
+    let dropped = model.pairs().iter().filter(|gap| {
+        crate::requires::pair_dropped(model, gap)
+            && (modules.contains(&gap.source.as_str()) || modules.contains(&gap.target.as_str()))
     });
     holds.extend(
         archkeel_model::Held::with_ids(dropped.map(crate::scope_receipt::identity))
@@ -272,15 +273,6 @@ fn compare(
         }
     }
     for scope in target.scopes() {
-        if scope
-            .relationship_kinds()
-            .contains(&RelationshipKind::Imports)
-        {
-            if let Some(gap) = facts.import_gap() {
-                found.push(Assessed::Unknown(gap));
-                continue;
-            }
-        }
         found.extend(crate::uml_scope::scope(&facts, target, scope));
     }
     let (comparison, holds) = decide(found, holds);
@@ -368,7 +360,7 @@ fn relationship(
     if *edge.kind() != RelationshipKind::Imports {
         return crate::uml_symbols::relationship(facts, target, edge, written_complete);
     }
-    if let Some(gap) = facts.import_gap() {
+    if let Some(gap) = crate::written_coverage::import_gap(facts.graph()) {
         return Assessed::Unknown(gap);
     }
     let ends = (
@@ -388,10 +380,15 @@ fn relationship(
     let ([from], [to]) = (modules.0.as_slice(), modules.1.as_slice()) else {
         return Assessed::Unknown("imports relationship endpoint".to_owned());
     };
-    if let Some(gap) = facts.unresolved_import_gap(|source| source == from.name()) {
-        return Assessed::Unknown(gap);
+    let unresolved = facts
+        .unresolved_imports()
+        .filter(|(_, import)| import.source_module() == from.name());
+    if let Some(gap) = crate::written_coverage::unresolved_reason(unresolved) {
+        return Assessed::Unknown(gap.to_string());
     }
-    if facts.has_edge(from.name(), to.name()) {
+    let mut imports = facts.local_imports(from.name(), to.name()).peekable();
+    let has_import = imports.peek().is_some();
+    if imports.any(|import| !import.call_by_name()) {
         return Assessed::Pass;
     }
     // A missing edge is a violation only in a complete written inventory.
@@ -401,7 +398,7 @@ fn relationship(
     Assessed::Fail(UmlDiff {
         subject: edge.id().as_text().to_owned(),
         fact: format!("{} -> {}", from.name(), to.name()),
-        cause: if facts.has_call_edge(from.name(), to.name()) {
+        cause: if has_import {
             "declared import is only a call-form import"
         } else {
             "declared import is absent"
@@ -417,6 +414,10 @@ fn plain(entity: &Entity) -> bool {
         && entity.modifiers().is_empty()
         && entity.initializer().is_none()
 }
+
+#[cfg(test)]
+#[path = "uml_scope_tests.rs"]
+mod closed_scope_tests;
 
 #[cfg(test)]
 mod tests {

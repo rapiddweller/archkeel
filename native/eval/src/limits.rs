@@ -33,7 +33,8 @@ use std::collections::HashSet;
 use archkeel_contract::{BudgetName, Component, Contract, LayerOrder, Rule};
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
-use archkeel_model::{layer_components, Graph};
+use crate::selection::layer_components;
+use archkeel_model::Graph;
 
 /// The measurement budgets that no store-accepted profile measures (`unmeasured`). A baseline that
 /// compares one in the run decides it (`Settings::with_compared_budgets`, AD-1090).
@@ -66,16 +67,7 @@ pub(crate) fn run_limits(
     let mut found = Vec::new();
     for component in contract.components() {
         let id = component.id().as_text();
-        let public = component.public().iter().flatten();
-        let through = component
-            .requires()
-            .iter()
-            .flatten()
-            .flat_map(|required| required.through());
-        if public
-            .chain(through)
-            .any(|entry| entry.as_text().contains(':'))
-        {
+        if has_symbol_public(component) || has_symbol_port(component) {
             found.extend(symbols(id));
         }
     }
@@ -107,7 +99,7 @@ pub(crate) fn run_limits(
             if UNMEASURED.contains(budget.name()) && !compared.contains(budget.name()) {
                 found.push(Limit::Certain(format!(
                     "declarations.measurement_budgets.{}",
-                    word(budget.name())
+                    budget.name().word()
                 )));
             }
         }
@@ -115,16 +107,19 @@ pub(crate) fn run_limits(
     found
 }
 
-/// The profile limit that holds one rule (AD-644): the limit of the rule itself (`own_limit`),
-/// else the limit of the first symbol selector that the rule reads (`symbol_reader`). Each other
-/// limit makes unknown a part that this rule does not read.
-pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Option<Limit> {
-    own_limit(rule, graph)
-        .or_else(|| symbol_reader(contract, rule).and_then(|subject| symbol_limit(graph, &subject)))
+/// The profile limits that hold one rule: its own capability and any symbol capability it reads.
+pub(crate) fn rule_limit(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<Limit> {
+    let mut limits = own_limit(rule, graph);
+    limits.extend(
+        symbol_readers(contract, rule)
+            .into_iter()
+            .filter_map(|subject| symbol_limit(graph, &subject)),
+    );
+    limits
 }
 
 /// A limit of a store-accepted profile for one rule. A stated unsupported feature is not a limit
-/// of the run: `stated_hold` holds each rule that reads the selector (AD-500).
+/// of the run: `stated_holds` holds each rule that reads the selector (AD-500).
 fn symbol_limit(graph: &Graph, subject: &str) -> Option<Limit> {
     match graph
         .observed()
@@ -179,7 +174,7 @@ fn reads(rule: &Rule) -> Reads {
 /// The limit of the part that only this rule reads (AD-644): its unexamined constructs, its
 /// public symbols, or its interface. A symbol selector is read by more
 /// rules (`symbol_reader`), so `rule_limit` gives it.
-fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
+fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
     let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
     match (reads(rule), rule) {
         (Reads::Interface, _) => match graph
@@ -188,8 +183,8 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
             .map(|limits| limits.interface_boundary)
         {
             // AD-500: `interface::receipt` refuses this rule alone without the feature.
-            Some(LimitSupport::Supported | LimitSupport::Unsupported) => None,
-            None => Some(Limit::Unread(id)),
+            Some(LimitSupport::Supported | LimitSupport::Unsupported) => Vec::new(),
+            None => vec![Limit::Unread(id)],
         },
         // The subject names what the collector lacks, so the row says why it is held.
         (Reads::Constructs, Rule::ForbiddenConstruct(rule)) => {
@@ -202,93 +197,102 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Option<Limit> {
             let unexamined: Vec<String> = rule
                 .constructs()
                 .iter()
-                .map(word)
+                .map(|kind| kind.word())
                 .filter(|kind| !examined.contains(kind.as_str()))
                 .collect();
+            let mut limits = Vec::new();
             if !unexamined.is_empty() {
                 let words = unexamined.join(", ");
-                Some(Limit::Certain(format!(
+                limits.push(Limit::Certain(format!(
                     "{id}: the collector examines no {words}"
-                )))
-            } else if rule.selector().is_some() && !graph.observed().construct_selectors() {
-                let lack = "the collector does not report a complete construct selector inventory";
-                Some(Limit::Certain(format!("{id}: {lack}")))
-            } else {
-                None
+                )));
             }
+            if rule.selector().is_some() && !graph.observed().construct_selectors() {
+                let lack = "the collector does not report a complete construct selector inventory";
+                limits.push(Limit::Certain(format!("{id}: {lack}")));
+            }
+            limits
         }
         // AD-670: an absent symbol record may be an item that nobody uses, so a PASS needs every
         // public symbol; a violation that the model sees stays FAIL (AD-718).
         (Reads::Published, _) if !graph.observed().analysis().public_symbols => {
-            Some(Limit::Certain(format!(
+            vec![Limit::Certain(format!(
                 "{id}: the collector does not state every public symbol"
-            )))
+            ))]
         }
         // No store-accepted profile limits these kinds (`profile_failures`); `rule_limit` gives
         // the limit of the own symbol of a `target_symbol` rule.
         (
             Reads::Constructs | Reads::OwnSymbol | Reads::Ports | Reads::Edges | Reads::Published,
             _,
-        ) => None,
+        ) => Vec::new(),
     }
 }
 
-/// The symbol selector that holds one rule when the linked collector states that it reads no
-/// dependency symbol (AD-500), or `None` when the rule reads none. The interface statement has
-/// one reader only, and `interface::receipt` reads it on the evaluation path of that rule.
-pub(crate) fn stated_hold(contract: &Contract, rule: &Rule, graph: &Graph) -> Option<String> {
+/// The subjects held when the linked collector cannot supply dependency symbols (AD-500).
+pub(crate) fn stated_holds(contract: &Contract, rule: &Rule, graph: &Graph) -> Vec<String> {
     graph
         .observed()
         .profile_limits()
-        .and_then(|stated| stated_reader(contract, rule, stated))
+        .map_or_else(Vec::new, |stated| stated_readers(contract, rule, stated))
 }
 
-/// `stated_hold` for the statements of one linked collector.
-fn stated_reader(contract: &Contract, rule: &Rule, stated: ProfileLimits) -> Option<String> {
+/// `stated_holds` for the statements of one linked collector.
+fn stated_readers(contract: &Contract, rule: &Rule, stated: ProfileLimits) -> Vec<String> {
     if stated.dependency_symbols != LimitSupport::Unsupported {
-        return None;
+        return Vec::new();
     }
     // AD-749: a stated publication surface gives the interface rule each `public` symbol entry.
     // `interface_crossings` still drops each import that a `target_symbol` rule rejects, and that
     // verdict reads the names of every dependency, so such a rule still holds it.
     if reads(rule) == Reads::Interface && stated.publication_surface == LimitSupport::Supported {
-        return selectors(contract).next();
+        return selectors(contract).collect();
     }
-    symbol_reader(contract, rule)
+    symbol_readers(contract, rule)
 }
 
-/// The first symbol selector of the contract that the evaluation of `rule` reads (`reads`), by
+/// The symbol selectors of the contract that the evaluation of `rule` reads (`reads`), by
 /// its subject: a `target_symbol` rule, a component with a `through` symbol port or a component
 /// with a `public` symbol entry. Each other kind reads no symbol fact.
-fn symbol_reader(contract: &Contract, rule: &Rule) -> Option<String> {
+fn symbol_readers(contract: &Contract, rule: &Rule) -> Vec<String> {
     let components = contract.components();
-    let symbolic = |entry: &str| entry.contains(':');
     let ports = || {
         components
             .iter()
-            .filter(|c| {
-                c.requires()
-                    .iter()
-                    .flatten()
-                    .flat_map(|required| required.through())
-                    .any(|port| symbolic(port.as_text()))
-            })
+            .filter(|c| has_symbol_port(c))
             .map(|c| c.id().as_text().to_owned())
     };
     let publics = || {
         components
             .iter()
-            .filter(|c| c.public().iter().flatten().any(|e| symbolic(e.as_text())))
+            .filter(|c| has_symbol_public(c))
             .map(|c| c.id().as_text().to_owned())
     };
     match reads(rule) {
-        Reads::OwnSymbol => Some(archkeel_contract::head_of(rule).id().as_text().to_owned()),
-        Reads::Ports => ports().next(),
-        Reads::Interface => publics().chain(selectors(contract)).next(),
+        Reads::OwnSymbol => vec![archkeel_contract::head_of(rule).id().as_text().to_owned()],
+        Reads::Ports => ports().collect(),
+        Reads::Interface => publics().chain(selectors(contract)).collect(),
         // AD-670: without the names of the imports, every item would look unused.
-        Reads::Published => Some(archkeel_contract::head_of(rule).id().as_text().to_owned()),
-        Reads::Constructs | Reads::Edges => None,
+        Reads::Published => vec![archkeel_contract::head_of(rule).id().as_text().to_owned()],
+        Reads::Constructs | Reads::Edges => Vec::new(),
     }
+}
+
+fn has_symbol_public(component: &Component) -> bool {
+    component
+        .public()
+        .iter()
+        .flatten()
+        .any(|entry| entry.as_text().contains(':'))
+}
+
+fn has_symbol_port(component: &Component) -> bool {
+    component
+        .requires()
+        .iter()
+        .flatten()
+        .flat_map(|required| required.through())
+        .any(|entry| entry.as_text().contains(':'))
 }
 
 /// The id of each `target_symbol` rule of the contract, in contract order.
@@ -311,9 +315,6 @@ pub(crate) fn layer_gaps<'a>(contract: &'a Contract, rule: &LayerOrder) -> Vec<&
         })
         .collect()
 }
-
-/// The word of a closed contract value (`string_literal_compare`).
-use archkeel_model::contract_word as word;
 
 #[cfg(test)]
 #[path = "limits_tests.rs"]

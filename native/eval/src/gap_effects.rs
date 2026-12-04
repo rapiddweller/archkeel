@@ -16,7 +16,20 @@ use std::collections::BTreeSet;
 use archkeel_contract::{kind_of, ConstructKind, CycleLevel, Rule, RuleKind};
 use archkeel_facts::data::GapEffect;
 
-use archkeel_model::{claims, dependency_sides, in_scope, owner_of, Applied, Doubt, Model, Scoped};
+use crate::selection::dependency_sides;
+use archkeel_model::{claims, in_scope, owner_of, Applied, Cause, Doubt, Model, Reason, Scoped};
+
+pub(crate) fn page_load_hold(model: &Model) -> Option<Reason> {
+    Scoped::of(
+        model
+            .page_load_gaps()
+            .iter()
+            .map(|gap| gap.id.clone())
+            .collect(),
+        vec![Doubt::WindowInventory],
+    )
+    .map(|scoped| Cause::ScopedGaps(scoped).into())
+}
 
 /// The facts of one module that a rule reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -167,15 +180,10 @@ pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
 
 /// An excluded file can hold a rule only if it can change facts in its read set.
 pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
-    let (roots, exact) = model.parent_scopes();
-    let selects = |name: &str| {
-        !model.is_mount()
-            || roots.iter().any(|root| in_scope(name, root))
-            || exact.iter().any(|module| module == name)
-    };
-    // The observed domain cannot decide membership for a file the collector did not read.
     let affected = |module| {
-        let read = read_set(model, rule, module, selects);
+        let read = read_set(model, rule, module, |name| {
+            model.source_scope_contains(name)
+        });
         read.layout || read.any()
     };
     let excluded = model.excluded_sources();

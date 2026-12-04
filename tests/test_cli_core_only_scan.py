@@ -163,11 +163,22 @@ def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> 
         test = root / "extra/test/new.dart"
         test.parent.mkdir()
         test.write_bytes(b"x\n" * 3)
+        unreadable = ["extra/bad.dart"]
+        for index in range(100):
+            path = f"extra/test/unreadable-{index:03}.dart"
+            (root / path).write_bytes(b"\xff")
+            unreadable.append(path)
         failed = command(core_binary, root, "--json")
         assert failed.returncode == 1, failed.stdout + failed.stderr
         frame = json.loads(failed.stdout)["frame"]
         assert frame["rules"]["FILE-SIZE"][1] == "FAIL"
-        assert frame["file_sizes"]["FILE-SIZE"]["unreadable"] == ["extra/bad.dart"]
+        assert frame["file_sizes"]["FILE-SIZE"]["unreadable"] == unreadable
+        assert len(frame["rule_holds"]["FILE-SIZE"]) == len(unreadable)
+        audit = frame["explain"]["audit"]
+        assert audit["total"] == len(unreadable)
+        assert [len(page) for page in audit["pages"]] == [100, 1]
+        assert all(row["rule"] == "FILE-SIZE" for page in audit["pages"] for row in page)
+        assert "extra/test/unreadable-099.dart" in audit["pages"][-1][0]["blocker"]
         assert {row["source"]: row["line_count"] for row in frame["details"]["FILE-SIZE"]} == {
             "extra/generated/site.css": 3,
             "extra/test/new.dart": 3,

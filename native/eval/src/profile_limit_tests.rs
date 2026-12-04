@@ -143,9 +143,9 @@ fn an_interface_boundary_without_the_feature_holds_only_itself() {
         json!({"include_type_checking": false}),
     );
     let result = found(|c| add_rule(c, rule), unchanged);
-    // Its seen crossings are FAIL rows, as before AD-644; it never passes.
+    // The measured crossings are public. The missing feature still prevents PASS.
     let row = result.as_ref().and_then(|f| f.rules.get("BOUNDARY"));
-    assert_eq!(row.map(|(word, _)| word.as_str()), Some("FAIL"));
+    assert_eq!(row.map(|(word, _)| word.as_str()), Some("UNKNOWN"));
     for rule in DECIDED {
         let row = result.as_ref().and_then(|f| f.rules.get(rule));
         assert_eq!(row, Some(&("PASS".to_owned(), None)), "{rule}");
@@ -170,6 +170,81 @@ fn a_declaration_that_no_rule_reads_holds_the_run_and_no_rule() {
     let held = not_complete(Cause::ProfileLimit(subject));
     assert_eq!(result.run, Err(held.clone()));
     assert_eq!(result.proof, Some(RunGap::Scope(held)));
+}
+
+#[test]
+fn each_unmeasured_budget_survives_in_the_run_receipt() {
+    let contract = crate::tests::contract(|contract| {
+        contract["declarations"]["measurement_budgets"] = json!([
+            {"name": "private_crossings", "provenance": ["d.md"]},
+            {"name": "typing_positions", "provenance": ["d.md"]},
+        ]);
+    })
+    .unwrap();
+    let reply = crate::tests::reply(unchanged).unwrap();
+    let model =
+        archkeel_model::Model::derive(&contract, &reply, crate::tests::shop_settings()).unwrap();
+    let scope = crate::proof::Scope::of(&model, None);
+    let (holds, _) =
+        crate::scope_order::run_causes(&model, crate::scope_order::RunCoverage::All, &scope);
+    for budget in ["private_crossings", "typing_positions"] {
+        assert!(
+            holds.contains(
+                &Cause::ProfileLimit(format!("declarations.measurement_budgets.{budget}")).into()
+            ),
+            "{holds:?}"
+        );
+    }
+}
+
+#[test]
+fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
+    let reply = reply(|value| {
+        value["facts"]["capabilities"]["resolution_features"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|feature| feature != "script-globals-v1");
+    })
+    .unwrap();
+    for reverse in [false, true] {
+        let contract = contract(|value| {
+            for (index, module) in [
+                (1, "shop.src.presentation.page_x2e_ts"),
+                (2, "shop.src.data.local_x2e_ts"),
+            ] {
+                value["components"][index]["requires"][0]["through"] =
+                    json!(["shop.src.domain.order_x2e_ts:Order"]);
+                value["components"][index]["public"] = json!([format!("{module}:Export")]);
+            }
+            add_rule(value, head("BOUNDARY", "interface_boundary"));
+            if reverse {
+                value["components"].as_array_mut().unwrap().reverse();
+            }
+        })
+        .unwrap();
+        let model = Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let outcomes = evaluate(&model, None);
+        for id in ["REQUIRES", "BOUNDARY"] {
+            let holds = outcomes
+                .iter()
+                .find(|row| row.rule() == id)
+                .unwrap()
+                .result()
+                .holds();
+            let subjects: std::collections::BTreeSet<_> = holds
+                .iter()
+                .filter_map(|hold| match hold {
+                    Reason::NotComplete(Cause::ProfileLimit(subject)) => Some(subject.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                subjects,
+                ["COMP-PRESENTATION", "COMP-DATA"].into(),
+                "{reverse}: {id}: {holds:?}"
+            );
+        }
+    }
 }
 
 #[test]

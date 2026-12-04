@@ -54,7 +54,11 @@ fn run_scope(
 ) -> (RunScope, Vec<Reason>, bool) {
     let models = match models {
         Ok(models) => models,
-        Err(reason) => return (RunScope::Open(reason.clone()), vec![reason.clone()], false),
+        Err(reason) => {
+            let mut holds = vec![reason.clone()];
+            holds.extend(test_scope.filter(|test| *test != reason).cloned());
+            return (RunScope::Open(reason.clone()), holds, false);
+        }
     };
     let mut holds: Vec<_> = test_scope.into_iter().cloned().collect();
     let mut accounted = true;
@@ -258,6 +262,17 @@ pub fn decide_system<T>(
 mod tests {
     use super::*;
     use Conformity::*;
+
+    #[test]
+    fn a_missing_model_does_not_hide_a_test_scope_hold() {
+        let missing = Reason::MissingInput(archkeel_model::Input::Reply);
+        let test = Reason::NotComplete(Cause::Runtime);
+        let rows = crate::evaluate_verification(Err(&missing), None, Some(&test), None, None);
+        let (scope, holds, complete) = run_scope(Err(&missing), Some(&test), &rows);
+        assert_eq!(scope, RunScope::Open(missing.clone()));
+        assert_eq!(holds, [missing, test]);
+        assert!(!complete);
+    }
 
     #[test]
     fn a_run_takes_the_strongest_finding() {

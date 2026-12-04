@@ -22,30 +22,28 @@ pub struct ConstructSite {
     pub construct: String,
     /// The evidence rows of the observation.
     pub evidence: Vec<String>,
-    pub(crate) signal: Option<SignalData>,
-    pub(crate) selector: Option<SelectorData>,
+    /// The typing signal of the observation, if present.
+    pub signal: Option<SignalData>,
+    /// The selector identity evidence of the observation, if present.
+    pub selector: Option<SelectorData>,
 }
 
 /// The construct and symbol inventory of the reply, before contract selection.
 #[derive(Debug, Default)]
-pub(crate) struct Constructs {
-    pub(crate) sites: Vec<ConstructSite>,
+pub struct Constructs {
+    /// The observations read from the reply.
+    pub sites: Vec<ConstructSite>,
     /// The module and the construct of each form that can hide a site there (#1537).
-    pub(crate) unseen: Vec<(String, String)>,
+    pub unseen: Vec<(String, String)>,
     pub(crate) symbols: Vec<(String, String)>,
-    pub(crate) capabilities: Vec<(String, ConstructSupport)>,
-    pub(crate) constructs_measured: bool,
-    pub(crate) signals_measured: bool,
-    pub(crate) limit: Option<Reason>,
-}
-
-/// One matched site and whether its selected identity is proven.
-#[derive(Debug)]
-pub struct ConstructMatch<'a> {
-    /// The matched site.
-    pub site: &'a ConstructSite,
-    /// True when the identity that the selector reads at the site is proven.
-    pub known: bool,
+    /// The producer's support for each construct.
+    pub capabilities: Vec<(String, ConstructSupport)>,
+    /// The producer supplied the construct section.
+    pub constructs_measured: bool,
+    /// The producer supplied the typing signal section.
+    pub signals_measured: bool,
+    /// The reason the inventory is partial, if collection stopped.
+    pub limit: Option<Reason>,
 }
 
 /// One bounded walk over input. Exhaustion withholds the receipt and the verdict.
@@ -84,7 +82,7 @@ impl Constructs {
     }
 
     /// Actual owner names with their physical modules. A name outside its module is not a subject.
-    pub(crate) fn symbols(&self) -> &[(String, String)] {
+    pub fn symbols(&self) -> &[(String, String)] {
         &self.symbols
     }
 }

@@ -9,9 +9,9 @@ use std::sync::Arc;
 use archkeel_facts::door::{Binding, Configuration, Site, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::ids::{ModuleName, PackageName};
 
-use super::Policy;
+use super::WrittenRoute;
 use crate::domain::Domain;
-use crate::{Cause, Graph, Model, Producer, Reason, Settings};
+use crate::{Graph, Model, Producer, Settings};
 
 const APP: &str = "shop.app.orders";
 const STORE: &str = "shop.store.sqlite";
@@ -209,27 +209,25 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
         .with_written(&written);
     let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     let doors = model.graph().written_doors().ok_or("written doors")?;
-    let permissions: Vec<_> = doors
-        .crossings(&model, Policy::Requires)
-        .iter()
-        .map(|crossing| crossing.permission)
-        .collect();
+    let sites: Vec<_> = doors.owned_sites(&model).collect();
     assert_eq!(
-        permissions
+        sites
             .iter()
-            .filter(|&&permission| permission == Some(false))
+            .filter(|site| matches!(site.route, WrittenRoute::Entry { resolved: true, .. }))
             .count(),
         1,
-        "one crossing has evidence that it is outside the grant"
+        "one crossing has a bound entry"
     );
-    let sites: Vec<_> = doors
-        .crossings(&model, Policy::Requires)
+    let sites: Vec<_> = sites
         .into_iter()
-        .filter(|site| site.permission.is_none())
+        .filter(|site| matches!(site.route, WrittenRoute::Unresolved(_)))
         .collect();
     assert_eq!(sites.len(), 1);
-    assert_eq!(sites[0].import.source_module(), APP);
-    assert_eq!(sites[0].written_cause, Some(UnresolvedCause::ClosureCall));
+    assert_eq!(sites[0].owned.import.source_module(), APP);
+    assert!(matches!(
+        sites[0].route,
+        WrittenRoute::Unresolved(UnresolvedCause::ClosureCall)
+    ));
     Ok(())
 }
 
@@ -275,15 +273,12 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
         .with_written(&written);
     let model = Model::of(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     let doors = model.graph().written_doors().ok_or("written doors")?;
-    let Err(Reason::NotComplete(Cause::WrittenSites(sites))) =
-        super::unresolved_receipt(doors, |_| true)
-    else {
-        return Err("unresolved sites are not listed".into());
-    };
+    let sites: Vec<_> = doors.unresolved().collect();
     assert_eq!(sites.len(), 4);
     let ids: std::collections::BTreeSet<_> = sites
         .iter()
-        .filter_map(|site| site.site_id.as_ref())
+        .filter(|(cause, _)| *cause == UnresolvedCause::UnlocatedSpan)
+        .map(|(_, site)| site.id())
         .collect();
     assert_eq!(ids.len(), 2);
     Ok(())

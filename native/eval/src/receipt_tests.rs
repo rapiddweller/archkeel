@@ -18,6 +18,50 @@ fn unread(part: Part) -> Reason {
 }
 
 #[test]
+fn a_partial_file_listing_keeps_every_unread_file_and_a_measured_violation() {
+    use archkeel_facts::data::file_sizes::FileSizes;
+    use std::collections::BTreeMap;
+
+    let contract = contract(|contract| {
+        contract["schema_version"] = json!("3.26.0");
+        contract["rules"] = json!([{
+            "id": "SIZE", "kind": "file_size", "source": {"include": ["src/**"]},
+            "max_lines": 1, "rationale": "Limit the source file size.",
+            "provenance": ["docs/a.md"], "decided_by": "architect",
+        }]);
+    })
+    .unwrap();
+    let reply = reply(unchanged).unwrap();
+    let unreadable: Vec<_> = (0..24)
+        .map(|id| format!("src/unreadable-{id:02}.ts"))
+        .collect();
+    let settings = shop_settings().with_file_sizes(BTreeMap::from([(
+        "SIZE".to_owned(),
+        FileSizes {
+            max_lines: 1,
+            lines: BTreeMap::from([("src/oversize.ts".to_owned(), 2)]),
+            listing_error: Some("Git could not list every source file".to_owned()),
+            unreadable: unreadable.clone(),
+        },
+    )]));
+    let model = Model::derive(&contract, &reply, settings).unwrap();
+    let outcomes = crate::evaluate(&model, None);
+    let result = outcomes[0].result();
+    assert_eq!(result.conformity(), crate::Conformity::Fail);
+    assert_eq!(outcomes[0].violations().len(), 1);
+    assert_eq!(result.holds().len(), 25);
+    assert_eq!(
+        result.holds()[0],
+        Reason::MissingSource("Git could not list every source file".to_owned())
+    );
+    for path in unreadable {
+        assert!(result
+            .holds()
+            .contains(&Reason::MissingSource(format!("read {path} as UTF-8"))));
+    }
+}
+
+#[test]
 fn a_planned_module_passes_the_subject_check_but_gives_no_receipt() {
     // The planned module matches the source, so the observation stays complete; no module of
     // the reply lies below the source, so the rule has no receipt (`NoSubjects`).

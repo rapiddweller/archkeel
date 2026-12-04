@@ -25,7 +25,15 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{PublicItemKind, Rule, UnusedPublic};
 
-use archkeel_model::{in_scope, owner_of, Hygiene, Import, Model, PublicItem, Reason, Resolved};
+use archkeel_model::{in_scope, owner_of, Hygiene, Import, Model, PublicItem, Reason};
+
+/// Read the recorded names of the route, with the original path used by the item index.
+pub(super) fn named_route(import: &Import) -> impl Iterator<Item = (&str, &str, &str)> {
+    import.reexport_chain().iter().filter_map(|path| {
+        let (module, name) = path.rsplit_once('.')?;
+        Some((path.as_str(), module, name))
+    })
+}
 
 /// What the model observed about a public item with no proven user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,105 +127,34 @@ fn interface_by_contract(model: &Model) -> bool {
 
 /// The `public` list of the component that owns the item names the item or its module.
 fn listed(model: &Model, item: &PublicItem) -> bool {
-    let symbol = format!("{}:{}", item.module, item.name);
     owner_of(model.components(), &item.module)
         .and_then(|owner| model.components().get(owner))
-        .and_then(|component| component.public().as_ref())
-        .is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|entry| entry.as_text() == item.module || entry.as_text() == symbol)
+        .is_some_and(|component| {
+            crate::provider_door::published_path(
+                component,
+                &item.module,
+                Some(&item.name),
+                false,
+                true,
+            )
         })
 }
 
-/// Each module through which dispatch can reach a selected item with no written user.
-pub(crate) fn window_targets_without_door_users<'a>(
-    model: &'a Model,
-    rule: &UnusedPublic,
-) -> Option<HashSet<&'a str>> {
-    let graph = Model::graph(model);
-    if !graph.observed().analysis().public_symbols {
-        return None;
-    }
-    let items = graph.published()?;
-    let users = Users::of(model);
-    let mut targets = HashSet::new();
-    let mut unread_names = HashSet::new();
-    let mut unused = HashSet::new();
-    for item in items.iter().filter(|item| selects(model, rule, item)) {
-        let key = format!("{}.{}", item.module, item.name);
-        if !item.named || !users.written.contains(&key) {
-            targets.insert(item.module.as_str());
-            unused.insert(key);
-            if !item.named {
-                unread_names.insert(item.module.as_str());
-            }
-        }
-    }
-    if targets.is_empty() {
-        return Some(targets);
-    }
-    published_window_targets(graph.imports(), &unused, &unread_names, &mut targets);
-    Some(targets)
-}
-
-fn published_window_targets<'a>(
-    imports: &'a [Import],
-    unused: &HashSet<String>,
-    unread_names: &HashSet<&str>,
-    targets: &mut HashSet<&'a str>,
-) {
-    let mut globs: HashMap<&str, Vec<&str>> = HashMap::new();
-    let exports = imports.iter().filter(|import| import.is_reexport());
-    for import in exports.filter(|import| matches!(import.resolved(), Resolved::Local)) {
-        let (from, to) = (import.source_module(), import.target_module());
-        if !import.route_complete() {
-            targets.insert(from);
-            continue;
-        }
-        match import.symbol() {
-            Some("*") | None => globs.entry(to).or_default().push(from),
-            Some(name)
-                if !import.symbols_known()
-                    || unread_names.contains(to)
-                    || unused.contains(&format!("{to}.{name}"))
-                    || import
-                        .reexport_chain()
-                        .iter()
-                        .any(|name| unused.contains(name)) =>
-            {
-                targets.insert(from);
-            }
-            _ => {}
-        }
-    }
-    let mut pending: Vec<&str> = targets.iter().copied().collect();
-    while let Some(target) = pending.pop() {
-        for &facade in globs.get(target).into_iter().flatten() {
-            if targets.insert(facade) {
-                pending.push(facade);
-            }
-        }
-    }
-}
-
-/// The selected publication inventory and whether the source selects a module.
-pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason> {
-    if interface_by_contract(model) {
-        check_listed_items(model, rule)?;
-    }
-    Ok(!model.source_modules(rule.source().as_text()).is_empty())
-}
-
-fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> {
-    let Some(items) = model.graph().published() else {
-        return Ok(());
+/// Each published item in scope that the collector did not state.
+pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Vec<Reason> {
+    let Some(items) = model
+        .graph()
+        .published()
+        .filter(|_| interface_by_contract(model))
+    else {
+        return Vec::new();
     };
     let entries = model
         .contract()
         .components()
         .iter()
         .flat_map(|component| component.public().iter().flatten());
+    let mut holds = Vec::new();
     for entry in entries {
         let text = entry.as_text();
         let (module, name) = text
@@ -231,21 +168,19 @@ fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> 
                 .any(|(_, row)| row.name() == module),
         };
         if in_scope(module, rule.source().as_text()) && !stated {
-            return Err(Reason::Hygiene(Hygiene::new(
+            holds.push(Reason::Hygiene(Hygiene::new(
                 archkeel_facts::reason::GapKind::UnusedPublicMissingItem,
                 format!("the collector did not state the listed item {text}"),
             )));
         }
     }
-    Ok(())
+    holds
 }
 
 /// The uses that cross a component, read once for all items of a rule.
 struct Users<'a> {
     /// Each `module.name` that an import of another component names.
     named: HashSet<String>,
-    /// The names with a written user and a complete route.
-    written: HashSet<String>,
     /// The modules whose names another component may take without naming them: the target of a
     /// glob, of a whole-module import whose names the collector does not know, or of a macro
     /// body, and each module that such a module takes in by a glob.
@@ -311,9 +246,7 @@ impl<'a> Users<'a> {
                 continue;
             };
             if from != to {
-                let key = format!("{target}.{name}");
-                users.written.insert(key.clone());
-                users.named.insert(key);
+                users.named.insert(format!("{target}.{name}"));
             }
         }
         for (import, module, name) in model
@@ -323,9 +256,7 @@ impl<'a> Users<'a> {
             .flat_map(archkeel_model::DoorInventory::reexport_users)
         {
             if owner(import.source_module()) != owner(module) || import.other_crate() {
-                let key = format!("{module}.{name}");
-                users.written.insert(key.clone());
-                users.named.insert(key);
+                users.named.insert(format!("{module}.{name}"));
             }
         }
         users.close(imports);
@@ -342,17 +273,9 @@ impl<'a> Users<'a> {
             // whole-module import of `P.x` may name the item too (`mod reply; pub fn reply`).
             None => drop(self.reached.insert(target.to_owned())),
             Some(name) => {
-                let key = format!("{target}.{name}");
-                if import.written_name()
-                    && !import.declared()
-                    && import.route_complete()
-                    && import.symbols_known()
-                {
-                    self.written.insert(key.clone());
-                    self.written.extend(import.reexport_chain().iter().cloned());
-                }
-                self.named.insert(key);
-                self.named.extend(import.reexport_chain().iter().cloned());
+                self.named.insert(format!("{target}.{name}"));
+                self.named
+                    .extend(named_route(import).map(|(path, ..)| path.to_owned()));
                 if !import.route_complete() || !import.symbols_known() {
                     self.unproven.insert(name.to_owned());
                 }
@@ -371,7 +294,8 @@ impl<'a> Users<'a> {
             Some("*") | None => (!self.open.contains(target)).then(|| target.to_owned()),
             Some(name) => {
                 self.reached.insert(format!("{target}.{name}"));
-                self.reached.extend(import.reexport_chain().iter().cloned());
+                self.reached
+                    .extend(named_route(import).map(|(path, ..)| path.to_owned()));
                 None
             }
         }
@@ -380,7 +304,6 @@ impl<'a> Users<'a> {
     fn default_sets(signatures: bool) -> Self {
         Users {
             named: HashSet::new(),
-            written: HashSet::new(),
             open: HashSet::new(),
             reached: HashSet::new(),
             unproven: HashSet::new(),
