@@ -11,6 +11,26 @@ use serde_json::json;
 const NESTING_CAP: usize = 512;
 const SCAN_BYTES_CAP: u64 = 64 << 20;
 
+#[test]
+fn preparation_timing_includes_the_producer() {
+    let root = repository("H-typescript");
+    let calls = std::cell::Cell::new(0);
+    let clock = || {
+        calls.set(calls.get() + 1);
+        Duration::from_millis(calls.get())
+    };
+    let scanned = LanguagePrepared::prepare(
+        &identity(root.to_str().unwrap()),
+        Some(1 << 26),
+        Some(&clock),
+        false,
+    )
+    .unwrap()
+    .collect(Some(&clock), false)
+    .unwrap();
+    assert_eq!(scanned.prepared, Duration::from_millis(2));
+}
+
 /// The bytes of every input that a reply names: the distinct input that the scan charged.
 fn input_bytes(root: &str, reply: &archkeel_facts::envelope::Reply) -> u64 {
     reply

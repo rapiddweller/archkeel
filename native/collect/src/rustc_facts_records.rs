@@ -5,6 +5,100 @@
 //! Decode the string table in a linked Rust compiler receipt.
 
 use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::{Component, Path};
+
+pub(super) fn source_digests(build: &Value, root: &Path) -> Option<BTreeMap<String, String>> {
+    let files = build.get("files")?.as_array()?;
+    if files.is_empty() {
+        return None;
+    }
+    let mut digests = BTreeMap::new();
+    for file in files {
+        let [path, _] = file.as_array()?.as_slice() else {
+            return None;
+        };
+        let path = path.as_str()?;
+        if !Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return None;
+        }
+        let bytes = std::fs::read(root.join(path)).ok()?;
+        digests.insert(
+            path.to_owned(),
+            archkeel_facts::identity::sha256_hex(&bytes),
+        );
+    }
+    Some(digests)
+}
+
+pub(super) fn sources_match(build: &Value, root: &Path) -> bool {
+    let Some(current) = source_digests(build, root) else {
+        return false;
+    };
+    build["files"].as_array().is_some_and(|files| {
+        files.iter().all(|file| {
+            let Some([path, digest]) = file.as_array().map(Vec::as_slice) else {
+                return false;
+            };
+            path.as_str()
+                .zip(digest.as_str())
+                .is_some_and(|(path, digest)| {
+                    current.get(path).is_some_and(|value| value == digest)
+                })
+        })
+    })
+}
+
+pub(super) struct ReceiptIdentity<'a> {
+    pub(super) rustc: &'a str,
+    pub(super) target: &'a str,
+    pub(super) driver: &'a str,
+    pub(super) lock: &'a str,
+}
+
+pub(super) fn check_header(
+    build: &Value,
+    (unit, config): (&str, &str),
+    identity: ReceiptIdentity<'_>,
+    inputs: &BTreeMap<&str, &str>,
+) -> Option<Vec<(String, String)>> {
+    if build.get("k")?.as_str()? != "build"
+        || build.get("schema")?.as_u64()? != 1
+        || build.get("unit")?.as_str()? != unit
+        || build.get("test")?.as_bool()?
+        || build.get("cfg")?.as_str()? != config
+    {
+        return None;
+    }
+    for (key, expected) in [
+        ("rustc", identity.rustc),
+        ("target_triple", identity.target),
+        ("driver_sha256", identity.driver),
+        ("cargo_lock_sha256", identity.lock),
+    ] {
+        if build.get(key)?.as_str()?.trim() != expected.trim() {
+            return None;
+        }
+    }
+    build
+        .get("files")?
+        .as_array()?
+        .iter()
+        .map(|file| {
+            let [path, digest] = file.as_array()?.as_slice() else {
+                return None;
+            };
+            let (path, digest) = (path.as_str()?, digest.as_str()?);
+            if inputs.get(path).is_some_and(|observed| *observed != digest) {
+                return None;
+            }
+            Some((path.to_owned(), digest.to_owned()))
+        })
+        .collect()
+}
 
 pub(super) fn load(text: &str) -> Option<(Value, Vec<Value>, bool)> {
     let lines: Vec<&str> = text.lines().collect();
