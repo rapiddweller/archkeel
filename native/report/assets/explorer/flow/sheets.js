@@ -100,7 +100,7 @@
   function atlasBoxKind(component) {
     if (component.system_part) return "Part";
     if (component.directory) return "Directory";
-    if (atlasBoxHoldsOneComponent(component)) return "Component";
+    if (component.is_component) return "Component";
     return component.layer_rank !== null && component.layer_rank !== undefined ? "Layer" : "Group";
   }
   // The public names of a box, grouped by module with short names and a count. The module paths lose

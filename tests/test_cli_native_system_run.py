@@ -297,6 +297,33 @@ if (!scene.edges[0].tooltip.includes('No grant decision is inferred') ||
     assert result.returncode == 0
 
 
+def test_diff_shows_only_recorded_component_deviations() -> None:
+    script = """
+global.window = global;
+global.ArchkeelGraphScene = {create: () => ({})};
+global.ArchkeelAtlasDeviations = {create: () => ({
+  isUndeclared: (_, source, target) => source === 'a' && target === 'c',
+  unused: () => [{source_id: 'b', target_id: 'c'}],
+})};
+require('./native/report/assets/explorer/report-scene.js');
+const components = ['a', 'b', 'c'].map(id => ({id, parent_id: null, responsibilities: [],
+  requires: [], provenance: [], public: null, used_by: []}));
+const atlas = {components, levels: [], cells: [], assignments: [], modules: [], findings: [],
+  reference_ids: []};
+const edges = [
+  {source_id: 'a', target_id: 'b', import_sites: 1},
+  {source_id: 'a', target_id: 'c', import_sites: 1},
+];
+const scene = ArchkeelReportScene.create({atlas}).atlasScene({parent_id: null, edges}, 'diff');
+if (scene.edges.length !== 2 || !scene.edges.some(e => e.label.startsWith('undeclared')) ||
+    !scene.edges.some(e => e.label === 'allowed · unused')) process.exit(1);
+"""
+    result = subprocess.run(
+        ["node", "-e", script], cwd=Path(__file__).resolve().parents[1], check=False
+    )
+    assert result.returncode == 0
+
+
 def test_system_report_keeps_each_parts_order_and_unchecked_interfaces(
     tmp_path: Path, core_binary: Path
 ) -> None:

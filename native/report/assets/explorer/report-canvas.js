@@ -56,7 +56,7 @@
   }
 
   // ---------- Atlas indexes (facts come from the payload, never from labels) ----------
-  const components = A.components.filter((item) => item.is_component !== false);
+  const components = A.components.filter((item) => item.is_component === true);
   const nodes = F.reportScene.atlasNodes;
   const componentById = new Map(nodes.map((item) => [item.id, item]));
   const depthOf = (item) => { let depth = 0; for (let p = item.parent_id; p; p = componentById.get(p)?.parent_id) depth += 1; return depth; };

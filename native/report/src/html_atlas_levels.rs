@@ -71,19 +71,20 @@ fn cells(frame: &Frame, topology: &Topology, tree: &Tree, found: &[Finding]) -> 
         .enumerate()
         .map(|(i, m)| (m.key(), i))
         .collect();
-    let mut cells: Vec<Cell> = topology
-        .edges
-        .iter()
-        .filter(|e| e.resolution == "resolved" && e.target_file.is_none())
-        .filter_map(|e| {
-            let part = e.part.as_deref();
-            let pair = (module_key(part, &e.source), module_key(part, &e.target));
-            let (source, target) = (*index.get(&pair.0)?, *index.get(&pair.1)?);
-            let owners = (
-                tree.place.get(&pair.0).copied(),
-                tree.place.get(&pair.1).copied(),
-            );
-            Some(Cell {
+    let mut cells: Vec<Cell> =
+        topology
+            .edges
+            .iter()
+            .filter(|e| e.resolution == "resolved" && e.target_file.is_none())
+            .filter_map(|e| {
+                let part = e.part.as_deref();
+                let pair = (module_key(part, &e.source), module_key(part, &e.target));
+                let (source, target) = (*index.get(&pair.0)?, *index.get(&pair.1)?);
+                let owners = (
+                    tree.place.get(&pair.0).copied(),
+                    tree.place.get(&pair.1).copied(),
+                );
+                Some(Cell {
                 source,
                 target,
                 owners,

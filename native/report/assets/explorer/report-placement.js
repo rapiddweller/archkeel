@@ -142,11 +142,13 @@
     // Boxes with no edge between them: the layered layout puts each in its own component and
     // stacks them in one column; packing fills rows in the shape of the view (issue 1618).
     const packed = wraps && !edges.length;
+    const orderedLayers = componentOverview && nodes.length > 0 && nodes.every((node) => node.layerRank != null);
     const layoutOptions = {
       "elk.algorithm": packed ? "rectpacking" : "layered", "elk.direction": "RIGHT",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.edgeRouting": "ORTHOGONAL",
       "elk.separateConnectedComponents": "true", "elk.spacing.nodeNode": "24",
       "elk.padding": "[top=28,left=28,bottom=28,right=28]",
+      ...(orderedLayers ? { "elk.partitioning.activate": "true" } : {}),
       ...(packed ? {} : {
         "elk.layered.cycleBreaking.strategy": "GREEDY",
         "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
@@ -174,7 +176,8 @@
       const graph = {
         id: rootId,
         children: nodes.map((node) => ({ id: nodeLayoutId(node.id),
-          width: cardWidth, height: cardHeights[node.id] })),
+          width: cardWidth, height: cardHeights[node.id],
+          ...(orderedLayers ? { layoutOptions: { "elk.partitioning.partition": String(node.layerRank) } } : {}) })),
         edges: graphEdges,
         layoutOptions,
       };

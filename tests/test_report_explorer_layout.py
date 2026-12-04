@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Check grouping, edge routing and readable zoom in large Explorer layouts."""
 
+import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -32,6 +33,29 @@ VISIBLE_CARDS = """(() => {
       && box.top >= canvas.top && box.bottom <= canvas.bottom;
   }).length;
 })()"""
+
+
+def test_layer_rank_orders_the_shared_elk_layout() -> None:
+    script = """
+global.window = global;
+global.ELK = require('./native/report/assets/explorer/elkjs-0.12.0.bundled.js');
+require('./native/report/assets/explorer/report-placement.js');
+(async () => {
+  const nodes = [2, 0, 1].map(rank => ({id: `LAYER:${rank}`, layerRank: rank}));
+  const result = await ArchkeelReportPlacement.layoutAtlas({
+    componentOverview: true, parentId: null, nodes,
+    edges: [{id: 'import', layoutId: 'import', source: 'LAYER:2', target: 'LAYER:0', label: 'import'}],
+    components: [],
+    cardWidth: 200, cardHeights: {'LAYER:0': 150, 'LAYER:1': 150, 'LAYER:2': 150},
+  });
+  const positions = [0, 1, 2].map(rank => result.positions[`component:LAYER:${rank}`].x);
+  if (!(positions[0] < positions[1] && positions[1] < positions[2])) process.exit(1);
+})().catch(error => { console.error(error); process.exit(1); });
+"""
+    result = subprocess.run(
+        ["node", "-e", script], cwd=Path(__file__).resolve().parents[1], check=False
+    )
+    assert result.returncode == 0
 
 
 @pytest.fixture(scope="module")

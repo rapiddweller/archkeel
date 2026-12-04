@@ -1202,7 +1202,7 @@
   function atlasBoxKind(component) {
     if (component.system_part) return "Part";
     if (component.directory) return "Directory";
-    if (atlasBoxHoldsOneComponent(component)) return "Component";
+    if (component.is_component) return "Component";
     return component.layer_rank !== null && component.layer_rank !== undefined ? "Layer" : "Group";
   }
   // The public names of a box, grouped by module with short names and a count. The module paths lose
@@ -1662,7 +1662,7 @@
     const result = await REPORT_LAYOUT.layoutAtlas({
       componentOverview: scene.componentOverview,
       parentId: level.parent_id,
-      nodes: scene.nodes.map((node) => ({ id: node.id, ownerId: node.module?.place_id || node.module?.component_id,
+      nodes: scene.nodes.map((node) => ({ id: node.id, layerRank: node.component?.layer_rank, ownerId: node.module?.place_id || node.module?.component_id,
         label: node.module?.path || node.module?.name || node.label })),
       edges: layoutEdges.map((edge) => ({ id: edge.id, layoutId: edge.layoutId || edge.id,
         source: edge.source, target: edge.target, label: edge.label || "" })),
@@ -1714,7 +1714,8 @@
     root.dataset.content = content;
     choice.hidden = !atlasHasChoice(level);
     const componentLabel = !level.parent_id && level.component_ids.every((id) => REPORT_SCENE.atlasComponent(id)?.system_part)
-      ? "Parts" : "Components";
+      ? "Parts" : level.component_ids.every((id) => REPORT_SCENE.atlasComponent(id)?.is_component)
+        ? "Components" : "Boxes";
     choice.innerHTML = [["components", level.component_ids.length, componentLabel], ["modules", modules.length, "Modules"]].map(([kind, count, label]) =>
       `<button type="button" class="flow-fit" data-content="${kind}" aria-pressed="${content === kind}">${label} (${count})</button>`).join("");
     choice.querySelectorAll("button").forEach((button) => button.onclick = () =>
@@ -1749,9 +1750,10 @@
     fitButton.hidden = true; memberPreviewsButton.hidden = true; unassignedCodeButton.hidden = true;
     filters.hidden = true;
     architectureNavigation();
-    const agentComponents = scene.nodes.filter((node) => node.component?.decided_by === "agent").length;
+    const components = scene.nodes.filter((node) => node.component?.is_component);
+    const agentComponents = components.filter((node) => node.component.decided_by === "agent").length;
     const agentEdges = scene.declared.filter((edge) => edge.decided_by === "agent").length;
-    const observed = scene.edges.filter((edge) => !edge.declaration);
+    const observed = scene.edges.filter((edge) => !edge.declaration && !edge.unused && !edge.crossing);
     const originCount = (origin) => {
       const edges = observed.filter((edge) =>
         (edge.static_import ? "static" : edge.component_import ? "component" : "module") === origin);
@@ -1762,13 +1764,16 @@
     const boundary = scene.moduleOverview && scene.boundaryEdges
       ? ` · ${REPORT_SCENE.countLabel(scene.boundaryEdges, "cross-scope relationship")} not drawn at this level` : "";
     root.querySelector(".atlas-summary").textContent = scene.grouped
-      ? `Current level: ${REPORT_SCENE.countLabel(scene.grouped.modules, S.view === "target" ? "declared module" : "observed module")} in ${REPORT_SCENE.countLabel(scene.nodes.length, "box", "boxes")}: more than ${scene.grouped.limit} modules are grouped by component or directory · open a box to see its modules · Search finds one module`
+      ? `Current level: ${REPORT_SCENE.countLabel(scene.grouped.modules, S.view === "target" ? "declared module" : "observed module")} in ${REPORT_SCENE.countLabel(scene.nodes.length, "box", "boxes")}: more than ${scene.grouped.limit} modules are grouped by component or directory · open a box to see its modules · Search finds one module${S.view === "diff" ? " · Module differences are not classified in this view; see component Diff and findings." : ""}`
       : scene.moduleOverview
       ? S.view === "target" ? `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "declared module")} · ${REPORT_SCENE.countLabel(scene.edges.length, "authored module relationship")}${boundary}`
-        : `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "observed module")} · ${imports}${boundary}`
+        : S.view === "diff" ? `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "observed module")} · Module differences are not classified in this view; see component Diff and findings.`
+          : `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "observed module")} · ${imports}${boundary}`
       : S.view === "target"
-      ? `Current level: ${REPORT_SCENE.countLabel(scene.nodes.length, "component")} · ${REPORT_SCENE.countLabel(scene.declared.length, "dependency", "dependencies")} · agent-authored contract entries (authorship only): ${agentComponents}/${scene.nodes.length} components, ${agentEdges}/${scene.declared.length} dependencies`
-      : `Current level: ${imports} · ${S.view === "diff" ? "recorded failures highlighted; unproven permission UNKNOWN" : "source facts"}`;
+      ? `Target: declared components and dependencies · ${REPORT_SCENE.countLabel(components.length, "component")} · ${REPORT_SCENE.countLabel(scene.declared.length, "dependency", "dependencies")} · agent-authored contract entries (authorship only): ${agentComponents}/${components.length} components, ${agentEdges}/${scene.declared.length} dependencies`
+      : S.view === "diff"
+        ? `Diff: recorded undeclared and allowed-unused dependencies · ${imports} · unproven permission is UNKNOWN.`
+        : `As-Is: published imports by origin · ${imports}`;
     const inventoryComplete = atlasGlobalSymbolsComplete();
     cardHeights.clear(); scene.nodes.forEach((node) => {
       node.inventory = S.view === "target" ? "" : atlasInventory(node, inventoryComplete);

@@ -143,7 +143,7 @@
       if (viewMode === "target") {
         for (const module of ATLAS.declared_modules) for (const edge of module.relationships || [])
           add(module.id, edge.target_id, 0);
-      } else {
+      } else if (viewMode !== "diff") {
         for (const index of level.cells) {
           const cell = ATLAS.cells[index];
           if (viewMode !== "diff" || !cell.static_import) add(cell.source_id, cell.target_id, cell.import_sites, cell.static_import);
@@ -177,7 +177,7 @@
       const edges = viewMode === "target" ? declared.map((edge) => ({ ...edge,
         source: edge.source_id, target: edge.target_id, relationshipKind: edge.kind, state: "declared", declaration: edge,
         tooltip: `${edge.kind}: ${edge.id}. ${edge.reason || "Authored module relationship"}`, label: edge.kind,
-      })) : level.cells.filter((index) => ids.has(ATLAS.cells[index].source_id) && ids.has(ATLAS.cells[index].target_id) && (viewMode !== "diff" || !ATLAS.cells[index].static_import))
+      })) : viewMode === "diff" ? [] : level.cells.filter((index) => ids.has(ATLAS.cells[index].source_id) && ids.has(ATLAS.cells[index].target_id))
         .map((index) => { const cell = ATLAS.cells[index]; return { ...cell, id: `module-cell:${index}`, cell: index,
           source: cell.source_id, target: cell.target_id, kind: "dependency", relationshipKind: "imports",
           state: "observed", label: cell.static_import ? `Import · observed, static × ${cell.import_sites}` : countLabel(cell.import_sites, "import"),
@@ -193,6 +193,9 @@
 
     function atlasScene(level, viewMode) {
       const children = atlasNodes.filter((component) => component.parent_id === level.parent_id);
+      if (children.every((component) => component.layer_rank != null)) {
+        children.sort((a, b) => a.layer_rank - b.layer_rank);
+      }
       const ids = new Set(children.map((component) => component.id));
       const declared = children.flatMap((component) => component.requires
         .filter((edge) => ids.has(edge.target_id)).map((edge) => ({ ...edge, source_id: component.id })));
@@ -245,7 +248,10 @@
           tooltip: declaration?.tooltip || "Allowed dependency with no observed use.",
         };
       });
-      const edges = viewMode === "target" ? declaredEdges : viewMode === "diff" ? [...observedEdges, ...unused] : observedEdges;
+      const edges = viewMode === "target" ? declaredEdges : viewMode === "diff"
+        ? [...observedEdges.filter((edge) => deviationIndex.isUndeclared(level.parent_id, edge.source, edge.target))
+          .map((edge) => ({ ...edge, label: `undeclared · ${edge.label}` })), ...unused]
+        : observedEdges;
       const layoutEdges = [...new Map(
         [...unused, ...observedEdges, ...declaredEdges].map((edge) => [edge.layoutId, edge]),
       ).values()];

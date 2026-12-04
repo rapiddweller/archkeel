@@ -21,12 +21,7 @@ fn components(payload: &Value, marks: Marks) -> Vec<(bool, bool)> {
         .into_iter()
         .flatten()
         .zip(marks)
-        .filter(|(c, _)| {
-            c["system_part"] != true
-                && !c["id"]
-                    .as_str()
-                    .is_some_and(|id| ["LAYER:", "GROUP:"].iter().any(|p| id.starts_with(p)))
-        })
+        .filter(|(c, _)| c["is_component"] == true)
         .map(|(_, mark)| mark)
         .collect()
 }
@@ -94,4 +89,31 @@ of its module to a component of the contract, a root package too. See the violat
 <p class=\"body-sm rp-lede\">{lede} Open a box to see its parts; As-Is, Target and Diff switch the view.</p>\n{}</section>\n",
         explorer::section(&payload)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::components;
+    use serde_json::json;
+
+    #[test]
+    fn component_counts_exclude_display_groups() {
+        let mut payload = json!({"atlas": {"components": [
+            {"is_component": true}, {"is_component": true},
+            {"is_component": false, "layer_rank": 0},
+            {"is_component": false, "system_part": true}
+        ]}});
+        for _ in 0..19 {
+            payload["atlas"]["components"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"is_component": false, "directory": true}));
+        }
+        let mut marks = vec![(true, false), (false, true), (true, true), (true, true)];
+        marks.extend(vec![(true, true); 19]);
+        assert_eq!(
+            components(&payload, marks),
+            vec![(true, false), (false, true)]
+        );
+    }
 }
