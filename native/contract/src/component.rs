@@ -60,7 +60,7 @@ pub(crate) fn parse_component(
             "{label}.planned owner cannot claim a current public API"
         )));
     }
-    let requires = requires(item, label)?;
+    let requires = requires(item, label, &["through", "decided_by"])?;
     let (packages, exact_modules) = owned_names(item, label, planned_owner)?;
     Ok(Component {
         id,
@@ -85,10 +85,12 @@ pub(crate) fn parse_component(
             None => None,
         },
         lifecycle,
+        path: None,
+        scan: None,
     })
 }
 
-fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
+pub(crate) fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
     let Some(raw) = field(item, "lifecycle") else {
         return Ok(None);
     };
@@ -105,7 +107,11 @@ fn optional_decided_by(item: &Object, label: &str) -> Parsed<Option<crate::model
 }
 
 /// `_public_entries`: `None` when absent or `null`, else entries of the `pkg.module[:Name]` form.
-fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Selector>>> {
+pub(crate) fn public_entries(
+    item: &Object,
+    key: &str,
+    label: &str,
+) -> Parsed<Option<Vec<Selector>>> {
     let Some(raw) = given(item, key) else {
         return Ok(None);
     };
@@ -118,7 +124,11 @@ fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Se
     }
 }
 
-fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
+pub(crate) fn requires(
+    item: &Object,
+    label: &str,
+    optional: &[&str],
+) -> Parsed<Option<Vec<Requirement>>> {
     let entries = match given(item, "requires") {
         None => return Ok(None),
         Some(Json::Array(entries)) => entries,
@@ -127,18 +137,13 @@ fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
     entries
         .iter()
         .enumerate()
-        .map(|(index, entry)| requirement(entry, &format!("{label}.requires[{index}]")))
+        .map(|(index, entry)| requirement(entry, &format!("{label}.requires[{index}]"), optional))
         .collect::<Parsed<Vec<_>>>()
         .map(Some)
 }
 
-fn requirement(raw: &Json, label: &str) -> Parsed<Requirement> {
-    let item = fields(
-        raw,
-        &["component", "rationale"],
-        &["through", "decided_by"],
-        label,
-    )?;
+fn requirement(raw: &Json, label: &str, optional: &[&str]) -> Parsed<Requirement> {
+    let item = fields(raw, &["component", "rationale"], optional, label)?;
     let through = match field(item, "through") {
         Some(value) => contract_strings(value, &format!("{label}.through"), false)?,
         None => Vec::new(),

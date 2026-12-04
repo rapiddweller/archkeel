@@ -23,6 +23,7 @@ use archkeel_store::Ingested;
 
 use crate::baseline_frame;
 use crate::contract::{RunTree, Usable};
+use crate::contract_result::ContractResult;
 #[cfg(test)]
 use crate::dual_run::CODE_DIGEST;
 use crate::dual_run::{self, Answered, Phases, ReplyInput, Run, Shared};
@@ -50,7 +51,7 @@ thread_local! {
 struct ScanRequest {
     #[serde(rename = "protocol")]
     _protocol: String,
-    mode: dual_run::RunMode,
+    mode: ScanMode,
     root: String,
     config: String,
     #[serde(default)]
@@ -81,15 +82,55 @@ struct ScanRequest {
     #[serde(default)]
     part_of: Option<PartOfRequest>,
 }
-/// The frame of one scan request. An error is a request that the core cannot read.
-pub(crate) fn answer(
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum ScanMode {
+    Run(dual_run::RunMode),
+    Contract(ContractMode),
+}
+
+#[derive(Clone, Copy, Deserialize)]
+enum ContractMode {
+    #[serde(rename = "contract")]
+    Contract,
+}
+
+pub(crate) enum ScanResult {
+    Measured(Answered),
+    Contract(ContractResult),
+}
+
+/// Read declared architecture or run collection as specified by the scan request.
+pub(crate) fn operation(
     input: &[u8],
     now: &impl Fn() -> Duration,
-) -> Result<Answered, crate::refusal::Error> {
+) -> Result<ScanResult, crate::refusal::Error> {
     let request: ScanRequest = crate::decode::decode(input, PROTOCOL)?;
+    let identity = Identity {
+        root: &request.root,
+        config: &request.config,
+        discover_root: request.discover_root,
+        git_head: request.git_head.as_deref(),
+        dirty: request.dirty,
+    };
+    match request.mode {
+        ScanMode::Contract(ContractMode::Contract) => Ok(ScanResult::Contract(
+            crate::contract_operation::read(&identity, MAX_BYTES),
+        )),
+        ScanMode::Run(mode) => measure(&request, &identity, mode, now).map(ScanResult::Measured),
+    }
+}
+
+fn measure(
+    request: &ScanRequest,
+    identity: &Identity<'_>,
+    mode: dual_run::RunMode,
+    now: &impl Fn() -> Duration,
+) -> Result<Answered, crate::refusal::Error> {
     let clock = request.timings.then_some(now);
     let started = clock.map(|now| now());
-    let mut answered = match of_request(&request, clock) {
+    let mut answered = match of_request(request, identity, mode, clock) {
         Ok(answered) => answered,
         Err(error) => {
             let stop = match error {
@@ -99,7 +140,7 @@ pub(crate) fn answer(
                 },
                 crate::refusal::Error::Request(reason) => dual_run::RunStop::Failed { reason },
             };
-            Answered::stopped_scan(stop, request.mode, request.html)?
+            Answered::stopped_scan(stop, mode, request.html)?
         }
     };
     if request.html && answered.html.is_none() {
@@ -117,28 +158,23 @@ pub(crate) fn answer(
 
 fn of_request(
     request: &ScanRequest,
+    identity: &Identity<'_>,
+    mode: dual_run::RunMode,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    let identity = Identity {
-        root: &request.root,
-        config: &request.config,
-        discover_root: request.discover_root,
-        git_head: request.git_head.as_deref(),
-        dirty: request.dirty,
-    };
-    if let dual_run::RunMode::Discovery = request.mode {
-        return discover(request, &identity, clock);
+    if let dual_run::RunMode::Discovery = mode {
+        return discover(request, identity, clock);
     }
-    match archkeel_collect::read_system(&identity) {
+    match archkeel_collect::read_system(identity) {
         Ok(Some(_)) if request.part_of.is_some() => {
             let reason = "collect: unsupported: --part-of names the system of one part; this configuration is a system document";
             return refused(request, reason).map_err(Into::into);
         }
-        Ok(Some(system)) => return system_run(request, &identity, &system, clock),
+        Ok(Some(system)) => return system_run(request, identity, &system, clock),
         Ok(None) => {}
         Err(refusal) => return refused(request, &refusal.to_string()).map_err(Into::into),
     }
-    one(request, &identity, clock)
+    one(request, identity, clock)
 }
 
 fn discover(
@@ -331,12 +367,15 @@ fn decide(
 }
 
 fn refused(request: &ScanRequest, reason: &str) -> Result<Answered, String> {
+    let ScanMode::Run(mode) = request.mode else {
+        return Err(reason.to_owned());
+    };
     Answered::stopped_scan(
         dual_run::RunStop::Refused {
             reason: reason.to_owned(),
             refusal_kind: dual_run::StopKind::Unsupported,
         },
-        request.mode,
+        mode,
         request.html,
     )
 }
@@ -439,6 +478,10 @@ pub(crate) fn derived(frame: &Value) -> Option<&Value> {
 #[cfg(test)]
 #[path = "scan_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "contract_operation_tests.rs"]
+mod contract_operation_tests;
 
 #[cfg(test)]
 #[path = "scan_symbol_preflight_tests.rs"]

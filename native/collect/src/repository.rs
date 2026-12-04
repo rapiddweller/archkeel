@@ -15,6 +15,10 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+#[path = "repository_directory.rs"]
+mod directory;
+pub use directory::{ContractDirectories, DirectoryReadError};
+
 /// The largest configuration file that the core reads.
 pub(crate) const MAX_CONFIG_BYTES: u64 = 1 << 20;
 /// The work budget of the survey: the most directory entries below the root (AD-406, #1099).
@@ -39,6 +43,14 @@ pub struct ContractFiles {
 }
 
 impl ContractFiles {
+    /// Open the repository boundary for a directory walk without reading a root contract first.
+    pub fn directory(
+        identity: &crate::Identity<'_>,
+        budget: u64,
+    ) -> Result<ContractDirectories, Refusal> {
+        crate::root_of(identity).map(|root| ContractDirectories::new(root, budget))
+    }
+
     pub(crate) fn read(root: Root, path: String, budget: u64) -> Result<Self, Refusal> {
         let bytes = match root.read(&path, budget) {
             Ok(Some((_, bytes))) => bytes,

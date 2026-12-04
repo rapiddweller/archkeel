@@ -13,6 +13,7 @@ use crate::document::{Contract, ParsedContract};
 use crate::model::{Component, ContractDigest};
 use crate::policy::issue::{IssueKind, Place, SourceProblem, TreeError, TreeIssue};
 use crate::policy::reference::{identity, safe};
+use crate::policy::revision::ContractRevision;
 use crate::policy::scope::{
     provenance_paths, record_ids, scope_key, scoped_contract, unsupported_fields,
 };
@@ -58,6 +59,9 @@ record!(
         comparison_digest: ContractDigest,
         /// The comparison of the old and the new contract.
         comparison: Contract,
+        /// The revision of the files read for a directory contract tree.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        revision: Option<ContractRevision>,
     }
 );
 
@@ -76,6 +80,9 @@ struct Walk<R> {
 /// The deepest mount: the bound of the Dart collector (lead decision L-24). Python stops near
 /// depth 984 with a `RecursionError` and gives no verdict.
 pub(crate) const MAX_DEPTH: usize = 900;
+
+/// The legacy request limit is 1,024 inside files plus the root.
+pub(crate) const MAX_DIRECTORY_FILES: usize = 1025;
 
 /// One level of the walk: the mount whose components it visits (the root when `None`), its scope
 /// key, pointer, depth and identity, and the next component to visit.
@@ -175,7 +182,7 @@ fn walk_tree<B: AsRef<[u8]>>(
     if !walk.issues.is_empty() {
         return Err(TreeError::Issues(walk.issues));
     }
-    Ok(finish(root, walk.mounts, walk.paths))
+    Ok(finish(root, walk.mounts, walk.paths, None))
 }
 
 /// The inputs by their repository path, with the resolved path that the shell sends. Each path
@@ -228,8 +235,16 @@ fn joined(first: ContractDigest, rest: impl Iterator<Item = ContractDigest>) -> 
     }
 }
 
-fn finish(root: Contract, mounts: Vec<InsideMount>, paths: BTreeSet<String>) -> ContractTree {
-    let digest = joined(root.digest.clone(), mounts.iter().map(|m| m.digest.clone()));
+pub(crate) fn finish(
+    root: Contract,
+    mounts: Vec<InsideMount>,
+    paths: BTreeSet<String>,
+    revision: Option<ContractRevision>,
+) -> ContractTree {
+    let digest = revision.as_ref().map_or_else(
+        || joined(root.digest.clone(), mounts.iter().map(|m| m.digest.clone())),
+        |revision| revision.digest().clone(),
+    );
     let canonical = mounts.iter().map(|m| m.canonical_digest.clone());
     let comparison_digest = joined(canonical_digest(&root), canonical);
     let mut comparison = root.clone();
@@ -248,6 +263,7 @@ fn finish(root: Contract, mounts: Vec<InsideMount>, paths: BTreeSet<String>) -> 
         digest,
         comparison_digest,
         comparison,
+        revision,
     }
 }
 
