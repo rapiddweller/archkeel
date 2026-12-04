@@ -5,10 +5,43 @@
 
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from .explorer_source import Row, _text
+
+
+@dataclass(frozen=True)
+class ContractRevision:
+    """The contract tree digest and the digest of each contract file."""
+
+    digest: str
+    files: Mapping[str, str]
+
+
+def _target_metadata(
+    connection: sqlite3.Connection, root: Path, revision: ContractRevision
+) -> None:
+    connection.execute("CREATE TABLE contract_revision(digest TEXT NOT NULL,files TEXT NOT NULL)")
+    connection.execute(
+        "INSERT INTO contract_revision VALUES (?,?)", (revision.digest, json.dumps(revision.files))
+    )
+    connection.execute("INSERT INTO analysis VALUES (?,NULL)", (str(root.resolve()),))
+
+
+def _artifact(connection: sqlite3.Connection) -> Row:
+    target = connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='contract_revision'"
+    ).fetchone()
+    if target:
+        digest = connection.execute("SELECT digest FROM contract_revision").fetchone()[0]
+        return {"kind": "target", "contract_revision": digest}
+    has_verdict = connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verdict'"
+    ).fetchone()
+    verified = has_verdict and connection.execute("SELECT 1 FROM verdict").fetchone()
+    return {"kind": "verification" if verified else "discovery"}
 
 
 def _key(domain: str, value: str, part: object = None) -> str:

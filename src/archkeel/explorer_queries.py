@@ -12,6 +12,8 @@ from pathlib import Path
 from .explorer_hierarchy import _element_status
 from .explorer_map import _aggregate_relations, _call_scope, _map_search, _map_view, _open_targets
 from .explorer_records import (
+    ContractRevision,
+    _artifact,
     _calls,
     _coverage,
     _endpoint,
@@ -22,6 +24,7 @@ from .explorer_records import (
     _object,
     _records,
     _source_calls,
+    _target_metadata,
 )
 from .explorer_source import (
     _number,
@@ -155,15 +158,25 @@ def _symbols(
 
 
 def populate(
-    connection: sqlite3.Connection, topology: Row, root: Path, verdict: VerdictRows | None = None
+    connection: sqlite3.Connection,
+    topology: Row,
+    root: Path,
+    verdict: VerdictRows | None = None,
+    *,
+    contract_revision: ContractRevision | None = None,
 ) -> None:
     """Project the same scan as the report and retain its coverage and truncation."""
     if topology.get("version") != 1:
         raise ValueError("unsupported topology version")
     for statement in _SCHEMA:
         connection.execute(statement)
-    _store(connection, verdict)
-    _coverage(connection, topology, root)
+    if contract_revision is None:
+        _store(connection, verdict)
+        _coverage(connection, topology, root)
+    else:
+        if verdict is not None:
+            raise ValueError("a target artifact cannot contain a verdict")
+        _target_metadata(connection, root, contract_revision)
     digests: dict[str, str | None] = {}
 
     def reference(name: str, line: int) -> str:
@@ -372,9 +385,14 @@ def query(
         saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
+        artifact = _artifact(db)
+        if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows"}:
+            return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
-        result = {"snapshot": path.stem, "coverage": json.loads(coverage)}
+        result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
+        if operation == "overview":
+            result["artifact"] = artifact
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
