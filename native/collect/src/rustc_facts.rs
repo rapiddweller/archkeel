@@ -27,6 +27,7 @@ use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
 
 #[path = "rustc_facts_indirect.rs"]
 mod indirect;
+pub(super) use crate::rustc_facts_release_cache::recheck_published;
 pub(super) use indirect::read as read_indirect;
 
 /// Each file of `tools/rustc-facts` that a build needs, with its path inside that crate.

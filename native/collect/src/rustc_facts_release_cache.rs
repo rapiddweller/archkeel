@@ -6,10 +6,65 @@
 
 use archkeel_facts::identity::sha256_hex;
 use std::collections::BTreeMap;
-use std::path::{Component, Path};
+use std::path::Path;
 
 use crate::rustc_facts_job::Job;
-use crate::rustc_facts_records::{check_header, load, ReceiptIdentity};
+use crate::rustc_facts_records::{
+    check_header, load, source_digests, sources_match, ReceiptIdentity,
+};
+use archkeel_facts::type_reach::CompilerReceipts;
+
+pub(super) fn publish(
+    raw: &Path,
+    published: &Path,
+    units: &[String],
+    sealed: Option<&BTreeMap<String, String>>,
+) -> Option<()> {
+    std::fs::create_dir_all(published).ok()?;
+    for unit in units {
+        let name = format!("{unit}.jsonl");
+        let bytes = std::fs::read(raw.join(&name)).ok()?;
+        if sealed.is_some_and(|hashes| hashes.get(&name) != Some(&sha256_hex(&bytes))) {
+            return None;
+        }
+        std::fs::write(published.join(name), bytes).ok()?;
+    }
+    Some(())
+}
+
+pub(super) fn recheck_published(receipts: &mut CompilerReceipts, root: &Path) {
+    for entry in &mut receipts.release.runs {
+        let was_complete = entry.complete;
+        let index = std::fs::read(entry.run.dir.with_extension("index"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Index>(&bytes).ok());
+        entry.complete &= !entry.run.units.is_empty()
+            && index
+                .as_ref()
+                .is_some_and(|index| index.receipts.len() == entry.run.units.len())
+            && entry.run.units.iter().all(|unit| {
+                let name = format!("{unit}.jsonl");
+                let Some(bytes) = std::fs::read(entry.run.dir.join(&name)).ok() else {
+                    return false;
+                };
+                if index.as_ref().and_then(|index| index.receipts.get(&name))
+                    != Some(&sha256_hex(&bytes))
+                {
+                    return false;
+                }
+                std::str::from_utf8(&bytes)
+                    .ok()
+                    .and_then(load)
+                    .is_some_and(|(header, _, decoded)| decoded && sources_match(&header, root))
+            });
+        if was_complete && !entry.complete {
+            eprintln!(
+                "rustc facts: {} published receipts or inputs changed or are unreadable",
+                entry.run.config.cfg_name()
+            );
+        }
+    }
+}
 
 #[derive(PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -24,10 +79,6 @@ enum Profile {
     Release,
 }
 
-fn digest(path: &Path) -> Option<String> {
-    Some(sha256_hex(&std::fs::read(path).ok()?))
-}
-
 fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<String> {
     let bytes = std::fs::read(path).ok()?;
     let text = std::str::from_utf8(&bytes).ok()?;
@@ -35,29 +86,10 @@ fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<String> {
     if !decoded || header["exclude_test_registrations"] != false {
         return None;
     }
-    let files = header["files"].as_array()?;
-    if files.is_empty() {
-        return None;
-    }
-    let mut source_digests = BTreeMap::new();
-    for file in files {
-        let pair = file.as_array()?;
-        if pair.len() != 2 {
-            return None;
-        }
-        let text = pair[0].as_str()?;
-        let name = Path::new(text);
-        if !name
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        {
-            return None;
-        }
-        source_digests.insert(text, digest(&Path::new(job.root).join(name))?);
-    }
+    let source_digests = source_digests(&header, Path::new(job.root))?;
     let inputs = source_digests
         .iter()
-        .map(|(path, digest)| (*path, digest.as_str()))
+        .map(|(path, digest)| (path.as_str(), digest.as_str()))
         .collect();
     check_header(
         &header,
@@ -73,7 +105,11 @@ fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<String> {
     Some(sha256_hex(&bytes))
 }
 
-fn receipt_hashes(raw: &Path, job: &Job<'_>, config: &str) -> Option<BTreeMap<String, String>> {
+pub(super) fn receipt_hashes(
+    raw: &Path,
+    job: &Job<'_>,
+    config: &str,
+) -> Option<BTreeMap<String, String>> {
     let mut hashes = BTreeMap::new();
     for entry in std::fs::read_dir(raw).ok()? {
         let entry = entry.ok()?;
@@ -113,14 +149,21 @@ pub(super) fn seal(
     job: &Job<'_>,
     config: &str,
     keep_written: bool,
-) -> Option<BTreeMap<String, String>> {
+    expected: &BTreeMap<String, String>,
+) -> Option<()> {
     let hashes = receipt_hashes(raw, job, config)?;
+    if &hashes != expected {
+        return None;
+    }
     let data = serde_json::to_vec(&Index {
         profile: Profile::Release,
         keep_written,
         receipts: hashes.clone(),
     })
     .ok()?;
-    std::fs::write(raw.with_extension("index"), data).ok()?;
-    Some(hashes)
+    if std::fs::write(raw.with_extension("index"), data).is_err() {
+        let _ = std::fs::remove_file(raw.with_extension("index"));
+        return None;
+    }
+    Some(())
 }

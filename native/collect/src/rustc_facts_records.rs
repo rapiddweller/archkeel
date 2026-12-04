@@ -6,6 +6,51 @@
 
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::{Component, Path};
+
+pub(super) fn source_digests(build: &Value, root: &Path) -> Option<BTreeMap<String, String>> {
+    let files = build.get("files")?.as_array()?;
+    if files.is_empty() {
+        return None;
+    }
+    let mut digests = BTreeMap::new();
+    for file in files {
+        let [path, _] = file.as_array()?.as_slice() else {
+            return None;
+        };
+        let path = path.as_str()?;
+        if !Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return None;
+        }
+        let bytes = std::fs::read(root.join(path)).ok()?;
+        digests.insert(
+            path.to_owned(),
+            archkeel_facts::identity::sha256_hex(&bytes),
+        );
+    }
+    Some(digests)
+}
+
+pub(super) fn sources_match(build: &Value, root: &Path) -> bool {
+    let Some(current) = source_digests(build, root) else {
+        return false;
+    };
+    build["files"].as_array().is_some_and(|files| {
+        files.iter().all(|file| {
+            let Some([path, digest]) = file.as_array().map(Vec::as_slice) else {
+                return false;
+            };
+            path.as_str()
+                .zip(digest.as_str())
+                .is_some_and(|(path, digest)| {
+                    current.get(path).is_some_and(|value| value == digest)
+                })
+        })
+    })
+}
 
 pub(super) struct ReceiptIdentity<'a> {
     pub(super) rustc: &'a str,
