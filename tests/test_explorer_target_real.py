@@ -1,0 +1,198 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Exercise Target publication against the built Core and real transports."""
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import sys
+from contextlib import ExitStack
+from pathlib import Path
+from queue import Queue
+from threading import Thread
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+import pytest
+
+from archkeel.cli import core_explorer, core_target
+from archkeel.explorer_queries import query
+from archkeel.explorer_store import open_snapshot
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "fixtures"
+
+
+def _copy(tmp_path: Path, name: str) -> Path:
+    return Path(shutil.copytree(FIXTURES / name, tmp_path / name))
+
+
+def _response(url: str, operation: str, **args: str) -> dict:
+    with urlopen(f"{url}api/v1/{operation}?{urlencode(args)}", timeout=10) as response:
+        return json.load(response)
+
+
+@pytest.mark.parametrize("command", ["studio", "explore"])
+@pytest.mark.parametrize("name", ["target-shop", "target-empty"])
+def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name: str) -> None:
+    root = _copy(tmp_path, name)
+    env = os.environ | {"XDG_CACHE_HOME": str(tmp_path / "cache")}
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "archkeel.cli",
+            command,
+            "--target",
+            "--root",
+            str(root),
+            "--no-open",
+            "--json",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    try:
+        assert process.stdout is not None
+        lines: Queue[str] = Queue()
+        Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True).start()
+        result = json.loads(lines.get(timeout=30))
+        assert result["outcome"] == "completed", result
+        url = result["url"]
+        overview = _response(url, "overview")
+        contract = core_target.read_contract(root, release_core)
+        assert overview["artifact"] == {
+            "kind": "target",
+            "contract_revision": contract.revision.digest,
+        }
+        parent = overview["items"][0]
+        assert parent["id"] == ("component:app" if name == "target-shop" else "component:system")
+        children = _response(url, "children", parent=parent["id"])["items"]
+        assert len(children) == (4 if name == "target-shop" else 2)
+        scene = _response(url, "map", parent=parent["id"])
+        assert scene["items"]
+        if name == "target-shop":
+            assert overview["layers"][0]["layers"] == ["Edge", "Adapters", "Core"]
+            assert {group["name"] for group in scene["groups"]} == {"Edge", "Adapters", "Core"}
+            assert any(
+                edge["kind"] == "requires" and edge["origin"] == "declared"
+                for edge in scene["edges"]
+            )
+            assert _response(url, "relations", element=parent["id"])["items"]
+        else:
+            assert all(child["planned"] for child in children)
+        for operation in ("verdict", "verify", "findings", "unknowns", "windows", "rules"):
+            answer = _response(url, operation)
+            assert (answer["status"], answer["reason"]) == ("not_available", "no verification")
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.communicate(timeout=10)
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [
+        ("duplicate", "duplicate_id"),
+        ("unknown", "unknown_reference"),
+        ("old", "invalid_node"),
+        ("malformed", "invalid_node"),
+        ("missing", "missing_root"),
+    ],
+)
+def test_real_refusals_do_not_publish(
+    tmp_path: Path, release_core: Path, kind: str, expected: str
+) -> None:
+    root = _copy(tmp_path, "target-shop")
+    main = root / ".archkeel.json"
+    if kind == "duplicate":
+        main.write_text((root / "cli/.archkeel.json").read_text())
+    elif kind == "unknown":
+        document = json.loads(main.read_text())
+        document["requires"][0]["component"] = "missing"
+        main.write_text(json.dumps(document))
+    elif kind == "old":
+        main.write_text('{"schema_version":"3.26.0","components":[],"rules":[]}')
+    elif kind == "malformed":
+        main.write_text("{")
+    else:
+        main.rename(root / "old.json")
+    cache = tmp_path / "cache"
+    completed = subprocess.run(
+        [sys.executable, "-m", "archkeel.cli", "studio", "--target", "--root", str(root), "--json"],
+        capture_output=True,
+        text=True,
+        env=os.environ | {"XDG_CACHE_HOME": str(cache)},
+        timeout=30,
+        check=False,
+    )
+    result = json.loads(completed.stdout)
+    assert completed.returncode != 0
+    assert result["issues"][0]["kind"] == expected
+    assert result["status"] is None
+    assert not list(cache.rglob("*.sqlite3"))
+
+
+def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monkeypatch) -> None:
+    root = _copy(tmp_path, "target-shop")
+    requests = []
+    exchange = core_target.exchange
+
+    def logged(binary, command, payload):
+        requests.append((command, json.loads(payload)))
+        return exchange(binary, command, payload)
+
+    monkeypatch.setattr(core_target, "exchange", logged)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    with ExitStack() as lease:
+        first = core_target.read_contract(root, release_core)
+        first_path, _ = core_explorer.prepare_target(root, lease, release_core)
+        assert query(first_path, root, "overview", {})["artifact"]["contract_revision"] == (
+            first.revision.digest
+        )
+        with open_snapshot(first_path) as db:
+            files = json.loads(db.execute("SELECT files FROM contract_revision").fetchone()[0])
+        assert files == first.revision.files
+        file = root / "model/.archkeel.json"
+        node = json.loads(file.read_text())
+        node["responsibilities"].append("Name the order.")
+        file.write_text(json.dumps(node))
+        second = core_target.read_contract(root, release_core)
+        second_path, _ = core_explorer.prepare_target(root, lease, release_core)
+        assert query(second_path, root, "overview", {})["artifact"]["contract_revision"] == (
+            second.revision.digest
+        )
+        assert first.revision.digest != second.revision.digest
+    assert [request["mode"] for _, request in requests] == ["contract"] * 4
+
+
+def test_real_mcp_target_without_snapshot(tmp_path: Path, release_core: Path, monkeypatch) -> None:
+    pytest.importorskip("fastmcp")
+    from fastmcp import Client
+    from fastmcp.client.transports import StdioTransport
+
+    root = _copy(tmp_path, "target-shop")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+    async def drive() -> None:
+        transport = StdioTransport(
+            sys.executable, ["-m", "archkeel.explorer_mcp", "--target", "--root", str(root)]
+        )
+        async with Client(transport) as client:
+            overview = (await client.call_tool("overview", {})).structured_content
+            assert overview["artifact"]["kind"] == "target"
+            for name, args in (
+                ("children", {"parent": "component:app"}),
+                ("map", {"parent": "component:app"}),
+                ("relations", {"element": "component:app"}),
+            ):
+                result = await client.call_tool(name, args)
+                assert not result.is_error
+                assert result.structured_content["items"]
+
+    asyncio.run(drive())
