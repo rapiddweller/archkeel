@@ -15,8 +15,17 @@ from test_cli_native_python_imports import BASE, project, rows, verdict
         "import importlib\nimportlib.import_module(name='app')\n",
         "import importlib\nimportlib.import_module(f'app')\n",
         "import importlib\nimportlib.import_module(name=f'app')\n",
+        "__import__(name='app')\n",
+        "__import__(name=f'app', globals={}, locals=None, fromlist=(), level=0)\n",
+        "__import__('app', {}, None, [], level=0)\n",
+        "import importlib\nimportlib.import_module(name='.client', package='app')\n",
+        "import importlib\nimportlib.import_module(package='app', name='.client')\n",
+        "import importlib\nimportlib.import_module('.client', package='app')\n",
+        "import importlib\nimportlib.import_module('.client', 'app')\n",
+        "import importlib\nimportlib.import_module(name=f'.client', package=f'app')\n",
+        "import importlib\nimportlib.import_module('app', package='app')\n",
+        "import importlib\nimportlib.import_module(name='app', package=None)\n",
     ],
-    ids=["keyword", "constant-f-string", "keyword-f-string"],
 )
 def test_written_literal_loader_target_fails(
     release_core: Path, tmp_path: Path, source: str
@@ -36,6 +45,13 @@ def test_written_literal_loader_target_fails(
         "import importlib\nargs = ('app',)\nimportlib.import_module(*args)\n",
         "import importlib\nimportlib.import_module('a' + 'pp')\n",
         "import importlib\nname = 'app'\nimportlib.import_module(name)\n",
+        "import importlib\npackage = 'app'\nimportlib.import_module(name='.client', package=package)\n",
+        "level = 0\n__import__(name='app', level=level)\n",
+        "__import__('app', name='app')\n",
+        "import importlib\nimportlib.import_module('app', name='app')\n",
+        "__import__(name='app', fromlist=['client'])\n",
+        "__import__(name='app', level=1)\n",
+        "g = {}\n__import__(name='app', globals=g)\n",
     ],
 )
 def test_computed_loader_target_stays_a_window(
