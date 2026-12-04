@@ -66,3 +66,47 @@ def test_class_write_has_a_window_at_its_site(
         )
         for gap in frame["collection_gaps"]
     )
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        "class Local:\n    def patch(self):\n        self.page = lambda self: 'secret'\n"
+        "Local.patch(Store)\n",
+        "class Local:\n    def __new__(cls): return Store\n"
+        "receiver = Local()\nreceiver.page = lambda self: 'secret'\n",
+    ],
+    ids=["method-parameter", "constructor-returns-class"],
+)
+def test_unbounded_receivers_have_a_window(release_core: Path, tmp_path: Path, patch: str) -> None:
+    root = project(
+        tmp_path,
+        {
+            "src/app/__init__.py": "",
+            "src/app/service.py": STORE,
+            "src/app/client.py": IMPORTED,
+            "src/app/patch.py": "from app.service import Store\n" + patch,
+        },
+        contract_rules=[],
+    )
+    contract_path = root / "architecture-contract.json"
+    contract = json.loads(contract_path.read_text())
+    contract["schema_version"] = "3.7.0"
+    contract["components"] = [component("app", ["app"])]
+    contract_path.write_text(json.dumps(contract))
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import app.patch; from app.client import run; assert run() == 'secret'",
+        ],
+        cwd=root / "src",
+        check=True,
+    )
+    frame = verdict(release_core, root, "report")["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert any(
+        gap["reason"] == "escaped_write: module namespace can change"
+        and any(frame["locations"][site]["path"] == "src/app/patch.py" for site in gap["evidence"])
+        for gap in frame["collection_gaps"]
+    )

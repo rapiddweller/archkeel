@@ -15,7 +15,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
-use super::super::module_scopes::{definition, resolve, Resolved, Scope};
+use super::super::module_scopes::{definition, resolve, unbounded_receiver, Resolved, Scope};
 use super::super::{binders::Binders, statement, uses_scan::Scan};
 use crate::module::{import_bindings, EvidenceMap, Module};
 
@@ -163,7 +163,6 @@ pub(super) struct Uses<'s, 'm> {
 #[derive(PartialEq, Eq)]
 pub(super) enum Local {
     Import,
-    Alias,
 }
 
 impl Uses<'_, '_> {
@@ -309,37 +308,30 @@ impl Uses<'_, '_> {
             )
     }
 
-    fn alias_write(&mut self, node: &ExprAttribute, expr: &Expr) -> bool {
-        let Expr::Name(name) = &*node.value else {
-            return false;
-        };
-        if node.ctx.is_load()
-            || self.in_class
-            || self.local.get(name.id.as_str()) != Some(&Local::Alias)
-        {
-            return false;
-        }
-        self.record_operation(expr, RouteWithheld::EscapedWrite, Vec::new());
-        true
-    }
-
-    fn foreign_value_write(&mut self, node: &ExprAttribute, expr: &Expr) -> bool {
+    fn foreign_value_write(&mut self, node: &ExprAttribute, expr: &Expr) {
         if node.ctx.is_load() {
-            return false;
+            return;
         }
         let foreign = match &*node.value {
-            Expr::Name(name) => resolve(&self.scopes, name.id.as_str()) == Resolved::Imported,
-            Expr::Attribute(base) => {
-                base.attr.as_str() == "__class__"
-                    || (!self.denotes(&base.value).is_empty()
-                        && self.denotes(&node.value).is_empty())
-            }
-            _ => false,
+            Expr::Name(name) => unbounded_receiver(&self.scopes, name.id.as_str()),
+            Expr::List(_)
+            | Expr::Tuple(_)
+            | Expr::Set(_)
+            | Expr::Dict(_)
+            | Expr::ListComp(_)
+            | Expr::SetComp(_)
+            | Expr::DictComp(_)
+            | Expr::Generator(_)
+            | Expr::StringLiteral(_)
+            | Expr::BytesLiteral(_)
+            | Expr::NumberLiteral(_)
+            | Expr::BooleanLiteral(_)
+            | Expr::NoneLiteral(_) => false,
+            _ => true,
         };
         if foreign {
             self.record_operation(expr, RouteWithheld::EscapedWrite, Vec::new());
         }
-        foreign
     }
 
     fn module_import(&self, name: &str) -> bool {
@@ -352,25 +344,7 @@ impl Uses<'_, '_> {
                 .is_some_and(|module| self.scan.modules.contains(module.as_str()))
     }
 
-    fn assigned(&self, stmt: &Stmt) -> Option<String> {
-        let Stmt::Assign(assign) = stmt else {
-            return None;
-        };
-        let ([Expr::Name(target)], Expr::Name(value)) = (assign.targets.as_slice(), &*assign.value)
-        else {
-            return None;
-        };
-        let name = target.id.as_str();
-        (self.local.get(value.id.as_str()) == Some(&Local::Import)
-            && self.binders.count(name) == Some(1))
-        .then(|| name.to_owned())
-    }
-
     fn learn(&mut self, stmt: &Stmt, introduced: &mut Vec<String>) {
-        if let Some(name) = self.assigned(stmt) {
-            introduced.push(name.clone());
-            self.local.insert(name, Local::Alias);
-        }
         for name in import_bindings(stmt) {
             if self.module_import(&name) {
                 introduced.push(name.clone());
@@ -443,12 +417,10 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
             _ => {}
         }
         if let Expr::Attribute(node) = expr {
-            if self.alias_write(node, expr)
-                || self.attribute(node, expr)
-                || self.foreign_value_write(node, expr)
-            {
+            if self.attribute(node, expr) {
                 return;
             }
+            self.foreign_value_write(node, expr);
         }
         let bare = self.denotes(expr);
         if !bare.is_empty() {

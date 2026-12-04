@@ -258,21 +258,23 @@ fn each_simple_alias_write_is_a_writer_site() {
 }
 
 #[test]
-fn an_unproved_alias_keeps_the_escape_without_a_writer_claim() {
-    for writer in [
-        "from app import lib\np = lib\np = other\np.f = 1\n",
-        "from app import lib\np = lib\nq = p\nq.f = 1\n",
-        "from app import lib\nif flag:\n    p = lib\np.f = 1\n",
-        "from app import lib\nclass Scope:\n    p = lib\n    def patch(self):\n        p.f = 1\n",
-        "from app import lib\np = lib\nclass Scope:\n    p: Thing\n    def patch(self):\n        p.f = 1\n",
+fn an_assignment_bound_write_keeps_the_escape_and_writer() {
+    // AD-2260: the assignment does not show the receiver at the write.
+    for (writer, expected) in [
+        ("from app import lib\np = lib\np = other\np.f = 1\n", true),
+        ("from app import lib\np = lib\nq = p\nq.f = 1\n", true),
+        ("from app import lib\nif flag:\n    p = lib\np.f = 1\n", true),
+        ("from app import lib\nclass Scope:\n    p = lib\n    def patch(self):\n        p.f = 1\n", true),
+        ("from app import lib\np = lib\nclass Scope:\n    p: Thing\n    def patch(self):\n        p.f = 1\n", true),
     ] {
         let found = surveyed(&[("src/app/lib.py", ""), ("src/app/writer.py", writer)]);
         assert!(found.unknowns.iter().any(|gap| gap.title.contains("without locating a write")), "{writer}");
-        assert!(
-            !found.unknowns.iter().any(|gap| {
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
                 gap.data.data().runtime_site_kind
                     == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
             }),
+            expected,
             "{writer}"
         );
     }
