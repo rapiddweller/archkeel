@@ -60,6 +60,8 @@ def test_target_shows_its_revision_and_no_source_checks(
         page.evaluate("document.querySelector('.map-tile.planned [data-element]').click()")
         page.evaluate("document.getElementById('inspector-toggle').click()")
         page.wait("document.getElementById('details').innerText.includes('Planned public surface')")
+        assert not re.search(r"Explain flow", page.evaluate("document.body.innerText"))
+        assert page.evaluate("document.getElementById('story').hidden")
 
 
 def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(

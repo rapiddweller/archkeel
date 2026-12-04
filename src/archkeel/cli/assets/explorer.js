@@ -234,7 +234,9 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         appendSelectionNotes(item, showAggregates);
         if (derivedMapGroup(item))
             return;
-        details.append(storyChat(item.id), element("h3", "Connections"));
+        if (!isTarget())
+            details.append(storyChat(item.id));
+        details.append(element("h3", "Connections"));
         const overviewView = state.view;
         async function load(cursor = "") {
             const result = await api("relations", { element: item.id, limit: 30, cursor });

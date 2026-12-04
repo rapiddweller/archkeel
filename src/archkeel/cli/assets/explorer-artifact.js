@@ -8,7 +8,8 @@ export async function loadArtifact() {
     for (const id of ["native-report", "rule-verdicts"])
         get(id).hidden = !hasVerdicts();
     const banner = get("artifact-banner");
-    const target = state.artifact.kind === "target";
+    const target = isTarget();
+    get("story").hidden = target;
     banner.hidden = !target;
     if (!target)
         return;
