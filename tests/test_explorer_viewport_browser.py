@@ -186,10 +186,12 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                     page.wait(
                         f"document.querySelectorAll('.map-plane .uml-card').length === {components}"
                     )
-                    assert page.evaluate(_BADGE_FITS)
                     assert page.evaluate("document.getElementById('notice').textContent")
                     page.evaluate("document.querySelector('.map-plane .uml-card').click()")
+                    page.evaluate("document.getElementById('inspector-toggle').click()")
                     page.wait("!document.getElementById('details').hidden")
+                    details = page.evaluate("document.getElementById('details').innerText")
+                    assert "1,234,567" in details
                     assert page.evaluate(_MEASURE)["workspace"] == [0, 1440, 900]
                     page.evaluate("document.getElementById('inspector-toggle').click()")
                     page.send(
@@ -270,7 +272,7 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         right_pane = geometry["details"]
                         if left_pane and width > 860:
                             body_left = left_pane[2]
-                        if mode == "story" and right_pane and width > 740:
+                        if right_pane and (mode == "map" or width > 740):
                             assert right_pane[2] - right_pane[0] <= 360, geometry
                             body_right = right_pane[0]
                         assert [left, right] == [body_left, body_right], (mode, geometry)
@@ -324,14 +326,4 @@ _MOBILE_DEFAULTS = """(() => {
     return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth &&
       document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.id === id;
   });
-})()"""
-
-_BADGE_FITS = """(() => {
-  const badge = document.querySelector('.uml-head .map-call-count');
-  const text = new Range();
-  text.selectNodeContents(badge);
-  const card = badge.closest('.uml-card').getBoundingClientRect();
-  const {right, bottom} = text.getBoundingClientRect();
-  return right <= card.right && bottom <= card.bottom &&
-    text.getBoundingClientRect().height > parseFloat(getComputedStyle(badge).lineHeight);
 })()"""
