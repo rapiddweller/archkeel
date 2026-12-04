@@ -128,8 +128,174 @@ fn a_cargo_config_file_cannot_change_the_cfg_of_the_facts() {
             assert!(text.lines().next().unwrap().contains("\"cfg_args\":[]"));
         }
     }
-    let log = std::fs::read_to_string(work.join("indirect-release/default.log")).unwrap();
+    let log = std::fs::read_to_string(work.join("indirect-release/default/cargo.log")).unwrap();
     assert!(log.contains("archkeel-rustc-facts: completed unit t"));
+}
+
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
+fn production_receipts_are_reused_only_when_their_inputs_match() {
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = scratch("release-cache");
+    let tools = real_tools();
+    let dir = scratch("release-workspace");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"release_cache_probe\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"release_cache_probe\"\nversion = \"0.0.0\"\n",
+    )
+    .unwrap();
+    let source = dir.join("src/lib.rs");
+    let asset = dir.join("src/asset.bin");
+    std::fs::write(&asset, [0xff, 0x01]).unwrap();
+    std::fs::write(
+        &source,
+        "pub static DATA: &[u8] = include_bytes!(\"asset.bin\");\npub fn value() -> u8 { 1 }\n",
+    )
+    .unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let manifest = dir.join("Cargo.toml");
+    let run = || {
+        tools
+            .produce(&dir, &manifest, &cache)
+            .map_err(|error| error.describe())
+            .unwrap()
+    };
+    let first = run();
+    assert!(first.release.runs.iter().all(|run| run.complete));
+    let base = work_dirs(&cache).remove(0).join("indirect-release/default");
+    assert!(
+        base.join("raw.index").is_file(),
+        "the cold receipt was not sealed"
+    );
+    let first_text = facts_of(&first.release.runs[0].run, "release_cache_probe");
+    assert!(first_text.contains(&archkeel_facts::identity::sha256_hex(&[0xff, 0x01])));
+    let warm = run();
+    assert!(warm.release.runs.iter().all(|run| run.complete));
+    assert_eq!(
+        first_text,
+        facts_of(&warm.release.runs[0].run, "release_cache_probe")
+    );
+    let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
+    assert!(!log.contains("Compiling release_cache_probe"));
+    std::fs::write(&asset, [0xff, 0x02]).unwrap();
+    let edited_asset = run();
+    assert!(edited_asset.release.runs.iter().all(|run| run.complete));
+    assert!(
+        facts_of(&edited_asset.release.runs[0].run, "release_cache_probe")
+            .contains(&archkeel_facts::identity::sha256_hex(&[0xff, 0x02]))
+    );
+    std::fs::write(
+        &source,
+        "pub static DATA: &[u8] = include_bytes!(\"asset.bin\");\npub fn value(f: fn() -> u8) -> u8 { f() }\n",
+    )
+    .unwrap();
+    let edited = run();
+    assert!(edited.release.runs.iter().all(|run| run.complete));
+    assert_ne!(
+        first_text,
+        facts_of(&edited.release.runs[0].run, "release_cache_probe")
+    );
+    assert!(
+        facts_of(&edited.release.runs[0].run, "release_cache_probe").contains("\"indirect_call\"")
+    );
+    let raw = base.join("raw");
+    let file = std::fs::read_dir(&raw)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(&file, "corrupt").unwrap();
+    let repaired = run();
+    assert!(repaired.release.runs.iter().all(|run| run.complete));
+    assert_ne!(std::fs::read_to_string(&file).unwrap(), "corrupt");
+    changed_bindings_rebuild(&run, &base, &raw, &file);
+    std::fs::remove_file(&file).unwrap();
+    assert!(run().release.runs.iter().all(|run| run.complete));
+    #[cfg(unix)]
+    failed_rebuild_does_not_publish_old_receipts(&raw, &cache, &dir, &manifest);
+}
+
+#[cfg(unix)]
+fn failed_rebuild_does_not_publish_old_receipts(
+    raw: &Path,
+    cache: &Path,
+    dir: &Path,
+    manifest: &Path,
+) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(raw.with_extension("index"), "corrupt").unwrap();
+    let wrapper = cache.join("refuse-clean");
+    let rustup = PathBuf::from(std::env::var("HOME").unwrap()).join(".cargo/bin/rustup");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nif [ \"$4\" = clean ]; then exit 1; fi\nexec \"{}\" \"$@\"\n",
+            rustup.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let blocked = FactsTools { rustup: wrapper }
+        .produce(dir, manifest, cache)
+        .map_err(|error| error.describe())
+        .unwrap();
+    assert!(!blocked.release.runs[0].complete);
+    assert!(blocked.release.runs[0].run.units.is_empty());
+}
+
+fn changed_bindings_rebuild(
+    run: &impl Fn() -> CompilerReceipts,
+    base: &Path,
+    raw: &Path,
+    file: &Path,
+) {
+    for (field, wrong) in [
+        ("driver_sha256", serde_json::json!("wrong")),
+        ("rustc", serde_json::json!("wrong")),
+        ("target_triple", serde_json::json!("wrong")),
+        ("cfg", serde_json::json!("wrong")),
+        ("cargo_lock_sha256", serde_json::json!("wrong")),
+        ("unit", serde_json::json!("wrong")),
+        ("exclude_test_registrations", serde_json::json!(true)),
+    ] {
+        let text = std::fs::read_to_string(file).unwrap();
+        let (header, rows) = text.split_once('\n').unwrap();
+        let mut header: Value = serde_json::from_str(header).unwrap();
+        header[field] = wrong;
+        let changed = format!("{}\n{rows}", serde_json::to_string(&header).unwrap());
+        std::fs::write(file, changed.as_bytes()).unwrap();
+        let index = raw.with_extension("index");
+        let mut contents: Value = serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+        contents["receipts"][file.file_name().unwrap().to_str().unwrap()] =
+            serde_json::json!(archkeel_facts::identity::sha256_hex(changed.as_bytes()));
+        std::fs::write(&index, serde_json::to_vec(&contents).unwrap()).unwrap();
+        let repaired = run();
+        assert!(
+            repaired.release.runs.iter().all(|run| run.complete),
+            "{field}"
+        );
+        let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
+        assert!(log.contains("Compiling release_cache_probe"), "{field}");
+    }
+    for (field, wrong) in [
+        ("profile", serde_json::json!("Debug")),
+        ("keep_written", serde_json::json!(false)),
+    ] {
+        let index = raw.with_extension("index");
+        let mut contents: Value = serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+        contents[field] = wrong;
+        std::fs::write(&index, serde_json::to_vec(&contents).unwrap()).unwrap();
+        assert!(run().release.runs.iter().all(|run| run.complete), "{field}");
+        let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
+        assert!(log.contains("Compiling release_cache_probe"), "{field}");
+    }
 }
 
 /// A `[env]` table of the repository that forces the variables of the driver. The producer sets them with

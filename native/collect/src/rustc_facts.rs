@@ -402,6 +402,11 @@ pub(super) fn produce_for_scan(
     cache::prepare_work(&work, &identity).map_err(Unavailable::Cache)?;
     cache::prune_work(&work);
     let root = format!("{}/", scan_root.display());
+    let target_triple = rustc
+        .lines()
+        .find_map(|l| l.strip_prefix("host: "))
+        .unwrap_or_default()
+        .to_string();
     let job = Job {
         rustup: &tools.rustup,
         channel,
@@ -409,6 +414,8 @@ pub(super) fn produce_for_scan(
         driver: &binary,
         root: &root,
         driver_sha256: &sha,
+        rustc: &rustc,
+        target_triple: &target_triple,
         lock_sha256: &lock_sha256,
         identity: &identity,
         work: &work,
@@ -430,11 +437,6 @@ pub(super) fn produce_for_scan(
     let release = indirect::build(&job, !runs.is_empty());
     drop(work_guard);
     cache::prune_work(&work);
-    let target_triple = rustc
-        .lines()
-        .find_map(|l| l.strip_prefix("host: "))
-        .unwrap_or_default()
-        .to_string();
     let receipts = CompilerReceipts {
         rustc,
         target_triple,

@@ -7,7 +7,8 @@
 use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
-use crate::rustc_facts_records::load;
+use crate::rustc_facts_records::{check_header, load, ReceiptIdentity};
+use crate::rustc_facts_release_cache as release_cache;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
@@ -33,7 +34,7 @@ pub(super) fn build(job: &Job<'_>, keep_written: bool) -> ReleaseReceipts {
         .flatten()
         .map(|config| {
             let (dir, units, complete) =
-                build_receipt(job, &config, keep_written).unwrap_or_default();
+                build_receipt(job, &config, keep_written, false).unwrap_or_default();
             ReleaseRun {
                 run: CompilerRun { config, dir, units },
                 complete,
@@ -51,9 +52,11 @@ fn build_receipt(
     job: &Job<'_>,
     config: &Config,
     keep_written: bool,
+    force: bool,
 ) -> Option<(PathBuf, Vec<String>, bool)> {
-    let base = job.work.join("indirect-release");
-    let raw = job.published.join("indirect").join(config.dir_name());
+    let base = job.work.join("indirect-release").join(config.dir_name());
+    let raw = base.join("raw");
+    let published = job.published.join("indirect").join(config.dir_name());
     let target = base.join("target");
     let run = |subcommand| {
         let mut cmd = sealed(job.rustup, job.channel, subcommand);
@@ -63,20 +66,25 @@ fn build_receipt(
             .env("CARGO_TARGET_DIR", &target);
         cmd
     };
-    // Clean only the workspace members: each configuration rebuilds them and keeps the dependencies.
-    if target.is_dir()
-        && !run("clean")
-            .arg("--release")
-            .output()
-            .ok()?
-            .status
-            .success()
-    {
-        return None;
+    let hit = !force && release_cache::valid(&raw, job, &config.cfg_name(), keep_written);
+    if !hit {
+        if target.is_dir()
+            && !run("clean")
+                .arg("--release")
+                .output()
+                .ok()?
+                .status
+                .success()
+        {
+            return None;
+        }
+        if raw.try_exists().ok()? {
+            std::fs::remove_dir_all(&raw).ok()?;
+        }
     }
     std::fs::create_dir_all(&base).ok()?;
     std::fs::create_dir_all(&raw).ok()?;
-    let log = base.join(format!("{}.log", config.dir_name()));
+    let log = base.join("cargo.log");
     let mut cmd = run("build");
     cmd.args(["--release", "--message-format=json"])
         .args(flags(config))
@@ -102,8 +110,29 @@ fn build_receipt(
     )?;
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
+    if output.status.success() && !matched && !force {
+        return build_receipt(job, config, keep_written, true);
+    }
     let complete = output.status.success() && matched;
-    Some((raw, units, complete))
+    let sealed = complete
+        .then(|| release_cache::seal(&raw, job, &config.cfg_name(), keep_written))
+        .flatten();
+    if hit && sealed.is_none() {
+        return build_receipt(job, config, keep_written, true);
+    }
+    std::fs::create_dir_all(&published).ok()?;
+    for unit in &units {
+        let name = format!("{unit}.jsonl");
+        let bytes = std::fs::read(raw.join(&name)).ok()?;
+        if sealed
+            .as_ref()
+            .is_some_and(|hashes| hashes.get(&name) != Some(&sha256_hex(&bytes)))
+        {
+            return None;
+        }
+        std::fs::write(published.join(name), bytes).ok()?;
+    }
+    Some((published, units, complete))
 }
 
 /// Cargo reports target roots even when the final artifact name has no metadata suffix.
@@ -325,7 +354,17 @@ fn read_unit(
 ) -> Option<UnitObservation> {
     let text = std::fs::read_to_string(dir.join(format!("{}.jsonl", identity.0))).ok()?;
     let (header, rows, decoded) = load(&text)?;
-    let files = check_header(&header, identity, receipts, inputs)?;
+    let files = check_header(
+        &header,
+        identity,
+        ReceiptIdentity {
+            rustc: &receipts.rustc,
+            target: &receipts.target_triple,
+            driver: &receipts.driver_sha256,
+            lock: &receipts.cargo_lock_sha256,
+        },
+        inputs,
+    )?;
     let mut observed = BTreeMap::new();
     let finished = observe(&rows, &mut observed);
     Some((files, observed, decoded && finished))
@@ -347,46 +386,6 @@ fn record_configured(
 
 fn unit_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
-}
-
-fn check_header(
-    build: &Value,
-    (unit, config): (&str, &str),
-    receipts: &CompilerReceipts,
-    inputs: &BTreeMap<&str, &str>,
-) -> Option<Vec<(String, String)>> {
-    if build.get("k")?.as_str()? != "build"
-        || build.get("schema")?.as_u64()? != 1
-        || build.get("unit")?.as_str()? != unit
-        || build.get("test")?.as_bool()?
-        || build.get("cfg")?.as_str()? != config
-    {
-        return None;
-    }
-    for (key, expected) in [
-        ("rustc", &receipts.rustc),
-        ("target_triple", &receipts.target_triple),
-        ("driver_sha256", &receipts.driver_sha256),
-        ("cargo_lock_sha256", &receipts.cargo_lock_sha256),
-    ] {
-        if build.get(key)?.as_str()?.trim() != expected.trim() {
-            return None;
-        }
-    }
-    let files = build.get("files")?.as_array()?;
-    files
-        .iter()
-        .map(|file| {
-            let [path, digest] = file.as_array()?.as_slice() else {
-                return None;
-            };
-            let (path, digest) = (path.as_str()?, digest.as_str()?);
-            if inputs.get(path).is_some_and(|observed| *observed != digest) {
-                return None;
-            }
-            Some((path.to_owned(), digest.to_owned()))
-        })
-        .collect()
 }
 
 fn observe(rows: &[Value], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> bool {

@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import shutil
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -71,6 +72,30 @@ def test_a_scan_without_the_key_reads_no_facts_and_adds_no_gap(
 
 def _facts_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+
+
+@needs_rustc_dev
+def test_warm_compiler_receipts_keep_the_cold_frame_coverage_and_verdict(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _facts_run(tmp_path, monkeypatch)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=True)
+    cold = validate(root)["frame"]
+    warm = validate(root)["frame"]
+    assert warm["status"] == cold["status"]
+    assert warm["rules"] == cold["rules"]
+    cold_coverage = deepcopy(cold["coverage"])
+    warm_coverage = deepcopy(warm["coverage"])
+    for coverage in (cold_coverage, warm_coverage):
+        proven = False
+        for part in coverage:
+            inventory = part.get("source_observations", {}).get("compiler_indirect_calls")
+            if inventory is not None:
+                proven |= bool(inventory.get("provenance"))
+                inventory.pop("milliseconds", None)
+        assert proven
+    assert warm_coverage == cold_coverage
 
 
 def test_a_scan_that_asks_for_facts_without_the_premise_does_not_pass(
