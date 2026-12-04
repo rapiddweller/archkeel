@@ -43,7 +43,9 @@ The collector marks a signature incomplete if its positions do not bind uniquely
 This includes signatures over 4,096 bytes and comments or literals that prevent a safe check.
 An incomplete signature has no position claims.
 Calls with no direct source proof remain unresolved.
-A resolved name can remain unlinked. For example, an alias can name a function whose declaration does not match the written path.
+A call through a renamed import (`use x::f as g; g()`) is resolved but not linked.
+The witness requires the written callee name to equal the declaration name.
+A later decision may bind the call through the written alias.
 Calls stay unlinked when the callee does not fit on one bounded source line.
 Comments or literals elsewhere on that line do not prevent a link.
 
