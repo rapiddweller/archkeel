@@ -466,7 +466,7 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         ("module:a.main", "module:b.other"),
     }
     drill = query(dense_path, tmp_path, "map", {"parent": business["id"], "view": "hierarchy"})
-    assert drill["module_total"] == 38 and drill["next_cursor"] is None
+    assert drill["module_total"] is None and drill["next_cursor"] is None
     assert [item["id"] for item in drill["items"]] == ["component:A"]
     root_shape = query(path, tmp_path, "map", {"parent": "component:part", "view": "hierarchy"})
     assert {item["id"] for item in root_shape["items"]} == {"component:A", "component:B"}

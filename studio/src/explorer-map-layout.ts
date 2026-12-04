@@ -1,13 +1,13 @@
 import { canvas, cards, details, get, showError, viewport } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 import { api } from "./studio-api.js";
-import type { MapResponse, StudioEdge, StudioItem } from "./studio-model.js";
+import type { MapEdge, MapResponse, StudioEdge, StudioItem } from "./studio-model.js";
 
 type LayoutMode = "groups" | "down" | "right";
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
 type Bounds = { left: number; right: number; top: number; bottom: number };
-type RoutedEdge = StudioEdge & { target: string };
+type RoutedEdge = MapEdge & { target: string };
 type LayoutNode = Size & { id: string; children?: LayoutNode[]; layoutOptions?: Record<string, string> };
 type LayoutGraph = {
   id: string;

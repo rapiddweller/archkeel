@@ -44,7 +44,8 @@ require('./native/report/assets/explorer/report-placement.js');
   const nodes = [2, 0, 1].map(rank => ({id: `LAYER:${rank}`, layerRank: rank}));
   const result = await ArchkeelReportPlacement.layoutAtlas({
     componentOverview: true, parentId: null, nodes,
-    edges: [{id: 'import', layoutId: 'import', source: 'LAYER:2', target: 'LAYER:0', label: 'import'}],
+    edges: [{id: 'import', layoutId: 'import',
+      source: 'LAYER:2', target: 'LAYER:0', label: 'import'}],
     components: [],
     cardWidth: 200, cardHeights: {'LAYER:0': 150, 'LAYER:1': 150, 'LAYER:2': 150},
   });
