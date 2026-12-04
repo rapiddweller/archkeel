@@ -97,6 +97,8 @@ pub enum TrojanHorseProblem {
     Repeated(Vec<String>),
     /// The word names no form of a trojan horse.
     Form,
+    /// An occurrence count does not identify an operation.
+    LegacyCount,
     /// The record names a `scope` and no `statement`: a name in a scope does not show that the code
     /// of the site is the code that was reviewed (AD-1480).
     ScopeWithoutStatement,
@@ -124,6 +126,7 @@ impl TrojanHorseProblem {
             TrojanHorseProblem::Ambiguous(_) => GapKind::TrojanHorseReachAmbiguous,
             TrojanHorseProblem::Repeated(_) => GapKind::TrojanHorseReachRepeated,
             TrojanHorseProblem::Form
+            | TrojanHorseProblem::LegacyCount
             | TrojanHorseProblem::ScopeWithoutStatement
             | TrojanHorseProblem::ChangesOutside(_)
             | TrojanHorseProblem::LoadsNothing(_)
@@ -150,12 +153,18 @@ impl TrojanHorseProblem {
                     format!("{base}. The module has: {near}")
                 }
             }
-            TrojanHorseProblem::Ambiguous(n) => format!("matches {n} trojan horses; name the site by its scope and its line, or state `count`; the declaration is not applied"),
+            TrojanHorseProblem::Ambiguous(n) => format!("matches {n} trojan horses; name one site by its scope and line; the declaration is not applied"),
             TrojanHorseProblem::Repeated(o) => format!("names a trojan horse that {} also name; the declarations of the trojan horse are not applied", o.join(", ")),
             TrojanHorseProblem::Form => format!(
                 "names no form of a trojan horse; the forms are {}; the declaration is not applied",
                 TrojanHorseForm::ALL.map(TrojanHorseForm::word).join(", ")
             ),
+            TrojanHorseProblem::LegacyCount => "uses `count`, which cannot identify an operation; \
+                the declaration is not applied. Remove this record. Use a written dependency or \
+                leave the window open. For a uniquely witnessed operation, use one entry in \
+                `declarations.window_patterns` (schema 3.25.0 or later) when the run can verify \
+                an independent human approval"
+                .to_owned(),
             TrojanHorseProblem::ScopeWithoutStatement => "names a `scope` and no `statement`: a name in a scope does not show that the code of the site is the code that was reviewed. Add the `statement` hash that the collector prints for the site (an unmatched record lists it), or drop the `scope` and name the site by its `line`; the declaration is not applied".to_owned(),
             TrojanHorseProblem::ChangesOutside(prefix) => format!(
                 "changes {prefix}, which holds no module of the scan; a change outside the \

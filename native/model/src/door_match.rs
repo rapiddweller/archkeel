@@ -83,17 +83,13 @@ fn anchor_is(horse: &TrojanHorse<'_>, declaration: &Declaration) -> bool {
             .is_none_or(|hash| horse.statement == Some(hash))
 }
 
-/// The trojan horses that a declaration names (AD-664, AD-1052, AD-1480). With a `scope` or a
-/// `statement` the anchor is the module, the form or name, the scope and the statement hash, and the
-/// `line` is a hint: when the scope holds
-/// exactly `count` such sites they are the sites, wherever their lines are. When it holds more,
-/// the line picks among them. Without a `scope` the line must equal the line of the site, and a `statement` is an extra
-/// condition.
+/// The legacy reach candidates (AD-664, AD-1052, AD-1480). With a `scope`, use the line hint only
+/// to select a unique candidate when the anchor matches multiple sites. Without a `scope`,
+/// the line must match exactly.
 pub fn sites_of<'a, 'f>(
     horses: &'a [TrojanHorse<'f>],
     declaration: &Declaration,
     form: Option<TrojanHorseForm>,
-    count: usize,
 ) -> Vec<&'a TrojanHorse<'f>> {
     let line_is = |horse: &&TrojanHorse<'_>| {
         declaration
@@ -107,11 +103,11 @@ pub fn sites_of<'a, 'f>(
     if declaration.scope().is_none() {
         return anchored.into_iter().filter(line_is).collect();
     }
-    if anchored.len() <= count {
+    if anchored.len() <= 1 {
         return anchored;
     }
     let by_line: Vec<&TrojanHorse<'_>> = anchored.iter().copied().filter(line_is).collect();
-    if by_line.len() == count {
+    if by_line.len() == 1 {
         by_line
     } else {
         anchored

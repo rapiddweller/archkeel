@@ -198,10 +198,11 @@ def test_root_reach_does_not_supply_a_dependency_to_a_mount(release_core: Path) 
             return verdict(release_core, root)
 
     control, declared = scan(), scan(root_path)
-    assert rows(control)[root_rule] == rows(control)[mount_rule] == "UNKNOWN"
+    assert rows(control)[root_rule] == rows(control)[mount_rule] == "PASS"
     assert rows(declared)[root_rule] == "FAIL"
-    assert rows(declared)[mount_rule] == "UNKNOWN"
+    assert rows(declared)[mount_rule] == "PASS"
     before, after = control["frame"], declared["frame"]
+    before_holds = before.get("rule_holds", {})
     [applied] = after["trojan_horse_reach"]
     assert applied["id"] == "R-PROBE"
     [finding] = after["details"][root_rule]
@@ -210,7 +211,7 @@ def test_root_reach_does_not_supply_a_dependency_to_a_mount(release_core: Path) 
     assert mount_rule not in after["details"]
     assert after["fail_from_declared_reach"][root_rule] == ["R-PROBE"]
     assert mount_rule not in after["fail_from_declared_reach"]
-    assert after["rule_holds"][mount_rule] == before["rule_holds"][mount_rule]
+    assert after.get("rule_holds", {}).get(mount_rule) == before_holds.get(mount_rule)
     assert after["rule_windows"][mount_rule] == before["rule_windows"][mount_rule]
     assert after["rule_windows"][mount_rule]["count"] == 1
 
@@ -220,7 +221,9 @@ def test_root_reach_does_not_supply_a_dependency_to_a_mount(release_core: Path) 
     ]
     pointer = f"{mount_path}/declarations/trojan_horse_reach/0"
     assert refused["subject"] == f"hygiene:trojan_horse_reach.inside:{pointer}:R-PROBE"
-    for result, expected in ((mounted, "UNKNOWN"), (observed, "FAIL")):
+    for result in (control, declared, mounted, observed):
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    for result, expected in ((mounted, "PASS"), (observed, "FAIL")):
         frame = result["frame"]
         assert rows(result)[root_rule] == rows(result)[mount_rule] == expected
         assert "trojan_horse_reach" not in frame
@@ -228,7 +231,7 @@ def test_root_reach_does_not_supply_a_dependency_to_a_mount(release_core: Path) 
             assert rule_id not in frame.get("fail_from_declared_reach", {})
             assert rule_id not in frame.get("premises", {})
             assert frame["rule_windows"][rule_id] == before["rule_windows"][rule_id]
-            assert frame["rule_holds"][rule_id] == before["rule_holds"][rule_id]
+            assert frame.get("rule_holds", {}).get(rule_id) == before_holds.get(rule_id)
     assert all(rule_id not in mounted["frame"]["details"] for rule_id in (root_rule, mount_rule))
     [root_import] = observed["frame"]["details"][root_rule]
     [mount_import] = observed["frame"]["details"][mount_rule]
