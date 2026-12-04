@@ -42,18 +42,23 @@ def _verdict(
     return (report if keep_gaps else validate)(root, capsys)
 
 
-def test_a_declared_crate_edge_passes(tmp_path: Path, core_binary: Path, capsys: Capsys) -> None:
+def test_a_declared_crate_edge_needs_an_approved_premise(
+    tmp_path: Path, core_binary: Path, capsys: Capsys
+) -> None:
     result = _verdict(tmp_path, core_binary, capsys)
 
     assert statuses(result) == {
         "ASSIGNED": "PASS",
-        "REQUIRES": "PASS",
-        "NO-CYCLES": "PASS",
+        "REQUIRES": "UNKNOWN",
+        "NO-CYCLES": "UNKNOWN",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",
     }
-    assert claims(result) == []
-    assert result["exit_code"] == 0
+    assert any(
+        "rust_type_reach is declared but has no approved decision" in claim
+        for claim in claims(result)
+    )
+    assert result["exit_code"] == 2
 
 
 def test_an_edge_that_the_contract_does_not_declare_fails(
