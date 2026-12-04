@@ -217,19 +217,17 @@ def test_lazy_table_needs_a_proven_loader(
     frame = result["frame"]
     if writes_globals:
         assert any(gap["reason"] == "dynamic_import: globals" for gap in frame["collection_gaps"])
-    if replaced or writes_globals:
-        assert rows(result)[FIXED] != "FAIL"
+    # D4: the written loader call is a door; each write keeps its own window.
+    if replaced:
         assert any(
-            gap["reason"].startswith("dynamic_import")
-            and any(
-                frame["locations"][e]["line"] == (8 if replaced else 7) for e in gap["evidence"]
-            )
-            for gap in frame["collection_gaps"]
+            window["file"] == "src/app/replacement.py" and window["line"] == 2
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
         )
-        return
+    if writes_globals:
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     [row] = frame["details"][FIXED]
     assert row["source"] == row["target"] == "app"
-    assert frame["locations"][row["evidence"][0]]["line"] == 7
+    assert frame["locations"][row["evidence"][0]]["line"] == (8 if replaced else 7)
 
 
 @pytest.mark.parametrize(
