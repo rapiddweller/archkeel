@@ -1,5 +1,14 @@
 import { known } from "./studio-state.js";
-export const mapView = { mode: "components", response: null, facet: null, repaint: null };
+export const mapView = { mode: "components", response: null };
+let chosenFacet = null;
+let repaintMap = null;
+export function chooseFacet(id) {
+    chosenFacet = id;
+    repaintMap?.();
+}
+export function onRepaint(action) {
+    repaintMap = action;
+}
 // A facet selects published relation kinds. It never computes a relation.
 export const facets = [
     { id: "structure", label: "Structure", kinds: [] },
@@ -110,8 +119,8 @@ export function relationLabel(edge) {
 export function activeFacet(response, artifact) {
     const observedOnly = response.coverage?.observed_only === true;
     const offered = (id) => !facetRefusal(id, artifact, observedOnly);
-    if (mapView.facet && offered(mapView.facet))
-        return mapView.facet;
+    if (chosenFacet && offered(chosenFacet))
+        return chosenFacet;
     const found = facets.find((facet) => facet.kinds.length && offered(facet.id) && response.edges.some((edge) => edge.drawn && edge.scope_class === "internal" && edge.target !== null && edge.source !== edge.target
         && facet.kinds.includes(edge.kind)));
     return found?.id ?? "structure";

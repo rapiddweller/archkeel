@@ -1,9 +1,9 @@
 import { button, cards, details, element, get, notice, showError } from "./studio-dom.js";
-import { known, pageTrails, state, system } from "./studio-state.js";
+import { artifactNow, known, pageTrails, state, system } from "./studio-state.js";
 import { bindMapPanes, inspector, structure, zoomMap, showMapPanes } from "./explorer-map-layout.js";
 import { paintDiagram, prepareDiagram } from "./explorer-map-diagram.js";
 import { describeCounts } from "./explorer-map-edges.js";
-import { facetRefusal, facets, mapView, relationLabel } from "./explorer-map-view.js";
+import { chooseFacet, facetRefusal, facets, mapView, onRepaint, relationLabel } from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, paintCards } from "./explorer-uml.js";
 export function mapSearchArgs(parent, text) {
@@ -137,7 +137,7 @@ function paintFacets(response, selected) {
     const observedOnly = response.coverage?.observed_only === true;
     for (const node of get("map-facets").querySelectorAll("button")) {
         const id = facets.find((facet) => facet.id === node.dataset.facet).id;
-        const refusal = facetRefusal(id, state.artifact.kind, observedOnly);
+        const refusal = facetRefusal(id, artifactNow().kind, observedOnly);
         node.disabled = refusal !== null;
         node.setAttribute("aria-pressed", String(id === selected));
         node.title = refusal ?? (id === "diff" ? "Diff is shown in the Native report" : "Show " + node.textContent.toLowerCase() + " relations");
@@ -149,7 +149,7 @@ function setCounter(response, paint, actions) {
     if (!response.edges.length && paint.facet === "structure")
         return;
     const coverage = response.coverage;
-    const incomplete = state.artifact.kind !== "target" && (coverage?.complete === false || coverage?.truncated === true);
+    const incomplete = artifactNow().kind !== "target" && (coverage?.complete === false || coverage?.truncated === true);
     const label = facets.find((facet) => facet.id === paint.facet).label;
     notice.append(button(describeCounts(label, paint.counts, incomplete), () => actions.showRelationList(response.edges, "Map relations", response, paint.shown), "map-summary"));
 }
@@ -175,7 +175,7 @@ export function showMapResponse(response, actions, prepared) {
         focusMap(state.selected);
     };
     if (!prepared) {
-        mapView.repaint = null;
+        onRepaint(null);
         paintStructure(response, actions);
         paintCards(actions);
     }
@@ -184,7 +184,7 @@ export function showMapResponse(response, actions, prepared) {
             paintDiagram(prepared, response, actions, painted);
             zoomMap(0);
         };
-        mapView.repaint = repaint;
+        onRepaint(repaint);
         paintDiagram(prepared, response, actions, painted);
         paintStructure(response, actions);
     }
@@ -201,8 +201,7 @@ export function bindMap(showScope) {
                 location.assign("/report");
                 return;
             }
-            mapView.facet = facet.id;
-            mapView.repaint?.();
+            chooseFacet(facet.id);
         });
         choice.dataset.facet = facet.id;
         get("map-facets").append(choice);

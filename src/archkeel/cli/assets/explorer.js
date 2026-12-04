@@ -77,15 +77,14 @@ export function breadcrumbs(showScope, chain) {
         if (index > 0)
             nav.append(element("span", "/", "muted"));
         if (index === chain.length - 1 && item.id === state.ancestors.at(-1)?.id) {
-            const current = element("strong", item.display_name ?? item.name);
-            current.title = current.textContent ?? "";
+            const name = item.display_name ?? item.name;
+            const current = element("strong", name, undefined, name);
             current.setAttribute("aria-current", "page");
             nav.append(current);
         }
         else {
-            const crumb = button(item.display_name ?? item.name, () => showScope(chain.slice(0, index + 1)));
-            crumb.title = crumb.textContent ?? "";
-            nav.append(crumb);
+            const name = item.display_name ?? item.name;
+            nav.append(button(name, () => showScope(chain.slice(0, index + 1)), undefined, name));
         }
     });
 }
@@ -197,9 +196,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             details.append(element("p", unresolved.title), button("Inspect unlinked calls", () => openCalls(), "detail-btn"));
         }
         else if (item.recorded_calls === null) {
-            const note = element("p", "Calls: —", "meta");
-            note.title = "not measured: Target has no source verification";
-            details.append(note);
+            details.append(element("p", "Calls: —", "meta", "not measured: Target has no source verification"));
         }
         else if (!callsUnavailable && Number.isInteger(item.recorded_calls))
             details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));

@@ -1,6 +1,6 @@
 import { button, cards, element, get, showError } from "./studio-dom.js";
 import { api } from "./studio-api.js";
-import { known, pageTrails, state, system } from "./studio-state.js";
+import { artifactNow, known, pageTrails, state, system } from "./studio-state.js";
 const umlOrder = { component: 0, module: 1, class: 2, property: 3, method: 4, interface: 5, function: 6 };
 const umlNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const umlGlyphs = {
@@ -105,7 +105,7 @@ function umlTitle(item) {
     return item.display_name ?? (item.kind === "class" ? item.name.split(".").at(-1) ?? item.name : item.name);
 }
 export function umlCard(item, { open, select, drawArrows }, previewMembers = true) {
-    const language = state.artifact.kind === "target" ? "" : itemLanguage(item);
+    const language = artifactNow().kind === "target" ? "" : itemLanguage(item);
     const card = button("", () => select(item), "card uml-card " + (item.language ?? ""));
     card.dataset.element = item.id;
     card.dataset.umlKind = item.kind;

@@ -14,13 +14,17 @@ interface State {
   storyIndex: number;
   zoom: number;
   search: string | null;
-  artifact: StudioArtifact;
 }
 export const state: State = {
   ancestors: [system], items: [], cursor: null, selected: null, edges: [], request: 0, view: 0,
   hops: [], storyIndex: -1, zoom: 1, search: null,
-  artifact: { kind: "verification" },
 };
+
+let artifact: StudioArtifact = { kind: "verification" };
+export const artifactNow = () => artifact;
+export function setArtifact(value: StudioArtifact) {
+  artifact = value;
+}
 export const pageTrails = new Map<string, string[]>();
 export const known = new Map([[system.id, system]]);
 

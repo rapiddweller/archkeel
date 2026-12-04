@@ -6,9 +6,17 @@ export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfac
 export const mapView: {
   mode: "components" | "modules";
   response: MapResponse | null;
-  facet: FacetId | null;
-  repaint: (() => void) | null;
-} = { mode: "components", response: null, facet: null, repaint: null };
+} = { mode: "components", response: null };
+
+let chosenFacet: FacetId | null = null;
+let repaintMap: (() => void) | null = null;
+export function chooseFacet(id: FacetId) {
+  chosenFacet = id;
+  repaintMap?.();
+}
+export function onRepaint(action: (() => void) | null) {
+  repaintMap = action;
+}
 
 // A facet selects published relation kinds. It never computes a relation.
 export const facets: { id: FacetId; label: string; kinds: readonly string[] }[] = [
@@ -121,7 +129,7 @@ export function relationLabel(edge: StudioEdge) {
 export function activeFacet(response: MapResponse, artifact: ArtifactKind): FacetId {
   const observedOnly = response.coverage?.observed_only === true;
   const offered = (id: FacetId) => !facetRefusal(id, artifact, observedOnly);
-  if (mapView.facet && offered(mapView.facet)) return mapView.facet;
+  if (chosenFacet && offered(chosenFacet)) return chosenFacet;
   const found = facets.find((facet) => facet.kinds.length && offered(facet.id) && response.edges.some((edge) =>
     edge.drawn && edge.scope_class === "internal" && edge.target !== null && edge.source !== edge.target
       && facet.kinds.includes(edge.kind)));

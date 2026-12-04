@@ -55,7 +55,7 @@ export function placeArchitectureBands(response: MapResponse, choices: ReadonlyM
     for (const group of [...groups].sort((a, b) => depth(a.id) - depth(b.id))) {
       const frame = frames.get(group.id);
       const holder = owner(group) === response.parent ? root : frames.get(owner(group));
-      if (frame && holder) frame.right = holder.right - padding;
+      if (frame && holder) frames.set(group.id, { ...frame, right: holder.right - padding });
     }
     return { boxes, frames, folded, underlay: { width: root.right, height: Math.max(root.bottom, 86) } };
   }

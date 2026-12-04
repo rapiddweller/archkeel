@@ -16,15 +16,17 @@ export function selectionHeading(title, kind) {
     breakPath(heading, title);
     details.replaceChildren(element("p", kind, "meta"), heading);
 }
-export function element(tag, text = "", className) {
+export function element(tag, text = "", className, title) {
     const result = document.createElement(tag);
     result.textContent = text;
     if (className)
         result.className = className;
+    if (title !== undefined)
+        result.title = title;
     return result;
 }
-export function button(text, action, className) {
-    const result = element("button", text, className);
+export function button(text, action, className, title) {
+    const result = element("button", text, className, title);
     result.type = "button";
     result.addEventListener("click", () => Promise.resolve().then(action).catch(showError));
     return result;

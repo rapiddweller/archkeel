@@ -68,9 +68,7 @@ export async function loadMapScope(current: StudioItem, active: () => boolean, t
       || new Set(scope.edges.map((edge) => edge.id)).size !== scope.edges.length) {
     throw new Error("The map repeats a record.");
   }
-  scope.next_cursor = null;
-  scope.scope_complete = true;
-  return scope;
+  return { ...scope, next_cursor: null, scope_complete: true };
 }
 
 

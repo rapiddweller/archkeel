@@ -2,7 +2,7 @@ import { button, cards, element, get, showError } from "./studio-dom.js";
 import { api } from "./studio-api.js";
 import type { Page } from "./studio-api.js";
 import type { StudioItem } from "./studio-model.js";
-import { known, pageTrails, state, system } from "./studio-state.js";
+import { artifactNow, known, pageTrails, state, system } from "./studio-state.js";
 
 export interface CardActions {
   open(item: StudioItem): Promise<void>;
@@ -110,7 +110,7 @@ function umlTitle(item: StudioItem) {
 }
 
 export function umlCard(item: StudioItem, { open, select, drawArrows }: CardActions, previewMembers = true) {
-  const language = state.artifact.kind === "target" ? "" : itemLanguage(item);
+  const language = artifactNow().kind === "target" ? "" : itemLanguage(item);
   const card = button("", () => select(item), "card uml-card " + (item.language ?? ""));
   card.dataset.element = item.id;
   card.dataset.umlKind = item.kind;

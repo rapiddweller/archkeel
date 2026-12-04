@@ -1,5 +1,5 @@
 import { button, cards, details, element, selectionHeading, showError } from "./studio-dom.js";
-import { state } from "./studio-state.js";
+import { artifactNow, state } from "./studio-state.js";
 import type { MapResponse, StudioItem } from "./studio-model.js";
 import { architecturePorts } from "./explorer-map-graph.js";
 import type { ArchitecturePort } from "./explorer-map-graph.js";
@@ -67,9 +67,8 @@ function openPorts(item: StudioItem, ports: ArchitecturePort[], response: MapRes
     const records = response.edges.filter((edge) => port.kind === "public"
       ? edge.target === item.id && port.identity !== undefined && edge.through?.includes(port.identity)
       : edge.kind === "interface" && JSON.stringify(["interface", edge.id, port.side]) === port.id);
-    const opening = button(port.label, () => actions.showAggregates(records, port.label), "detail-btn");
+    const opening = button(port.label, () => actions.showAggregates(records, port.label), "detail-btn", port.identity ?? port.label);
     opening.disabled = records.length === 0;
-    opening.title = port.identity ?? port.label;
     details.append(opening);
     if (!records.length) details.append(element("p", "No published use of this port in this map.", "meta"));
   }
@@ -96,8 +95,7 @@ function outsidePanel(response: MapResponse, actions: MapActions) {
   }
   function branchElement(group: OutsideGroup) {
     const branch = element("details", "");
-    const summary = element("summary", `${group.label} · ${group.members.length}`);
-    summary.title = group.label;
+    const summary = element("summary", `${group.label} · ${group.members.length}`, undefined, group.label);
     branch.append(summary, button("Relations", () => {
       const ids = new Set(group.members.map((item) => item.id));
       actions.showRelationList(response.edges.filter((edge) => ids.has(edge.source)
@@ -110,9 +108,7 @@ function outsidePanel(response: MapResponse, actions: MapActions) {
     }
     for (const item of group.members) {
       if (grouped.has(item.id)) continue;
-      const link = button(text(item), () => actions.open(item), "map-outside-action");
-      link.title = text(item);
-      branch.append(link);
+      branch.append(button(text(item), () => actions.open(item), "map-outside-action", text(item)));
     }
     return branch;
   }
@@ -139,13 +135,11 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
   const underlay = element("section", "", "map-scope-underlay");
   underlay.dataset.scopeKind = scope?.kind ?? "system";
   const heading = scope ? text(scope) : response.parent;
-  const title = element("h2", heading);
-  title.title = heading;
-  underlay.append(title);
+  underlay.append(element("h2", heading, undefined, heading));
 
   mapPosition(underlay, 0, 0, layout.underlay.width, layout.underlay.height);
   plane.append(underlay);
-  const facet = activeFacet(response, state.artifact.kind);
+  const facet = activeFacet(response, artifactNow().kind);
   const { routed, counts } = routeEdges(response, layout, facet);
   paintEdges(plane, routed, layout.underlay.width, layout.underlay.height,
     (edge) => actions.showEvidence(edge).catch(showError));
@@ -172,11 +166,9 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
     underlay.append(toggle);
   }
   if (!response.items.length && !response.groups.length) {
-    const message = state.artifact.kind === "target" && state.ancestors.length < 2
+    const message = artifactNow().kind === "target" && state.ancestors.length < 2
       ? "No components declared yet" : scope && declaredSignature(scope) || "No contents in this scope";
-    const note = element("p", message, "map-empty");
-    note.title = message;
-    underlay.append(note);
+    underlay.append(element("p", message, "map-empty", message));
   }
   const containers = new Map<string, HTMLElement>();
   const scopeGroups = new Map(response.groups.map((group) => [group.id, group]));
@@ -195,9 +187,7 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
       at.right - at.left, at.bottom - at.top);
     const header = element("div", "", "map-band-heading");
     const caption = rank === undefined ? text(group) : `LAYER ${rank + 1}  ${text(group)}`;
-    const label = element("strong", caption);
-    label.title = caption;
-    header.append(label);
+    header.append(element("strong", caption, undefined, caption));
     const count = response.items.filter((item) => item.parent === id).length;
     const collapsed = layout.folded.has(id);
     const toggle = button(`Components ${collapsed ? "›" : "⌄"} ${count}`, () => {
