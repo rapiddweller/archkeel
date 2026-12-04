@@ -1,5 +1,5 @@
 import { known } from "./studio-state.js";
-export const mapView = { mode: "components", response: null, scene: null, focused: null };
+export const mapView = { mode: "components", response: null, scene: null };
 export function derivedMapGroup(item) {
     return !!item && ["layer", "directory", "file_group"].includes(item.kind);
 }
@@ -29,7 +29,7 @@ export function relationDirection(edge, current) {
     return from + (site ? ":" + site.line : "") + " " + outbound + " " + to;
 }
 export function relationLabel(edge) {
-    const kinds = { requires: "Requires", import: "Import", import_site: "Import · observed, static", interface: "Interface", call: "Call", source_call: "Call target" };
+    const kinds = { requires: "Requires", import: "Import", import_site: "Import · observed, static", interface: "Interface", call: "Call", source_call: "Call target", inferred_receiver: "Inferred receiver" };
     const kind = kinds[edge.kind] ?? edge.kind;
     if (edge.kind === "call" && edge.resolution !== "resolved")
         return kind + " · UNKNOWN";

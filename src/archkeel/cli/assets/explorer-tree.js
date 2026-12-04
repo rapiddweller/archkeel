@@ -1,8 +1,7 @@
 import { breakPath, button, cards, element, get, showError, svgElement } from "./studio-dom.js";
-import { api } from "./studio-api.js";
 import { known, state } from "./studio-state.js";
-import { derivedMapGroup, mapView } from "./explorer-map-view.js";
-import { panMapTo } from "./explorer-map-layout.js";
+import { mapView } from "./explorer-map-view.js";
+import { loadMapScope, panMapTo } from "./explorer-map-layout.js";
 import { canOpenScope } from "./explorer-uml.js";
 const treeTypes = {
     layer: ["Layer", "M2 5l6-3 6 3-6 3z M2 8l6 3 6-3 M2 11l6 3 6-3"],
@@ -62,7 +61,7 @@ function treeBranch(actions, scope, item, name, type, description, row, branch, 
     row.prepend(toggle);
     let loaded = Boolean(seeded?.length);
     let busy = false;
-    const appendChildren = async (cursor = "") => {
+    const appendChildren = async () => {
         if (busy)
             return;
         busy = true;
@@ -70,33 +69,21 @@ function treeBranch(actions, scope, item, name, type, description, row, branch, 
         const pending = element("li", "Loading…", "tree-message");
         branch.append(pending);
         try {
-            const args = { parent: item.id, limit: 24, cursor };
-            const result = await (item.kind === "component" || derivedMapGroup(item)
-                ? api("map", { ...args, view: "hierarchy" })
-                : api("children", args));
-            if (!branch.isConnected)
+            const result = await loadMapScope(item, () => branch.isConnected);
+            if (!result)
                 return;
             loaded = true;
             for (const child of [...(result.groups ?? []), ...result.items])
                 known.set(child.id, child);
             appendTreeItems(actions, scope, item.id, branch, treeByParent(result));
-            const next = result.next_cursor;
-            if (next) {
-                const rest = element("li", "", "tree-message");
-                rest.append(button("More children", () => {
-                    rest.remove();
-                    return appendChildren(next);
-                }));
-                branch.append(rest);
-            }
-            else if (!cursor && !result.items.length) {
+            if (!result.items.length) {
                 branch.append(element("li", "No indexed children", "tree-message"));
             }
         }
         catch {
-            pending.replaceChildren(button("Retry loading children", () => {
+            pending.replaceChildren("Partial scope. ", button("Retry loading children", () => {
                 pending.remove();
-                return appendChildren(cursor);
+                return appendChildren();
             }));
             return;
         }
@@ -168,7 +155,7 @@ function treeItem(actions, scope, item, byParent) {
     row.append(action, hint);
     li.append(row);
     const seeded = byParent.get(item.id);
-    if (seeded?.length || canOpenScope(item)) {
+    if (seeded?.length || (item.has_children ?? canOpenScope(item))) {
         const branch = element("ul", "", "tree-children");
         li.append(branch);
         treeBranch(actions, scope, item, name, type, hint, row, branch, seeded, byParent);

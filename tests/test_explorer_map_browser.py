@@ -139,6 +139,81 @@ def test_overlapping_import_origins_keep_one_line_and_separate_evidence(tmp_path
             running.result(timeout=5)
 
 
+def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
+    tmp_path: Path,
+) -> None:
+    snapshot = tmp_path / "paged.sqlite"
+    topology = {
+        "version": 1,
+        "components": [{"id": name, "name": name, "parent": None} for name in ("A", "B")],
+        "modules": [{"name": name, "component": "A", "path": name + ".rs"} for name in ("a", "b")],
+        "edges": [],
+    }
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with browser(tmp_path / "profile") as page:
+                page.send(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    source="""(() => {
+                    const fetchPage = window.fetch;
+                    window.fetch = async (input, ...options) => {
+                        const url = new URL(input, location.href);
+                        if (url.pathname !== '/api/v1/map'
+                            || url.searchParams.get('parent') !== 'component:A') {
+                            return fetchPage(input, ...options);
+                        }
+                        url.searchParams.set('limit', '1');
+                        if (url.searchParams.has('cursor')) {
+                            if (window.holdPage) {
+                                await new Promise(resolve => { window.releasePage = resolve; });
+                            }
+                            if (window.failPage) throw new Error('Second page did not load.');
+                        }
+                        return fetchPage(url, ...options);
+                    };
+                })()""",
+                )
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                ready = "document.getElementById('notice').dataset.scopeState"
+                open_a = """document.querySelector('[data-element="component:A"]')
+                    .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"""
+                page.wait(ready + " === 'complete'")
+                page.evaluate("window.holdPage = true")
+                page.evaluate(open_a)
+                page.wait("typeof window.releasePage === 'function'")
+                assert page.evaluate(ready) == "loading"
+                assert page.evaluate(
+                    "document.querySelector('[data-element=\"module:a\"]') === null"
+                )
+                page.evaluate("document.getElementById('map').click()")
+                page.wait(ready + " === 'complete'")
+                page.evaluate(
+                    "window.releasePage(); window.holdPage = false; window.failPage = true"
+                )
+                page.evaluate(open_a)
+                page.wait(ready + " === 'partial'")
+                assert "Partial scope: A" in page.evaluate(
+                    "document.getElementById('notice').textContent"
+                )
+                page.evaluate(
+                    "window.failPage = false; document.querySelector('#notice button').click()"
+                )
+                page.wait(ready + " === 'complete'")
+                assert page.evaluate("""[...document.querySelectorAll('.map-plane .uml-card')]
+                    .map(card => card.dataset.element).sort()""") == ["module:a", "module:b"]
+                assert page.evaluate("document.getElementById('more').hidden")
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
 @pytest.mark.parametrize(("width", "height"), [(1440, 900), (3440, 1440)])
 def test_map_opens_owner_overview_and_animates_one_directed_edge(
     tmp_path: Path, width: int, height: int
@@ -215,6 +290,56 @@ def test_map_opens_owner_overview_and_animates_one_directed_edge(
                 page.wait(
                     "document.querySelector('#details h2')?.textContent === 'Entry imports Data'"
                 )
+                page.evaluate("""(() => {
+                    const width = Object.getOwnPropertyDescriptor(
+                        HTMLElement.prototype, 'offsetWidth');
+                    Object.defineProperty(HTMLButtonElement.prototype, 'offsetWidth', {
+                        configurable: true,
+                        get() {
+                            return this.matches('.map-edge-label') ? 100000 : width.get.call(this);
+                        },
+                    });
+                    document.querySelector('[data-element="component:entry"]').click();
+                })()""")
+                page.wait("document.querySelector('#details h2')?.textContent === 'Entry'")
+                assert page.evaluate("document.querySelector('.map-edge-label') === null")
+                hit = "document.querySelector('.map-edge-hit')"
+                assert (
+                    page.evaluate(hit + ".getAttribute('aria-label')")
+                    == "Entry imports Data · Import"
+                )
+                point = page.evaluate(f"""(() => {{
+                    const path = {hit};
+                    for (const fraction of [.5, .4, .6, .3, .7, .2, .8]) {{
+                        const {{x, y}} = path.getPointAtLength(path.getTotalLength() * fraction)
+                            .matrixTransform(path.getScreenCTM());
+                        if (document.elementFromPoint(x, y) === path) return {{x, y}};
+                    }}
+                    return null;
+                }})()""")
+                assert point is not None
+                for event in ("mousePressed", "mouseReleased"):
+                    page.send(
+                        "Input.dispatchMouseEvent", type=event, button="left", clickCount=1, **point
+                    )
+                page.wait(
+                    "document.querySelector('#details h2')?.textContent === 'Entry imports Data'",
+                    timeout=8,
+                )
+                assert page.evaluate("!document.getElementById('details').hidden")
+                page.evaluate(
+                    "document.querySelector('[data-element=\"component:entry\"]').click()"
+                )
+                page.wait("document.querySelector('#details h2')?.textContent === 'Entry'")
+                page.evaluate(hit + ".focus()")
+                assert page.evaluate("document.activeElement === " + hit)
+                page.press("Enter")
+                page.wait(
+                    "document.querySelector('#details h2')?.textContent === 'Entry imports Data'",
+                    timeout=8,
+                )
+                assert page.evaluate("!document.getElementById('details').hidden")
+                page.evaluate("delete HTMLButtonElement.prototype.offsetWidth")
                 page.evaluate(
                     "document.querySelector('[data-element=\"component:entry\"]').click()"
                 )
@@ -406,7 +531,7 @@ def test_expanded_group_highlights_relations(tmp_path: Path) -> None:
                         'document.querySelector(\'[data-element="component:a"] '
                         ".uml-stereotype').textContent"
                     )
-                    == "Package group"
+                    == "Package group · language unknown"
                 )
                 assert "Package group" in page.evaluate(
                     "document.querySelector('#structure-tree').textContent"

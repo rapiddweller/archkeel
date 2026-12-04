@@ -6,8 +6,7 @@ export const mapView: {
   mode: "components" | "modules";
   response: MapResponse | null;
   scene: MapScene | null;
-  focused: { id: string; edges: (StudioEdge & { target: string })[] } | null;
-} = { mode: "components", response: null, scene: null, focused: null };
+} = { mode: "components", response: null, scene: null };
 
 export function derivedMapGroup(item: StudioItem | undefined) {
   return !!item && ["layer", "directory", "file_group"].includes(item.kind);
@@ -39,7 +38,7 @@ export function relationDirection(edge: StudioEdge, current?: string | null) {
 }
 
 export function relationLabel(edge: StudioEdge) {
-  const kinds: Record<string, string> = { requires: "Requires", import: "Import", import_site: "Import · observed, static", interface: "Interface", call: "Call", source_call: "Call target" };
+  const kinds: Record<string, string> = { requires: "Requires", import: "Import", import_site: "Import · observed, static", interface: "Interface", call: "Call", source_call: "Call target", inferred_receiver: "Inferred receiver" };
   const kind = kinds[edge.kind] ?? edge.kind;
   if (edge.kind === "call" && edge.resolution !== "resolved") return kind + " · UNKNOWN";
   const statuses: Record<string, string> = { unresolved: " · UNKNOWN", declared: " · Declared", candidate: " · UNKNOWN" };

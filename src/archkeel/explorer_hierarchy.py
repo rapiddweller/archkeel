@@ -22,11 +22,14 @@ class _MapNode(TypedDict):
     module_count: NotRequired[int]
     collapsed: NotRequired[bool]
     open_target: NotRequired[str]
+    has_children: NotRequired[bool]
     recorded_calls: NotRequired[int]
     unresolved_calls: NotRequired[int]
     language: NotRequired[str | None]
     languages: NotRequired[list[str]]
     language_unknown: NotRequired[bool]
+    stub: NotRequired[bool]
+    context: NotRequired[list["_MapNode"]]
 
 
 class _MapLayout(TypedDict):
@@ -39,9 +42,12 @@ class _MapLayout(TypedDict):
     items: list[_MapNode]
     groups: list[_MapNode]
     total: int
-    next_cursor: str | None
     coarse: NotRequired[bool]
     scope_truncated: NotRequired[bool]
+
+
+def _display_group(node: _MapNode) -> bool:
+    return node["kind"] in {"layer", "directory", "file_group"}
 
 
 def _is_map_node(value: object) -> TypeGuard[_MapNode]:
@@ -376,7 +382,6 @@ def _module_hierarchy(
         "items": items,
         "groups": groups,
         "total": len(items),
-        "next_cursor": None,
         "coarse": False,
         "scope_truncated": False,
     }, aliases

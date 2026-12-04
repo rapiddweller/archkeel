@@ -22,6 +22,7 @@ from .explorer_records import (
     _object,
     _records,
     _source_calls,
+    _strings,
 )
 from .explorer_source import (
     _number,
@@ -92,10 +93,13 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
     for row in _records(topology["components"]):
         key = _text(row, "id")
         owners = component_parts.get(key, set())
-        part = next(iter(owners)) if len(owners) == 1 and key not in unknown_parts else None
+        part = row.get("part")
+        if "part" not in row and len(owners) == 1 and key not in unknown_parts:
+            part = next(iter(owners))
         parent = _endpoint("component", row["parent"])
-        if parent is None and part in part_ids:
-            parent = _key("part", part)
+        assigned_part = part if isinstance(part, str) and part in part_ids else None
+        if parent is None and assigned_part is not None:
+            parent = _key("part", assigned_part)
         langs = sorted(component_languages.get(key, set()))
         element(
             _key("component", key),
@@ -107,7 +111,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 language=langs[0] if len(langs) == 1 and key not in unknown_languages else None,
                 languages=langs,
                 language_unknown=key in unknown_languages or not langs,
-                part_ownership="assigned" if part in part_ids else "unknown",
+                part_ownership="assigned" if assigned_part else "unknown",
                 part_candidates=sorted(owners),
             ),
         )
@@ -165,18 +169,22 @@ def _symbols(
             if not isinstance(name, str) or not row.get("module"):
                 continue
             key = _key("definition", _text(row, "id"), scope)
-            refs = _fact_locations(row, locations)
-            anchor = (
-                reference(_text(refs[0], "path"), _number(refs[0], "line", 1, 2**31 - 1))
-                if refs
-                else None
-            )
             domain, parent = _text(row, "parent_domain"), _text(row, "parent")
             owner = (
                 _module_endpoint(db, parent, scope, row.get("module_file"))
                 if domain == "module"
                 else _key(domain, parent, scope)
             )
+            evidence = []
+            for evidence_id in _strings(row, "evidence_ids"):
+                if evidence_id in locations:
+                    loc = _object(locations[evidence_id])
+                    loc.update(
+                        evidence_id=evidence_id,
+                        reference=reference(_text(loc, "path"), _number(loc, "line", 1, 2**31 - 1)),
+                    )
+                    evidence.append(loc)
+            anchor = evidence[0]["reference"] if evidence else None
             element(
                 key,
                 name,
@@ -187,6 +195,7 @@ def _symbols(
                     "source": anchor,
                     "language": part.get("language"),
                     "part": scope,
+                    "declaration_evidence": evidence,
                 },
             )
         calls.append(_calls(db, part, locations))
@@ -450,6 +459,7 @@ def query(
         if operation == "map":
             return result | _map_view(
                 db,
+                path.stem,
                 _text(args, "parent", "system"),
                 _text(args, "view", "components"),
                 _text(args, "cursor", ""),

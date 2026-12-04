@@ -1,0 +1,167 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Verify the union of complete map pages and their underlying evidence."""
+
+from pathlib import Path
+
+import pytest
+
+from archkeel.explorer_queries import populate, query
+from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+
+def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
+    definitions = [
+        {
+            "id": f"f{i:03}",
+            "kind": "function",
+            "module": "inside",
+            "qualified_name": f"inside.f{i:03}",
+            "evidence_ids": [],
+        }
+        for i in range(220)
+    ] + [
+        {
+            "id": name,
+            "kind": "function",
+            "module": "outside",
+            "qualified_name": f"outside.{name}",
+            "evidence_ids": [],
+        }
+        for name in ["external", *(f"extra{i:03}" for i in range(205))]
+    ]
+    calls = [
+        {
+            "id": f"site{i:03}",
+            "source_module": "inside",
+            "source_definition_id": f"f{i // 220:03}",
+            "target_definition_id": f"f{i % 220:03}",
+            "status": "resolved",
+            "expression": f"f{i % 220:03}()",
+            "targets": [f"inside.f{i % 220:03}"],
+            "evidence_ids": [],
+        }
+        for i in range(601)
+    ]
+    calls += [
+        dict(calls[0], id="out", target_definition_id="external"),
+        dict(calls[0], id="in", source_module="outside", source_definition_id="external"),
+        dict(calls[0], id="open", target_definition_id=None, status="unresolved", targets=[]),
+    ]
+    calls += [
+        dict(calls[0], id=f"zzboundary{i:03}", target_definition_id=f"extra{i:03}")
+        for i in range(205)
+    ]
+    topology = {
+        "version": 1,
+        "system_parts": [{"id": "first", "title": "First"}, {"id": "second", "title": "Second"}],
+        "components": [{"id": owner, "name": owner, "parent": None} for owner in ("A", "B")],
+        "modules": [
+            {
+                "name": name,
+                "component": owner,
+                "path": name + ".rs",
+                "part": part,
+                "language": "rust",
+            }
+            for name, owner, part in (("inside", "A", "first"), ("outside", "B", "second"))
+        ],
+        "edges": [],
+        "explorer": [{"language": "python", "symbols": definitions, "calls": calls}],
+    }
+    path = tmp_path / "scope.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    args = {"parent": "module:inside", "view": "hierarchy"}
+    paged = {key: {} for key in ("items", "groups", "stubs", "edges")}
+    cursor = ""
+    while True:
+        page = query(path, tmp_path, "map", args | {"cursor": cursor, "limit": 200})
+        assert page["total"] == 220
+        assert page["edge_total"] == 809
+        assert page["stub_total"] == 206
+        assert bool(page["next_cursor"]) != page["scope_complete"]
+        for key, records in paged.items():
+            assert len(page[key]) <= 200
+            for row in page[key]:
+                assert row["id"] not in records
+                records[row["id"]] = row
+        if not page["next_cursor"]:
+            break
+        cursor = page["next_cursor"]
+    assert set(paged["items"]) == {
+        "definition:" + row["id"] for row in definitions if row["module"] == "inside"
+    }
+    assert set(paged["stubs"]) == {
+        "definition:" + row["id"] for row in definitions if row["module"] == "outside"
+    }
+    assert all(row["language"] == "rust" for row in paged["items"].values())
+    assert set(paged["edges"]) == {"relation:call:" + row["id"] for row in calls}
+    external = paged["stubs"]["definition:external"]
+    assert external["stub"] and external["parent"] == "module:outside"
+    assert [row["id"] for row in external["context"]] == [
+        "part:second",
+        "component:B",
+        "module:outside",
+    ]
+    for relation, endpoint in (("out", "target"), ("in", "source")):
+        assert paged["edges"]["relation:call:" + relation][endpoint] == external["id"]
+    assert paged["edges"]["relation:call:open"]["target"] is None
+    with pytest.raises(ValueError, match="invalid map cursor"):
+        query(path, tmp_path, "map", args | {"cursor": cursor, "parent": "part:first"})
+
+    part = query(path, tmp_path, "map", {"parent": "part:first", "view": "hierarchy"})
+    assert [row["id"] for row in part["items"]] == ["component:A"]
+    outbound = next(edge for edge in part["edges"] if edge["target"] == external["id"])
+    listed = query(path, tmp_path, "relations", {"aggregate": outbound["aggregate_id"]})
+    assert listed["count"] == 1 and listed["items"][0]["id"] == "relation:call:out"
+
+
+def test_model_pair_keeps_static_site_evidence_as_a_separate_origin(tmp_path: Path) -> None:
+    topology = {
+        "version": 1,
+        "components": [{"id": name, "name": name, "parent": None} for name in ("A", "B")],
+        "modules": [
+            {"name": "a", "path": "a.rs", "component": "A"},
+            {"name": "b", "path": "b.rs", "component": "B"},
+        ],
+        "edges": [{"id": "model", "source": "a", "target": "b", "resolution": "resolved"}],
+        "explorer": [
+            {
+                "language": "rust",
+                "imports": [
+                    {
+                        "id": "site",
+                        "source_module": "a",
+                        "target_module": "b",
+                        "resolution": "local",
+                        "evidence_class": "FACT",
+                        "evidence_ids": ["E1"],
+                    }
+                ],
+            }
+        ],
+        "locations": {"E1": {"path": "a.rs", "line": 1}},
+    }
+    path = tmp_path / "pair.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    page = query(path, tmp_path, "map", {})
+    # Owner decision: a model import does not suppress the static origin.
+    assert {edge["kind"] for edge in page["edges"]} == {"import", "import_site"}
+    edge = next(edge for edge in page["edges"] if edge["kind"] == "import_site")
+    assert edge["count"] == 1
+    listed = query(path, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})
+    assert {row["kind"] for row in listed["items"]} == {"import_site"}
+    site = next(row for row in listed["items"] if row["kind"] == "import_site")
+    assert site["evidence_ids"] == ["E1"]
+    assert query(path, tmp_path, "evidence", {"relation": site["id"]})["items"][0]["path"] == "a.rs"

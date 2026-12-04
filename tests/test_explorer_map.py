@@ -22,6 +22,7 @@ def test_system_parts_keep_empty_and_unknown_component_ownership(tmp_path: Path)
             {"id": "collector", "name": "Python collector", "parent": None},
             {"id": "unknown", "name": "Unknown", "parent": None},
             {"id": "mixed", "name": "Mixed", "parent": None},
+            {"id": "planned", "name": "Planned", "parent": None, "part": "empty"},
         ],
         "modules": [
             {
@@ -47,6 +48,7 @@ def test_system_parts_keep_empty_and_unknown_component_ownership(tmp_path: Path)
             },
         ],
         "edges": [],
+        "interfaces": [{"id": "bridge", "source": "core", "target": "empty"}],
     }
     path = tmp_path / "snapshot.sqlite"
     publish_snapshot(
@@ -70,6 +72,21 @@ def test_system_parts_keep_empty_and_unknown_component_ownership(tmp_path: Path)
     assert [(item["name"], item["language"]) for item in part["items"]] == [
         ("Python collector", "rust")
     ]
+    empty = query(path, tmp_path, "map", {"parent": "part:empty", "view": "hierarchy"})
+    assert [item["id"] for item in empty["items"]] == ["component:planned"]
+    interface = next(edge for edge in root["edges"] if edge["kind"] == "interface")
+    assert (interface["source"], interface["target"]) == ("part:core", "part:empty")
+    with sqlite3.connect(path) as db:
+        assert (
+            db.execute(
+                "SELECT relation.id FROM relation "
+                "LEFT JOIN element source ON source.id=relation.source "
+                "LEFT JOIN element target ON target.id=relation.target "
+                "WHERE source.id IS NULL OR (target.id IS NULL "
+                "AND coalesce(relation.target NOT LIKE 'open_module:%', relation.kind!='call'))"
+            ).fetchall()
+            == []
+        )
 
 
 def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
@@ -88,14 +105,8 @@ def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
                 "INSERT INTO element VALUES (?, ?, ?, ?, ?)",
                 (kind, kind, kind, "module:m", json.dumps(body)),
             )
-        cursor = ""
-        found = []
-        while True:
-            page, _ = _map_layout(db, "module:m", "hierarchy", cursor, 2)
-            found.extend(item["kind"] for item in page["items"])
-            if not page["next_cursor"]:
-                break
-            cursor = page["next_cursor"]
+        layout, _ = _map_layout(db, "module:m", "hierarchy")
+        found = [item["kind"] for item in layout["items"]]
         assert found == ["alias", "constant", "function", "macro", "type_alias"]
 
 
@@ -125,8 +136,8 @@ def test_static_imports_keep_both_origins_for_the_same_pair() -> None:
             ("model-a-b", "module:a", "module:b", "import", '{"resolution":"resolved"}'),
         ],
     )
-    edges, total = _projected(db, [], ["component:A", "component:B"], [])
-    assert total == 2
+    edges = _projected(db, "system", "components", ["component:A", "component:B"], [])
+    assert len(edges) == 2
     assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 2)}
 
 
@@ -194,6 +205,9 @@ def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) ->
         ("a.rs", 1)
     }
     assert last["next_cursor"] is None
+    assert first["origin_counts"] == [
+        {"part": None, "kind": "import_site", "source_kind": "module", "total": 205, "count": 205}
+    ]
 
 
 def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
@@ -300,8 +314,15 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     contributors = query(
         path, tmp_path, "relations", {"aggregate": component_import["aggregate_id"]}
     )
-    assert [row["id"] for row in contributors["items"]] == ["relation:module_import:import"]
-    assert (contributors["total"], contributors["count"]) == (1, 3)
+    assert {row["id"] for row in contributors["items"]} == {
+        "relation:component_import:component-import",
+        "relation:module_import:import",
+    }
+    assert (contributors["total"], contributors["count"]) == (2, 3)
+    assert {row["source_kind"]: row["count"] for row in contributors["origin_counts"]} == {
+        "component": 1,
+        "module": 3,
+    }
     system_modules = query(path, tmp_path, "map", {"view": "modules"})
     assert system_modules["module_overview"] and system_modules["module_total"] == 3
     assert [(item["id"], item["module_count"]) for item in system_modules["items"]] == [
@@ -320,7 +341,9 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     assert root["groups"][0]["unresolved_calls"] == 1
     assert system_modules["items"][0]["recorded_calls"] == 3
     assert any(e["id"] == "relation:module_import:import" for e in modules["edges"])
-    projected = next(e for e in modules["edges"] if e.get("aggregate"))
+    projected = next(
+        e for e in modules["edges"] if e["kind"] == "call" and e["target"] == "module:b.other"
+    )
     assert (projected["source"], projected["target"], projected["count"]) == (
         "module:a.main",
         "module:b.other",
@@ -339,7 +362,7 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     assert main["open_target"] == "map"
     assert (
         next(item for item in modules["items"] if item["id"] == "module:a.util")["open_target"]
-        == "source"
+        == "map"
     )
     symbol_map = query(path, tmp_path, "map", {"parent": "module:a.main", "view": "hierarchy"})
     assert [item["id"] for item in symbol_map["items"]] == ["definition:function"]
@@ -350,19 +373,25 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         == "g()"
     )
     page = query(path, tmp_path, "map", {"parent": "component:part", "view": "modules", "limit": 1})
-    assert page["total"] == 3 and page["next_cursor"] == "module:a.main"
+    assert page["total"] == 3 and not page["scope_complete"] and page["next_cursor"]
     assert (
         query(
             path,
             tmp_path,
             "map",
-            {"parent": "component:part", "view": "modules", "cursor": "module:a.main"},
+            {"parent": "component:part", "view": "modules", "cursor": page["next_cursor"]},
         )["items"][0]["id"]
         == "module:a.util"
     )
     functions = query(path, tmp_path, "map", {"parent": "module:a.main", "view": "modules"})
-    assert functions["edges"][0]["target"] is None
-    assert functions["edges"][0]["resolution"] == "unresolved"
+    assert any(
+        edge["target"] is None and edge["resolution"] == "unresolved" for edge in functions["edges"]
+    )
+    assert {stub["id"] for stub in functions["stubs"]} == {
+        "definition:target",
+        "module:b.other",
+        "module:a.main",
+    }
     topology["modules"].extend(
         {"name": f"a.extra{index}", "path": "src/a/main.py", "component": "A"}
         for index in range(36)
@@ -379,14 +408,14 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         dense_path, tmp_path, "map", {"parent": "component:part", "view": "modules", "limit": 1}
     )
     assert first["module_overview"] and first["module_total"] == 39
-    assert first["items"][0]["module_count"] == 38 and first["next_cursor"] == "component:A"
+    assert first["items"][0]["module_count"] == 38 and first["next_cursor"]
     second = query(
         dense_path,
         tmp_path,
         "map",
-        {"parent": "component:part", "view": "modules", "limit": 1, "cursor": "component:A"},
+        {"parent": "component:part", "view": "modules", "limit": 1, "cursor": first["next_cursor"]},
     )
-    assert second["items"][0]["id"] == "component:B" and second["next_cursor"] is None
+    assert second["items"][0]["id"] == "component:B"
     leaf = query(
         dense_path, tmp_path, "map", {"parent": "component:A", "view": "modules", "limit": 1}
     )
@@ -405,20 +434,29 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         "map",
         {"parent": "component:part", "view": "hierarchy", "focus": storage["id"]},
     )
-    assert {edge["target"] for edge in focused["edges"]} == {storage["id"]}
+    assert all(storage["id"] in (edge["source"], edge["target"]) for edge in focused["edges"])
     focus_import = next(edge for edge in focused["edges"] if edge["kind"] == "import")
     stored = query(dense_path, tmp_path, "relations", {"aggregate": focus_import["aggregate_id"]})
-    assert [row["id"] for row in stored["items"]] == ["relation:module_import:import"]
-    related = [edge for edge in hierarchy["edges"] if edge["source"] == business["id"]]
+    assert {row["id"] for row in stored["items"]} == {
+        "relation:component_import:component-import",
+        "relation:module_import:import",
+    }
+    related = [
+        edge
+        for edge in hierarchy["edges"]
+        if edge["source"] == business["id"] and edge["target"] == "component:B"
+    ]
     assert {(edge["kind"], edge["relation_id"]) for edge in related} == {
         ("call", "relation:call:call-site"),
         ("import", "relation:module_import:import"),
+        ("requires", 'relation:requires:["component:A", "component:B"]'),
     }
     imported = next(edge for edge in related if edge["kind"] == "import")
     contributors = query(dense_path, tmp_path, "relations", {"aggregate": imported["aggregate_id"]})
-    assert [(row["source"], row["target"]) for row in contributors["items"]] == [
-        ("module:a.main", "module:b.other")
-    ]
+    assert {(row["source"], row["target"]) for row in contributors["items"]} == {
+        ("module:a.main", "module:b.other"),
+        ("component:A", "component:B"),
+    }
     drill = query(dense_path, tmp_path, "map", {"parent": business["id"], "view": "hierarchy"})
     assert drill["module_total"] == 38 and drill["next_cursor"] is None
     assert [item["id"] for item in drill["items"]] == ["component:A"]
