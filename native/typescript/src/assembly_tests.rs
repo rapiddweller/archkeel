@@ -99,7 +99,10 @@ fn direct_eval_is_a_site_in_modules_and_admitted_assemblies() {
         ("document.write(code);\n", true),
         ("document.writeln('<script>');\n", true),
         ("document.write('safe', code);\n", true),
-        ("document.write('safe');\n", false),
+        ("document.write('safe');\n", true),
+        ("document.write('<img src=x onerror=alert(1)>');\n", true),
+        ("document.write('<scr', 'ipt>alert(1)</script>');\n", true),
+        ("document.writeln();\n", true),
         ("globalThis['Fun'+'ction'](code);\n", false),
         ("function mutate(element) { element.inert = true; }\n", true),
         (
@@ -119,13 +122,14 @@ fn direct_eval_is_a_site_in_modules_and_admitted_assemblies() {
         ),
         ("const value = 1;\n", false),
     ] {
-        let artifact = format!("(function () {{\nlet shared = 0;\n\n{part}}})();\n");
+        let assembled_part = part.replace("</script>", "<\\/script>");
+        let artifact = format!("(function () {{\nlet shared = 0;\n\n{assembled_part}}})();\n");
         let page = format!("<script>{artifact}</script>");
         let assembled = assembled_facts(
             &page,
             &artifact,
             "assembly.json",
-            part,
+            &assembled_part,
             "src/index.html",
             true,
         );

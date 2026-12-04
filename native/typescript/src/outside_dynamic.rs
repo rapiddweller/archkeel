@@ -29,7 +29,7 @@ pub(crate) fn calls<'tree>(nodes: &[Node<'tree>], bytes: &[u8]) -> Vec<(Node<'tr
             } else if matches!(global_name, Some("setTimeout" | "setInterval")) {
                 argument(node).is_some_and(|arg| !function_value(arg, nodes, bytes))
             } else if callee.kind() == "member_expression" {
-                document_write(callee, node, bytes)
+                document_write(callee, bytes)
             } else {
                 false
             };
@@ -132,33 +132,14 @@ fn function_value(arg: Node, nodes: &[Node], bytes: &[u8]) -> bool {
     matched
 }
 
-fn document_write(callee: Node, call: Node, bytes: &[u8]) -> bool {
+fn document_write(callee: Node, bytes: &[u8]) -> bool {
     let Some(owner) = callee.child_by_field_name("object").map(unwrapped) else {
         return false;
     };
     let Some(property) = callee.child_by_field_name("property") else {
         return false;
     };
-    if owner.kind() != "identifier"
-        || owner.utf8_text(bytes) != Ok("document")
-        || !matches!(property.utf8_text(bytes), Ok("write" | "writeln"))
-    {
-        return false;
-    }
-    let Some(args) = call.child_by_field_name("arguments") else {
-        return false;
-    };
-    named_children(args)
-        .into_iter()
-        .filter(|arg| arg.kind() != "comment")
-        .map(unwrapped)
-        .any(|arg| {
-            if arg.kind() != "string" {
-                return true;
-            }
-            let Ok(text) = arg.utf8_text(bytes) else {
-                return true;
-            };
-            text.contains('\\') || text.to_ascii_lowercase().contains("<script")
-        })
+    owner.kind() == "identifier"
+        && owner.utf8_text(bytes) == Ok("document")
+        && matches!(property.utf8_text(bytes), Ok("write" | "writeln"))
 }

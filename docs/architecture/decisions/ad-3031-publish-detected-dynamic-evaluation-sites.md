@@ -1,9 +1,9 @@
 # AD-3031 Publish detected dynamic evaluation sites
 
 The TypeScript producer records direct `eval`, `Function` construction and calls, code-valued
-timers, and document writes that can inject script. A timer is bounded when its written argument
-is a function or names a function declaration in scope. A plain string document write without
-`<script` is bounded. An opaque argument or an escaped string is not bounded.
+timers, and every `document.write` or `document.writeln` call. The browser parses the markup at
+run time. A timer is bounded when its written argument is a function or names a function
+declaration in scope.
 
 A member write is bounded when its receiver is a local object literal, array or class with a
 known scope and no reassignment. A parameter, import, loop binding or expression-derived receiver
