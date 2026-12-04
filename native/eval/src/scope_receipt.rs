@@ -187,13 +187,22 @@ pub(crate) fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSiz
     let Some(sizes) = model.file_size(rule.head().id().as_text()) else {
         return vec![Reason::MissingSource("no file size inventory".to_owned())];
     };
-    if let Some(problem) = &sizes.listing_error {
-        return vec![Reason::MissingSource(problem.clone())];
+    let mut holds: Vec<_> = sizes
+        .listing_error
+        .iter()
+        .cloned()
+        .map(Reason::MissingSource)
+        .chain(
+            sizes
+                .unreadable
+                .iter()
+                .map(|path| Reason::MissingSource(format!("read {path} as UTF-8"))),
+        )
+        .collect();
+    if holds.is_empty() && sizes.lines.is_empty() {
+        holds.push(Reason::NoSubjects);
     }
-    if let Some(path) = sizes.unreadable.first() {
-        return vec![Reason::MissingSource(format!("read {path} as UTF-8"))];
-    }
-    sizes.lines.is_empty().then_some(Reason::NoSubjects).into_iter().collect()
+    holds
 }
 
 /// Whether unresolved dynamic imports can reach a rule kind.

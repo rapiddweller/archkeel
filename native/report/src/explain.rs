@@ -178,11 +178,13 @@ impl Collected {
         self.written.insert(rule.to_owned(), reason);
     }
 
-    pub(crate) fn secondary(&mut self, rule: &str, primary: &Reason, reasons: Vec<Reason>) {
-        if let [first, _, ..] = reasons.as_slice() {
-            if first == primary {
-                self.secondary.insert(rule.to_owned(), reasons);
-            }
+    pub(crate) fn secondary(&mut self, rule: &str, primary: Option<&Reason>, reasons: &[Reason]) {
+        let additional = match primary {
+            Some(primary) => matches!(reasons, [first, _, ..] if first == primary),
+            None => !reasons.is_empty(),
+        };
+        if additional {
+            self.secondary.insert(rule.to_owned(), reasons.to_vec());
         }
     }
 
@@ -346,6 +348,7 @@ fn audit<'a>(
     let links: BTreeMap<_, _> = links.collect();
     let rules: BTreeSet<_> = causes
         .keys()
+        .chain(secondary.keys())
         .chain(windows.keys())
         .chain(written.keys())
         .chain(links.keys().copied())
@@ -364,16 +367,10 @@ fn audit<'a>(
             let gap = gap_by_id.get(&window.id).copied();
             rows.push(AuditRow::window(rule, window, gap));
         }
-        let Some(first) = causes.get(rule) else {
-            if let Some(held) = written.get(rule) {
-                written_rows(&mut rows, rule, held);
-            }
-            continue;
-        };
-        let reasons = match secondary.get(rule).map(Vec::as_slice) {
-            Some(reasons @ [primary, ..]) if primary == first => reasons,
-            _ => std::slice::from_ref(first),
-        };
+        let reasons = secondary.get(rule).map_or_else(
+            || causes.get(rule).map_or(&[][..], std::slice::from_ref),
+            Vec::as_slice,
+        );
         let listed = reasons
             .iter()
             .any(|reason| matches!(reason, Reason::NotComplete(Cause::WrittenSites(_))));
