@@ -5,12 +5,14 @@ Structure, Declared, Imports, Calls, Interfaces. A facet selects relation kinds
 from the Shared Query reply. It computes no relation. Diff opens the Native
 report, which owns the comparison.
 
-Studio draws each line of the open facet from tile border to tile border.
-The route is orthogonal and a pure function of the layout boxes, so two runs
-give the same coordinates. The arrowhead tip is on the border of its box. A
-relation that names the open scope ends on the title strip of that scope. A
-relation into a folded band ends on the band. A dense facet is faint until the
-user selects an element.
+Studio draws each line of the open facet from tile border to tile border. A neighbour gets
+a straight line. Any other pair runs below the tiles and, across rows, along a lane in the
+padding of the scope, so no line crosses a tile or a band title. The route is a pure function
+of the layout boxes, so two runs give the same coordinates. The arrowhead tip is on the border
+of its box. An arrow into a folded band points at it. A relation into a folded band ends on the
+band. A relation that names the open scope is counted as not drawn, because Shared Query marks
+it not drawn. A dense facet is faint until the user selects an element. Then the lines of that
+element have full strength and the others stay visible at low strength.
 
 One counter line states what is drawn, what lies inside one element, what is
 limited, what is in other facets, what is outside the scope, what has no linked
