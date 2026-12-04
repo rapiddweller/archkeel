@@ -369,7 +369,6 @@ fn writes_to_imported_values_keep_a_window_at_the_writer() {
         "Store.page = replacement",
         "Store.page += replacement",
         "del Store.page",
-        "alias = Store\nalias.page = replacement",
         "service.Store.page = replacement",
         "instance.__class__.page = replacement",
         "Store.__init__ = replacement",

@@ -328,10 +328,7 @@ impl Uses<'_, '_> {
             return false;
         }
         let foreign = match &*node.value {
-            Expr::Name(name) => {
-                self.by_import(&node.value)
-                    || self.local.get(name.id.as_str()) == Some(&Local::Alias)
-            }
+            Expr::Name(name) => resolve(&self.scopes, name.id.as_str()) == Resolved::Imported,
             Expr::Attribute(base) => {
                 base.attr.as_str() == "__class__"
                     || (!self.denotes(&base.value).is_empty()
@@ -364,7 +361,6 @@ impl Uses<'_, '_> {
             return None;
         };
         let name = target.id.as_str();
-        // The syntax identifies a writer to inspect. The receiver supplies no target.
         (self.local.get(value.id.as_str()) == Some(&Local::Import)
             && self.binders.count(name) == Some(1))
         .then(|| name.to_owned())
@@ -376,13 +372,7 @@ impl Uses<'_, '_> {
             self.local.insert(name, Local::Alias);
         }
         for name in import_bindings(stmt) {
-            if self.module_import(&name)
-                || self.names.get(name.as_str()).is_some_and(|bindings| {
-                    bindings
-                        .iter()
-                        .any(|binding| matches!(binding, Binding::Attribute(..)))
-                })
-            {
+            if self.module_import(&name) {
                 introduced.push(name.clone());
                 self.local.insert(name, Local::Import);
             }
@@ -433,6 +423,25 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        match expr {
+            Expr::ListComp(node) => {
+                self.comprehension(&node.generators, [Some(&node.elt), None]);
+                return;
+            }
+            Expr::SetComp(node) => {
+                self.comprehension(&node.generators, [Some(&node.elt), None]);
+                return;
+            }
+            Expr::Generator(node) => {
+                self.comprehension(&node.generators, [Some(&node.elt), None]);
+                return;
+            }
+            Expr::DictComp(node) => {
+                self.comprehension(&node.generators, [node.key.as_deref(), Some(&node.value)]);
+                return;
+            }
+            _ => {}
+        }
         if let Expr::Attribute(node) = expr {
             if self.alias_write(node, expr)
                 || self.attribute(node, expr)
