@@ -10,9 +10,10 @@ use crate::model::{
     wrap_all, Component, ComponentLabel, Lifecycle, Package, Requirement, Selector,
 };
 use crate::names::{dotted_name, public_entry};
+use crate::node::{node_fields, NodeObject};
 use crate::read::{
-    contract_strings, decided_by, fields, given, nonempty, nonempty_field, object,
-    optional_nonempty, record, strings_field, text,
+    contract_strings, decided_by, given, nonempty, nonempty_field, object, optional_nonempty,
+    record, strings_field, text,
 };
 use crate::version::{supports, ContractVersion, Feature};
 use crate::words::value_of;
@@ -142,12 +143,7 @@ pub(crate) fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirem
 }
 
 fn requirement(raw: &Json, label: &str) -> Parsed<Requirement> {
-    let item = fields(
-        raw,
-        &["component", "rationale"],
-        &["through", "decided_by"],
-        label,
-    )?;
+    let item = node_fields(raw, NodeObject::Requirement, false, label)?;
     let through = match field(item, "through") {
         Some(value) => contract_strings(value, &format!("{label}.through"), false)?,
         None => Vec::new(),

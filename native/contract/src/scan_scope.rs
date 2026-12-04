@@ -5,9 +5,9 @@
 //! The scan settings declared at a component boundary.
 
 use crate::error::{invalid, Parsed};
-use crate::json::Json;
+use crate::json::Object;
 use crate::policy::reference::safe;
-use crate::read::{fields, nonempty_field, present, strings_field, text};
+use crate::read::{nonempty_field, present, strings_field, text};
 
 record!(
     pub(crate),
@@ -24,13 +24,7 @@ record!(
     }
 );
 
-pub(crate) fn parse_scan_scope(raw: &Json) -> Parsed<ScanScope> {
-    let item = fields(
-        raw,
-        &["language", "roots", "namespace"],
-        &["tsconfig"],
-        "scan",
-    )?;
+pub(crate) fn parse_scan_scope(item: &Object) -> Parsed<ScanScope> {
     let roots: Vec<String> = strings_field(item, "roots", "scan", true)?;
     if roots.iter().any(|path| !safe(path) && path != ".") {
         return Err(invalid("scan.roots must be safe repository paths"));
@@ -54,7 +48,14 @@ pub(crate) fn parse_scan_scope(raw: &Json) -> Parsed<ScanScope> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::{parse_node, NODE_SCHEMA};
+
+    fn node(scan: &str) -> String {
+        format!(
+            r#"{{"schema":"{NODE_SCHEMA}","id":"shop","responsibilities":[],
+            "forbidden_responsibilities":[],"scan":{scan}}}"#
+        )
+    }
 
     #[test]
     fn scan_scope_rejects_bad_paths_and_unknown_keys() {
@@ -64,9 +65,9 @@ mod tests {
             r#"{"language":"rust","roots":["src"],"namespace":"","extra":true}"#,
             r#"{"language":"rust","roots":["src"],"namespace":"","tsconfig":"/x"}"#,
         ] {
-            assert!(parse_scan_scope(&crate::json::read(input.as_bytes()).unwrap()).is_err());
+            assert!(parse_node(node(input).as_bytes()).is_err());
         }
-        let input = br#"{"language":"future","roots":["."],"namespace":""}"#;
-        assert!(parse_scan_scope(&crate::json::read(input).unwrap()).is_ok());
+        let input = r#"{"language":"future","roots":["."],"namespace":""}"#;
+        assert!(parse_node(node(input).as_bytes()).is_ok());
     }
 }

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::{tests::request, COLLECTION_STARTS};
+use archkeel_contract::{NodeObject, ProjectionStatus, NODE_FIELDS};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -136,6 +137,7 @@ fn contract_preserves_all_projected_node_fields() {
     put(&root.0.join("payments"), &node("payments"));
     let result = read(&root.0);
     assert_eq!(result["outcome"], "completed", "{result}");
+    check_grammar_projection(&shop, &result).unwrap();
     assert_eq!(
         result["components"][0],
         json!({
@@ -170,6 +172,41 @@ fn contract_preserves_all_projected_node_fields() {
             "window_patterns": 1, "measurement_budgets": 1, "facade_budgets": 1, "coupling_budgets": 1
         })
     );
+}
+
+fn check_grammar_projection(node: &Value, result: &Value) -> Result<(), String> {
+    let component = &result["components"][0];
+    for field in NODE_FIELDS {
+        let name = field.name;
+        let label = format!("{:?}.{name}", field.object);
+        let policy = field
+            .projection
+            .ok_or_else(|| format!("{label} has no projection status"))?;
+        let (source, display, key) = match (field.object, name) {
+            (NodeObject::Node, "requires" | "rules" | "declarations") => (node, result, name),
+            (NodeObject::Node, _) => (node, component, name),
+            (NodeObject::Requirement, "component") => {
+                (&node["requires"][0], &result["requires"][0], "target")
+            }
+            (NodeObject::Requirement, _) => (&node["requires"][0], &result["requires"][0], name),
+            (NodeObject::Scan, _) => (&node["scan"], &component["scan"], name),
+        };
+        assert!(
+            source.get(name).is_some_and(|value| !value.is_null()),
+            "fixture must set {label}"
+        );
+        match policy {
+            ProjectionStatus::Projected => assert!(
+                display.get(key).is_some_and(|value| !value.is_null()),
+                "result must show {label}"
+            ),
+            ProjectionStatus::NotProjected(reason) => {
+                assert!(!reason.is_empty(), "{label} needs a reason");
+                assert!(display.get(key).is_none(), "{label} must not be projected");
+            }
+        }
+    }
+    Ok(())
 }
 
 #[test]

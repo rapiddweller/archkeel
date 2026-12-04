@@ -2,19 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The grammar of one directory contract file.
+//! The node grammar and the display policy for its keys.
 
-use crate::component::{optional_decided_by, public_entries, requires};
-use crate::contract::parse_rules;
-use crate::declarations::{declarations_object, finish, later_records};
-use crate::error::{invalid, ErrorKind, ParseError};
-use crate::json::{field, read, Json};
-use crate::model::{Component, ComponentLabel, ItemId, Lifecycle};
+use crate::error::Parsed;
+use crate::json::{Json, Object};
+use crate::model::Component;
 use crate::model_declarations::Declarations;
-use crate::names::component_slug;
-use crate::read::{fields, given, nonempty_field, object, optional_nonempty, strings_field};
+use crate::read::fields;
 use crate::rule::Rule;
-use crate::scan_scope::{parse_scan_scope, ScanScope};
+use crate::scan_scope::ScanScope;
 use crate::version::ContractVersion;
 
 /// The schema of a directory contract file.
@@ -56,87 +52,115 @@ impl Node {
     }
 }
 
-/// Parse a directory contract file. Only directory assembly knows whether it is the root.
-pub fn parse_node(bytes: &[u8]) -> Result<Node, ParseError> {
-    parse_node_at(bytes, true)
+/// An object in a directory contract whose fields the node grammar owns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodeObject {
+    /// The node itself, including root-only fields.
+    Node,
+    /// One entry of `requires`.
+    Requirement,
+    /// The `scan` object.
+    Scan,
 }
 
-/// Parse a node with the field set allowed at its location.
-pub(crate) fn parse_node_at(bytes: &[u8], root: bool) -> Result<Node, ParseError> {
-    const LABEL: &str = "node";
-    let raw = read(bytes)?;
-    let raw_fields = object(&raw, LABEL)?;
-    if !matches!(field(raw_fields, "schema"), Some(Json::Text(schema)) if schema == NODE_SCHEMA) {
-        return Err(ParseError {
-            kind: ErrorKind::Version,
-            message: format!(
-                "contract generation is not supported; expected schema {NODE_SCHEMA:?}"
-            ),
-        });
+/// How a grammar field appears in the Core display result.
+#[derive(Clone, Copy)]
+pub enum ProjectionStatus {
+    /// The result shows the field or a summary of it.
+    Projected,
+    /// The result omits the field for this reason.
+    NotProjected(&'static str),
+}
+
+#[derive(Clone, Copy)]
+enum Presence {
+    Required,
+    Optional,
+    RootOnly,
+}
+
+/// One accepted field and its display policy.
+pub struct NodeField {
+    /// The object that owns the field.
+    pub object: NodeObject,
+    /// The key in the node document.
+    pub name: &'static str,
+    /// The display policy. The Core preservation test requires a decision for each key.
+    pub projection: Option<ProjectionStatus>,
+    presence: Presence,
+}
+
+impl NodeField {
+    const fn new(
+        object: NodeObject,
+        presence: Presence,
+        name: &'static str,
+        projection: Option<ProjectionStatus>,
+    ) -> Self {
+        Self {
+            object,
+            name,
+            projection,
+            presence,
+        }
     }
-    let required = [
+}
+
+use NodeObject::{Node as AtNode, Requirement, Scan};
+use Presence::{Optional, Required, RootOnly};
+use ProjectionStatus::{NotProjected, Projected};
+
+/// The accepted node keys, including requirement and scan fields.
+pub const NODE_FIELDS: &[NodeField] = &[
+    NodeField::new(
+        AtNode,
+        Required,
         "schema",
-        "id",
-        "responsibilities",
+        Some(NotProjected(
+            "The reader checks the schema marker at input.",
+        )),
+    ),
+    NodeField::new(AtNode, Required, "id", Some(Projected)),
+    NodeField::new(AtNode, Required, "responsibilities", Some(Projected)),
+    NodeField::new(
+        AtNode,
+        Required,
         "forbidden_responsibilities",
-    ];
-    let mut optional = vec![
-        "layer",
-        "public",
-        "planned",
-        "requires",
-        "scan",
-        "decided_by",
-    ];
-    if root {
-        optional.extend(["rules", "declarations"]);
+        Some(Projected),
+    ),
+    NodeField::new(AtNode, Optional, "layer", Some(Projected)),
+    NodeField::new(AtNode, Optional, "public", Some(Projected)),
+    NodeField::new(AtNode, Optional, "planned", Some(Projected)),
+    NodeField::new(AtNode, Optional, "requires", Some(Projected)),
+    NodeField::new(AtNode, Optional, "scan", Some(Projected)),
+    NodeField::new(AtNode, Optional, "decided_by", Some(Projected)),
+    NodeField::new(AtNode, RootOnly, "rules", Some(Projected)),
+    NodeField::new(AtNode, RootOnly, "declarations", Some(Projected)),
+    NodeField::new(Requirement, Required, "component", Some(Projected)),
+    NodeField::new(Requirement, Required, "rationale", Some(Projected)),
+    NodeField::new(Requirement, Optional, "through", Some(Projected)),
+    NodeField::new(Requirement, Optional, "decided_by", Some(Projected)),
+    NodeField::new(Scan, Required, "language", Some(Projected)),
+    NodeField::new(Scan, Required, "roots", Some(Projected)),
+    NodeField::new(Scan, Required, "namespace", Some(Projected)),
+    NodeField::new(Scan, Optional, "tsconfig", Some(Projected)),
+];
+
+pub(crate) fn node_fields<'a>(
+    raw: &'a Json,
+    object: NodeObject,
+    root: bool,
+    label: &str,
+) -> Parsed<&'a Object> {
+    let mut required = Vec::new();
+    let mut optional = Vec::new();
+    for field in NODE_FIELDS.iter().filter(|field| field.object == object) {
+        match field.presence {
+            Required => required.push(field.name),
+            Optional => optional.push(field.name),
+            RootOnly if root => optional.push(field.name),
+            RootOnly => {}
+        }
     }
-    let item = fields(&raw, &required, &optional, LABEL)?;
-    let id: String = nonempty_field(item, "id", LABEL)?;
-    if !component_slug(&id) {
-        return Err(invalid("node.id must be a lower-case component slug"));
-    }
-    let public = public_entries(item, "public", LABEL)?;
-    let planned = public_entries(item, "planned", LABEL)?;
-    let lifecycle = (planned.is_some() && public.as_ref().is_none_or(Vec::is_empty))
-        .then_some(Lifecycle::Planned);
-    let component = Component {
-        id: ItemId(id.clone()),
-        label: ComponentLabel(id),
-        packages: Vec::new(),
-        exact_modules: Vec::new(),
-        responsibilities: strings_field(item, "responsibilities", LABEL, false)?,
-        forbidden_responsibilities: strings_field(
-            item,
-            "forbidden_responsibilities",
-            LABEL,
-            false,
-        )?,
-        provenance: Vec::new(),
-        requires: requires(item, LABEL)?,
-        inside: None,
-        public,
-        planned,
-        decided_by: optional_decided_by(item, LABEL)?,
-        layer: optional_nonempty(item, "layer", LABEL)?,
-        lifecycle,
-        path: None,
-        scan: given(item, "scan").map(parse_scan_scope).transpose()?,
-    };
-    let rules = match field(item, "rules") {
-        Some(Json::Array(rules)) => parse_rules(NODE_FEATURES, rules)?,
-        Some(_) => return Err(invalid("node.rules must be an array")),
-        None => Vec::new(),
-    };
-    let declarations = given(item, "declarations")
-        .map(|raw| {
-            let object = declarations_object(raw)?;
-            finish(object, later_records(object, NODE_FEATURES)?)
-        })
-        .transpose()?;
-    Ok(Node {
-        component,
-        rules,
-        declarations,
-    })
+    fields(raw, &required, &optional, label)
 }
