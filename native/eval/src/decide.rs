@@ -209,7 +209,6 @@ pub struct Outcome {
     violations: Vec<Violation>,
     declared_reach: Vec<String>,
     pub(crate) unused_allowances: Vec<crate::selection::UnusedAllowance>,
-    reference_gap_counts: (usize, usize),
 }
 
 impl Outcome {
@@ -231,11 +230,6 @@ impl Outcome {
     /// The verdict and its evidence. A named gap is rendered separately.
     pub fn result(&self) -> &RuleResult {
         &self.result
-    }
-
-    /// Kept pair records and stated-effect gaps that the reference engine reads for this model.
-    pub fn reference_gap_counts(&self) -> (usize, usize) {
-        self.reference_gap_counts
     }
 
     /// The named gap that takes the place of a rule row.
@@ -266,7 +260,6 @@ pub(crate) struct RuleEvidence {
     pub(crate) holds: Vec<Reason>,
     pub(crate) windows: Vec<String>,
     pub(crate) premises: Vec<UsedPremise>,
-    pub(crate) reference_gap_counts: (usize, usize),
 }
 
 pub(crate) fn decide(
@@ -316,7 +309,6 @@ pub(crate) fn decide(
         violations: found.violations,
         declared_reach,
         unused_allowances: Vec::new(),
-        reference_gap_counts: evidence.reference_gap_counts,
     }
 }
 

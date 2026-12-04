@@ -379,7 +379,7 @@ pub fn render_ruling(
             violations: rows.violations,
             details: rows.details,
             unknown_kinds: rows.unknown_kinds,
-            beyond: rows.beyond,
+            beyond: BTreeMap::new(),
             premises,
             scope_holds,
         },

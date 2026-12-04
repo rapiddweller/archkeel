@@ -35,7 +35,6 @@ pub(super) struct Rows {
     pub(super) details: BTreeMap<String, Vec<ViolationDetail>>,
     pub(super) unknown_kinds: BTreeMap<String, WhyUnknown>,
     pub(super) causes: BTreeMap<String, Reason>,
-    pub(super) beyond: BTreeMap<String, String>,
     pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
     pub(super) fail_from_declared_reach: BTreeMap<String, Vec<String>>,
     pub(super) decisions: Vec<(String, Decision)>,
@@ -96,11 +95,6 @@ impl Rows {
             return Ok(());
         }
         let verdict = result.conformity();
-        if matches!(verdict, RuleVerdict::Pass | RuleVerdict::ConditionalPass) {
-            if let Some(why) = crate::beyond::reason(outcome.reference_gap_counts()) {
-                self.beyond.insert(id.clone(), why);
-            }
-        }
         if let Some(reason) = outcome.decision().reason() {
             self.unknown(&id, reason)?;
         }

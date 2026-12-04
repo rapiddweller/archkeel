@@ -183,12 +183,6 @@ impl Model {
             .is_some_and(|doors| doors.complete() && doors.unavailable().is_none())
     }
 
-    /// The number of gaps that state their effect (AD-564). The reference engine makes each rule
-    /// UNKNOWN for one; the core holds only the rules that read the effect.
-    pub fn effect_gaps(&self) -> usize {
-        self.graph.observed().effect_gaps.len()
-    }
-
     /// The reply part of the model.
     pub fn graph(&self) -> &Graph {
         &self.graph

@@ -212,9 +212,11 @@ fn an_execution_pair_holds_coverage_even_with_a_published_port(
         assert!(holds_window(requires.holds()));
         assert_eq!(requires.conformity(), crate::Conformity::Unknown);
         assert_eq!(requires.windows(), &[EXECUTION]);
-        let layout = outcomes.iter().find(|row| row.rule() == "LAYOUT").unwrap();
-        assert_eq!(layout.reference_gap_counts(), (1, 0));
-        let layout = layout.result();
+        let layout = outcomes
+            .iter()
+            .find(|row| row.rule() == "LAYOUT")
+            .unwrap()
+            .result();
         assert!(layout.holds().is_empty(), "{:?}", layout.holds());
         assert!(layout.windows().is_empty());
         assert_eq!(layout.conformity(), crate::Conformity::Pass);

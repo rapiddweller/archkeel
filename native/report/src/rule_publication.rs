@@ -139,7 +139,6 @@ impl RulePublication {
         extend(&mut self.violations, part.violations)?;
         extend(&mut self.details, part.details)?;
         extend(&mut self.unknown_kinds, part.unknown_kinds)?;
-        extend(&mut self.beyond, part.beyond)?;
         extend(&mut self.scope_holds, part.scope_holds)?;
         self.premises.add_part(part.premises);
         Ok(())
