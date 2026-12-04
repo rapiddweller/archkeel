@@ -306,16 +306,13 @@ def _map_layout(
             overview = True
             limit = min(limit, 16)
     else:
-        kinds = (
-            ("component",)
-            if scope is None or scope[0] == "component"
-            else ("class", "function", "method", "property")
-        )
-        marks = ",".join("?" for _ in kinds)
-        base = f"SELECT id,body FROM element WHERE parent=? AND kind IN ({marks})"
-        params = (parent, *kinds)
-        if kinds == ("component",) and not db.execute(base + " LIMIT 1", params).fetchone():
-            base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+        if scope is None or scope[0] == "component":
+            base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            params = (parent,)
+            if not db.execute(base + " LIMIT 1", params).fetchone():
+                base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+        else:
+            base = "SELECT id,body FROM element WHERE parent=?"
             params = (parent,)
     total = (
         module_total

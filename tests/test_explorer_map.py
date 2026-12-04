@@ -3,12 +3,42 @@
 # SPDX-License-Identifier: MIT
 """The map retains actual ownership, layer and measured relationship boundaries."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 
+from archkeel.explorer_map import _map_layout
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+
+def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
+    with sqlite3.connect(":memory:") as db:
+        db.execute(
+            "CREATE TABLE element(id TEXT PRIMARY KEY, name TEXT, kind TEXT, "
+            "parent TEXT, body TEXT)"
+        )
+        db.execute(
+            "INSERT INTO element VALUES (?, ?, ?, ?, ?)",
+            ("module:m", "m", "module", "component:c", "{}"),
+        )
+        for kind in ("alias", "constant", "function", "macro", "type_alias"):
+            body = {"id": kind, "name": kind, "kind": kind, "parent": "module:m"}
+            db.execute(
+                "INSERT INTO element VALUES (?, ?, ?, ?, ?)",
+                (kind, kind, kind, "module:m", json.dumps(body)),
+            )
+        cursor = ""
+        found = []
+        while True:
+            page, _ = _map_layout(db, "module:m", "hierarchy", cursor, 2)
+            found.extend(item["kind"] for item in page["items"])
+            if not page["next_cursor"]:
+                break
+            cursor = page["next_cursor"]
+        assert found == ["alias", "constant", "function", "macro", "type_alias"]
 
 
 def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
