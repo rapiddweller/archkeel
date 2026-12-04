@@ -369,7 +369,14 @@ def _focus_projection(
 
 
 def _map_view(
-    db: sqlite3.Connection, parent: str, view: str, cursor: str, limit: int, focus: str = ""
+    db: sqlite3.Connection,
+    parent: str,
+    view: str,
+    cursor: str,
+    limit: int,
+    focus: str = "",
+    *,
+    measured: bool = True,
 ) -> dict[str, object]:
     """Read a page of hierarchy and its measured relationships."""
     layout, aliases = _map_layout(db, parent, view, cursor, limit)
@@ -381,10 +388,18 @@ def _map_view(
         edges, total = _projected(db, context, visible, aliases, focus)
     else:
         edges, total = _edges(db, context, items, groups, aliases)
+    if not measured:
+        layout["module_total"] = None
+        if view in {"modules", "hierarchy"}:
+            layout["total"] = None
+        for item in [*items, *groups]:
+            item["module_count"] = None
+            item["recorded_calls"] = None
+            item["unresolved_calls"] = None
     return dict(layout) | {
         "edges": edges,
-        "edge_total": total,
-        "edges_truncated": total > len(edges),
+        "edge_total": total if measured or not focus else None,
+        "edges_truncated": total > len(edges) if measured or not focus else None,
     }
 
 

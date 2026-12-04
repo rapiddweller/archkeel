@@ -17,14 +17,15 @@ class _MapNode(TypedDict):
     parent: str
     path: NotRequired[str | None]
     layer: NotRequired[str | None]
-    planned: NotRequired[bool]
+    planned: NotRequired[list[str] | None]
+    is_planned: NotRequired[bool]
     source: NotRequired[str | None]
     owner: NotRequired[str]
-    module_count: NotRequired[int]
+    module_count: NotRequired[int | None]
     collapsed: NotRequired[bool]
     open_target: NotRequired[str]
-    recorded_calls: NotRequired[int]
-    unresolved_calls: NotRequired[int]
+    recorded_calls: NotRequired[int | None]
+    unresolved_calls: NotRequired[int | None]
 
 
 class _MapLayout(TypedDict):
@@ -36,7 +37,7 @@ class _MapLayout(TypedDict):
     module_total: int | None
     items: list[_MapNode]
     groups: list[_MapNode]
-    total: int
+    total: int | None
     next_cursor: str | None
     coarse: NotRequired[bool]
     scope_truncated: NotRequired[bool]
@@ -56,7 +57,14 @@ def _is_map_node(value: object) -> TypeGuard[_MapNode]:
             for key in ("module_count", "recorded_calls", "unresolved_calls")
         )
         and isinstance(value.get("collapsed", False), bool)
-        and isinstance(value.get("planned", False), bool)
+        and isinstance(value.get("is_planned", False), bool)
+        and (
+            value.get("planned") is None
+            or (
+                isinstance(value["planned"], list)
+                and all(isinstance(item, str) for item in value["planned"])
+            )
+        )
     )
 
 
@@ -299,7 +307,7 @@ def _bound_branch(
 
 
 def _module_count(item: _MapNode) -> int:
-    return 1 if item["kind"] == "module" else item.get("module_count", 0)
+    return 1 if item["kind"] == "module" else item.get("module_count") or 0
 
 
 def _module_hierarchy(

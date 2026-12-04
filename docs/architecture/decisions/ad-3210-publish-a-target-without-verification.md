@@ -8,12 +8,17 @@ The Publisher copies its rows and the contract revision into the artifact.
 
 The overview answer includes `artifact.kind`: `target`, `discovery`, or `verification`.
 For a target, `artifact.contract_revision` is the contract tree digest.
+For a target, `coverage` is null. A null measured count means not collected, not zero.
+Component rows expose `is_planned`, planned selectors, and `decided_by` from the Core result.
+Overview exposes `declared_rules` and `declarations` as read-only contract summaries.
 The artifact also stores the digest of each contract file.
 The snapshot `contract` field remains the cache-policy fingerprint. It is not the tree digest.
 
 For a target, verdict, verification, findings, unknowns, windows, and rules return
 `{"status": "not_available", "reason": "no verification"}`. They do not invent a verdict.
 The target is a pinned declaration. It does not assert that the current files still match.
+The running server does not show when a node changes. Slice 3 must make that limit visible.
+One option is an on-request `revision_is_current` check through the Core contract operation.
 
 ## Alternatives and limits
 

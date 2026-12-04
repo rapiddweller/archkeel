@@ -8,13 +8,13 @@ import sqlite3
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from archkeel.explorer_queries import ContractRevision, Row, populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 from .core_binary import confirm
-from .core_json import CoreError, as_object, as_text, as_text_list, as_texts
+from .core_json import CoreError, as_count, as_object, as_text, as_text_list, as_texts
 from .core_schema import check_contract
 from .native_scan import SCAN_PROTOCOL, exchange
 
@@ -47,6 +47,7 @@ class ScanSummary(TypedDict):
     language: str
     roots: tuple[str, ...]
     namespace: str
+    tsconfig: str | None
 
 
 class Component(TypedDict):
@@ -59,7 +60,9 @@ class Component(TypedDict):
     responsibilities: tuple[str, ...]
     forbidden_responsibilities: tuple[str, ...]
     layer: str | None
-    planned: bool
+    is_planned: bool
+    planned: tuple[str, ...] | None
+    decided_by: str | None
     public: tuple[str, ...]
     scan: ScanSummary | None
 
@@ -71,6 +74,7 @@ class Require(TypedDict):
     target: str
     rationale: str
     through: tuple[str, ...]
+    decided_by: str | None
 
 
 class LayerOrder(TypedDict):
@@ -78,6 +82,33 @@ class LayerOrder(TypedDict):
 
     rule: str
     layers: tuple[str, ...]
+
+
+class RuleSummary(TypedDict):
+    """A declared rule header, not a rule result."""
+
+    id: str
+    kind: str
+    rationale: str
+    decided_by: str
+    components: NotRequired[tuple[str, ...] | None]
+
+
+class PremiseSummary(TypedDict):
+    """A declared premise name."""
+
+    id: str
+    name: str
+
+
+class DeclarationSummary(TypedDict):
+    """Counts and names declared in the contract."""
+
+    premises: tuple[PremiseSummary, ...]
+    window_patterns: int
+    measurement_budgets: int
+    facade_budgets: int
+    coupling_budgets: int
 
 
 class TargetRefused(CoreError):
@@ -98,6 +129,8 @@ class ContractResult:
     layers: tuple[LayerOrder, ...]
     git_head: str | None
     dirty: bool | None
+    rules: tuple[RuleSummary, ...]
+    declarations: DeclarationSummary | None
 
 
 def _rows(value: object, field: str) -> tuple[Row, ...]:
@@ -111,9 +144,9 @@ def _optional_text(value: object, field: str) -> str | None:
 
 
 def _component(row: Row) -> Component:
-    planned = row["planned"]
-    if not isinstance(planned, bool):
-        raise CoreError("the component planned field is not a boolean")
+    is_planned = row["is_planned"]
+    if not isinstance(is_planned, bool):
+        raise CoreError("the component is_planned field is not a boolean")
     scan: ScanSummary | None = None
     if row.get("scan") is not None:
         fields = as_object(row["scan"], "component.scan")
@@ -121,6 +154,7 @@ def _component(row: Row) -> Component:
             "language": as_text(fields["language"], "scan.language"),
             "namespace": as_text(fields["namespace"], "scan.namespace"),
             "roots": as_text_list(fields["roots"], "scan.roots"),
+            "tsconfig": _optional_text(fields.get("tsconfig"), "scan.tsconfig"),
         }
     return {
         "id": as_text(row["id"], "component.id"),
@@ -132,9 +166,47 @@ def _component(row: Row) -> Component:
             row["forbidden_responsibilities"], "component.forbidden_responsibilities"
         ),
         "layer": _optional_text(row.get("layer"), "component.layer"),
-        "planned": planned,
+        "is_planned": is_planned,
+        "planned": (
+            as_text_list(row["planned"], "component.planned")
+            if row.get("planned") is not None
+            else None
+        ),
+        "decided_by": _optional_text(row.get("decided_by"), "component.decided_by"),
         "public": as_text_list(row["public"], "component.public"),
         "scan": scan,
+    }
+
+
+def _rule(row: Row) -> RuleSummary:
+    result: RuleSummary = {
+        "id": as_text(row["id"], "rule.id"),
+        "kind": as_text(row["kind"], "rule.kind"),
+        "rationale": as_text(row["rationale"], "rule.rationale"),
+        "decided_by": as_text(row["decided_by"], "rule.decided_by"),
+    }
+    if "components" in row:
+        result["components"] = (
+            as_text_list(row["components"], "rule.components")
+            if row["components"] is not None
+            else None
+        )
+    return result
+
+
+def _declarations(value: object) -> DeclarationSummary | None:
+    if value is None:
+        return None
+    row = as_object(value, "declarations")
+    return {
+        "premises": tuple(
+            {"id": as_text(item["id"], "premise.id"), "name": as_text(item["name"], "premise.name")}
+            for item in _rows(row["premises"], "premises")
+        ),
+        "window_patterns": as_count(row["window_patterns"], "window_patterns"),
+        "measurement_budgets": as_count(row["measurement_budgets"], "measurement_budgets"),
+        "facade_budgets": as_count(row["facade_budgets"], "facade_budgets"),
+        "coupling_budgets": as_count(row["coupling_budgets"], "coupling_budgets"),
     }
 
 
@@ -181,6 +253,7 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
                 "target": as_text(row["target"], "requires.target"),
                 "rationale": as_text(row["rationale"], "requires.rationale"),
                 "through": as_text_list(row["through"], "requires.through"),
+                "decided_by": _optional_text(row.get("decided_by"), "requires.decided_by"),
             }
             for row in _rows(document["requires"], "requires")
         )
@@ -196,7 +269,14 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
         if dirty is not None and not isinstance(dirty, bool):
             raise CoreError("the Core contract dirty field is not a boolean")
         return ContractResult(
-            ContractRevision(digest, files), components, requires, layers, git_head, dirty
+            ContractRevision(digest, files),
+            components,
+            requires,
+            layers,
+            git_head,
+            dirty,
+            tuple(_rule(row) for row in _rows(document["rules"], "rules")),
+            _declarations(document.get("declarations")),
         )
     except (KeyError, ValueError, UnicodeDecodeError) as error:
         raise CoreError("the Core gave an invalid contract result") from error
@@ -221,6 +301,10 @@ def publish_target(
             root,
             contract_revision=contract.revision,
             target_layers=tuple(dict(layer) for layer in contract.layers),
+            target_rules=tuple(dict(rule) for rule in contract.rules),
+            target_declarations=(
+                dict(contract.declarations) if contract.declarations is not None else None
+            ),
         )
 
     publish_snapshot(path, identity, build, "not collected")

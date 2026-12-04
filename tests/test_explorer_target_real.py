@@ -78,14 +78,17 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
         assert scene["items"]
         if name == "target-shop":
             assert overview["layers"][0]["layers"] == ["Edge", "Adapters", "Core"]
+            assert overview["declared_rules"][0]["id"] == "shop-layers"
+            assert parent["decided_by"] == "architect"
             assert {group["name"] for group in scene["groups"]} == {"Edge", "Adapters", "Core"}
             assert any(
                 edge["kind"] == "requires" and edge["origin"] == "declared"
                 for edge in scene["edges"]
             )
-            assert _response(url, "relations", element=parent["id"])["items"]
+            relations = _response(url, "relations", element=parent["id"])["items"]
+            assert any(row["decided_by"] == "architect" for row in relations)
         else:
-            assert all(child["planned"] for child in children)
+            assert all(child["is_planned"] and child["planned"] for child in children)
         for operation in ("verdict", "verify", "findings", "unknowns", "windows", "rules"):
             answer = _response(url, operation)
             assert (answer["status"], answer["reason"]) == ("not_available", "no verification")

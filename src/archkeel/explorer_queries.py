@@ -17,6 +17,7 @@ from .explorer_records import (
 from .explorer_records import (
     _artifact,
     _calls,
+    _containing_module,
     _coverage,
     _endpoint,
     _fact_locations,
@@ -26,7 +27,9 @@ from .explorer_records import (
     _object,
     _records,
     _source_calls,
+    _story_step,
     _target_metadata,
+    _unmeasured_nodes,
 )
 from .explorer_source import (
     _number,
@@ -167,6 +170,8 @@ def populate(
     *,
     contract_revision: ContractRevision | None = None,
     target_layers: tuple[Row, ...] = (),
+    target_rules: tuple[Row, ...] = (),
+    target_declarations: Row | None = None,
 ) -> None:
     """Project the same scan as the report and retain its coverage and truncation."""
     if topology.get("version") != 1:
@@ -179,7 +184,7 @@ def populate(
     else:
         if verdict is not None:
             raise ValueError("a target artifact cannot contain a verdict")
-        _target_metadata(connection, root, contract_revision)
+        _target_metadata(connection, root, contract_revision, target_rules, target_declarations)
         connection.execute("CREATE TABLE declared_layers(body TEXT NOT NULL)")
         connection.executemany(
             "INSERT INTO declared_layers VALUES (?)", ((json.dumps(row),) for row in target_layers)
@@ -356,29 +361,6 @@ def _relations(
             )
 
 
-def _story_step(db: sqlite3.Connection, args: Row) -> Row:
-    row = db.execute(
-        "SELECT body FROM relation WHERE id=? AND kind='call'", (_text(args, "id"),)
-    ).fetchone()
-    if not row:
-        return {"status": "UNKNOWN", "reason": "No call evidence for this step", "items": []}
-    hop = json.loads(row[0])
-    return {"status": hop["resolution"], "items": [hop]}
-
-
-def _containing_module(db: sqlite3.Connection, parent: str) -> str | None:
-    seen: set[str] = set()
-    while parent and parent != "system" and parent not in seen:
-        seen.add(parent)
-        row = db.execute("SELECT name,kind,parent FROM element WHERE id=?", (parent,)).fetchone()
-        if row is None:
-            break
-        if row[1] == "module":
-            return str(row[0])
-        parent = row[2]
-    return None
-
-
 def query(
     path: Path,
     root: Path,
@@ -387,7 +369,10 @@ def query(
     *,
     current: SnapshotIdentity | None = None,
 ) -> Row:
-    """Serve one bounded operation against an immutable published database."""
+    """Serve one bounded operation against an immutable published database.
+
+    A Target has null coverage and null measured counts because it has no source collection.
+    """
     with open_snapshot(path) as db:
         saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
         if Path(saved_root) != root.resolve():
@@ -404,6 +389,12 @@ def query(
                 result["layers"] = [
                     json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
                 ]
+                rules, declarations = db.execute(
+                    "SELECT rules,declarations FROM contract_revision"
+                ).fetchone()
+                result.update(
+                    declared_rules=json.loads(rules), declarations=json.loads(declarations)
+                )
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
@@ -445,6 +436,7 @@ def query(
                 _text(args, "cursor", ""),
                 _number(args, "limit", 50, 200),
                 _text(args, "focus", ""),
+                measured=artifact["kind"] != "target",
             )
         if operation == "source":
             return {**result, **_source(db, root, args)}
@@ -453,12 +445,15 @@ def query(
         if operation == "story":
             return result | _story_step(db, args)
         if operation == "relations" and "aggregate" in args:
-            return result | _aggregate_relations(
+            aggregate = _aggregate_relations(
                 db,
                 _text(args, "aggregate"),
                 _text(args, "cursor", ""),
                 _number(args, "limit", 50, 200),
             )
+            if artifact["kind"] == "target":
+                aggregate.update(total=None, count=None)
+            return result | aggregate
         table = "element"
         if operation in {"overview", "children"}:
             where, params = "parent=?", [_text(args, "parent", "system")]
@@ -494,6 +489,8 @@ def query(
         items = [json.loads(r[1]) for r in rows[:limit]]
         if table == "element":
             _open_targets(db, items)
+            if artifact["kind"] == "target":
+                _unmeasured_nodes(items)
         return result | {
             "items": items,
             "next_cursor": rows[limit - 1][0] if len(rows) > limit else None,
