@@ -5,7 +5,7 @@ import { derivedMapGroup, mapEdgeName, mapView, relationDirection, relationLabel
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, itemKind, paintCards, umlCard } from "./explorer-uml.js";
 export function mapScope(item, query) {
-    return !query && (["system", "component", "module"].includes(item.kind) || derivedMapGroup(item));
+    return !query && (["system", "part", "component", "module"].includes(item.kind) || derivedMapGroup(item));
 }
 export function mapSearchArgs(parent, text) {
     return mapView.response?.scope_truncated && mapView.response.parent === parent
@@ -312,7 +312,10 @@ export async function showMapResponse(response, request, actions, preparedLayout
     else if (response.module_overview && response.module_total != null) {
         notice.textContent = response.module_total.toLocaleString() + " indexed modules · Open a group to explore its contents.";
     }
-    else if (layout.edges.length > 16 || response.edges_truncated) {
+    else if (response.edges_truncated) {
+        notice.textContent = "Connections are incomplete. Retry after the scope query is available.";
+    }
+    else if (layout.edges.length > 16) {
         notice.textContent = "Select an element to highlight its dependencies.";
     }
     focusMap(state.selected, actions.showEvidence);

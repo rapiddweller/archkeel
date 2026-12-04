@@ -20,6 +20,8 @@ function umlGlyph(outline) {
     return svg;
 }
 export function itemKind(item, observed = false) {
+    if (item.kind === "part")
+        return "System part";
     if (item.kind === "component")
         return observed ? "Package group" : "Component";
     if (item.kind === "directory")
@@ -31,7 +33,7 @@ export function itemKind(item, observed = false) {
     return item.kind;
 }
 export function canOpenScope(item) {
-    return item.open_target ? item.open_target === "map" : ["component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
+    return item.open_target ? item.open_target === "map" : ["part", "component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
 }
 function displayGroup(item) {
     const current = state.ancestors.at(-1);
@@ -99,8 +101,9 @@ function umlTitle(item) {
     return item.display_name ?? (item.kind === "class" ? item.name.split(".").at(-1) ?? item.name : item.name);
 }
 export function umlCard(item, { open, select, drawArrows }) {
-    const language = ["rust", "python", "typescript", "dart"].includes(item.language ?? "") ? item.language : "";
-    const card = button("", () => select(item), "card uml-card " + language);
+    const languages = item.languages?.length ? item.languages : item.language ? [item.language] : [];
+    const language = [...languages, ...(item.language_unknown || !languages.length ? ["language unknown"] : [])].join(", ");
+    const card = button("", () => select(item), "card uml-card " + (item.language ?? ""));
     card.dataset.element = item.id;
     card.dataset.umlKind = item.kind;
     card.setAttribute("aria-pressed", String(item.id === state.selected));

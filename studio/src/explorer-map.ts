@@ -10,7 +10,7 @@ import { canOpenScope, itemKind, paintCards, umlCard, type CardActions } from ".
 export type MapActions = CardActions & { showEvidence(edge: StudioEdge): Promise<void> };
 
 export function mapScope(item: StudioItem, query: string | null) {
-  return !query && (["system", "component", "module"].includes(item.kind) || derivedMapGroup(item));
+  return !query && (["system", "part", "component", "module"].includes(item.kind) || derivedMapGroup(item));
 }
 
 export function mapSearchArgs(parent: string, text: string) {
@@ -302,7 +302,9 @@ export async function showMapResponse(response: MapResponse, request: number, ac
     notice.textContent = response.module_total.toLocaleString() + " indexed modules · Search this scope to find any module.";
   } else if (response.module_overview && response.module_total != null) {
     notice.textContent = response.module_total.toLocaleString() + " indexed modules · Open a group to explore its contents.";
-  } else if (layout.edges.length > 16 || response.edges_truncated) {
+  } else if (response.edges_truncated) {
+    notice.textContent = "Connections are incomplete. Retry after the scope query is available.";
+  } else if (layout.edges.length > 16) {
     notice.textContent = "Select an element to highlight its dependencies.";
   }
   focusMap(state.selected, actions.showEvidence);

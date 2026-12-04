@@ -53,7 +53,7 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
 .map-plane .card, .map-group { position: absolute; }
 .map-plane .card { z-index: 3; overflow: hidden; text-wrap: pretty; }
 .map-plane .map-collapsed { border-style: dashed; }
-.map-plane .uml-head .uml-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-plane .uml-head .uml-name { white-space: normal; overflow-wrap: anywhere; }
 .map-plane .uml-head .uml-purpose { -webkit-line-clamp: 3; }
 .map-plane .map-card-path { margin-top: 4px; font-size: 10px; overflow-wrap: normal; overflow: hidden; }
 .map-component-meta { margin-top: 5px; white-space: nowrap; }
@@ -83,7 +83,7 @@ body:has(#map[aria-pressed="true"]) #canvas { min-height: 100%; padding: 28px 20
   flex: none; padding-inline-end: 6px; border-inline-end: 1px solid var(--line-strong);
   color: var(--ink-muted); font: 10px var(--font-mono);
 }
-.map-group-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-group-title strong { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .map-plane .map-dim { filter: saturate(.2); opacity: .5; }
 .map-plane .map-group.map-dim { opacity: .35; }
 .map-plane .map-dim:focus-visible, .map-plane .map-dim:hover { opacity: 1; }
