@@ -58,6 +58,7 @@ export interface StudioEntryPoint {
 }
 
 export interface StudioCoverage {
+  explorer_coverage?: { state: "unknown" };
   parts?: { part?: string; language?: string; explorer_state?: "not_requested" | "unsupported" | "partial" | "complete" | null; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
   total?: Record<string, number>;
   observed_only?: boolean;

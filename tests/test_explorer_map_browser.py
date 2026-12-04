@@ -168,6 +168,9 @@ def test_historic_frame_without_coverage_rows_shows_unknown(tmp_path: Path) -> N
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
+    coverage = query(snapshot, tmp_path, "children", {})["coverage"]
+    assert coverage["parts"] == []
+    assert coverage["explorer_coverage"] == {"state": "unknown"}
     with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:

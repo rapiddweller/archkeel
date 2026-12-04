@@ -50,6 +50,7 @@ export function updateOverview({ coverage = {} }: {coverage?: StudioCoverage}) {
   if (coverage.observed_only) details.append(element("p", "Observed structure grouped by layout."));
   if (coverage.truncated) details.append(element("p", "The snapshot retains a limited topology."));
   else if (coverage.complete === false) details.append(element("p", "The snapshot covers part of the system."));
+  if (coverage.explorer_coverage?.state === "unknown") details.append(element("p", "Explorer coverage: unknown."));
   for (const part of coverage.parts ?? []) {
     const explorerNotes = {
       not_requested: "not requested in this run",

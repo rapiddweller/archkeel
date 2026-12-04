@@ -58,10 +58,12 @@ def test_historic_frame_without_coverage_rows_keeps_explorer_state_unknown(tmp_p
         "UNKNOWN",
     )
     coverage = query(path, tmp_path, "children", {})["coverage"]
-    assert coverage["parts"] == [{"part": None, "explorer_state": None}]
+    assert coverage["parts"] == []
+    assert coverage["explorer_coverage"] == {"state": "unknown"}
     with sqlite3.connect(path) as db:
         saved = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
     assert saved["parts"] == coverage["parts"]
+    assert saved["explorer_coverage"] == coverage["explorer_coverage"]
 
 
 def test_containing_module_follows_recorded_parents_without_truncation(tmp_path: Path) -> None:
