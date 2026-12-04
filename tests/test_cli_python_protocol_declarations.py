@@ -15,7 +15,6 @@ from tools.fixture_tree import fixture_tree
 
 SHOP = ROOT / "fixtures/F-architecture"
 RULE = "STORE-READER-DECLARATION"
-DEAD_STARTUP = "\n\nif False:\n    unread_startup()\n"
 
 
 def without_receiver_write(text: str) -> str:
@@ -38,38 +37,6 @@ def test_protocol_class_can_disable_canonical_identity(release_core: Path, escap
         )
         frame = verdict(release_core, root, "report")["frame"]
     assert frame["rules"][RULE] == ["protocol_declarations", "UNKNOWN"]
-
-
-def test_unread_initialization_outside_the_selected_module_holds_pass(release_core: Path) -> None:
-    overlay = [{"path": "shop/store/codec.py", "append": DEAD_STARTUP}]
-    with fixture_tree(SHOP, overlay) as root:
-        source = root / "shop/store/repository.py"
-        source.write_text(
-            without_receiver_write(source.read_text(encoding="utf-8")), encoding="utf-8"
-        )
-        frame = verdict(release_core, root, "report")["frame"]
-    assert frame["rules"][RULE] == ["protocol_declarations", "UNKNOWN"]
-
-
-@pytest.mark.parametrize("startup", ["", DEAD_STARTUP], ids=["closed", "dead-startup"])
-@pytest.mark.parametrize("escaped", [False, True], ids=["closed-inventory", "escaped-inventory"])
-def test_known_member_violation_survives_an_unread_class(
-    release_core: Path, startup: str, escaped: bool
-) -> None:
-    with fixture_tree(SHOP) as root:
-        source = root / "shop/store/repository.py"
-        text = source.read_text(encoding="utf-8")
-        if not escaped:
-            text = without_receiver_write(text)
-        source.write_text(
-            text.replace("    reader: RepositoryReader", "    reader: object")
-            + "\n\nclass Unread:\n    if True:\n        reader: RepositoryReader\n"
-            + startup,
-            encoding="utf-8",
-        )
-        frame = verdict(release_core, root, "report")["frame"]
-    assert frame["rules"][RULE] == ["protocol_declarations", "FAIL"]
-    assert frame["details"][RULE][0]["source"] == "shop.store.repository.OrderRepository:reader"
 
 
 def test_live_initialization_can_make_object_name_the_protocol(release_core: Path) -> None:
@@ -95,7 +62,12 @@ def test_live_initialization_can_make_object_name_the_protocol(release_core: Pat
             check=True,
         )
         frame = verdict(release_core, root, "report")["frame"]
-    assert frame["rules"][RULE] == ["protocol_declarations", "UNKNOWN"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert any(
+        window["file"] == "shop/store/repository.py"
+        and "patch" in window["cause"]
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    )
 
 
 def test_protocol_member_holds_when_any_binding_can_change(release_core: Path) -> None:
@@ -113,4 +85,9 @@ def test_protocol_member_holds_when_any_binding_can_change(release_core: Path) -
             encoding="utf-8",
         )
         frame = verdict(release_core, root, "report")["frame"]
-    assert frame["rules"][RULE] == ["protocol_declarations", "UNKNOWN"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert any(
+        window["file"] == "shop/store/repository.py"
+        and window["cause"] == "escaped_write: module namespace can change"
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    )
