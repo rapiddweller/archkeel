@@ -21,6 +21,7 @@ from .explorer_map import (
     _open_targets,
 )
 from .explorer_records import (
+    _OPEN_MODULE,
     _calls,
     _coverage,
     _endpoint,
@@ -28,6 +29,7 @@ from .explorer_records import (
     _key,
     _module_endpoint,
     _object,
+    _origin_locations,
     _records,
     _source_calls,
     _strings,
@@ -282,7 +284,7 @@ def _relations(
                     "builtin",
                     "unresolved",
                 }:
-                    target = _endpoint("open_module", target)
+                    target = _endpoint(_OPEN_MODULE, target)
                 elif kind == "import_site" and row.get("resolution") == "unknown":
                     target = None
                 elif domain == "module":
@@ -309,61 +311,7 @@ def _relations(
             if part is not None:
                 for ref in refs:
                     ref["part"] = part
-            incomplete = False
-            if "origin_facts" in row or "origin_facts_complete" in row:
-                complete = row.get("origin_facts_complete") is True
-                origin_rows = row.get("origin_facts")
-                if not isinstance(origin_rows, list):
-                    incomplete = True
-                    origin_rows = []
-                if not isinstance(row.get("origin_facts_complete"), bool):
-                    incomplete = True
-                origins: dict[tuple[str | None, str], Row] = {}
-                for origin in origin_rows:
-                    if not isinstance(origin, dict):
-                        incomplete = True
-                        continue
-                    part = origin.get("part")
-                    if (parts is None and part is not None) or (
-                        parts is not None and (not isinstance(parts, list) or part not in parts)
-                    ):
-                        incomplete = True
-                        continue
-                    if part != row.get("part"):
-                        incomplete = True
-                        continue
-                    if part is not None and not isinstance(part, str):
-                        incomplete = True
-                        continue
-                    evidence_ids = origin.get("evidence_ids")
-                    if not isinstance(evidence_ids, list) or not all(
-                        isinstance(value, str) for value in evidence_ids
-                    ):
-                        incomplete = True
-                        continue
-                    if not evidence_ids:
-                        incomplete = True
-                    for evidence_id in evidence_ids:
-                        place = locations.get(evidence_id)
-                        if not isinstance(place, dict):
-                            incomplete = True
-                            continue
-                        name, line = place.get("path"), place.get("line")
-                        if not isinstance(name, str) or type(line) is not int or line < 1:
-                            incomplete = True
-                            continue
-                        item = dict(place, evidence_id=evidence_id, reference=reference(name, line))
-                        if part is not None:
-                            item["part"] = part
-                        origins[part, evidence_id] = item
-                found = {(item["evidence_id"], item["reference"]) for item in origins.values()}
-                refs = [
-                    item
-                    for item in refs
-                    if (item.get("evidence_id"), item["reference"]) not in found
-                ] + list(origins.values())
-                refs.sort(key=lambda item: (item["path"], item["line"], item.get("part", "")))
-                incomplete |= not complete
+            refs, incomplete = _origin_locations(row, refs, locations, parts, reference)
             body = dict(
                 row,
                 id=key,

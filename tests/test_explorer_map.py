@@ -167,11 +167,17 @@ def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) ->
             {"name": "a", "path": "a.rs", "component": "A"},
             {"name": "b", "path": "b.rs", "component": "B"},
         ],
-        "edges": [{
-            "id": "MODEL", "source": "a", "target": "b", "resolution": "resolved", "count": 1,
-            "facts": [{"id": "SITE-1"}],
-            "evidence": [{"evidence_id": "MODEL-E", "path": "a.rs", "line": 1}],
-        }],
+        "edges": [
+            {
+                "id": "MODEL",
+                "source": "a",
+                "target": "b",
+                "resolution": "resolved",
+                "count": 1,
+                "facts": [{"id": "SITE-1"}],
+                "evidence": [{"evidence_id": "MODEL-E", "path": "a.rs", "line": 1}],
+            }
+        ],
         "explorer": [{"language": "rust", "imports": imports}],
         "locations": {f"E{i:03}": {"path": "a.rs", "line": 1} for i in range(205)},
     }

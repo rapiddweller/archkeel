@@ -12,11 +12,10 @@ from threading import Lock
 from typing import NamedTuple, TypeGuard
 
 from .explorer_hierarchy import (
-    _boundary_stubs,
     _display_group,
     _groups,
     _layer_cards,
-    _layer_order,
+    _layer_orders,
     _map_node,
     _MapLayout,
     _MapNode,
@@ -25,6 +24,7 @@ from .explorer_hierarchy import (
     _scoped_module_filter,
 )
 from .explorer_map_relations import (
+    _boundary_stubs,
     _classify,
     _MapEdge,
     _RelationCounts,
@@ -58,7 +58,13 @@ class MapScopePages:
 
     def __init__(self) -> None:
         self._pending: OrderedDict[str, _MapProjection] = OrderedDict()
+        self._orders: dict[str, list[str]] | None = None
         self._lock = Lock()
+
+    def _layers(self, db: sqlite3.Connection) -> dict[str, list[str]]:
+        if self._orders is None:
+            self._orders = _layer_orders(db)
+        return self._orders
 
     def _read(
         self, scope: str, offset: int, end: int, project: Callable[[], _MapProjection]
@@ -256,13 +262,13 @@ def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
 
 
 def _map_layout(
-    db: sqlite3.Connection, parent: str, view: str
+    db: sqlite3.Connection, parent: str, view: str, pages: MapScopePages | None = None
 ) -> tuple[_MapLayout, list[tuple[str, str]]]:
     scope = db.execute("SELECT kind FROM element WHERE id=?", (parent,)).fetchone()
     has_parts = db.execute(
         "SELECT 1 FROM element WHERE parent='system' AND kind='part' LIMIT 1"
     ).fetchone()
-    layer_scope = view == "hierarchy" and parent.startswith('["layer",')
+    layer_scope = view == "hierarchy" and parent.startswith('["layer","part:')
     if (
         view == "hierarchy"
         and not layer_scope
@@ -275,6 +281,7 @@ def _map_layout(
         raise ValueError("unknown map parent")
     module_total = None
     overview = False
+    part = None
     if view == "modules" and (scope is None or scope[0] == "component"):
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT ? UNION SELECT element.id FROM element "
@@ -290,7 +297,6 @@ def _map_layout(
             overview = True
     elif layer_scope:
         _, part, layer = _scope_id(db, parent)
-        order = _layer_order(db, part)
         base = (
             "SELECT id,body FROM element WHERE parent=? AND kind='component' "
             "AND json_extract(body,'$.layer')=?"
@@ -304,6 +310,7 @@ def _map_layout(
             )
             params = (parent,)
         elif scope is not None and scope[0] == "part":
+            part = parent
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
             params = (parent,)
         elif scope is None or scope[0] == "component":
@@ -316,6 +323,11 @@ def _map_layout(
             params = (parent,)
     items = [_map_node(row[1]) for row in db.execute(base + " ORDER BY id", params)]
     aliases: list[tuple[str, str]] = []
+    order = (
+        []
+        if part is None
+        else (_layer_orders(db) if pages is None else pages._layers(db)).get(part, [])
+    )
     if layer_scope:
         if not items and layer not in order:
             raise ValueError("unknown map parent")
@@ -324,8 +336,14 @@ def _map_layout(
             if layer in order:
                 item["layer_rank"] = order.index(layer)
     elif view == "hierarchy" and scope is not None and scope[0] == "part":
-        items, aliases = _layer_cards(parent, _layer_order(db, parent), items)
+        items, aliases = _layer_cards(parent, order, items)
     groups = [] if view == "hierarchy" else _groups(db, parent, items)
+    if order and not layer_scope and view != "hierarchy":
+        ranks = {name: rank for rank, name in enumerate(order)}
+        for item in [*items, *groups]:
+            rank = ranks.get(item["name"] if item["kind"] == "layer" else item.get("layer") or "")
+            if rank is not None:
+                item["layer_rank"] = rank
     return {
         "parent": parent,
         "view": view,
@@ -377,8 +395,9 @@ def _map_project(
     view: str,
     focus: str,
     stored: list[str] | None = None,
+    pages: MapScopePages | None = None,
 ) -> _MapProjection:
-    layout, aliases = _map_layout(db, parent, view)
+    layout, aliases = _map_layout(db, parent, view, pages)
     if stored is None:
         visible, aliases = _focus_projection(layout, aliases, focus)
         edges = _projected(db, parent, view, visible, aliases, focus)
@@ -386,7 +405,9 @@ def _map_project(
         edges = [_map_edge(body) for body in stored]
     items, groups = layout["items"], layout["groups"]
     endpoints = {key for edge in edges for key in (edge["source"], edge["target"]) if key}
-    stubs = _boundary_stubs(db, layout, endpoints)
+    stubs = _boundary_stubs(
+        db, layout, endpoints, lambda: _layer_orders(db) if pages is None else pages._layers(db)
+    )
     scoped, counts = _classify(
         edges, {item["id"] for item in [*items, *groups]}, parent, {stub["id"] for stub in stubs}
     )
@@ -415,7 +436,9 @@ def _map_view(
     projection = (
         _map_project(db, parent, view, focus, stored)
         if pages is None
-        else pages._read(scope, offset, end, lambda: _map_project(db, parent, view, focus, stored))
+        else pages._read(
+            scope, offset, end, lambda: _map_project(db, parent, view, focus, stored, pages)
+        )
     )
     layout, stubs, edges, counts = projection
     complete = end >= projection.length
