@@ -45,6 +45,9 @@ row! {
     Pair { source: String, target: String }
     RuleHolds { kind: String, pairs: Vec<Pair>, total: usize, unnamed_imports: usize }
     CollectionGap { kind: String, subjects: Vec<String>, reason: String, evidence: Vec<String>, detail: Option<String> }
+    WindowSite { path: String }
+    WindowApproval { premise_id: String, approved_by: String }
+    Window { id: String, cause: String, action: String, file: Option<String>, line: Option<i64>, runtime_site: Option<WindowSite>, approval: Option<WindowApproval>, evidence: Vec<String> }
     Holds { rules: BTreeMap<String, RuleHolds> }
     Interface { id: String, source: String, target: String, title: String, schema: String }
     PremiseRow { kind: String, subject: String }
@@ -109,6 +112,7 @@ pub(super) struct Frame {
     /// The named gaps of the run that are no rule of the contract: an id and its reason.
     pub(super) named: BTreeMap<String, String>,
     pub(super) collection_gaps: Vec<CollectionGap>,
+    pub(super) windows: BTreeMap<String, Vec<Window>>,
     /// The identity of the run: the digests of the contract, its files and the core.
     pub(super) identity: Identity,
     /// Why the run is not decided: the refusal or the scope text of the frame.
@@ -194,6 +198,7 @@ impl Frame {
             identity,
             explained: field(frame, "explained"),
             collection_gaps: field(frame, "collection_gaps"),
+            windows: field(frame, "windows"),
             named: serde_json::from_value(frame["unsupported"]["rules"].clone())
                 .unwrap_or_default(),
             cause,

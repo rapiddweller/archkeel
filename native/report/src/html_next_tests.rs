@@ -8,6 +8,27 @@
 use super::*;
 
 #[test]
+fn windows_and_coverage_have_separate_navigation_and_approval() {
+    let page = document(&json!({
+        "status": "UNKNOWN",
+        "windows": {"R": [
+            {"id": "W1", "cause": "dynamic call", "action": "inspect",
+             "runtime_site": {"path": "src/a.rs"}, "evidence": ["E1"]},
+            {"id": "W2", "cause": "dynamic load", "file": "src/b.rs", "line": 7,
+             "approval": {"premise_id": "P1", "approved_by": "reviewer"}}
+        ]},
+        "collection_gaps": [{"kind": "parse", "reason": "missing", "subjects": ["src/c.rs"]}]
+    }));
+    assert!(page.contains("href=\"#windows\""));
+    assert!(page.contains("href=\"#coverage\""));
+    assert!(page.contains("2 windows recorded"));
+    assert!(page.contains("src/a.rs"));
+    assert!(page.contains("Not approved"));
+    assert!(page.contains("Approved · P1 · reviewer"));
+    assert!(page.contains("1 gap recorded"));
+}
+
+#[test]
 fn contents_links_only_to_sections_present_on_the_page() {
     let page = document(&dependency_frame(2));
     let contents = page

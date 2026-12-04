@@ -29,6 +29,8 @@ mod cases;
 mod causes;
 #[path = "html_components.rs"]
 mod components;
+#[path = "html_evidence_sections.rs"]
+mod evidence_sections;
 #[path = "html_explorer.rs"]
 mod explorer;
 #[path = "html_footer.rs"]
@@ -82,10 +84,14 @@ pub(super) fn render(frame: &Map<String, Value>) -> HtmlPage {
     let architecture = arch::section(&view, &places, &names);
     let violations = cases::section(&view, &places, &names);
     let unknown = unknown::section(&view, &names);
+    let windows = evidence_sections::windows(&view);
+    let coverage = evidence_sections::coverage(&view);
     let rules = rules::section(&view);
     let links = [
         ("arch", "Architecture", &architecture),
         ("violations", "Violations", &violations),
+        ("windows", "Windows", &windows),
+        ("coverage", "Coverage gaps", &coverage),
         ("unknown", "Unknown and coverage gaps", &unknown),
         ("rules", "Rules", &rules),
     ];
@@ -98,6 +104,8 @@ pub(super) fn render(frame: &Map<String, Value>) -> HtmlPage {
     page.push_str("</ul></nav>");
     page.push_str(&architecture);
     page.push_str(&violations);
+    page.push_str(&windows);
+    page.push_str(&coverage);
     page.push_str(&unknown);
     if !view.notes.is_empty() {
         page.push_str("<section class=\"rp-sec\"><h2>Notes</h2><ul>");
