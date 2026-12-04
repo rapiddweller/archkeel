@@ -246,8 +246,14 @@ fn file_reference(files: &Files<'_>, module: &str, path: Option<&str>) -> FileRe
     }
 }
 
-fn call(row: &Record<CallFact>, witness: Option<&DirectCall>, files: &Files<'_>) -> Call {
+fn call(
+    row: &Record<CallFact>,
+    witness: Option<&DirectCall>,
+    files: &Files<'_>,
+    linked: bool,
+) -> Call {
     let d = row.data.data();
+    let written = d.written_target.as_ref().filter(|_| linked);
     Call {
         id: row.id.clone(),
         provenance: RelationProvenance::Observed,
@@ -255,24 +261,16 @@ fn call(row: &Record<CallFact>, witness: Option<&DirectCall>, files: &Files<'_>)
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
         source_file: file_reference(files, d.source_module.as_str(), None),
         source_definition_id: d.source_definition_id.clone(),
-        target_definition_id: d
-            .written_target
-            .as_ref()
+        target_definition_id: written
             .map(|target| target.definition_id.clone())
             .or_else(|| witness.map(|(_, declaration, _)| declaration.clone())),
-        written_operation: d.written_target.as_ref().map(|target| target.operation),
-        expression_evidence_id: d
-            .written_target
-            .as_ref()
-            .map(|target| target.expression_evidence_id.clone()),
-        written_source_root: d
-            .written_target
-            .as_ref()
-            .map(|target| target.source_root.clone()),
+        written_operation: written.map(|target| target.operation),
+        expression_evidence_id: written.map(|target| target.expression_evidence_id.clone()),
+        written_source_root: written.map(|target| target.source_root.clone()),
         binding_import_id: match witness {
             Some((_, _, Some(binding))) => Nullable::Value(binding.clone()),
             Some((_, _, None)) => Nullable::Null,
-            None if d.written_target.is_some() => Nullable::Null,
+            None if written.is_some() => Nullable::Null,
             None => Nullable::Absent,
         },
         expression: d.expression.clone(),
@@ -323,17 +321,17 @@ fn import(row: &Record<ImportFact>, target: Option<&Target>, files: &Files<'_>) 
 
 /// Project only collected sections. A missing section stays null even when another was read.
 pub fn explorer_parts(
-    facts: Option<&Facts>,
+    reply: Option<(&Facts, bool)>,
     enabled: bool,
     entry_points: Option<EntryPoints>,
 ) -> Vec<ExplorerPart> {
-    let found = facts
+    let found = reply
         .filter(|_| enabled)
-        .map(|facts| project(facts, entry_points));
+        .map(|(facts, linked)| project(facts, linked, entry_points));
     found.into_iter().collect()
 }
 
-fn project(facts: &Facts, entry_points: Option<EntryPoints>) -> ExplorerPart {
+fn project(facts: &Facts, linked: bool, entry_points: Option<EntryPoints>) -> ExplorerPart {
     let language = facts.analysis_capabilities().language;
     let mut part = ExplorerPart {
         part: None,
@@ -364,7 +362,7 @@ fn project(facts: &Facts, entry_points: Option<EntryPoints>) -> ExplorerPart {
             Section::Calls(rows) => {
                 part.calls = Some(
                     rows.iter()
-                        .map(|row| call(row, direct.get(&row.id).copied(), &files))
+                        .map(|row| call(row, direct.get(&row.id).copied(), &files, linked))
                         .collect(),
                 )
             }
