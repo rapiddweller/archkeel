@@ -37,16 +37,31 @@ function anchor(id: string | null, parent: string, { boxes, frames, folded, scop
   return undefined;
 }
 
-const middle = (box: Bounds): Point => ({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 });
 const round = (value: number) => Math.round(value * 100) / 100;
+const range = (low: number, high: number, shift: number) =>
+  Math.min(Math.max((low + high) / 2 + shift, low + 4), high - 4);
 
-// The point where the ray from the box centre toward `target` leaves the box.
-function border(box: Bounds, centre: Point, target: Point): Point {
-  const dx = target.x - centre.x;
-  const dy = target.y - centre.y;
-  const reach = Math.min(dx ? (box.right - box.left) / 2 / Math.abs(dx) : Infinity,
-    dy ? (box.bottom - box.top) / 2 / Math.abs(dy) : Infinity);
-  return { x: round(centre.x + dx * reach), y: round(centre.y + dy * reach) };
+// Orthogonal route that starts and ends exactly on a box border. It is a pure function of the boxes.
+function route(from: Bounds, to: Bounds, shift: number, boxes: readonly Bounds[]): Point[] {
+  const sharedX = [Math.max(from.left, to.left), Math.min(from.right, to.right)];
+  const sharedY = [Math.max(from.top, to.top), Math.min(from.bottom, to.bottom)];
+  if (sharedX[1] - sharedX[0] > 12 && (from.bottom <= to.top || to.bottom <= from.top)) {
+    const x = range(sharedX[0], sharedX[1], shift);
+    const down = from.bottom <= to.top;
+    return [{ x, y: down ? from.bottom : from.top }, { x, y: down ? to.top : to.bottom }];
+  }
+  if (sharedY[1] - sharedY[0] > 12 && (from.right <= to.left || to.right <= from.left)) {
+    const y = range(sharedY[0], sharedY[1], shift);
+    const right = from.right <= to.left;
+    const [x1, x2] = right ? [from.right, to.left] : [from.left, to.right];
+    const blocked = boxes.some((box) => box !== from && box !== to && box.top < y && box.bottom > y
+      && box.left < Math.max(x1, x2) && box.right > Math.min(x1, x2));
+    if (!blocked) return [{ x: x1, y }, { x: x2, y }];
+  }
+  const x1 = range(from.left, from.right, shift);
+  const x2 = range(to.left, to.right, shift);
+  const y = Math.min(from.top, to.top) - 10 - Math.abs(shift);
+  return [{ x: x1, y: from.top }, { x: x1, y }, { x: x2, y }, { x: x2, y: to.top }];
 }
 
 export function routeEdges(response: MapResponse, anchors: Anchors, facet: FacetId) {
@@ -102,36 +117,27 @@ export function paintEdges(
 ) {
   const svg = svgElement("svg", { class: "map-edges" + (routed.length > denseLimit ? " dense" : ""), width, height, viewBox: `0 0 ${width} ${height}` }, plane);
   const offsets = lanes(routed);
+  const boxes = [...new Set(routed.flatMap(({ from, to }) => [from, to]))];
   for (const item of routed) {
     const { edge, from, to } = item;
-    const first = edge.source < edge.target;
-    const a = middle(first ? from : to);
-    const b = middle(first ? to : from);
-    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const shift = offsets.get(item) ?? 0;
-    const dx = (-(b.y - a.y) / length) * shift;
-    const dy = ((b.x - a.x) / length) * shift;
-    const start = middle(from);
-    const end = middle(to);
-    const source = { x: start.x + dx, y: start.y + dy };
-    const target = { x: end.x + dx, y: end.y + dy };
-    const out = border(from, source, target);
-    const tip = border(to, target, source);
-    const run = Math.hypot(tip.x - out.x, tip.y - out.y) || 1;
-    const ux = (tip.x - out.x) / run;
-    const uy = (tip.y - out.y) / run;
+    const way = route(from, to, offsets.get(item) ?? 0, boxes);
+    const tip = way[way.length - 1];
+    const before = way[way.length - 2];
+    const run = Math.hypot(tip.x - before.x, tip.y - before.y) || 1;
+    const ux = (tip.x - before.x) / run;
+    const uy = (tip.y - before.y) / run;
     const base = { x: round(tip.x - ux * headLength), y: round(tip.y - uy * headLength) };
     const wing = (side: number) => `${round(base.x - uy * headHalfWidth * side)} ${round(base.y + ux * headHalfWidth * side)}`;
+    const path = (points: Point[]) => points.map(({ x, y }, index) => `${index ? "L" : "M"} ${round(x)} ${round(y)}`).join(" ");
     const group = svgElement("g", {
       class: `map-edge origin-${edge.origin} kind-${edge.kind}`,
       "data-edge": edge.id, "data-from": edge.source, "data-to": edge.target,
     }, svg);
-    svgElement("path", { class: "map-edge-line", d: `M ${out.x} ${out.y} L ${base.x} ${base.y}` }, group);
-    svgElement("path", { class: "map-edge-head", d: `M ${tip.x} ${tip.y} L ${wing(1)} L ${wing(-1)} Z` }, group);
+    svgElement("path", { class: "map-edge-line", d: path([...way.slice(0, -1), base]) }, group);
+    svgElement("path", { class: "map-edge-head", d: `M ${round(tip.x)} ${round(tip.y)} L ${wing(1)} L ${wing(-1)} Z` }, group);
     const name = mapEdgeName(edge);
     const hit = svgElement("path", {
-      class: "map-edge-hit", d: `M ${out.x} ${out.y} L ${tip.x} ${tip.y}`,
-      tabindex: 0, role: "button", "aria-label": name,
+      class: "map-edge-hit", d: path(way), tabindex: 0, role: "button", "aria-label": name,
     }, group);
     svgElement("title", {}, hit).textContent = name;
     hit.addEventListener("click", () => open(edge));

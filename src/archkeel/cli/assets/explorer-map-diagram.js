@@ -134,7 +134,7 @@ export function paintDiagram(prepared, response, actions, painted) {
     mapPosition(underlay, 0, 0, layout.underlay.width, layout.underlay.height);
     plane.append(underlay);
     const facet = activeFacet(response, state.artifact.kind);
-    const scopeBox = { left: 0, right: layout.underlay.width, top: 0, bottom: header };
+    const scopeBox = { left: 0, right: layout.underlay.width, top: 0, bottom: header - 12 };
     const { routed, counts } = routeEdges(response, { ...layout, scope: scopeBox }, facet);
     paintEdges(plane, routed, layout.underlay.width, layout.underlay.height, (edge) => actions.showEvidence(edge).catch(showError));
     const sidebar = outsidePanel(response, actions);
