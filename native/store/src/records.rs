@@ -67,6 +67,18 @@ pub(crate) fn direct_calls(facts: &Facts) -> Result<(), String> {
         }
     }
     let mut seen = HashSet::new();
+    if crate::validation::named_routes(facts) {
+        return witnesses
+            .iter()
+            .all(|(call, target, binding)| {
+                seen.insert(call)
+                    && calls.contains_key(call)
+                    && functions.contains_key(target)
+                    && binding.as_ref().is_none_or(|id| imports.contains_key(id))
+            })
+            .then_some(())
+            .ok_or_else(|| "invalid direct-call witness".to_owned());
+    }
     let local: HashMap<_, _> = facts
         .imports
         .iter()

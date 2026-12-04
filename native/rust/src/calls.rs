@@ -141,6 +141,13 @@ impl Builder {
                 Part::Number(call.end_column),
             ],
         );
+        if let Ok(target) = target {
+            self.direct_calls.push((
+                FactId::new(&identity),
+                FactId::new(id(&target.module.module, &target.name, target.definition)),
+                None,
+            ));
+        }
         let evidence = self.cite(&module.rel, site);
         self.calls.push(Record {
             id: FactId::new(identity),
