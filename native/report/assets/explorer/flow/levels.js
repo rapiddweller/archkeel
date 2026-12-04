@@ -180,12 +180,13 @@
     const agentComponents = scene.nodes.filter((node) => node.component?.decided_by === "agent").length;
     const agentEdges = scene.declared.filter((edge) => edge.decided_by === "agent").length;
     const observed = scene.edges.filter((edge) => !edge.declaration);
-    const originCount = (isStatic) => {
-      const edges = observed.filter((edge) => !!edge.static_import === isStatic);
+    const originCount = (origin) => {
+      const edges = observed.filter((edge) =>
+        (edge.static_import ? "static" : edge.component_import ? "component" : "module") === origin);
       return edges.every((edge) => edge.import_sites !== null && edge.import_sites !== undefined)
         ? edges.reduce((sum, edge) => sum + edge.import_sites, 0) : null;
     };
-    const imports = `${REPORT_SCENE.countLabel(originCount(false), "model import")} · ${REPORT_SCENE.countLabel(originCount(true), "observed static import")}`;
+    const imports = `${REPORT_SCENE.countLabel(originCount("module"), "model module import")} · ${REPORT_SCENE.countLabel(originCount("component"), "model component import")} · ${REPORT_SCENE.countLabel(originCount("static"), "observed static import")}`;
     const boundary = scene.moduleOverview && scene.boundaryEdges
       ? ` · ${REPORT_SCENE.countLabel(scene.boundaryEdges, "cross-scope relationship")} not drawn at this level` : "";
     root.querySelector(".atlas-summary").textContent = scene.grouped

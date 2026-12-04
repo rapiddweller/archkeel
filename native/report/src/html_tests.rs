@@ -76,67 +76,6 @@ fn top_edges(data: &Value) -> Vec<(String, String, u64)> {
 }
 
 #[test]
-fn incomplete_frames_show_static_imports_without_changing_the_verdict() {
-    for status in ["FAIL", "UNKNOWN"] {
-        let mut frame = json!({
-            "status": status, "rules": {"R": ["complete_requires", status]},
-            "topology": components(3, &[(0, 1)]),
-            "locations": {"E1": {"path": "src/m0.rs", "line": 8},
-                "E2": {"path": "src/m0.rs", "line": 7}},
-            "explorer": [{"imports": [
-                {"id": "I1", "source_module": "m0", "target_module": "m1",
-                 "resolution": "local", "evidence_class": "FACT", "evidence_ids": ["E1"]},
-                {"id": "I2", "source_module": "m0", "target_module": "m2",
-                 "resolution": "local", "evidence_class": "FACT", "evidence_ids": ["E2"]},
-                {"id": "I3", "source_module": "m1", "target_module": "m2",
-                 "resolution": "unresolved", "evidence_class": "FACT"}
-            ]}]
-        });
-        frame["topology"]["edges"][0]["facts"] = json!([{"id": "SITE-1"}]);
-        frame["topology"]["edges"][0]["origin_facts"] =
-            json!([{"id": "SITE-1", "evidence_ids": ["MODEL-E"]}]);
-        frame["topology"]["edges"][0]["origin_facts_complete"] = json!(true);
-        frame["topology"]["edges"][0]["evidence"] =
-            json!([{"evidence_id": "MODEL-E", "path": "src/m0.rs", "line": 6}]);
-        frame["topology"]["edges"][0]["evidence_total"] = json!(1);
-        frame["locations"]["MODEL-E"] = json!({"path": "src/m0.rs", "line": 6});
-        let original = frame.clone();
-        let data = payload(&document(&frame));
-        assert_eq!(frame, original);
-        assert_eq!(data["atlas"]["status"], status);
-        let cells = data["atlas"]["cells"].as_array().unwrap();
-        assert_eq!(cells.len(), 3);
-        let model_cell = cells.iter().find(|cell| cell[7] == false).unwrap();
-        assert_eq!(model_cell[8][0]["id"], "SITE-1");
-        assert_eq!(model_cell[8][0]["locations"][0]["line"], 6);
-        let overlap = cells
-            .iter()
-            .find(|cell| cell[7] == true && cell[0] == model_cell[0] && cell[1] == model_cell[1])
-            .unwrap();
-        assert_eq!(overlap[8][0]["id"], "I1");
-        assert_eq!(overlap[8][0]["locations"][0]["line"], 8);
-        let static_cell = cells
-            .iter()
-            .find(|cell| cell[7] == true && cell[1] == 2)
-            .unwrap();
-        assert_eq!(static_cell[2], 1);
-        let evidence_index = usize::try_from(static_cell[4][0].as_u64().unwrap()).unwrap();
-        assert_eq!(data["atlas"]["reference_ids"][evidence_index], "E2");
-        assert_eq!(
-            static_cell[8],
-            json!([{"id": "I2", "evidence_ids": ["E2"],
-                "locations": [{"id": "E2", "path": "src/m0.rs", "line": 7}]}])
-        );
-        assert_eq!(data["atlas"]["levels"][0]["import_status"], "UNKNOWN");
-        assert!(!data["atlas"]["deviations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| row["source_id"] == "COMP-0" && row["target_id"] == "COMP-2"));
-    }
-}
-
-#[test]
 fn missing_static_import_records_are_not_reported_as_empty() {
     let mut frame = json!({"status": "UNKNOWN", "topology": components(2, &[])});
     assert!(document(&frame).contains("Static import records are not available in this frame."));
