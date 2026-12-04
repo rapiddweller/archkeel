@@ -18,6 +18,17 @@ pub(super) const MAX_SIGNATURE_BYTES: usize = 4096;
 pub(super) const MAX_CALL_LINE_BYTES: usize = 4096;
 
 impl Site {
+    pub(super) fn preview(lines: &[&str], span: Span) -> Self {
+        let (start, end) = (span.start(), span.end());
+        let line = lines.get(start.line.saturating_sub(1)).copied();
+        Self {
+            line: i64::try_from(start.line).unwrap_or(i64::MAX),
+            end_line: i64::try_from(end.line).unwrap_or(i64::MAX),
+            column: i64::try_from(start.column).unwrap_or(i64::MAX),
+            excerpt: line.unwrap_or("").trim().chars().take(200).collect(),
+        }
+    }
+
     pub(super) fn exact(span: Span) -> Option<Self> {
         Self::at(span.start(), span.end(), span.source_text()?)
     }
@@ -96,8 +107,6 @@ fn clear_tokens(text: &str) -> bool {
 pub(crate) fn call_line_matches(line: &str, column: i64, callee: &str) -> bool {
     line.len() <= MAX_CALL_LINE_BYTES
         && !line.contains('\n')
-        && !line.contains("*/")
-        && clear_tokens(line)
         && offset(line, (1, 0), (1, column))
             .and_then(|start| line.get(start..))
             .is_some_and(|text| text.starts_with(callee))

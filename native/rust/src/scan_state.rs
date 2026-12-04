@@ -266,15 +266,7 @@ pub(super) struct Walker<'a> {
 
 impl Walker<'_> {
     pub(super) fn site(&self, span: Span) -> Site {
-        let (start, end) = (span.start(), span.end());
-        let line = self.lines.get(start.line.saturating_sub(1)).copied();
-        let excerpt: String = line.unwrap_or("").trim().chars().take(200).collect();
-        Site {
-            line: to_i64(start.line),
-            end_line: to_i64(end.line),
-            column: to_i64(start.column),
-            excerpt,
-        }
+        Site::preview(&self.lines, span)
     }
 
     /// The depth of the blocks (function bodies) that enclose the walk.

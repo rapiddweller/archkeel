@@ -41,12 +41,7 @@ pub(crate) fn scan(
     features: &BTreeSet<String>,
     exclude_tests: bool,
 ) -> Result<Scan, String> {
-    let file = syn::parse_file(text).map_err(|error| {
-        format!(
-            "unparseable construct at line {}",
-            error.span().start().line
-        )
-    })?;
+    let file = parse(text)?;
     let mut visitor = Visitor {
         walker: Walker {
             lines: text.split('\n').collect(),
@@ -69,7 +64,7 @@ pub(crate) fn scan(
         },
     };
     visitor.walker.out.gated_file = !gates::module_inert(&file.attrs);
-    visitor.walker.out.calls = calls::read(&visitor.walker, &file);
+    visitor.walker.out.calls = calls::read(&visitor.walker.lines, exclude_tests, &file);
     let safety = path_safety::read(&file, exclude_tests);
     visitor.walker.out.generic_paths = safety.generic_paths;
     visitor.walker.out.conditional_use = safety.conditional_use;
@@ -82,6 +77,27 @@ pub(crate) fn scan(
     visitor.visit_file(&file);
     attributes::finish(&mut visitor.walker);
     Ok(visitor.walker.out)
+}
+
+fn parse(text: &str) -> Result<syn::File, String> {
+    syn::parse_file(text).map_err(|error| {
+        format!(
+            "unparseable construct at line {}",
+            error.span().start().line
+        )
+    })
+}
+
+/// Read call sites with the same syntax walk used during collection.
+pub(crate) fn written_calls(
+    text: &str,
+    lines: &[&str],
+    exclude_tests: bool,
+) -> Result<Vec<crate::definitions::Call>, String> {
+    if crate::nesting::too_deep(text) {
+        return Err("Rust call source exceeds the syntax nesting limit".to_owned());
+    }
+    Ok(calls::read(lines, exclude_tests, &parse(text)?).sites)
 }
 
 #[path = "scan_path_safety.rs"]

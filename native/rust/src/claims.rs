@@ -16,7 +16,7 @@ use archkeel_facts::{CallFact, CommonData, Record, Section, SymbolFact};
 use archkeel_snapshot::Snapshot;
 
 use crate::builder::call_span_id;
-use crate::calls::operation_matches;
+use crate::calls::{call_id, operation_matches};
 use crate::site::{
     call_line_matches, offset, parameter_list_follows, parameter_name, signature_tail,
     signature_text, type_tokens,
@@ -26,7 +26,7 @@ type EvidenceIndex<'a> = HashMap<&'a EvidenceId, &'a Evidence>;
 type Files<'a> = HashMap<&'a str, HashSet<&'a str>>;
 
 /// Check the Rust producer's signature claims and direct-call witnesses.
-pub fn check(facts: &Facts, source_root: Option<&str>) -> Result<(), String> {
+pub fn check(facts: &Facts, snapshot: Option<(&str, bool)>) -> Result<(), String> {
     let evidence: EvidenceIndex<'_> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
     let mut files = Files::new();
     for file in &facts.files {
@@ -53,14 +53,21 @@ pub fn check(facts: &Facts, source_root: Option<&str>) -> Result<(), String> {
             }
         }
     }
-    direct_calls(facts, &evidence, &files, source_root)
+    direct_calls(facts, &evidence, &files, snapshot)
 }
+
+type CallCitations<'a> = (
+    &'a Record<CallFact>,
+    &'a Evidence,
+    &'a Evidence,
+    CallOperation,
+);
 
 fn direct_calls(
     facts: &Facts,
     evidence: &EvidenceIndex<'_>,
     files: &Files<'_>,
-    source_root: Option<&str>,
+    snapshot: Option<(&str, bool)>,
 ) -> Result<(), String> {
     if facts
         .direct_calls
@@ -79,7 +86,7 @@ fn direct_calls(
         .flatten()
         .map(|row| (&row.id, row))
         .collect();
-    let mut anchors: HashMap<&str, Vec<&Evidence>> = HashMap::new();
+    let mut citations: HashMap<&str, Vec<CallCitations<'_>>> = HashMap::new();
     for row in facts
         .sections
         .iter()
@@ -98,49 +105,81 @@ fn direct_calls(
                 row.id.as_str()
             ));
         }
-        if let (Some(_), Some(anchor)) = (
-            source_root,
-            row.evidence_ids.first().and_then(|id| evidence.get(id)),
-        ) {
-            anchors
-                .entry(anchor.file.as_str())
-                .or_default()
-                .push(anchor);
+        if snapshot.is_some() {
+            let anchor = evidence[&row.evidence_ids[0]];
+            let operation = evidence[&row.evidence_ids[1]];
+            citations.entry(anchor.file.as_str()).or_default().push((
+                row,
+                anchor,
+                operation,
+                target.operation,
+            ));
         }
     }
-    match source_root {
-        Some(root) if !anchors.is_empty() => check_source_lines(facts, root, &anchors),
+    match snapshot {
+        Some(snapshot) if !citations.is_empty() => check_source_lines(facts, snapshot, &citations),
         _ => Ok(()),
     }
 }
 
 fn check_source_lines(
     facts: &Facts,
-    root: &str,
-    anchors: &HashMap<&str, Vec<&Evidence>>,
+    (root, exclude_tests): (&str, bool),
+    citations: &HashMap<&str, Vec<CallCitations<'_>>>,
 ) -> Result<(), String> {
     let mut snapshot = Snapshot::open_root(root)?;
-    let digests: HashMap<_, _> = facts
+    let inputs: HashMap<_, _> = facts
         .inputs
         .iter()
         .map(|input| (input.path.as_str(), input.digest.as_str()))
         .collect();
-    for (&path, sites) in anchors {
+    for (&path, sites) in citations {
         let text = crate::source::read_text(&mut snapshot, path)?;
-        let expected = digests
+        let expected = inputs
             .get(path)
             .ok_or("call source needs an input digest")?;
         if snapshot.input_digest(path) != Some(*expected) {
             return Err(format!("Rust call source digest changed: {path}"));
         }
         let lines: Vec<_> = text.split('\n').collect();
-        for site in sites {
+        let calls = crate::scan::written_calls(&text, &lines, exclude_tests)?;
+        let positions: HashMap<_, _> = calls
+            .iter()
+            .filter(|call| call.reason.is_none())
+            .filter_map(|call| {
+                let callee = call.callee.as_ref()?;
+                let kind = if call.self_method.is_some() {
+                    CallOperation::SelfReceiver
+                } else {
+                    CallOperation::FunctionPath
+                };
+                Some(((call.site.line, call.site.column), (call, callee, kind)))
+            })
+            .collect();
+        for &(row, site, operation, kind) in sites {
             let actual = usize::try_from(site.line)
                 .ok()
                 .and_then(|line| line.checked_sub(1))
                 .and_then(|line| lines.get(line));
             if actual.copied() != Some(site.excerpt.as_str()) {
                 return Err(format!("Rust call source differs at {path}:{}", site.line));
+            }
+            let matched =
+                positions
+                    .get(&(site.line, site.column))
+                    .is_some_and(|(call, callee, syntax)| {
+                        *syntax == kind
+                            && row.id == call_id(row.data.data().source_module.as_str(), path, call)
+                            && callee.line == operation.line
+                            && callee.end_line == operation.end_line
+                            && callee.column == operation.column
+                            && callee.excerpt == operation.excerpt
+                    });
+            if !matched {
+                return Err(format!(
+                    "Rust call has no matching syntax at {path}:{}",
+                    site.line
+                ));
             }
         }
     }

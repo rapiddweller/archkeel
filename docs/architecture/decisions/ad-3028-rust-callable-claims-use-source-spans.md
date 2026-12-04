@@ -32,6 +32,7 @@ The operation citation binds the call ID, declaration ID, root, and proof kind.
 Written text without this binding cannot supply a direct target.
 The live Rust check reads the file again through the snapshot reader and checks its recorded input digest.
 It matches the captured source line to that file and the callee bytes to their column on that line.
+The check uses the same Rust call walk to confirm that the position holds a call in the syntax tree.
 A reply without the checked snapshot can carry an observation, but Explorer does not publish it as a verified target.
 The Store checks references and ranges. Its legacy import-bound witness check stays in place.
 The Frame carries the checked facts to Shared Query.
@@ -43,7 +44,8 @@ This includes signatures over 4,096 bytes and comments or literals that prevent 
 An incomplete signature has no position claims.
 Calls with no direct source proof remain unresolved.
 A resolved name can remain unlinked. For example, an alias can name a function whose declaration does not match the written path.
-Calls stay unlinked when one bounded source line cannot establish the callee outside comments and literals.
+Calls stay unlinked when the callee does not fit on one bounded source line.
+Comments or literals elsewhere on that line do not prevent a link.
 
 ## Alternatives
 

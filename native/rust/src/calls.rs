@@ -144,17 +144,7 @@ impl Builder {
             data.target_evidence_ids = Some(vec![EvidenceId::new(evidence)]);
         }
         let site = &call.site;
-        let identity = FactId::new(stable_id(
-            "RSCALL",
-            &[
-                Part::Text(&module.module),
-                Part::Text(&module.rel),
-                Part::Number(site.line),
-                Part::Number(site.column),
-                Part::Number(site.end_line),
-                Part::Number(call.end_column),
-            ],
-        ));
+        let identity = call_id(&module.module, &module.rel, call);
         let anchor = if call.callee.is_some() {
             self.cite_span(&module.rel, site)
         } else {
@@ -222,6 +212,20 @@ impl Builder {
         }
         Some(self.cite_span(&module.rel, callee))
     }
+}
+
+pub(crate) fn call_id(module: &str, path: &str, call: &Call) -> FactId {
+    FactId::new(stable_id(
+        "RSCALL",
+        &[
+            Part::Text(module),
+            Part::Text(path),
+            Part::Number(call.site.line),
+            Part::Number(call.site.column),
+            Part::Number(call.site.end_line),
+            Part::Number(call.end_column),
+        ],
+    ))
 }
 
 /// Bind the written operation to the published callee without looking up a name.
