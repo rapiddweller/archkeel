@@ -278,7 +278,7 @@ def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
     }
     for item in items:
         if (
-            item["kind"] in {"component", "directory", "layer", "file_group"}
+            item["kind"] in {"part", "component", "directory", "layer", "file_group"}
             or item["id"] in parents
         ):
             item["open_target"] = "map"
@@ -290,7 +290,13 @@ def _map_layout(
     db: sqlite3.Connection, parent: str, view: str, cursor: str, limit: int
 ) -> tuple[_MapLayout, list[tuple[str, str]] | None]:
     scope = db.execute("SELECT kind FROM element WHERE id=?", (parent,)).fetchone()
-    if view == "hierarchy" and (scope is None or scope[0] == "component"):
+    has_parts = (
+        parent == "system"
+        and db.execute(
+            "SELECT 1 FROM element WHERE parent='system' AND kind='part' LIMIT 1"
+        ).fetchone()
+    )
+    if view == "hierarchy" and not has_parts and (scope is None or scope[0] == "component"):
         layout, aliases = _module_hierarchy(db, parent)
         return layout, aliases
     if view not in {"components", "modules", "hierarchy"}:
@@ -314,16 +320,22 @@ def _map_layout(
             overview = True
             limit = min(limit, 16)
     else:
-        kinds = (
-            ("component",)
-            if scope is None or scope[0] == "component"
-            else ("class", "function", "method", "property")
-        )
-        marks = ",".join("?" for _ in kinds)
-        base = f"SELECT id,body FROM element WHERE parent=? AND kind IN ({marks})"
-        params = (parent, *kinds)
-        if kinds == ("component",) and not db.execute(base + " LIMIT 1", params).fetchone():
-            base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+        if parent == "system":
+            base = (
+                "SELECT id,body FROM element WHERE parent=? "
+                "AND kind IN ('part','component','module')"
+            )
+            params = (parent,)
+        elif scope is not None and scope[0] == "part":
+            base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            params = (parent,)
+        elif scope is None or scope[0] == "component":
+            base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            params = (parent,)
+            if not db.execute(base + " LIMIT 1", params).fetchone():
+                base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+        else:
+            base = "SELECT id,body FROM element WHERE parent=?"
             params = (parent,)
     total = (
         module_total
@@ -335,7 +347,7 @@ def _map_layout(
     ).fetchall()
     items = [_map_node(row[1]) for row in rows[:limit]]
     _count_modules(db, items)
-    groups = _groups(db, parent, items)
+    groups = [] if scope is not None and scope[0] == "part" else _groups(db, parent, items)
     return {
         "parent": parent,
         "view": view,

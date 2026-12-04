@@ -7,7 +7,10 @@ export interface StudioItem {
   path?: string;
   source?: string;
   display_name?: string;
-  language?: string;
+  language?: string | null;
+  languages?: string[];
+  language_unknown?: boolean;
+  stub?: boolean;
   responsibilities?: string[];
   public?: string[];
   collapsed?: boolean;
@@ -67,6 +70,7 @@ export interface StudioCoverage {
 }
 
 export interface MapResponse {
+  snapshot?: string;
   parent: string;
   items: StudioItem[];
   groups: StudioItem[];

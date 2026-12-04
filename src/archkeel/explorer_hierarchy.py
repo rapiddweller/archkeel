@@ -24,6 +24,9 @@ class _MapNode(TypedDict):
     open_target: NotRequired[str]
     recorded_calls: NotRequired[int]
     unresolved_calls: NotRequired[int]
+    language: NotRequired[str | None]
+    languages: NotRequired[list[str]]
+    language_unknown: NotRequired[bool]
 
 
 class _MapLayout(TypedDict):
@@ -121,6 +124,29 @@ def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[
             group_id, {"id": group_id, "name": layer, "kind": "layer", "parent": owner}
         )
         item["parent"] = group_id
+    for group in groups.values():
+        members = []
+        for item in items:
+            owner = item["parent"]
+            while owner in groups and owner != group["id"]:
+                owner = groups[owner]["parent"]
+            if owner == group["id"]:
+                members.append(item)
+        langs = sorted(
+            {
+                lang
+                for item in members
+                for lang in item.get(
+                    "languages", [item["language"]] if item.get("language") else []
+                )
+                if lang
+            }
+        )
+        group["languages"] = langs
+        group["language_unknown"] = not members or any(
+            item.get("language_unknown", not item.get("language")) for item in members
+        )
+        group["language"] = langs[0] if len(langs) == 1 and not group["language_unknown"] else None
     return list(groups.values())
 
 
@@ -212,7 +238,9 @@ def _scope_id(db: sqlite3.Connection, parent: str) -> tuple[str, str, str]:
         kind, owner, name = "component", parent, ""
     if (
         owner != "system"
-        and db.execute("SELECT 1 FROM element WHERE id=? AND kind='component'", (owner,)).fetchone()
+        and db.execute(
+            "SELECT 1 FROM element WHERE id=? AND kind IN ('component','part')", (owner,)
+        ).fetchone()
         is None
     ):
         raise ValueError("unknown map parent")

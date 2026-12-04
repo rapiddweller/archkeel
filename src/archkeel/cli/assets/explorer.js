@@ -9,7 +9,7 @@ const entryKinds = {
     python_script: "Python script", python_gui_script: "Python GUI script", python_main_module: "Python __main__ module",
     cargo_bin: "Cargo binary", package_bin: "package.json bin", package_main: "package.json main",
 };
-function entryPointNotes(label, found) {
+export function entryPointNotes(label, found) {
     details.append(element("h3", label + " · Entry points"));
     if (!found) {
         details.append(element("p", "Unknown: this scan reads no entry points for the language."));

@@ -180,28 +180,67 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
 
 
 def _elements(topology: Row, element: _AddElement, reference: _Reference) -> None:
-    system_parts = topology.get("system_part_ids")
-    if system_parts is not None and not isinstance(system_parts, list):
-        raise ValueError("invalid system part IDs")
-    languages = {
-        _text(part, "part"): part.get("language")
-        for part in _records(topology.get("explorer"))
-        if part.get("part")
-    }
+    parts = list(_records(topology.get("system_parts")))
+    part_ids = {_text(part, "id") for part in parts}
+    modules = list(_records(topology["modules"]))
+    component_parts: dict[str, set[str]] = {}
+    component_languages: dict[str, set[str]] = {}
+    unknown_languages: set[str] = set()
+    unknown_parts: set[str] = set()
+    for module in modules:
+        owner, part, language = module.get("component"), module.get("part"), module.get("language")
+        if not isinstance(owner, str):
+            continue
+        if isinstance(part, str):
+            component_parts.setdefault(owner, set()).add(part)
+        else:
+            unknown_parts.add(owner)
+        if isinstance(language, str) and language:
+            component_languages.setdefault(owner, set()).add(language)
+        else:
+            unknown_languages.add(owner)
+    for part in parts:
+        key = _text(part, "id")
+        files = [module for module in modules if module.get("part") == key]
+        langs = sorted(
+            {lang for module in files if isinstance(lang := module.get("language"), str)}
+        )
+        unknown = not files or any(not module.get("language") for module in files)
+        element(
+            _key("part", key),
+            _text(part, "title"),
+            "part",
+            "system",
+            dict(
+                part,
+                languages=langs,
+                language_unknown=unknown,
+                language=langs[0] if len(langs) == 1 and not unknown else None,
+            ),
+        )
     for row in _records(topology["components"]):
         key = _text(row, "id")
+        owners = component_parts.get(key, set())
+        part = next(iter(owners)) if len(owners) == 1 and key not in unknown_parts else None
+        parent = _endpoint("component", row["parent"])
+        if parent is None and part in part_ids:
+            parent = _key("part", part)
+        langs = sorted(component_languages.get(key, set()))
         element(
             _key("component", key),
             _text(row, "name"),
             "component",
-            _endpoint("component", row["parent"]) or "system",
+            parent or "system",
             dict(
                 row,
-                language=languages.get(key, row.get("language")),
-                system_part=system_parts is not None and key in system_parts,
+                language=langs[0] if len(langs) == 1 and key not in unknown_languages else None,
+                languages=langs,
+                language_unknown=key in unknown_languages or not langs,
+                part_ownership="assigned" if part in part_ids else "unknown",
+                part_candidates=sorted(owners),
             ),
         )
-    for row in _records(topology["modules"]):
+    for row in modules:
         owner = _endpoint("component", row["component"])
         element(
             _key("module", _text(row, "name")),
@@ -210,14 +249,14 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             owner or "system",
             dict(row, component=owner, source=reference(_text(row, "path"), 1)),
         )
-    modules = {_text(row, "name") for row in _records(topology["modules"])}
+    module_names = {_text(row, "name") for row in modules}
     for part in _records(topology.get("explorer")):
         for file in _records(part.get("files")):
-            module = _text(file, "module")
-            if module not in modules:
+            module_name = _text(file, "module")
+            if module_name not in module_names:
                 element(
-                    _key("module", module),
-                    module,
+                    _key("module", module_name),
+                    module_name,
                     "module",
                     "system",
                     {
@@ -227,7 +266,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                         "ownership": "unknown",
                     },
                 )
-                modules.add(module)
+                module_names.add(module_name)
 
 
 def _symbols(topology: Row, element: _AddElement, reference: _Reference) -> list[Iterator[Row]]:
@@ -304,7 +343,7 @@ def _relations(
         ("call", "call", None, (row for group in calls for row in group)),
         ("source_call", "source_call", "module", _source_calls(topology)),
         ("import_site", "import_site", "module", _imports(topology)),
-        ("interface", "interface", "component", interfaces),
+        ("interface", "interface", "part", interfaces),
         ("module_import", "import", "module", _records(topology["edges"])),
         ("component_import", "import", "component", _records(topology.get("component_edges"))),
         ("requires", "requires", "component", _records(topology.get("requires"))),

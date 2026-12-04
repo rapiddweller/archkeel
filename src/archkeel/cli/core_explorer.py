@@ -187,7 +187,7 @@ def _publish(
             as_text(as_object(part, "system.parts[]")["id"], "system.parts.id")
             for part in part_rows
         }
-        topology["system_part_ids"] = sorted(parts)
+        topology["system_parts"] = part_rows
         interfaces = []
         for item in rows:
             fields = as_object(item, "system.interfaces[]")

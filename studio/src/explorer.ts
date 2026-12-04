@@ -21,7 +21,7 @@ const entryKinds: Record<string, string> = {
   cargo_bin: "Cargo binary", package_bin: "package.json bin", package_main: "package.json main",
 };
 
-function entryPointNotes(label: string, found: { entries: StudioEntryPoint[]; unread: string[] } | null | undefined) {
+export function entryPointNotes(label: string, found: { entries: StudioEntryPoint[]; unread: string[] } | null | undefined) {
   details.append(element("h3", label + " · Entry points"));
   if (!found) {
     details.append(element("p", "Unknown: this scan reads no entry points for the language."));

@@ -1,7 +1,7 @@
 import { api } from "./studio-api.js";
 import { state, pageTrails } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
-import { breadcrumbs, readEdges, updateOverview } from "./explorer.js";
+import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
 import { mapScope, mapSearchArgs, setStoryLink, setMapControls, showMapResponse, setMapTree } from "./explorer-map.js";
 import { mapEdgeName } from "./explorer-map-view.js";
 import { layoutMap, mapPage } from "./explorer-map-layout.js";
@@ -19,10 +19,34 @@ export function createNavigation(actions, stopStoryPlayback) {
         const useMap = mapScope(current, query);
         let response, layout;
         try {
-            response = await (useMap ? mapPage(current, cursor)
+            response = await (useMap ? mapPage(current, null)
                 : api(query ? "search" : "children", { ...(query ? mapSearchArgs(current.id, query) : { parent: current.id }), limit: 12, cursor }));
             if (request !== state.request)
                 return;
+            if (isMap(response)) {
+                const first = response;
+                const groups = new Map(first.groups.map((group) => [group.id, group]));
+                const edges = new Map(first.edges.map((edge) => [edge.id, edge]));
+                let next = first.next_cursor;
+                while (next) {
+                    const page = await mapPage(current, next);
+                    if (request !== state.request)
+                        return;
+                    if (page.snapshot !== first.snapshot || page.parent !== first.parent || page.next_cursor === next) {
+                        throw new Error("The architecture scope changed while loading.");
+                    }
+                    first.items.push(...page.items);
+                    for (const group of page.groups)
+                        groups.set(group.id, group);
+                    for (const edge of page.edges)
+                        edges.set(edge.id, edge);
+                    first.edges_truncated = true;
+                    next = page.next_cursor;
+                }
+                first.groups = [...groups.values()];
+                first.edges = [...edges.values()];
+                first.next_cursor = null;
+            }
             if (isMap(response) && response.items.length)
                 layout = await layoutMap(response, mapEdgeName);
             if (request !== state.request)
@@ -59,6 +83,10 @@ export function createNavigation(actions, stopStoryPlayback) {
         const group = ["component", "layer", "directory", "file_group"].includes(current.kind);
         selectionHeading(query ? "Search results" : current.name, query ? "Search" : group ? kind + " · includes descendants" : kind);
         details.append(element("p", "Select an element or open it with Enter or a double-click."));
+        if (current.kind === "part") {
+            const part = response.coverage?.parts?.find((item) => "part:" + item.part === current.id);
+            entryPointNotes(current.name, part?.entry_points);
+        }
         if (current.kind === "class") {
             const coverage = current.member_coverage ?? {};
             for (const [kind, label] of [["property", "Properties"], ["method", "Methods"]]) {

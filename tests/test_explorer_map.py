@@ -3,14 +3,100 @@
 # SPDX-License-Identifier: MIT
 """The map retains actual ownership, layer and measured relationship boundaries."""
 
+import json
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_map import _projected
+from archkeel.explorer_map import _map_layout, _projected
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+
+def test_system_parts_keep_empty_and_unknown_component_ownership(tmp_path: Path) -> None:
+    topology = {
+        "version": 1,
+        "system_parts": [{"id": "core", "title": "Core"}, {"id": "empty", "title": "Empty"}],
+        "components": [
+            {"id": "collector", "name": "Python collector", "parent": None},
+            {"id": "unknown", "name": "Unknown", "parent": None},
+            {"id": "mixed", "name": "Mixed", "parent": None},
+        ],
+        "modules": [
+            {
+                "name": "collector",
+                "path": "collector.rs",
+                "component": "collector",
+                "part": "core",
+                "language": "rust",
+            },
+            {
+                "name": "mixed.a",
+                "path": "a.rs",
+                "component": "mixed",
+                "part": "core",
+                "language": "rust",
+            },
+            {
+                "name": "mixed.b",
+                "path": "b.py",
+                "component": "mixed",
+                "part": "other",
+                "language": "python",
+            },
+        ],
+        "edges": [],
+    }
+    path = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    root = query(path, tmp_path, "map", {"parent": "system", "view": "components"})
+    assert {item["id"] for item in root["items"]} == {
+        "part:core",
+        "part:empty",
+        "component:unknown",
+        "component:mixed",
+    }
+    assert next(item for item in root["items"] if item["id"] == "part:empty")["language_unknown"]
+    mixed = next(item for item in root["items"] if item["id"] == "component:mixed")
+    assert mixed["part_ownership"] == "unknown"
+    assert mixed["languages"] == ["python", "rust"] and mixed["language"] is None
+    part = query(path, tmp_path, "map", {"parent": "part:core", "view": "hierarchy"})
+    assert [(item["name"], item["language"]) for item in part["items"]] == [
+        ("Python collector", "rust")
+    ]
+
+
+def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
+    with sqlite3.connect(":memory:") as db:
+        db.execute(
+            "CREATE TABLE element(id TEXT PRIMARY KEY, name TEXT, kind TEXT, "
+            "parent TEXT, body TEXT)"
+        )
+        db.execute(
+            "INSERT INTO element VALUES (?, ?, ?, ?, ?)",
+            ("module:m", "m", "module", "component:c", "{}"),
+        )
+        for kind in ("alias", "constant", "function", "macro", "type_alias"):
+            body = {"id": kind, "name": kind, "kind": kind, "parent": "module:m"}
+            db.execute(
+                "INSERT INTO element VALUES (?, ?, ?, ?, ?)",
+                (kind, kind, kind, "module:m", json.dumps(body)),
+            )
+        cursor = ""
+        found = []
+        while True:
+            page, _ = _map_layout(db, "module:m", "hierarchy", cursor, 2)
+            found.extend(item["kind"] for item in page["items"])
+            if not page["next_cursor"]:
+                break
+            cursor = page["next_cursor"]
+        assert found == ["alias", "constant", "function", "macro", "type_alias"]
 
 
 def test_static_imports_keep_typed_pairs_and_do_not_duplicate_model_edges() -> None:
