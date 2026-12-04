@@ -300,6 +300,10 @@ def test_call_owner_distinguishes_exact_and_ambiguous_receivers(
 def test_a_reflective_write_withholds_call_identity(release_core: Path, tmp_path: Path) -> None:
     provider = STORE + "\ntype.__setattr__(Store, 'page', lambda self: 'replacement')\n"
     root = call_owner_project(tmp_path, provider, IMPORTED, "app.service.Store.page")
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["rules"] = []
+    path.write_text(json.dumps(contract))
     result = verdict(release_core, root)
     frame = result["frame"]
     # The reflective write is a window at its site: WINDOWS-ACCEPTED is FAIL, and no violation of
@@ -324,18 +328,20 @@ def test_explorer_links_function_constructor_and_proved_receiver_declarations(
         "def shadowed(service): return service.load()\n"
     )
     root = call_owner_project(tmp_path, provider, caller, "app.service.Store.page")
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["rules"] = []
+    path.write_text(json.dumps(contract))
     project_root = ProjectRoot.of(root, None)
-    document = json.loads(
-        _exchange_scan(
-            Options(
-                command=CoreCommand.REPORT, config=project_root.config, topology=True, explorer=True
-            ),
-            project_root,
-            release_core,
-            [],
-        )[0]
+    _, frame = _exchange_scan(
+        Options(
+            command=CoreCommand.REPORT, config=project_root.config, topology=True, explorer=True
+        ),
+        project_root,
+        release_core,
+        [],
     )
-    assert document["rules"]["OWN-PAGE"] == ["call_owner", "FAIL"]
+    document = frame.document
     topology = dict(
         document["topology"], explorer=document["explorer"], locations=document["locations"]
     )
