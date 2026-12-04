@@ -95,7 +95,7 @@ def test_an_empty_target_says_that_no_component_is_declared(
 def test_discovery_offers_no_declared_facet_and_no_verdict_link(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = publish(tmp_path, topology([], 4, requires=False))
+    snapshot = publish(tmp_path, topology([], 4, requires=False), verified=False)
     monkeypatch.setattr(core_explorer_http, "query", as_artifact("discovery"))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)

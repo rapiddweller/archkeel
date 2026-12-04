@@ -17,6 +17,7 @@ from archkeel.cli import core_explorer_http
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer_verdict import VerdictRows
 
 Row = dict[str, Any]
 VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")
@@ -62,11 +63,13 @@ def topology(
     }
 
 
-def publish(folder: Path, data: Row, name: str = "snapshot") -> Path:
+def publish(folder: Path, data: Row, name: str = "snapshot", *, verified: bool = True) -> Path:
+    """A snapshot with a stored verdict is a Verification; without one it is a Discovery."""
     path = folder / f"{name}.sqlite"
+    verdict = VerdictRows("PASS", 0, 0, 0, "digest", {}, (), (), {}) if verified else None
 
     def build(db: sqlite3.Connection) -> None:
-        populate(db, data, folder)
+        populate(db, data, folder, verdict)
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": data}),))
 
@@ -98,8 +101,10 @@ def as_artifact(kind: str | None) -> Callable[..., Row]:
 
     def reply(path: Path, root: Path, operation: str, args: Row, **options: Any) -> Row:
         result = real(path, root, operation, args, **options)
-        if operation == "overview" and kind:
-            result["artifact"] = {"kind": kind}
+        if operation == "overview":
+            result.pop("artifact", None)
+            if kind:
+                result["artifact"] = {"kind": kind}
         return result
 
     return reply
