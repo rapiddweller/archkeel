@@ -84,28 +84,17 @@ def _projected_sites() -> str:
         "JOIN element ON element.parent=descendants.id WHERE descendants.depth<128), "
         "nearest AS (SELECT visible,id,row_number() OVER "
         "(PARTITION BY id ORDER BY depth,visible) AS rank FROM descendants), "
-        "owned_imports AS MATERIALIZED (SELECT DISTINCT "
-        "json_extract(s.body,'$.component') AS source,json_extract(t.body,'$.component') AS target "
-        "FROM relation JOIN element s ON s.id=relation.source AND s.kind='module' "
-        "JOIN element t ON t.id=relation.target AND t.kind='module' "
-        "WHERE relation.kind='import' AND json_extract(relation.body,'$.resolution')='resolved'), "
-        "sites AS (SELECT a.visible AS source,b.visible AS target,relation.id,relation.kind, "
-        "coalesce(json_extract(relation.body,'$.count'),1) AS weight, "
-        "CASE WHEN relation.kind='import' AND (s.kind!='module' OR t.kind!='module') "
-        "THEN 1 ELSE 0 END AS priority "
+        "contributors AS (SELECT a.visible AS source,b.visible AS target,relation.id, "
+        "CASE WHEN relation.kind='import' AND s.kind='component' AND t.kind='component' "
+        "THEN 'component_import' ELSE relation.kind END AS kind, "
+        "coalesce(json_extract(relation.body,'$.count'),1) AS weight "
         "FROM relation JOIN nearest a ON a.id=relation.source AND a.rank=1 "
         "JOIN nearest b ON b.id=relation.target AND b.rank=1 "
         "JOIN element s ON s.id=relation.source JOIN element t ON t.id=relation.target "
-        "LEFT JOIN owned_imports oi "
-        "ON relation.kind='import' AND oi.source=s.id AND oi.target=t.id "
         "WHERE a.visible!=b.visible AND (relation.kind='source_call' OR ("
         "relation.kind IN ('import','call') "
         "AND json_extract(relation.body,'$.resolution')='resolved') OR ("
-        "relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local')) "
-        "AND oi.source IS NULL), "
-        "ranked AS (SELECT *,min(priority) OVER "
-        "(PARTITION BY kind,source,target) AS best FROM sites), "
-        "contributors AS (SELECT source,target,kind,id,weight FROM ranked WHERE priority=best) "
+        "relation.kind='import_site' AND json_extract(relation.body,'$.resolution')='local'))) "
     )
 
 
@@ -397,7 +386,9 @@ def _aggregate_relations(
     parent, view, page, size, focus, source, target, kind = token
     if not all(isinstance(item, str) for item in (parent, view, page, focus, source, target, kind)):
         raise ValueError("invalid aggregate")
-    if not 1 <= size <= 200 or kind not in {"call", "import", "import_site", "source_call"}:
+    if not 1 <= size <= 200 or kind not in {
+        "call", "import", "component_import", "import_site", "source_call"
+    }:
         raise ValueError("invalid aggregate")
     layout, aliases = _map_layout(db, parent, view, page, size)
     visible, aliases = _focus_projection(layout, aliases, focus)
