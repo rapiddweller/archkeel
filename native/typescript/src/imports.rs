@@ -39,7 +39,11 @@ impl Collection<'_> {
             text.as_bytes(),
             reach,
             archkeel_snapshot::work::depth_limit(),
-            self.assembly.get(rel).is_none_or(|file| file.standalone),
+            self.assembly
+                .get(rel)
+                .map_or(self.request.resolver.assembly.is_none(), |file| {
+                    file.standalone
+                }),
         );
         if parsed.depth_limited {
             archkeel_snapshot::work::refuse_depth(rel);

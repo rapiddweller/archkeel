@@ -233,19 +233,42 @@ impl Collection<'_> {
                 )
             })
             .flatten();
-        let reason = if let Some(context) = context {
+        let (reason, page) = if let Some(context) = context {
             let complete = context.complete;
             self.assembly = context.files;
             self.assembly_page = Some((assembly.page.clone(), context.page));
-            self.page_loads(&assembly.page);
-            if complete {
-                "Runtime dispatch coverage for the assembled context is incomplete"
-            } else {
-                "The declared assembly context is incomplete"
-            }
+            (
+                if complete {
+                    "Runtime dispatch coverage for the assembled context is incomplete"
+                } else {
+                    "The declared assembly context is incomplete"
+                },
+                true,
+            )
         } else {
-            "The declared assembly context is incomplete"
+            ("The declared assembly context is incomplete", false)
         };
+        for rel in &self.queue {
+            if self.assembly.contains_key(rel) {
+                continue;
+            }
+            if let (Some(real), Some(bytes)) = (self.snapshot.real(rel), self.snapshot.capture(rel))
+            {
+                self.assembly.insert(
+                    rel.clone(),
+                    crate::assembly::File {
+                        bytes,
+                        real,
+                        writes: Vec::new(),
+                        unresolved: Vec::new(),
+                        standalone: false,
+                    },
+                );
+            }
+        }
+        if page {
+            self.page_loads(&assembly.page);
+        }
         self.gap(reason, None, "", GapKind::RuntimeExport(None));
     }
 
