@@ -253,7 +253,7 @@ impl Collection<'_> {
         let reach = std::mem::take(&mut self.reach);
         for rel in crate::unselected::project_sources(&mut self.snapshot, &roots, &reach) {
             if live
-                && crate::page_loads::is_html(&rel)
+                && crate::outside_page::is_html(&rel)
                 && self
                     .assembly_page
                     .as_ref()
@@ -261,7 +261,7 @@ impl Collection<'_> {
             {
                 self.page_loads(&rel);
             }
-            if live && crate::page_loads::is_html(&rel) {
+            if live && crate::outside_page::is_html(&rel) {
                 continue;
             }
             if self.queued.contains(&rel) {

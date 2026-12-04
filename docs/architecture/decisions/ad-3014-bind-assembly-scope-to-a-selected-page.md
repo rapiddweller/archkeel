@@ -3,11 +3,13 @@
 An optional TypeScript scan context names an ordered assembly manifest and a selected HTML page.
 The producer checks the manifest, fragment bytes, artifact bytes and one exact inline script in
 that page. It parses the assembled bytes once for global writes and maps each operation back to
-one selected fragment. Fragment imports and source identities stay on their existing path.
+one selected fragment. This is an observation of inline bytes, not a claim that the browser
+executes them. Fragment imports and source identities stay on their existing path.
 
 The producer keeps the page-load facts and their outside holds. Missing, stale, ambiguous, unsafe
-or unowned context gives incomplete evidence. The producer uses the captured fragment and page
-bytes for that collection, so a later read cannot replace the verified input.
+or unowned context gives incomplete evidence. Snapshot capture keeps verified bytes and their digest
+stable across later reads and aliases. A changed input from an earlier read rejects the capture.
+A fragment also loaded as a separate script keeps both its assembled and standalone evidence.
 
 This is lexical attribution, not complete execution coverage. The TypeScript scan records import
 and `require` calls, but it does not produce a typed target or an unresolved site for each runtime

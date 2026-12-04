@@ -14,15 +14,17 @@ use archkeel_snapshot::paths::{normpath, within};
 use archkeel_snapshot::Snapshot;
 use serde::Deserialize;
 
-use crate::outside_page::{script_sources, PageScript};
+use crate::outside_page::{is_html, script_sources, PageScript};
 use crate::source::{Source, Span};
 use crate::syntax::{bounded_wrapper, Parsers};
 
 #[derive(Clone)]
 pub(crate) struct File {
     pub bytes: Vec<u8>,
+    pub real: String,
     pub writes: Vec<(Span, Option<RuntimeSite>)>,
     pub unresolved: Vec<Span>,
+    pub standalone: bool,
 }
 
 pub(crate) struct Context {
@@ -59,12 +61,12 @@ pub(crate) fn read(
     if !safe_path(&request.page)
         || !safe_path(&request.manifest)
         || !roots.iter().any(|root| within(root, &request.page))
-        || !crate::page_loads::is_html(&request.page)
+        || !is_html(&request.page)
         || selected.contains(&request.page)
     {
         return None;
     }
-    let manifest: Manifest = serde_json::from_slice(&snapshot.read(&request.manifest)?).ok()?;
+    let manifest: Manifest = serde_json::from_slice(&snapshot.capture(&request.manifest)?).ok()?;
     if !safe_path(&manifest.artifact) || manifest.parts.is_empty() {
         return None;
     }
@@ -82,13 +84,16 @@ pub(crate) fn read(
         if !safe_path(name)
             || !selected.iter().any(|file| file == name)
             || !names.insert(name.clone())
-            || !real_paths.insert(snapshot.real(name)?)
             || *name == manifest.artifact
             || *name == request.page
         {
             return None;
         }
-        let bytes = snapshot.read(name)?;
+        let real = snapshot.real(name)?;
+        if !real_paths.insert(real.clone()) {
+            return None;
+        }
+        let bytes = snapshot.capture(name)?;
         std::str::from_utf8(&bytes).ok()?;
         if index != 0 {
             source.extend_from_slice(manifest.separator.as_bytes());
@@ -103,8 +108,10 @@ pub(crate) fn read(
             name.clone(),
             File {
                 bytes,
+                real,
                 writes: Vec::new(),
                 unresolved: Vec::new(),
+                standalone: false,
             },
         );
         if u64::try_from(source.len()).ok()? > archkeel_snapshot::MAX_FILE_BYTES {
@@ -115,17 +122,21 @@ pub(crate) fn read(
     if u64::try_from(source.len()).ok()? > archkeel_snapshot::MAX_FILE_BYTES
         || source.contains(&b'\r')
         || source.contains(&0)
-        || snapshot.read(&manifest.artifact)? != source
+        || source
+            .windows(8)
+            .any(|window| window.eq_ignore_ascii_case(b"</script"))
+        || source.windows(4).any(|window| window == b"<!--")
+        || snapshot.capture(&manifest.artifact)? != source
     {
         return None;
     }
-    let page = snapshot.read(&request.page)?;
+    let page = snapshot.capture(&request.page)?;
     std::str::from_utf8(&page).ok()?;
     if page.contains(&0) {
         return None;
     }
     let scripts = script_sources(&page);
-    if !scripts.gaps.is_empty() {
+    if scripts.admission_incomplete {
         return None;
     }
     let matches = scripts

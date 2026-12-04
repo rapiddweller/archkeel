@@ -39,7 +39,7 @@ impl Collection<'_> {
             text.as_bytes(),
             reach,
             archkeel_snapshot::work::depth_limit(),
-            !self.assembly.contains_key(rel),
+            self.assembly.get(rel).is_none_or(|file| file.standalone),
         );
         if parsed.depth_limited {
             archkeel_snapshot::work::refuse_depth(rel);
@@ -59,25 +59,7 @@ impl Collection<'_> {
             );
         }
         self.assembly_effects(rel, module);
-        for span in &parsed.global_writes {
-            let evidence = self.cite(rel, span);
-            let site = parsed.runtime_site(span, module);
-            self.gap(
-                "Global write in a scanned module",
-                Some(&evidence),
-                module,
-                GapKind::RuntimeExport(site),
-            );
-        }
-        for span in &parsed.global_accesses {
-            let evidence = self.cite(rel, span);
-            self.gap(
-                "global access not decided",
-                Some(&evidence),
-                module,
-                GapKind::Resolution,
-            );
-        }
+        self.standalone_effects(rel, module, &parsed);
         for span in &parsed.syntax.exports.runtime_exports {
             let evidence = self.cite(rel, span);
             let site = parsed.runtime_site(span, module);
