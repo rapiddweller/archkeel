@@ -1,8 +1,9 @@
 # AD-1860: A window with no rule effect needs no approval
 
-Status: accepted (2026-11-30).
+Status: superseded by [AD-2260](ad-2260-doors-and-windows-the-one-model.md).
+A rule's read scope does not approve a window or clear missing evidence.
 
-## Decision
+## Former decision
 
 Keep a bounded execution window in `WINDOWS-ACCEPTED` when it cannot change a rule. Record the
 proof for each reading rule in `no_effect`. Keep the original ID, cause and evidence. A window in

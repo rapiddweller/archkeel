@@ -12,9 +12,8 @@ A `requires` entry permits only the provider's `public` interface (AD-2260, rule
 An explicit `through` restricts a grant further. It cannot publish a private name.
 An unresolved binding gives a hold when it can change the decision.
 A component grant alone cannot clear a gap that can hide an unpublished name.
-A `complete_requires` window uses the same publication and grant checks as a pair gap.
-For a cross-component window, AD-1860 also requires a matching `through`.
-The legacy dropped-pair category does not confer permission or clear a rule hold.
+An execution pair has no known effect. Publication and a `through` grant do not clear its
+coverage gap or approve its window (AD-2260). The legacy drop category applies to other pairs.
 An operation can use a facade grant only when compiler evidence identifies the facade on its written route.
 A binding in an unrelated facade gives no permission. A possible but unproved route gives a hold.
 One assessment of `complete_requires` retains unresolved implementation publication and other
@@ -68,8 +67,8 @@ These controls check that behavior:
 - Cycles: scope a rule to a member that is not a gap endpoint. An unrelated scope stays PASS.
   Remove an endpoint or its unique owner and check that the cycle verdict does not become stronger.
 - Pair gaps: a forbidden dependency selector can keep a pair that a grant alone would drop.
-- Execution windows: matching `through` leaves the pair and window open with `public: []`.
-  Publishing the module clears the window. A bare grant still leaves the window open.
+- Execution windows: the pair holds coverage and the affected requires rule whether the provider
+  publishes the module or uses `public: []`. The layout rule stays clear.
 - Forbidden symbols: an incomplete item route and an unresolved symbol both keep their holds.
   A proven forbidden import still gives FAIL and preserves both holds.
 - Requires: an unresolved implementation publication and a separate undecided permission both
