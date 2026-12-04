@@ -13,6 +13,7 @@
 //! `requires_covers`, `:340` `_required_port_assessment`, `:356` `requires_import_assessment`.
 
 use archkeel_contract::{ExternalDependencyScope, ForbiddenDependency, SiblingIsolation};
+use std::collections::BTreeSet;
 
 use crate::causes::Cause;
 use crate::causes_interface::{HeldImport, InterfaceGap};
@@ -38,13 +39,22 @@ fn named_imports<'m>(
     rule: &'m ForbiddenDependency,
 ) -> impl Iterator<Item = &'m Import> {
     let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let origins: BTreeSet<_> = model
+        .graph()
+        .written_doors()
+        .into_iter()
+        .filter(|_| rule.target_symbol().is_some())
+        .flat_map(|doors| doors.reexport_users())
+        .filter(|(_, module, _)| targets.matches(module))
+        .map(|(import, _, _)| import.id().to_owned())
+        .collect();
     model
         .graph()
         .imports_for_symbol_rule(*rule.source_symbol_only())
         .filter(move |import| {
             model.selects(import.source_module())
                 && sources.matches(import.source_module())
-                && targets.matches(import.target_module())
+                && (targets.matches(import.target_module()) || origins.contains(import.id()))
                 && !(import.under_type_checking() && !rule.include_type_checking())
         })
 }
