@@ -16,8 +16,13 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{CompleteRequires, ForbiddenDependency, LayerOrder, SiblingIsolation};
 use archkeel_facts::identity::{stable_id, Part as IdPart};
-use archkeel_model::{Import, Input, Model, Part, Reason};
+use archkeel_model::{Cause, Import, Input, Model, Part, Reason};
 
+use crate::dependency_match::{
+    forbidden as matching_imports, forbidden_chains, named_imports, peers, target_symbol_observed,
+    unused_dependency_allowances,
+};
+use crate::selection::{dependency_sides, UnusedAllowance};
 use crate::violation::{Cited, CycleStep, Layered, Violation};
 
 /// The unresolved publication route cited by this import.
@@ -31,21 +36,39 @@ pub(crate) fn item_route_hold(import: &Import) -> Reason {
 
 /// The violations of a `forbidden_dependency` rule: each direct import, and with `indirect` the
 /// chains of the sources that have none (AD-1085).
-pub(crate) fn forbidden(id: &str, rule: &ForbiddenDependency, model: &Model) -> Vec<Violation> {
-    let direct = archkeel_model::forbidden(model, rule)
-        .into_iter()
+pub(crate) fn forbidden(
+    id: &str,
+    rule: &ForbiddenDependency,
+    model: &Model,
+) -> (Vec<Violation>, Vec<Reason>, Vec<UnusedAllowance>) {
+    let names: Vec<_> = named_imports(model, rule).collect();
+    let pairs = matching_imports(model, rule, &names);
+    let holds = forbidden_holds(model, rule, &pairs);
+    let direct = pairs
+        .iter()
         .filter(|(_, named)| *named == Some(true))
         .map(|(import, _)| Violation::forbidden(id, import));
     let mut direct = sorted(direct.collect());
     direct.dedup_by(|a, b| a.id() == b.id());
-    let chains = (*rule.indirect())
-        .then(|| archkeel_model::forbidden_chains(model, rule))
-        .into_iter()
-        .flatten()
-        .filter_map(|chain| chained(id, &chain));
-    direct.extend(chains);
+    let chains = if *rule.indirect() {
+        forbidden_chains(model, rule)
+    } else {
+        Default::default()
+    };
+    let unused = unused_dependency_allowances(model, rule, &names, &chains);
+    direct.extend(
+        chains
+            .iter()
+            .filter(|(source, _)| {
+                !rule
+                    .allowed_sources()
+                    .iter()
+                    .any(|entry| entry.as_text() == **source)
+            })
+            .filter_map(|(_, chain)| chained(id, chain)),
+    );
     if direct.is_empty() {
-        return direct;
+        return (direct, holds, unused);
     }
     let owners: HashMap<_, _> = model
         .graph()
@@ -67,7 +90,54 @@ pub(crate) fn forbidden(id: &str, rule: &ForbiddenDependency, model: &Model) -> 
             step.to_component = owner(&step.to);
         }
     }
-    sorted(direct)
+    (sorted(direct), holds, unused)
+}
+
+pub(crate) fn forbidden_holds(
+    model: &Model,
+    rule: &ForbiddenDependency,
+    pairs: &[(&Import, Option<bool>)],
+) -> Vec<Reason> {
+    let [sources, targets] = dependency_sides(rule, model.contract().components());
+    let mut holds = Vec::new();
+    if let Some(symbol) = rule.target_symbol() {
+        let unread = pairs.iter().filter(|(_, named)| named.is_none());
+        if let Some((import, _)) = unread
+            .clone()
+            .find(|(import, _)| import.incomplete_item_route())
+        {
+            holds.push(item_route_hold(import));
+        } else {
+            let count = unread.count();
+            if count != 0 {
+                holds.push(Cause::Undecided(count).into());
+            } else if !target_symbol_observed(model, &targets, symbol) {
+                holds.push(
+                    Cause::Receipt(
+                        "the target symbol is named by no import and declared in no target module",
+                    )
+                    .into(),
+                );
+            }
+        }
+    }
+    if *rule.indirect() && model.is_mount() {
+        holds.push(
+            Cause::Receipt(
+                "an indirect rule reads no module outside the domain of a mounted contract",
+            )
+            .into(),
+        );
+    }
+    if holds.is_empty()
+        && !model
+            .graph()
+            .module_rows()
+            .any(|(id, module)| model.holds(id) && sources.matches(module.name()))
+    {
+        holds.push(Reason::NoSubjects);
+    }
+    holds
 }
 
 /// The record of one chain: the violation of its first import. `cited` names the two ends of the
@@ -107,7 +177,7 @@ fn chained(rule: &str, chain: &[&Import]) -> Option<Violation> {
 /// The violations of a `sibling_isolation` rule.
 pub(crate) fn siblings(id: &str, rule: &SiblingIsolation, model: &Model) -> Vec<Violation> {
     let mut found = sorted(
-        archkeel_model::peers(model, rule)
+        peers(model, rule)
             .into_iter()
             .map(|(import, source)| Violation::peer(id, source, import))
             .collect(),

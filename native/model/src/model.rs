@@ -22,18 +22,6 @@ use crate::pair_gaps::{self, PairGap};
 use crate::reason::{Reason, Unsupported};
 use crate::settings::{Producer, Settings};
 
-/// The module and evidence that EVAL needs to report a missing unique owner.
-pub struct UnassignedModule<'a> {
-    /// The held module.
-    pub module: ModuleId,
-    /// The module name.
-    pub name: &'a str,
-    /// The fact that records the module.
-    pub fact_id: &'a str,
-    /// The evidence for the module fact.
-    pub evidence: &'a str,
-}
-
 /// The model of one contract of a run: the contract, the reply part (`Graph`), the components,
 /// the owner of each module and the state of the scope (made one time, slice S4). The model of
 /// an inside contract has the source domain of its mount (AD-385); the models of one tree share
@@ -139,7 +127,7 @@ impl Model {
             None => ownership::owners(&components, modules.iter()),
         };
         // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
-        let pairs = pair_gaps::pairs(&contract, &components, &graph);
+        let pairs = pair_gaps::pairs(&components, &graph);
         let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
             contract,
@@ -186,11 +174,6 @@ impl Model {
     /// The assigned pair gaps of the run.
     pub fn pairs(&self) -> &[PairGap] {
         &self.pairs
-    }
-
-    /// True when the profile needs a written inventory and the scan does not cover it.
-    pub fn needs_written_coverage(&self) -> bool {
-        self.graph.observed().analysis.written_sites_required && !self.has_written_coverage()
     }
 
     /// Whether the compiler reports a complete written inventory.
@@ -240,14 +223,8 @@ impl Model {
     }
 
     /// The linked scan's physical line counts for this rule.
-    pub fn file_size(
-        &self,
-        rule: &archkeel_contract::FileSize,
-    ) -> Option<&archkeel_facts::data::file_sizes::FileSizes> {
-        self.graph
-            .settings()
-            .file_sizes()
-            .get(rule.head().id().as_text())
+    pub fn file_size(&self, rule_id: &str) -> Option<&archkeel_facts::data::file_sizes::FileSizes> {
+        self.graph.settings().file_sizes().get(rule_id)
     }
 
     /// The components of the contract, in contract order.
@@ -323,32 +300,11 @@ impl Model {
         }
     }
 
-    /// The nonblank modules below `source` that this model holds without a unique owner.
-    pub fn unassigned_modules(&self, source: &str) -> Vec<UnassignedModule<'_>> {
+    /// The modules this model holds without a unique owner, in observation order.
+    pub fn unassigned_modules(&self) -> impl Iterator<Item = (ModuleId, &crate::modules::Module)> {
         self.graph
-            .modules()
-            .iter()
-            .filter(|(module, row)| {
-                self.holds(*module)
-                    && !row.blank()
-                    && ownership::in_scope(row.name(), source)
-                    && self.owner(*module).is_none()
-            })
-            .map(|(module, row)| UnassignedModule {
-                module,
-                name: row.name(),
-                fact_id: row.fact_id(),
-                evidence: row.evidence(),
-            })
-            .collect()
-    }
-
-    /// The modules of the domain that a rule `source` selects (`_modules_for_rule_source` over
-    /// the observed modules of the scope).
-    pub fn source_modules(&self, source: &str) -> Vec<ModuleId> {
-        let mut found = ownership::source_modules(&self.components, self.graph.modules(), source);
-        found.retain(|module| self.holds(*module));
-        found
+            .module_rows()
+            .filter(|(id, _)| self.holds(*id) && self.owner(*id).is_none())
     }
 
     /// True when the module lies in the source domain of this model: always for a root, and for

@@ -6,8 +6,10 @@
 
 use std::collections::HashSet;
 
-use archkeel_contract::{kind_of, Component, Rule, RuleKind};
-use archkeel_model::{dependency_sides, in_scope, Held, PairGap, PairOrigin, Selection};
+use archkeel_contract::{kind_of, Component, CycleLevel, Rule, RuleKind};
+use archkeel_model::{claims, in_scope, ComponentId, Held, Model, PairGap, PairOrigin};
+
+use crate::selection::{dependency_sides, Selection};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Reads<'r> {
@@ -18,11 +20,12 @@ pub(crate) enum Reads<'r> {
     SourceNames([Selection<'r>; 2]),
     Members(Vec<&'r str>),
     Interface,
-    Cycles(usize),
+    Cycles(CycleLevel, Option<Vec<(ComponentId, &'r Component)>>),
     Every,
 }
 
-pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Rule]) -> Reads<'r> {
+pub(crate) fn reads<'r>(rule: &'r Rule, model: &'r Model) -> Reads<'r> {
+    let components = model.contract().components();
     match rule {
         Rule::ForbiddenDependency(rule) if *rule.indirect() => Reads::Every,
         Rule::ForbiddenDependency(rule) if *rule.source_symbol_only() => {
@@ -35,10 +38,16 @@ pub(crate) fn reads<'r>(rule: &'r Rule, components: &'r [Component], rules: &[Ru
         Rule::ExternalDependencyScope(rule) => {
             Reads::ExternalImports(Some(rule.dependency().as_text()))
         }
-        Rule::NoComponentCycles(_) => rules
-            .iter()
-            .position(|candidate| candidate == rule)
-            .map_or(Reads::Every, Reads::Cycles),
+        Rule::NoComponentCycles(rule) => Reads::Cycles(
+            *rule.level(),
+            rule.components().as_ref().map(|labels| {
+                model
+                    .components()
+                    .iter()
+                    .filter(|(_, component)| labels.contains(component.label()))
+                    .collect()
+            }),
+        ),
         other => by_kind(kind_of(other)),
     }
 }
@@ -69,21 +78,38 @@ pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
         return true;
     }
     let ends = [gap.source.as_str(), gap.target.as_str()];
+    let owned = gap.owners.map(|owner| owner.is_some());
     match reads {
         Reads::NoEdge | Reads::Modules => false,
         Reads::ExternalImports(dependency) if gap.dispatch => {
             dependency.is_some_and(|name| in_scope(ends[1], name))
         }
         Reads::ExternalImports(_) => gap.target_external,
-        Reads::Sides(sides) => sides_match(sides, ends, gap.owned),
+        Reads::Sides(sides) => sides_match(sides, ends, owned),
         Reads::SourceNames(sides) => {
-            (!gap.no_name_route || gap.owned != [true; 2]) && sides_match(sides, ends, gap.owned)
+            (!gap.no_name_route || owned != [true; 2]) && sides_match(sides, ends, owned)
         }
         Reads::Members(members) => members
             .iter()
             .any(|member| ends.iter().any(|end| in_scope(end, member))),
-        Reads::Interface => !gap.execution || gap.owned != [true; 2],
-        Reads::Cycles(rule) => gap.cycle_rules.contains(rule),
+        Reads::Interface => !gap.execution || owned != [true; 2],
+        Reads::Cycles(CycleLevel::Module, scope) => {
+            gap.module_cycle.as_ref().is_some_and(|members| {
+                scope.as_ref().is_none_or(|selected| {
+                    selected.iter().any(|(_, component)| {
+                        members.iter().any(|member| claims(component, member))
+                    })
+                })
+            })
+        }
+        Reads::Cycles(CycleLevel::Component, scope) => {
+            owned != [true; 2]
+                || gap.component_cycle.as_ref().is_some_and(|members| {
+                    scope
+                        .as_ref()
+                        .is_none_or(|selected| selected.iter().any(|(id, _)| members.contains(id)))
+                })
+        }
         Reads::Every => true,
     }
 }

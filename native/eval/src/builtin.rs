@@ -185,8 +185,7 @@ fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
         Some(CollectionState::NotRequested) => Some("window collection was not requested"),
         None => Some("the producer did not state window collection coverage"),
     };
-    model
-        .page_load_hold()
+    crate::gap_effects::page_load_hold(model)
         .into_iter()
         .chain(scoped)
         .chain(layout_hold(scope))

@@ -5,7 +5,18 @@
 //! The reading of each rule kind and the gaps that hold it (slice S7, AD-384 point 4).
 
 use super::{intersects, PairGap, Reads};
-use archkeel_model::{dependency_sides, Selection};
+use crate::selection::{dependency_sides, Selection};
+
+fn known_owner() -> archkeel_model::ComponentId {
+    static OWNER: std::sync::OnceLock<archkeel_model::ComponentId> = std::sync::OnceLock::new();
+    *OWNER.get_or_init(|| {
+        let contract = crate::tests::contract(|_| {}).unwrap();
+        let reply = crate::tests::reply(|_| {}).unwrap();
+        let model = archkeel_model::Model::derive(&contract, &reply, crate::tests::shop_settings())
+            .unwrap();
+        model.component("app").unwrap()
+    })
+}
 
 fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: bool) -> PairGap {
     PairGap {
@@ -13,13 +24,13 @@ fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: 
         source: source.to_owned(),
         target: target.to_owned(),
         observed,
-        owned,
+        owners: owned.map(|known| known.then(known_owner)),
         target_external: external,
         dispatch: false,
         execution: false,
         no_name_route: false,
-        drop_candidate: false,
-        cycle_rules: Vec::new(),
+        module_cycle: None,
+        component_cycle: None,
     }
 }
 
@@ -134,7 +145,7 @@ fn only_a_witnessed_execution_pair_leaves_the_named_interface_known() {
     assert!(!intersects(&gap, &Reads::Interface));
     assert!(intersects(&gap, &Reads::Every));
 
-    gap.owned[1] = false;
+    gap.owners[1] = None;
     assert!(intersects(&gap, &Reads::Interface));
 }
 
@@ -152,7 +163,7 @@ fn source_names_keep_unread_routes_but_not_proven_execution() -> Result<(), Stri
     assert!(intersects(&gap, &Reads::Sides(selected)));
     assert!(intersects(&gap, &Reads::Every));
 
-    gap.owned[1] = false;
+    gap.owners[1] = None;
     assert!(intersects(&gap, &reading));
     gap.observed = false;
     assert!(intersects(&gap, &reading));

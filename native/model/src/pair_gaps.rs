@@ -2,27 +2,20 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The gaps between two modules (#953, AD-357) and the rules that each gap can change (slice
-//! S7, AD-384).
-//!
-//! The host can drop a pair when the contract allows it and it closes no cycle. The core still
-//! holds each rule whose reading can change, for kept and dropped gaps (AD-384, AD-418).
-//! An unobserved end can stand for a module that the scan did not see.
+//! Assign unresolved import pairs and measure their possible cycles (AD-384).
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
 
-use archkeel_facts::profile_traits::PairGapDrop;
+use archkeel_contract::Component;
 
-use archkeel_contract::{
-    Component, ComponentLabel, Contract, CycleLevel, NoComponentCycles, Rule, RuleKind,
-};
-
+use crate::condensation::component_members;
 use crate::coverage::PairOrigin;
 use crate::graph::Graph;
 use crate::ids::{ComponentId, Table};
-use crate::imports::Resolved;
+use crate::imports::{Import, Resolved};
 use crate::observed::ObservedPairGap;
-use crate::ownership::{claims, in_scope, owner_of};
+use crate::ownership::owner_of;
 
 /// One pair gap and the facts of its two ends that a reading needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,7 +29,7 @@ pub struct PairGap {
     /// Both ends are modules of the reply.
     pub observed: bool,
     /// The one owner of each end, or `None` for zero or many.
-    pub owned: [bool; 2],
+    pub owners: [Option<ComponentId>; 2],
     /// The target module imports an external package: it can re-export it.
     pub target_external: bool,
     /// The gap is about internal dispatch only.
@@ -45,10 +38,10 @@ pub struct PairGap {
     pub execution: bool,
     /// The gap does not hide a written source name.
     pub no_name_route: bool,
-    /// Contract rule positions whose scope intersects a possible cycle through this pair.
-    pub cycle_rules: Vec<usize>,
-    /// The profile, selector scope and return paths permit legacy drop classification.
-    pub drop_candidate: bool,
+    /// Observed members of the possible module cycle through this pair, if one exists.
+    pub module_cycle: Option<Arc<[String]>>,
+    /// Members of the possible component cycle through this pair, if one exists.
+    pub component_cycle: Option<Arc<[ComponentId]>>,
 }
 
 impl PairGap {
@@ -58,12 +51,43 @@ impl PairGap {
     }
 }
 
+fn endpoints<'g>(
+    gaps: &'g [ObservedPairGap],
+    imports: &'g [Import],
+) -> impl Iterator<Item = (&'g str, &'g str)> {
+    imports
+        .iter()
+        .map(|import| (import.source_module(), import.target_module()))
+        .chain(
+            gaps.iter()
+                .map(|gap| (gap.source.as_str(), gap.target.as_str())),
+        )
+}
+
+/// The module graph is shared by all models of the reply, including the mounted parts.
+pub(crate) fn measure_module_cycles(
+    gaps: &mut [ObservedPairGap],
+    modules: &HashSet<&str>,
+    imports: &[Import],
+) {
+    if gaps.is_empty() {
+        return;
+    }
+    let edges = endpoints(gaps, imports).collect();
+    let cycles = cycles(&edges, |name| {
+        modules.contains(name).then(|| name.to_owned())
+    });
+    let members: Vec<_> = gaps
+        .iter()
+        .map(|gap| shared_cycle(&cycles, gap.source.as_str(), gap.target.as_str()))
+        .collect();
+    for (gap, cycle) in gaps.iter_mut().zip(members) {
+        gap.module_cycle = cycle;
+    }
+}
+
 /// The assigned pair observations and their possible return paths.
-pub(crate) fn pairs(
-    contract: &Contract,
-    components: &Table<ComponentId, Component>,
-    graph: &Graph,
-) -> Vec<PairGap> {
+pub(crate) fn pairs(components: &Table<ComponentId, Component>, graph: &Graph) -> Vec<PairGap> {
     let gaps = &graph.observed().pair_gaps;
     if gaps.is_empty() {
         return Vec::new();
@@ -75,10 +99,17 @@ pub(crate) fn pairs(
         .filter(|import| matches!(import.resolved, Resolved::External(_)))
         .map(|import| import.source_module())
         .collect();
-    let owner = |module: &str| owner_of(components, module);
-    let cyclic = Cyclic::of(contract, components, graph, gaps);
-    // `drop_allowed_pair_gaps` drops only for a profile whose host drops (`pair_gaps.py:66`).
-    let drops = graph.observed().analysis.pair_gap_drop == PairGapDrop::Allowed;
+    let mut owners = BTreeMap::new();
+    let mut owner = |name| {
+        *owners
+            .entry(name)
+            .or_insert_with(|| owner_of(components, name))
+    };
+    let component_edges = endpoints(gaps, graph.imports())
+        .filter_map(|(from, to)| Some((owner(from)?, owner(to)?)))
+        .filter(|(from, to)| from != to)
+        .collect();
+    let component_cycles = cycles(&component_edges, Some);
     let mut found = Vec::new();
     for ObservedPairGap {
         source,
@@ -87,250 +118,88 @@ pub(crate) fn pairs(
         execution,
         no_name_route,
         id,
+        module_cycle,
     } in gaps
     {
-        let ends = [owner(source), owner(target)];
-        let pair = (source.as_str(), target.as_str());
-        let component_pair = ends[0].zip(ends[1]).filter(|(from, to)| from != to);
-        let drop_candidate = match ends {
-            [Some(from), Some(to)] if drops => {
-                !named(contract, [source, target])
-                    && !cyclic.module.returns.contains(&pair)
-                    && (from == to || !cyclic.component.returns.contains(&(from, to)))
-            }
-            _ => false,
-        };
+        let owners = [owner(source), owner(target)];
+        let component_cycle = owners[0]
+            .zip(owners[1])
+            .filter(|(from, to)| from != to)
+            .and_then(|(from, to)| shared_cycle(&component_cycles, from, to));
         let gap = PairGap {
             id: id.clone(),
             source: source.clone(),
             target: target.clone(),
             observed: modules.contains(source.as_str()) && modules.contains(target.as_str()),
-            owned: ends.map(|end| end.is_some()),
+            owners,
             target_external: external.contains(target.as_str()),
             dispatch: *dispatch,
             execution: *execution,
             no_name_route: *no_name_route,
-            drop_candidate,
-            cycle_rules: cyclic
-                .module
-                .rules_for(pair)
-                .chain(
-                    component_pair
-                        .into_iter()
-                        .flat_map(|pair| cyclic.component.rules_for(pair)),
-                )
-                .collect(),
+            module_cycle: module_cycle.clone(),
+            component_cycle,
         };
         found.push(gap);
     }
     found
 }
 
-/// The pairs `(x, y)` of each active cycle level where `y` reaches `x`: with the edge `x -> y`,
-/// one cycle group (`_cyclic`).
-struct Cyclic<'g> {
-    module: CycleScope<&'g str>,
-    component: CycleScope<ComponentId>,
-}
-
-impl<'g> Cyclic<'g> {
-    fn of(
-        contract: &'g Contract,
-        components: &Table<ComponentId, Component>,
-        graph: &'g Graph,
-        gaps: &'g [ObservedPairGap],
-    ) -> Self {
-        let mut module_rules = Vec::new();
-        let mut component_rules = Vec::new();
-        for (index, rule) in contract.rules().iter().enumerate() {
-            if let Rule::NoComponentCycles(cycle) = rule {
-                let rules = match cycle.level() {
-                    CycleLevel::Module => &mut module_rules,
-                    CycleLevel::Component => &mut component_rules,
-                };
-                rules.push((index, NoComponentCycles::components(cycle).as_deref()));
-            }
-        }
-        let mut edges: BTreeSet<(&'g str, &'g str)> = graph
-            .imports()
-            .iter()
-            .map(|import| (import.source_module(), import.target_module()))
-            .collect();
-        edges.extend(
-            gaps.iter()
-                .map(|gap| (gap.source.as_str(), gap.target.as_str())),
-        );
-        let module = CycleScope::of(
-            &edges,
-            gaps.iter().map(|gap| gap.target.as_str()).collect(),
-            module_rules,
-            |labels| {
-                let selected: Vec<_> = components
-                    .iter()
-                    .filter(|(_, component)| labels.contains(component.label()))
-                    .map(|(_, component)| component)
-                    .collect();
-                graph
-                    .modules()
-                    .iter()
-                    .map(|(_, module)| module.name())
-                    .filter(|name| selected.iter().any(|component| claims(component, name)))
-                    .collect()
-            },
-        );
-        let component = if !component_rules.is_empty() {
-            let owner = |module: &str| owner_of(components, module);
-            let parts: BTreeSet<(ComponentId, ComponentId)> = edges
-                .iter()
-                .filter_map(|(s, t)| Some((owner(s)?, owner(t)?)))
-                .filter(|(source, target)| source != target)
-                .collect();
-            let starts = gaps.iter().filter_map(|gap| owner(&gap.target)).collect();
-            CycleScope::of(&parts, starts, component_rules, |labels| {
-                components
-                    .iter()
-                    .filter(|(_, component)| labels.contains(component.label()))
-                    .map(|(id, _)| id)
-                    .collect()
-            })
-        } else {
-            CycleScope::empty()
-        };
-        Cyclic { module, component }
-    }
-}
-
-type RuleScope<T> = (usize, Option<T>);
-
-struct CycleScope<N> {
-    returns: HashSet<(N, N)>,
-    rules: Vec<RuleScope<HashSet<N>>>,
-}
-
-impl<N: Copy + Eq + std::hash::Hash + Ord> CycleScope<N> {
-    fn empty() -> Self {
-        Self {
-            returns: HashSet::new(),
-            rules: Vec::new(),
-        }
-    }
-
-    fn of(
-        edges: &BTreeSet<(N, N)>,
-        mut starts: BTreeSet<N>,
-        rules: Vec<RuleScope<&[ComponentLabel]>>,
-        selected: impl Fn(&[ComponentLabel]) -> BTreeSet<N>,
-    ) -> Self {
-        let scopes: Vec<_> = rules
-            .into_iter()
-            .map(|(rule, scope)| {
-                let scope = scope.map(&selected);
-                starts.extend(scope.iter().flatten().copied());
-                (rule, scope)
-            })
-            .collect();
-        if scopes.is_empty() {
-            return Self::empty();
-        }
-        let returns = reach(edges, &starts);
-        let mut rules = Vec::new();
-        for (rule, scope) in scopes {
-            let Some(scope) = scope else {
-                rules.push((rule, None));
-                continue;
-            };
-            // A selected member is on the same cycle only if it can reach the target and return.
-            let targets = returns
-                .iter()
-                .filter(|&&(target, member)| {
-                    scope.contains(&member) && returns.contains(&(member, target))
-                })
-                .map(|&(target, _)| target)
-                .collect();
-            rules.push((rule, Some(targets)));
-        }
-        Self { returns, rules }
-    }
-
-    fn rules_for(&self, pair: (N, N)) -> impl Iterator<Item = usize> + '_ {
-        let returns = self.returns.contains(&pair);
-        self.rules.iter().filter_map(move |(rule, scope)| {
-            (returns && scope.as_ref().is_none_or(|nodes| nodes.contains(&pair.1))).then_some(*rule)
-        })
-    }
-}
-
-/// Each `(x, start)` where `start` reaches `x` in one or more steps. The walk is a queue, so no
-/// depth reaches the call stack.
-fn reach<N: Copy + Eq + std::hash::Hash + Ord>(
+fn cycles<N: Copy + Ord, M>(
     edges: &BTreeSet<(N, N)>,
-    starts: &BTreeSet<N>,
-) -> HashSet<(N, N)> {
-    let mut successors: HashMap<N, Vec<N>> = HashMap::new();
-    for &(source, target) in edges {
-        successors.entry(source).or_default().push(target);
-    }
-    let mut found = HashSet::new();
-    for &start in starts {
-        let mut seen: HashSet<N> = HashSet::new();
-        let mut queue: VecDeque<N> = successors
-            .get(&start)
-            .into_iter()
-            .flatten()
-            .copied()
-            .collect();
-        while let Some(node) = queue.pop_front() {
-            if seen.insert(node) {
-                queue.extend(successors.get(&node).into_iter().flatten().copied());
+    member: impl Fn(N) -> Option<M>,
+) -> BTreeMap<N, Arc<[M]>> {
+    let nodes: Vec<_> = edges
+        .iter()
+        .flat_map(|&(from, to)| [from, to])
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let links: Vec<_> = edges
+        .iter()
+        .filter_map(|(from, to)| {
+            Some((
+                nodes.binary_search(from).ok()?,
+                nodes.binary_search(to).ok()?,
+            ))
+        })
+        .collect();
+    let mut found = BTreeMap::new();
+    for group in component_members(nodes.len(), &links) {
+        if let [only] = group.as_slice() {
+            let node = nodes[*only];
+            if !edges.contains(&(node, node)) {
+                continue;
             }
         }
-        found.extend(seen.into_iter().map(|node| (node, start)));
+        let members: Arc<[_]> = group
+            .iter()
+            .filter_map(|&node| member(nodes[node]))
+            .collect();
+        found.extend(
+            group
+                .into_iter()
+                .map(|node| (nodes[node], Arc::clone(&members))),
+        );
     }
     found
 }
 
-/// `_named`: a rule names an end by a selector field, or the rule is of a kind that the drop
-/// rule does not know.
-fn named(contract: &Contract, ends: [&String; 2]) -> bool {
-    contract.rules().iter().any(|rule| {
-        let names: Vec<&str> = match rule {
-            Rule::ForbiddenDependency(rule) => [rule.source(), rule.target()]
-                .into_iter()
-                .chain(rule.allowed_sources())
-                .map(|s| s.as_text())
-                .collect(),
-            Rule::SiblingIsolation(rule) => rule.members().iter().map(|s| s.as_text()).collect(),
-            other => return !EDGE_FREE.contains(&archkeel_contract::kind_of(other)),
-        };
-        names.iter().any(|name| {
-            ends.iter()
-                .any(|end| in_scope(end, name) || in_scope(name, end))
-        })
-    })
+fn shared_cycle<N: Ord, M>(cycles: &BTreeMap<N, Arc<[M]>>, from: N, to: N) -> Option<Arc<[M]>> {
+    let cycle = cycles.get(&from)?;
+    Arc::ptr_eq(cycle, cycles.get(&to)?).then(|| Arc::clone(cycle))
 }
-
-/// The kinds that the drop rule of the host knows as free of edges (`_EDGE_FREE`).
-const EDGE_FREE: &[RuleKind] = &[
-    RuleKind::CompleteAssignment,
-    RuleKind::CompleteExternalScope,
-    RuleKind::CompleteRequires,
-    RuleKind::ExternalDependencyScope,
-    RuleKind::ForbiddenConstruct,
-    RuleKind::RootLayout,
-    RuleKind::NoComponentCycles,
-];
 
 #[cfg(test)]
 #[test]
 fn cycle_candidates_follow_a_deep_chain_without_recursion() {
-    let names: Vec<String> = (0..100_000).map(|n| format!("m{n}")).collect();
-    let chain = names
-        .windows(2)
-        .map(|pair| (pair[0].as_str(), pair[1].as_str()))
-        .collect();
-    let last = names[names.len() - 1].as_str();
-    assert!(reach(&chain, &["m0"].into()).contains(&(last, "m0")));
-    assert!(!reach(&chain, &[last].into()).contains(&("m0", last)));
+    let last = 99_999;
+    let mut chain: BTreeSet<_> = (0..last).map(|node| (node, node + 1)).collect();
+    assert!(cycles(&chain, Some).is_empty());
+    chain.insert((last, 0));
+    assert_eq!(
+        shared_cycle(&cycles(&chain, Some), last, 0).unwrap().len(),
+        last + 1
+    );
 }
 
 /// Why a gap holds an interface rule (`Reads::Interface`), from its flags.

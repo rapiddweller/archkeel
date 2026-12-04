@@ -159,6 +159,7 @@ impl Graph {
             Producer::Trusted | Producer::External => None,
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
+        crate::pair_gaps::measure_module_cycles(&mut observed.pair_gaps, &names, &split.imports);
         let windows = if settings.door_rules() {
             crate::gaps::windows(facts, &classes, |name| names.contains(name))
         } else {
@@ -334,17 +335,6 @@ impl Graph {
         &self.fixed_runtime_loads
     }
 
-    pub(crate) fn imports_for_symbol_rule(
-        &self,
-        source_names_only: bool,
-    ) -> impl Iterator<Item = &Import> {
-        // A saved reply does not distinguish a written name from an inferred receiver.
-        let live = self.settings.producer() == Producer::Trusted;
-        self.imports
-            .iter()
-            .filter(move |import| !source_names_only || live && import.written_name())
-    }
-
     /// The source and target module of each resolved macro body (AD-670).
     pub fn macro_bodies(&self) -> &[(String, String)] {
         &self.macro_bodies
@@ -362,7 +352,7 @@ impl Graph {
 
     /// Whether a module-level symbol of this name lies in a module that `of_target` accepts
     /// (AD-1048).
-    pub(crate) fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
+    pub fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
         self.names.declared(of_target, symbol)
     }
 

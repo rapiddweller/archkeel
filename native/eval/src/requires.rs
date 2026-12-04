@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use archkeel_contract::{CompleteRequires, Component};
+use archkeel_contract::{CompleteRequires, Component, Contract, Rule, RuleKind};
 use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{in_scope, owner_of, ComponentId, Import, Model, OwnedImport, PairGap};
@@ -217,11 +217,10 @@ pub(super) fn grant_covers(
 
 /// Whether an observed pair gap cannot change the decision of `complete_requires`.
 pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
-    let components = model.components();
-    let Some(source) = owner_of(components, &gap.source).and_then(|id| components.get(id)) else {
-        return false;
-    };
-    let Some(target) = owner_of(components, &gap.target).and_then(|id| components.get(id)) else {
+    let [Some(source), Some(target)] = gap
+        .owners
+        .map(|owner| owner.and_then(|id| model.component_by_id(id)))
+    else {
         return false;
     };
     gap.observed
@@ -235,24 +234,60 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
 
 /// Keep the legacy coverage category. This does not discharge a rule's hold.
 pub fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
-    if !gap.drop_candidate {
+    use archkeel_contract::CycleLevel;
+    use archkeel_facts::profile_traits::PairGapDrop;
+    let contract = model.contract();
+    if model.graph().observed().analysis().pair_gap_drop != PairGapDrop::Allowed
+        || named(contract, [&gap.source, &gap.target])
+        || contract.rules().iter().any(|rule| {
+            matches!(rule, Rule::NoComponentCycles(cycle)
+            if match cycle.level() {
+                CycleLevel::Module => gap.module_cycle.is_some(),
+                CycleLevel::Component => gap.component_cycle.is_some(),
+            })
+        })
+    {
         return false;
     }
-    let components = model.components();
-    let (Some(from), Some(to)) = (
-        owner_of(components, &gap.source),
-        owner_of(components, &gap.target),
-    ) else {
+    let [Some(from), Some(to)] = gap.owners else {
         return false;
     };
     from == to
-        || components
-            .get(from)
-            .zip(components.get(to))
+        || model
+            .component_by_id(from)
+            .zip(model.component_by_id(to))
             .is_some_and(|(source, target)| {
                 grant_covers(source, target, |_| Some(false)) == Some(true)
             })
 }
+
+fn named(contract: &Contract, ends: [&String; 2]) -> bool {
+    contract.rules().iter().any(|rule| {
+        let names: Vec<&str> = match rule {
+            Rule::ForbiddenDependency(rule) => [rule.source(), rule.target()]
+                .into_iter()
+                .chain(rule.allowed_sources())
+                .map(|s| s.as_text())
+                .collect(),
+            Rule::SiblingIsolation(rule) => rule.members().iter().map(|s| s.as_text()).collect(),
+            other => return !EDGE_FREE.contains(&archkeel_contract::kind_of(other)),
+        };
+        names.iter().any(|name| {
+            ends.iter()
+                .any(|end| in_scope(end, name) || in_scope(name, end))
+        })
+    })
+}
+
+const EDGE_FREE: &[RuleKind] = &[
+    RuleKind::CompleteAssignment,
+    RuleKind::CompleteExternalScope,
+    RuleKind::CompleteRequires,
+    RuleKind::ExternalDependencyScope,
+    RuleKind::ForbiddenConstruct,
+    RuleKind::RootLayout,
+    RuleKind::NoComponentCycles,
+];
 /// `_required_port_assessment`: a module prefix, or an exact `module:symbol` port.
 pub(crate) fn port_matches(
     port: &str,

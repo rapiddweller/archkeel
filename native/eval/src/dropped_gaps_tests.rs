@@ -42,13 +42,13 @@ fn gap(observed: bool, external: bool) -> PairGap {
         source: "x.a.m".to_owned(),
         target: "x.b.n".to_owned(),
         observed,
-        owned: [true, true],
+        owners: [None, None],
         target_external: external,
         dispatch: false,
         execution: false,
         no_name_route: false,
-        drop_candidate: true,
-        cycle_rules: Vec::new(),
+        module_cycle: None,
+        component_cycle: None,
     }
 }
 
@@ -61,12 +61,9 @@ fn held(gap: &PairGap, contract: &Contract) -> bool {
     assert!(model.is_some(), "derive model for pair coverage");
     let Some(model) = model else { return false };
     let rule = &contract.rules()[0];
-    holds(
-        &model,
-        gap,
-        rule,
-        &reads(rule, contract.components(), contract.rules()),
-    )
+    let mut gap = gap.clone();
+    gap.owners = ["a", "b"].map(|label| model.component(label));
+    holds(&model, &gap, rule, &reads(rule, &model))
 }
 
 const CYCLES: &str = r#""kind": "no_component_cycles", "level": "module""#;

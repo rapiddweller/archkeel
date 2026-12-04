@@ -87,7 +87,7 @@ const RUN_ORDER: [Source; 6] = [
 /// What a source leaves for the end of the proof.
 #[derive(Default)]
 struct Carry {
-    construct_receipt: Option<Result<(), Reason>>,
+    assessed_holds: Option<Vec<Reason>>,
     /// A part that the core cannot read: it ends the proof after every cause was read.
     unread: Option<Part>,
     /// The part that a profile limit names, for the whole run.
@@ -118,7 +118,21 @@ fn order(model: &Model, subject: Subject<'_>) -> &'static [Source] {
 #[cfg(test)]
 pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
     let receipt = match rule {
-        Rule::ForbiddenConstruct(rule) => Some(crate::construct_match::assess(model, rule).receipt),
+        Rule::ForbiddenConstruct(rule) => Some(
+            crate::construct_match::assess(model, rule)
+                .receipt
+                .err()
+                .into_iter()
+                .collect(),
+        ),
+        Rule::ForbiddenDependency(spec) => Some(
+            crate::direction::forbidden(
+                archkeel_contract::head_of(rule).id().as_text(),
+                spec,
+                model,
+            )
+            .1,
+        ),
         _ => None,
     };
     read_rule(model, rule, users_proven, &Scope::of(model, None), receipt)
@@ -129,12 +143,12 @@ pub(crate) fn read_rule(
     rule: &Rule,
     users_proven: bool,
     scope: &Scope,
-    construct_receipt: Option<Result<(), Reason>>,
+    assessed_holds: Option<Vec<Reason>>,
 ) -> Vec<Reason> {
     let subject = Subject::Rule(rule);
     let mut carry = Carry {
         users_proven,
-        construct_receipt,
+        assessed_holds,
         ..Carry::default()
     };
     for source in order(model, subject) {
@@ -231,7 +245,7 @@ fn read(
         Source::PageLoads => match subject {
             Subject::Rule(rule) if !crate::gap_effects::reads_page_loads(model, rule) => Ok(()),
             Subject::Run(RunCoverage::Written, _) => Ok(()),
-            _ => model.page_load_hold().map_or(Ok(()), Err),
+            _ => crate::gap_effects::page_load_hold(model).map_or(Ok(()), Err),
         },
         Source::PairGaps => pair_gaps(model, subject, carry),
         Source::DroppedGaps => dropped(model, subject),
@@ -372,13 +386,12 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
         Subject::Rule(_) => Ok(()),
         Subject::Run(_, effects) => {
             let rules = model.contract().rules();
-            let components = model.contract().components();
             let dropped = model.pairs().iter().filter(|gap| {
                 crate::requires::pair_dropped(model, gap)
                     && crate::window_effects::keeps_pair(model, gap, effects)
-                    && rules.iter().any(|rule| {
-                        dropped_gaps::holds(model, gap, rule, &reads(rule, components, rules))
-                    })
+                    && rules
+                        .iter()
+                        .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))
             });
             holds(dropped.map(identity), Cause::AllowedPairGaps)
         }
@@ -402,15 +415,12 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Resul
     };
     match rule {
         Rule::NoComponentCycles(cycle) => receipts::cycle(model, cycle, scan_roots(model))?,
-        Rule::ForbiddenConstruct(_) => {
-            return carry.construct_receipt.take().unwrap_or_else(|| {
-                Err(Cause::Receipt("the construct assessment is missing").into())
-            })
-        }
-        Rule::ForbiddenDependency(rule) => {
-            carry
-                .holds
-                .extend(crate::scope_receipt::forbidden_holds(model, rule));
+        Rule::ForbiddenConstruct(_) | Rule::ForbiddenDependency(_) => {
+            carry.holds.extend(
+                carry.assessed_holds.take().ok_or_else(|| {
+                    Reason::from(Cause::Receipt("the rule assessment is missing"))
+                })?,
+            );
         }
         Rule::InterfaceBoundary(_) => receipts::interface(model, scan_roots(model))?,
         Rule::CompleteRequires(_) => {

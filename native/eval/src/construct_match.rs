@@ -9,9 +9,8 @@ use archkeel_facts::data::SelectorData;
 use archkeel_facts::envelope::ConstructSupport;
 use archkeel_facts::vocab::Status;
 
-use archkeel_model::{
-    in_scope, unused_by_module, Cause, ConstructSite, Constructs, Model, Reason, UnusedAllowance,
-};
+use crate::selection::{source_has_modules, unused_by_module, UnusedAllowance};
+use archkeel_model::{in_scope, Cause, ConstructSite, Constructs, Model, Reason};
 
 pub(crate) struct ConstructMatch<'a> {
     pub(crate) site: &'a ConstructSite,
@@ -137,7 +136,7 @@ fn receipt(
             .saturating_mul(modules.saturating_add(1)),
     )?;
     work.charge(modules.saturating_mul(model.components().len().saturating_add(1)))?;
-    if model.source_modules(rule.source().as_text()).is_empty()
+    if !source_has_modules(model, rule.source().as_text())
         && !inventory.symbols().iter().any(|(module, name)| {
             model.selects(module)
                 && in_scope(name, module)

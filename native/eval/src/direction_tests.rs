@@ -324,8 +324,52 @@ fn the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass() {
         let Some(archkeel_contract::Rule::ForbiddenDependency(rule)) = own.rules().last() else {
             return assert_eq!("the rule loads", "");
         };
-        let found = crate::direction::forbidden("SYMBOL", rule, &model);
+        let (found, _, _) = crate::direction::forbidden("SYMBOL", rule, &model);
         assert_eq!(found.len(), violations, "{target}");
+    }
+}
+
+#[test]
+fn supported_profile_does_not_remove_the_per_import_symbol_check() {
+    use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
+    let source = "shop.src.presentation.page_x2e_ts";
+    let target = "shop.src.domain.index_x2e_ts";
+    let own = contract(|contract| {
+        contract["rules"].as_array_mut().unwrap().push(json!({
+            "id": "SYMBOL", "kind": "forbidden_dependency",
+            "rationale": "r", "provenance": ["p"], "decided_by": "architect",
+            "source": source, "target": target, "target_symbol": "Order",
+            "include_type_checking": true
+        }));
+    })
+    .unwrap();
+    let archkeel_contract::Rule::ForbiddenDependency(rule) = own.rules().last().unwrap() else {
+        panic!("expected a forbidden dependency rule");
+    };
+    for known in [true, false] {
+        let reply = crate::tests::reply_or_refusal(|value| {
+            let import = records(value)
+                .iter_mut()
+                .find(|row| row["data"]["source_module"] == source)
+                .unwrap();
+            import["data"]["symbol"] = Value::Null;
+            import["data"]["symbols_known"] = json!(known);
+        })
+        .expect("record the profile and import evidence");
+        let mut reply = reply.reply().clone();
+        reply.facts.profile_limits = Some(ProfileLimits {
+            dependency_symbols: LimitSupport::Supported,
+            interface_boundary: LimitSupport::Supported,
+            publication_surface: LimitSupport::Unsupported,
+        });
+        let reply = archkeel_store::ingest_typed(reply).unwrap();
+        let model = Model::derive(&own, &reply, shop_settings()).unwrap();
+        let imports: Vec<_> = crate::dependency_match::named_imports(&model, rule).collect();
+        let matches = crate::dependency_match::forbidden(&model, rule, &imports);
+        assert_eq!(
+            matches.iter().filter(|(_, named)| named.is_none()).count(),
+            usize::from(!known)
+        );
     }
 }
 

@@ -35,7 +35,7 @@ pub(crate) fn analyze(model: &Model) -> PairEffects {
     let mut effects: BTreeMap<String, PairWindowEffect> = BTreeMap::new();
     for gap in candidates.iter().filter(|gap| model.selects(&gap.source)) {
         let effect = effects.entry(gap.id.clone()).or_default();
-        effect.unproven |= !gap.execution || !gap.observed || gap.owned != [true; 2];
+        effect.unproven |= !gap.execution || !gap.observed || gap.owners.contains(&None);
     }
     for rule in Model::contract(model).rules() {
         record_reading(model, rule, &candidates, &mut effects);
@@ -49,9 +49,8 @@ fn record_reading(
     candidates: &[&PairGap],
     effects: &mut BTreeMap<String, PairWindowEffect>,
 ) {
-    let contract = Model::contract(model);
     let id = head_of(rule).id().as_text();
-    let reading = reads(rule, contract.components(), contract.rules());
+    let reading = reads(rule, model);
     let public_targets = match rule {
         Rule::UnusedPublic(public) if crate::gap_effects::held(model, rule).is_none() => {
             crate::published::window_targets_without_door_users(model, public)
@@ -59,7 +58,7 @@ fn record_reading(
         _ => None,
     };
     let graph = Model::graph(model);
-    let cycle_rule = matches!(reading, Reads::Cycles(_));
+    let cycle_rule = matches!(reading, Reads::Cycles(..));
     let unbounded_cycle = cycle_rule
         && (crate::gap_effects::window_ids(model, rule).next().is_some()
             || crate::scope_receipt::dynamic_imports(model, rule)
@@ -194,8 +193,7 @@ pub(crate) fn rule_windows(model: &Model, rule: &Rule, effects: &PairEffects) ->
     if graph.windows().is_empty() || matches!(rule, Rule::FileSize(_)) {
         return Vec::new();
     }
-    let contract = model.contract();
-    let reading = reads(rule, contract.components(), contract.rules());
+    let reading = reads(rule, model);
     let pairs = model.pairs();
     let pair_ids = pairs
         .iter()

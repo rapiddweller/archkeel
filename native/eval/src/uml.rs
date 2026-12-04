@@ -277,7 +277,7 @@ fn compare(
             .relationship_kinds()
             .contains(&RelationshipKind::Imports)
         {
-            if let Some(gap) = facts.import_gap() {
+            if let Some(gap) = crate::written_coverage::import_gap(facts.graph()) {
                 found.push(Assessed::Unknown(gap));
                 continue;
             }
@@ -369,7 +369,7 @@ fn relationship(
     if *edge.kind() != RelationshipKind::Imports {
         return crate::uml_symbols::relationship(facts, target, edge, written_complete);
     }
-    if let Some(gap) = facts.import_gap() {
+    if let Some(gap) = crate::written_coverage::import_gap(facts.graph()) {
         return Assessed::Unknown(gap);
     }
     let ends = (
@@ -395,7 +395,9 @@ fn relationship(
     if let Some(gap) = crate::written_coverage::unresolved_reason(unresolved) {
         return Assessed::Unknown(gap.to_string());
     }
-    if facts.has_edge(from.name(), to.name()) {
+    let mut imports = facts.local_imports(from.name(), to.name()).peekable();
+    let has_import = imports.peek().is_some();
+    if imports.any(|import| !import.call_by_name()) {
         return Assessed::Pass;
     }
     // A missing edge is a violation only in a complete written inventory.
@@ -405,7 +407,7 @@ fn relationship(
     Assessed::Fail(UmlDiff {
         subject: edge.id().as_text().to_owned(),
         fact: format!("{} -> {}", from.name(), to.name()),
-        cause: if facts.has_call_edge(from.name(), to.name()) {
+        cause: if has_import {
             "declared import is only a call-form import"
         } else {
             "declared import is absent"

@@ -206,7 +206,10 @@ pub(crate) fn receipt(model: &Model, rule: &UnusedPublic) -> Result<bool, Reason
     if interface_by_contract(model) {
         check_listed_items(model, rule)?;
     }
-    Ok(!model.source_modules(rule.source().as_text()).is_empty())
+    Ok(crate::selection::source_has_modules(
+        model,
+        rule.source().as_text(),
+    ))
 }
 
 fn check_listed_items(model: &Model, rule: &UnusedPublic) -> Result<(), Reason> {

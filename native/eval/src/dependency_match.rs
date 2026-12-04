@@ -4,57 +4,51 @@
 
 //! The import matchers of the direction rule kinds (slice S5, AD-380).
 //!
-//! Each matcher relates observed imports to contract entries. Eval uses the relations to
-//! decide violations. The scope proof names the sites that lack evidence for a relation.
+//! Apply dependency selectors to Model's import evidence.
 //!
 //! Reference engine: `check/evaluation/rule_support.py:98` `_forbidden_dependency_verdicts`,
 //! `ir/dependency.py:111` `DependencySelector.select`, `check/evaluation/rules.py:1387`
 //! `_sibling_violations`, `rules.py:1827` `_requires_import_verdicts` and `ir/model.py:318`
 //! `requires_covers`, `:340` `_required_port_assessment`, `:356` `requires_import_assessment`.
 
-use archkeel_contract::{ExternalDependencyScope, ForbiddenDependency, SiblingIsolation};
+use archkeel_contract::{ForbiddenDependency, SiblingIsolation};
+use archkeel_model::{in_scope, shortest_import_chains, Import, Model, Producer};
 
-use crate::causes::Cause;
-use crate::imports::{Import, Resolved};
-use crate::model::Model;
-use crate::ownership::in_scope;
-use crate::reason::Reason;
-use crate::selection::{dependency_sides, unused_by_module, unused_entries, UnusedAllowance};
-
-#[path = "direction_chains.rs"]
-mod chains;
-use chains::{chain_from, chain_starts, fewest_imports, hop_table};
+use crate::selection::{dependency_sides, unused_entries, UnusedAllowance};
 
 /// The imports that a `forbidden_dependency` rule names before its `allowed_sources` apply. A mount
 /// judges only the imports whose source lies in its domain (AD-385).
-fn named_imports<'m>(
+pub(crate) fn named_imports<'m>(
     model: &'m Model,
     rule: &'m ForbiddenDependency,
 ) -> impl Iterator<Item = &'m Import> {
     let [sources, targets] = dependency_sides(rule, model.contract().components());
-    model
-        .graph()
-        .imports_for_symbol_rule(*rule.source_symbol_only())
-        .filter(move |import| {
-            model.selects(import.source_module())
+    let trusted = model.graph().settings().producer() == Producer::Trusted;
+    model.graph().imports().iter().filter(move |import| {
+        model.selects(import.source_module())
                 && sources.matches(import.source_module())
                 && targets.matches(import.target_module())
                 && !(import.under_type_checking() && !rule.include_type_checking())
-        })
+                // Only a linked reply distinguishes a written name from an inferred receiver.
+                && (!rule.source_symbol_only() || trusted && import.written_name())
+    })
 }
 
 /// The selected imports and whether each names the specified target. An unrestricted target
 /// matches every selected import. `None` means the binding evidence cannot identify the name.
-pub fn forbidden<'m>(
-    model: &'m Model,
-    rule: &'m ForbiddenDependency,
+pub(crate) fn forbidden<'m>(
+    model: &Model,
+    rule: &ForbiddenDependency,
+    imports: &[&'m Import],
 ) -> Vec<(&'m Import, Option<bool>)> {
     let allowed = |module: &str| rule.allowed_sources().iter().any(|a| a.as_text() == module);
     let target = rule
         .target_symbol()
         .as_deref()
         .map(|symbol| (symbol, model.graph().renamed(symbol)));
-    named_imports(model, rule)
+    imports
+        .iter()
+        .copied()
         .filter(|import| !allowed(import.source_module()))
         .map(|import| {
             // AD-434: named type publication does not lift dependency symbol limits.
@@ -70,21 +64,10 @@ pub fn forbidden<'m>(
         .collect()
 }
 
-/// The imports of the selected modules that name `dependency`: an external import by its package
-/// name, any other import by the scope of its target module.
-fn named_by<'m>(model: &'m Model, dependency: &'m str) -> impl Iterator<Item = &'m Import> {
-    let names = move |import: &Import| match import.resolved() {
-        Resolved::External(package) => package == dependency,
-        Resolved::Local | Resolved::Builtin => in_scope(import.target_module(), dependency),
-    };
-    let imports = model.graph().imports().iter();
-    imports.filter(move |import| model.selects(import.source_module()) && names(import))
-}
-
 /// True when an import that the scan cannot resolve can come from a module below `scope`. The
 /// import can be the subject that an exception entry names, so the entry is not reported.
-fn unresolved(model: &Model, scope: &str) -> bool {
-    let limits = &model.graph().observed().dynamic_imports;
+pub(crate) fn unresolved(model: &Model, scope: &str) -> bool {
+    let limits = model.graph().observed().dynamic_imports();
     let below = |module: &str| in_scope(module, scope);
     limits
         .iter()
@@ -95,80 +78,39 @@ fn unresolved(model: &Model, scope: &str) -> bool {
 pub(crate) fn unused_dependency_allowances(
     model: &Model,
     rule: &ForbiddenDependency,
+    imports: &[&Import],
+    chains: &std::collections::BTreeMap<&str, Vec<&Import>>,
 ) -> Vec<UnusedAllowance> {
-    let imports: Vec<_> = named_imports(model, rule).collect();
-    // An indirect rule judges a chain start too, and `allowed_sources` exempts it (AD-1085).
-    let mut starts = Vec::new();
-    if *rule.indirect() {
-        let [sources, targets] = dependency_sides(rule, model.contract().components());
-        for (_, imports) in model.graph().import_sets() {
-            let next = hop_table(model, rule, imports);
-            starts.extend(chain_starts(&sources, &fewest_imports(&next, &targets)));
-        }
-    }
     let used = |entry: &str| {
         unresolved(model, entry)
             || imports.iter().any(|i| i.source_module() == entry)
-            || starts.iter().any(|(start, _)| *start == entry)
+            || chains.contains_key(entry)
     };
     unused_entries("allowed_sources", rule.allowed_sources(), used)
-}
-
-/// The exception entries of an `external_dependency_scope` rule that name no module (AD-1070).
-pub(crate) fn unused_scope_allowances(
-    model: &Model,
-    rule: &ExternalDependencyScope,
-) -> Vec<UnusedAllowance> {
-    let dependency = rule.dependency().as_text();
-    let modules: Vec<&str> = named_by(model, dependency)
-        .map(Import::source_module)
-        .collect();
-    let (allowed, exact) = (rule.allowed_sources(), rule.exact_sources());
-    unused_by_module(allowed, exact, &modules, |entry| unresolved(model, entry))
 }
 
 /// The shortest chain of imports from each source module that reaches the target side only through
 /// other modules, for an `indirect` rule. A source module with a direct import of the target has its
 /// direct judgement and no chain. The next hop is the smallest module name on a shortest path, and
 /// the import of a hop is the one with the smallest id, so one run gives one chain (AD-1085).
-/// `allowed_sources` exempts only the first module of a chain.
-pub fn forbidden_chains<'m>(
+pub(crate) fn forbidden_chains<'m>(
     model: &'m Model,
-    rule: &'m ForbiddenDependency,
-) -> Vec<Vec<&'m Import>> {
+    rule: &ForbiddenDependency,
+) -> std::collections::BTreeMap<&'m str, Vec<&'m Import>> {
     let [sources, targets] = dependency_sides(rule, model.contract().components());
-    let allowed = |module: &str| rule.allowed_sources().iter().any(|a| a.as_text() == module);
-    let mut found = std::collections::BTreeMap::new();
-    for (_, imports) in model.graph().import_sets() {
-        let next = hop_table(model, rule, imports);
-        let fewest = fewest_imports(&next, &targets);
-        for (start, length) in chain_starts(&sources, &fewest) {
-            if allowed(start) {
-                continue;
-            }
-            let best: &mut Vec<_> = found.entry(start).or_default();
-            if best.is_empty() || length < best.len() {
-                *best = chain_from(start, length, &next, &fewest, &targets);
-            }
-        }
-    }
-    found.into_values().collect()
-}
-
-/// A PASS needs an import that names `dependency`, else a typo in the name looks like a clean
-/// project (AD-1048). The scan gives the import root, not the distribution name.
-pub fn dependency_named(model: &Model, dependency: &str) -> Result<(), Reason> {
-    if named_by(model, dependency).next().is_some() {
-        Ok(())
-    } else {
-        Err(Reason::NotComplete(Cause::Receipt(
-            "the named package matches no import",
-        )))
-    }
+    shortest_import_chains(
+        model.graph(),
+        |import| {
+            model.selects(import.source_module())
+                && (!import.under_type_checking() || *rule.include_type_checking())
+        },
+        |name, length| length >= 2 && sources.matches(name),
+        |name| targets.matches(name),
+    )
 }
 
 /// Whether any observation names or declares `symbol` on the selected target side.
-pub fn target_symbol_observed(
+pub(crate) fn target_symbol_observed(
     model: &Model,
     targets: &crate::selection::Selection<'_>,
     symbol: &str,
@@ -182,19 +124,6 @@ pub fn target_symbol_observed(
         || model
             .graph()
             .declared(|module| targets.matches(module), symbol)
-}
-
-/// Exception entries that no observed subject uses.
-pub fn unused_allowances(
-    model: &Model,
-    rule: &archkeel_contract::Rule,
-) -> Vec<crate::selection::UnusedAllowance> {
-    use archkeel_contract::Rule;
-    match rule {
-        Rule::ForbiddenDependency(rule) => unused_dependency_allowances(model, rule),
-        Rule::ExternalDependencyScope(rule) => unused_scope_allowances(model, rule),
-        _ => Vec::new(),
-    }
 }
 
 /// Whether an import names the item `symbol` (AD-668): by its own name, or by a re-export whose
@@ -216,7 +145,10 @@ fn names_symbol(import: &Import, symbol: &str, renamed: bool) -> Option<bool> {
 
 /// Each import from one member of a `sibling_isolation` rule to another member, with the member
 /// of its source. The rule rejects each of them.
-pub fn peers<'m>(model: &'m Model, rule: &'m SiblingIsolation) -> Vec<(&'m Import, &'m str)> {
+pub(crate) fn peers<'m>(
+    model: &'m Model,
+    rule: &'m SiblingIsolation,
+) -> Vec<(&'m Import, &'m str)> {
     let member = |module: &str| {
         rule.members()
             .iter()

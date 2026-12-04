@@ -32,21 +32,6 @@ impl<'m> UmlFacts<'m> {
         }
     }
 
-    /// The first gap in the compiler import inventory, if it is required.
-    pub fn import_gap(&self) -> Option<String> {
-        let graph = self.model.graph();
-        if !graph.observed().analysis.written_sites_required {
-            return None;
-        }
-        let Some(doors) = graph.written_doors() else {
-            return Some("missing Rust written site coverage".to_owned());
-        };
-        if let Some(archkeel_facts::door::Unavailability::Failed { cause }) = doors.unavailable() {
-            return Some(crate::causes::Cause::FactsFailed(cause).to_string());
-        }
-        (!doors.complete()).then(|| "missing Rust written site coverage".to_owned())
-    }
-
     /// The unresolved written imports in this model's source domain.
     pub fn unresolved_imports(&self) -> impl Iterator<Item = (UnresolvedCause, &'m Import)> + '_ {
         self.graph()
@@ -121,20 +106,12 @@ impl<'m> UmlFacts<'m> {
         self.model.graph()
     }
 
-    /// True when the reply has the resolved local import edge `source -> target` that release
-    /// 4.0.1 counts. A call that names its module with no specifier (`importlib.import_module`)
-    /// is not counted there; a call with a specifier (`import("./m")`) is (AD-536).
-    pub fn has_edge(&self, source: &str, target: &str) -> bool {
-        self.edges(source, target)
-            .any(|import| !import.call_by_name())
-    }
-
-    /// True when a call names the module in an import edge `source -> target`.
-    pub fn has_call_edge(&self, source: &str, target: &str) -> bool {
-        self.edges(source, target).any(Import::call_by_name)
-    }
-
-    fn edges<'a>(&'a self, source: &'a str, target: &'a str) -> impl Iterator<Item = &'a Import> {
+    /// The resolved local imports between these modules.
+    pub fn local_imports<'a>(
+        &'a self,
+        source: &'a str,
+        target: &'a str,
+    ) -> impl Iterator<Item = &'a Import> {
         let imports = self.model.graph().imports().iter();
         imports.filter(move |import| {
             import.resolved == crate::imports::Resolved::Local

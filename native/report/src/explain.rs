@@ -8,10 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{head_of, Rule};
-use archkeel_eval::{Outcome, Violation};
-use archkeel_model::{
-    shape, Cause, CoverageGap, Incomplete, Model, PairOrigin, Reason, Shape, UmlGap,
-};
+use archkeel_eval::{shape, Outcome, Shape, Violation};
+use archkeel_model::{Cause, CoverageGap, Incomplete, Model, PairOrigin, Reason, UmlGap};
 use serde::Serialize;
 
 #[path = "explain_audit.rs"]

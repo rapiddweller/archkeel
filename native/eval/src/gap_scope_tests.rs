@@ -239,6 +239,23 @@ fn a_gap_to_a_module_that_the_scan_did_not_see_holds_every_rule() {
 }
 
 #[test]
+fn losing_the_owner_or_observation_of_a_cycle_end_does_not_close_the_proof() {
+    let ambiguous = |contract: &mut Value| {
+        contract["components"][2]["exact_modules"] = json!([PAGE]);
+    };
+    for (contract, source) in [
+        (unchanged as fn(&mut Value), PAGE),
+        (ambiguous, PAGE),
+        (unchanged, "shop.unseen"),
+    ] {
+        let found = run(contract, gap(source, MAIN.0), rooted()).unwrap_or_else(failed);
+        for rule in ["MODULE-CYCLES", "COMPONENT-CYCLES"] {
+            assert_eq!(word(&found, rule), "UNKNOWN", "{source}: {:?}", found.0);
+        }
+    }
+}
+
+#[test]
 fn a_gap_from_the_source_side_to_the_target_side_holds_the_forbidden_and_the_sibling_rule() {
     let shown = [format!("{ORDER} -> {LOCAL}")];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();

@@ -57,8 +57,8 @@ pub(crate) fn incomplete(
     (unknown_imports > 0).then_some(Incomplete::UnknownImports(unknown_imports))
 }
 
-/// True for a gap between two modules: the contract can allow it (`drop_allowed_pair_gaps`).
-pub(crate) fn droppable(data: &GapData) -> bool {
+/// True for a gap that names two different modules.
+pub(crate) fn is_pair(data: &GapData) -> bool {
     match (&data.source_module, &data.module) {
         (Some(source), Some(module)) => source != module,
         _ => false,

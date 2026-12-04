@@ -61,35 +61,3 @@ pub fn owner_of(components: &Table<ComponentId, Component>, module: &str) -> Opt
             .map(|(id, _)| id),
     )
 }
-
-/// The modules that a rule `source` selects: all the modules of the component that declares
-/// `source` as one of its packages, else the modules below `source`.
-pub(crate) fn source_modules(
-    components: &Table<ComponentId, Component>,
-    modules: &Table<ModuleId, Module>,
-    source: &str,
-) -> Vec<ModuleId> {
-    // `package_owners`: package to label, the last component wins; `ownership_by_label`: label
-    // to its ownership, the last component of a label wins.
-    let mut by_package: HashMap<&str, &str> = HashMap::new();
-    let mut by_label: HashMap<&str, &Component> = HashMap::new();
-    for (_, component) in components.iter() {
-        let label = component.label().as_text();
-        for package in component.packages() {
-            by_package.insert(package.as_text(), label);
-        }
-        by_label.insert(label, component);
-    }
-    let owner = by_package
-        .get(source)
-        .and_then(|label| by_label.get(label))
-        .copied();
-    modules
-        .iter()
-        .filter(|(_, module)| match owner {
-            Some(component) => claims(component, module.name()),
-            None => in_scope(module.name(), source),
-        })
-        .map(|(id, _)| id)
-        .collect()
-}

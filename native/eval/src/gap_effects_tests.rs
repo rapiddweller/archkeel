@@ -162,11 +162,7 @@ fn each_rule_kind_reads_the_facts_that_its_row_states() -> Result<(), Box<dyn st
     // A pair gap between any two modules can hide a link of a chain.
     let pair_reads = |id: &str| -> Result<_, Box<dyn std::error::Error>> {
         let rule = rule(id).ok_or(id)?;
-        Ok(crate::pair_reads::reads(
-            rule,
-            contract.components(),
-            contract.rules(),
-        ))
+        Ok(crate::pair_reads::reads(rule, &model))
     };
     assert_eq!(
         pair_reads("DEP-APP-INDIRECT")?,

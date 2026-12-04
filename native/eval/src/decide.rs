@@ -207,7 +207,7 @@ pub struct Outcome {
     gap: bool,
     violations: Vec<Violation>,
     declared_reach: Vec<String>,
-    pub(crate) unused_allowances: Vec<archkeel_model::UnusedAllowance>,
+    pub(crate) unused_allowances: Vec<crate::selection::UnusedAllowance>,
 }
 
 impl Outcome {
@@ -247,9 +247,11 @@ impl Outcome {
         &self.declared_reach
     }
 
-    /// Exception entries that the construct assessment proves unused.
-    pub fn unused_allowances(&self) -> &[archkeel_model::UnusedAllowance] {
-        &self.unused_allowances
+    /// Exception entries that the rule assessment proves unused.
+    pub fn unused_allowances(&self) -> impl Iterator<Item = (&'static str, usize, &str)> {
+        self.unused_allowances
+            .iter()
+            .map(|entry| (entry.field, entry.index, entry.entry.as_str()))
     }
 }
 

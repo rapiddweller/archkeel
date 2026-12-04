@@ -68,7 +68,6 @@ mod reason_key;
 pub use reason_key::{gap_kind, stable};
 mod scope;
 mod settings;
-mod sides;
 mod symbol_inventory;
 mod symbol_sites;
 mod symbol_table;
@@ -83,12 +82,11 @@ mod uml_tree;
 
 pub use coverage::Incomplete;
 pub use cycles::Cycle;
-pub use direction::unused_allowances;
 pub use edges::{Edge, Level};
 pub use graph::{DoorInventory, Graph};
 pub use ids::{ComponentId, ModuleId};
 pub use imports::{FixedRuntimeLoad, Import, OwnedImport, Resolved, UnresolvedImport};
-pub use model::{Model, UnassignedModule};
+pub use model::Model;
 pub use modules::Module;
 pub use ownership::{claims, in_scope, owner_of};
 pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
@@ -109,8 +107,6 @@ mod page_boundary;
 pub use observed::{Dynamic, Observed, Runtime as RuntimeObservation};
 pub use pair_gaps::PairGap;
 pub use roots::Roots;
-pub use selection::{dependency_sides, layer_components, Selection};
-pub use selection::{unused_by_module, UnusedAllowance};
 
 pub use causes::{Cause, Held, Part};
 pub use causes_interface::{HeldImport, InterfaceGap, InterfaceHold};
@@ -118,10 +114,9 @@ pub use coverage::PairOrigin;
 pub use gap_class::{Doubt, Scoped};
 
 // Slice S5: the import matchers of the direction kinds and the sides they share (AD-380).
-mod direction;
-mod selection;
+mod direction_chains;
+pub use direction_chains::shortest_import_chains;
 
-pub use direction::{dependency_named, forbidden, forbidden_chains, peers, target_symbol_observed};
 pub use written_doors::{WrittenCrossing, WrittenRoute};
 
 // Slice S7: the scan roots, the cycle receipts, the component cycles and the rules that each
@@ -136,7 +131,6 @@ pub use component_cycles::{cycles_of_components, ComponentCycle};
 pub use gaps::{
     indirect_anchor, CoverageGap, Window, WindowComponent, WindowDiagnosis, WindowOrigin,
 };
-pub use sides::{shape, Direction, Shape};
 
 // The models of an inside-contract tree (AD-385): one model for each contract of the tree.
 mod domain;

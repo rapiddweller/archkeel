@@ -4,9 +4,9 @@ Status: accepted. Owner decision, 2026-12-04.
 
 ## Decision
 
-Eval decides `complete_requires` and the selected construct receipt.
-Model exposes owned crossings, bindings, construct sites, and the producer's coverage.
-These are separate responsibilities in Eval.
+Model owns graph structure, relationships, ownership, and graph algorithms.
+Eval applies rule selectors and scopes. It owns conformance, pair drop decisions, rule holds, and verdicts.
+Model gives Eval the evidence to decide without repeating the graph walk.
 
 A `requires` entry permits only the provider's `public` interface (AD-2260, rule 4).
 An explicit `through` restricts a grant further. It cannot publish a private name.
@@ -32,10 +32,11 @@ Neither result follows from the rule under check.
 | Construct assessment | Remove Model's `construct_matches`, `construct_receipt`, `contract_word` and inventory `Work` exports. | Eval reads `Constructs` and `ConstructSite` once per rule and contract part. Core hygiene uses the unused allowances from the same outcome as the findings and holds. |
 | Interface conformance | Move `Crossing`, `Publication` and interface assessment to Eval. Remove Model's `interface_crossings`, `interface_publications`, `unresolved_publications` and `publishes` exports. | Eval reads the same crossings, written publications, exposure and withheld routes. Core hygiene asks Eval whether a use reaches a publication. |
 | Written coverage | Remove Model's `unresolved_written_sites` receipt. | Eval reads unresolved site identity, cause and original evidence. The UML comparison also uses this evidence in its own scope. |
-| Forbidden dependency coverage | Remove Model's symbol and chain holds. | Eval reads import binding evidence and mount scope. A hold remains visible when a violation decides the rule. |
-| Pair gaps | Remove Model's grant-based pair categories. | Model assigns the possible edges and return paths. Eval uses the grant matcher for the legacy dropped category and checks separately whether a gap holds each rule. |
+| Direction rules and allowances | Remove Model's dependency and layer selectors, symbol matching, and allowance checks. | Model finds shortest import paths within each observed configuration. Eval supplies edge and node filters, then applies exemptions and decides holds. Core uses allowance rows from the rule outcome. |
+| Pair gaps | Remove Model's drop candidates and rule positions. | Model measures strongly connected members over observed and possible edges at both levels. The module graph is shared by the root and mounts. Eval applies selector names, rule scopes, profile policy, and grants. |
+| Source scope and coverage | Remove Model's rule source selector, assignment filter, and page-load and UML import holds. | Model supplies modules, owners, page-load gaps, and compiler coverage. Eval selects rule subjects and decides which coverage gaps hold them. |
 
-Model retains the other allowance checks and the evidence for an unresolved item route.
+Model retains the evidence for an unresolved item route.
 Model retains the ownership lookup and source domain for root and mounted contracts.
 It does not decide which of these rules applies or what passes.
 
@@ -54,5 +55,8 @@ These controls check that behavior:
   A scan counts one assessment per construct rule, including rules with hygiene findings.
 - Mount: keep a symbol hold and a mount-chain hold alongside a proven crossing in one run.
   The contract still refuses a single rule that combines `target_symbol` and `indirect`.
+- Cycles: scope a rule to a member that is not a gap endpoint. An unrelated scope stays PASS.
+  Remove an endpoint or its unique owner and check that the cycle verdict does not become stronger.
+- Pair gaps: a forbidden dependency selector can keep a pair that a grant alone would drop.
 
 The decision does not change module object exceptions of `interface_boundary` or the rules for runtime window approval.

@@ -530,7 +530,7 @@
         },
         {
           "component": "model-selection",
-          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps."
+          "rationale": "Publish bound roots, source domains and structural pair evidence."
         },
         {
           "component": "model-run",
@@ -538,7 +538,7 @@
         },
         {
           "component": "model-match",
-          "rationale": "Ask a matcher what the facts say for one rule."
+          "rationale": "Publish graph paths, cycles, and written binding evidence."
         },
         {
           "component": "model-proof",
@@ -559,7 +559,6 @@
         "native.archkeel_model:Constructs",
         "native.archkeel_model:CoverageGap",
         "native.archkeel_model:Cycle",
-        "native.archkeel_model:Direction",
         "native.archkeel_model:Edge",
         "native.archkeel_model:FixedRuntimeLoad",
         "native.archkeel_model:Graph",
@@ -592,7 +591,6 @@
         "native.archkeel_model:ReachEvidence",
         "native.archkeel_model:Scoped",
         "native.archkeel_model:Settings",
-        "native.archkeel_model:Shape",
         "native.archkeel_model:TrojanHorseProblem",
         "native.archkeel_model:TrojanHorses",
         "native.archkeel_model:TrojanHorse",
@@ -605,8 +603,6 @@
         "native.archkeel_model:UmlPart",
         "native.archkeel_model:UmlTarget",
         "native.archkeel_model:read_uml_tree",
-        "native.archkeel_model:UnassignedModule",
-        "native.archkeel_model:UnusedAllowance",
         "native.archkeel_model:UnresolvedImport",
         "native.archkeel_model:Unsupported",
         "native.archkeel_model:UsedPremise",
@@ -621,32 +617,22 @@
         "native.archkeel_model:PairGap",
         "native.archkeel_model:Roots",
         "native.archkeel_model:RuntimeObservation",
-        "native.archkeel_model:Selection",
         "native.archkeel_model:claims",
         "native.archkeel_model:cycle_path",
         "native.archkeel_model:cycles_of_components",
-        "native.archkeel_model:dependency_named",
-        "native.archkeel_model:dependency_sides",
-        "native.archkeel_model:forbidden",
-        "native.archkeel_model:forbidden_chains",
         "native.archkeel_model:gap_kind",
         "native.archkeel_model:in_scope",
         "native.archkeel_model:indirect_anchor",
         "native.archkeel_model:kind_word",
-        "native.archkeel_model:layer_components",
         "native.archkeel_model:measure_facts",
         "native.archkeel_model:nearby_reach_sites",
         "native.archkeel_model:of_kind_word",
         "native.archkeel_model:owner_of",
-        "native.archkeel_model:peers",
         "native.archkeel_model:premise_words",
         "native.archkeel_model:reach_sites",
-        "native.archkeel_model:shape",
+        "native.archkeel_model:shortest_import_chains",
         "native.archkeel_model:stable",
         "native.archkeel_model:symbol_module_id",
-        "native.archkeel_model:target_symbol_observed",
-        "native.archkeel_model:unused_allowances",
-        "native.archkeel_model:unused_by_module",
         "native.archkeel_model:HeldImport",
         "native.archkeel_model:withheld_cause",
         "native.archkeel_model:withheld_hops"
@@ -750,6 +736,7 @@
         "native.archkeel_model.modules",
         "native.archkeel_model.observed",
         "native.archkeel_model.ownership",
+        "native.archkeel_model.pair_gaps",
         "native.archkeel_model.published_items",
         "native.archkeel_model.settings",
         "native.archkeel_model.symbol_inventory",
@@ -761,11 +748,12 @@
       ],
       "responsibilities": [
         "Derive what the reply and the settings give without a rule: the modules, owners, imports, edges, ranks, cycles, measures, constructs and symbols (slices S1 to S3).",
+        "Assign unresolved import pairs. Measure possible cycles on the shared module graph and on each assigned component graph.",
         "Relate reach declarations to measured sites and project the declared imports that eval accepts.",
         "Relate runtime windows to observed records. Leave approval applicability to eval."
       ],
       "forbidden_responsibilities": [
-        "Reading a rule of the contract and proving a scope.",
+        "Applying rule scopes or grants, deciding pair drops, or deciding rule holds or verdicts.",
         "Admitting a binding, route, signature or type candidate as proven for a use without positive evidence (AD-1720)."
       ],
       "provenance": [
@@ -831,8 +819,9 @@
         "native.archkeel_model.ownership:claims",
         "native.archkeel_model.ownership:in_scope",
         "native.archkeel_model.ownership:owner_of",
+        "native.archkeel_model.pair_gaps:PairGap",
+        "native.archkeel_model.pair_gaps:pairs",
         "native.archkeel_model.ownership:owners",
-        "native.archkeel_model.ownership:source_modules",
         "native.archkeel_model.published_items:PublicItem",
         "native.archkeel_model.settings:Producer",
         "native.archkeel_model.settings:Settings",
@@ -852,16 +841,13 @@
       "layer": "model",
       "packages": [
         "native.archkeel_model.domain",
-        "native.archkeel_model.pair_gaps",
-        "native.archkeel_model.roots",
-        "native.archkeel_model.selection",
-        "native.archkeel_model.sides"
+        "native.archkeel_model.roots"
       ],
       "responsibilities": [
-        "Bind selector sides, scan roots, source domains and unresolved import pairs to observed modules."
+        "Bind scan roots and source domains to observed modules."
       ],
       "forbidden_responsibilities": [
-        "Matching an import with a rule and deciding a verdict."
+        "Applying rule selectors or scopes, deciding whether to drop a pair, or deciding a rule hold or verdict."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -869,40 +855,17 @@
       ],
       "requires": [
         {
-          "component": "contract",
-          "rationale": "Read the typed components and rules of the parsed contract (AD-359)."
-        },
-        {
-          "component": "facts",
-          "rationale": "Read the records of the reply through the typed facts, the one read path of the model (AD-363 amendment).",
-          "decided_by": "architect"
-        },
-        {
           "component": "model-terms",
           "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
           "component": "model-graph",
-          "rationale": "Read the recorded module names to bind the ends of held pairs. Read the modules, owners, imports, edges and symbols of the reply."
+          "rationale": "Read the observed modules and component claims for roots and domains."
         }
       ],
       "public": [
         "native.archkeel_model.domain:Domain",
-        "native.archkeel_model.pair_gaps:PairGap",
-        "native.archkeel_model.pair_gaps:pairs",
-        "native.archkeel_model.roots:Roots",
-        "native.archkeel_model.selection:Selection",
-        "native.archkeel_model.selection:UnusedAllowance",
-        "native.archkeel_model.selection:dependency_sides",
-        "native.archkeel_model.selection:layer_components",
-        "native.archkeel_model.selection:unused_by_module",
-        "native.archkeel_model.selection:unused_entries",
-        "native.archkeel_model.sides:Direction",
-        "native.archkeel_model.sides:Shape",
-        "native.archkeel_model.sides:shape",
-        "native.archkeel_model.subjects:Subjects",
-        "native.archkeel_model.subjects:check",
-        "native.archkeel_model.subjects:planned"
+        "native.archkeel_model.roots:Roots"
       ],
       "decided_by": "architect"
     },
@@ -920,7 +883,7 @@
         "Assign page loads with the premise selected by eval when the contract supplies one (AD-2460)."
       ],
       "forbidden_responsibilities": [
-        "Matching an import with a rule and making a PASS."
+        "Applying a rule selector, filtering its subjects, or deciding its holds or verdict."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -929,7 +892,7 @@
       "requires": [
         {
           "component": "contract",
-          "rationale": "Read pattern IDs for the declared window inventory. Read the typed components and rules of the parsed contract (AD-359).",
+          "rationale": "Read contract components, mount declarations and window identities.",
           "decided_by": "agent"
         },
         {
@@ -942,11 +905,11 @@
         },
         {
           "component": "model-graph",
-          "rationale": "Read module names and the blank-file flag for subject checks, unassigned modules and inside mounts. Read the modules, owners, imports, edges, settings and construct symbols of the reply."
+          "rationale": "Read modules, owners, observed imports and graph evidence to build each model."
         },
         {
           "component": "model-selection",
-          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps."
+          "rationale": "Read the source domain of each mount."
         },
         {
           "component": "facts",
@@ -956,7 +919,6 @@
       ],
       "public": [
         "native.archkeel_model.model:Model",
-        "native.archkeel_model.model:UnassignedModule",
         "native.archkeel_model.page_boundary:PageBoundary",
         "native.archkeel_model.tree:ComponentRelationship",
         "native.archkeel_model.tree:ModelTree"
@@ -970,16 +932,16 @@
       "packages": [
         "native.archkeel_model.closed_path",
         "native.archkeel_model.component_cycles",
-        "native.archkeel_model.direction",
+        "native.archkeel_model.direction_chains",
         "native.archkeel_model.interface",
         "native.archkeel_model.written_doors"
       ],
       "responsibilities": [
-        "Match observations for the remaining direction rules and component cycles (AD-380).",
+        "Find shortest import paths and observed component cycles in the supplied graph.",
         "Expose written crossing, publication and unresolved binding evidence."
       ],
       "forbidden_responsibilities": [
-        "Writing a violation and making a PASS.",
+        "Applying rule selectors, testing exemptions or deciding conformance, rule holds or verdicts.",
         "Using a raw candidate or a collector completeness flag in place of the admission that a use needs (AD-1720)."
       ],
       "provenance": [
@@ -1007,10 +969,6 @@
           "rationale": "Read the modules, owners, imports, edges and symbols of the reply."
         },
         {
-          "component": "model-selection",
-          "rationale": "Read what a rule selects: its sides, subjects, limits, roots and pair gaps."
-        },
-        {
           "component": "model-run",
           "rationale": "Read the model of the run or of a mount of its contract tree."
         }
@@ -1021,14 +979,7 @@
         "native.archkeel_model.closed_path:cycle_path",
         "native.archkeel_model.component_cycles:ComponentCycle",
         "native.archkeel_model.component_cycles:cycles_of_components",
-        "native.archkeel_model.direction:dependency_named",
-        "native.archkeel_model.direction:forbidden",
-        "native.archkeel_model.direction:forbidden_chains",
-        "native.archkeel_model.direction:peers",
-        "native.archkeel_model.direction:target_symbol_observed",
-        "native.archkeel_model.direction:unused_allowances",
-        "native.archkeel_model.direction:unused_dependency_allowances",
-        "native.archkeel_model.direction:unused_scope_allowances",
+        "native.archkeel_model.direction_chains:shortest_import_chains",
         "native.archkeel_model.interface:opaque_surface",
         "native.archkeel_model.interface:withheld_cause",
         "native.archkeel_model.interface:withheld_hops",
@@ -1060,7 +1011,7 @@
       "requires": [
         {
           "component": "model-graph",
-          "rationale": "Distinguish type-only dynamic imports when proving scope. Read the reply model and settings for the scope proof. Read the window finding to record its no-effect proof (AD-1860).",
+          "rationale": "Read producer coverage, observed windows, and effects.",
           "decided_by": "agent"
         },
         {
@@ -1078,16 +1029,8 @@
           "rationale": "Name an id, a section, a coverage fact or the reason that a part has no result."
         },
         {
-          "component": "model-selection",
-          "rationale": "Read the rule scope and each bounded pair for the window proof (AD-1860)."
-        },
-        {
           "component": "model-run",
           "rationale": "Read the model of the run or of a mount of its contract tree."
-        },
-        {
-          "component": "model-match",
-          "rationale": "Ask a matcher what the facts say for one rule. Read the coverage of compiled written sites separately from execution windows (AD-2190)."
         }
       ],
       "public": [
@@ -1227,6 +1170,7 @@
         "native.archkeel_eval:CycleStep",
         "native.archkeel_eval:Cyclic",
         "native.archkeel_eval:Decision",
+        "native.archkeel_eval:Direction",
         "native.archkeel_eval:Evaluated",
         "native.archkeel_eval:EvidenceOrigin",
         "native.archkeel_eval:Inventory",
@@ -1243,6 +1187,7 @@
         "native.archkeel_eval:RunScope",
         "native.archkeel_eval:RuntimeLoad",
         "native.archkeel_eval:ScopeComplete",
+        "native.archkeel_eval:Shape",
         "native.archkeel_eval:SystemOutcome",
         "native.archkeel_eval:UmlDiff",
         "native.archkeel_eval:UmlOutcome",
@@ -1263,6 +1208,7 @@
         "native.archkeel_eval:pair_dropped",
         "native.archkeel_eval:publishes",
         "native.archkeel_eval:rule_window_kinds",
+        "native.archkeel_eval:shape",
         "native.archkeel_eval:static_serving"
       ],
       "decided_by": "architect"
@@ -1288,7 +1234,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read module and import evidence. Read an UnassignedModule to write the assignment violation without access to the graph (AD-1890)."
+          "rationale": "Read the original module and import evidence when writing a violation."
         },
         {
           "component": "contract",
@@ -1329,6 +1275,7 @@
         "native.archkeel_eval.constructs",
         "native.archkeel_eval.crossing",
         "native.archkeel_eval.cycles",
+        "native.archkeel_eval.dependency_match",
         "native.archkeel_eval.direction",
         "native.archkeel_eval.external",
         "native.archkeel_eval.interface",
@@ -1338,14 +1285,15 @@
         "native.archkeel_eval.published",
         "native.archkeel_eval.requires",
         "native.archkeel_eval.requires_written",
+        "native.archkeel_eval.selection",
         "native.archkeel_eval.unused_public"
       ],
       "responsibilities": [
         "Decide requires and interface permissions over observed crossings. Select construct sites and check their receipt against producer evidence.",
-        "Write violations from the rule decisions and the remaining Model matches."
+        "Apply direction selectors, rule allowances and pair drop rules to Model evidence. Write the resulting violations and allowance findings."
       ],
       "forbidden_responsibilities": [
-        "Repeating a match that another component owns. Folding rule outcomes into a verdict."
+        "Recomputing graph paths or cycles. Folding rule outcomes into a verdict."
       ],
       "provenance": [
         "docs/architecture/decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md",
@@ -1355,7 +1303,7 @@
       "requires": [
         {
           "component": "model",
-          "rationale": "Read the members and cited imports of a matched cycle when writing a violation. Read module names to find the internal roots for the external-scope rule. Read the modules, packages, owners and the scope proof of the run (AD-363). Read only projected rows for complete_assignment (AD-1890)."
+          "rationale": "Read cycles, bindings, original import records and module assignments to apply the rules."
         },
         {
           "component": "contract",
@@ -1381,18 +1329,13 @@
         },
         {
           "component": "model-match",
-          "rationale": "Read matching and boundary assessment results to build violations.",
+          "rationale": "Read structural paths, component cycles and written crossings to assess direction rules.",
           "decided_by": "agent"
         },
         {
           "component": "model-proof",
           "rationale": "Read protocol assessment results to build violations.",
           "decided_by": "agent"
-        },
-        {
-          "component": "model-selection",
-          "rationale": "Relate public users to measured scope and check whether construct exemptions name observed sites.",
-          "decided_by": "architect"
         },
         {
           "component": "model-terms",
@@ -1413,6 +1356,7 @@
         "native.archkeel_eval.direction:requires",
         "native.archkeel_eval.direction:siblings",
         "native.archkeel_eval.external:complete_scope",
+        "native.archkeel_eval.external:dependency_named",
         "native.archkeel_eval.external:dependency_scope",
         "native.archkeel_eval.interface:check",
         "native.archkeel_eval.layout:check",
@@ -1430,6 +1374,11 @@
         "native.archkeel_eval.requires:pair_permitted",
         "native.archkeel_eval.requires:port_matches",
         "native.archkeel_eval.requires:published_impl",
+        "native.archkeel_eval.selection:Selection",
+        "native.archkeel_eval.selection:UnusedAllowance",
+        "native.archkeel_eval.selection:dependency_sides",
+        "native.archkeel_eval.selection:layer_components",
+        "native.archkeel_eval.selection:source_has_modules",
         "native.archkeel_eval.unused_public:check"
       ],
       "decided_by": "architect"
@@ -1452,6 +1401,7 @@
         "native.archkeel_eval.run_proof",
         "native.archkeel_eval.scope_order",
         "native.archkeel_eval.scope_receipt",
+        "native.archkeel_eval.sides",
         "native.archkeel_eval.subjects",
         "native.archkeel_eval.uml",
         "native.archkeel_eval.uml_assessment",
@@ -1466,7 +1416,7 @@
         "native.archkeel_eval.written_coverage"
       ],
       "responsibilities": [
-        "Decide scope sufficiency and applicable premises and approvals. Keep proven findings and holds together.",
+        "Apply rule scopes to structural pair evidence. Decide scope sufficiency and premises. Keep findings and holds together.",
         "Decide built-in rows, UML targets, runs and systems (AD-2260, rule 13)."
       ],
       "forbidden_responsibilities": [
@@ -1506,7 +1456,7 @@
         },
         {
           "component": "model-selection",
-          "rationale": "Read selectors, pairs and roots to decide which evidence a rule needs.",
+          "rationale": "Read the bound roots when deciding if evidence covers a rule's scope.",
           "decided_by": "architect"
         },
         {
@@ -1547,6 +1497,9 @@
         "native.archkeel_eval.scope_order:RunCoverage",
         "native.archkeel_eval.scope_order:read_rule",
         "native.archkeel_eval.scope_order:run_causes",
+        "native.archkeel_eval.sides:Direction",
+        "native.archkeel_eval.sides:Shape",
+        "native.archkeel_eval.sides:shape",
         "native.archkeel_eval.window_effects:PairEffects",
         "native.archkeel_eval.window_effects:analyze",
         "native.archkeel_eval.window_effects:rule_window_kinds",
@@ -2180,8 +2133,8 @@
         },
         {
           "component": "core-hygiene",
-          "through": ["native.archkeel_core.hygiene:construct_allowances"],
-          "rationale": "Add the unused construct allowance rows from the same evaluation to the run.",
+          "through": ["native.archkeel_core.hygiene:rule_allowances"],
+          "rationale": "Add the unused allowance rows from the same evaluation to the run.",
           "decided_by": "architect"
         },
         {
@@ -2385,18 +2338,13 @@
           "rationale": "Name the action that a hygiene defect asks for (#1963)."
         },
         {
-          "component": "model-selection",
-          "rationale": "Read unused allowance rows to report contract hygiene.",
-          "decided_by": "agent"
-        },
-        {
           "component": "eval",
           "through": [
             "native.archkeel_eval:pair_dropped",
             "native.archkeel_eval:publishes",
             "native.archkeel_eval:RunRows"
           ],
-          "rationale": "Read the evaluated pair category, publication use and unused construct allowances.",
+          "rationale": "Read the evaluated pair category, publication use and unused allowances.",
           "decided_by": "architect"
         },
         {
@@ -2412,7 +2360,7 @@
       "public": [
         "native.archkeel_core.hygiene:Found",
         "native.archkeel_core.hygiene:check",
-        "native.archkeel_core.hygiene:construct_allowances",
+        "native.archkeel_core.hygiene:rule_allowances",
         "native.archkeel_core.hygiene:unread",
         "native.archkeel_core.provenance:Documents",
         "native.archkeel_core.provenance:read"

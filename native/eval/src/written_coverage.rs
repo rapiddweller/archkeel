@@ -4,11 +4,25 @@
 
 //! Decide which missing written sites a rule reads, even with an incomplete inventory.
 
+use crate::selection::dependency_sides;
 use archkeel_contract::Rule;
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
-use archkeel_model::{
-    dependency_sides, in_scope, Cause, Import, InterfaceGap, Model, Producer, Reason,
-};
+use archkeel_model::{in_scope, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason};
+
+/// The compiler import receipt used by an import comparison.
+pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
+    if !graph.observed().analysis().written_sites_required {
+        return None;
+    }
+    let missing = || "missing Rust written site coverage".to_owned();
+    let Some(doors) = graph.written_doors() else {
+        return Some(missing());
+    };
+    if let Some(Unavailability::Failed { cause }) = doors.unavailable() {
+        return Some(Cause::FactsFailed(cause).to_string());
+    }
+    (!doors.complete()).then(missing)
+}
 
 pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
     let graph = model.graph();

@@ -16,7 +16,20 @@ use std::collections::BTreeSet;
 use archkeel_contract::{kind_of, ConstructKind, CycleLevel, Rule, RuleKind};
 use archkeel_facts::data::GapEffect;
 
-use archkeel_model::{claims, dependency_sides, in_scope, owner_of, Applied, Doubt, Model, Scoped};
+use crate::selection::dependency_sides;
+use archkeel_model::{claims, in_scope, owner_of, Applied, Cause, Doubt, Model, Reason, Scoped};
+
+pub(crate) fn page_load_hold(model: &Model) -> Option<Reason> {
+    Scoped::of(
+        model
+            .page_load_gaps()
+            .iter()
+            .map(|gap| gap.id.clone())
+            .collect(),
+        vec![Doubt::WindowInventory],
+    )
+    .map(|scoped| Cause::ScopedGaps(scoped).into())
+}
 
 /// The facts of one module that a rule reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -9,11 +9,11 @@ use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
 
 use crate::pair_reads::{hold, reads, sides_match, Reads};
 use crate::requires::{crossings, pair_dropped, pair_permitted, published_impl};
+use crate::selection::{dependency_sides, layer_components, source_has_modules};
 use crate::{dropped_gaps, published};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::{
-    dependency_named, dependency_sides, in_scope, layer_components, owner_of, Cause, Held,
-    Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
+    in_scope, owner_of, Cause, Held, Incomplete, Model, PairGap, Part, Reason, Roots, Unsupported,
 };
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
@@ -22,8 +22,7 @@ pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
 
 /// The gap scope of one rule, or the kept gaps that can change what it reads.
 pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
-    let contract = model.contract();
-    let reading = reads(rule, contract.components(), contract.rules());
+    let reading = reads(rule, model);
     let pairs = model.pairs();
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
         && pairs.iter().any(|gap| gap.observed && gap.dispatch);
@@ -117,14 +116,15 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
     let selected = match rule {
         Rule::FileSize(rule) => file_size_receipt(model, rule)?,
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
-            !model.source_modules(rule.source().as_text()).is_empty()
+            source_has_modules(model, rule.source().as_text())
         }
         Rule::RootLayout(rule) => {
             observed().any(|(_, module)| in_scope(module.name(), rule.root().as_text()))
         }
         Rule::ExternalDependencyScope(rule) => {
             observed().next().is_some()
-                && dependency_named(model, rule.dependency().as_text()).map(|()| true)?
+                && crate::external::dependency_named(model, rule.dependency().as_text())
+                    .map(|()| true)?
         }
         Rule::InterfaceBoundary(_) => observed().next().is_some(),
         Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
@@ -169,53 +169,9 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Result<(), Reason> {
     }
 }
 
-pub(crate) fn forbidden_holds(
-    model: &Model,
-    rule: &archkeel_contract::ForbiddenDependency,
-) -> Vec<Reason> {
-    let [sources, targets] = dependency_sides(rule, model.contract().components());
-    let mut holds = Vec::new();
-    if let Some(symbol) = rule.target_symbol() {
-        let pairs = archkeel_model::forbidden(model, rule);
-        let unread = pairs.iter().filter(|(_, named)| named.is_none());
-        if let Some((import, _)) = unread
-            .clone()
-            .find(|(import, _)| import.incomplete_item_route())
-        {
-            holds.push(crate::direction::item_route_hold(import));
-        } else if let Err(hold) = undecided(unread.count()) {
-            holds.push(hold);
-        } else if !archkeel_model::target_symbol_observed(model, &targets, symbol) {
-            holds.push(
-                Cause::Receipt(
-                    "the target symbol is named by no import and declared in no target module",
-                )
-                .into(),
-            );
-        }
-    }
-    if *rule.indirect() && model.is_mount() {
-        holds.push(
-            Cause::Receipt(
-                "an indirect rule reads no module outside the domain of a mounted contract",
-            )
-            .into(),
-        );
-    }
-    if holds.is_empty()
-        && !model
-            .graph()
-            .module_rows()
-            .any(|(id, module)| model.holds(id) && sources.matches(module.name()))
-    {
-        holds.push(Reason::NoSubjects);
-    }
-    holds
-}
-
 fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Result<bool, Reason> {
     let sizes = model
-        .file_size(rule)
+        .file_size(rule.head().id().as_text())
         .ok_or_else(|| Reason::MissingSource("no file size inventory".to_owned()))?;
     if let Some(problem) = &sizes.listing_error {
         return Err(Reason::MissingSource(problem.clone()));

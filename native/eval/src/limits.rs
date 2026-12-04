@@ -33,7 +33,8 @@ use std::collections::HashSet;
 use archkeel_contract::{BudgetName, Component, Contract, LayerOrder, Rule};
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
-use archkeel_model::{layer_components, Graph};
+use crate::selection::layer_components;
+use archkeel_model::Graph;
 
 /// The measurement budgets that no store-accepted profile measures (`unmeasured`). A baseline that
 /// compares one in the run decides it (`Settings::with_compared_budgets`, AD-1090).

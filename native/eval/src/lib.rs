@@ -75,6 +75,7 @@ mod constructs;
 mod crossing;
 mod cycles;
 mod decide;
+mod dependency_match;
 mod direction;
 mod dropped_gaps;
 mod external;
@@ -96,6 +97,8 @@ mod run;
 mod run_proof;
 mod scope_order;
 mod scope_receipt;
+mod selection;
+mod sides;
 mod subjects;
 mod uml;
 mod uml_assessment;
@@ -123,9 +126,11 @@ mod layout_citation_tests;
 
 use std::collections::BTreeMap;
 
+use std::cell::OnceCell;
+
 use archkeel_contract::{fixed_runtime_load::FixedRuntimeLoadRule, head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_model::{Model, ModelTree, Reason, UmlTarget};
+use archkeel_model::{ComponentCycle, Model, ModelTree, Reason, UmlTarget};
 
 pub use builtin::{Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
@@ -136,6 +141,7 @@ pub use provider_door::publishes;
 pub use requires::pair_dropped;
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
+pub use sides::{shape, Direction, Shape};
 pub use uml::{UmlOutcome, UmlResult};
 pub use uml_assessment::UmlDiff;
 pub use verdict::{Decision, ScopeComplete, Verdict};
@@ -170,11 +176,18 @@ fn evaluate_scanned(
     scope: &proof::Scope,
 ) -> Vec<Outcome> {
     let rules = model.contract().rules();
+    let component_cycles = OnceCell::new();
     rules
         .iter()
         .map(|rule| {
             outcome(
-                rule, model, tree_hold, test_scope, approvals, effects, scope,
+                rule,
+                model,
+                tree_hold,
+                test_scope,
+                approvals,
+                effects,
+                (scope, &component_cycles),
             )
         })
         .collect()
@@ -283,7 +296,7 @@ fn outcome(
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
     effects: &window_effects::PairEffects,
-    scope: &proof::Scope,
+    (scope, component_cycles): (&proof::Scope, &OnceCell<Vec<ComponentCycle>>),
 ) -> Outcome {
     #[cfg(feature = "test-rule-count")]
     RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
@@ -297,28 +310,37 @@ fn outcome(
         Rule::UnusedPublic(rule) => published::judge(model, rule),
         _ => published::PublicUse::default(),
     };
-    let mut construct_receipt = None;
+    let mut assessed_holds = None;
     let mut unused_allowances = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
-            assignment::check(id, source, model.unassigned_modules(source)).into()
+            assignment::check(id, source, model).into()
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
         Rule::InterfaceBoundary(rule) => interface::check(id, rule, model).into(),
-        Rule::ExternalDependencyScope(rule) => external::dependency_scope(id, rule, model).into(),
+        Rule::ExternalDependencyScope(rule) => {
+            let (violations, unused) = external::dependency_scope(id, rule, model);
+            unused_allowances = unused;
+            violations.into()
+        }
         Rule::CompleteExternalScope(rule) => {
             external::complete_scope(id, rule, model.contract().rules(), model).into()
         }
-        Rule::ForbiddenDependency(rule) => direction::forbidden(id, rule, model).into(),
+        Rule::ForbiddenDependency(rule) => {
+            let (violations, holds, unused) = direction::forbidden(id, rule, model);
+            assessed_holds = Some(holds);
+            unused_allowances = unused;
+            violations.into()
+        }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
         Rule::CompleteRequires(rule) => direction::requires(id, rule, model).into(),
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
-        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model).into(),
+        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
         Rule::ForbiddenConstruct(rule) => {
             let assessment = construct_match::assess(model, rule);
-            construct_receipt = Some(assessment.receipt);
+            assessed_holds = Some(assessment.receipt.err().into_iter().collect());
             unused_allowances = assessment.unused;
             constructs::check(id, rule, assessment.matched, assessment.matching_hold)
         }
@@ -329,13 +351,7 @@ fn outcome(
         },
     };
     let evidence = decide::RuleEvidence {
-        holds: scope_order::read_rule(
-            model,
-            rule,
-            public.unused.is_empty(),
-            scope,
-            construct_receipt,
-        ),
+        holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope, assessed_holds),
         windows: window_effects::rule_windows(model, rule, effects),
         premises: premises::for_rule(model, rule, public.stated_users),
     };
@@ -347,7 +363,7 @@ fn outcome(
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
-    let Some(sizes) = model.file_size(rule) else {
+    let Some(sizes) = model.file_size(id) else {
         return Vec::new();
     };
     let mut found: Vec<_> = sizes

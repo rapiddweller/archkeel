@@ -44,8 +44,8 @@ const COMPATIBILITY: &str = "compatibility.invalid";
 /// What the hygiene of a run adds to the gaps of the core.
 #[derive(Debug, Default)]
 pub(crate) struct Found {
-    /// Contract paths for root and mount outcomes eligible for construct hygiene.
-    pub(crate) construct_paths: Vec<String>,
+    /// Contract paths for root and mount outcomes eligible for allowance hygiene.
+    pub(crate) allowance_paths: Vec<String>,
     /// The reason of each hygiene row.
     pub(crate) rules: BTreeMap<String, Reason>,
     /// Contract findings that do not decide an architecture rule.
@@ -160,11 +160,8 @@ pub(crate) fn check(
             );
         }
         // AD-1070: an unused exception entry needs the same model as its rule.
-        if let Ok(tree) = models {
-            found.construct_paths.push(place.to_owned());
-            for finding in unused_allowances(tree, index) {
-                found.defect(place, finding);
-            }
+        if models.is_ok() {
+            found.allowance_paths.push(place.to_owned());
         }
         if place != path {
             inside_trojan_horses(&mut found, place, contract);
@@ -180,40 +177,8 @@ pub(crate) fn check(
     found
 }
 
-/// AD-1070: an exception entry that no subject of its rule uses is a defect; the rule keeps its
-/// own verdict.
-fn unused_allowances(tree: &ModelTree, index: Option<usize>) -> Vec<hygiene_refs::Finding> {
-    let model = index.map_or(Some(tree.root()), |at| tree.mounts().get(at));
-    let rules = model.into_iter().flat_map(|model| {
-        let rules = model.contract().rules().iter().enumerate();
-        rules.map(move |(position, rule)| (model, position, rule))
-    });
-    let mut found = Vec::new();
-    for (model, position, rule) in rules {
-        let id = archkeel_contract::head_of(rule).id().as_text();
-        for unused in archkeel_model::unused_allowances(model, rule) {
-            found.push(unused_allowance(position, id, &unused));
-        }
-    }
-    found
-}
-
-fn unused_allowance(
-    position: usize,
-    id: &str,
-    unused: &archkeel_model::UnusedAllowance,
-) -> hygiene_refs::Finding {
-    (
-        GapKind::UnusedAllowance,
-        format!("/rules/{position}/{}/{}", unused.field, unused.index),
-        format!("{id} {} \"{}\"", unused.field, unused.entry),
-        "matches nothing: no subject of the rule uses this exception; delete it or correct it"
-            .to_owned(),
-    )
-}
-
-/// Render Eval's construct hygiene rows without reassessing a rule.
-pub(crate) fn construct_allowances(
+/// Render Eval's allowance rows without reassessing a rule (AD-1070).
+pub(crate) fn rule_allowances(
     paths: &[String],
     rows: &archkeel_eval::RunRows<'_>,
 ) -> BTreeMap<String, Reason> {
@@ -222,8 +187,13 @@ pub(crate) fn construct_allowances(
         for (position, (rule, outcome)) in model.contract().rules().iter().zip(outcomes).enumerate()
         {
             let id = archkeel_contract::head_of(rule).id().as_text();
-            for unused in outcome.unused_allowances() {
-                found.defect(place, unused_allowance(position, id, unused));
+            for (field, index, entry) in outcome.unused_allowances() {
+                found.defect(place, (
+                    GapKind::UnusedAllowance,
+                    format!("/rules/{position}/{field}/{index}"),
+                    format!("{id} {field} \"{entry}\""),
+                    "matches nothing: no subject of the rule uses this exception; delete it or correct it".to_owned(),
+                ));
             }
         }
     }
@@ -367,7 +337,8 @@ fn root(
         .map(|gap| (gap.source.as_str(), gap.target.as_str()));
     let unconfirmed = hygiene_pairs::unconfirmed(contract, &observed, dropped);
     let edges = (&observed, &unconfirmed);
-    let incomplete = models.root().needs_written_coverage();
+    let incomplete =
+        model.graph().observed().analysis().written_sites_required && !model.has_written_coverage();
     for (code, subject, claim) in hygiene_graph::findings(&texts, edges, &permitted, incomplete) {
         found.defect(path, (code, "/components".to_owned(), subject, claim));
     }

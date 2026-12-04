@@ -13,7 +13,7 @@ use crate::coverage::{incomplete, Incomplete};
 use crate::ids::sealed::Sealed;
 use crate::ids::{ComponentId, Id, ModuleId, Table};
 use crate::modules::Module;
-use crate::ownership::{in_scope, owner_of, source_modules};
+use crate::ownership::{in_scope, owner_of};
 use crate::reason::{Input, Reason, Unsupported};
 
 #[test]
@@ -253,54 +253,6 @@ fn a_module_has_an_owner_only_when_exactly_one_component_claims_it() {
     assert_eq!(owner_of(&table, "other.one"), None);
     assert_eq!(owner_of(&table, "other.two"), id(2));
     assert_eq!(owner_of(&table, "elsewhere"), None);
-}
-
-#[test]
-fn a_source_that_names_a_component_package_selects_all_its_modules() {
-    let Some(table) = components(&format!(
-        "[{}]",
-        component("COMP-A", r#"["shop.a", "shop.b"]"#, "[]")
-    )) else {
-        fail("one component makes a table");
-        return;
-    };
-    let files = [
-        file("shop.a.x", "shop.a", "a/x.ts"),
-        file("shop.b.y", "shop.b", "b/y.ts"),
-    ];
-    let Ok((modules, _)) = crate::modules::tables(&files) else {
-        fail("two files make a model");
-        return;
-    };
-    assert_eq!(source_modules(&table, &modules, "shop.a").len(), 2);
-    assert_eq!(source_modules(&table, &modules, "shop.b.y").len(), 1);
-    assert_eq!(source_modules(&table, &modules, "shop.c").len(), 0);
-}
-
-#[test]
-fn a_package_of_two_components_selects_the_modules_of_the_last_one() {
-    let Some(table) = components(&format!(
-        "[{}, {}]",
-        component("COMP-A", r#"["shop.a", "shop.x"]"#, "[]"),
-        component("COMP-B", r#"["shop.a", "shop.y"]"#, "[]"),
-    )) else {
-        fail("two components make a table");
-        return;
-    };
-    let files = [
-        file("shop.a.m", "shop.a", "a/m.ts"),
-        file("shop.x.m", "shop.x", "x/m.ts"),
-        file("shop.y.m", "shop.y", "y/m.ts"),
-    ];
-    let Ok((modules, _)) = crate::modules::tables(&files) else {
-        fail("three files make a model");
-        return;
-    };
-    let selected: Vec<usize> = source_modules(&table, &modules, "shop.a")
-        .into_iter()
-        .map(|id| id.index())
-        .collect();
-    assert_eq!(selected, [0, 2]);
 }
 
 fn coverage(selected: &[&str], gaps: Vec<Record<GapFact>>) -> Coverage {

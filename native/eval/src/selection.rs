@@ -16,18 +16,40 @@ use archkeel_contract::{
     TargetKind,
 };
 
-use crate::ownership::in_scope;
+use archkeel_model::{claims, in_scope, Model};
+
+/// A rule source that names a declared package selects the component's modules.
+pub(crate) fn source_has_modules(model: &Model, source: &str) -> bool {
+    let components = model.contract().components();
+    let owner = components.iter().rev().find(|c| {
+        c.packages()
+            .iter()
+            .any(|package| package.as_text() == source)
+    });
+    let owner =
+        owner.and_then(|owner| components.iter().rev().find(|c| c.label() == owner.label()));
+    model
+        .graph()
+        .module_rows()
+        .filter(|(id, _)| model.holds(*id))
+        .any(|(_, module)| {
+            owner.map_or_else(
+                || in_scope(module.name(), source),
+                |c| claims(c, module.name()),
+            )
+        })
+}
 
 /// The modules that one side of a dependency rule selects (`ModuleSelection`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Selection<'c> {
+pub(crate) struct Selection<'c> {
     packages: Vec<&'c str>,
     exact: Vec<&'c str>,
 }
 
 impl<'c> Selection<'c> {
     /// True when the side selects `module` (`module_in_ownership`).
-    pub fn matches(&self, module: &str) -> bool {
+    pub(crate) fn matches(&self, module: &str) -> bool {
         self.exact.contains(&module) || self.packages.iter().any(|p| in_scope(module, p))
     }
 }
@@ -36,7 +58,7 @@ impl<'c> Selection<'c> {
 /// `DependencySelector.select`): a whole-package module ban whose source and target each name a
 /// package of exactly one component selects the whole ordered component pair; any other rule
 /// selects its own names. The subject check and the matcher read the same sides.
-pub fn dependency_sides<'a>(
+pub(crate) fn dependency_sides<'a>(
     rule: &'a ForbiddenDependency,
     components: &'a [Component],
 ) -> [Selection<'a>; 2] {
@@ -105,7 +127,10 @@ fn literal(name: &str, mode: SelectorMatch) -> Selection<'_> {
 
 /// The components of a `layer_order` rule (`_layer_order_components`): the selected sources
 /// and the components that they require, in contract order.
-pub fn layer_components<'c>(contract: &'c Contract, rule: &LayerOrder) -> Vec<&'c Component> {
+pub(crate) fn layer_components<'c>(
+    contract: &'c Contract,
+    rule: &LayerOrder,
+) -> Vec<&'c Component> {
     let selected = |component: &Component| {
         rule.components()
             .as_ref()
@@ -129,7 +154,7 @@ pub fn layer_components<'c>(contract: &'c Contract, rule: &LayerOrder) -> Vec<&'
 }
 
 /// One exception entry of a rule that no subject uses (AD-1070).
-pub struct UnusedAllowance {
+pub(crate) struct UnusedAllowance {
     /// The contract field that holds the entry.
     pub field: &'static str,
     /// The position of the entry in the field.
@@ -156,7 +181,7 @@ pub(crate) fn unused_entries(
 
 /// Both entry fields of a rule against the modules of its subjects: `allowed_sources` by scope,
 /// `exact_sources` by name. `hidden` names an entry that a gap of the scan can use.
-pub fn unused_by_module(
+pub(crate) fn unused_by_module(
     allowed: &[Selector],
     exact: &[Selector],
     modules: &[&str],
@@ -167,4 +192,22 @@ pub fn unused_by_module(
     let mut found = unused_entries("allowed_sources", allowed, by_scope);
     found.extend(unused_entries("exact_sources", exact, by_name));
     found
+}
+
+#[cfg(test)]
+#[test]
+fn a_rule_source_uses_the_last_component_that_declares_the_package() {
+    use serde_json::json;
+
+    let reply = crate::tests::reply(|_| {}).unwrap();
+    for (second, found) in [("shop.missing", false), ("shop.src.presentation", true)] {
+        let contract = crate::tests::contract(|contract| {
+            contract["components"][0]["packages"] = json!(["shop.logical", "shop.src.main_x2e_ts"]);
+            contract["components"][1]["packages"] = json!(["shop.logical", second]);
+        })
+        .unwrap();
+        let model = Model::derive(&contract, &reply, crate::tests::shop_settings()).unwrap();
+        assert_eq!(source_has_modules(&model, "shop.logical"), found);
+        assert!(source_has_modules(&model, "shop.src.main_x2e_ts"));
+    }
 }

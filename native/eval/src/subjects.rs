@@ -15,7 +15,8 @@
 
 use archkeel_contract::{Component, ForbiddenDependency, Rule, Selector, TargetKind};
 
-use archkeel_model::{dependency_sides, in_scope, Selection};
+use crate::selection::{dependency_sides, Selection};
+use archkeel_model::in_scope;
 
 /// The result of the subject check of one rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
