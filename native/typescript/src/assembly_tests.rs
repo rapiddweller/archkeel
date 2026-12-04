@@ -7,6 +7,46 @@ use archkeel_snapshot::test_tree::Tree;
 use crate::collect::tests::{assembled_facts, provenance, request};
 
 #[test]
+fn complete_assembly_keeps_global_write_in_selected_non_fragment() {
+    let first = "let shared = 0;\n";
+    let second = "shared = 2;\n";
+    let artifact = format!("(function () {{\n{first}\n{second}}})();\n");
+    let page = format!("<script>{artifact}</script>");
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js","src/c.js"]}"#,
+        ),
+        ("assembly.json", manifest),
+        ("src/a.js", first),
+        ("src/b.js", second),
+        ("src/c.js", "window.actual = 1;\n"),
+        ("out.js", &artifact),
+        ("src/index.html", &page),
+    ]);
+    let mut request = request(&tree, true);
+    request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+        manifest: "assembly.json".to_owned(),
+        page: "src/index.html".to_owned(),
+    });
+    let facts = crate::collect::gather(&request, provenance(), true).0;
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module"
+            && gap
+                .data
+                .data()
+                .runtime_site
+                .as_ref()
+                .is_some_and(|site| site.path == "src/c.js")
+    }));
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
+            && gap.data.data().window_inventory_incomplete
+    }));
+}
+
+#[test]
 fn unavailable_assembly_does_not_invent_standalone_writes() {
     let first = "let shared = 0;\n";
     let second = "shared = 2;\n";

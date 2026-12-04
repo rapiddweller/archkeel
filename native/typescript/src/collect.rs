@@ -100,6 +100,7 @@ pub(crate) fn gather(
         parsers: Parsers::new(),
         assembly: BTreeMap::new(),
         assembly_page: None,
+        assembly_complete: false,
         bundler,
         queue: Vec::new(),
         queued: HashSet::new(),
@@ -235,6 +236,7 @@ impl Collection<'_> {
             .flatten();
         let (reason, page) = if let Some(context) = context {
             let complete = context.complete;
+            self.assembly_complete = complete;
             self.assembly = context.files;
             self.assembly_page = Some((assembly.page.clone(), context.page));
             (
@@ -248,7 +250,7 @@ impl Collection<'_> {
         } else {
             ("The declared assembly context is incomplete", false)
         };
-        for rel in &self.queue {
+        for rel in self.queue.iter().filter(|_| !self.assembly_complete) {
             if self.assembly.contains_key(rel) {
                 continue;
             }

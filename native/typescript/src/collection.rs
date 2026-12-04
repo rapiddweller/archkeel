@@ -45,6 +45,7 @@ pub(crate) struct Collection<'a> {
     pub(crate) parsers: Parsers,
     pub(crate) assembly: BTreeMap<String, crate::assembly::File>,
     pub(crate) assembly_page: Option<(String, Vec<u8>)>,
+    pub(crate) assembly_complete: bool,
     /// A bundler is assumed to decide module loading, and the settings allow it.
     pub(crate) bundler: bool,
     /// Every file to read, in discovery order; a file added while walking is walked too.
