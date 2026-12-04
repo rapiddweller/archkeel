@@ -53,7 +53,7 @@ use archkeel_store::Ingested;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
-pub use crate::repository::{ContractFiles, Over};
+pub use crate::repository::{ContractDirectories, ContractFiles, DirectoryReadError, Over};
 pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
