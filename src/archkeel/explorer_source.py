@@ -3,12 +3,23 @@
 # SPDX-License-Identifier: MIT
 """Read a bounded source excerpt and verify it against the snapshot."""
 
+import codecs
 import hashlib
 import json
 import sqlite3
 from pathlib import Path
+from typing import TypedDict
 
 Row = dict[str, object]
+_SOURCE_LINE_BYTES = 4096
+
+
+class _SourceExcerpt(TypedDict):
+    path: str
+    start: int
+    line: int
+    lines: list[str]
+    truncated_lines: list[int]
 
 
 def _source_path(root: Path, name: str) -> Path:
@@ -30,7 +41,7 @@ def _number(args: Row, name: str, default: int, maximum: int) -> int:
     return value
 
 
-def _source(db: sqlite3.Connection, root: Path, args: Row) -> Row:
+def _source(db: sqlite3.Connection, root: Path, args: Row) -> _SourceExcerpt:
     row = db.execute(
         "SELECT path,line,digest FROM location WHERE id=?", (_text(args, "reference"),)
     ).fetchone()
@@ -42,24 +53,47 @@ def _source(db: sqlite3.Connection, root: Path, args: Row) -> Row:
     if not digest:
         raise ValueError("source unavailable at scan time")
     hasher = hashlib.sha256()
-    lines = []
+    lines: list[str] = []
+    truncated_lines: list[int] = []
     index = 1
     fragment = bytearray()
+    line_bytes = 0
+    previous_ends_cr = False
     with _source_path(root, name).open("rb") as stream:
-        while chunk := stream.readline(65536):
+        while True:
+            chunk = stream.readline(65536)
             hasher.update(chunk)
+            ended = chunk.endswith(b"\n")
             if start <= index < start + count:
-                fragment.extend(chunk[: 4096 - len(fragment)])
-            if chunk.endswith(b"\n"):
-                if start <= index < start + count:
-                    lines.append(fragment.decode("utf-8", errors="replace").rstrip("\r\n"))
-                fragment.clear()
+                fragment.extend(chunk[: _SOURCE_LINE_BYTES - len(fragment)])
+                line_bytes += len(chunk)
+                if line_bytes and (ended or not chunk):
+                    size = line_bytes
+                    if ended:
+                        size -= 1
+                        # A full read can end between CR and LF.
+                        if chunk.endswith(b"\r\n") or (chunk == b"\n" and previous_ends_cr):
+                            size -= 1
+                    cut = size > _SOURCE_LINE_BYTES
+                    if cut:
+                        truncated_lines.append(index)
+                    lines.append(codecs.utf_8_decode(fragment[:size], "replace", not cut)[0])
+                    fragment.clear()
+                    line_bytes = 0
+                previous_ends_cr = chunk.endswith(b"\r")
+            if not chunk:
+                break
+            if ended:
                 index += 1
-        if fragment:
-            lines.append(fragment.decode("utf-8", errors="replace"))
     if hasher.hexdigest() != digest:
         raise ValueError("source changed since scan")
-    return {"path": name, "start": start, "line": anchor, "lines": lines}
+    return {
+        "path": name,
+        "start": start,
+        "line": anchor,
+        "lines": lines,
+        "truncated_lines": truncated_lines,
+    }
 
 
 def _text(args: Row, name: str, default: str | None = None) -> str:

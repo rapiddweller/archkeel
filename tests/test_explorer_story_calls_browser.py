@@ -87,7 +87,13 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
 
     def query(_path, _root, operation, args):
         assert operation == "source" and args["reference"] == "call-site"
-        return {"path": "app.py", "start": 4, "line": 4, "lines": ["complete()"]}
+        return {
+            "path": "app.py",
+            "start": 4,
+            "line": 4,
+            "lines": ["complete()"],
+            "truncated_lines": [],
+        }
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     monkeypatch.setattr(core_explorer_http, "query", query)
