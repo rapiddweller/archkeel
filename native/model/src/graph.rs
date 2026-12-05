@@ -333,11 +333,7 @@ impl Graph {
         let mut next = 0;
         while let Some(&target) = reached.get(next) {
             next += 1;
-            for (facade, _) in reexports.iter().filter(|(_, to)| *to == target) {
-                if !reached.contains(facade) {
-                    reached.push(facade);
-                }
-            }
+            add_reexport_facades(target, reexports, &mut reached);
         }
         reached.into_iter().skip(1)
     }
@@ -473,4 +469,16 @@ fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, R
             .map_err(Reason::Refused)?;
     }
     Ok(facts)
+}
+
+fn add_reexport_facades<'a>(
+    target: &str,
+    reexports: &[(&'a str, &'a str)],
+    reached: &mut Vec<&'a str>,
+) {
+    for (facade, _) in reexports.iter().filter(|(_, to)| *to == target) {
+        if !reached.contains(facade) {
+            reached.push(facade);
+        }
+    }
 }

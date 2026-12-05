@@ -14,22 +14,23 @@ type Hops<'m> = BTreeMap<&'m str, BTreeMap<&'m str, &'m Import>>;
 
 /// A shortest nonempty path for each selected source and length, within a single configuration.
 /// Break ties by configuration order, module name and import ID.
-pub fn shortest_import_chains<'m>(
-    graph: &'m Graph,
+pub fn shortest_import_chains(
+    graph: &Graph,
     edge: impl Fn(&Import) -> bool,
     source: impl Fn(&str, usize) -> bool,
     target: impl Fn(&str) -> bool,
-) -> BTreeMap<&'m str, Vec<&'m Import>> {
+) -> BTreeMap<&str, Vec<&Import>> {
     let mut chains = BTreeMap::new();
     for (_, imports) in graph.import_sets() {
         let next = hop_table(imports.iter().filter(|import| edge(import)));
         let fewest = fewest_imports(&next, &target);
         for (&start, &length) in &fewest {
-            if source(start, length) {
-                let best: &mut Vec<_> = chains.entry(start).or_default();
-                if best.is_empty() || length < best.len() {
-                    *best = chain_from(start, length, &next, &fewest, &target);
-                }
+            if !source(start, length) {
+                continue;
+            }
+            let best: &mut Vec<_> = chains.entry(start).or_default();
+            if best.is_empty() || length < best.len() {
+                *best = chain_from(start, length, &next, &fewest, &target);
             }
         }
     }

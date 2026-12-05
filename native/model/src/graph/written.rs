@@ -42,6 +42,30 @@ impl Configuration {
             .iter()
             .map(|(used, imports)| (used, imports.as_slice()))
     }
+
+    fn possible_reexport_names<'a>(&'a self, name: &str) -> Vec<(&'a Import, &'a str)> {
+        let mut found = Vec::new();
+        for (used, imports) in &self.sites {
+            let Use::Entry {
+                identity,
+                origin: Some(_),
+                ..
+            } = used
+            else {
+                continue;
+            };
+            for binding in self.bindings.iter().filter(|binding| {
+                binding.exposed && binding.name == name && binding.identity == *identity
+            }) {
+                found.extend(
+                    imports
+                        .iter()
+                        .map(|import| (import, binding.module.as_str())),
+                );
+            }
+        }
+        found
+    }
 }
 
 impl DoorInventory {
@@ -138,29 +162,10 @@ impl DoorInventory {
 
     /// Bindings with the same compiler identity as a written re-export use.
     pub fn possible_reexport_names(&self, name: &str) -> Vec<(&Import, &str)> {
-        let mut found = Vec::new();
-        for config in &self.configurations {
-            for (used, imports) in &config.sites {
-                let Use::Entry {
-                    identity,
-                    origin: Some(_),
-                    ..
-                } = used
-                else {
-                    continue;
-                };
-                for binding in &config.bindings {
-                    if binding.exposed && binding.name == name && binding.identity == *identity {
-                        found.extend(
-                            imports
-                                .iter()
-                                .map(|import| (import, binding.module.as_str())),
-                        );
-                    }
-                }
-            }
-        }
-        found
+        self.configurations
+            .iter()
+            .flat_map(|config| config.possible_reexport_names(name))
+            .collect()
     }
 
     pub(super) fn read(facts: &WrittenSites) -> Self {

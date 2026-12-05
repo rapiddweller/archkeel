@@ -216,26 +216,6 @@ pub(crate) fn observed(
     classes: &[Class],
     live_target: Option<TargetSource>,
 ) -> Observed {
-    // A gap between two modules that states an effect is not a pair gap (`gap_class::Class`).
-    let pair_gaps = facts
-        .coverage
-        .gaps
-        .iter()
-        .zip(classes)
-        .filter(|(_, class)| **class == Class::Pair)
-        .filter_map(|(gap, _)| {
-            let data = data_of(&gap.data);
-            Some(ObservedPairGap {
-                source: data.source_module.as_ref()?.as_str().to_owned(),
-                target: data.module.as_ref()?.as_str().to_owned(),
-                dispatch: data.dispatch,
-                execution: execution_only(&gap.data),
-                no_name_route: data.no_name_route,
-                id: gap.id.as_str().to_owned(),
-                module_cycle: None,
-            })
-        })
-        .collect();
     let unknowns = || {
         facts
             .sections
@@ -268,7 +248,7 @@ pub(crate) fn observed(
         rust_indirect_calls: facts.indirect_calls.clone(),
         excluded_sources: facts.excluded_sources.clone(),
         namespace_packages: facts.namespace_packages.clone(),
-        pair_gaps,
+        pair_gaps: pair_gaps(facts, classes),
         effect_gaps: crate::gaps::effects(facts, classes),
         git_unknown: facts.source.git_head == "unknown"
             || matches!(facts.source.dirty, Dirty::Unknown(_)),
@@ -319,6 +299,29 @@ pub(crate) fn observed(
             })
             .collect(),
     }
+}
+
+fn pair_gaps(facts: &Facts, classes: &[Class]) -> Vec<ObservedPairGap> {
+    // A gap between two modules that states an effect is not a pair gap (`gap_class::Class`).
+    facts
+        .coverage
+        .gaps
+        .iter()
+        .zip(classes)
+        .filter(|(_, class)| **class == Class::Pair)
+        .filter_map(|(gap, _)| {
+            let data = data_of(&gap.data);
+            Some(ObservedPairGap {
+                source: data.source_module.as_ref()?.as_str().to_owned(),
+                target: data.module.as_ref()?.as_str().to_owned(),
+                dispatch: data.dispatch,
+                execution: execution_only(&gap.data),
+                no_name_route: data.no_name_route,
+                id: gap.id.as_str().to_owned(),
+                module_cycle: None,
+            })
+        })
+        .collect()
 }
 
 fn named_sites<'a>(gaps: impl Iterator<Item = &'a GapFact>) -> BTreeMap<(String, String), bool> {
