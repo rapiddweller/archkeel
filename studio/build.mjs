@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +11,15 @@ const result = await build({
   target: "es2022",
   minify: true,
   define: { "process.env.NODE_ENV": '"production"' },
-  external: ["./studio-dom.js"],
+  external: [
+    "./explorer-map-layout.js",
+    "./explorer-map-view.js",
+    "./explorer-tree.js",
+    "./explorer-uml.js",
+    "./studio-api.js",
+    "./studio-dom.js",
+    "./studio-state.js",
+  ],
   metafile: true,
 });
 
@@ -34,3 +42,4 @@ for (const name of [...packages].sort()) {
   licenses.push(`${name}\n${license.trim()}`);
 }
 await writeFile(join(dirname(process.argv[2]), "explorer-react-flow-licenses.txt"), licenses.join("\n\n") + "\n");
+await unlink(join(dirname(process.argv[2]), "explorer-workspace.js"));

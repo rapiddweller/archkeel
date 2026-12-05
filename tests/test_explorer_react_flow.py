@@ -62,6 +62,107 @@ def test_target_scope_waits_for_layout(tmp_path: Path, monkeypatch: pytest.Monke
         page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'", timeout=5)
 
 
+def test_target_scope_ignores_a_late_reply_from_an_older_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""(() => {
+              const fetchPage = window.fetch;
+              window.fetch = async (input, ...options) => {
+                const url = new URL(input, location.href);
+                const parent = url.searchParams.get('parent');
+                if (url.pathname === '/api/v1/map' && parent === window.heldScope) {
+                  await new Promise(resolve => { window.releaseScope = resolve; });
+                  const response = await fetchPage(input, ...options);
+                  window.heldScopeSettled = true;
+                  return response;
+                }
+                return fetchPage(input, ...options);
+              };
+            })()""",
+        )
+        page.send("Page.navigate", url=url)
+        page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'")
+        page.evaluate("window.heldScope = 'component:edge-0'")
+        page.evaluate("""document.querySelector(
+          '.react-flow__node-component[data-id="component:edge-0"]')
+          .dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))""")
+        page.wait("typeof window.releaseScope === 'function'")
+        page.evaluate("""document.querySelector(
+          '.react-flow__node-component[data-id="component:core-0"]')
+          .dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))""")
+        page.wait(
+            "document.querySelector('#breadcrumbs strong')?.textContent === 'core-0'"
+            " && document.querySelector('#notice').dataset.scopeState === 'complete'"
+        )
+        page.evaluate("window.releaseScope()")
+        page.wait("window.heldScopeSettled === true")
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        assert page.evaluate("document.querySelector('#breadcrumbs strong')?.textContent") == "core-0"
+
+
+def test_target_scope_error_retry_and_scope_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""(() => {
+              const fetchPage = window.fetch;
+              window.fetch = async (input, ...options) => {
+                const url = new URL(input, location.href);
+                const parent = url.searchParams.get('parent');
+                if (url.pathname === '/api/v1/map' && parent === window.failedScope
+                    && window.failScope) throw new Error('test scope failure');
+                if (url.pathname === '/api/v1/map' && parent === window.heldScope) {
+                  await new Promise(resolve => { window.releaseScope = resolve; });
+                  const response = await fetchPage(input, ...options);
+                  window.heldScopeSettled = true;
+                  return response;
+                }
+                return fetchPage(input, ...options);
+              };
+            })()""",
+        )
+        page.send("Page.navigate", url=url)
+        page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'")
+        page.evaluate("window.failedScope = 'component:edge-0'; window.failScope = true")
+        page.evaluate("""document.querySelector(
+          '.react-flow__node-component[data-id="component:edge-0"]')
+          .dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))""")
+        page.wait("document.querySelector('#notice').dataset.scopeState === 'partial'")
+        assert "test scope failure" in page.evaluate("document.querySelector('#notice').textContent")
+        page.evaluate("window.failScope = false; document.querySelector('#notice button').click()")
+        page.wait(
+            "document.querySelector('#breadcrumbs strong')?.textContent === 'edge-0'"
+            " && document.querySelector('#notice').dataset.scopeState === 'complete'"
+        )
+
+        page.evaluate("document.getElementById('map').click()")
+        page.wait("document.querySelector('#breadcrumbs strong')?.textContent === 'System'")
+        page.evaluate("window.heldScope = 'component:core-0'")
+        page.evaluate("""document.querySelector(
+          '.react-flow__node-component[data-id="component:core-0"]')
+          .dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))""")
+        page.wait("typeof window.releaseScope === 'function'")
+        page.evaluate("document.getElementById('map').click()")
+        page.wait(
+            "document.querySelector('#breadcrumbs strong')?.textContent === 'System'"
+            " && document.querySelector('#notice').dataset.scopeState === 'complete'"
+        )
+        page.evaluate("window.releaseScope()")
+        page.wait("window.heldScopeSettled === true")
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        assert page.evaluate("document.querySelectorAll('.flow-component').length") == 4
+        assert page.evaluate("document.querySelector('#breadcrumbs strong')?.textContent") == "System"
+
+
 def test_target_relation_list_marks_not_drawn(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

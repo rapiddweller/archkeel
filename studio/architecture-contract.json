@@ -64,16 +64,18 @@
         "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
         "studio.studio.src.explorer_x2d_react_x2d_flow_x2e_tsx",
         "studio.studio.src.explorer_x2d_tree_x2e_ts",
+        "studio.studio.src.explorer_x2d_workspace_x2e_tsx",
         "studio.studio.src.explorer_x2d_uml_x2e_ts"
       ],
       "public": [
         "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
         "studio.studio.src.explorer_x2d_map_x2e_ts",
+        "studio.studio.src.explorer_x2d_workspace_x2e_tsx",
         "studio.studio.src.explorer_x2d_uml_x2e_ts"
       ],
       "responsibilities": [
-        "Present the system map, structure tree and UML views."
+        "Load Target scopes and present the system map, structure tree and UML views."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -159,7 +161,7 @@
         "studio.studio.src.studio_x2d_state_x2e_ts"
       ],
       "responsibilities": [
-        "Hold the current navigation and selection state."
+        "Hold navigation, selection and story playback state outside Target workspaces."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."

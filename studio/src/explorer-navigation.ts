@@ -4,7 +4,7 @@ import { state, pageTrails, system } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
 import { isTarget } from "./explorer-artifact.js";
-import { mapSearchArgs, prepareMap, prepareTargetFlow, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
+import { mapSearchArgs, prepareMap, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
 import { mapView } from "./explorer-map-view.js";
 import { inspector, loadMapScope } from "./explorer-map-layout.js";
 import { itemKind, paintCards } from "./explorer-uml.js";
@@ -18,6 +18,7 @@ export function createNavigation(
   stopStoryPlayback: () => void,
 ) {
   async function showScope(ancestors: StudioItem[], query: string | null = null) {
+    if (isTarget()) throw new Error("Target scopes use the React Workspace root.");
     const request = ++state.request;
     stopStoryPlayback();
     let current = ancestors.at(-1)!;
@@ -32,7 +33,7 @@ export function createNavigation(
         notice.prepend("Partial scope: " + current.name + ". ");
       }
     }
-    let response, prepared = null, targetLayout = null;
+    let response, prepared = null;
     if (!query) {
       notice.dataset.scopeState = "loading";
       notice.textContent = "Loading scope: " + current.name;
@@ -42,10 +43,7 @@ export function createNavigation(
         ? api<Page<StudioItem>>("search", { ...mapSearchArgs(current.id, query), limit: 12, cursor })
         : loadMapScope(current, active));
       if (!response || !active()) return;
-      if (isMap(response)) {
-        if (isTarget()) targetLayout = await prepareTargetFlow(response);
-        else prepared = await prepareMap(response, actions);
-      }
+      if (isMap(response)) prepared = await prepareMap(response, actions);
       if (!active()) return;
     } catch (error) {
       failed(error);
@@ -107,7 +105,7 @@ export function createNavigation(
     if (current.id === "system" && !query) updateOverview(response);
     if (isMap(response)) {
       try {
-        showMapResponse(response, actions, prepared, targetLayout);
+        showMapResponse(response, actions, prepared);
         notice.dataset.scopeState = "complete";
         if (current.declaration_evidence !== undefined) await actions.showSymbol(current, request);
       } catch (error) {

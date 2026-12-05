@@ -1,5 +1,6 @@
 import type { ArtifactKind, MapResponse, RelationOrigin, ScopeClass, StudioEdge, StudioItem } from "./studio-model.js";
 import { known } from "./studio-state.js";
+import { get } from "./studio-dom.js";
 
 export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces" | "diff";
 
@@ -16,6 +17,11 @@ export function chooseFacet(id: FacetId) {
 }
 export function onRepaint(action: (() => void) | null) {
   repaintMap = action;
+}
+
+export function mapSearchArgs(parent: string, text: string, response = mapView.response) {
+  return response?.scope_truncated && response.parent === parent
+    ? { text, parent } : { text };
 }
 
 // A facet selects published relation kinds. It never computes a relation.
@@ -134,4 +140,17 @@ export function activeFacet(response: MapResponse, artifact: ArtifactKind): Face
     edge.drawn && edge.scope_class === "internal" && edge.target !== null && edge.source !== edge.target
       && facet.kinds.includes(edge.kind)));
   return found?.id ?? "structure";
+}
+
+export function paintFacets(response: MapResponse, artifact: ArtifactKind) {
+  const selected = activeFacet(response, artifact);
+  for (const node of get("map-facets").querySelectorAll<HTMLButtonElement>("button")) {
+    const facet = facets.find((item) => item.id === node.dataset.facet);
+    if (!facet) continue;
+    const refusal = facetRefusal(facet.id, artifact, response.coverage?.observed_only === true);
+    node.disabled = refusal !== null;
+    node.setAttribute("aria-pressed", String(facet.id === selected));
+    node.title = refusal ?? (facet.id === "diff"
+      ? "Diff is shown in the Native report" : "Show " + facet.label.toLowerCase() + " relations");
+  }
 }

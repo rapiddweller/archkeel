@@ -1,11 +1,33 @@
-import { canvas, get, showError, viewport } from "./studio-dom.js";
+import {
+  button, canvas, details, element, get, selectionHeading, showError, viewport,
+} from "./studio-dom.js";
 import { state, system } from "./studio-state.js";
-import { createExplorer, showRules } from "./explorer.js";
-import { bindMap, mapSearchArgs } from "./explorer-map.js";
+import { breadcrumbs, createExplorer, showRules, updateOverview } from "./explorer.js";
+import {
+  bindMap, mapSearchArgs, mountTargetWorkspace, setMapControls, setStoryLink,
+  type WorkspaceController,
+} from "./explorer-map.js";
 import { zoomMap } from "./explorer-map-layout.js";
 import { createNavigation } from "./explorer-navigation.js";
-import { loadArtifact } from "./explorer-artifact.js";
+import { isTarget, loadArtifact } from "./explorer-artifact.js";
 import { createStory } from "./explorer-story.js";
+import { itemKind } from "./explorer-uml.js";
+import type { MapResponse, StudioItem } from "./studio-model.js";
+
+let targetWorkspace: WorkspaceController | null = null;
+let navigation: ReturnType<typeof createNavigation> | null = null;
+function showScope(ancestors: StudioItem[], query: string | null = null) {
+  if (isTarget()) {
+    if (!targetWorkspace) return Promise.reject(new Error("The Target Workspace is starting."));
+    return query ? targetWorkspace.search(query) : targetWorkspace.showScope(ancestors);
+  }
+  if (!navigation) return Promise.reject(new Error("The Explorer navigation is not ready."));
+  return navigation.showScope(ancestors, query);
+}
+function changePage(forward: boolean) {
+  if (isTarget()) return targetWorkspace?.changePage(forward) ?? Promise.resolve();
+  return navigation?.changePage(forward) ?? Promise.resolve();
+}
 
 const explorer = createExplorer({
   showScope: (ancestors) => showScope(ancestors),
@@ -15,7 +37,7 @@ const explorer = createExplorer({
   storyChat: (item) => story.storyChat(null, item),
 });
 const story = createStory(explorer);
-const { showScope, changePage } = createNavigation(explorer, story.stopStoryPlayback);
+navigation = createNavigation(explorer, story.stopStoryPlayback);
 const { drawArrows } = explorer;
 
 const scales = [75, 100, 125, 150];
@@ -36,8 +58,9 @@ get("zoom-in").addEventListener("click", () => zoom(1));
 get("zoom-fit").addEventListener("click", () => zoom(0, true));
 viewport.addEventListener("keydown", (event) => {
   if (event.target !== viewport) return;
-  if (event.key === "Escape" && state.ancestors.length > 1) {
-    showScope(state.ancestors.slice(0, -1)).catch(showError);
+  const scope = isTarget() ? targetWorkspace?.currentScope() ?? state.ancestors : state.ancestors;
+  if (event.key === "Escape" && scope.length > 1) {
+    showScope(scope.slice(0, -1)).catch(showError);
     return;
   }
   const keys: Record<string, number> = { "+": 1, "=": 1, "-": -1, "0": 0 };
@@ -72,7 +95,9 @@ loadOpenRules();
 get("search-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const query = get("search").value.trim();
-  if (query) showScope(mapSearchArgs(state.ancestors.at(-1)!.id, query).parent ? state.ancestors : [system], query).catch(showError);
+  if (!query) return;
+  if (isTarget()) targetWorkspace?.search(query).catch(showError);
+  else showScope(mapSearchArgs(state.ancestors.at(-1)!.id, query).parent ? state.ancestors : [system], query).catch(showError);
 });
 get("more").addEventListener("click", () => changePage(true).catch(showError));
 get("previous").addEventListener("click", () => changePage(false).catch(showError));
@@ -83,7 +108,40 @@ get("theme").addEventListener("click", () => {
   get("theme").setAttribute("aria-label", "Switch to " + (dark ? "dark" : "light") + " theme");
 });
 story.bind();
-bindMap(showScope);
+bindMap(showScope, () => targetWorkspace?.currentScope() ?? state.ancestors);
 new ResizeObserver(drawArrows).observe(canvas);
 const initialStory = new URLSearchParams(location.search).get("story");
-loadArtifact().then(() => initialStory ? story.loadStory(initialStory) : showScope([system])).catch(showError);
+function presentTargetScope(scope: StudioItem[], response: MapResponse) {
+  setStoryLink(null);
+  get("story-controls").hidden = true;
+  get("view-title").textContent = "Architecture map";
+  get("map").setAttribute("aria-pressed", "true");
+  get("story").setAttribute("aria-pressed", "false");
+  setMapControls(true);
+  get("cards").classList.add("target-flow-active");
+  const current = scope.at(-1) ?? system;
+  breadcrumbs(showScope, scope, current.id);
+  const kind = itemKind(current, response.coverage?.observed_only);
+  const group = ["component", "layer", "directory", "file_group"].includes(current.kind);
+  selectionHeading(current.display_name ?? current.name, group ? kind + " · includes descendants" : kind);
+  details.append(element("p", "Select an element or open it with Enter or a double-click."));
+  const source = current.source;
+  if (source) details.append(button("Open source",
+    () => explorer.showSource(source, undefined, scope), "detail-btn"));
+  get("previous").hidden = get("more").hidden = true;
+  get("structure-toggle").disabled = false;
+  get("inspector-toggle").disabled = false;
+  if (current.id === system.id) updateOverview(response);
+}
+loadArtifact().then(() => {
+  if (isTarget()) {
+    mountTargetWorkspace(get("cards"), {
+      actions: explorer,
+      onReady: (controller) => { targetWorkspace = controller; },
+      onScopeChange: presentTargetScope,
+    });
+    return;
+  }
+  if (initialStory) return story.loadStory(initialStory);
+  return showScope([system]);
+}).catch(showError);

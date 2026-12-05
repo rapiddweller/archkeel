@@ -1,5 +1,5 @@
-import { createRoot, type Root } from "react-dom/client";
 import { useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
 import {
   Background, Controls, Handle, MarkerType, Position, ReactFlow,
   useEdgesState, useNodesState, type Edge, type Node, type NodeProps,
@@ -7,17 +7,22 @@ import {
 import "@xyflow/react/dist/style.css";
 import "./explorer-react-flow.css";
 import type { DeclaredEntity, DeclaredUml, MapEdge, MapResponse, StudioItem } from "./studio-model.js";
-import { element } from "./studio-dom.js";
+import { WorkspaceRoot, type WorkspaceProps } from "./explorer-workspace.js";
 
 type ComponentNode = Node<{ item: StudioItem }, "component">;
 type GroupNode = Node<{ label: string }, "group">;
-type DiagramNode = ComponentNode | GroupNode;
+export type DiagramNode = ComponentNode | GroupNode;
 type DiagramEdge = Edge<{ relation: MapEdge }>;
-interface Actions {
+type TargetRelation = MapEdge & { target: string };
+export interface FlowActions {
   open(item: StudioItem): Promise<void>;
   select(item: StudioItem): Promise<void>;
   showEvidence(edge: MapEdge): Promise<void>;
   showError(error: unknown): void;
+}
+
+export function mountTargetWorkspace(host: HTMLElement, props: WorkspaceProps) {
+  createRoot(host).render(<WorkspaceRoot {...props} />);
 }
 
 function Component({ data }: NodeProps<ComponentNode>) {
@@ -83,11 +88,28 @@ export async function prepareTargetFlow(response: MapResponse): Promise<DiagramN
   return nodes;
 }
 
-function Diagram({ response, actions, initialNodes, initialEdges }: {
-  response: MapResponse; actions: Actions; initialNodes: DiagramNode[]; initialEdges: DiagramEdge[];
+export function visibleTargetRelations(
+  response: MapResponse, nodes: DiagramNode[], kinds: readonly string[],
+): TargetRelation[] {
+  const ids = new Set(nodes.filter((node) => node.type === "component").map((node) => node.id));
+  return response.edges.filter((relation): relation is TargetRelation =>
+    relation.drawn && relation.target !== null && ids.has(relation.source)
+      && ids.has(relation.target) && kinds.includes(relation.kind));
+}
+
+function Diagram({ response, actions, initialNodes, initialEdges, selected }: {
+  response: MapResponse; actions: FlowActions; initialNodes: DiagramNode[]; initialEdges: DiagramEdge[];
+  selected: string | null;
 }) {
-  const [nodes, , onNodesChange] = useNodesState<DiagramNode>(initialNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState<DiagramNode>(initialNodes.map((node) => ({
+    ...node, selected: node.type === "component" && node.id === selected,
+  })));
   const [edges, , onEdgesChange] = useEdgesState<DiagramEdge>(initialEdges);
+  useEffect(() => {
+    setNodes((current) => current.map((node) => ({
+      ...node, selected: node.type === "component" && node.id === selected,
+    })));
+  }, [selected, setNodes]);
   if (!response.items.length && !response.groups.length) return <p className="map-empty">No components declared yet</p>;
   return <div className="flow-stage" onKeyDownCapture={(event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -222,8 +244,9 @@ function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "cla
   </div>;
 }
 
-function TargetViews({ response, actions, nodes, edges }: {
-  response: MapResponse; actions: Actions; nodes: DiagramNode[]; edges: DiagramEdge[];
+function TargetViews({ response, actions, nodes, edges, selected }: {
+  response: MapResponse; actions: FlowActions; nodes: DiagramNode[]; edges: DiagramEdge[];
+  selected: string | null;
 }) {
   const [view, setView] = useState<"components" | "interfaces" | "classes">("components");
   return <>
@@ -233,25 +256,22 @@ function TargetViews({ response, actions, nodes, edges }: {
         <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}
     </nav> : <p>{response.declared_uml === null ? "UML not declared" : "UML declaration not available"}</p>}
     {view === "components" || !response.declared_uml
-      ? <Diagram response={response} actions={actions} initialNodes={nodes} initialEdges={edges} />
+      ? <Diagram response={response} actions={actions} initialNodes={nodes} initialEdges={edges} selected={selected} />
       : <UmlDiagram uml={response.declared_uml} view={view} />}
   </>;
 }
 
-let root: Root | undefined;
-export function paintTargetFlow(host: HTMLElement, response: MapResponse, actions: Actions, kinds: readonly string[], layout: DiagramNode[]) {
-  root?.unmount();
-  const container = element("section", "", "target-flow");
-  container.setAttribute("aria-label", "Architecture diagram");
-  host.replaceChildren(container);
-  root = createRoot(container);
-  const ids = new Set(layout.filter((node) => node.type === "component").map((node) => node.id));
+export function TargetFlow({ response, actions, kinds, nodes, selected }: {
+  response: MapResponse;
+  actions: FlowActions;
+  kinds: readonly string[];
+  nodes: DiagramNode[];
+  selected: string | null;
+}) {
+  const edges: DiagramEdge[] = visibleTargetRelations(response, nodes, kinds).map((relation) =>
+    ({ id: relation.id, source: relation.source, target: relation.target, label: relation.title ?? relation.kind,
+      markerEnd: { type: MarkerType.Arrow }, style: { strokeDasharray: "6 4" }, data: { relation } }));
   const saved = positions.get(`${response.snapshot}:${response.parent}`);
-  const nodes = layout.map((node) => ({ ...node, position: saved?.get(node.id) ?? node.position }));
-  const edges: DiagramEdge[] = response.edges.flatMap((relation) =>
-    relation.drawn && relation.target !== null && ids.has(relation.source) && ids.has(relation.target) && kinds.includes(relation.kind)
-      ? [{ id: relation.id, source: relation.source, target: relation.target, label: relation.title ?? relation.kind,
-        markerEnd: { type: MarkerType.Arrow }, style: { strokeDasharray: "6 4" }, data: { relation } }] : []);
-  root.render(<TargetViews response={response} actions={actions} nodes={nodes} edges={edges} />);
-  return new Set(edges.map((edge) => edge.id));
+  const positioned = nodes.map((node) => ({ ...node, position: saved?.get(node.id) ?? node.position }));
+  return <TargetViews response={response} actions={actions} nodes={positioned} edges={edges} selected={selected} />;
 }

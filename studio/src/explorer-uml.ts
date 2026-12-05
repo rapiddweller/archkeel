@@ -1,12 +1,14 @@
 import { button, cards, element, get, showError } from "./studio-dom.js";
 import { api } from "./studio-api.js";
 import type { Page } from "./studio-api.js";
-import type { StudioItem } from "./studio-model.js";
+import type { MapResponse, StudioItem } from "./studio-model.js";
 import { artifactNow, known, pageTrails, state, system } from "./studio-state.js";
 
 export interface CardActions {
-  open(item: StudioItem): Promise<void>;
-  select(item: StudioItem): Promise<void>;
+  open(item: StudioItem, ancestors?: StudioItem[]): Promise<void>;
+  select(
+    item: StudioItem, active?: () => boolean, response?: MapResponse | null, scope?: StudioItem[],
+  ): Promise<void>;
   drawArrows(): void;
 }
 

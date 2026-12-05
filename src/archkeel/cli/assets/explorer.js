@@ -70,13 +70,13 @@ export function updateOverview({ coverage: published }) {
         details.append(element("h3", "Observed external imports"), element("p", names));
     }
 }
-export function breadcrumbs(showScope, chain) {
+export function breadcrumbs(showScope, chain, activeScope = state.ancestors.at(-1)?.id) {
     const nav = get("breadcrumbs");
     nav.replaceChildren();
     chain.forEach((item, index) => {
         if (index > 0)
             nav.append(element("span", "/", "muted"));
-        if (index === chain.length - 1 && item.id === state.ancestors.at(-1)?.id) {
+        if (index === chain.length - 1 && item.id === activeScope) {
             const name = item.display_name ?? item.name;
             const current = element("strong", name, undefined, name);
             current.setAttribute("aria-current", "page");
@@ -151,17 +151,18 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             layer.append(path, hit);
         }
     }
-    async function open(item) {
+    async function open(item, ancestors = state.ancestors) {
         if (canOpenScope(item)) {
-            await showScope(mapParents(item));
+            await showScope(mapParents(item, ancestors));
         }
         else if (item.source) {
-            await showSource(item.source);
+            await showSource(item.source, undefined, ancestors);
         }
     }
-    async function select(item) {
-        const request = ++state.request;
-        state.selected = item.id;
+    async function select(item, active, targetMap = mapView.response, scope = state.ancestors) {
+        const request = active ? state.request : ++state.request;
+        if (!isTarget())
+            state.selected = item.id;
         if (get("map").getAttribute("aria-pressed") !== "true")
             inspector(true);
         focusMap(item.id);
@@ -169,7 +170,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             card.setAttribute("aria-pressed", String(card.dataset.element === item.id));
         }
         const group = ["component", "layer", "directory", "file_group"].includes(item.kind);
-        const kind = itemKind(item, mapView.response?.coverage?.observed_only);
+        const kind = itemKind(item, targetMap?.coverage?.observed_only);
         selectionHeading(item.display_name ?? item.name, group ? kind + " · includes descendants" : kind);
         details.append(element("p", `Identity: ${item.id}`, "meta"));
         if (item.display_name !== undefined && item.display_name !== item.name) {
@@ -178,7 +179,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const signature = declaredSignature(item);
         if (signature)
             details.append(element("p", signature, "meta"));
-        const coverage = isTarget() ? undefined : mapView.response?.coverage;
+        const coverage = isTarget() ? undefined : targetMap?.coverage;
         const coverageNote = coverage?.complete === true && !coverage.truncated
             ? "Topology complete within the scan scope." : "Snapshot coverage incomplete or unknown; connections may be missing.";
         if (!isTarget())
@@ -202,7 +203,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));
         async function openCalls(cursor = "", view = ++state.view) {
             const result = await api("relations", { element: item.id, scope: "unlinked_calls", cursor, limit: 30 });
-            if (state.request !== request || state.view !== view)
+            if ((active ? !active() : state.request !== request) || state.view !== view)
                 return;
             if (!cursor) {
                 selectionHeading(item.name, "Unlinked call sites");
@@ -227,7 +228,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             details.append(button("Open " + item.kind, () => open(item), "detail-btn"));
         }
         if (item.source)
-            details.append(button("Open source", () => showSource(item.source), "detail-btn"));
+            details.append(button("Open source", () => showSource(item.source, undefined, scope), "detail-btn"));
         appendSelectionNotes(item, showAggregates);
         if (derivedMapGroup(item))
             return;
@@ -237,7 +238,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         const overviewView = state.view;
         async function load(cursor = "") {
             const result = await api("relations", { element: item.id, limit: 30, cursor });
-            if (state.request !== request || state.view !== overviewView)
+            if ((active ? !active() : state.request !== request) || state.view !== overviewView)
                 return;
             for (const edge of result.items) {
                 const endpoints = relationDirection(edge);
@@ -257,9 +258,9 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         }
         await load();
     }
-    function appendRelation(relation) {
+    function appendRelation(relation, backScope = state.ancestors) {
         const text = relationDirection(relation) + " · " + relationLabel(relation);
-        const link = button(text, () => showEvidence(relation), "detail-btn");
+        const link = button(text, () => showEvidence(relation, backScope), "detail-btn");
         details.append(breakPath(link, text));
         const target = relation.target ? known.get(relation.target) : undefined;
         const signature = target && declaredSignature(target);
@@ -268,7 +269,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         if (relation.evidence_ids?.length)
             details.append(element("p", relation.evidence_ids.join(", "), "meta"));
     }
-    function showRelationList(edges, title, scope, shown) {
+    function showRelationList(edges, title, scope, shown, backScope = state.ancestors) {
         ++state.request;
         inspector(true);
         selectionHeading(title, "Relations");
@@ -287,23 +288,23 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
                 }
                 for (const edge of scope.edges.filter((edge) => edge.scope_class === kind)) {
                     const text = `${originLabels[edge.origin]} · ${edge.resolution} · ${shown.has(edge.id) ? "Shown" : "Not drawn"} · ${mapEdgeName(edge)}`;
-                    section.append(breakPath(button("", () => showEvidence(edge), "detail-btn"), text));
+                    section.append(breakPath(button("", () => showEvidence(edge, backScope), "detail-btn"), text));
                 }
                 details.append(section);
             }
         }
         else
             for (const edge of edges)
-                appendRelation(edge);
+                appendRelation(edge, backScope);
         details.focus({ preventScroll: true });
     }
-    async function showAggregates(edges, title) {
+    async function showAggregates(edges, title, backScope = state.ancestors) {
         const request = ++state.request;
         inspector(true);
         selectionHeading(title, "Relations");
         for (const edge of edges) {
             if (!edge.aggregate_id) {
-                appendRelation(edge);
+                appendRelation(edge, backScope);
                 continue;
             }
             let cursor = "";
@@ -320,15 +321,15 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
                         details.append(element("p", label + " · " + origin.total + " relations · " + origin.count + " recorded", "meta"));
                     }
                 for (const relation of result.items)
-                    appendRelation(relation);
+                    appendRelation(relation, backScope);
                 cursor = result.next_cursor;
             } while (cursor);
         }
         details.focus({ preventScroll: true });
     }
-    async function showEvidence(edge) {
+    async function showEvidence(edge, backScope = state.ancestors) {
         if (edge.aggregate && edge.aggregate_id)
-            return showAggregates([edge], relationDirection(edge));
+            return showAggregates([edge], relationDirection(edge), backScope);
         const request = ++state.request;
         inspector(true);
         const result = await api("evidence", { relation: edge.id, limit: 30 });
@@ -370,7 +371,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             for (const item of page.items) {
                 const role = item.role === "call_site" ? "Call site · " : item.role === "declaration" ? "Declaration · " : "";
                 const text = role + item.path + ":" + item.line;
-                const link = button(text, () => showSource(item.reference), "detail-btn");
+                const link = button(text, () => showSource(item.reference, undefined, backScope), "detail-btn");
                 details.append(breakPath(link, text));
             }
             if (page.next_cursor) {
@@ -387,7 +388,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         await appendEvidence(result);
         details.focus({ preventScroll: true });
     }
-    async function showSource(reference, start) {
+    async function showSource(reference, start, backScope = state.ancestors) {
         const request = ++state.request;
         stopStoryPlayback();
         const result = await fetchSource(reference, 32, start);
@@ -413,10 +414,10 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         }
         source.append(code);
         if (result.start > 1) {
-            source.append(button("Previous lines", () => showSource(reference, Math.max(1, result.start - 32))));
+            source.append(button("Previous lines", () => showSource(reference, Math.max(1, result.start - 32), backScope)));
         }
         if (result.lines.length === 32) {
-            source.append(button("Next lines", () => showSource(reference, result.start + 32)));
+            source.append(button("Next lines", () => showSource(reference, result.start + 32, backScope)));
         }
         cards.replaceChildren(source);
         get("previous").hidden = get("more").hidden = true;
@@ -429,7 +430,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             get("breadcrumbs").replaceChildren(button("Story", reopenStory), element("span", "/", "muted"), element("strong", "Source"));
         }
         else {
-            details.append(button("Back to scope", () => showScope(state.ancestors), "detail-btn"));
+            details.append(button("Back to scope", () => showScope(backScope), "detail-btn"));
         }
     }
     async function showSymbol(item, request) {

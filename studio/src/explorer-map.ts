@@ -4,23 +4,20 @@ import { artifactNow, known, pageTrails, state, system } from "./studio-state.js
 import { bindMapPanes, inspector, structure, zoomMap, showMapPanes } from "./explorer-map-layout.js";
 import { paintDiagram, prepareDiagram, type DiagramPaint } from "./explorer-map-diagram.js";
 import { describeCounts, edgeRelations } from "./explorer-map-edges.js";
-import { chooseFacet, facetRefusal, facets, mapView, onRepaint, relationLabel } from "./explorer-map-view.js";
+import {
+  chooseFacet, facets, mapSearchArgs, mapView, onRepaint, paintFacets, relationLabel,
+} from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, paintCards, type CardActions } from "./explorer-uml.js";
-import { paintTargetFlow, prepareTargetFlow } from "./explorer-react-flow.js";
-import { activeFacet } from "./explorer-map-view.js";
-export { prepareTargetFlow } from "./explorer-react-flow.js";
+export { mountTargetWorkspace, prepareTargetFlow } from "./explorer-react-flow.js";
+export { mapSearchArgs };
+export type { WorkspaceController } from "./explorer-workspace.js";
 
 export type MapActions = CardActions & {
   showEvidence(edge: StudioEdge): Promise<void>;
   showAggregates(edges: StudioEdge[], title: string): Promise<void>;
   showRelationList(edges: StudioEdge[], title: string, scope?: MapResponse, shown?: ReadonlySet<string>): void;
 };
-
-export function mapSearchArgs(parent: string, text: string) {
-  return mapView.response?.scope_truncated && mapView.response.parent === parent
-    ? { text, parent } : { text };
-}
 
 export function setStoryLink(id: string | null) {
   const url = new URL(location.href);
@@ -44,18 +41,21 @@ export function setMapTree(current: StudioItem, response: { items: StudioItem[] 
   paintStructure({ parent: current.id, items: query ? [] : response.items }, actions);
 }
 
-export function mapParents(item: StudioItem) {
+export function mapParents(item: StudioItem, scope = state.ancestors) {
   if (item.stub) return [system, ...(item.context ?? []), { ...item, stub: false }];
-  const index = state.ancestors.findIndex((ancestor) => ancestor.id === item.id);
-  if (index >= 0) return state.ancestors.slice(0, index + 1);
-  const current = state.ancestors.at(-1)?.id ?? system.id;
-  const ancestors: StudioItem[] = [];
+  const index = scope.findIndex((ancestor) => ancestor.id === item.id);
+  if (index >= 0) return scope.slice(0, index + 1);
+  const current = scope.at(-1)?.id ?? system.id;
+  const parents: StudioItem[] = [];
   let owner = known.get(item.parent ?? "");
-  while (owner && owner.id !== current && !state.ancestors.includes(owner) && !ancestors.includes(owner)) {
-    ancestors.unshift(owner);
-    owner = known.get(owner.parent ?? "");
+  while (owner) {
+    const parent = owner;
+    if (parent.id === current || scope.some((ancestor) => ancestor.id === parent.id)
+        || parents.some((ancestor) => ancestor.id === parent.id)) break;
+    parents.unshift(parent);
+    owner = known.get(parent.parent ?? "");
   }
-  return [...state.ancestors, ...ancestors.filter(canOpenScope), item];
+  return [...scope, ...parents.filter(canOpenScope), item];
 }
 
 export function unknownCalls(item: StudioItem, compact = false) {
@@ -147,19 +147,8 @@ export function focusMap(id: string | null) {
 
 }
 
-function paintFacets(response: MapResponse, selected: DiagramPaint["facet"]) {
-  const observedOnly = response.coverage?.observed_only === true;
-  for (const node of get("map-facets").querySelectorAll<HTMLButtonElement>("button")) {
-    const id = facets.find((facet) => facet.id === node.dataset.facet)!.id;
-    const refusal = facetRefusal(id, artifactNow().kind, observedOnly);
-    node.disabled = refusal !== null;
-    node.setAttribute("aria-pressed", String(id === selected));
-    node.title = refusal ?? (id === "diff" ? "Diff is shown in the Native report" : "Show " + node.textContent!.toLowerCase() + " relations");
-  }
-}
-
 function setCounter(response: MapResponse, paint: DiagramPaint, actions: MapActions) {
-  paintFacets(response, paint.facet);
+  paintFacets(response, artifactNow().kind);
   notice.querySelector(".map-summary")?.remove();
   if (!response.edges.length && paint.facet === "structure") return;
   const coverage = response.coverage;
@@ -169,31 +158,17 @@ function setCounter(response: MapResponse, paint: DiagramPaint, actions: MapActi
     () => actions.showRelationList(response.edges, "Map relations", response, paint.shown), "map-summary"));
 }
 
-export function showMapResponse(response: MapResponse, actions: MapActions, prepared: Awaited<ReturnType<typeof prepareMap>> | null, targetLayout: Awaited<ReturnType<typeof prepareTargetFlow>> | null) {
+export function showMapResponse(
+  response: MapResponse, actions: MapActions,
+  prepared: Awaited<ReturnType<typeof prepareMap>> | null,
+) {
   mapView.response = response;
   for (const stub of response.stubs) {
     for (const node of stub.context ?? []) if (!known.has(node.id)) known.set(node.id, node);
     if (!known.has(stub.id)) known.set(stub.id, stub);
   }
   for (const item of [...response.groups, ...response.items]) known.set(item.id, item);
-  cards.classList.toggle("target-flow-active", artifactNow().kind === "target");
-  if (artifactNow().kind === "target") {
-    if (!targetLayout) throw new Error("The Target layout is unavailable.");
-    const repaint = () => {
-      const facet = activeFacet(response, "target");
-      const kinds = facets.find((entry) => entry.id === facet)?.kinds ?? [];
-      paintFacets(response, facet);
-      const shown = paintTargetFlow(cards, response, { ...actions, showError }, kinds, targetLayout);
-      notice.replaceChildren(button(`${response.edges.length} declared relations · View all`,
-        () => actions.showRelationList(response.edges, "Map relations", response, shown), "map-summary"));
-    };
-    onRepaint(repaint);
-    paintStructure(response, actions);
-    repaint();
-    get("structure-toggle").disabled = false;
-    get("inspector-toggle").disabled = false;
-    return;
-  }
+  cards.classList.remove("target-flow-active");
   if (response.scope_truncated && response.module_total != null) {
     notice.textContent = response.module_total.toLocaleString() + " indexed modules · Search this scope to find any module.";
   } else if (response.module_overview && response.module_total != null) {
@@ -222,7 +197,10 @@ export function showMapResponse(response: MapResponse, actions: MapActions, prep
   zoomMap(0);
 }
 
-export function bindMap(showScope: (ancestors: StudioItem[]) => Promise<void>) {
+export function bindMap(
+  showScope: (ancestors: StudioItem[]) => Promise<void>,
+  currentScope: () => StudioItem[] = () => state.ancestors,
+) {
   bindMapPanes();
   for (const facet of facets) {
     const choice = button(facet.label, () => {
@@ -239,8 +217,8 @@ export function bindMap(showScope: (ancestors: StudioItem[]) => Promise<void>) {
     get("map-" + mode).addEventListener("click", () => {
       if (mapView.mode === mode) return;
       mapView.mode = mode;
-      pageTrails.delete(state.ancestors.at(-1)?.id ?? system.id);
-      showScope(state.ancestors).catch(showError);
+      pageTrails.delete(currentScope().at(-1)?.id ?? system.id);
+      showScope(currentScope()).catch(showError);
     });
   }
   cards.addEventListener("click", (event) => {

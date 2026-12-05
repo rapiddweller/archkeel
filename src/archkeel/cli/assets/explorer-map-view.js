@@ -1,4 +1,5 @@
 import { known } from "./studio-state.js";
+import { get } from "./studio-dom.js";
 export const mapView = { mode: "components", response: null };
 let chosenFacet = null;
 let repaintMap = null;
@@ -8,6 +9,10 @@ export function chooseFacet(id) {
 }
 export function onRepaint(action) {
     repaintMap = action;
+}
+export function mapSearchArgs(parent, text, response = mapView.response) {
+    return response?.scope_truncated && response.parent === parent
+        ? { text, parent } : { text };
 }
 // A facet selects published relation kinds. It never computes a relation.
 export const facets = [
@@ -124,4 +129,17 @@ export function activeFacet(response, artifact) {
     const found = facets.find((facet) => facet.kinds.length && offered(facet.id) && response.edges.some((edge) => edge.drawn && edge.scope_class === "internal" && edge.target !== null && edge.source !== edge.target
         && facet.kinds.includes(edge.kind)));
     return found?.id ?? "structure";
+}
+export function paintFacets(response, artifact) {
+    const selected = activeFacet(response, artifact);
+    for (const node of get("map-facets").querySelectorAll("button")) {
+        const facet = facets.find((item) => item.id === node.dataset.facet);
+        if (!facet)
+            continue;
+        const refusal = facetRefusal(facet.id, artifact, response.coverage?.observed_only === true);
+        node.disabled = refusal !== null;
+        node.setAttribute("aria-pressed", String(facet.id === selected));
+        node.title = refusal ?? (facet.id === "diff"
+            ? "Diff is shown in the Native report" : "Show " + facet.label.toLowerCase() + " relations");
+    }
 }

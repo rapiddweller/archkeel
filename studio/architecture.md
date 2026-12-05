@@ -5,10 +5,14 @@ Studio presents the system model and checked stories. The core decides architect
 `explorer-startup.ts` is the only page entry. It binds page controls and connects feature actions
 before it opens the first view. Other modules do not import it.
 
-Navigation reads the map view and requests focused connections. The map receives actions to open
-scopes, select items and inspect evidence. Navigation adds the story panel after the map notes.
-Story receives actions to inspect evidence and open source. The feature modules do not import
-navigation.
+The Target Workspace root owns its scope, snapshot revision, selection and request sequence. It
+uses the existing map-scope loader and React Flow component. Startup mounts it after artifact
+identification.
+
+Other artifact views keep the existing navigation and state modules. Navigation requests focused
+connections. The map receives actions to open scopes, select items and inspect evidence. Navigation
+adds the story panel after the map notes. Story receives actions to inspect evidence and open source.
+The feature modules do not import navigation.
 
 The navigation reads the artifact kind of the overview once at start (`explorer-artifact.ts`).
 The map draws the relations of one facet from the published records (`explorer-map-edges.ts`).

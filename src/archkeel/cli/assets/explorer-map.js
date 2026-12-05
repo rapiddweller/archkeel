@@ -3,16 +3,11 @@ import { artifactNow, known, pageTrails, state, system } from "./studio-state.js
 import { bindMapPanes, inspector, structure, zoomMap, showMapPanes } from "./explorer-map-layout.js";
 import { paintDiagram, prepareDiagram } from "./explorer-map-diagram.js";
 import { describeCounts, edgeRelations } from "./explorer-map-edges.js";
-import { chooseFacet, facetRefusal, facets, mapView, onRepaint, relationLabel } from "./explorer-map-view.js";
+import { chooseFacet, facets, mapSearchArgs, mapView, onRepaint, paintFacets, relationLabel, } from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, paintCards } from "./explorer-uml.js";
-import { paintTargetFlow, prepareTargetFlow } from "./explorer-react-flow.js";
-import { activeFacet } from "./explorer-map-view.js";
-export { prepareTargetFlow } from "./explorer-react-flow.js";
-export function mapSearchArgs(parent, text) {
-    return mapView.response?.scope_truncated && mapView.response.parent === parent
-        ? { text, parent } : { text };
-}
+export { mountTargetWorkspace, prepareTargetFlow } from "./explorer-react-flow.js";
+export { mapSearchArgs };
 export function setStoryLink(id) {
     const url = new URL(location.href);
     if (id)
@@ -36,20 +31,24 @@ export function setMapTree(current, response, query, actions) {
     get("structure-toggle").disabled = Boolean(query);
     paintStructure({ parent: current.id, items: query ? [] : response.items }, actions);
 }
-export function mapParents(item) {
+export function mapParents(item, scope = state.ancestors) {
     if (item.stub)
         return [system, ...(item.context ?? []), { ...item, stub: false }];
-    const index = state.ancestors.findIndex((ancestor) => ancestor.id === item.id);
+    const index = scope.findIndex((ancestor) => ancestor.id === item.id);
     if (index >= 0)
-        return state.ancestors.slice(0, index + 1);
-    const current = state.ancestors.at(-1)?.id ?? system.id;
-    const ancestors = [];
+        return scope.slice(0, index + 1);
+    const current = scope.at(-1)?.id ?? system.id;
+    const parents = [];
     let owner = known.get(item.parent ?? "");
-    while (owner && owner.id !== current && !state.ancestors.includes(owner) && !ancestors.includes(owner)) {
-        ancestors.unshift(owner);
-        owner = known.get(owner.parent ?? "");
+    while (owner) {
+        const parent = owner;
+        if (parent.id === current || scope.some((ancestor) => ancestor.id === parent.id)
+            || parents.some((ancestor) => ancestor.id === parent.id))
+            break;
+        parents.unshift(parent);
+        owner = known.get(parent.parent ?? "");
     }
-    return [...state.ancestors, ...ancestors.filter(canOpenScope), item];
+    return [...scope, ...parents.filter(canOpenScope), item];
 }
 export function unknownCalls(item, compact = false) {
     const total = item.recorded_calls;
@@ -138,18 +137,8 @@ export function focusMap(id) {
         edge.classList.toggle("dim", selection !== null && !relations.some((relation) => mapContains(selection, relation.source) || mapContains(selection, relation.target)));
     }
 }
-function paintFacets(response, selected) {
-    const observedOnly = response.coverage?.observed_only === true;
-    for (const node of get("map-facets").querySelectorAll("button")) {
-        const id = facets.find((facet) => facet.id === node.dataset.facet).id;
-        const refusal = facetRefusal(id, artifactNow().kind, observedOnly);
-        node.disabled = refusal !== null;
-        node.setAttribute("aria-pressed", String(id === selected));
-        node.title = refusal ?? (id === "diff" ? "Diff is shown in the Native report" : "Show " + node.textContent.toLowerCase() + " relations");
-    }
-}
 function setCounter(response, paint, actions) {
-    paintFacets(response, paint.facet);
+    paintFacets(response, artifactNow().kind);
     notice.querySelector(".map-summary")?.remove();
     if (!response.edges.length && paint.facet === "structure")
         return;
@@ -158,7 +147,7 @@ function setCounter(response, paint, actions) {
     const label = facets.find((facet) => facet.id === paint.facet).label;
     notice.append(button(describeCounts(label, paint.counts, incomplete), () => actions.showRelationList(response.edges, "Map relations", response, paint.shown), "map-summary"));
 }
-export function showMapResponse(response, actions, prepared, targetLayout) {
+export function showMapResponse(response, actions, prepared) {
     mapView.response = response;
     for (const stub of response.stubs) {
         for (const node of stub.context ?? [])
@@ -169,24 +158,7 @@ export function showMapResponse(response, actions, prepared, targetLayout) {
     }
     for (const item of [...response.groups, ...response.items])
         known.set(item.id, item);
-    cards.classList.toggle("target-flow-active", artifactNow().kind === "target");
-    if (artifactNow().kind === "target") {
-        if (!targetLayout)
-            throw new Error("The Target layout is unavailable.");
-        const repaint = () => {
-            const facet = activeFacet(response, "target");
-            const kinds = facets.find((entry) => entry.id === facet)?.kinds ?? [];
-            paintFacets(response, facet);
-            const shown = paintTargetFlow(cards, response, { ...actions, showError }, kinds, targetLayout);
-            notice.replaceChildren(button(`${response.edges.length} declared relations · View all`, () => actions.showRelationList(response.edges, "Map relations", response, shown), "map-summary"));
-        };
-        onRepaint(repaint);
-        paintStructure(response, actions);
-        repaint();
-        get("structure-toggle").disabled = false;
-        get("inspector-toggle").disabled = false;
-        return;
-    }
+    cards.classList.remove("target-flow-active");
     if (response.scope_truncated && response.module_total != null) {
         notice.textContent = response.module_total.toLocaleString() + " indexed modules · Search this scope to find any module.";
     }
@@ -216,7 +188,7 @@ export function showMapResponse(response, actions, prepared, targetLayout) {
     focusMap(state.selected);
     zoomMap(0);
 }
-export function bindMap(showScope) {
+export function bindMap(showScope, currentScope = () => state.ancestors) {
     bindMapPanes();
     for (const facet of facets) {
         const choice = button(facet.label, () => {
@@ -234,8 +206,8 @@ export function bindMap(showScope) {
             if (mapView.mode === mode)
                 return;
             mapView.mode = mode;
-            pageTrails.delete(state.ancestors.at(-1)?.id ?? system.id);
-            showScope(state.ancestors).catch(showError);
+            pageTrails.delete(currentScope().at(-1)?.id ?? system.id);
+            showScope(currentScope()).catch(showError);
         });
     }
     cards.addEventListener("click", (event) => {
