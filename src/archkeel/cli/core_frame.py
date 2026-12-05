@@ -46,6 +46,7 @@ from .core_json import (
 from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
+from .core_json import unique_fields as _unique
 from .core_output import read_html
 from .core_schema import check_frame, check_refusal, frame_variants
 from .core_topology import Topology, frame_topology, require_topology
@@ -230,17 +231,6 @@ class CoreFrame:
         """The code digest of the core that wrote the frame."""
 
         return self.engine.removeprefix("archkeel-core ")
-
-
-def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """One JSON object without a repeated key (#1099): a repeated rule id must not let the last
-    status win, so the frame is hostile."""
-    found: dict[str, object] = {}
-    for key, value in pairs:
-        if key in found:
-            raise CoreError(f"the core frame repeats the key {key!r}")
-        found[key] = value
-    return found
 
 
 def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str, object]]:

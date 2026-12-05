@@ -21,6 +21,8 @@ pub(crate) struct Graph {
     pub(crate) entities: Vec<Entity>,
     pub(crate) relationships: Vec<Relationship>,
     pub(crate) scopes: Vec<TargetScope>,
+    pub(crate) directory_owners: usize,
+    pub(crate) directory_requirements: usize,
     /// The ids of the module inventory, the layout rules and the external scopes, in this order.
     pub(crate) physical_ids: Vec<ItemId>,
     /// The ids of the public API entries.
@@ -81,7 +83,10 @@ pub(crate) fn validate(graph: &Graph) -> Parsed<()> {
     graph
         .entities
         .iter()
-        .try_for_each(|entity| entity_shape(graph, entity))?;
+        .enumerate()
+        .try_for_each(|(index, entity)| {
+            entity_shape(graph, entity, index < graph.directory_owners)
+        })?;
     planned_identities(graph)?;
     if graph.api_public_and_planned {
         return fail("a component API entry cannot be public and planned");
@@ -89,7 +94,10 @@ pub(crate) fn validate(graph: &Graph) -> Parsed<()> {
     graph
         .relationships
         .iter()
-        .try_for_each(|edge| relationship(graph, edge))?;
+        .enumerate()
+        .try_for_each(|(index, edge)| {
+            relationship(graph, edge, index < graph.directory_requirements)
+        })?;
     scopes(graph)?;
     let mut seen = ids;
     for id in &graph.physical_ids {
@@ -118,7 +126,7 @@ fn record_ids(graph: &Graph) -> Vec<&ItemId> {
 }
 
 /// The checks of one entity, in both loops of `_validate_entities`.
-fn entity_shape(graph: &Graph, entity: &Entity) -> Parsed<()> {
+fn entity_shape(graph: &Graph, entity: &Entity, directory_owner: bool) -> Parsed<()> {
     if entity.id.0.is_empty() || entity.qualified_name.is_empty() || entity.language.is_empty() {
         return fail("empty entity identity");
     }
@@ -162,7 +170,9 @@ fn entity_shape(graph: &Graph, entity: &Entity) -> Parsed<()> {
     if entity.kind == EntityKind::EnumLiteral && (!enum_parent || !entity.modifiers.is_empty()) {
         return fail("enum literal needs an enumeration parent and no modifiers");
     }
-    provenance(&entity.evidence_ids, &entity.provenance)?;
+    if !directory_owner {
+        provenance(&entity.evidence_ids, &entity.provenance)?;
+    }
     if !entity.definition_contexts.is_empty() {
         return fail("definition contexts describe observed source declarations");
     }
@@ -207,7 +217,7 @@ fn planned_identities(graph: &Graph) -> Parsed<()> {
     Ok(())
 }
 
-fn relationship(graph: &Graph, edge: &Relationship) -> Parsed<()> {
+fn relationship(graph: &Graph, edge: &Relationship, directory_requirement: bool) -> Parsed<()> {
     let source =
         find(graph, &edge.source_id).ok_or_else(|| invalid("unknown relationship source"))?;
     let target = match &edge.target_id {
@@ -233,7 +243,11 @@ fn relationship(graph: &Graph, edge: &Relationship) -> Parsed<()> {
     if target.is_none() {
         return fail("Target relationship needs a declared endpoint");
     }
-    provenance(&edge.evidence_ids, &edge.provenance)
+    if directory_requirement {
+        Ok(())
+    } else {
+        provenance(&edge.evidence_ids, &edge.provenance)
+    }
 }
 
 fn classifier_edge(kind: RelationshipKind, source: &Entity, target: Option<&Entity>) -> Parsed<()> {

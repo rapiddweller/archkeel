@@ -64,6 +64,16 @@ class RequestMismatch(CoreError):
     """The frame does not bind to the request or its current contract bytes."""
 
 
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject repeated keys in a Core JSON object."""
+    found: dict[str, object] = {}
+    for key, value in pairs:
+        if key in found:
+            raise CoreError(f"the core JSON repeats the key {key!r}")
+        found[key] = value
+    return found
+
+
 def as_object(value: object, where: str) -> dict[str, object]:
     """An object with string keys, else `CoreError`."""
     if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):

@@ -34,6 +34,10 @@ SCAN_PROTOCOL: Final = "archkeel-core-scan-2"
 # stops it after `_TIMEOUT_SECONDS` of silence, so a long cold compiler-facts build is no timeout
 # and a hung collector is. The ceiling bounds a core that moves and never answers.
 _HEARTBEAT: Final = b"archkeel-core-heartbeat\n"
+# The largest measured frame of this repository is 73 MB (the Explorer scan of ArchKeel itself).
+# The bound is seven times that: a larger frame would not fit the shell heap in any case.
+SCAN_RESPONSE_BYTES: Final = 512 << 20
+_CHUNK_BYTES: Final = 1 << 20
 _TIMEOUT_SECONDS: Final = 600
 _CEILING_SECONDS: Final = 2 * 3600
 # Git calls have no heartbeat: they keep one fixed limit.
@@ -152,12 +156,15 @@ def exchange(
     *,
     arguments: tuple[str, ...] = (),
     output: BinaryIO | None = None,
+    max_output_bytes: int | None = None,
 ) -> tuple[bytes, int]:
     """Run the core with one encoded request and a time limit, and give its standard output and exit
     code. Exit 2 (no frame) is a `CoreError`. A caller that wants the standard error of a run that
     gave a frame (the timings of #659) passes a list; the bytes are appended to it.
     A stream destination keeps large worker output outside the shell heap. Progress is not shown
     here: the caller wraps the call in `scan_progress`, so the line names the scanned root."""
+    if max_output_bytes is not None and (max_output_bytes < 1 or output is not None):
+        raise ValueError("the output byte limit requires a positive size and a captured response")
     try:
         process = subprocess.Popen(
             [binary, kind, *arguments],
@@ -171,6 +178,7 @@ def exchange(
     last_beat = [monotonic()]
     pieces: dict[str, bytes] = {}
     errors: list[bytes] = []
+    oversized = threading.Event()
 
     def read_stderr() -> None:
         assert process.stderr is not None
@@ -181,7 +189,18 @@ def exchange(
 
     def read_stdout() -> None:
         assert process.stdout is not None
-        pieces["out"] = process.stdout.read()
+        if max_output_bytes is None:
+            pieces["out"] = process.stdout.read()
+        else:
+            chunks: list[bytes] = []
+            size = 0
+            while chunk := os.read(process.stdout.fileno(), _CHUNK_BYTES):
+                chunks.append(chunk)
+                size += len(chunk)
+                if size > max_output_bytes:
+                    oversized.set()
+                    break
+            pieces["out"] = b"".join(chunks)
 
     def write_stdin() -> None:
         assert process.stdin is not None
@@ -200,7 +219,7 @@ def exchange(
     while process.poll() is None:
         now = monotonic()
         silent = now - last_beat[0] > _TIMEOUT_SECONDS
-        if silent or now - started > _CEILING_SECONDS:
+        if silent or now - started > _CEILING_SECONDS or oversized.is_set():
             if sys.platform == "win32":
                 try:
                     subprocess.run(
@@ -220,11 +239,17 @@ def exchange(
                 except ProcessLookupError:
                     pass
             process.wait()
+            if oversized.is_set():
+                for thread in threads:
+                    thread.join()
+                raise CoreError("the core response exceeds the output byte limit")
             what = f"{_TIMEOUT_SECONDS} s of silence" if silent else f"{_CEILING_SECONDS} s"
             raise CoreError(f"the core did not answer in {what}")
         sleep(min(0.05, _TIMEOUT_SECONDS / 4))
     for thread in threads:
         thread.join()
+    if oversized.is_set():
+        raise CoreError("the core response exceeds the output byte limit")
 
     stdout, stderr, code = pieces.get("out", b""), b"".join(errors), process.returncode
     if stderr_sink is not None:

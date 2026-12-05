@@ -13,6 +13,32 @@ from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
+def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
+    return {
+        "snapshot": "story-fixture",
+        "parent": "system",
+        "view": "components",
+        "coverage": {},
+        "items": items,
+        "groups": [],
+        "scope_chain": [],
+        "stubs": [],
+        "edges": [],
+        "scope_counts": {
+            "internal": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "boundary": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "external": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "untargeted": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+        },
+        "total": len(items),
+        "next_cursor": None,
+        "group_total": 0,
+        "stub_total": 0,
+        "edge_total": 0,
+        "scope_complete": True,
+    }
+
+
 def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatch) -> None:
     steps = [
         {
@@ -53,16 +79,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args: {
-            "coverage": {},
-            "items": [],
-            "groups": [],
-            "edges": [],
-            "total": 0,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        },
+        lambda *args, **options: _map_reply([]),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -203,6 +220,8 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
     story = {
         "id": "example",
         "title": "Example",
+        "chapters": [],
+        "coverage": {},
         "steps": [
             {
                 "node": "app.first",
@@ -212,10 +231,15 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
         ],
     }
     reply_fields = iter(
-        [{"lines": [42]}, {"truncated_lines": [3]}, {"truncated_lines": None}, None]
+        [
+            {"lines": [42]}, {"truncated_lines": [3]}, {"truncated_lines": None},
+            {"start": 2}, {"lines": ["x"] * 33}, {"truncated_lines": [1, 1]}, None,
+        ]
     )
 
     def source_reply(path, root, operation, arguments):
+        if operation == "overview":
+            return query(path, root, operation, arguments)
         assert operation == "source"
         assert arguments["reference"] == reference
         reply = query(path, root, operation, arguments)
@@ -240,7 +264,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     invalid = (
                         "document.getElementById('notice').textContent === 'Invalid source reply.'"
                     )
-                    for _ in range(3):
+                    for _ in range(6):
                         page.evaluate("document.getElementById('notice').replaceChildren()")
                         page.evaluate(link + ".click()")
                         page.wait(invalid)
@@ -292,17 +316,8 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
             raise ValueError("story storage unavailable")
         return [{"id": "example", "title": "Example"}]
 
-    def query(path, root, operation, args):
-        return {
-            "coverage": {},
-            "items": [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}],
-            "groups": [],
-            "edges": [],
-            "total": 1,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        }
+    def query(path, root, operation, args, **options):
+        return _map_reply([{"id": "part", "name": "Part", "kind": "component", "parent": "system"}])
 
     monkeypatch.setattr(core_explorer_http, "list_stories", stories)
     monkeypatch.setattr(core_explorer_http, "query", query)
@@ -354,16 +369,7 @@ def test_late_story_response_does_not_replace_newer_architecture(
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args: {
-            "coverage": {},
-            "items": [],
-            "groups": [],
-            "edges": [],
-            "total": 0,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        },
+        lambda *args, **options: _map_reply([]),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -401,19 +407,12 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
         "steps": [{"node": "app.first", "lane": "app", "function": "first", "status": "claim"}],
     }
 
-    def query(path, root, operation, args):
-        return {
-            "coverage": {},
-            "items": [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}]
+    def query(path, root, operation, args, **options):
+        return _map_reply(
+            [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}]
             if operation == "map"
-            else [],
-            "groups": [],
-            "edges": [],
-            "total": 1,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        }
+            else []
+        )
 
     def draft(root, snapshot, prompt, element, story_id, *, confirm):
         sent.append((prompt, element, story_id))

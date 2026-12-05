@@ -1,15 +1,16 @@
 import { breakPath, button, cards, element, get, showError, svgElement } from "./studio-dom.js";
-import { api } from "./studio-api.js";
-import type { MapResponse, StudioItem } from "./studio-model.js";
-import { known, state } from "./studio-state.js";
-import { derivedMapGroup, mapView } from "./explorer-map-view.js";
-import { panMapTo } from "./explorer-map-layout.js";
+import type { StudioItem } from "./studio-model.js";
+import { known, state, system } from "./studio-state.js";
+import { mapView } from "./explorer-map-view.js";
+import { loadMapScope, panMapTo } from "./explorer-map-layout.js";
 import { canOpenScope, type CardActions } from "./explorer-uml.js";
 
-type TreeItems = { items: StudioItem[]; groups?: StudioItem[]; next_cursor?: string | null };
+type TreeItems = { items: StudioItem[]; groups?: StudioItem[] };
 type ChildrenByParent = Map<string | null | undefined, StudioItem[]>;
 
 const treeTypes: Record<string, [string, string]> = {
+  system: ["System", "M2 3h12v10H2z M5 6h6v4H5z"],
+  part: ["System part", "M2 2h12v12H2z M2 6h12"],
   layer: ["Layer", "M2 5l6-3 6 3-6 3z M2 8l6 3 6-3 M2 11l6 3 6-3"],
   component: ["Component", "M5 2h9v12H5 M2 4h6v3H2z M2 9h6v3H2z"],
   file_group: ["File group", "M1.5 4h5l2 2h6v7h-13z M1.5 4v-2h5l2 2h6v2"],
@@ -70,36 +71,25 @@ function treeBranch(actions: Pick<CardActions, "open" | "select">, scope: string
   row.prepend(toggle);
   let loaded = Boolean(seeded?.length);
   let busy = false;
-  const appendChildren = async (cursor = "") => {
+  const appendChildren = async () => {
     if (busy) return;
     busy = true;
     branch.setAttribute("aria-busy", "true");
     const pending = element("li", "Loading…", "tree-message");
     branch.append(pending);
     try {
-      const args = { parent: item.id, limit: 24, cursor };
-      const result = await (item.kind === "component" || derivedMapGroup(item)
-        ? api<MapResponse>("map", { ...args, view: "hierarchy" })
-        : api<TreeItems>("children", args));
-      if (!branch.isConnected) return;
+      const result = await loadMapScope(item, () => branch.isConnected, true);
+      if (!result) return;
       loaded = true;
       for (const child of [...(result.groups ?? []), ...result.items]) known.set(child.id, child);
       appendTreeItems(actions, scope, item.id, branch, treeByParent(result));
-      const next = result.next_cursor;
-      if (next) {
-        const rest = element("li", "", "tree-message");
-        rest.append(button("More children", () => {
-          rest.remove();
-          return appendChildren(next);
-        }));
-        branch.append(rest);
-      } else if (!cursor && !result.items.length) {
+      if (!result.items.length) {
         branch.append(element("li", "No indexed children", "tree-message"));
       }
     } catch {
-      pending.replaceChildren(button("Retry loading children", () => {
+      pending.replaceChildren("Partial scope. ", button("Retry loading children", () => {
         pending.remove();
-        return appendChildren(cursor);
+        return appendChildren();
       }));
       return;
     } finally {
@@ -155,6 +145,7 @@ function treeItem(actions: Pick<CardActions, "open" | "select">, scope: string, 
   action.setAttribute("aria-describedby", hint.id);
   action.dataset.treeNode = item.id;
   action.setAttribute("aria-pressed", String(state.selected === item.id));
+  if (item.id === scope) action.setAttribute("aria-current", "location");
   action.addEventListener("dblclick", () => actions.open(item).catch(showError));
   treeGlyph(action, outline, "tree-type-glyph type-" + item.kind);
   const nameNode = element("span", "", "tree-node-name");
@@ -163,7 +154,7 @@ function treeItem(actions: Pick<CardActions, "open" | "select">, scope: string, 
   row.append(action, hint);
   li.append(row);
   const seeded = byParent.get(item.id);
-  if (seeded?.length || canOpenScope(item)) {
+  if (seeded?.length || (item.has_children ?? canOpenScope(item))) {
     const branch = element("ul", "", "tree-children");
     li.append(branch);
     treeBranch(actions, scope, item, name, type, hint, row, branch, seeded, byParent);
@@ -186,6 +177,7 @@ function treeByParent(response: TreeItems) {
     if (items) items.push(item);
     else byParent.set(item.parent, [item]);
   }
+  for (const children of byParent.values()) children.sort((a, b) => (a.layer_rank ?? Infinity) - (b.layer_rank ?? Infinity));
   return byParent;
 }
 
@@ -200,6 +192,18 @@ function appendTreeItems(actions: Pick<CardActions, "open" | "select">, scope: s
 
 export function paintStructure(response: TreeItems & { parent: string }, actions: Pick<CardActions, "open" | "select">) {
   const list = element("ul", "", "tree-root");
-  appendTreeItems(actions, response.parent, response.parent, list, treeByParent(response));
+  const ancestors = new Set(state.ancestors.map((item) => item.id));
+  const trail = new Map(state.ancestors.slice(1).map((item) => [item.id, item]));
+  for (const item of known.values()) {
+    if (!item.stub && item.parent && ancestors.has(item.parent) && item.parent !== response.parent && !trail.has(item.id)) {
+      trail.set(item.id, item);
+    }
+  }
+  for (const item of [...response.items, ...(response.groups ?? [])]) {
+    if (["part", "layer", "component", "directory", "file_group", "module"].includes(item.kind)) {
+      trail.set(item.id, item);
+    }
+  }
+  list.append(treeItem(actions, response.parent, { ...system, open_target: "map" }, treeByParent({ items: [...trail.values()] })));
   get("structure-tree").replaceChildren(list);
 }

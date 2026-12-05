@@ -136,6 +136,7 @@ class Options(argparse.Namespace):
     no_open: bool = False
     explorer: bool = False
     discovery: bool = False
+    target: bool = False
     preset: Preset | None = None
     layers: tuple[str, ...] = ()
     adapters: tuple[str, ...] = ()
@@ -305,7 +306,9 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
             parser.add_argument("--no-open", action="store_true")
-            parser.add_argument("--discovery", action="store_true")
+            architecture = parser.add_mutually_exclusive_group()
+            architecture.add_argument("--discovery", action="store_true")
+            architecture.add_argument("--target", action="store_true")
         if command in {Command.VALIDATE, Command.REPORT}:
             parser.add_argument("--no-init", action="store_true")
             parser.add_argument("--timings", type=partial(_new_file_path, "--timings"))
@@ -353,4 +356,6 @@ def parse(argv: Sequence[str]) -> Options:
         options.topology = True  # the guide is the topology section of the core frame
     options.shape()
     options.config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    if options.target and options.config_given:
+        raise ValueError("--target reads the contract tree; omit --config")
     return options

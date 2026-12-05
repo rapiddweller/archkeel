@@ -6,8 +6,9 @@
 
 use crate::file_size::FileSize;
 use crate::model::{
-    CompleteRequires, ExternalDependencyScope, ForbiddenDependency, InterfaceBoundary, LayerOrder,
-    NoComponentCycles, RootLayout, RuleHead, RuleKind, SiblingIsolation, SourceRule,
+    CompleteRequires, ComponentLabel, ExternalDependencyScope, ForbiddenDependency,
+    InterfaceBoundary, LayerOrder, NoComponentCycles, RootLayout, RuleHead, RuleKind,
+    SiblingIsolation, SourceRule,
 };
 use crate::model_constructs::ForbiddenConstruct;
 use crate::unused_public::UnusedPublic;
@@ -18,8 +19,8 @@ use crate::unused_public::UnusedPublic;
 macro_rules! rules {
     ($inner:vis, $($(#[$vdoc:meta])* $variant:ident($value:ty)),* $(,)?) => {
         /// One rule. Each variant holds the fields of its kind.
-        #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize)]
-        #[serde(untagged)]
+        #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
+        #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
         pub enum Rule {
             $($(#[$vdoc])* $variant($value)),*
         }
@@ -76,3 +77,12 @@ rules!(
     /// A rule that each public name of a component has a user in another component.
     UnusedPublic(UnusedPublic),
 );
+
+/// The explicit component list of a rule, when declared.
+pub fn rule_components(rule: &Rule) -> Option<&[ComponentLabel]> {
+    match rule {
+        Rule::NoComponentCycles(rule) => rule.components.as_deref(),
+        Rule::LayerOrder(rule) => rule.components.as_deref(),
+        _ => None,
+    }
+}

@@ -14,6 +14,7 @@ from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
+from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
@@ -36,9 +37,16 @@ _ROUTES = {
     "/explorer-story-routes.js": ("explorer-story-routes.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
     "/explorer-map.js": ("explorer-map.js", "text/javascript; charset=utf-8"),
+    "/explorer-react-flow.js": ("explorer-react-flow.js", "text/javascript; charset=utf-8"),
+    "/explorer-react-flow.css": ("explorer-react-flow.css", "text/css; charset=utf-8"),
     "/explorer-map-view.js": ("explorer-map-view.js", "text/javascript; charset=utf-8"),
     "/explorer-map.css": ("explorer-map.css", "text/css; charset=utf-8"),
     "/explorer-map-layout.js": ("explorer-map-layout.js", "text/javascript; charset=utf-8"),
+    "/explorer-map-graph.js": ("explorer-map-graph.js", "text/javascript; charset=utf-8"),
+    "/explorer-map-bands.js": ("explorer-map-bands.js", "text/javascript; charset=utf-8"),
+    "/explorer-map-diagram.js": ("explorer-map-diagram.js", "text/javascript; charset=utf-8"),
+    "/explorer-map-edges.js": ("explorer-map-edges.js", "text/javascript; charset=utf-8"),
+    "/explorer-artifact.js": ("explorer-artifact.js", "text/javascript; charset=utf-8"),
     "/report-layout.js": ("report-layout.js", "text/javascript; charset=utf-8"),
     "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
     "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),
@@ -56,6 +64,7 @@ _OPERATIONS = frozenset(
         "map",
         "rules",
         "findings",
+        "verdict",
         "verify",
         "unknowns",
         "windows",
@@ -81,6 +90,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
     ) -> None:
         self.snapshot = path
+        self.map_pages = MapScopePages()
         self.root = root
         self.report = report
         self.confirm = confirm
@@ -278,6 +288,14 @@ class _Browse(BaseHTTPRequestHandler):
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
                     self.server.snapshot, self.server.root, operation, arguments, current=current
+                )
+            elif operation == "map":
+                result = query(
+                    self.server.snapshot,
+                    self.server.root,
+                    operation,
+                    arguments,
+                    map_pages=self.server.map_pages,
                 )
             else:
                 result = query(self.server.snapshot, self.server.root, operation, arguments)

@@ -1,6 +1,6 @@
 import { button, cards, element, get, showError } from "./studio-dom.js";
-import { api } from "./studio-api.js";
-import { known, pageTrails, state, system } from "./studio-state.js";
+import { fetchChildren } from "./studio-api.js";
+import { artifactNow, known, pageTrails, state, system } from "./studio-state.js";
 const umlOrder = { component: 0, module: 1, class: 2, property: 3, method: 4, interface: 5, function: 6 };
 const umlNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const umlGlyphs = {
@@ -20,18 +20,24 @@ function umlGlyph(outline) {
     return svg;
 }
 export function itemKind(item, observed = false) {
+    if (item.kind === "part")
+        return "System part";
     if (item.kind === "component")
         return observed ? "Package group" : "Component";
     if (item.kind === "directory")
         return "Package group";
     if (item.kind === "file_group")
-        return "File group";
+        return "Group";
     if (item.kind === "module")
         return "File";
     return item.kind;
 }
 export function canOpenScope(item) {
-    return item.open_target ? item.open_target === "map" : ["component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
+    return item.open_target ? item.open_target === "map" : ["part", "component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
+}
+export function itemLanguage(item) {
+    const languages = item.languages?.length ? item.languages : item.language ? [item.language] : [];
+    return [...languages, ...(item.language_unknown || !languages.length ? ["language unknown"] : [])].join(", ");
 }
 function displayGroup(item) {
     const current = state.ancestors.at(-1);
@@ -55,7 +61,7 @@ function umlCompartment(title) {
 }
 async function loadClassCard(item, compartments, drawArrows) {
     try {
-        const { items, next_cursor: more } = await api("children", { parent: item.id, limit: 24 });
+        const { items, next_cursor: more } = await fetchChildren(item.id, 24);
         if (!compartments[0].isConnected)
             return;
         for (const [index, kind] of ["property", "method"].entries()) {
@@ -98,9 +104,9 @@ async function loadClassCard(item, compartments, drawArrows) {
 function umlTitle(item) {
     return item.display_name ?? (item.kind === "class" ? item.name.split(".").at(-1) ?? item.name : item.name);
 }
-export function umlCard(item, { open, select, drawArrows }) {
-    const language = ["rust", "python", "typescript", "dart"].includes(item.language ?? "") ? item.language : "";
-    const card = button("", () => select(item), "card uml-card " + language);
+export function umlCard(item, { open, select, drawArrows }, previewMembers = true) {
+    const language = artifactNow().kind === "target" ? "" : itemLanguage(item);
+    const card = button("", () => select(item), "card uml-card " + (item.language ?? ""));
     card.dataset.element = item.id;
     card.dataset.umlKind = item.kind;
     card.setAttribute("aria-pressed", String(item.id === state.selected));
@@ -116,7 +122,7 @@ export function umlCard(item, { open, select, drawArrows }) {
     if (purpose)
         head.append(element("span", purpose, "uml-purpose"));
     card.append(head);
-    if (item.kind === "class") {
+    if (item.kind === "class" && previewMembers) {
         const compartments = ["Properties", "Methods"].map(umlCompartment);
         card.append(...compartments);
         loadClassCard(item, compartments, drawArrows);
@@ -159,7 +165,7 @@ export function paintCards(actions) {
         cards.append(element("p", isModule ? "No symbol records for this module. Open source to inspect its declarations."
             : "No indexed elements in this scope."));
     }
-    get("previous").hidden = (pageTrails.get(state.ancestors.at(-1)?.id ?? system.id)?.length ?? 0) <= 1;
-    get("more").hidden = !state.cursor;
+    get("previous").hidden = !state.search || (pageTrails.get(state.ancestors.at(-1)?.id ?? system.id)?.length ?? 0) <= 1;
+    get("more").hidden = !state.search || !state.cursor;
     actions.drawArrows();
 }

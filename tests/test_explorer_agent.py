@@ -135,7 +135,7 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
     monkeypatch.setattr(
         sys, "argv", ["archkeel-mcp", "--snapshot", str(snapshot), "--root", str(tmp_path)]
     )
-    monkeypatch.setattr(explorer_mcp, "query", lambda path, root, op, args: args)
+    monkeypatch.setattr(explorer_mcp, "query", lambda path, root, op, args, **options: args)
     monkeypatch.setattr(explorer_mcp, "list_stories", lambda root, path: [{"id": "one"}])
     monkeypatch.setattr(explorer_mcp, "read_story", lambda root, path, id: {"id": id})
     monkeypatch.setattr(explorer_mcp, "save_story", lambda root, path, spec: {"saved": spec})

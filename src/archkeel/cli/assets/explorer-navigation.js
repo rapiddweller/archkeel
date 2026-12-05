@@ -1,48 +1,76 @@
-import { api } from "./studio-api.js";
-import { state, pageTrails } from "./studio-state.js";
+import { fetchSearch } from "./studio-api.js";
+import { state, pageTrails, system } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
-import { breadcrumbs, readEdges, updateOverview } from "./explorer.js";
-import { mapScope, mapSearchArgs, setStoryLink, setMapControls, showMapResponse, setMapTree } from "./explorer-map.js";
-import { mapEdgeName } from "./explorer-map-view.js";
-import { layoutMap, mapPage } from "./explorer-map-layout.js";
+import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
+import { isTarget } from "./explorer-artifact.js";
+import { mapSearchArgs, prepareMap, prepareTargetFlow, setStoryLink, setMapControls, showMapResponse, setMapTree } from "./explorer-map.js";
+import { mapView } from "./explorer-map-view.js";
+import { inspector, loadMapScope } from "./explorer-map-layout.js";
 import { itemKind, paintCards } from "./explorer-uml.js";
-function isMap(response) {
-    return "groups" in response && "edges" in response;
-}
 export function createNavigation(actions, stopStoryPlayback) {
     async function showScope(ancestors, query = null) {
         const request = ++state.request;
         stopStoryPlayback();
-        const current = ancestors.at(-1);
+        let current = ancestors.at(-1);
         const trail = query || state.search ? [""] : (pageTrails.get(current.id) ?? [""]);
         const cursor = trail.at(-1) ?? "";
-        const useMap = mapScope(current, query);
-        let response, layout;
-        try {
-            response = await (useMap ? mapPage(current, cursor)
-                : api(query ? "search" : "children", { ...(query ? mapSearchArgs(current.id, query) : { parent: current.id }), limit: 12, cursor }));
-            if (request !== state.request)
+        const active = () => request === state.request;
+        function failed(error) {
+            if (!active())
                 return;
-            if (isMap(response) && response.items.length)
-                layout = await layoutMap(response, mapEdgeName);
-            if (request !== state.request)
+            showError(error, () => showScope(ancestors, query));
+            if (!query) {
+                notice.dataset.scopeState = "partial";
+                notice.prepend("Partial scope: " + current.name + ". ");
+            }
+        }
+        let response, prepared = null, targetLayout = null;
+        if (!query) {
+            notice.dataset.scopeState = "loading";
+            notice.textContent = "Loading scope: " + current.name;
+        }
+        try {
+            response = await (query
+                ? fetchSearch({ ...mapSearchArgs(current.id, query), limit: 12, cursor })
+                : loadMapScope(current, active));
+            if (!response || !active())
+                return;
+            if ("groups" in response) {
+                if (isTarget())
+                    targetLayout = await prepareTargetFlow(response);
+                else
+                    prepared = await prepareMap(response, actions);
+            }
+            if (!active())
                 return;
         }
         catch (error) {
-            if (request === state.request)
-                showError(error, () => showScope(ancestors, query));
+            failed(error);
             return;
         }
         setStoryLink(null);
         get("story-controls").hidden = true;
-        get("view-title").textContent = "Architecture whiteboard";
+        get("view-title").textContent = "Architecture map";
         if (query || state.search)
             pageTrails.clear();
-        const active = new Set(ancestors.map((item) => item.id));
+        const ancestorIds = new Set(ancestors.map((item) => item.id));
         for (const id of pageTrails.keys())
-            if (!active.has(id))
+            if (!ancestorIds.has(id))
                 pageTrails.delete(id);
-        const selection = current.id === state.ancestors.at(-1)?.id && query === state.search ? state.selected : null;
+        const sameScope = current.id === state.ancestors.at(-1)?.id;
+        const selection = sameScope && query === state.search ? state.selected : null;
+        if ("groups" in response) {
+            const published = response.scope_chain.at(-1);
+            const chain = response.scope_chain[0]?.id === system.id
+                ? response.scope_chain : [system, ...response.scope_chain];
+            if (published?.id === current.id) {
+                current = { ...current, ...published };
+                ancestors = [...chain.slice(0, -1), current];
+            }
+            else {
+                ancestors = current.id === system.id ? chain : [...chain, current];
+            }
+        }
         state.ancestors = ancestors;
         state.selected = selection;
         state.items = response.items;
@@ -51,14 +79,22 @@ export function createNavigation(actions, stopStoryPlayback) {
         state.search = query;
         viewport.scrollTo(0, 0);
         notice.textContent = "";
+        delete notice.dataset.scopeState;
         setMapControls(true);
-        breadcrumbs(showScope);
+        if (!query && !sameScope)
+            inspector(false);
+        breadcrumbs(showScope, "groups" in response ? ancestors
+            : mapView.response?.parent === current.id ? [system, ...mapView.response.scope_chain] : []);
         get("map").setAttribute("aria-pressed", "true");
         get("story").setAttribute("aria-pressed", "false");
         const kind = itemKind(current, response.coverage?.observed_only);
         const group = ["component", "layer", "directory", "file_group"].includes(current.kind);
-        selectionHeading(query ? "Search results" : current.name, query ? "Search" : group ? kind + " · includes descendants" : kind);
+        selectionHeading(query ? "Search results" : current.display_name ?? current.name, query ? "Search" : group ? kind + " · includes descendants" : kind);
         details.append(element("p", "Select an element or open it with Enter or a double-click."));
+        if (current.kind === "part" && !isTarget()) {
+            const part = response.coverage?.parts?.find((item) => "part:" + item.part === current.id);
+            entryPointNotes(current.name, part?.entry_points);
+        }
         if (current.kind === "class") {
             const coverage = current.member_coverage ?? {};
             for (const [kind, label] of [["property", "Properties"], ["method", "Methods"]]) {
@@ -72,8 +108,19 @@ export function createNavigation(actions, stopStoryPlayback) {
         get("previous").hidden = get("more").hidden = true;
         if (current.id === "system" && !query)
             updateOverview(response);
-        if (isMap(response))
-            return showMapResponse(response, request, actions, layout);
+        if ("groups" in response) {
+            try {
+                showMapResponse(response, actions, prepared, targetLayout);
+                notice.dataset.scopeState = "complete";
+                if (current.declaration_evidence !== undefined)
+                    await actions.showSymbol(current, request);
+            }
+            catch (error) {
+                failed(error);
+            }
+            return;
+        }
+        mapView.response = null;
         setMapTree(current, response, query, actions);
         paintCards(actions);
         try {
@@ -87,23 +134,18 @@ export function createNavigation(actions, stopStoryPlayback) {
     async function changePage(forward) {
         const scope = state.ancestors.at(-1).id;
         const trail = pageTrails.get(scope);
-        if (!trail || (forward ? !state.cursor : trail.length < 2))
+        if (!state.search || !trail || (forward ? !state.cursor : trail.length < 2))
             return;
         const next = forward ? [...trail, state.cursor] : trail.slice(0, -1);
         const request = ++state.request;
         const current = state.ancestors.at(-1);
-        const useMap = mapScope(current, state.search);
         const cursor = next.at(-1) ?? "";
-        const args = state.search ? mapSearchArgs(scope, state.search) : { parent: scope };
-        const result = await (useMap ? mapPage(current, cursor)
-            : api(state.search ? "search" : "children", { ...args, cursor, limit: 12 }));
+        const result = await fetchSearch({ ...mapSearchArgs(scope, state.search), cursor, limit: 12 });
         if (request !== state.request)
             return;
         pageTrails.set(scope, next);
         state.items = result.items;
         state.cursor = result.next_cursor;
-        if (isMap(result))
-            return showMapResponse(result, request, actions);
         setMapTree(current, result, state.search, actions);
         paintCards(actions);
         viewport.scrollTo(0, 0);

@@ -5,10 +5,81 @@
 
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from .explorer_source import Row, _text
+
+_OPEN_MODULE = "open_module"
+
+
+@dataclass(frozen=True)
+class ContractRevision:
+    """The contract tree digest and the digest of each contract file."""
+
+    digest: str
+    files: Mapping[str, str]
+
+
+def _target_metadata(
+    connection: sqlite3.Connection,
+    root: Path,
+    revision: ContractRevision,
+    rules: tuple[Row, ...],
+    declarations: Row | None,
+) -> None:
+    connection.execute(
+        "CREATE TABLE contract_revision(digest TEXT NOT NULL,files TEXT NOT NULL,"
+        "rules TEXT NOT NULL,declarations TEXT NOT NULL)"
+    )
+    connection.execute(
+        "INSERT INTO contract_revision VALUES (?,?,?,?)",
+        (revision.digest, json.dumps(revision.files), json.dumps(rules), json.dumps(declarations)),
+    )
+    connection.execute("INSERT INTO analysis VALUES (?,NULL)", (str(root.resolve()),))
+
+
+def _artifact(connection: sqlite3.Connection) -> Row:
+    target = connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='contract_revision'"
+    ).fetchone()
+    if target:
+        digest = connection.execute("SELECT digest FROM contract_revision").fetchone()[0]
+        return {"kind": "target", "contract_revision": digest}
+    has_verdict = connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verdict'"
+    ).fetchone()
+    verified = has_verdict and connection.execute("SELECT 1 FROM verdict").fetchone()
+    return {"kind": "verification" if verified else "discovery"}
+
+
+def _unmeasured_nodes(rows: list[Row]) -> None:
+    for row in rows:
+        row.update(module_count=None, recorded_calls=None, unresolved_calls=None)
+
+
+def _story_step(db: sqlite3.Connection, args: Row) -> Row:
+    row = db.execute(
+        "SELECT body FROM relation WHERE id=? AND kind='call'", (_text(args, "id"),)
+    ).fetchone()
+    if not row:
+        return {"status": "UNKNOWN", "reason": "No call evidence for this step", "items": []}
+    hop = json.loads(row[0])
+    return {"status": hop["resolution"], "items": [hop]}
+
+
+def _containing_module(db: sqlite3.Connection, parent: str) -> str | None:
+    seen: set[str] = set()
+    while parent and parent != "system" and parent not in seen:
+        seen.add(parent)
+        row = db.execute("SELECT name,kind,parent FROM element WHERE id=?", (parent,)).fetchone()
+        if row is None:
+            break
+        if row[1] == "module":
+            return str(row[0])
+        parent = row[2]
+    return None
 
 
 def _key(domain: str, value: str, part: object = None) -> str:
@@ -67,6 +138,60 @@ def _strings(row: Row, field: str) -> list[str]:
 
 def _fact_locations(record: Row, locations: Row) -> list[Row]:
     return [_object(locations[key]) for key in _strings(record, "evidence_ids") if key in locations]
+
+
+def _origin_locations(
+    row: Row, refs: list[Row], locations: Row, parts: object, reference: Callable[[str, int], str]
+) -> tuple[list[Row], bool]:
+    if "origin_facts" not in row and "origin_facts_complete" not in row:
+        return refs, False
+    complete = row.get("origin_facts_complete") is True
+    origin_rows = row.get("origin_facts")
+    incomplete = not isinstance(row.get("origin_facts_complete"), bool)
+    if not isinstance(origin_rows, list):
+        incomplete = True
+        origin_rows = []
+    origins: dict[tuple[str | None, str], Row] = {}
+    for origin in origin_rows:
+        if not isinstance(origin, dict):
+            incomplete = True
+            continue
+        part = origin.get("part")
+        if (parts is None and part is not None) or (
+            parts is not None and (not isinstance(parts, list) or part not in parts)
+        ):
+            incomplete = True
+            continue
+        if part != row.get("part") or (part is not None and not isinstance(part, str)):
+            incomplete = True
+            continue
+        evidence_ids = origin.get("evidence_ids")
+        if (
+            not isinstance(evidence_ids, list)
+            or not evidence_ids
+            or not all(isinstance(value, str) for value in evidence_ids)
+        ):
+            incomplete = True
+            continue
+        for evidence_id in evidence_ids:
+            place = locations.get(evidence_id)
+            if not isinstance(place, dict):
+                incomplete = True
+                continue
+            name, line = place.get("path"), place.get("line")
+            if not isinstance(name, str) or type(line) is not int or line < 1:
+                incomplete = True
+                continue
+            item = dict(place, evidence_id=evidence_id, reference=reference(name, line))
+            if part is not None:
+                item["part"] = part
+            origins[part, evidence_id] = item
+    found = {(item["evidence_id"], item["reference"]) for item in origins.values()}
+    refs = [
+        item for item in refs if (item.get("evidence_id"), item["reference"]) not in found
+    ] + list(origins.values())
+    refs.sort(key=lambda item: (item["path"], item["line"], item.get("part", "")))
+    return refs, incomplete or not complete
 
 
 def _rows(topology: Row, section: str) -> Iterator[Row]:

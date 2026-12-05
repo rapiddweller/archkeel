@@ -8,15 +8,14 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
 use crate::model::{ComponentLabel, ItemId, Package};
 use crate::model_declarations::{
-    BudgetName, Compat, CouplingBudget, Declarations, FacadeBudget, MeasurementBudget,
+    BudgetName, Compat, CouplingBudget, DeclarationPresence, Declarations, FacadeBudget,
+    MeasurementBudget,
 };
 use crate::model_uml::{GraphSchemaVersion, Target};
 use crate::names::dotted_name;
-use crate::premises::DeclaredPremise;
 use crate::read::{
     count, fields, listed_strings, nonempty_field, present, repeats, strings_field, text,
 };
-use crate::trojan_horse_reach::TrojanHorseReach;
 use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
@@ -66,21 +65,8 @@ fn each<T>(object: &Object, key: &str, parse: impl Fn(&Json, &str) -> Parsed<T>)
         .collect()
 }
 
-/// The records of step 2.
-pub(crate) struct Records {
-    compat: Vec<Compat>,
-    measurement_budgets: Vec<MeasurementBudget>,
-    facade_budgets: Option<Vec<FacadeBudget>>,
-    coupling_budgets: Option<Vec<CouplingBudget>>,
-    pub(crate) uml: Option<Target>,
-    trojan_horse_reach: Vec<TrojanHorseReach>,
-    deprecated: bool,
-    premises: Vec<DeclaredPremise>,
-    window_patterns: Vec<crate::window_patterns::WindowPattern>,
-}
-
 /// The ids of step 2 that the contract ID check counts.
-pub(crate) fn record_ids(records: &Records) -> Vec<&ItemId> {
+pub(crate) fn record_ids(records: &Declarations) -> Vec<&ItemId> {
     let trojan_horses = records.trojan_horse_reach.iter().map(|item| &item.id);
     let premises = records.premises.iter().map(|item| &item.id);
     trojan_horses
@@ -95,7 +81,7 @@ pub(crate) fn record_ids(records: &Records) -> Vec<&ItemId> {
 }
 
 /// The budgets of step 2, for the interface budget check.
-pub(crate) fn budgets(records: &Records) -> (&[FacadeBudget], &[CouplingBudget]) {
+pub(crate) fn budgets(records: &Declarations) -> (&[FacadeBudget], &[CouplingBudget]) {
     (
         records.facade_budgets.as_deref().unwrap_or_default(),
         records.coupling_budgets.as_deref().unwrap_or_default(),
@@ -115,7 +101,7 @@ fn optional_records<T>(
 }
 
 /// The records after the components.
-pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed<Records> {
+pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed<Declarations> {
     let compat = each(object, "compat", compat)?;
     let modules_of_compat: Vec<&Package> = compat.iter().map(|item| &item.module).collect();
     if repeats(&modules_of_compat) {
@@ -156,16 +142,28 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
             "a trojan_horse_reach record with user_code requires the premise user_code_outside_product in contract.declarations.premises",
         ));
     }
-    Ok(Records {
+    Ok(Declarations {
+        public_api: Vec::new(),
+        public_api_provenance: Vec::new(),
         compat,
         measurement_budgets,
         facade_budgets,
         coupling_budgets,
         uml,
         trojan_horse_reach,
-        deprecated,
+        deprecated_spelling: deprecated,
         premises,
         window_patterns,
+        presence: DeclarationPresence {
+            public_api: has(object, "public_api"),
+            public_api_provenance: has(object, "public_api_provenance"),
+            compat: has(object, "compat"),
+            measurement_budgets: has(object, "measurement_budgets"),
+            premises: has(object, "premises"),
+            window_patterns: has(object, "window_patterns"),
+            trojan_horse_reach: has(object, "trojan_horse_reach"),
+            door_reach: has(object, "door_reach"),
+        },
     })
 }
 
@@ -189,21 +187,11 @@ fn uml(object: &Object, version: ContractVersion) -> Parsed<Option<Target>> {
 }
 
 /// The string lists and the whole declarations.
-pub(crate) fn finish(object: &Object, records: Records) -> Parsed<Declarations> {
+pub(crate) fn finish(object: &Object, mut records: Declarations) -> Parsed<Declarations> {
     let label = "contract.declarations";
-    Ok(Declarations {
-        public_api: listed_strings(object, "public_api", label)?,
-        public_api_provenance: listed_strings(object, "public_api_provenance", label)?,
-        compat: records.compat,
-        measurement_budgets: records.measurement_budgets,
-        facade_budgets: records.facade_budgets,
-        coupling_budgets: records.coupling_budgets,
-        uml: records.uml,
-        trojan_horse_reach: records.trojan_horse_reach,
-        deprecated_spelling: records.deprecated,
-        premises: records.premises,
-        window_patterns: records.window_patterns,
-    })
+    records.public_api = listed_strings(object, "public_api", label)?;
+    records.public_api_provenance = listed_strings(object, "public_api_provenance", label)?;
+    Ok(records)
 }
 
 pub(crate) const COMPAT_FIELDS: [&str; 3] = ["module", "target", "lifetime"];

@@ -171,7 +171,9 @@ file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`
 
 Edit the Studio TypeScript in `studio/src/`. Run `make studio-ui-generate` to build its
 ES modules in `src/archkeel/cli/assets/`. Run `make studio-ui-check` to compare the shipped
-files with the pinned compiler output. The installed Studio serves these files without Node.js.
+files with the pinned compiler output. The build installs the pinned Studio dependencies.
+After installation, `python tools/studio_ui.py` builds without network access.
+The installed Studio serves these files without Node.js.
 
 ## Inspect the native self-check
 

@@ -10,6 +10,10 @@ scopes, select items and inspect evidence. Navigation adds the story panel after
 Story receives actions to inspect evidence and open source. The feature modules do not import
 navigation.
 
+The navigation reads the artifact kind of the overview once at start (`explorer-artifact.ts`).
+The map draws the relations of one facet from the published records (`explorer-map-edges.ts`).
+It decides no relation and no verdict ([AD-3206](../docs/architecture/decisions/ad-3206-studio-draws-relations-by-facet-and-reads-the-artifact-kind.md)).
+
 The API checks the source reply before navigation renders it. The Studio server does not publish
 a schema for its query endpoints. The system contract does not declare an interface for them.
 

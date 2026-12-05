@@ -21,6 +21,8 @@ mod baseline;
 mod baseline_frame;
 mod capability;
 mod contract;
+mod contract_operation;
+mod contract_result;
 mod decode;
 mod dual_run;
 mod engine;
@@ -96,15 +98,23 @@ fn main() -> ExitCode {
     match arguments.as_slice() {
         #[cfg(any(test, feature = "harness"))]
         [kind] if kind == "dual-run" => respond_with(
-            |input| dual_run::answer(input).map_err(Into::into),
+            |input, out| {
+                write_response(
+                    |bytes| dual_run::answer(bytes).map_err(Into::into),
+                    input,
+                    out,
+                )
+            },
             REPLY_REQUEST_LIMIT,
         ),
         #[cfg(any(test, feature = "harness"))]
         [kind] if kind == "check" => respond_with(
-            |input| check::answer(input).map_err(Into::into),
+            |input, out| {
+                write_response(|bytes| check::answer(bytes).map_err(Into::into), input, out)
+            },
             REPLY_REQUEST_LIMIT,
         ),
-        [kind] if kind == "scan" => respond_with(scan_answer, SCAN_REQUEST_LIMIT),
+        [kind] if kind == "scan" => respond_with(write_scan, SCAN_REQUEST_LIMIT),
         _ => {
             eprintln!(
                 "usage: archkeel-core scan (JSON on stdin) | rules [--text] | prepare-rustc-facts"
@@ -115,7 +125,7 @@ fn main() -> ExitCode {
 }
 
 fn respond_with(
-    answer: impl FnOnce(&[u8]) -> Result<dual_run::Answered, refusal::Error>,
+    write: impl FnOnce(&[u8], &mut dyn Write) -> (u8, Option<refusal::Error>),
     limit: u64,
 ) -> ExitCode {
     let input = match read_request(io::stdin().lock(), limit) {
@@ -130,7 +140,7 @@ fn respond_with(
         }
     };
     let beating = heartbeat::start();
-    let (code, message) = write_response(answer, &input, &mut io::stdout().lock());
+    let (code, message) = write(&input, &mut io::stdout().lock());
     beating.stop();
     if let Some(message) = message {
         eprintln!("{message}");
@@ -149,10 +159,27 @@ fn check_build_tree(native: &Path) -> ExitCode {
     }
 }
 
+fn write_scan(input: &[u8], out: &mut dyn Write) -> (u8, Option<refusal::Error>) {
+    let started = std::cell::OnceCell::new();
+    let now = || started.get_or_init(std::time::Instant::now).elapsed();
+    match scan::operation(input, &now) {
+        Ok(scan::ScanResult::Measured(answer)) => write_response(|_| Ok(answer), input, out),
+        Ok(scan::ScanResult::Contract(result)) => match serde_json::to_writer(out, &result) {
+            Ok(()) => (0, None),
+            Err(error) => (1, Some(error.to_string().into())),
+        },
+        Err(error) => (2, Some(error)),
+    }
+}
+
+#[cfg(test)]
 fn scan_answer(input: &[u8]) -> Result<dual_run::Answered, refusal::Error> {
     let started = std::cell::OnceCell::new();
     let now = || started.get_or_init(std::time::Instant::now).elapsed();
-    scan::answer(input, &now)
+    match scan::operation(input, &now)? {
+        scan::ScanResult::Measured(answer) => Ok(answer),
+        scan::ScanResult::Contract(_) => Err("expected a measurement result".to_owned().into()),
+    }
 }
 
 /// Why a request was not read.
@@ -228,7 +255,7 @@ fn respond(input: &[u8], out: &mut impl Write) -> (u8, Option<String>) {
 fn write_response<E: From<String>>(
     answer: impl FnOnce(&[u8]) -> Result<dual_run::Answered, E>,
     input: &[u8],
-    out: &mut impl Write,
+    out: &mut (impl Write + ?Sized),
 ) -> (u8, Option<E>) {
     let answered = match answer(input) {
         Ok(answered) => answered,

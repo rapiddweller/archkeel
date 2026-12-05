@@ -25,15 +25,16 @@ export function selectionHeading(title: string, kind: string) {
 }
 
 export function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K, text = "", className?: string,
+  tag: K, text = "", className?: string, title?: string,
 ): HTMLElementTagNameMap[K] {
   const result = document.createElement(tag);
   result.textContent = text;
   if (className) result.className = className;
+  if (title !== undefined) result.title = title;
   return result;
 }
-export function button(text: string, action: () => unknown, className?: string): HTMLButtonElement {
-  const result = element("button", text, className);
+export function button(text: string, action: () => unknown, className?: string, title?: string): HTMLButtonElement {
+  const result = element("button", text, className, title);
   result.type = "button";
   result.addEventListener("click", () => Promise.resolve().then(action).catch(showError));
   return result;

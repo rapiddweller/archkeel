@@ -86,6 +86,14 @@ fn references_and_concerns_match_the_python_parser() {
     }
 }
 
+#[test]
+fn tsx_import_type_in_arrow_return_keeps_a_syntax_gap() {
+    let source =
+        b"const branch = (parent: string): import('elkjs').ElkNode[] => [];\nconst view = <div />;";
+    let parsed = parse(&mut Parsers::new(), "src/view.tsx", source);
+    assert_eq!(parsed.first_error, Some(1));
+}
+
 // A generator with a fixed seed (no extra crate): the extractor must give a result, never panic.
 struct Seeded(u64);
 

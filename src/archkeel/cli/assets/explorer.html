@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/explorer.css">
 <link rel="stylesheet" href="/explorer-story.css">
 <link rel="stylesheet" href="/explorer-map.css">
+<link rel="stylesheet" href="/explorer-react-flow.css">
 <script src="/elkjs-0.12.0.bundled.js" defer></script>
 <script src="/report-placement.js" defer></script>
 <script src="/report-layout.js" defer></script>
@@ -30,6 +31,7 @@
 </nav></header>
 <main>
 <header class="heading"><h1 id="view-title">Architecture whiteboard</h1><p id="overview" aria-live="polite">Loading snapshot…</p><span class="arrow-key">Importer → imported module · Caller → callee</span></header>
+<p id="artifact-banner" role="note" hidden></p>
 <p id="notice" role="status"></p>
 <div class="workspace">
 <div class="canvas-toolbar">
@@ -39,11 +41,7 @@
 <button type="button" id="map-components" aria-pressed="true">Components</button>
 <button type="button" id="map-modules" aria-pressed="false">Modules</button>
 </div>
-<div id="map-layouts" role="group" aria-label="Map layout" hidden>
-<button type="button" data-map-layout="groups" aria-pressed="true" title="Pack the actual ownership groups">Groups</button>
-<button type="button" data-map-layout="right" aria-pressed="false" title="Place directed dependencies left to right">Flow →</button>
-<button type="button" data-map-layout="down" aria-pressed="false" title="Place directed dependencies top to bottom">Flow ↓</button>
-</div>
+<div id="map-facets" role="group" aria-label="Relations shown on the map"></div>
 <form id="search-form"><input id="search" aria-label="Search structure" placeholder="Search structure" type="search" required maxlength="180"><button>Search</button></form>
 <button type="button" id="structure-toggle" aria-controls="structure-pane" aria-pressed="false">Structure</button>
 <button type="button" id="inspector-toggle" aria-controls="details" aria-pressed="false">Details</button>

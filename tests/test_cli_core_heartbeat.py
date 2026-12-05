@@ -82,3 +82,87 @@ def test_a_refusal_keeps_its_message_beside_heartbeats(tmp_path: Path) -> None:
     body = "sys.stderr.write('archkeel-core-heartbeat\\nno\\n'); sys.exit(2)\n"
     with pytest.raises(CoreError, match="refused the request.*no"):
         native_scan.exchange(_core(tmp_path, body), "scan", b"{}")
+
+
+def test_an_oversized_response_stops_a_writer(tmp_path: Path) -> None:
+    body = "while True:\n    sys.stdout.buffer.write(b'x' * 65536); sys.stdout.flush()\n"
+    with pytest.raises(CoreError, match="output byte limit"):
+        native_scan.exchange(_core(tmp_path, body), "scan", b"{}", max_output_bytes=1024)
+
+
+@pytest.mark.parametrize("target", [False, True])
+def test_partial_oversized_response_with_heartbeats_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: bool
+) -> None:
+    from archkeel.cli import core_only, core_target
+
+    pid_file = tmp_path / "pid"
+    body = (
+        "import os\n"
+        f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+        "sys.stdout.buffer.write(b'x' * 1025); sys.stdout.flush()\n"
+        "while True:\n"
+        "    sys.stderr.write('archkeel-core-heartbeat\\n'); sys.stderr.flush(); time.sleep(0.05)\n"
+    )
+    binary = Path(_core(tmp_path, body))
+    monkeypatch.setattr(native_scan, "_CEILING_SECONDS", 5)
+    monkeypatch.setattr(core_only, "SCAN_RESPONSE_BYTES", 1024)
+    monkeypatch.setattr(core_target, "_CONTRACT_RESPONSE_BYTES", 1024)
+    monkeypatch.setattr(core_only, "confirm", lambda binary: None)
+    monkeypatch.setattr(core_target, "confirm", lambda binary: None)
+    started = time.monotonic()
+    try:
+        with pytest.raises(CoreError, match="output byte limit"):
+            if target:
+                core_target.read_contract(tmp_path, binary)
+            else:
+                project = core_only.ProjectRoot.of(tmp_path, None)
+                options = core_only.Options(command=core_only.Command.REPORT, config=project.config)
+                core_only._exchange_scan(options, project, binary, [])
+        assert time.monotonic() - started < 4
+    finally:
+        if pid_file.exists():
+            pid = int(pid_file.read_text())
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                os.kill(pid, 9)
+                pytest.fail("the oversized core survived")
+
+
+def test_a_response_at_the_byte_limit_is_accepted(tmp_path: Path) -> None:
+    binary = _core(tmp_path, "sys.stdout.write('12345')\n")
+    assert native_scan.exchange(binary, "scan", b"{}", max_output_bytes=5) == (b"12345", 0)
+
+
+def test_a_frame_larger_than_the_largest_measured_one_is_accepted(tmp_path: Path) -> None:
+    """The self scan of this repository gives 73 MB. The Verification bound must not refuse more."""
+    size = 80 << 20
+    binary = _core(tmp_path, f"sys.stdout.buffer.write(b'x' * {size})\n")
+    out, code = native_scan.exchange(
+        binary, "scan", b"{}", max_output_bytes=native_scan.SCAN_RESPONSE_BYTES
+    )
+    assert (len(out), code) == (size, 0)
+
+
+def test_a_verification_scan_and_a_target_read_use_the_same_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from archkeel.cli import core_only, core_target
+
+    seen: list[int | None] = []
+
+    def exchange(*args: object, max_output_bytes: int | None = None, **_: object):
+        seen.append(max_output_bytes)
+        return b"", 2
+
+    monkeypatch.setattr(core_only, "exchange", exchange)
+    monkeypatch.setattr(core_target, "exchange", exchange)
+    monkeypatch.setattr(core_only, "confirm", lambda binary: None)
+    project = core_only.ProjectRoot.of(tmp_path, None)
+    options = core_only.Options(command=core_only.Command.REPORT, config=project.config)
+    with pytest.raises(CoreError):  # the empty reply is refused after the call
+        core_only._exchange_scan(options, project, tmp_path / "core", [])
+    assert seen == [native_scan.SCAN_RESPONSE_BYTES]

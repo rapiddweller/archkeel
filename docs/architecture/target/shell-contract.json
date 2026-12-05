@@ -727,6 +727,7 @@
         "archkeel.cli.core_json:as_text_list",
         "archkeel.cli.core_json:as_texts",
         "archkeel.cli.core_json:as_count",
+        "archkeel.cli.core_json:unique_fields",
         "archkeel.cli.core_json:check_measures"
       ]
     },
@@ -739,7 +740,7 @@
         "archkeel.cli.core_schema"
       ],
       "responsibilities": [
-        "Check a frame against the one JSON schema that the core generates from its types (`schema/archkeel-core-frame-2.schema.json`). The shell keeps no list of frame keys."
+        "Check Core results against the JSON schemas that the Core generates from its types."
       ],
       "forbidden_responsibilities": [
         "Decide a verdict, read a frame field for its meaning, or start a process."
@@ -756,6 +757,7 @@
       "public": [
         "archkeel.cli.core_schema:budget",
         "archkeel.cli.core_schema:check_frame",
+        "archkeel.cli.core_schema:check_contract",
         "archkeel.cli.core_schema:check_refusal",
         "archkeel.cli.core_schema:frame_variants",
         "archkeel.cli.core_schema:schema_file"
@@ -836,10 +838,11 @@
         "archkeel.cli.core_explorer",
         "archkeel.cli.core_explorer_http",
         "archkeel.cli.core_explorer_identity",
+        "archkeel.cli.core_target",
         "archkeel.explorer_agent"
       ],
       "responsibilities": [
-        "Bind the local Explorer to a verified scan and serve its indexed views and report."
+        "Publish a declared target or scan and serve its indexed views and report."
       ],
       "forbidden_responsibilities": [
         "Collect architecture facts or decide a verdict."
@@ -869,6 +872,11 @@
           "rationale": "Read the topology and the system declared by the frame."
         },
         {
+          "component": "schema",
+          "rationale": "Validate the Core contract result before publication.",
+          "decided_by": "architect"
+        },
+        {
           "component": "launch",
           "rationale": "Read the Git identity and names of fingerprint inputs."
         },
@@ -895,6 +903,9 @@
       ],
       "public": [
         "archkeel.cli.core_explorer:launch",
+        "archkeel.cli.core_explorer:launch_target",
+        "archkeel.cli.core_explorer:prepare_target",
+        "archkeel.cli.core_target:TargetRefused",
         "archkeel.cli.core_explorer_identity:configured_identity"
       ],
       "decided_by": "architect"
@@ -905,8 +916,13 @@
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
+        "archkeel.explorer_elements",
         "archkeel.explorer_hierarchy",
+        "archkeel.explorer_layers",
         "archkeel.explorer_map",
+        "archkeel.explorer_map_layout",
+        "archkeel.explorer_map_nodes",
+        "archkeel.explorer_map_relations",
         "archkeel.explorer_queries",
         "archkeel.explorer_records",
         "archkeel.explorer_source",
@@ -926,12 +942,20 @@
         {
           "component": "explorer-store",
           "rationale": "Read a pinned snapshot."
+        },
+        {
+          "component": "words",
+          "through": ["archkeel.cli.core_words:readable"],
+          "rationale": "Use the same readable identity names as the shell text."
         }
       ],
       "public": [
+        "archkeel.explorer_map:MapScopePages",
         "archkeel.explorer_queries:Row",
+        "archkeel.explorer_queries:ContractRevision",
         "archkeel.explorer_queries:populate",
         "archkeel.explorer_queries:query",
+        "archkeel.explorer_queries:system_map_edges",
         "archkeel.explorer_verdict:Basis",
         "archkeel.explorer_verdict:Finding",
         "archkeel.explorer_verdict:Unknown",
@@ -962,6 +986,7 @@
         "archkeel.explorer_store:cache_path",
         "archkeel.explorer_store:open_snapshot",
         "archkeel.explorer_store:publish_snapshot",
+        "archkeel.explorer_store:read_system_map",
         "archkeel.explorer_store:repository_writer",
         "archkeel.explorer_store:snapshot_lease"
       ],

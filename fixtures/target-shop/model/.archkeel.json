@@ -1,0 +1,8 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "model",
+  "responsibilities": ["Define the order model."],
+  "forbidden_responsibilities": [],
+  "layer": "Core",
+  "public": ["shop.model:Order"]
+}

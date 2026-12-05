@@ -101,8 +101,8 @@ examples:
   archkeel report --json --topology
 """
 _EXPLORE: Final = """\
-usage: archkeel explore [PATH | --root PATH] [--config PATH] [--discovery] [--port PORT] [--no-open]
-                        [--json | --text]
+usage: archkeel explore [PATH | --root PATH] [--config PATH] [--discovery | --target]
+                        [--port PORT] [--no-open] [--json | --text]
 
 Open the architecture whiteboard and native report for the same local snapshot.
 `explore` is a compatibility alias. PATH and --root select the repository; use only one.
@@ -115,6 +115,7 @@ Press Ctrl-C to stop the server.
   --port PORT    Use this local port. Default: choose a free port.
   --no-open      Print the local URL without opening a browser.
   --discovery    Collect observations without reading a contract or giving a verdict.
+  --target       Show the declared contract tree without collecting source or giving a verdict.
   --json         Print one JSON object with the local URL.
 
 The command exits 0 after the Explorer stops, or 2 if it cannot start.

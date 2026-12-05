@@ -63,10 +63,11 @@ def test_checked_rust_call_path(
                 edges = {
                     (edge["source"], edge["target"])
                     for edge in board["edges"]
-                    if edge["kind"] == "call"
+                    if edge["kind"] == "call" and edge["target"] is not None
                 }
                 assert edges == {
                     (root, reservation),
+                    (reservation, reservation),
                     (stock["id"], root),
                 }
                 (can_reserve,) = [
@@ -87,6 +88,12 @@ def test_checked_rust_call_path(
                 assert (site["path"], site["line"]) == ("src/reservation.rs", 12)
 
                 assert (stock["recorded_calls"], stock["unresolved_calls"]) == (2, 1)
+                assert any(
+                    edge["kind"] == "call"
+                    and edge["source"] == stock["id"]
+                    and edge["target"] is None
+                    for edge in board["edges"]
+                )
                 (available,) = both("children", parent=stock["id"])["items"]
                 rows = both("relations", element=available["id"], direction="out", kind="call")[
                     "items"

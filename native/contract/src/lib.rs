@@ -42,12 +42,25 @@ mod model_constructs;
 mod model_declarations;
 mod model_uml;
 mod names;
+mod node;
+mod node_parse;
+#[cfg(test)]
+mod node_read_tests;
+mod node_schema;
+#[cfg(test)]
+mod node_tests;
+mod node_uml;
+#[cfg(test)]
+mod node_uml_tests;
+mod node_write;
 mod paths;
 pub mod policy;
 mod premises;
 mod read;
 mod rule;
 mod rules;
+mod scan_scope;
+pub use scan_scope::ScanScope;
 mod structure;
 mod trojan_horse_reach;
 mod uml;
@@ -65,7 +78,7 @@ pub use contract::parse;
 #[cfg(feature = "test-parse-count")]
 pub use contract::parse_count;
 pub use document::{declared_premise_id, declared_premises, Contract, ParsedContract};
-pub(crate) use error::ErrorKind;
+pub use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;
 pub use graph_link::bare_reference;
 pub use model::{
@@ -81,8 +94,14 @@ pub use model_uml::{
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
     VisibilityKind,
 };
+pub use node::{
+    FieldPresence, Node, NodeField, NodeObject, NodePresence, ProjectionStatus,
+    RequirementPresence, NODE_FIELDS, NODE_SCHEMA,
+};
+pub use node_parse::parse_node;
+pub use node_write::serialize_node;
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
-pub use rule::{head_of, kind_of, Rule};
+pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};

@@ -1,0 +1,9 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "store",
+  "responsibilities": ["Store orders."],
+  "forbidden_responsibilities": [],
+  "layer": "Adapters",
+  "public": ["shop.store:save"],
+  "requires": [{"component": "model", "rationale": "Store the order model."}]
+}

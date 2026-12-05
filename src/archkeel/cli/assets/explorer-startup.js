@@ -4,6 +4,7 @@ import { createExplorer, showRules } from "./explorer.js";
 import { bindMap, mapSearchArgs } from "./explorer-map.js";
 import { zoomMap } from "./explorer-map-layout.js";
 import { createNavigation } from "./explorer-navigation.js";
+import { loadArtifact } from "./explorer-artifact.js";
 import { createStory } from "./explorer-story.js";
 const explorer = createExplorer({
     showScope: (ancestors) => showScope(ancestors),
@@ -47,7 +48,7 @@ viewport.addEventListener("keydown", (event) => {
 let drag = null;
 viewport.addEventListener("pointerdown", (event) => {
     if (event.pointerType !== "mouse" || event.button !== 0 ||
-        (event.target instanceof Element && event.target.closest("button,a,pre,.edge-hit")))
+        (event.target instanceof Element && event.target.closest("button,a,summary,pre,.edge-hit,.react-flow,[role=button]")))
         return;
     drag = [event.clientX + viewport.scrollLeft, event.clientY + viewport.scrollTop];
     viewport.dataset.panning = "";
@@ -84,7 +85,7 @@ get("theme").addEventListener("click", () => {
     get("theme").setAttribute("aria-label", "Switch to " + (dark ? "dark" : "light") + " theme");
 });
 story.bind();
-bindMap(explorer, showScope);
+bindMap(showScope);
 new ResizeObserver(drawArrows).observe(canvas);
 const initialStory = new URLSearchParams(location.search).get("story");
-(initialStory ? story.loadStory(initialStory) : showScope([system])).catch(showError);
+loadArtifact().then(() => initialStory ? story.loadStory(initialStory) : showScope([system])).catch(showError);

@@ -5,19 +5,36 @@ export interface StudioItem {
   kind: string;
   parent?: string | null;
   path?: string;
-  source?: string;
+  source?: string | null;
   display_name?: string;
-  language?: string;
+  language?: string | null;
+  languages?: string[];
+  language_unknown?: boolean;
+  // Planned public names of a declared but unbuilt component; `is_planned` marks the component.
+  planned?: boolean | string[] | null;
+  is_planned?: boolean;
+  layer?: string | null;
+  layer_rank?: number;
+  stub?: boolean;
+  context?: StudioItem[];
+  has_children?: boolean;
   responsibilities?: string[];
   public?: string[];
+  public_names?: { identity: string; display_name: string }[];
   collapsed?: boolean;
-  module_count?: number;
-  recorded_calls?: number;
-  unresolved_calls?: number;
+  // null means not measured: a Target has no source scan
+  module_count?: number | null;
+  recorded_calls?: number | null;
+  unresolved_calls?: number | null;
   property_names?: string[];
   member_coverage?: Record<string, string>;
   members_complete?: boolean;
   annotation?: string;
+  parameters?: { name: string; annotation?: string | null }[];
+  signature_complete?: boolean;
+  returns?: string | null;
+  evidence_ids?: string[];
+  declaration_evidence?: { path: string; line: number; evidence_id: string; reference: string }[];
   open_target?: "map" | "source";
 }
 
@@ -41,12 +58,14 @@ export interface StudioEdge {
   declaration?: string;
   reason?: string;
   rationale?: string;
+  through?: string[];
   schema?: string;
   aggregate?: boolean;
   aggregate_id?: string;
   count?: number;
   evidence?: { path: string; line: number; role?: string; reference?: string | null }[];
   evidence_total?: number;
+  evidence_ids?: string[];
 }
 
 export interface StudioEntryPoint {
@@ -58,23 +77,79 @@ export interface StudioEntryPoint {
 }
 
 export interface StudioCoverage {
-  parts?: { part?: string; language?: string; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
-  total?: Record<string, number>;
-  observed_only?: boolean;
-  truncated?: boolean;
-  complete?: boolean;
+  parts?: { part?: string | null; language?: string | null; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
+  total?: Record<string, number> | null;
+  observed_only?: boolean | null;
+  truncated?: boolean | null;
+  complete?: boolean | null;
   external_imports?: { total: number; packages: string[] };
 }
 
+export type ArtifactKind = "target" | "discovery" | "verification";
+export interface StudioArtifact {
+  kind: ArtifactKind;
+  contract_revision?: string;
+}
+export interface StudioOverview {
+  artifact?: StudioArtifact;
+}
+
+export type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
+export type RelationOrigin = "declared" | "observed_static" | "runtime_observed" | "unknown";
+export type MapEdge = StudioEdge & { scope_class: ScopeClass; origin: RelationOrigin; drawn: boolean };
+export interface ScopeCounts {
+  drawn: number;
+  underlying: number;
+  not_drawn: number;
+}
+
 export interface MapResponse {
+  snapshot: string;
   parent: string;
+  view: string;
   items: StudioItem[];
   groups: StudioItem[];
-  edges: StudioEdge[];
+  scope_chain: StudioItem[];
+  stubs: StudioItem[];
+  edges: MapEdge[];
+  scope_counts: Record<ScopeClass, ScopeCounts>;
   next_cursor: string | null;
-  coverage?: StudioCoverage;
+  total: number | null;
+  group_total: number;
+  stub_total: number;
+  edge_total: number;
+  scope_complete: boolean;
+  coverage?: StudioCoverage | null;
   module_overview?: boolean;
   module_total?: number | null;
   scope_truncated?: boolean;
-  edges_truncated?: boolean;
+  declared_uml?: DeclaredUml | null;
+}
+
+export interface DeclaredUml {
+  schema_version: string;
+  entities?: DeclaredEntity[];
+  relationships?: DeclaredRelationship[];
+}
+
+export interface DeclaredEntity {
+  id: string;
+  kind: string;
+  qualified_name: string;
+  parent_id?: string | null;
+  annotation?: string | null;
+  visibility?: { kind?: string | null; basis?: string; spelling?: string | null } | null;
+  signature?: {
+    parameters?: { name: string; annotation?: string | null; kind?: string; default?: string | null; default_known?: boolean }[];
+    returns?: string | null;
+  } | null;
+  provenance?: string[];
+}
+
+export interface DeclaredRelationship {
+  id: string;
+  kind: string;
+  source_id: string;
+  target_id?: string | null;
+  provenance?: string[];
 }
