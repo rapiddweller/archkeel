@@ -229,12 +229,13 @@ report-gallery: core
 	rm -rf test-artifacts/gallery
 	$(UV) run --locked python -m tools.report_gallery --out test-artifacts/gallery --source-cache test-artifacts/source-cache --archkeel "$(UV) run --locked archkeel"
 
-# AD-327: counts of the lints that only report. They never fail the build.
+# AD-327: lint warnings only report; a Clippy failure fails the report.
 native-report:
 	@for lint in indexing_slicing arithmetic_side_effects cast_possible_truncation; do \
+		if output=$$(cd native && cargo clippy --locked --message-format short -- -W clippy::$$lint 2>&1); then :; \
+		else status=$$?; printf '%s\n' "$$output" >&2; exit $$status; fi; \
 		printf '%s: ' $$lint; \
-		(cd native && cargo clippy --locked --message-format short -- -W clippy::$$lint 2>&1) | \
-			grep -c '^[^ ]*: warning: ' || true; \
+		printf '%s\n' "$$output" | grep -c '^[^ ]*: warning: ' || true; \
 	done
 
 # Build the pinned tools from crates.io with their own Cargo.lock; cargo skips an installed tool.
