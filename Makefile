@@ -29,9 +29,11 @@ browser-runtime-generate:
 	$(UV) run --locked python tools/browser_runtime.py
 
 studio-ui-generate: browser-runtime-install
+	npm ci --prefix studio --no-audit --no-fund
 	$(UV) run --locked python tools/studio_ui.py
 
 studio-ui-check: browser-runtime-install
+	npm ci --prefix studio --no-audit --no-fund
 	$(UV) run --locked python tools/studio_ui.py --check
 
 # AD-752: the index of the decision records is generated from the files, not committed.

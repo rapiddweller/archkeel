@@ -49,7 +49,7 @@ viewport.addEventListener("keydown", (event) => {
 let drag: [number, number] | null = null;
 viewport.addEventListener("pointerdown", (event) => {
   if (event.pointerType !== "mouse" || event.button !== 0 ||
-      (event.target instanceof Element && event.target.closest("button,a,summary,pre,.edge-hit,[role=button]"))) return;
+      (event.target instanceof Element && event.target.closest("button,a,summary,pre,.edge-hit,.react-flow,[role=button]"))) return;
   drag = [event.clientX + viewport.scrollLeft, event.clientY + viewport.scrollTop];
   viewport.dataset.panning = "";
   viewport.setPointerCapture(event.pointerId);

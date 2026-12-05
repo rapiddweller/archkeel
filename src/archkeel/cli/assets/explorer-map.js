@@ -6,6 +6,8 @@ import { describeCounts, edgeRelations } from "./explorer-map-edges.js";
 import { chooseFacet, facetRefusal, facets, mapView, onRepaint, relationLabel } from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, paintCards } from "./explorer-uml.js";
+import { paintTargetFlow } from "./explorer-react-flow.js";
+import { activeFacet } from "./explorer-map-view.js";
 export function mapSearchArgs(parent, text) {
     return mapView.response?.scope_truncated && mapView.response.parent === parent
         ? { text, parent } : { text };
@@ -20,6 +22,7 @@ export function setStoryLink(id) {
         history.replaceState(null, "", url);
 }
 export function setMapControls(active) {
+    cards.classList.remove("target-flow-active");
     get("structure-tree").replaceChildren();
     get("map-modes").hidden = true;
     get("map-components").setAttribute("aria-pressed", String(mapView.mode === "components"));
@@ -165,6 +168,22 @@ export function showMapResponse(response, actions, prepared) {
     }
     for (const item of [...response.groups, ...response.items])
         known.set(item.id, item);
+    cards.classList.toggle("target-flow-active", artifactNow().kind === "target");
+    if (artifactNow().kind === "target") {
+        const repaint = () => {
+            const facet = activeFacet(response, "target");
+            const kinds = facets.find((entry) => entry.id === facet)?.kinds ?? [];
+            paintFacets(response, facet);
+            paintTargetFlow(cards, response, { ...actions, showError }, kinds);
+            notice.replaceChildren(button(`${response.edges.length} declared relations · View all`, () => actions.showRelationList(response.edges, "Map relations", response), "map-summary"));
+        };
+        onRepaint(repaint);
+        paintStructure(response, actions);
+        repaint();
+        get("structure-toggle").disabled = false;
+        get("inspector-toggle").disabled = false;
+        return;
+    }
     if (response.scope_truncated && response.module_total != null) {
         notice.textContent = response.module_total.toLocaleString() + " indexed modules · Search this scope to find any module.";
     }

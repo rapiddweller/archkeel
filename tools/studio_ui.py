@@ -21,6 +21,14 @@ def compile_into(output: Path) -> None:
         ["node", str(COMPILER), "--project", str(ROOT / "studio"), "--outDir", str(output)],
         check=True,
     )
+    subprocess.run(
+        [
+            "node",
+            str(ROOT / "studio/build.mjs"),
+            str(output / "explorer-react-flow.js"),
+        ],
+        check=True,
+    )
 
 
 def main() -> None:
@@ -48,6 +56,12 @@ def main() -> None:
             for file in generated & shipped
             if (output / file).read_bytes() != (ASSETS / file).read_bytes()
         )
+        for name in ("explorer-react-flow.css", "explorer-react-flow-licenses.txt"):
+            if (
+                not (ASSETS / name).is_file()
+                or (output / name).read_bytes() != (ASSETS / name).read_bytes()
+            ):
+                stale.add(Path(name))
         if stale:
             names = ", ".join(str(file) for file in sorted(stale))
             raise SystemExit(

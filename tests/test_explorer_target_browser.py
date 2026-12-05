@@ -47,17 +47,20 @@ def test_target_shows_its_revision_and_no_source_checks(
         assert not facets["declared"][0] and not facets["structure"][0]
         text = page.evaluate("document.body.innerText")
         assert not re.search(r"\b(?:PASS|FAIL|UNKNOWN)\b|coverage|findings|windows", text, re.I)
+        page.wait("document.querySelectorAll('.flow-component').length === 4")
         assert page.evaluate(
-            "[...document.querySelectorAll('.map-tile.planned .uml-name')].map(n => n.textContent)"
+            "[...document.querySelectorAll('.flow-component.planned .uml-name')]"
+            ".map(n => n.textContent)"
         ) == ["edge-0"]
         assert page.evaluate(
-            "[...document.querySelectorAll('.map-tile.planned .uml-stereotype')]"
+            "[...document.querySelectorAll('.flow-component.planned .uml-stereotype')]"
             ".every(n => n.textContent.endsWith('planned'))"
         )
         assert page.evaluate(
-            "!document.querySelector('.map-tile .uml-stereotype').textContent.includes('unknown')"
+            "!document.querySelector('.flow-component .uml-stereotype')"
+            ".textContent.includes('unknown')"
         )
-        page.evaluate("document.querySelector('.map-tile.planned [data-element]').click()")
+        page.evaluate("document.querySelector('.flow-component.planned').click()")
         page.evaluate("document.getElementById('inspector-toggle').click()")
         page.wait("document.getElementById('details').innerText.includes('Planned public surface')")
         assert not re.search(r"Explain flow", page.evaluate("document.body.innerText"))
@@ -71,8 +74,9 @@ def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
+        page.wait("document.querySelectorAll('.flow-component').length === 4")
         page.evaluate(
-            "document.querySelector('.map-plane [data-element=\"component:edge-0\"]').click()"
+            "document.querySelector('.react-flow__node[data-id=\"component:edge-0\"]').click()"
         )
         page.wait("document.querySelector('#details h2')?.textContent === 'edge-0'")
         page.wait("!!document.querySelector('#details .meta[title^=\"not measured\"]')")
