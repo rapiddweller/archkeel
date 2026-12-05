@@ -575,10 +575,12 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         for edge in hierarchy["edges"]
         if edge["source"] == business["id"] and edge["target"] == "component:B"
     ]
+    declared = query(dense_path, tmp_path, "relations", {"element": "component:A"})["items"]
+    requires = next(row["id"] for row in declared if row["kind"] == "requires")
     assert {(edge["kind"], edge["relation_id"]) for edge in related} == {
         ("call", "relation:call:call-site"),
         ("import", "relation:module_import:import"),
-        ("requires", 'relation:requires:["component:A", "component:B"]'),
+        ("requires", requires),
     }
     imported = next(edge for edge in related if edge["kind"] == "import")
     contributors = query(dense_path, tmp_path, "relations", {"aggregate": imported["aggregate_id"]})

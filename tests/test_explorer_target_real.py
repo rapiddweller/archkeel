@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from queue import Queue
 from threading import Thread
@@ -20,7 +21,7 @@ import pytest
 
 from archkeel.cli import core_explorer, core_target
 from archkeel.explorer_queries import query
-from archkeel.explorer_store import open_snapshot
+from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "fixtures"
@@ -191,6 +192,47 @@ def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monke
         )
         assert first.revision.digest != second.revision.digest
     assert [request["mode"] for _, request in requests] == ["contract"] * 4
+
+
+def test_real_duplicate_requires_keep_each_declaration(tmp_path: Path, release_core: Path) -> None:
+    root = _copy(tmp_path, "target-shop")
+    file = root / "store/.archkeel.json"
+    node = json.loads(file.read_text())
+    node["requires"].append(
+        {
+            "component": "model",
+            "rationale": "Read the order type.",
+            "through": ["shop.model:Order"],
+            "decided_by": "architect",
+        }
+    )
+    node["requires"].append(dict(node["requires"][0]))
+    file.write_text(json.dumps(node))
+    contract = core_target.read_contract(root, release_core)
+    paths = [tmp_path / "first.sqlite", tmp_path / "second.sqlite"]
+    for path, item in zip(
+        paths, (contract, replace(contract, requires=contract.requires[::-1])), strict=True
+    ):
+        core_target.publish_target(path, root, SnapshotIdentity("rev", "policy", "tree"), item)
+    results = [
+        query(path, root, "relations", {"element": "component:store"})["items"] for path in paths
+    ]
+    rows = [[row for row in result if row["target"] == "component:model"] for result in results]
+    assert len(rows[0]) == 3
+    assert {row["id"] for row in rows[0]} == {row["id"] for row in rows[1]}
+    assert len({row["id"] for row in rows[0]}) == 3
+    assert {(row["rationale"], tuple(row["through"]), row["decided_by"]) for row in rows[0]} == {
+        ("Store the order model.", (), None),
+        ("Read the order type.", ("shop.model:Order",), "architect"),
+    }
+    for row in rows[0]:
+        evidence = query(paths[0], root, "evidence", {"relation": row["id"]})
+        assert evidence["relation"]["id"] == row["id"]
+    scene = query(paths[0], root, "map", {"parent": "component:app"})
+    edge = next(edge for edge in scene["edges"] if edge["source"] == "component:store")
+    assert edge["aggregate"] and edge["count"] == 3
+    details = query(paths[0], root, "relations", {"aggregate": edge["aggregate_id"]})
+    assert {row["id"] for row in details["items"]} == {row["id"] for row in rows[0]}
 
 
 def test_real_mcp_target_without_snapshot(tmp_path: Path, release_core: Path, monkeypatch) -> None:

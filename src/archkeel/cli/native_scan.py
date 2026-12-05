@@ -194,7 +194,7 @@ def exchange(
         else:
             chunks: list[bytes] = []
             size = 0
-            while chunk := process.stdout.read(_CHUNK_BYTES):
+            while chunk := os.read(process.stdout.fileno(), _CHUNK_BYTES):
                 chunks.append(chunk)
                 size += len(chunk)
                 if size > max_output_bytes:

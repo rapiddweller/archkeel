@@ -6,6 +6,9 @@ Studio and MCP read the same indexed artifact. A target contains the declared co
 It does not contain a verification frame, findings or coverage. The Core validates the tree.
 The Publisher copies its rows and the contract revision into the artifact.
 The existing Core requests component owns the contract operation and its result.
+Each declared requirement keeps a content-based relation identity. Identical declarations use
+an occurrence number. Reordering declarations preserves the set of identities. A field change
+changes the identity; the contract does not assign an ID to a requirement.
 
 The overview answer includes `artifact.kind`: `target`, `discovery`, or `verification`.
 For a target, `artifact.contract_revision` is the contract tree digest.

@@ -135,6 +135,7 @@ def _relations(
         ("component_import", "import", "component", _records(topology.get("component_edges"))),
         ("requires", "requires", "component", _records(topology.get("requires"))),
     )
+    declarations: dict[str, int] = {}
     for section, kind, domain, rows in sections:
         for row in rows:
             relation_kind = kind
@@ -162,6 +163,12 @@ def _relations(
                 else:
                     target = _endpoint(domain, target)
             identity = row.get("id") or json.dumps([source, target])
+            if section == "requires":
+                content = json.dumps(row, sort_keys=True, separators=(",", ":")).encode()
+                digest = hashlib.sha256(content).hexdigest()
+                occurrence = declarations.get(digest, 0)
+                declarations[digest] = occurrence + 1
+                identity = json.dumps([digest, occurrence], separators=(",", ":"))
             if part is not None and section in {
                 "module_import",
                 "component_import",

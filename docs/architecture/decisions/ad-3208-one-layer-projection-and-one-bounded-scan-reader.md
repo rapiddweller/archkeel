@@ -13,6 +13,7 @@ map shows the layers that components use.
 
 The Verification and Discovery scan read uses the reader that the Target read already uses.
 `exchange` reads in chunks and stops a writer that passes the limit. The scan limit is 512 MiB.
+The bounded reader processes available bytes without waiting for a full chunk or for EOF.
 The largest measured frame is 73 MB: the Explorer scan of this repository. The limit is seven
 times that value. A frame that large would not fit the shell heap in any case. A Target keeps
 its own, smaller limit for a contract result.
