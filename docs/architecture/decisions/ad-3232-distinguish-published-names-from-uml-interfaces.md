@@ -1,4 +1,4 @@
-# AD-3214 Distinguish published names from UML interfaces
+# AD-3232 Distinguish published names from UML interfaces
 
 **Decision.** The Target component shows `public` and `planned` selectors as
 names whose kind is not established. It does not draw the UML interface symbol

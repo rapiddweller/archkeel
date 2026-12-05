@@ -1,4 +1,4 @@
-# AD-3213 Target map waits for the shared layout
+# AD-3231 Target map waits for the shared layout
 
 **Decision.** The Target map calls the existing Report placement interface.
 It completes the scope only after ELK returns. A layout error uses the existing
