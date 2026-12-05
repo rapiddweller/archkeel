@@ -79,6 +79,7 @@ pub struct Node {
     pub(crate) rules: Vec<Rule>,
     pub(crate) declarations: Option<Declarations>,
     pub(crate) presence: NodePresence,
+    pub(crate) uml_presence: Option<crate::node_uml::UmlPresence>,
 }
 
 impl Node {

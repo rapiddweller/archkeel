@@ -75,17 +75,22 @@ pub(crate) fn parse_node_at(bytes: &[u8], root: bool) -> Result<Node, ParseError
         Some(_) => return Err(invalid("node.rules must be an array")),
         None => Vec::new(),
     };
-    let declarations = given(item, "declarations")
-        .map(|raw| {
-            let object = declarations_object(raw)?;
-            finish(object, later_records(object, NODE_FEATURES)?)
-        })
+    let declaration_fields = given(item, "declarations")
+        .map(declarations_object)
+        .transpose()?;
+    let declarations = declaration_fields
+        .map(|object| finish(object, later_records(object, NODE_FEATURES)?))
+        .transpose()?;
+    let uml_presence = declaration_fields
+        .and_then(|object| field(object, "uml"))
+        .map(crate::node_uml::read)
         .transpose()?;
     Ok(Node {
         component,
         rules,
         declarations,
         presence: presence(item)?,
+        uml_presence,
     })
 }
 

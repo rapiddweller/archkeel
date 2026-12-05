@@ -12,19 +12,8 @@ use crate::node::{FieldPresence, Node, RequirementPresence, NODE_SCHEMA};
 use crate::Rule;
 use crate::ScanScope;
 
-/// Serialize a node whose declaration fields retain their source presence.
-///
-/// UML declarations are refused until their field presence is retained.
+/// Serialize a node while retaining the presence of its source fields.
 pub fn serialize_node(node: &Node) -> Result<Vec<u8>, serde_json::Error> {
-    if node
-        .declarations
-        .as_ref()
-        .is_some_and(|declarations| declarations.uml.is_some())
-    {
-        return Err(serde_json::Error::custom(
-            "UML field presence is not retained",
-        ));
-    }
     let mut bytes = serde_json::to_vec_pretty(&Document(node))?;
     bytes.push(b'\n');
     Ok(bytes)
@@ -110,13 +99,19 @@ impl Serialize for Document<'_> {
             &mut map,
             "declarations",
             *presence.declarations(),
-            node.declarations.as_ref().map(Declarations).as_ref(),
+            node.declarations
+                .as_ref()
+                .map(|value| Declarations(value, node.uml_presence.as_ref()))
+                .as_ref(),
         )?;
         map.end()
     }
 }
 
-struct Declarations<'a>(&'a crate::model_declarations::Declarations);
+struct Declarations<'a>(
+    &'a crate::model_declarations::Declarations,
+    Option<&'a crate::node_uml::UmlPresence>,
+);
 
 impl Serialize for Declarations<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -140,6 +135,13 @@ impl Serialize for Declarations<'_> {
         }
         if let Some(budgets) = &value.coupling_budgets {
             map.serialize_entry("coupling_budgets", budgets)?;
+        }
+        match (&value.uml, self.1) {
+            (Some(target), Some(presence)) => {
+                map.serialize_entry("uml", &crate::node_uml::UmlDocument(target, presence))?
+            }
+            (None, None) => {}
+            _ => return Err(S::Error::custom("UML presence does not match value")),
         }
         if presence.premises {
             map.serialize_entry("premises", &value.premises)?;

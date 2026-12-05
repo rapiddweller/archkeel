@@ -45,7 +45,12 @@ mod names;
 mod node;
 mod node_parse;
 #[cfg(test)]
+mod node_read_tests;
+#[cfg(test)]
 mod node_tests;
+mod node_uml;
+#[cfg(test)]
+mod node_uml_tests;
 mod node_write;
 mod paths;
 pub mod policy;
