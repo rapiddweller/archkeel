@@ -19,6 +19,7 @@ export interface StudioItem {
   context?: StudioItem[];
   has_children?: boolean;
   responsibilities?: string[];
+  forbidden_responsibilities?: string[];
   public?: string[];
   public_names?: { identity: string; display_name: string }[];
   collapsed?: boolean;

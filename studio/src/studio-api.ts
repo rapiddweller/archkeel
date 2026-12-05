@@ -255,7 +255,7 @@ function isItem(value: unknown): value is StudioItem {
   for (const key of ["layer_rank", "module_count", "recorded_calls", "unresolved_calls"]) {
     if (value[key] !== undefined && value[key] !== null && !isCount(value[key])) return false;
   }
-  for (const key of ["languages", "responsibilities", "public", "property_names", "evidence_ids"]) {
+  for (const key of ["languages", "responsibilities", "forbidden_responsibilities", "public", "property_names", "evidence_ids"]) {
     if (value[key] !== undefined && (!Array.isArray(value[key]) ||
         !value[key].every(item => typeof item === "string"))) return false;
   }

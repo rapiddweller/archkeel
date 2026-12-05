@@ -45,10 +45,13 @@ def main() -> None:
         output = Path(directory)
         compile_into(output)
         generated = {file.relative_to(output) for file in output.rglob("*.js")}
+        # A folder of studio/src ships as a folder of assets, so the check must read it too.
+        folders = {entry.name for entry in (ROOT / "studio/src").iterdir() if entry.is_dir()}
         shipped = {
             file.relative_to(ASSETS)
-            for prefix in ("explorer", "studio")
-            for file in ASSETS.glob(f"{prefix}*.js")
+            for file in ASSETS.rglob("*.js")
+            if file.relative_to(ASSETS).parts[0] in folders
+            or file.name.startswith(("explorer", "studio"))
         }
         stale = generated ^ shipped
         stale.update(
