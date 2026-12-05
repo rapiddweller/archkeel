@@ -4,7 +4,8 @@
 reads the typed layer orders of the artifact. A Target stores them in `declared_layers` for
 its one root component. A Verification stores them in the frame topology for a part or for the
 system. The same module resolves the order of a scope, builds the layer group and gives the
-rank. A scope with two different orders gets no rank. Studio never invents a rank.
+rank. A scope with two different orders gets no rank and does not inherit an ancestor order.
+Studio never invents a rank.
 
 The part and layer views, the component view, the boundary stubs and the Target map call the
 same functions. A declared layer that no component uses shows only in the structure tree. The

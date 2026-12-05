@@ -47,9 +47,12 @@ def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
         for owner in {scope, scope.replace("part:", "component:", 1)}:
             orders.setdefault(owner, {}).setdefault(rule, []).append(layer)
     return {
-        scope: next(iter(rules.values()))
+        scope: (
+            next(iter(rules.values()))
+            if len({tuple(order) for order in rules.values()}) == 1
+            else []
+        )
         for scope, rules in orders.items()
-        if len({tuple(order) for order in rules.values()}) == 1
     }
 
 

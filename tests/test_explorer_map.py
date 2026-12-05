@@ -89,6 +89,22 @@ def test_verified_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) ->
     assert all("layer_rank" not in item for item in [*scene["groups"], *scene["items"]])
 
 
+def test_conflicting_part_order_does_not_inherit_system_rank() -> None:
+    from archkeel.explorer_layers import _layer_orders, _scope_order
+
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("CREATE TABLE element(id TEXT, parent TEXT)")
+        db.execute("INSERT INTO element VALUES ('part:main', 'system')")
+        layers = [
+            {"layers": ["Edge", "Core"]},
+            {"part": "main", "layers": ["Edge", "Core"]},
+            {"part": "main", "layers": ["Core", "Edge"]},
+        ]
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": {"layers": layers}}),))
+        assert _scope_order(db, "part:main", _layer_orders(db)) == []
+
+
 def test_target_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) -> None:
     from archkeel.explorer_queries import ContractRevision
 
