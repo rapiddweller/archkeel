@@ -4,7 +4,7 @@ import { state, pageTrails, system } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
 import { isTarget } from "./explorer-artifact.js";
-import { mapSearchArgs, prepareMap, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
+import { mapSearchArgs, prepareMap, prepareTargetFlow, setStoryLink, setMapControls, showMapResponse, setMapTree, type MapActions } from "./explorer-map.js";
 import { mapView } from "./explorer-map-view.js";
 import { inspector, loadMapScope } from "./explorer-map-layout.js";
 import { itemKind, paintCards } from "./explorer-uml.js";
@@ -32,7 +32,7 @@ export function createNavigation(
         notice.prepend("Partial scope: " + current.name + ". ");
       }
     }
-    let response, prepared = null;
+    let response, prepared = null, targetLayout = null;
     if (!query) {
       notice.dataset.scopeState = "loading";
       notice.textContent = "Loading scope: " + current.name;
@@ -43,7 +43,8 @@ export function createNavigation(
         : loadMapScope(current, active));
       if (!response || !active()) return;
       if (isMap(response)) {
-        prepared = await prepareMap(response, actions);
+        if (isTarget()) targetLayout = await prepareTargetFlow(response);
+        else prepared = await prepareMap(response, actions);
       }
       if (!active()) return;
     } catch (error) {
@@ -106,7 +107,7 @@ export function createNavigation(
     if (current.id === "system" && !query) updateOverview(response);
     if (isMap(response)) {
       try {
-        showMapResponse(response, actions, prepared);
+        showMapResponse(response, actions, prepared, targetLayout);
         notice.dataset.scopeState = "complete";
         if (current.declaration_evidence !== undefined) await actions.showSymbol(current, request);
       } catch (error) {

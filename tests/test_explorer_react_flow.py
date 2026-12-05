@@ -16,6 +16,145 @@ from studio_dataset import as_target, open_studio, publish, studio, topology
 from archkeel.cli import core_explorer_http
 
 
+def test_target_keyboard_opens_component(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.flow-component').length === 4")
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        name = page.evaluate(
+            """(() => { const node = document.querySelector('.react-flow__node-component');
+            node.focus(); return node.querySelector('.uml-name').textContent; })()"""
+        )
+        page.press(" ")
+        page.wait(
+            f"document.querySelector('#details h2')?.textContent === {json.dumps(name)}",
+            timeout=5,
+        )
+        page.press("Enter")
+        page.wait(
+            f"document.querySelector('#breadcrumbs').innerText.endsWith({json.dumps(name)})",
+            timeout=3,
+        )
+
+
+def test_target_scope_waits_for_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""Object.defineProperty(window, 'ArchkeelReportPlacement', {
+              configurable: true, set(value) {
+                const layout = value.layout;
+                value.layout = graph => new Promise((resolve, reject) => {
+                  window.finishLayout = () => layout(graph).then(resolve, reject);
+                });
+                Object.defineProperty(window, 'ArchkeelReportPlacement', {value});
+              }
+            });""",
+        )
+        page.send("Page.navigate", url=url)
+        page.wait("typeof window.finishLayout === 'function'", timeout=5)
+        assert page.evaluate("document.querySelector('#notice').dataset.scopeState") == "loading"
+        page.evaluate("window.finishLayout()")
+        page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'", timeout=5)
+
+
+def test_target_relation_list_marks_not_drawn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    target_query = as_target("sha256:12345678")
+
+    def boundary(*args, **kwargs):
+        response = target_query(*args, **kwargs)
+        if args[2] == "map" and response["edges"]:
+            edge = response["edges"][0]
+            edge["scope_class"] = "boundary"
+            edge["drawn"] = False
+            response["scope_counts"]["internal"]["drawn"] -= 1
+            response["scope_counts"]["internal"]["underlying"] -= 1
+            response["scope_counts"]["boundary"] = {"drawn": 0, "underlying": 1, "not_drawn": 1}
+        return response
+
+    monkeypatch.setattr(core_explorer_http, "query", boundary)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
+        page.evaluate("document.querySelector('.map-summary').click()")
+        details = page.evaluate("document.querySelector('#details').innerText").lower()
+        assert "outside scope" in details and "not drawn" in details
+        assert "1 shown records" in details
+
+
+def test_target_layout_failure_can_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""Object.defineProperty(window, 'ArchkeelReportPlacement', {
+              configurable: true, set(value) {
+                const layout = value.layout;
+                let first = true;
+                value.layout = graph => {
+                  if (first) {
+                    first = false; return Promise.reject(new Error('test layout failure'));
+                  }
+                  return layout(graph);
+                };
+                Object.defineProperty(window, 'ArchkeelReportPlacement', {value});
+              }
+            });""",
+        )
+        page.send("Page.navigate", url=url)
+        page.wait("document.querySelector('#notice')?.dataset.scopeState === 'partial'", timeout=5)
+        assert "test layout failure" in page.evaluate("document.querySelector('#notice').innerText")
+        page.evaluate("document.querySelector('#notice button').click()")
+        page.wait("document.querySelector('#notice')?.dataset.scopeState === 'complete'", timeout=5)
+        page.wait("document.querySelectorAll('.flow-component').length === 4", timeout=5)
+
+
+def test_target_bundle_does_not_duplicate_elk() -> None:
+    root = Path(__file__).resolve().parents[1]
+    elk = root / "native/report/assets/explorer/elkjs-0.12.0.bundled.js"
+    bundle = root / "src/archkeel/cli/assets/explorer-react-flow.js"
+    assert b"org.eclipse.elk" in elk.read_bytes()
+    assert b"org.eclipse.elk" not in bundle.read_bytes()
+
+
+def test_offline_report_still_opens(tmp_path: Path, release_core: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    output = tmp_path / "report.html"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "archkeel.cli",
+            "report",
+            "--root",
+            str(root / "fixtures/T-typescript-open-contract"),
+            "--config",
+            "archkeel.toml",
+            "--output",
+            str(output),
+            "--summary",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    with browser(tmp_path / "chrome") as page:
+        page.send("Network.enable")
+        page.send("Network.setBlockedURLs", urls=["http://*", "https://*"])
+        page.send("Page.navigate", url=output.as_uri())
+        page.wait("document.querySelector('#flow')?.dataset.layoutState === 'ready'", timeout=10)
+
+
 def test_target_diagram_uses_published_components(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

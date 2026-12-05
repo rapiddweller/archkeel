@@ -6,8 +6,9 @@ import { describeCounts, edgeRelations } from "./explorer-map-edges.js";
 import { chooseFacet, facetRefusal, facets, mapView, onRepaint, relationLabel } from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, paintCards } from "./explorer-uml.js";
-import { paintTargetFlow } from "./explorer-react-flow.js";
+import { paintTargetFlow, prepareTargetFlow } from "./explorer-react-flow.js";
 import { activeFacet } from "./explorer-map-view.js";
+export { prepareTargetFlow } from "./explorer-react-flow.js";
 export function mapSearchArgs(parent, text) {
     return mapView.response?.scope_truncated && mapView.response.parent === parent
         ? { text, parent } : { text };
@@ -157,7 +158,7 @@ function setCounter(response, paint, actions) {
     const label = facets.find((facet) => facet.id === paint.facet).label;
     notice.append(button(describeCounts(label, paint.counts, incomplete), () => actions.showRelationList(response.edges, "Map relations", response, paint.shown), "map-summary"));
 }
-export function showMapResponse(response, actions, prepared) {
+export function showMapResponse(response, actions, prepared, targetLayout) {
     mapView.response = response;
     for (const stub of response.stubs) {
         for (const node of stub.context ?? [])
@@ -170,12 +171,14 @@ export function showMapResponse(response, actions, prepared) {
         known.set(item.id, item);
     cards.classList.toggle("target-flow-active", artifactNow().kind === "target");
     if (artifactNow().kind === "target") {
+        if (!targetLayout)
+            throw new Error("The Target layout is unavailable.");
         const repaint = () => {
             const facet = activeFacet(response, "target");
             const kinds = facets.find((entry) => entry.id === facet)?.kinds ?? [];
             paintFacets(response, facet);
-            paintTargetFlow(cards, response, { ...actions, showError }, kinds);
-            notice.replaceChildren(button(`${response.edges.length} declared relations · View all`, () => actions.showRelationList(response.edges, "Map relations", response), "map-summary"));
+            const shown = paintTargetFlow(cards, response, { ...actions, showError }, kinds, targetLayout);
+            notice.replaceChildren(button(`${response.edges.length} declared relations · View all`, () => actions.showRelationList(response.edges, "Map relations", response, shown), "map-summary"));
         };
         onRepaint(repaint);
         paintStructure(response, actions);

@@ -1,10 +1,8 @@
-import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
   Background, Controls, Handle, MarkerType, Position, ReactFlow,
   useEdgesState, useNodesState, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
-import ELK from "elkjs/lib/elk.bundled.js";
 import "@xyflow/react/dist/style.css";
 import "./explorer-react-flow.css";
 import type { MapEdge, MapResponse, StudioItem } from "./studio-model.js";
@@ -38,10 +36,15 @@ function Group({ data }: NodeProps<GroupNode>) {
 }
 
 const nodeTypes = { component: Component, group: Group };
-const elk = new ELK();
 const positions = new Map<string, Map<string, { x: number; y: number }>>();
 
-async function layout(response: MapResponse): Promise<DiagramNode[]> {
+declare global {
+  interface Window {
+    ArchkeelReportPlacement: { layout(graph: import("elkjs").ElkNode): Promise<import("elkjs").ElkNode> };
+  }
+}
+
+export async function prepareTargetFlow(response: MapResponse): Promise<DiagramNode[]> {
   const groups = new Map(response.groups.map((group) => [group.id, group]));
   const children = [...response.groups, ...response.items];
   const ids = new Set(children.map((item) => item.id));
@@ -50,7 +53,7 @@ async function layout(response: MapResponse): Promise<DiagramNode[]> {
     .map((item) => groups.has(item.id)
       ? { id: item.id, children: branch(item.id), layoutOptions: { "elk.padding": "[top=40,left=20,bottom=20,right=20]" } }
       : { id: item.id, width: 220, height: 80 + 20 * ((item.public_names?.length ?? 0) + (Array.isArray(item.planned) ? item.planned.length : 0)) });
-  const graph = await elk.layout({
+  const graph = await window.ArchkeelReportPlacement.layout({
     id: response.parent,
     layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.hierarchyHandling": "INCLUDE_CHILDREN" },
     children: branch(response.parent),
@@ -77,27 +80,23 @@ async function layout(response: MapResponse): Promise<DiagramNode[]> {
   return nodes;
 }
 
-function Diagram({ response, actions, kinds }: { response: MapResponse; actions: Actions; kinds: readonly string[] }) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<DiagramNode>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<DiagramEdge>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    layout(response).then((result) => {
-      if (!active) return;
-      const ids = new Set(result.map((node) => node.id));
-      const saved = positions.get(`${response.snapshot}:${response.parent}`);
-      setNodes(result.map((node) => ({ ...node, position: saved?.get(node.id) ?? node.position })));
-      setEdges(response.edges.flatMap((relation) =>
-        relation.drawn && relation.target !== null && ids.has(relation.source) && ids.has(relation.target) && kinds.includes(relation.kind)
-          ? [{ id: relation.id, source: relation.source, target: relation.target, label: relation.title ?? relation.kind,
-            markerEnd: { type: MarkerType.ArrowClosed }, data: { relation } }] : []));
-    }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Layout failed."); });
-    return () => { active = false; };
-  }, [response, kinds, setEdges, setNodes]);
-  if (error) return <p role="alert">Layout failed: {error}</p>;
+function Diagram({ response, actions, initialNodes, initialEdges }: {
+  response: MapResponse; actions: Actions; initialNodes: DiagramNode[]; initialEdges: DiagramEdge[];
+}) {
+  const [nodes, , onNodesChange] = useNodesState<DiagramNode>(initialNodes);
+  const [edges, , onEdgesChange] = useEdgesState<DiagramEdge>(initialEdges);
   if (!response.items.length && !response.groups.length) return <p className="map-empty">No components declared yet</p>;
-  return <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+  return <div className="flow-stage" onKeyDownCapture={(event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!(event.target instanceof Element)) return;
+    const id = event.target.closest<HTMLElement>(".react-flow__node")?.dataset.id;
+    const node = nodes.find((item) => item.id === id);
+    if (node?.type !== "component") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const selection = actions.select(node.data.item);
+    void (event.key === "Enter" ? selection.then(() => actions.open(node.data.item)) : selection).catch(actions.showError);
+  }}><ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
     nodeTypes={nodeTypes} nodesConnectable={false} deleteKeyCode={null} fitView
     onNodeDragStop={(_, node) => {
       const key = `${response.snapshot}:${response.parent}`;
@@ -109,15 +108,23 @@ function Diagram({ response, actions, kinds }: { response: MapResponse; actions:
     onNodeDoubleClick={(_, node) => { if (node.type === "component") void actions.open(node.data.item).catch(actions.showError); }}
     onEdgeClick={(_, edge) => { if (edge.data) void actions.showEvidence(edge.data.relation).catch(actions.showError); }}>
     <Background /><Controls />
-  </ReactFlow>;
+  </ReactFlow></div>;
 }
 
 let root: Root | undefined;
-export function paintTargetFlow(host: HTMLElement, response: MapResponse, actions: Actions, kinds: readonly string[]) {
+export function paintTargetFlow(host: HTMLElement, response: MapResponse, actions: Actions, kinds: readonly string[], layout: DiagramNode[]) {
   root?.unmount();
   const container = element("section", "", "target-flow");
   container.setAttribute("aria-label", "Architecture diagram");
   host.replaceChildren(container);
   root = createRoot(container);
-  root.render(<Diagram response={response} actions={actions} kinds={kinds} />);
+  const ids = new Set(layout.filter((node) => node.type === "component").map((node) => node.id));
+  const saved = positions.get(`${response.snapshot}:${response.parent}`);
+  const nodes = layout.map((node) => ({ ...node, position: saved?.get(node.id) ?? node.position }));
+  const edges: DiagramEdge[] = response.edges.flatMap((relation) =>
+    relation.drawn && relation.target !== null && ids.has(relation.source) && ids.has(relation.target) && kinds.includes(relation.kind)
+      ? [{ id: relation.id, source: relation.source, target: relation.target, label: relation.title ?? relation.kind,
+        markerEnd: { type: MarkerType.ArrowClosed }, data: { relation } }] : []);
+  root.render(<Diagram response={response} actions={actions} initialNodes={nodes} initialEdges={edges} />);
+  return new Set(edges.map((edge) => edge.id));
 }
