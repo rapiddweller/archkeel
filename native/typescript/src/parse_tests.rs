@@ -87,11 +87,33 @@ fn references_and_concerns_match_the_python_parser() {
 }
 
 #[test]
-fn tsx_import_type_in_arrow_return_keeps_a_syntax_gap() {
+fn tsx_import_type_in_arrow_return_is_observed() {
     let source =
         b"const branch = (parent: string): import('elkjs').ElkNode[] => [];\nconst view = <div />;";
     let parsed = parse(&mut Parsers::new(), "src/view.tsx", source);
-    assert_eq!(parsed.first_error, Some(1));
+    assert_eq!(parsed.first_error, None);
+    assert!(parsed.references.iter().any(|r| {
+        r.form == references::Form::ImportType && r.specifier.as_deref() == Some("elkjs")
+    }));
+}
+
+#[test]
+fn tsx_dynamic_import_and_invalid_syntax_remain_visible() {
+    let parsed = parse(
+        &mut Parsers::new(),
+        "src/view.tsx",
+        b"const view = <div onClick={() => import('./lazy')} />;",
+    );
+    assert_eq!(parsed.first_error, None);
+    assert!(parsed.references.iter().any(|r| {
+        r.form == references::Form::DynamicImport && r.specifier.as_deref() == Some("./lazy")
+    }));
+    let broken = parse(
+        &mut Parsers::new(),
+        "src/broken.tsx",
+        b"const branch = (x: string): import('./types').T[] => ;",
+    );
+    assert!(broken.first_error.is_some());
 }
 
 // A generator with a fixed seed (no extra crate): the extractor must give a result, never panic.
