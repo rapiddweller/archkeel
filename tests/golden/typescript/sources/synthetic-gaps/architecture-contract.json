@@ -4,7 +4,6 @@
     {
       "id": "COMP-APP",
       "label": "app",
-      "role": "component",
       "packages": ["synth.gaps.src"],
       "public": ["synth.gaps.src"],
       "responsibilities": ["Compose the order flow."],

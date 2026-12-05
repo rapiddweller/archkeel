@@ -2,29 +2,66 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The hygiene of a run (AD-466): a refusal for an unread document, a named row for each defect
+//! The hygiene of a run (AD-466): a gap for an unread document, a named row for each defect
 //! and for each family that applies and is not ported, and nothing for a clean contract.
 
 use std::collections::BTreeSet;
+use std::fs;
 
-use archkeel_contract::{parse, Contract, ParsedContract};
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{Input, Reason, Unsupported};
 use serde_json::{json, Value};
 
 use super::check;
 use crate::contract::{answer, ContractInput};
-use crate::hygiene_graph::Pair;
-use crate::hygiene_pairs::{closed_world, compiler_only, permitted};
 use crate::provenance::Documents;
+use crate::scan::tests::{fixture_repository, request};
 
 const PAGE: &str = "# Page\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n```\n";
+
+#[test]
+fn construct_hygiene_and_the_ruling_share_each_assessment() {
+    let root = fixture_repository("construct-once", "S-python-open-contract");
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    contract["rules"] = json!([("NO-ASSERT", "assert"), ("NO-SETATTR", "setattr")].map(
+        |(id, construct)| rule(
+            id,
+            "forbidden_construct",
+            json!({
+                "source": "app", "constructs": [construct],
+                "allowed_sources": ["app.service"], "exact_sources": []
+            })
+        )
+    ));
+    fs::write(path, contract.to_string()).unwrap();
+    fs::write(root.join("src/app/client.py"), "assert True\nf = setattr\n").unwrap();
+
+    let before = archkeel_eval::construct_assessment_count();
+    let scan = crate::scan_answer(request(&root).to_string().as_bytes()).unwrap();
+    let frame = Value::Object(scan.frame);
+    assert_eq!(
+        archkeel_eval::construct_assessment_count() - before,
+        2,
+        "{frame}"
+    );
+    assert_eq!(frame["rules"]["NO-ASSERT"][1], "FAIL");
+    assert_eq!(frame["rules"]["NO-SETATTR"][1], "UNKNOWN");
+    let checks = frame["unsupported"]["rules"].as_object().unwrap();
+    let unused: Vec<_> = checks
+        .keys()
+        .filter(|id| id.starts_with("hygiene:unused_allowance:"))
+        .collect();
+    assert_eq!(unused.len(), 1, "{checks:?}");
+    assert!(unused[0].contains("/rules/0/allowed_sources/0:NO-ASSERT"));
+}
 
 fn component(label: &str, requires: &[&str]) -> Value {
     let entries: Vec<Value> = requires
         .iter()
         .map(|target| json!({"component": target, "rationale": "Load the orders.", "through": []}))
         .collect();
-    json!({"id": format!("C-{label}"), "label": label, "role": "component",
+    json!({"id": format!("C-{label}"), "label": label,
            "packages": [format!("app.{label}")], "responsibilities": ["Own it."],
            "forbidden_responsibilities": [], "provenance": ["d.md"], "decided_by": "architect",
            "requires": entries})
@@ -47,15 +84,6 @@ fn bytes(components: Vec<Value>, rules: Vec<Value>, declarations: Option<Value>)
     serde_json::to_vec(&value).unwrap_or_default()
 }
 
-fn contract(components: Vec<Value>, rules: Vec<Value>) -> Contract {
-    let parsed = parse(&bytes(components, rules, None)).ok();
-    let complete = parsed.and_then(|parsed| match parsed {
-        ParsedContract::Complete(contract) => Some(contract),
-        ParsedContract::NeedsTree(_) => None,
-    });
-    complete.expect("a complete contract")
-}
-
 fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
     let usable = answer(ContractInput::root(bytes)).1;
     let missing = Reason::MissingInput(Input::Reply);
@@ -70,47 +98,27 @@ fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
     )
 }
 
-fn forbid(id: &str, source: &str, target: &str) -> Value {
-    rule(
-        id,
-        "forbidden_dependency",
-        json!({"source": source, "target": target, "include_type_checking": true,
-                "allowed_sources": []}),
-    )
-}
-
-fn allow(id: &str, source: &str, target: &str) -> Value {
-    rule(
-        id,
-        "allowed_dependency",
-        json!({"source": source, "target": target}),
-    )
-}
-
 #[test]
 fn a_clean_contract_adds_nothing() {
     let documents = Documents::of(&[("d.md", Some(PAGE))]);
     let rules = vec![rule("R", "complete_requires", json!({}))];
     let found = hygiene(bytes(vec![component("a", &[])], rules, None), &documents);
-    assert!(
-        found.refusal.is_none() && found.rules.is_empty(),
-        "{found:?}"
-    );
+    assert!(found.rules.is_empty(), "{found:?}");
 }
 
 #[test]
-fn an_unread_document_refuses_the_whole_contract() {
+fn an_unread_document_holds_the_provenance_check() {
     let documents = Documents::of(&[("d.md", None)]);
     let found = hygiene(
         bytes(vec![component("a", &[])], Vec::new(), None),
         &documents,
     );
-    let (kind, refusal) = found.refusal.unwrap_or_default();
-    assert_eq!(kind, "reference.provenance");
-    assert!(
-        refusal.contains("reference.provenance") && refusal.contains("d.md"),
-        "{refusal}"
+    let reason = &found.rules["hygiene:provenance:architecture-contract.json"];
+    assert_eq!(
+        archkeel_model::gap_kind(reason),
+        GapKind::ReferenceProvenance
     );
+    assert!(reason.to_string().contains("d.md"), "{reason}");
 }
 
 #[test]
@@ -142,42 +150,9 @@ fn an_interface_rule_and_a_compat_declaration_name_their_families() {
 }
 
 #[test]
-fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
-    let components = vec![component("a", &["b"]), component("b", &[])];
-    let rules = vec![
-        forbid("F1", "app.b", "app.a"),
-        forbid("F2", "app.b", "app.a"),
-        forbid("PART", "app.a.x", "app.b"),
-        allow("A1", "app.b", "app.a"),
-    ];
-    let contract = contract(components, rules);
-    let observed: BTreeSet<(String, String)> = [("b".to_owned(), "a".to_owned())].into();
-    let found: Vec<String> = closed_world(&contract, &observed)
-        .into_iter()
-        .map(|(code, subject, _)| format!("{code} {subject}"))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            "decision.open 1 open dependency decision",
-            "closed_world.observed_forbidden b -> a",
-            "closed_world.duplicate b -> a",
-            "decision.conflict b -> a",
-        ]
-    );
-    let expected: BTreeSet<(String, String)> = [
-        ("a".to_owned(), "b".to_owned()),
-        ("b".to_owned(), "a".to_owned()),
-    ]
-    .into();
-    assert_eq!(permitted(&contract), expected);
-}
-
-#[test]
-fn complete_requires_leaves_no_pair_open() {
-    let components = vec![component("a", &[]), component("b", &[])];
-    let contract = contract(components, vec![rule("R", "complete_requires", json!({}))]);
-    assert!(closed_world(&contract, &BTreeSet::new()).is_empty());
+fn provenance_text_normalizes_newlines_and_refuses_invalid_utf8() {
+    assert_eq!(super::text(b"a\r\nb\rc\n").as_deref(), Some("a\nb\nc\n"));
+    assert_eq!(super::text(&[0xff, 0xfe]), None);
 }
 
 #[test]
@@ -202,23 +177,4 @@ fn only_a_path_in_normal_form_is_read() {
     ] {
         assert!(!normal(path), "{path}");
     }
-}
-
-#[test]
-fn a_compiler_only_edge_joins_two_owned_components_and_is_not_observed() {
-    // AD-1212: the gap of an executed impl names a pair of modules. Only a pair that two different
-    // components own, and that the code does not show as an edge, can wait for compiler facts.
-    let contract = contract(vec![component("a", &[]), component("b", &[])], Vec::new());
-    let edge = |from: &str, to: &str| -> Pair { (from.to_owned(), to.to_owned()) };
-    let gaps = [
-        ("app.a.x", "app.b.y"),
-        ("app.a.x", "app.a.z"),
-        ("app.a.x", "outside.m"),
-        ("app.b.y", "app.a.x"),
-    ];
-    let found = compiler_only(&contract, &BTreeSet::new(), gaps.into_iter());
-    assert_eq!(found, BTreeSet::from([edge("a", "b"), edge("b", "a")]));
-    let observed = BTreeSet::from([edge("b", "a")]);
-    let found = compiler_only(&contract, &observed, gaps.into_iter());
-    assert_eq!(found, BTreeSet::from([edge("a", "b")]));
 }

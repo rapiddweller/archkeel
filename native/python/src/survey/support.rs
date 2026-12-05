@@ -6,8 +6,7 @@
 //! the absence of a construct only when the reply states the construct `supported` (the model
 //! reads `ConstructSupport`). The survey starts each construct `supported`, and each form that can
 //! hide the construct downgrades it to `partial` in its module. A construct of `PER_MODULE` leaves
-//! the run `supported` and names each such module in an `unseen_form` record (#1537); another construct is `partial`
-//! for the run when one module cannot be seen completely (the meet of the modules).
+//! the run `supported` and names each such module in an `unseen_form` record (#1537).
 
 use std::collections::BTreeMap;
 
@@ -56,15 +55,15 @@ impl Construct {
 
     /// The constructs whose hidden forms the survey places in one module (#1537). The reply states
     /// them `supported`, and a module with a form that can hide a site gets an `unseen_form` record, so
-    /// only a rule that judges that module is held. The others are
-    /// run-wide: `string_literal_compare` needs the type of an operand, `any_annotation` needs the
-    /// premise that `typing` is unchanged, and `placeholder_body` has its own coverage.
-    pub(crate) const PER_MODULE: [Construct; 13] = [
+    /// only a rule that judges that module is held. `placeholder_body` has its own coverage.
+    pub(crate) const PER_MODULE: [Construct; 15] = [
         Construct::Assert,
         Construct::BroadExcept,
         Construct::DunderDict,
         Construct::Vars,
+        Construct::StringLiteralCompare,
         Construct::Getattr,
+        Construct::AnyAnnotation,
         Construct::DynamicImport,
         Construct::Cast,
         Construct::TypeIgnore,
@@ -117,37 +116,25 @@ impl Seen {
     }
 }
 
-/// The interpretation of a written placeholder candidate.
-#[derive(Clone, Copy)]
-pub(crate) enum PlaceholderDecision {
-    Declaration,
-    Unread,
-}
-
 /// How much the placeholder walk can decide.
 #[derive(Clone, Copy)]
 pub(crate) enum PlaceholderCoverage {
     Complete,
-    UsesProtocol,
     Incomplete,
 }
 
 /// The support of each construct, keyed by construct.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Support(BTreeMap<Construct, Seen>, bool);
+pub(crate) struct Support(BTreeMap<Construct, Seen>);
 
 impl Support {
-    /// The support before a module is read. A typing signal is never seen completely: an
-    /// annotation can name `Any` through an alias or a string, and an import call can be built
-    /// from any text, so these two start partial.
+    /// The support before a module is read.
     pub(crate) fn start() -> Support {
-        let seen = |c: Construct| match c {
-            Construct::AnyAnnotation => Seen::Partial,
-            _ => Seen::Supported,
-        };
         Support(
-            Construct::ALL.iter().map(|c| (*c, seen(*c))).collect(),
-            false,
+            Construct::ALL
+                .iter()
+                .map(|c| (*c, Seen::Supported))
+                .collect(),
         )
     }
 
@@ -167,19 +154,12 @@ impl Support {
     pub(crate) fn observe_placeholder(&mut self, coverage: PlaceholderCoverage) {
         match coverage {
             PlaceholderCoverage::Complete => {}
-            PlaceholderCoverage::UsesProtocol => self.1 = true,
             PlaceholderCoverage::Incomplete => Self::downgrade(self, Construct::Placeholder),
         }
     }
 
-    /// True when the placeholder inventory is complete under a stable standard library.
-    pub(crate) fn placeholder_under_premise(&self) -> bool {
-        self.1 && self.of(Construct::Placeholder) == Seen::Supported
-    }
-
     /// The support of two parts together: each construct is the worse of the two.
     pub(crate) fn meet(&mut self, other: &Support) {
-        self.1 |= other.1;
         for (construct, seen) in &other.0 {
             let mine = self.0.entry(*construct).or_insert(*seen);
             *mine = (*mine).max(*seen);
@@ -196,12 +176,12 @@ impl Support {
         Construct::ALL
             .iter()
             .map(|c| {
-                let seen = if self.1 && *c == Construct::Placeholder {
-                    Seen::Partial
+                let seen = if *c == Construct::AnyAnnotation && self.of(*c) == Seen::Supported {
+                    "decided"
                 } else {
-                    self.of(*c)
+                    self.of(*c).word()
                 };
-                (c.word(), seen.word())
+                (c.word(), seen)
             })
             .collect()
     }

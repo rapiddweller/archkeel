@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_facts::data::{DispatchHold, GapData};
+use archkeel_facts::data::GapData;
 use archkeel_facts::ids::{EvidenceId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
@@ -18,11 +18,9 @@ pub(super) struct CompactPairGap {
     pub(super) reason: u32,
     pub(super) evidence: u32,
     pub(super) other_calls: BTreeSet<u32>,
-    pub(super) implementation_evidence: bool,
     pub(super) dispatch: bool,
     pub(super) runtime_effects: bool,
     pub(super) no_name_route: bool,
-    pub(super) rust_dispatch: Option<Box<DispatchHold>>,
 }
 
 impl CompactPairGap {
@@ -34,7 +32,6 @@ impl CompactPairGap {
             strings,
             (self.source, self.target, self.reason, self.evidence),
             (self.dispatch, dimension, self.no_name_route, false),
-            self.rust_dispatch.clone(),
         );
         record.evidence_ids.extend(
             self.other_calls
@@ -65,7 +62,6 @@ impl CompactNamedSite {
                 self.no_name_route,
                 true,
             ),
-            None,
         )
     }
 }
@@ -85,7 +81,6 @@ fn compact_gap_record(
         bool,
         bool,
     ),
-    rust_dispatch: Option<Box<DispatchHold>>,
 ) -> Record<GapFact> {
     let source = pool_str(strings, source);
     let target = pool_str(strings, target);
@@ -96,7 +91,6 @@ fn compact_gap_record(
     data.dispatch = dispatch;
     data.no_name_route = no_name_route;
     data.resolution_dimension = resolution_dimension;
-    data.rust_dispatch = rust_dispatch;
     let fact = if source_resolution {
         GapFact::SourceResolutionGap(data)
     } else {

@@ -20,6 +20,7 @@
 use crate::causes::{Cause, Held, Part};
 use crate::coverage::Incomplete;
 use crate::reason::{Hygiene, Input, Reason, Refusal, UmlGap, Unsupported};
+use archkeel_facts::reason::GapKind;
 
 /// One entry of the stable key of a reason.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,12 +54,13 @@ impl Stable {
 /// The `GapKind` word of the gap that a reason makes in the frame (AD-546). The shell reads the
 /// word and does not infer it from the text. A part that has no word of its own in the shell is
 /// `other`, as it was when the shell read the text.
-pub fn gap_kind(reason: &Reason) -> &'static str {
+pub fn gap_kind(reason: &Reason) -> GapKind {
     match reason {
         Reason::Unsupported(part) => unsupported_kind(part),
-        Reason::MissingInput(_) => "reply_refused",
-        Reason::MissingSource(_) => "missing_source",
+        Reason::MissingInput(_) => GapKind::ReplyRefused,
+        Reason::MissingSource(_) => GapKind::MissingSource,
         Reason::Hygiene(found) => found.code(),
+        Reason::NotComplete(Cause::InputHold(kind, _)) => *kind,
         Reason::TooManyRows(_)
         | Reason::Interface(_)
         | Reason::Incomplete(_)
@@ -66,7 +68,7 @@ pub fn gap_kind(reason: &Reason) -> &'static str {
         | Reason::UncitedChild(_)
         | Reason::Refused(_)
         | Reason::NotComplete(_)
-        | Reason::Uml(_) => "other",
+        | Reason::Uml(_) => GapKind::Other,
     }
 }
 
@@ -110,25 +112,24 @@ fn hygiene(found: &Hygiene) -> Vec<Stable> {
     }
 }
 
-fn unsupported_kind(part: &Unsupported) -> &'static str {
+fn unsupported_kind(part: &Unsupported) -> GapKind {
     match part {
-        Unsupported::ScopeProof(_) => "scope_proof",
-        Unsupported::Rule(_) => "rule_kind_not_ported",
-        Unsupported::InsideTree => "inside_contract_missing",
-        Unsupported::Section(_) | Unsupported::Report | Unsupported::Baseline => "other",
-        Unsupported::InsideRule => "inside_rule",
-        Unsupported::TreeScope => "tree_scope",
-        Unsupported::NoRules => "no_decided_rule",
-        Unsupported::Hygiene(_) => "contract_hygiene_not_ported",
-        Unsupported::HygieneInput => "contract_hygiene_not_read",
+        Unsupported::ScopeProof(_) => GapKind::ScopeProof,
+        Unsupported::Rule(_) => GapKind::RuleKindNotPorted,
+        Unsupported::InsideTree => GapKind::InsideContractMissing,
+        Unsupported::Report | Unsupported::Baseline => GapKind::Other,
+        Unsupported::InsideRule => GapKind::InsideRule,
+        Unsupported::TreeScope => GapKind::TreeScope,
+        Unsupported::NoRules => GapKind::NoDecidedRule,
+        Unsupported::Hygiene(_) => GapKind::ContractHygieneNotPorted,
+        Unsupported::HygieneInput => GapKind::ContractHygieneNotRead,
     }
 }
 
 fn unsupported(part: &Unsupported) -> Stable {
-    let kind = unsupported_kind(part);
+    let kind = unsupported_kind(part).as_str();
     match part {
         Unsupported::ScopeProof(part) => Stable::of(kind, part_code(part)),
-        Unsupported::Section(section) => Stable::of("section", section.name()),
         Unsupported::Rule(rule) => Stable::of(kind, format!("{rule:?}")),
         Unsupported::Hygiene(codes) => Stable::of(kind, *codes),
         Unsupported::Report => Stable::of("report", "report"),
@@ -146,7 +147,6 @@ fn part_code(part: &Part) -> String {
     let (code, value) = match part {
         Part::RuntimeRequirement => plain("runtime_requirement"),
         Part::ProfileLimit(subject) => ("profile_limit", Some(subject.as_str())),
-        Part::ConstructSubjects(rule) => ("construct_subjects", Some(rule.as_str())),
         Part::ForeignRule => plain("foreign_rule"),
         Part::MountedTree => plain("mounted_tree"),
         Part::ScanRoots => plain("scan_roots"),
@@ -192,7 +192,6 @@ fn refusal_code(refusal: &Refusal) -> String {
         Refusal::OutsideNamespace(module) => format!("outside_namespace: {module}"),
         Refusal::StandardLibrary(rule) => format!("standard_library: {rule}"),
         Refusal::ScanRoots => "scan_roots".to_owned(),
-        Refusal::TypeReach(rule) => format!("type_reach: {rule}"),
     }
 }
 
@@ -224,12 +223,14 @@ fn cause_entries(cause: &Cause) -> Vec<Stable> {
         Cause::LayerMetadata(rule) => ("layer_metadata", Some(rule.as_str())),
         Cause::NoRuleSubjects(rule) => ("no_rule_subjects", Some(rule.as_str())),
         Cause::Receipt(why) => ("receipt", Some(*why)),
+        Cause::WrittenSites(_) => ("receipt", Some("Unresolved Rust written site")),
+        Cause::FactsFailed(cause) => ("facts_failed", Some(cause.as_str())),
         Cause::UnseenForm(site) => ("unseen_form", Some(site.as_str())),
         Cause::InsideSourceDomain(parent) => ("inside_source_domain", Some(parent.as_str())),
         Cause::OutsideNamespace(reference) => ("outside_namespace", Some(reference.as_str())),
         Cause::OwnedFileOwner(path) => ("owned_file_owner", Some(path.as_str())),
         Cause::ClassSite(site) => ("class_site", Some(site.as_str())),
-        Cause::ContractHold(_) => ("contract_hold", None),
+        Cause::InputHold(kind, _) => return vec![Stable::of(kind.as_str(), kind.as_str())],
         Cause::ItemRoute(held) => (
             "item_route",
             held.cause.as_ref().map(|(cause, _)| cause.as_str()),
@@ -248,7 +249,6 @@ fn coded(code: &str, value: Option<&str>) -> String {
 fn uml_code(gap: &UmlGap) -> String {
     match gap {
         UmlGap::Empty => "empty".to_owned(),
-        UmlGap::NotCompared { .. } => "not_compared".to_owned(),
         UmlGap::Nested(_) => "nested".to_owned(),
         UmlGap::NothingCompared => "nothing_compared".to_owned(),
         UmlGap::Undecided { kinds, .. } => format!("undecided: {}", kinds.join(", ")),

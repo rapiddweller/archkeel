@@ -89,7 +89,7 @@ def _validate(
         include_type_checking=True,
     )
     rules = (*CRATE_RULES, forbidden)
-    return validate(repository(tmp_path, core_binary, sources, rules=rules))
+    return validate(repository(tmp_path, core_binary, sources, rules=rules, type_reach=True))
 
 
 @pytest.mark.parametrize(("files", "source"), PLANTS.values(), ids=PLANTS.keys())
@@ -123,7 +123,6 @@ def _component(name: str) -> dict[str, Any]:
     return {
         "id": f"COMP-{name.upper()}",
         "label": name,
-        "role": "component",
         "packages": [f"app.src.{name}"],
         "public": [f"app.src.{name}"],
         "responsibilities": [f"Hold {name}."],

@@ -65,6 +65,8 @@ source change runs the main-tier tests of its selected areas in parallel. A nati
 selects the CLI and report areas. Other native and CLI changes select every area. A native change
 also runs `native-check`. Changes to the gate run all areas and the native check. Other changes
 keep the PR-tier selection. A path that no rule names selects every area.
+Every Python file change selects every area
+([AD-3000](docs/architecture/decisions/ad-3000-run-all-areas-when-python-imports-are-dynamic.md)).
 The slow files of `SLOW_FILES` in
 `tests/areas.py` (memory, large scans) carry the marker `slow` and run only in the nightly Full run.
 A requested area that holds no test after the marker filter fails. Samples do not replace testing the behavior you change.
@@ -73,7 +75,7 @@ Dart import rules run through the release core in `tests/test_cli_native_dart_im
 No new recordings replace the other Dart project tests.
 
 The scheduled **Full verification** workflow runs `make ci-core-check SKIP_TESTS=1`, which
-includes the UML TypeScript compiler check. It also runs `make self-validate`. It runs the whole suite in area jobs on Linux/Python 3.11, and the shell tests
+includes the UML TypeScript compiler check. It also runs `make self-check`. It runs the whole suite in area jobs on Linux/Python 3.11, and the shell tests
 and the package check on Linux/Python 3.12. Manual dispatch uses the same checks.
 Release tags call that workflow before package build and
 publication. Use `make ci BASE=origin/main` locally for the complete gate.
@@ -91,20 +93,20 @@ aggregate would count as passed.
 
 | Workflow and job | Runs on | Command to reproduce |
 |---|---|---|
-| CI: Lint, types and architecture | push to `main`, nightly at 02:00 UTC, or by dispatch | `make ci-pr-static`, then `make self-validate` |
+| CI: Lint, types and architecture | push to `main`, nightly at 02:00 UTC, or by dispatch | `make ci-pr-static`, then `make self-check` |
 | PR gate: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
 | CI: Tests: `<area>` | push to `main`, nightly, or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main`, nightly, or by dispatch | `make native-check` |
 | Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `native/` on Windows |
 | Pages: Publish the report gallery | nightly and by dispatch on `main` | `make report-gallery` |
 | CI: All checks passed | push to `main`, nightly, or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
-| Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check SKIP_TESTS=1`, `make self-validate` |
+| Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
 | Full: Publish the latest main build | nightly and dispatch with `publish`, on `main` only | `python3 tools/publish_main_build.py` after the wheels of Full |
 | Full: Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make build smoke` |
 | Full: Native wheel: `<target>` (six targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
 | Full: All Full checks passed | same as above | none: it needs every Full job |
-| Release: Full, build, publish and gallery refresh | each version tag | `make build plugin-release VERSION=<version>` |
+| Release: Full, build and publish | each version tag | `make sdist plugin-release VERSION=<version>` |
 
 To run the hosted PR gate, fetch the base branch and supply its full commit SHA. For a PR into `main`:
 
@@ -115,13 +117,13 @@ gh workflow run pr-gate.yml --ref <pr-branch> -f base="$(git rev-parse origin/ma
 
 The dispatch checks the selected branch. Use a branch that contains the intended merge result when
 you need to check that result. `gh workflow run area-checks.yml --ref <branch>` runs all areas.
-The area workflow also runs directly on a pull request and through the PR gate.
+On a pull request, the PR gate calls the area workflow once.
 
 The final 5.0.0 release also checks the complete system frame with its candidate wheel
 ([AD-991](docs/architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md)).
 Every required door rule must be present once and decided. The frame keeps each premise.
-[AD-2030](docs/architecture/decisions/ad-2030-the-final-release-keeps-the-window-inventory-and-rejects-new-windows.md)
-requires complete window inventories and blocks new open window pairs against the trusted bases.
+The release condition is the one of [AD-2260](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md):
+0 FAIL, 0 UNKNOWN and every window approved. There is no comparison with a trusted base.
 Before release, compare FastAPI and bazel_worker with 4.0.1. These comparisons are separate.
 Release 4.0.1 gave PASS for FastAPI (AD-530). Release 5 gives UNKNOWN with 10 gaps, all computed or literal dunder attribute reads (AD-1053, AD-1058). This difference is expected.
 
@@ -138,6 +140,7 @@ after the merge. Name a new test file so that an area pattern matches it.
 
 The nightly run (03:47 UTC) and a manual dispatch publish the report gallery to GitHub Pages; a push to
 `main` does not ([AD-1420](docs/architecture/decisions/ad-1420-pages-runs-at-night-only.md), [AD-462](docs/architecture/decisions/ad-462-fixture-results-are-pinned-and-the-nightly-run-publishes-a-gallery.md)).
+A release dispatches Pages if the tag still points to `main`.
 The job `publish-gallery` of the workflow `pages.yml` (AD-740; it ran in CI before, and a newer push cancelled it) runs `make report-gallery` and deploys `test-artifacts/gallery`. It is
 not in the needs of `All checks passed`, so a Pages error never fails CI. The Pages source of the
 repository must be set to GitHub Actions. The gallery has two sections: ArchKeel as one system
@@ -172,10 +175,10 @@ files with the pinned compiler output. The installed Studio serves these files w
 
 ## Inspect the native self-check
 
-`make self-check` runs `make self-validate` and prints at most 40 lines from its results: the
+`make self-check` prints at most 40 lines from the system result: the
 verdicts, the violations, the largest UNKNOWN causes, files over the size limit
 and near it, the import hotspots and the cycles. Run it before you change code and before you push.
-Its exit code is the one of `make self-validate`. The full output is in
+The gate decides the exit code. The full output is in
 `test-artifacts/selfcheck/self-validate.log` ([AD-1088](docs/architecture/decisions/ad-1088-make-self-check-prints-the-first-minute-of-a-change-in-40-lines.md)).
 
 ArchKeel checks the Rust source of `native/` with its own core (AD-432). No file lists accepted
@@ -184,16 +187,16 @@ gaps, no run is compared with an earlier run, and no label approves anything
 The README badge shows the verdict counts of main.
 
 ```bash
-make self-validate
+make self-check
 ```
 
 This builds the core, runs one system check of `docs/architecture/architecture-system.json` (the shell,
-`native/` and the Studio UI) and prints the counts (rules PASS, FAIL and UNKNOWN, gap records,
-violations). The gate checks each part on its own rules. It is red only when the result is missing,
-empty, malformed or a refusal, or when the core reports a FAIL or a violation in any part. An UNKNOWN rule and a gap never fail it and never turn into
-a PASS. The last line is `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a
-violation has no approval path: fix it. A new class of gaps gets a decision record. For a new
-field-receiver gap, write the call as a path call (`Type::method(&value)`) or bind a typed local. The
+`native/`, the Studio UI and the report Explorer) and prints the counts (rules PASS, FAIL and UNKNOWN,
+gap records, violations). The gate checks each part on its own rules. It is red when the result is missing,
+empty, malformed or a refusal, or when the core reports FAIL, UNKNOWN or a violation in any part.
+The gate log records `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a
+violation has no approval path: fix it. A new class of gaps gets a decision record. Never change
+checked code so the analyzer can see it; fix the instrument (AD-2260 rules 7 and 11). The
 full result is in ignored `test-artifacts/validation-system/result.json`.
 
 The system check holds the Python shell of `src/archkeel` with the contract
@@ -248,7 +251,8 @@ contract.
 
 ## Write in Simplified Technical English
 
-Write issues, pull request text, commit messages, docs, decision records and code comments in
+Write issues, pull request text, commit messages, docs, decision records, contract rationales, code comments,
+agent briefs and agent reports in
 [ASD-STE100](https://www.asd-ste100.org/) (Simplified Technical English). Aim for about 80 % of
 the spec. The full spec is very strict, and 80 % already makes text much easier to read. This
 applies to people and to coding agents. Agents receive it through [AGENTS.md](AGENTS.md).

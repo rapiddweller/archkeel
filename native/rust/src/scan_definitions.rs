@@ -13,16 +13,9 @@
 
 use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
-use super::receivers::{
-    exact_path, generic_names, inert, item_name, kind_of, returned, type_inert, written,
-    written_type,
-};
+use super::gates::{inert, type_inert};
 use super::state::Walker;
-use crate::attrs::{impl_item_attributes, is_test_attributes};
-use crate::definitions::{
-    Access, BlockItem, Definition, Field, Form, Holder, ImplBlock, Member, Owner, SelfKind,
-    TraitImpl, Written,
-};
+use crate::definitions::{Access, Definition, Form, Holder, Owner};
 use crate::tokens::plain;
 
 fn access(vis: &syn::Visibility) -> Access {
@@ -92,10 +85,9 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
         Item::Enum(e) => found.variants = e.variants.iter().map(|v| plain(&v.ident)).collect(),
         Item::Fn(f) => {
             found.is_async = f.sig.asyncness.is_some();
+            found.signature = super::signature::read(&f.sig);
             // An attribute that is not inert can rewrite the signature (#1571).
-            if inert(&f.attrs) {
-                found.ret = returned(&f.sig, &std::collections::BTreeSet::new());
-            }
+            if inert(&f.attrs) {}
         }
         _ => {}
     }
@@ -118,7 +110,7 @@ pub(super) fn definition(
         variants: Vec::new(),
         receiver: false,
         is_async: false,
-        ret: Written::Unknown,
+        signature: None,
     }
 }
 
@@ -131,7 +123,10 @@ fn foreign_items(walker: &mut Walker<'_>, block: &syn::ItemForeignMod) {
             syn::ForeignItem::Type(t) => (Form::Alias, &t.ident, &t.vis),
             _ => continue,
         };
-        let found = definition(walker, form, ident, access(vis));
+        let mut found = definition(walker, form, ident, access(vis));
+        if let syn::ForeignItem::Fn(function) = item {
+            found.signature = super::signature::read(&function.sig);
+        }
         walker.out.definitions.push(found);
     }
 }
@@ -161,67 +156,18 @@ pub(super) fn enter_impl(walker: &mut Walker<'_>, item: &ItemImpl) -> Holder {
     std::mem::replace(&mut walker.holder, holder)
 }
 
-/// Read an inherent `impl` block at any depth (#953): the path of its type and its members.
-pub(super) fn impl_block(walker: &mut Walker<'_>, item: &ItemImpl) {
-    if item.trait_.is_some() {
-        return trait_impl(walker, item);
-    }
-    let path = match &*item.self_ty {
-        Type::Path(path) if path.qself.is_none() && path.path.leading_colon.is_none() => {
-            Some(path.path.segments.iter().map(|s| plain(&s.ident)).collect())
-        }
-        _ => None,
-    };
-    let tests = |member: &&syn::ImplItem| {
-        walker.exclude_tests && is_test_attributes(impl_item_attributes(member))
-    };
-    let outer = generic_names(&item.generics);
-    let members = (item.items.iter().filter(|member| !tests(member)))
-        .filter_map(|member| match member {
-            syn::ImplItem::Fn(f) => Some(Member {
-                name: plain(&f.sig.ident),
-                access: access(&f.vis),
-                receiver: f.sig.receiver().is_some(),
-                kind: kind_of(&f.sig).filter(|_| inert(&f.attrs)),
-                arity: (f.sig.inputs.len()).saturating_sub(usize::from(f.sig.receiver().is_some())),
-                inert: inert(&f.attrs),
-                ret: returned(&f.sig, &outer),
-            }),
-            syn::ImplItem::Const(c) => Some(Member {
-                name: plain(&c.ident),
-                access: access(&c.vis),
-                receiver: false,
-                kind: None,
-                arity: 0,
-                inert: inert(&c.attrs),
-                ret: Written::Unknown,
-            }),
-            _ => None,
-        })
-        .collect();
-    let scope = walker.inline.clone();
-    walker.out.impls.push(ImplBlock {
-        path,
-        scope,
-        members,
-        site: walker.site(item.impl_token.span),
-        exact: exact_path(item).is_some() && walker.blocks() == 0 && !walker.selves.gated(),
-    });
-}
-
 /// Keep a struct or an enum at module level that every configuration has (AD-383). A derive and
 /// a helper attribute of a derive keep the type as written only when the derive is the macro of
 /// the prelude (#1276): `use m::rewrite as derive;` makes `#[derive(..)]` an attribute macro that
 /// can rewrite the type. Such a type waits for the proof of `collect.rs` (`helper_types`).
 pub(super) fn exact_type(walker: &mut Walker<'_>, item: &Item) {
-    block_type(walker, item);
     let (ident, attrs, is_type) = match item {
         Item::Struct(found) => (&found.ident, &found.attrs, true),
         Item::Enum(found) => (&found.ident, &found.attrs, true),
         Item::Trait(found) => (&found.ident, &found.attrs, false),
         _ => return,
     };
-    if walker.blocks() != 0 || walker.selves.gated() {
+    if walker.blocks() != 0 || walker.gates.gated() {
         return;
     }
     let helper =
@@ -248,9 +194,6 @@ pub(super) fn exact_type(walker: &mut Walker<'_>, item: &Item) {
         walker.out.helper_types.push((plain(ident), concerns));
     }
     // The fields count only for a type that is exact or that the proof makes exact.
-    if let Item::Struct(found) = item {
-        fields(walker, found);
-    }
 }
 
 /// The proof that each helper attribute belongs to a derive of the type (#1250).
@@ -296,38 +239,6 @@ fn derive_concern(walker: &Walker<'_>, attr: &syn::Attribute) -> super::state::C
         },
     ));
     concern
-}
-
-fn fields(walker: &mut Walker<'_>, item: &syn::ItemStruct) {
-    if item
-        .generics
-        .params
-        .iter()
-        .any(|p| !matches!(p, syn::GenericParam::Lifetime(_)))
-    {
-        return;
-    }
-    if item.fields.iter().any(|field| !inert(&field.attrs)) {
-        return;
-    }
-    for (at, field) in item.fields.iter().enumerate() {
-        // A field of another form keeps no plain path, only its written type (#1571).
-        let (path, kind) = written_type(&field.ty).unwrap_or((Vec::new(), SelfKind::Value));
-        let owner = plain(&item.ident);
-        let name = field.ident.as_ref().map_or_else(|| at.to_string(), plain);
-        walker
-            .out
-            .fields
-            .entry((owner, name))
-            .or_default()
-            .push(Field {
-                scope: walker.inline.clone(),
-                path,
-                kind,
-                access: access(&field.vis),
-                written: written(&field.ty, &std::collections::BTreeSet::new()),
-            });
-    }
 }
 
 pub(super) fn enter_trait(walker: &mut Walker<'_>, item: &ItemTrait) -> Holder {
@@ -379,6 +290,7 @@ pub(super) fn member(walker: &mut Walker<'_>, sig: &Signature, (access, owner): 
     found.owner = owner;
     found.receiver = sig.receiver().is_some();
     found.is_async = sig.asyncness.is_some();
+    found.signature = super::signature::read(sig);
     walker.out.definitions.push(found);
 }
 
@@ -391,87 +303,4 @@ pub(super) fn foreign_name(item: &syn::ForeignItem) -> Option<String> {
         _ => return None,
     };
     Some(plain(ident))
-}
-
-// What the scan keeps for the pair gaps of trait impls in a third module (AD-516).
-
-/// The path of the outermost nominal type of a self type, after `&`. A type parameter of the
-/// block, a qualified path, an absolute path and any other type give `None`.
-fn self_path(item: &ItemImpl) -> Option<Vec<String>> {
-    let mut ty = &*item.self_ty;
-    while let Type::Reference(inner) = ty {
-        ty = &inner.elem;
-    }
-    let Type::Path(path) = ty else {
-        return None;
-    };
-    let parameter = path.path.get_ident().is_some_and(|ident| {
-        (item.generics.params.iter()).any(|param| match param {
-            syn::GenericParam::Type(found) => found.ident == *ident,
-            syn::GenericParam::Const(found) => found.ident == *ident,
-            syn::GenericParam::Lifetime(_) => false,
-        })
-    });
-    if path.qself.is_some() || path.path.leading_colon.is_some() || parameter {
-        return None;
-    }
-    Some(path.path.segments.iter().map(|s| plain(&s.ident)).collect())
-}
-
-/// Keep an `impl Trait for T` at any depth.
-fn trait_impl(walker: &mut Walker<'_>, item: &ItemImpl) {
-    let trait_path = item.trait_.as_ref().map(|(path, _)| path);
-    let found = TraitImpl {
-        self_path: self_path(item),
-        trait_path: trait_path
-            .filter(|path| path.leading_colon.is_none())
-            .map(|path| path.segments.iter().map(|s| plain(&s.ident)).collect()),
-        scope: walker.inline.clone(),
-        blocks: walker.block_ends.clone(),
-        site: walker.site(item.impl_token.span),
-        runs: (item.items.iter()).any(|member| !matches!(member, syn::ImplItem::Type(_))),
-        may_drop: may_define_destructor(item),
-    };
-    walker.out.orphans.add_impl(found);
-}
-
-fn may_define_destructor(item: &ItemImpl) -> bool {
-    if !inert(&item.attrs) {
-        return true;
-    }
-    let mut possible = false;
-    for member in &item.items {
-        if !inert(impl_item_attributes(member)) {
-            possible = true;
-            continue;
-        }
-        match member {
-            syn::ImplItem::Fn(f) if plain(&f.sig.ident) == "drop" => possible = true,
-            // A destructor has no other member. A macro cannot remove an inert sibling.
-            syn::ImplItem::Fn(_) | syn::ImplItem::Type(_) | syn::ImplItem::Const(_) => {
-                return false
-            }
-            _ => possible = true,
-        }
-    }
-    possible
-}
-
-/// Keep each item that a block declares, and each `use` of a block.
-fn block_type(walker: &mut Walker<'_>, item: &Item) {
-    let Some(end) = walker.block_ends.last().copied() else {
-        return;
-    };
-    let nominal = matches!(item, Item::Struct(_) | Item::Enum(_) | Item::Union(_));
-    let name = match item {
-        Item::Use(_) => None,
-        other => match item_name(other) {
-            Some(name) => Some(name),
-            None => return,
-        },
-    };
-    walker
-        .out
-        .orphans
-        .add_block_item(BlockItem { name, end, nominal });
 }

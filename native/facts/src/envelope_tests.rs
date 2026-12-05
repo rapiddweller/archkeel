@@ -4,7 +4,27 @@
 
 use serde_json::{json, Value};
 
-use super::{Dirty, FileFact, Reply, Target};
+use super::{Coverage, Dirty, FileFact, Reply, Target};
+
+#[test]
+fn coverage_requires_the_selected_inventory_to_be_parsed() {
+    let selected = vec!["a.py".to_owned(), "b.py".to_owned()];
+    assert!(Coverage::of((2, 2), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((2, 1), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((1, 1), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((1, 2), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((2, 3), selected.clone(), vec![]).full_scope);
+    let gap = crate::Record::unknown(
+        crate::ids::FactId::new("UNKNOWN-1"),
+        "unparsed",
+        None,
+        "",
+        crate::GapFact::collection("unparsed", ""),
+    );
+    assert!(!Coverage::of((2, 1), selected, vec![gap]).full_scope);
+    assert!(Coverage::of((0, 0), vec![], vec![]).full_scope);
+    assert!(!Coverage::of((0, 0), vec!["a.py".to_owned()], vec![]).full_scope);
+}
 
 #[test]
 fn an_older_file_without_a_class_receipt_remains_unread() {
@@ -55,6 +75,30 @@ fn a_reply_envelope_decodes_and_encodes_equal() -> Result<(), serde_json::Error>
     assert!(matches!(decoded.facts.imports[0], Target::Builtin { .. }));
     assert_eq!(serde_json::to_value(&decoded)?, reply());
     Ok(())
+}
+
+#[test]
+fn shared_source_facts_keep_their_wire_bytes() {
+    let decoded: Reply = serde_json::from_value(reply()).unwrap();
+    assert_eq!(
+        serde_json::to_string(&decoded.facts.source).unwrap(),
+        r#"{"dirty":"unknown","git_head":"a","scope":[],"source_digest":"0"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&decoded.facts.inputs[0]).unwrap(),
+        r#"{"digest":"0","path":"src/a.ts","role":"selected"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&decoded.facts.coverage).unwrap(),
+        r#"{"files_parsed":0,"files_read":0,"full_scope":true,"gaps":[],"selected_files":[]}"#
+    );
+    let saved = super::SavedReply::new(&decoded);
+    let saved: Value = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    assert_eq!(saved["protocol_version"], "14.0.0");
+    assert_eq!(saved["facts"]["source"], reply()["facts"]["source"]);
+    assert_eq!(saved["facts"]["coverage"], reply()["facts"]["coverage"]);
+    assert!(saved["facts"].get("written_sites").is_none());
+    assert!(saved["facts"].get("scope_premise").is_none());
 }
 
 #[test]

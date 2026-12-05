@@ -1,0 +1,6 @@
+[scan]
+language = "typescript"
+roots = ["src"]
+namespace = "app"
+contract = "architecture-contract.json"
+tsconfig = "tsconfig.json"

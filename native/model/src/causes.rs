@@ -6,24 +6,21 @@
 //! incomplete, and a part of the proof that the core cannot read. `proof.rs` finds them; a
 //! `Reason` carries them.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::fmt;
 
-use archkeel_facts::vocab::RouteWithheld;
+use archkeel_facts::reason::GapKind;
 
+use crate::causes_interface::{write_preview, HeldImport, HELD_SHOWN};
 use crate::coverage::PairOrigin;
-
 /// A cause that holds a rule or makes the scope of a run incomplete.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cause {
-    /// Gaps between two modules that the contract does not allow and that can change the rule
-    /// (slice S7, AD-384): or, for the run, every such gap.
+    /// Unallowed module-pair gaps that can change the rule, or every such gap for the run (AD-384).
     PairGaps(Held),
-    /// Gaps that the drop rule drops for the profile and that can change the rule (AD-418): or,
-    /// for the run, that can change a rule of the contract.
+    /// Dropped profile gaps that can change the rule or a rule of the run (AD-418).
     AllowedPairGaps(Held),
-    /// Gaps that state their effect, and the effect meets what the rule reads (AD-564): or,
-    /// for the run, every such gap.
+    /// Gaps whose effect meets what the rule reads, or every such gap for the run (AD-564).
     ScopedGaps(crate::gap_class::Scoped),
     /// The host could not read the head or the state of the work tree.
     WorkTree,
@@ -44,6 +41,11 @@ pub enum Cause {
     Undecided(usize),
     /// The receipt of the rule is not complete: why (slice S7, AD-384).
     Receipt(&'static str),
+    /// Written Rust sites whose compiler binding is not proved.
+    WrittenSites(Vec<HeldImport>),
+    /// The compiler facts were configured and the check failed for this typed cause (AD-2260
+    /// rule 14): the evidence is missing, so the rule is UNKNOWN.
+    FactsFailed(archkeel_facts::type_reach::RefusalCause),
     /// A written form can hide a site of a construct that the rule forbids, in a module that the
     /// rule judges (#1537): the construct and the first such module, as `construct in module`.
     UnseenForm(String),
@@ -63,14 +65,9 @@ pub enum Cause {
     ClassSite(String),
     /// The missing hop of an item route that the rule needs.
     ItemRoute(Box<HeldImport>),
-    /// An input or scope hold that applies to the whole contract.
-    ContractHold(String),
+    /// An input or scope hold named by the request.
+    InputHold(GapKind, String),
 }
-
-/// The largest number of gaps that a reason shows.
-const HELD_SHOWN: usize = 5;
-/// The most imports that the compact explanation can show.
-const HELD_KEPT: usize = 50_000;
 
 type PairRecord<'a> = (&'a str, &'a str, Option<&'a str>, Option<PairOrigin>);
 
@@ -91,13 +88,13 @@ impl Held {
         Self::collect(gaps.map(|(source, target)| (source, target, None, None)))
     }
 
-    pub(crate) fn with_ids<'a>(
-        gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
-    ) -> Option<Self> {
+    /// Create evidence for unresolved pairs with their gap IDs.
+    pub fn with_ids<'a>(gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>) -> Option<Self> {
         Self::collect(gaps.map(|(source, target, id)| (source, target, Some(id), None)))
     }
 
-    pub(crate) fn collect<'a>(gaps: impl Iterator<Item = PairRecord<'a>>) -> Option<Self> {
+    /// Collect pair evidence in order. An empty set supplies no hold.
+    pub fn collect<'a>(gaps: impl Iterator<Item = PairRecord<'a>>) -> Option<Self> {
         let mut shown = Vec::new();
         let mut pairs = Vec::new();
         let mut ids = Vec::new();
@@ -156,23 +153,6 @@ impl Held {
     }
 }
 
-fn write_preview(
-    f: &mut fmt::Formatter<'_>,
-    lines: &[String],
-    total: usize,
-    suffix: &str,
-) -> fmt::Result {
-    let shown = lines.len();
-    if total > shown {
-        write!(f, " (showing {shown})")?;
-    }
-    write!(f, ": {}", lines.join(", "))?;
-    match total - shown {
-        0 => Ok(()),
-        more => write!(f, " and {more} more{suffix}"),
-    }
-}
-
 /// A part of the scope proof that the core cannot read. The rule is a named gap.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -180,8 +160,6 @@ pub enum Part {
     RuntimeRequirement,
     /// A limit of some profiles only: the subject that it names.
     ProfileLimit(String),
-    /// A `forbidden_construct` rule that selects no module: a symbol can be its subject.
-    ConstructSubjects(String),
     /// The rule is not a rule of the contract of this model.
     ForeignRule,
     /// The contract mounts inside contracts, but the model reads no mount (AD-379, AD-385).
@@ -209,7 +187,7 @@ pub enum Part {
 
 impl Cause {
     /// A selected impl of a type that a port may publish: the publication route is not proven (#2069).
-    pub(crate) fn published_impl() -> Cause {
+    pub fn published_impl() -> Cause {
         Cause::Receipt(
             "a selected impl of a type published through a port: the publication route is not proven (#2069)",
         )
@@ -249,7 +227,13 @@ impl fmt::Display for Cause {
                 write!(formatter, "the rule left {count} imports undecided")
             }
             Cause::ItemRoute(held) => formatter.write_str(&held.line()),
-            Cause::ContractHold(why) => formatter.write_str(why),
+            Cause::WrittenSites(sites) => write!(formatter, "{} unresolved Rust written sites", sites.len()),
+            Cause::FactsFailed(cause) => write!(
+                formatter,
+                "the compiler facts failed ({}): a Rust door rule needs them",
+                cause.as_str()
+            ),
+            Cause::InputHold(_, why) => formatter.write_str(why),
             Cause::Receipt(why) => {
                 write!(formatter, "the receipt of the rule is not complete: {why}")
             }
@@ -289,10 +273,6 @@ impl fmt::Display for Part {
                 formatter,
                 "{subject} is a limit of some profiles; the core does not know the profile"
             ),
-            Part::ConstructSubjects(rule) => write!(
-                formatter,
-                "{rule} selects no module; the core does not read the symbols of its source"
-            ),
             Part::ForeignRule => formatter.write_str("the rule is not a rule of this model"),
             Part::MountedTree => formatter
                 .write_str("the contract mounts inside contracts; this model reads no mount"),
@@ -326,175 +306,3 @@ impl fmt::Display for Part {
 #[cfg(test)]
 #[path = "causes_tests.rs"]
 mod tests;
-
-/// A missing fact of the interface import verdict, not a lifecycle diagnosis.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum InterfaceGap {
-    /// The binding of the import is not read.
-    UnreadBinding,
-    /// The route by which the target publishes the name is not proven.
-    PublicationRoute,
-    /// The published surface of the target is not read.
-    PublicationSurface,
-    /// The type that the interface publishes is not proven.
-    TypePublication,
-}
-
-impl InterfaceGap {
-    /// The word of the gap in the frame.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::UnreadBinding => "unread_binding",
-            Self::PublicationRoute => "publication_route",
-            Self::PublicationSurface => "publication_surface",
-            Self::TypePublication => "type_publication",
-        }
-    }
-
-    /// The short form of the gap, as one import reads it.
-    pub fn form(&self) -> &'static str {
-        match self {
-            Self::UnreadBinding => "unread import binding",
-            Self::PublicationRoute => "unproven publication route",
-            Self::PublicationSurface => "incomplete publication surface",
-            Self::TypePublication => "unproven named type publication",
-        }
-    }
-}
-
-impl fmt::Display for InterfaceGap {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "interface_boundary: {}", self.form())
-    }
-}
-
-/// One import that an `interface_boundary` rule could not decide, with the gap and the cause.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HeldImport {
-    /// The missing fact of the verdict.
-    pub gap: InterfaceGap,
-    /// The importing module.
-    pub source: String,
-    /// The module that the import names.
-    pub target: String,
-    /// The imported name.
-    pub name: Option<String>,
-    /// The cause that the collector states for the withheld route, and the module or hop it names.
-    pub cause: Option<(RouteWithheld, Option<String>)>,
-    /// The evidence ids of the import.
-    pub evidence: Vec<String>,
-}
-
-impl HeldImport {
-    /// The text of the import as one line of the hold.
-    fn line(&self) -> String {
-        let name = (self.name.as_ref())
-            .map(|n| format!(":{n}"))
-            .unwrap_or_default();
-        let cause = match &self.cause {
-            None => String::new(),
-            Some((cause, at)) => {
-                let at = (at.as_ref()).map(|at| format!(" {at}")).unwrap_or_default();
-                format!(", {}{at}", cause.as_str())
-            }
-        };
-        format!(
-            "{} -> {}{name} ({}{cause})",
-            self.source,
-            self.target,
-            self.gap.form()
-        )
-    }
-}
-
-/// The imports that an `interface_boundary` rule could not decide. The gap of the first one is the
-/// stable key of the reason; the display lists the imports (#1963).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InterfaceHold {
-    gap: InterfaceGap,
-    imports: Vec<HeldImport>,
-    classes: BTreeMap<(InterfaceGap, Option<RouteWithheld>), usize>,
-    places: BTreeMap<(RouteWithheld, String), usize>,
-}
-
-impl InterfaceHold {
-    /// A hold with no import: the gap holds the rule before any import is read.
-    pub fn bare(gap: InterfaceGap) -> InterfaceHold {
-        InterfaceHold {
-            gap,
-            imports: Vec::new(),
-            classes: BTreeMap::new(),
-            places: BTreeMap::new(),
-        }
-    }
-
-    /// The hold of the undecided imports, or `None` for no import.
-    pub fn of(undecided: impl Iterator<Item = HeldImport>) -> Option<InterfaceHold> {
-        let mut found: Option<InterfaceHold> = None;
-        for held in undecided {
-            let hold: &mut InterfaceHold =
-                found.get_or_insert_with(|| InterfaceHold::bare(held.gap));
-            let class = held.cause.as_ref().map(|(cause, _)| *cause);
-            *hold.classes.entry((held.gap, class)).or_default() += 1;
-            if let Some((cause, Some(at))) = &held.cause {
-                *hold.places.entry((*cause, at.clone())).or_default() += 1;
-            }
-            hold.imports.push(held);
-        }
-        found
-    }
-
-    /// The gap of the first undecided import.
-    pub fn gap(&self) -> InterfaceGap {
-        self.gap
-    }
-
-    /// The number of undecided imports.
-    pub fn total(&self) -> usize {
-        self.imports.len()
-    }
-
-    /// The undecided imports in the compact explanation.
-    pub fn imports(&self) -> &[HeldImport] {
-        &self.imports[..self.total().min(HELD_KEPT)]
-    }
-
-    /// Every undecided import for the audit.
-    pub fn all_imports(&self) -> &[HeldImport] {
-        &self.imports
-    }
-
-    /// The places that the causes name, with the number of undecided imports for each.
-    pub fn places(&self) -> impl Iterator<Item = (RouteWithheld, &str, usize)> + '_ {
-        let each = self.places.iter();
-        each.map(|((cause, at), count)| (*cause, at.as_str(), *count))
-    }
-
-    /// The count of undecided imports for each gap and class.
-    pub fn classes(
-        &self,
-    ) -> impl Iterator<Item = (InterfaceGap, Option<RouteWithheld>, usize)> + '_ {
-        self.classes
-            .iter()
-            .map(|((gap, class), count)| (*gap, *class, *count))
-    }
-}
-
-impl fmt::Display for InterfaceHold {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.gap)?;
-        let total = self.total();
-        if total == 0 {
-            return Ok(());
-        }
-        let unit = if total == 1 { "import" } else { "imports" };
-        write!(f, ": {total} {unit}")?;
-        let lines: Vec<String> = self
-            .imports
-            .iter()
-            .take(HELD_SHOWN)
-            .map(HeldImport::line)
-            .collect();
-        write_preview(f, &lines, total, "")
-    }
-}

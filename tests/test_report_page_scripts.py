@@ -22,6 +22,7 @@ import pytest
 from core_support import ROOT, run
 
 from archkeel.cli import core_only
+from tools.fixture_tree import fixture_tree
 
 PAGES = {
     "shell": (None, "docs/architecture/shell.toml"),
@@ -59,13 +60,47 @@ def pages(release_core: Path, tmp_path_factory: pytest.TempPathFactory) -> dict[
         patch.setattr(core_only, "locate_core", lambda: release_core)
         for name, (root, config) in PAGES.items():
             target = folder / f"{name}.html"
-            run(
-                "report",
-                *("--root", str(ROOT / root if root else ROOT)),
-                *("--config", config, "--output", str(target)),
-            )
+            if name == "fixture-typescript":
+                source = ROOT / "fixtures/H-typescript"
+                original = (source / "architecture-contract.json").read_text()
+                contract = json.loads(original)
+                contract["declarations"] = {}
+                edit = {
+                    "path": "architecture-contract.json",
+                    "old": original,
+                    "new": json.dumps(contract),
+                }
+                with fixture_tree(source, [edit]) as tree:
+                    _, result = run(
+                        "report", "--root", str(tree), "--config", config, "--output", str(target)
+                    )
+            else:
+                _, result = run(
+                    "report",
+                    *("--root", str(ROOT / root if root else ROOT)),
+                    *("--config", config, "--output", str(target)),
+                )
+            assert target.is_file(), result
             written[name] = target
     return written
+
+
+def test_typescript_symbol_fixture_is_refused_without_a_page(
+    release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    target = tmp_path / "unsupported.html"
+    code, result = run(
+        "report",
+        "--root",
+        str(ROOT / "fixtures/H-typescript"),
+        "--config",
+        "archkeel.toml",
+        "--output",
+        str(target),
+    )
+    assert code == 2 and "symbol" in result["refusal"]["message"]
+    assert not target.exists()
 
 
 @pytest.mark.parametrize("name", sorted(PAGES))

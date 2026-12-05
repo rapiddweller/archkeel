@@ -23,7 +23,7 @@ Capsys = pytest.CaptureFixture[str]
 def _verdict(
     tmp_path: Path, binary: Path, capsys: Capsys, files: dict[str, str] | None = None, **kwargs: Any
 ) -> dict[str, Any]:
-    return validate(repository(tmp_path, binary, files, **kwargs), capsys)
+    return validate(repository(tmp_path, binary, files, type_reach=True, **kwargs), capsys)
 
 
 def test_a_proven_serde_helper_edge_fails_the_forbidden_rule(
@@ -40,14 +40,17 @@ def test_a_proven_serde_helper_edge_fails_the_forbidden_rule(
         tmp_path,
         core_binary,
         {
-            "crates/app/Cargo.toml": APP + 'serde = { version = "1.0", features = ["derive"] }\n',
-            "crates/Cargo.lock": Path(__file__).with_name("rust_known_derives.lock").read_text(),
+            "crates/app/Cargo.toml": APP
+            + 'serde = { version = "=1.0.229", features = ["derive"] }\n',
             "crates/app/src/lib.rs": "mod a; mod b;",
             "crates/app/src/a.rs": "use serde::Serialize; #[derive(Serialize)] struct S { "
             '#[serde(with = "crate::b::helper")] x: u8 }',
-            "crates/app/src/b.rs": "pub mod helper {}",
+            "crates/app/src/b.rs": "pub mod helper { "
+            "pub fn serialize<S: serde::Serializer>(x: &u8, s: S) -> Result<S::Ok, S::Error> "
+            "{ serde::Serialize::serialize(x, s) } }",
         },
         rules=(forbidden,),
+        type_reach=True,
     )
     result = report(root, capsys)
     assert statuses(result)["NO-HELPER"] == "FAIL", claims(result)
@@ -72,7 +75,18 @@ def test_a_name_that_only_its_own_crate_provides_keeps_the_edge(
 ) -> None:
     parts = (component("base", "base_crate"), component("app", "app"))
     result = _verdict(
-        tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
+        tmp_path,
+        core_binary,
+        capsys,
+        {
+            "crates/app/src/lib.rs": source,
+            "crates/base/src/lib.rs": (
+                "pub mod base_crate { pub struct Other; pub fn make() {} "
+                "pub mod base_crate { pub fn make() {} } }\n"
+                "pub struct Other;\npub struct Error;\nimpl Error { pub fn make() {} }\n"
+            ),
+        },
+        components=parts,
     )
 
     assert statuses(result)["REQUIRES"] == "FAIL"
@@ -88,7 +102,8 @@ def test_a_name_from_another_source_stays_unknown(
         tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
     )
 
-    assert statuses(result).get("REQUIRES") != "PASS"
+    assert statuses(result)["REQUIRES"] == "UNKNOWN"
+    assert "compiler facts failed (cargo_check_failed)" in result["frame"]["explained"]["REQUIRES"]
     assert any("A local name equals a crate name: base_crate" in c for c in claims(result))
 
 
@@ -119,16 +134,20 @@ QUIET = [
 ]
 
 
-@pytest.mark.parametrize("source", HIDDEN, ids=range(len(HIDDEN)))
+@pytest.mark.parametrize(("index", "source"), enumerate(HIDDEN), ids=range(len(HIDDEN)))
 def test_a_hidden_use_of_a_crate_name_is_an_edge_or_unknown_never_pass(
-    tmp_path: Path, core_binary: Path, capsys: Capsys, source: str
+    tmp_path: Path, core_binary: Path, capsys: Capsys, index: int, source: str
 ) -> None:
     parts = (component("base", "base_crate"), component("app", "app"))
     result = _verdict(
         tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
     )
 
-    assert statuses(result).get("REQUIRES") != "PASS"
+    assert statuses(result)["REQUIRES"] == ("FAIL" if index < 2 else "UNKNOWN")
+    if index >= 2:
+        assert (
+            "compiler facts failed (cargo_check_failed)" in result["frame"]["explained"]["REQUIRES"]
+        )
 
 
 @pytest.mark.parametrize("source", NET_ONLY, ids=range(len(NET_ONLY)))
@@ -165,5 +184,6 @@ def test_a_closure_parameter_named_like_a_crate_keeps_the_edge_of_its_path(
         tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
     )
 
-    assert statuses(result).get("REQUIRES") != "PASS"
+    assert statuses(result)["REQUIRES"] == "UNKNOWN"
+    assert "compiler facts failed (cargo_check_failed)" in result["frame"]["explained"]["REQUIRES"]
     assert not any("appears in a place" in claim for claim in claims(result))

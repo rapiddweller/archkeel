@@ -76,8 +76,7 @@ def _collector_rows(binary: Path, root: Path) -> set[Row]:
     return rows
 
 
-def _rustdoc(root: Path, target: Path, library: bool) -> dict[str, Any]:
-    selection = ["--lib"] if library else ["--bin", "archkeel-rust-collector"]
+def _rustdoc(root: Path, target: Path) -> dict[str, Any]:
     done = subprocess.run(
         [
             "cargo",
@@ -85,7 +84,7 @@ def _rustdoc(root: Path, target: Path, library: bool) -> dict[str, Any]:
             "--offline",
             "--package",
             "archkeel-rust-collector",
-            *selection,
+            "--lib",
             "--",
             "-Z",
             "unstable-options",
@@ -179,8 +178,7 @@ def compared(
     if shutil.which("cargo") is None:
         pytest.skip("cargo is not installed; install Rust to run the oracle.")
     target = tmp_path_factory.mktemp("rustdoc")
-    rows = _Docs(_rustdoc(frozen_root, target, library=True)).rows()
-    rows |= _Docs(_rustdoc(frozen_root, target, library=False)).rows()
+    rows = _Docs(_rustdoc(frozen_root, target)).rows()
     return _collector_rows(rust_binary, frozen_root), rows
 
 

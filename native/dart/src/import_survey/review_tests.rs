@@ -153,7 +153,7 @@ fn an_absolute_config_entry_into_this_root_is_a_gap() {
 }
 
 #[test]
-fn dart_isolate_without_a_uri_loader_keeps_the_edge_without_a_gap() {
+fn dart_isolate_import_is_a_window_without_a_uri_loader() {
     let found = run_roots(
         &[
             ("pubspec.yaml", PUBSPEC),
@@ -161,7 +161,7 @@ fn dart_isolate_without_a_uri_loader_keeps_the_edge_without_a_gap() {
         ],
         &["lib"],
     );
-    assert!(found.coverage.full_scope, "{:#?}", found.unknowns);
+    only(&found, "DartIsolate");
     assert_eq!(edge_rows(&found), ["shop.a import dart.isolate"]);
 }
 
@@ -178,12 +178,15 @@ fn an_isolate_uri_loader_anywhere_in_the_scan_keeps_the_gap() {
             &[("pubspec.yaml", PUBSPEC), ("lib/a.dart", &text)],
             &["lib"],
         );
-        only(&found, "DartIsolate");
+        assert_eq!(
+            gap_rows(&found),
+            BTreeMap::from([("DartIsolate".to_owned(), 2)])
+        );
     }
 }
 
 #[test]
-fn isolate_ports_prefixes_and_static_spawn_do_not_load_a_uri() {
+fn isolate_imports_with_ports_prefixes_and_static_spawn_are_windows() {
     for source in [
         "import 'dart:isolate' as iso;\nvoid f() { iso.ReceivePort(); }",
         "import 'dart:isolate' show Isolate, SendPort;\nvoid f() { Isolate.spawn(entry, null); }",
@@ -193,7 +196,7 @@ fn isolate_ports_prefixes_and_static_spawn_do_not_load_a_uri() {
             &[("pubspec.yaml", PUBSPEC), ("lib/a.dart", source)],
             &["lib"],
         );
-        assert!(found.coverage.full_scope, "{:#?}", found.unknowns);
+        only(&found, "DartIsolate");
     }
 }
 
@@ -210,7 +213,10 @@ fn a_loader_in_a_part_or_behind_an_export_keeps_the_gap() {
         ],
         &["lib"],
     );
-    only(&found, "DartIsolate");
+    assert_eq!(
+        gap_rows(&found),
+        BTreeMap::from([("DartIsolate".to_owned(), 2)])
+    );
     let found = run_roots(
         &[
             ("pubspec.yaml", PUBSPEC),
@@ -219,7 +225,10 @@ fn a_loader_in_a_part_or_behind_an_export_keeps_the_gap() {
         ],
         &["lib"],
     );
-    only(&found, "DartIsolate");
+    assert_eq!(
+        gap_rows(&found),
+        BTreeMap::from([("DartIsolate".to_owned(), 2)])
+    );
 }
 
 #[test]
@@ -249,19 +258,26 @@ fn no_such_method_that_calls_the_loader_keeps_the_gap() {
         ],
         &["lib"],
     );
-    only(&found, "DartIsolate");
+    assert_eq!(
+        gap_rows(&found),
+        BTreeMap::from([("DartIsolate".to_owned(), 2)])
+    );
 }
 
 // Premise: code outside the scan roots does not load scanned code from a name passed as data.
 #[test]
-fn an_external_loader_has_the_same_result_with_or_without_isolate() {
+fn an_external_loader_does_not_hide_the_isolate_import_window() {
     for import in ["import 'dart:isolate';", "import 'dart:async';"] {
         let text = format!("{import}\nimport 'package:loader/loader.dart';\nvoid f() {{ runWorker(Uri.parse('worker.dart')); }}");
         let found = run_roots(
             &[("pubspec.yaml", PUBSPEC), ("lib/a.dart", &text)],
             &["lib"],
         );
-        assert!(found.coverage.full_scope, "{:#?}", found.unknowns);
+        if import == "import 'dart:isolate';" {
+            only(&found, "DartIsolate");
+        } else {
+            assert!(found.coverage.full_scope, "{:#?}", found.unknowns);
+        }
     }
 }
 

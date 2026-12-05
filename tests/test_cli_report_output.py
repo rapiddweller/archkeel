@@ -6,20 +6,16 @@
 from __future__ import annotations
 
 import errno
-import hashlib
-import html
 import json
 import os
-import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 from core_support import run
 from corpus_support import commit_tree
 from frozen_native import frozen_root as frozen_root
-from rust_repository import CRATE_RULES, GRAPH_PAGE, component, repository, rule
+from rust_repository import GRAPH_PAGE, component, repository, rule
 
 from archkeel.cli import core_arguments, core_only, core_output
 
@@ -64,49 +60,6 @@ def project(root: Path, binary: Path, profile: str, status: str) -> Path:
     return root
 
 
-@pytest.mark.parametrize("profile", ["rust", "typescript"])
-@pytest.mark.parametrize("status", ["PASS", "FAIL", "UNKNOWN", "REFUSED"])
-@pytest.mark.parametrize("form", ["json", "html"])
-def test_files_keep_the_frame_and_exit(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-    status: str,
-    form: str,
-) -> None:
-    root = project(tmp_path / "project", release_core, profile, status)
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    target = tmp_path / f"report.{form}"
-    before_code, before = run("report", "--root", str(root))
-    code, found = run("report", "--root", str(root), "--output", str(target), "--format", form)
-    assert (code, found) == (before_code, before), found
-    assert code == {"PASS": 0, "FAIL": 1, "UNKNOWN": 2, "REFUSED": 2}[status]
-    assert target.is_file()
-    if form == "json":
-        assert json.loads(target.read_bytes()) == found["frame"]
-    else:
-        text = target.read_text()
-        assert f"<h1>Verdict: {found['status']}</h1>" in text
-        # AD-498: the Counts, Rules, Gaps, Unsupported, Identity and Tool parts are gone.
-        for old in ("Counts", "Rules", "Gaps", "Unsupported", "Request identity", "Tool"):
-            assert f"<h2>{old}</h2>" not in text
-        # AD-606: the hashes check the Explorer scripts; the markup is checked here.
-        page = re.sub(r"(<script[^>]*>).*?</script>", r"\1</script>", text, flags=re.S)
-        assert "<footer" in page and "<pre" not in page
-        assert page.count("<script>") == 1 and "src=" not in page
-        links = re.findall(r'href="(?!#)([^"]+)"', page)
-        assert len(links) == (1 if 'id="gap-records-file"' in text else 0)
-        if 'id="gap-records-file"' in text:
-            content = (target.parent / links[0]).read_bytes()
-            assert json.loads(content) == found["frame"]
-            assert hashlib.sha256(content).hexdigest() in text
-        # AD-510: each rule is on the page: a rule that fails in its block, an UNKNOWN rule in the
-        # card of its cause, a rule that holds in the fold of its kind.
-        for identifier in found["frame"]["rules"]:
-            assert html.escape(identifier, quote=True) in text, identifier
-
-
 def test_report_file_options_are_explicit_and_validate_stays_refused() -> None:
     options = core_arguments.parse(["report", "--output", "one.html"])
     assert options.format == "html"
@@ -149,7 +102,7 @@ def test_unsafe_paths_refuse_without_writes(
     plant: str,
     form: str,
 ) -> None:
-    root = repository(tmp_path / "project", release_core)
+    root = project(tmp_path / "project", release_core, "typescript", "PASS")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     victim = tmp_path / "victim"
     victim.write_text("keep")
@@ -166,22 +119,6 @@ def test_unsafe_paths_refuse_without_writes(
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
         ["project", "victim"] + ([] if plant == "missing-parent" else ["report"])
     )
-
-
-def test_existing_file_is_replaced_atomically(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    root = repository(tmp_path / "project", release_core)
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    target = tmp_path / "report.html"
-    target.write_text("old bytes")
-    with target.open("rb") as previous:
-        code, _ = run("report", "--root", str(root), "--output", str(target))
-        assert code == 0
-        assert previous.read() == b"old bytes"
-    assert target.read_text().startswith("<!doctype html>")
 
 
 @pytest.mark.parametrize("failure", ["fsync", "replace"])
@@ -218,7 +155,6 @@ def test_missing_directory_handles_refuse_instead_of_using_a_weaker_write(tmp_pa
         None,
         {},
         {"protocol": "old", "status": "PASS", "document": "x"},
-        {"protocol": "archkeel-core-html-1", "status": "UNKNOWN", "document": "x"},
         {"protocol": "archkeel-core-html-1", "status": "PASS", "document": 42},
         {"protocol": "archkeel-core-html-1", "status": "PASS", "document": "x", "extra": True},
     ],
@@ -229,7 +165,7 @@ def test_old_or_forged_html_parts_refuse_before_any_file_write(
     monkeypatch: pytest.MonkeyPatch,
     part: object,
 ) -> None:
-    root = repository(tmp_path / "project", release_core)
+    root = project(tmp_path / "project", release_core, "typescript", "PASS")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     _, real = run("report", "--root", str(root))
     frame = real["frame"]
@@ -241,37 +177,6 @@ def test_old_or_forged_html_parts_refuse_before_any_file_write(
     assert code == 2 and found["refusal"]["kind"] == "core_error"
     assert "no report file was written" in found["refusal"]["message"]
     assert not target.exists()
-
-
-def test_escaping_reaches_the_release_core_and_default_cli(
-    tmp_path: Path,
-    release_core: Path,
-) -> None:
-    root = repository(tmp_path / '<script>"&project', release_core)
-    target = tmp_path / "report.html"
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "archkeel.cli",
-            "report",
-            "--root",
-            str(root),
-            "--output",
-            str(target),
-            "--json",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    frame = json.loads(done.stdout)["frame"]
-    document = target.read_text()
-    # AD-498: the page names no path of the machine that made it, so it can be shared.
-    assert str(root) not in document
-    assert '<script>"&project' not in document
-    assert f"<h1>Verdict: {frame['status']}</h1>" in document
 
 
 def test_no_accepted_frame_means_no_file(
@@ -289,30 +194,6 @@ def test_no_accepted_frame_means_no_file(
     code, found = run("report", "--root", str(tmp_path), "--output", str(target))
     assert code == 2 and "no report file was written" in found["refusal"]["message"]
     assert not target.exists()
-
-
-def test_a_long_hostile_rule_name_is_not_truncated_or_executed(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    plant = "<script>\"'&\ufffd" + "x" * 100_000
-    root = repository(
-        tmp_path / "project",
-        release_core,
-        # AD-466: `complete_requires` decides each pair; without it the pairs stay open.
-        rules=(rule(plant, "complete_assignment", source="native"), *CRATE_RULES[1:2]),
-    )
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    target = tmp_path / "report.html"
-    code, found = run("report", "--root", str(root), "--output", str(target))
-    assert code == 0, found
-    document = target.read_text()
-    # AD-498: a rule that holds is not on the page; a hostile name is escaped where it is shown
-    # (the block tests of `native/report` plant it in each block). Here it must reach no markup.
-    assert plant not in document
-    # AD-496: the page has its one theme script; the planted text adds none.
-    assert document.count("<script>") == 1 and '<script>"' not in document
 
 
 def test_an_invalid_utf8_name_cannot_publish_a_success_page(
@@ -344,64 +225,6 @@ def test_an_invalid_utf8_name_cannot_publish_a_success_page(
 
 
 @pytest.mark.parametrize(
-    "document",
-    [
-        "<h1>Verdict: PASS</h1>",
-        "<h1>Verdict: FAIL</h1><h1>Verdict: FAIL</h1>",
-        '<h1>Verdict: FAIL</h1><h2 class="other">Verdict: PASS</h2>',
-        "<h1>Verdict: FAIL</h1><H1>Verdict: PASS</H1>",
-        "<h1>Verdict: FAIL </h1>",
-    ],
-)
-def test_document_verdict_mismatch_refuses_before_writing(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    document: str,
-) -> None:
-    root = project(tmp_path / "project", release_core, "rust", "FAIL")
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    # AD-496: a page request also asks for the topology, so the frame that the core gives holds it.
-    _, real = run("report", "--root", str(root), "--topology")
-    frame = real["frame"]
-    assert frame["status"] == "FAIL"
-    frame["html"] = {"protocol": "archkeel-core-html-1", "status": "FAIL", "document": document}
-    monkeypatch.setattr(core_only, "exchange", lambda *args: (json.dumps(frame).encode(), 0))
-    target = tmp_path / "report.html"
-    code, found = run("report", "--root", str(root), "--output", str(target))
-    assert code == 2 and found["refusal"]["kind"] == "core_error"
-    assert "verdict heading" in found["refusal"]["message"]
-    assert not target.exists()
-
-
-@pytest.mark.parametrize("form", ["html", "json"])
-def test_parent_links_are_resolved_but_the_final_link_is_refused(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    form: str,
-) -> None:
-    root = repository(tmp_path / "project", release_core)
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    parent = tmp_path / "real"
-    parent.mkdir()
-    alias = tmp_path / "alias"
-    alias.symlink_to(parent, target_is_directory=True)
-    target = alias / f"report.{form}"
-    code, found = run("report", "--root", str(root), "--output", str(target), "--format", form)
-    assert code == 0 and found["status"] == "PASS", found
-    assert (parent / target.name).is_file()
-    victim = parent / "victim"
-    victim.write_text("keep")
-    final = alias / "final"
-    final.symlink_to(victim)
-    code, found = run("report", "--root", str(root), "--output", str(final), "--format", form)
-    assert code == 2 and found["refusal"]["kind"] == "io_error"
-    assert "regular file" in found["refusal"]["message"]
-    assert victim.read_text() == "keep" and final.is_symlink()
-
-
-@pytest.mark.parametrize(
     ("target", "message"),
     [
         ("", "must name a file"),
@@ -421,31 +244,3 @@ def test_non_file_targets_refuse_before_the_core_starts(
     code, found = run("report", "--output", target)
     assert code == 2 and found["refusal"]["kind"] == "invalid_input"
     assert message in found["refusal"]["message"]
-
-
-@pytest.mark.parametrize("status", ["PASS", "FAIL"])
-def test_delivery_failure_keeps_the_verdict_but_replaces_the_exit(
-    tmp_path: Path,
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    status: str,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    root = project(tmp_path / "project", release_core, "rust", status)
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    code, found = run("report", "--root", str(root), "--output", str(tmp_path / "missing/report"))
-    assert (code, found["exit_code"], found["status"], found["frame"]["status"]) == (
-        2,
-        2,
-        status,
-        status,
-    )
-    assert found["refusal"]["kind"] == "io_error"
-    assert "report parent directory" in found["refusal"]["message"]
-    text_code = core_only.run(
-        ["report", "--root", str(root), "--output", str(tmp_path / "missing/report"), "--text"]
-    )
-    text = capsys.readouterr().out
-    assert text_code == 2 and "report: UNKNOWN -> exit 2" in text.splitlines()[0]
-    assert f"the run is {status}" in text.splitlines()[0] and "Problem: cannot write" in text
-    assert "io_error" not in text

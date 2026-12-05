@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::survey::hazards_names::{first_hazard, holds};
+use crate::survey::hazards_names::{deferred_import, first_hazard, holds};
 
 /// The names that the modules of the scan bind to a module that holds a hazard name (`import dis`,
 /// `from unittest import mock`), with their qualified origins.
@@ -20,7 +20,9 @@ pub(in crate::survey) fn table<'a>(
     let all: Vec<_> = modules.collect();
     let mut found: HashMap<String, BTreeSet<String>> = HashMap::new();
     for (name, origins) in all.iter().flat_map(|bound| bound.iter()) {
-        let held = origins.iter().filter(|origin| holds(origin));
+        let held = origins
+            .iter()
+            .filter(|origin| holds(origin) || deferred_import(origin));
         found.entry(name.clone()).or_default().extend(held.cloned());
     }
     // A rename of a re-exported name (`from app.util import cp as q2`) is re-exported too: its

@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: `interface_boundary` reads the route of each named import (AD-504). A route is written
-// only when each hop is proven; each form that makes a hop unproven must leave it empty, because
-// an empty route is the named gap "unproven publication route" and never a verdict.
+// Consumers: written-site doors read the first entry; origin readers use the proven route.
 
 use super::*;
 use crate::survey::targets::tests::surveyed;
@@ -14,8 +12,7 @@ fn route(files: &[(&str, &str)], source: &str, symbol: &str) -> Option<Vec<Strin
     let mut found = surveyed(files);
     resolve(
         &mut found.imports,
-        &found.files,
-        (&found.opaque_surface, &found.surface),
+        &found.unread_all,
         (&found.sole_binders, &found.ambiguous),
     );
     found.imports.iter().find_map(|record| {
@@ -34,8 +31,7 @@ fn cause(
     let mut found = surveyed(files);
     resolve(
         &mut found.imports,
-        &found.files,
-        (&found.opaque_surface, &found.surface),
+        &found.unread_all,
         (&found.sole_binders, &found.ambiguous),
     );
     found.imports.iter().find_map(|record| {
@@ -131,7 +127,7 @@ fn an_import_that_is_not_a_plain_statement_of_the_body_is_no_reexport() {
 }
 
 #[test]
-fn a_write_from_another_module_withholds_the_route() {
+fn a_write_from_another_module_keeps_the_written_route() {
     let found = route(
         &[
             ("src/app/__init__.py", ""),
@@ -143,7 +139,7 @@ fn a_write_from_another_module_withholds_the_route() {
         "app.user",
         "f",
     );
-    assert_eq!(found, Some(Vec::new()));
+    assert_eq!(found, hops(&["app.pkg.f", "app.pkg.impl.f"]));
 }
 
 #[test]
@@ -219,24 +215,19 @@ fn an_unread_all_is_the_stated_cause() {
 }
 
 #[test]
-fn a_write_from_another_module_is_the_stated_cause() {
-    let found = cause(
-        &[
-            ("src/app/__init__.py", ""),
-            (INIT, "from app.pkg.impl import f\nimport app.pkg._patch\n"),
-            ("src/app/pkg/_patch.py", "from app import pkg\npkg.f = 1\n"),
-            IMPL,
-            USER,
-        ],
-        "app.user",
-        "f",
-    );
-    assert_eq!(
-        found,
-        Some((
-            RouteWithheld::EscapedWrite,
-            Some("app.pkg <- src/app/pkg/_patch.py:2".to_owned())
-        ))
+fn a_write_from_another_module_names_its_own_site() {
+    let files = [
+        ("src/app/__init__.py", ""),
+        (INIT, "from app.pkg.impl import f\nimport app.pkg._patch\n"),
+        ("src/app/pkg/_patch.py", "from app import pkg\npkg.f = 1\n"),
+        IMPL,
+        USER,
+    ];
+    assert_window(
+        &files,
+        RouteWithheld::EscapedWrite.as_str(),
+        "src/app/pkg/_patch.py",
+        2,
     );
 }
 
@@ -289,27 +280,38 @@ fn a_name_that_is_the_attribute_or_the_submodule_is_the_stated_cause() {
 }
 
 #[test]
-fn code_outside_the_scan_that_writes_a_module_is_the_stated_cause() {
-    let found = cause(
-        &[
-            ("src/app/__init__.py", ""),
-            (INIT, "from app.pkg.impl import f\n"),
-            IMPL,
-            USER,
-            ("tools/patch.py", "import app.pkg\napp.pkg.f = 1\n"),
-        ],
-        "app.user",
-        "f",
-    );
+fn code_outside_the_scan_that_writes_a_module_keeps_a_window() {
+    let files = [
+        ("src/app/__init__.py", ""),
+        (INIT, "from app.pkg.impl import f\n"),
+        IMPL,
+        USER,
+        ("tools/patch.py", "import app.pkg\napp.pkg.f = 1\n"),
+    ];
     assert_eq!(
-        found,
-        Some((RouteWithheld::OutsideWrite, Some("app.pkg".to_owned())))
+        route(&files, "app.user", "f"),
+        hops(&["app.pkg.f", "app.pkg.impl.f"])
     );
+    assert!(surveyed(&files).unknowns.iter().any(|record| {
+        matches!(&record.data, archkeel_facts::GapFact::SourceResolutionGap(gap)
+            if gap.runtime_hazard && gap.file.as_deref() == Some("tools/patch.py"))
+    }));
 }
 
-/// The cause of the import of `f` from `app.pkg` when `other` is a module that uses `app.pkg`.
-fn escaping_use(other: &str) -> Option<(RouteWithheld, Option<String>)> {
-    cause(
+fn assert_window(files: &[(&str, &str)], kind: &str, path: &str, line: i64) {
+    let found = surveyed(files);
+    assert!(found.unknowns.iter().any(|record| {
+        matches!(&record.data, archkeel_facts::GapFact::SourceResolutionGap(gap)
+            if gap.runtime_hazard
+                && gap.reason.as_deref().is_some_and(|reason| reason.starts_with(kind)))
+            && found.evidence.iter().any(|site| {
+                record.evidence_ids.contains(&site.id) && site.file == path && site.line == line
+            })
+    }));
+}
+
+fn escaping_use(other: &str, kind: &str, line: i64) {
+    assert_window(
         &[
             ("src/app/__init__.py", ""),
             (INIT, "from app.pkg.impl import f\n"),
@@ -317,89 +319,44 @@ fn escaping_use(other: &str) -> Option<(RouteWithheld, Option<String>)> {
             USER,
             ("src/app/other.py", other),
         ],
-        "app.user",
-        "f",
-    )
+        kind,
+        "src/app/other.py",
+        line,
+    );
 }
 
 #[test]
 fn a_module_handed_on_as_a_value_is_named_with_its_use() {
-    let found = escaping_use("from app import pkg\nconsume(pkg)\n");
-    assert_eq!(
-        found,
-        Some((
-            RouteWithheld::EscapedValue,
-            Some("app.pkg <- src/app/other.py:2".to_owned())
-        ))
+    escaping_use(
+        "from app import pkg\nconsume(pkg)\n",
+        RouteWithheld::EscapedValue.as_str(),
+        2,
     );
 }
 
 #[test]
-fn an_imported_name_of_unproven_kind_is_named_with_its_use() {
-    let found = cause(
-        &[
-            ("src/app/__init__.py", ""),
-            ("src/app/lib.py", "def f(): pass\nVALUE = factory()\n"),
-            ("src/app/user.py", "from app.lib import f\n"),
-            (
-                "src/app/other.py",
-                "from app.lib import VALUE\nconsume(VALUE)\n",
-            ),
-        ],
-        "app.user",
-        "f",
-    );
-    assert_eq!(
-        found,
-        Some((
-            RouteWithheld::EscapedName,
-            Some("app.lib <- src/app/other.py:2".to_owned())
-        ))
-    );
-}
-
-#[test]
-fn a_namespace_read_is_named_with_its_use() {
-    let found = escaping_use("from app import pkg\nnames = pkg.__dict__\n");
-    assert_eq!(
-        found,
-        Some((
-            RouteWithheld::EscapedNamespace,
-            Some("app.pkg <- src/app/other.py:2".to_owned())
-        ))
+fn a_namespace_read_keeps_its_existing_runtime_window() {
+    escaping_use(
+        "from app import pkg\nnames = pkg.__dict__\n",
+        "dynamic_import:",
+        2,
     );
 }
 
 #[test]
 fn a_child_module_handed_on_is_named_with_its_use() {
-    let found = cause(
-        &[
-            ("src/app/__init__.py", ""),
-            (INIT, "from app.pkg.impl import f\n"),
-            IMPL,
-            USER,
-            (
-                "src/app/other.py",
-                "from app import pkg\nconsume(pkg.impl)\n",
-            ),
-        ],
-        "app.user",
-        "f",
+    escaping_use(
+        "from app import pkg\nconsume(pkg.impl)\n",
+        RouteWithheld::EscapedChildModule.as_str(),
+        2,
     );
-    assert!(matches!(
-        found,
-        Some((RouteWithheld::EscapedChildModule, Some(at))) if at.ends_with("src/app/other.py:2")
-    ));
 }
 
 #[test]
 fn a_namespace_import_names_its_target_and_its_file() {
-    let found = escaping_use("from app.pkg import __dict__ as names\n");
-    assert_eq!(
-        found,
-        Some((
-            RouteWithheld::EscapedNamespace,
-            Some("app.pkg <- src/app/other.py (import of __dict__)".to_owned())
-        ))
+    escaping_use(
+        "from app.pkg import __dict__ as names\n",
+        RouteWithheld::EscapedNamespace.as_str(),
+        1,
     );
 }

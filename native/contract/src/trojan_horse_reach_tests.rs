@@ -103,7 +103,7 @@ fn the_canonical_bytes_keep_the_trojan_horse_reach() -> Result<(), String> {
 }
 
 #[test]
-fn a_constant_bound_is_versioned_and_round_trips_without_a_free_list() -> Result<(), String> {
+fn a_constant_bound_is_refused_at_load() -> Result<(), String> {
     let bound = r#"{"constant":"app.registry:MODULES","template":"app.{}.interface",
                      "call":"importlib.import_module(name)"}"#;
     let extra = format!(r#", "line": 7, "loads_from": {bound}"#);
@@ -112,12 +112,8 @@ fn a_constant_bound_is_versioned_and_round_trips_without_a_free_list() -> Result
         .replace(r#""loads": ["p.b", "json"],"#, "")
         .replace(r#""trojan_horse": "eval""#, r#""trojan_horse": "loader""#);
     assert_ne!(raw, only_bound);
-    let parsed = read(&contract("3.18.0", &only_bound))?;
-    let bytes = String::from_utf8(crate::canonical::canonical_bytes(&parsed))
-        .map_err(|error| error.to_string())?;
-    assert!(bytes.contains("\"loads_from\"") && !bytes.contains("\"loads\""));
-    read(&bytes)?;
-    assert!(read(&contract("3.17.0", &only_bound)).is_err());
+    let error = read(&contract("3.18.0", &only_bound)).expect_err("retired constant bound");
+    assert!(error.contains("loads_from is retired"), "{error}");
     assert!(read(&contract("3.18.0", &raw)).is_err());
     Ok(())
 }

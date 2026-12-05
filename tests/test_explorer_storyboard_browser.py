@@ -9,6 +9,8 @@ from pathlib import Path
 from explorer_support import browser
 
 from archkeel.cli import core_explorer_http
+from archkeel.explorer_queries import populate, query
+from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
 def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatch) -> None:
@@ -182,6 +184,22 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
 
 
 def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch) -> None:
+    source = "#" + "x" * 4095
+    (tmp_path / "app.py").write_text(source + "!\ndef first():\n")
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [{"name": "app", "component": None, "path": "app.py"}],
+        "edges": [],
+    }
+    snapshot = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    reference = query(snapshot, tmp_path, "children", {})["items"][0]["source"]
     story = {
         "id": "example",
         "title": "Example",
@@ -189,21 +207,27 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
             {
                 "node": "app.first",
                 "status": "proven",
-                "defined_at": {"path": "app.py", "line": 3, "reference": "source-id"},
+                "defined_at": {"path": "app.py", "line": 1, "reference": reference},
             }
         ],
     }
-    valid = {"path": "app.py", "start": 2, "line": 3, "lines": ["", "def first():"]}
-    replies = iter([dict(valid, lines=[42]), valid])
+    reply_fields = iter(
+        [{"lines": [42]}, {"truncated_lines": [3]}, {"truncated_lines": None}, None]
+    )
 
-    def query(_path, _root, operation, arguments):
+    def source_reply(path, root, operation, arguments):
         assert operation == "source"
-        assert arguments["reference"] == "source-id"
-        return next(replies)
+        assert arguments["reference"] == reference
+        reply = query(path, root, operation, arguments)
+        fields = next(reply_fields, {})
+        if fields is None:
+            del reply["truncated_lines"]
+            return reply
+        return reply | fields
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
-    monkeypatch.setattr(core_explorer_http, "query", query)
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    monkeypatch.setattr(core_explorer_http, "query", source_reply)
+    with core_explorer_http._ExplorerServer(snapshot, tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -211,22 +235,48 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     page.send(
                         "Page.navigate", url=f"http://127.0.0.1:{server.server_port}/?story=example"
                     )
-                    link = "document.querySelector('#details button[title=\"app.py:3\"]')"
+                    link = "document.querySelector('#details button[title=\"app.py:1\"]')"
                     page.wait(link + " !== null")
-                    page.evaluate(link + ".click()")
-                    page.wait(
+                    invalid = (
                         "document.getElementById('notice').textContent === 'Invalid source reply.'"
                     )
-                    assert page.evaluate("document.querySelector('.story-board') !== null")
+                    for _ in range(3):
+                        page.evaluate("document.getElementById('notice').replaceChildren()")
+                        page.evaluate(link + ".click()")
+                        page.wait(invalid)
+                        assert page.evaluate("document.querySelector('.story-board') !== null")
                     page.evaluate(link + ".click()")
-                    page.wait("document.querySelector('.source .marked') !== null")
-                    assert page.evaluate(
-                        "document.querySelector('.source .marked').textContent"
-                    ) == ("   3  def first():")
-                    page.evaluate(
+                    page.wait(
+                        "document.querySelector('.source .unknown')?.textContent"
+                        " === 'Source truncation is unknown.'"
+                    )
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked').textContent")
+                        == "   1  " + source
+                    )
+                    back = (
                         "[...document.querySelectorAll('#details button')]"
                         ".find(button => button.textContent === 'Back to Story').click()"
                     )
+                    page.evaluate(back)
+                    page.wait(link + " !== null")
+                    page.evaluate(link + ".click()")
+                    page.wait("document.querySelector('.source .marked') !== null")
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked').textContent")
+                        == "   1  [Line truncated]  " + source
+                    )
+                    assert page.evaluate("""(() => {
+                      const pre = document.querySelector('.source pre');
+                      const marker = pre.querySelector('.marked span');
+                      return marker.getBoundingClientRect().right
+                        <= pre.getBoundingClientRect().right;
+                    })()""")
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked + div').textContent")
+                        == "   2  def first():"
+                    )
+                    page.evaluate(back)
                     page.wait("document.querySelector('.story-board') !== null")
             finally:
                 server.shutdown()

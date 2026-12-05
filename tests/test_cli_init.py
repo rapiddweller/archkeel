@@ -55,13 +55,20 @@ def decided(document: dict[str, object]) -> str:
     return json.dumps([document["status"], document["gaps"], frame.get("rules")])
 
 
-def test_a_project_without_configuration_gets_a_draft_not_a_dead_end(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("command", ["validate", "report"])
+def test_a_configured_project_without_the_contract_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
 ) -> None:
-    """#1314, then AD-638: the project without `archkeel.toml` reaches a verdict by itself."""
-    code, document = run(capsys, plant(tmp_path), "validate")
-    assert code == 2 and document["status"] == "UNKNOWN" and "refusal" not in document
-    assert "archkeel.toml" in document["init"]["written"]  # type: ignore[index]
+    root = plant(tmp_path)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "python"\nnamespace = "shop"\nroots = ["src"]\n'
+        'contract = "architecture-contract.json"\n',
+        encoding="utf-8",
+    )
+    code, document = run(capsys, root, command)
+    assert code == 2 and document["outcome"] == "command_refused"
+    assert document["status"] is None and "frame" not in document and "init" not in document
+    assert not (root / "architecture-contract.json").exists()
 
 
 def test_init_drafts_one_component_for_each_subpackage_and_the_walk_ends_in_pass_and_fail(

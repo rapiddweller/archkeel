@@ -10,20 +10,14 @@ use archkeel_facts::envelope::{
     LimitSupport, OwnedFile, Profile, ProfileLimits, Provenance, Reply, SectionName, Validation,
 };
 use archkeel_facts::request::DartRequest;
-use archkeel_facts::{CallFact, GapFact, ImportFact, ReferenceFact, SymbolFact};
+use archkeel_facts::{GapFact, ImportFact};
 use archkeel_wire::protocol::Version;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 
 use super::survey;
 
 /// The sections of the survey reply, in their order (AD-796). No other section is collected.
-const SURVEY_SECTIONS: [SectionName; 5] = [
-    SectionName::Imports,
-    SectionName::Unknowns,
-    SectionName::Symbols,
-    SectionName::Calls,
-    SectionName::References,
-];
+const SURVEY_SECTIONS: [SectionName; 2] = [SectionName::Imports, SectionName::Unknowns];
 
 /// The validation table of the survey (AD-688, AD-468, AD-796): exactly the sections `imports`,
 /// `unknowns`, `symbols`, `calls` and `references`, no feature and no construct capability. The interface statement needs no feature
@@ -56,6 +50,7 @@ pub fn typed_reply(
     let found = survey(request)?;
     let parts = found.parts;
     let parsed = found.coverage.files_parsed;
+    let full_scope = found.coverage.full_scope;
     let head = Head {
         provenance,
         git_head: request.snapshot.git_head.clone(),
@@ -71,9 +66,6 @@ pub fn typed_reply(
         validation: validation(),
     };
     let imports = found.imports;
-    let symbols = found.symbols;
-    let calls = found.calls;
-    let references = found.references;
     let tail = Tail {
         measures: None,
         selected_files: found.coverage.selected_files,
@@ -84,9 +76,6 @@ pub fn typed_reply(
     let mut reply = archkeel_wire::typed::assemble(version, head, |writer| {
         writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
-        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
-        writer.write_typed_section::<CallFact>(|out| out.write_all(&calls))?;
-        writer.write_typed_section::<ReferenceFact>(|out| out.write_all(&references))?;
         Ok(tail)
     })?;
     // AD-749: the survey states the publication surface of each import, so the interface rule
@@ -99,9 +88,14 @@ pub fn typed_reply(
         publication_surface: LimitSupport::Supported,
     });
     reply.facts.scope_premise = Some(VALID_PREMISE.to_owned());
-    reply.facts.excluded_sources = found.excluded;
+    reply.facts.excluded_sources = found
+        .excluded
+        .into_iter()
+        .map(|path| archkeel_facts::envelope::ExcludedSource { path, module: None })
+        .collect();
     // The wire counts a parsed file for each module; a part is a parsed file too (AD-468).
     reply.facts.coverage.files_parsed = parsed;
+    reply.facts.coverage.full_scope = full_scope;
     reply.facts.owned_files = parts
         .into_iter()
         .map(|part| OwnedFile {

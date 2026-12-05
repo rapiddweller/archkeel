@@ -14,11 +14,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import EMPTY_GRAPH, HONEST, ROOT, case_root, ensure_target_dir, run
+from core_support import HONEST, ROOT, case_root, ensure_target_dir, run
 from filelock import FileLock
 
 from archkeel.cli import core_only, native_scan
-from archkeel.cli.core_frame import CoreError, GapKind
+from archkeel.cli.core_frame import CoreError, GapKind, read_frame
+from archkeel.cli.core_json import CoreStopped
 
 PEAK_BOUND = 128 * 1024 * 1024
 
@@ -43,8 +44,9 @@ def test_the_shell_refusal_names_the_typed_gap_not_the_opaque_message(
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "exchange", refused)
     code, result = run("validate", "--root", str(tmp_path))
-    assert code == 2 and result["status"] == "UNKNOWN"
+    assert code == 2 and result["status"] is None
     assert "frame" not in result
+    assert result["outcome"] == "command_refused"
     assert result["refusal"]["kind"] == "parse_work_limit"  # AD-735
     assert "parse_work_limit" in result["refusal"]["message"]
     assert "source: too deep" in result["refusal"]["message"]
@@ -60,6 +62,16 @@ def canonical(root: Path) -> Path:
 
 def project(root: Path, files: int, depth: int, language: str = "typescript") -> dict[str, object]:
     shutil.copytree(ROOT / "fixtures/H-typescript", root)
+    contract_path = root / "architecture-contract.json"
+    contract = json.loads(contract_path.read_text())
+    contract.get("declarations", {}).pop("uml", None)
+    if language == "rust":
+        contract["rules"] = [
+            rule
+            for rule in contract["rules"]
+            if rule["kind"] in {"complete_assignment", "root_layout"}
+        ]
+    contract_path.write_text(json.dumps(contract))
     for args in [
         ["init", "-q"],
         ["add", "."],
@@ -96,7 +108,8 @@ def project(root: Path, files: int, depth: int, language: str = "typescript") ->
             )
         (root / f"src/deep{number}.{suffix}").write_text(text)
     return {
-        "protocol": "archkeel-core-scan-1",
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
         "root": str(canonical(root)),
         "config": "archkeel.toml",
     }
@@ -128,14 +141,16 @@ def measured_scan(
 
 @pytest.mark.parametrize(("files", "depth"), [(6, 1_992_294), (1, 1_500_000), (400, 0)])
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-def test_release_scans_refuse_without_a_frame_under_the_rss_bound(
+def test_release_scans_refuse_without_a_verdict_under_the_rss_bound(
     release_core: Path, tmp_path: Path, files: int, depth: int, language: str
 ) -> None:
     request = project(tmp_path / "project", files, depth, language)
     done, peak = measured_scan(release_core, request)
-    assert done.returncode == 2, done.stderr.decode()
-    assert done.stdout == b""
-    assert b"parse_work_limit" in done.stderr
+    assert done.returncode == 3, done.stderr.decode()
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["outcome"] == "refused"
+    assert "status" not in frame
+    assert "parse_work_limit" in frame["reason"]
     bound = 300 << 20 if depth == 0 else PEAK_BOUND
     print(f"{language}: {files} files, depth {depth}: peak {peak} bytes; bound {bound} bytes")
     assert peak is None or peak < bound
@@ -180,7 +195,6 @@ def input_measurement(root: Path, manifest: Path) -> dict:
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("built")  # The measurement helper needs the matching debug worker.
 def test_release_scan_at_64_mib_keeps_a_full_frame_under_300_mib(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
@@ -202,86 +216,6 @@ def test_release_scan_at_64_mib_keeps_a_full_frame_under_300_mib(
     assert peak is None or peak < 300 << 20
 
 
-@pytest.mark.parametrize(
-    ("language", "scope"), [("typescript", "file"), ("rust", "file"), ("rust", "scan")]
-)
-def test_a_forbidden_edge_after_the_cut_cannot_leave_a_rule_pass(
-    release_core: Path, tmp_path: Path, language: str, scope: str
-) -> None:
-    root = tmp_path / "project"
-    request = project(root, 0, 0, language)
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract.pop("declarations", None)
-    owner = contract["components"][0]
-    owner.update(packages=["shop"], public=["shop"], requires=[])
-    contract["components"] = [owner]
-    later = (
-        "shop.src.zz_x5f_later_x2e_ts" if language == "typescript" else "shop.budget_probe.zz_later"
-    )
-    target = (
-        "shop.src.zz_x5f_target_x2e_ts"
-        if language == "typescript"
-        else "shop.budget_probe.zz_target"
-    )
-    contract["rules"] = [
-        {
-            "id": "LATER-FORBIDDEN",
-            "kind": "forbidden_dependency",
-            "source": later,
-            "target": target,
-            "include_type_checking": True,
-            "rationale": "The later edge must not escape the refusal.",
-            "provenance": ["docs/architecture/shop.md"],
-            "decided_by": "architect",
-        }
-    ]
-    contract_path.write_text(json.dumps(contract))
-    (root / "docs/architecture/shop.md").write_text(EMPTY_GRAPH)
-    suffix = "ts" if language == "typescript" else "rs"
-    count = 70 if scope == "scan" else 1
-    for index in range(count):
-        (root / f"src/a_pad{index:03}.{suffix}").write_text("")
-    if language == "rust":
-        (root / "src/lib.rs").write_text(
-            "".join(f"mod a_pad{index:03};\n" for index in range(count))
-            + "mod zz_later;\nmod zz_target;\n"
-        )
-        (root / "src/zz_later.rs").write_text("pub fn bad() {}\n")
-        (root / "src/zz_target.rs").write_text("pub fn target() {}\n")
-    else:
-        (root / "src/zz_later.ts").write_text("export const bad = 1;\n")
-        (root / "src/zz_target.ts").write_text("export function target() { return 1; }\n")
-    stdout, _ = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    assert json.loads(stdout)["rules"]["LATER-FORBIDDEN"][1] == "PASS"
-    if language == "rust":
-        (root / "src/zz_later.rs").write_text("pub fn bad() { crate::zz_target::target(); }\n")
-    else:
-        (root / "src/zz_later.ts").write_text(
-            "import { target } from './zz_target';\nexport const bad = target();\n"
-        )
-    stdout, _ = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    assert json.loads(stdout)["rules"]["LATER-FORBIDDEN"][1] == "FAIL"
-    for index in range(count):
-        text = (
-            "/*" + "x" * 1_000_000 + "*/\n"
-            if scope == "scan"
-            else "(" * 1000 + "0" + ")" * 1000 + ";\n"
-        )
-        (root / f"src/a_pad{index:03}.{suffix}").write_text(text)
-    done = subprocess.run(
-        [str(release_core), "scan"],
-        input=json.dumps(request).encode(),
-        capture_output=True,
-        timeout=120,
-        check=False,
-    )
-    assert done.returncode == 2, done.stdout[:2000]
-    assert done.stdout == b"" and b"PASS" not in done.stdout
-    assert b"parse_work_limit" in done.stderr
-    assert "a_pad" in json.loads(done.stderr)["reason"]
-
-
 @pytest.mark.parametrize("shape", ["template", "jsx", "type"])
 def test_nested_grammar_constructs_stay_under_300_mib(
     release_core: Path, tmp_path: Path, shape: str
@@ -298,13 +232,16 @@ def test_nested_grammar_constructs_stay_under_300_mib(
     (root / f"src/nested.{suffix}").write_text(text)
     (root / "tsconfig.json").write_text(json.dumps({"include": ["src/**/*.ts", "src/**/*.tsx"]}))
     done, peak = measured_scan(release_core, request)
-    assert done.returncode == 2 and done.stdout == b"", done.stderr
-    assert b"parse_work_limit" in done.stderr
+    assert done.returncode == 3, done.stderr
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["mode"] == "verification" and frame["outcome"] == "refused"
+    assert frame["refusal_kind"] == "parse_work_limit"
+    assert "status" not in frame and "rules" not in frame
     assert peak is None or peak < 300 << 20
 
 
 @pytest.mark.parametrize("command", ["validate", "report"])
-def test_a_real_scan_work_refusal_is_a_typed_refusal_of_the_default_path(
+def test_a_real_scan_work_refusal_has_no_verdict_on_the_default_path(
     core_binary: Path, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
@@ -313,22 +250,26 @@ def test_a_real_scan_work_refusal_is_a_typed_refusal_of_the_default_path(
         assert (code, honest["status"]) == (0, "PASS")
         (root / "src/deep.ts").write_text("(" * 50_000 + "0" + ")" * 50_000 + ";\n")
         code, result = run(command, "--root", str(root))
-    assert code == 2 and result["status"] == "UNKNOWN"
+    assert code == 2 and result["status"] is None
     assert "frame" not in result
-    assert result["refusal"]["kind"] == "parse_work_limit"  # AD-735
+    assert result["outcome"] == "command_refused"
+    assert result["refusal"]["kind"] == "core_error"
     assert "parse_work_limit" in result["refusal"]["message"]
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-def test_the_shell_keeps_the_typed_refusal_of_a_real_core(
+def test_the_shell_refuses_a_stopped_frame_without_a_verdict(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
     request = project(tmp_path / "project", 1, 1_500_000, language)
-    with pytest.raises(CoreError) as error:
-        native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    assert error.value.gap is not None
-    assert error.value.gap.kind is GapKind.PARSE_WORK_LIMIT
-    assert "parse_work_limit" in str(error.value)
+    stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
+    frame = json.loads(stdout)["frame"]
+    assert code == 3
+    assert frame["mode"] == "verification" and frame["outcome"] == "refused"
+    assert "status" not in frame and "rules" not in frame
+    assert "parse_work_limit" in frame["reason"]
+    with pytest.raises(CoreStopped):
+        read_frame(stdout, code, scan=True, require_protocol=True, request=request)
 
 
 @pytest.mark.parametrize(

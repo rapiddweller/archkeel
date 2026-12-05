@@ -22,31 +22,28 @@ pub struct ConstructSite {
     pub construct: String,
     /// The evidence rows of the observation.
     pub evidence: Vec<String>,
-    pub(crate) signal: Option<SignalData>,
-    pub(crate) selector: Option<SelectorData>,
+    /// The typing signal of the observation, if present.
+    pub signal: Option<SignalData>,
+    /// The selector identity evidence of the observation, if present.
+    pub selector: Option<SelectorData>,
 }
 
 /// The construct and symbol inventory of the reply, before contract selection.
-#[derive(Debug)]
-pub(crate) struct Constructs {
-    pub(crate) sites: Vec<ConstructSite>,
+#[derive(Debug, Default)]
+pub struct Constructs {
+    /// The observations read from the reply.
+    pub sites: Vec<ConstructSite>,
     /// The module and the construct of each form that can hide a site there (#1537).
-    pub(crate) unseen: Vec<(String, String)>,
+    pub unseen: Vec<(String, String)>,
     pub(crate) symbols: Vec<(String, String)>,
-    pub(crate) capabilities: Vec<(String, ConstructSupport)>,
-    pub(crate) constructs_measured: bool,
-    pub(crate) signals_measured: bool,
-    pub(crate) placeholder_under_premise: bool,
-    pub(crate) any_annotation_under_premise: bool,
-}
-
-/// One matched site and whether its selected identity is proven.
-#[derive(Debug)]
-pub struct ConstructMatch<'a> {
-    /// The matched site.
-    pub site: &'a ConstructSite,
-    /// True when the identity that the selector reads at the site is proven.
-    pub known: bool,
+    /// The producer's support for each construct.
+    pub capabilities: Vec<(String, ConstructSupport)>,
+    /// The producer supplied the construct section.
+    pub constructs_measured: bool,
+    /// The producer supplied the typing signal section.
+    pub signals_measured: bool,
+    /// The reason the inventory is partial, if collection stopped.
+    pub limit: Option<Reason>,
 }
 
 /// One bounded walk over input. Exhaustion withholds the receipt and the verdict.
@@ -63,41 +60,56 @@ impl Work {
 }
 
 impl Constructs {
-    pub(crate) fn derive(facts: &Facts, trusted: bool) -> Result<Self, Reason> {
-        let mut found = Self {
-            sites: Vec::new(),
-            unseen: Vec::new(),
-            symbols: Vec::new(),
-            capabilities: Vec::new(),
-            constructs_measured: false,
-            signals_measured: false,
-            any_annotation_under_premise: trusted
-                && Option::as_ref(&facts.standard)
-                    .is_some_and(|standard| standard.any_annotation_under_premise),
-            placeholder_under_premise: trusted
-                && Option::as_ref(&facts.standard)
-                    .is_some_and(|standard| standard.placeholder_under_premise),
-        };
-        let mut work = Work(4_000_000);
+    pub(crate) fn derive(facts: &Facts) -> Self {
+        let mut found = Self::default();
+        found.limit = found.collect(facts, Work(4_000_000)).err();
+        found
+    }
+
+    fn collect(&mut self, facts: &Facts, mut work: Work) -> Result<(), Reason> {
         for capability in &facts.capabilities.constructs {
             work.charge(1)?;
-            found
-                .capabilities
+            self.capabilities
                 .push((capability.name.clone(), capability.status));
         }
         for section in &facts.sections {
             work.charge(1)?;
-            collect(&mut found, section, &mut work)?;
+            collect(self, section, &mut work)?;
         }
-        work.charge(found.sites.len().saturating_mul(32))?;
-        found.sites.sort_by_key(|site| site.signal.is_none());
-        Ok(found)
+        work.charge(self.sites.len().saturating_mul(32))?;
+        self.sites.sort_by_key(|site| site.signal.is_none());
+        Ok(())
     }
 
     /// Actual owner names with their physical modules. A name outside its module is not a subject.
-    pub(crate) fn symbols(&self) -> &[(String, String)] {
+    pub fn symbols(&self) -> &[(String, String)] {
         &self.symbols
     }
+}
+
+#[cfg(test)]
+#[test]
+fn inventory_exhaustion_keeps_the_construct_already_read() -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut facts = crate::edges::tests::golden().ok_or("golden reply")?.facts;
+    let first: Record<ConstructFact> = serde_json::from_value(serde_json::json!({
+        "id": "CONSTRUCT-first", "evidence_class": "FACT", "area": "constructs",
+        "kind": "assert_statement", "title": "assert", "subjects": [],
+        "evidence_ids": [], "fact_ids": [],
+        "data": {"owner": "shop", "construct": "assert"}
+    }))?;
+    let mut second = first.clone();
+    second.id = archkeel_facts::ids::FactId::new("CONSTRUCT-second");
+    facts.capabilities.constructs.clear();
+    facts.sections = vec![Section::Constructs(vec![first, second])];
+    let mut inventory = Constructs::default();
+    assert_eq!(
+        inventory.collect(&facts, Work(2)),
+        Err(Reason::TooManyRows("construct work"))
+    );
+    assert_eq!(inventory.sites.len(), 1);
+    assert_eq!(inventory.sites[0].id, "CONSTRUCT-first");
+    Ok(())
 }
 
 fn collect(found: &mut Constructs, section: &Section, work: &mut Work) -> Result<(), Reason> {

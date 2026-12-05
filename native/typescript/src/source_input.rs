@@ -6,38 +6,12 @@
 //!
 //! One table owns the file suffixes: discovery, resolution and parsing all read it.
 
-/// The classic script host names, also reserved for UMD factory and root parameters.
-pub(crate) const HOST_NAMES: [&str; 6] =
-    ["exports", "module", "define", "window", "global", "self"];
-
 /// `syntax.WALK_ROOTS`: roots that the file walk can publish through.
 pub(crate) const WALK_ROOTS: [&str; 4] = ["window", "globalThis", "self", "frames"];
 
 /// `ScriptRoot.TOP` and `ScriptRoot.PARENT`: the window outside a frame. A use and a write read
 /// them as roots; a publication does not.
 pub(crate) const FRAME_ROOTS: [&str; 2] = ["top", "parent"];
-
-const INSTALLED_DIRECTORIES: [&str; 3] = ["node_modules", "jspm_packages", "bower_components"];
-const NON_CODE_DIRECTORIES: [&str; 8] = [
-    ".git",
-    ".hg",
-    ".svn",
-    ".venv",
-    ".tox",
-    ".mypy_cache",
-    ".pytest_cache",
-    ".ruff_cache",
-];
-
-/// Whether a child directory is outside the repository-source walks.
-pub(crate) fn skipped_directory(name: &str) -> bool {
-    INSTALLED_DIRECTORIES.contains(&name) || NON_CODE_DIRECTORIES.contains(&name)
-}
-
-/// Whether a directory is an installed package tree.
-pub(crate) fn installed_directory(name: &str) -> bool {
-    INSTALLED_DIRECTORIES.contains(&name)
-}
 
 /// The other global names whose value is a window: the window that opened this one, and the
 /// global object of Node.
@@ -212,7 +186,7 @@ pub(crate) fn split_file(name: &str) -> Option<(&str, Suffix)> {
 }
 
 /// `config._shadowed`: a sibling with the same stem and a higher-priority suffix wins.
-pub(crate) fn shadowed(path: &str, known: &dyn Fn(&str) -> bool) -> bool {
+pub(crate) fn shadowed(path: &str, known: &impl Fn(&str) -> bool) -> bool {
     let Some((stem, suffix)) = split_file(path) else {
         return false;
     };
@@ -449,25 +423,4 @@ pub(crate) struct Reach {
     pub type_roots: bool,
     /// The name by which the file can import its own package (#1632), if it has one.
     pub own_package: Option<String>,
-}
-
-/// The schemes whose address runs as code in a page (AD-810).
-const CODE_SCHEMES: [&str; 3] = ["javascript:", "vbscript:", "data:text/html"];
-
-/// The escapes of a tab or a line end, which an address parser drops after the data is decoded.
-const ADDRESS_ESCAPES: [&str; 6] = ["\\t", "\\n", "\\r", "\\u0009", "\\u000a", "\\u000d"];
-
-/// The text holds a code address (AD-810): `javascript:`, `vbscript:` or `data:text/html`, in any
-/// letter case, also with a tab or a line end (or an escape of one) inside it, as an address
-/// parser reads it.
-pub(crate) fn code_address(text: &str) -> bool {
-    let mut lower: String = text.to_ascii_lowercase();
-    for escape in ADDRESS_ESCAPES {
-        lower = lower.replace(escape, "");
-    }
-    let kept: String = lower
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-        .collect();
-    CODE_SCHEMES.iter().any(|scheme| kept.contains(scheme))
 }

@@ -20,29 +20,12 @@ pub(crate) struct Span {
     pub end_line: i64,
     pub column: i64,
     pub excerpt: String,
+    pub bytes: std::ops::Range<usize>,
 }
 
 /// The file and start position of an import statement.
 pub(crate) struct FileSite {
     pub(crate) rel: String,
-    pub(crate) line: i64,
-    pub(crate) column: i64,
-}
-
-impl FileSite {
-    pub(crate) fn key(&self) -> FileSiteKey<'_> {
-        FileSiteKey {
-            rel: &self.rel,
-            line: self.line,
-            column: self.column,
-        }
-    }
-}
-
-/// A borrowed file position for matching an import statement to a loader call.
-#[derive(PartialEq, Eq, Hash)]
-pub(crate) struct FileSiteKey<'a> {
-    pub(crate) rel: &'a str,
     pub(crate) line: i64,
     pub(crate) column: i64,
 }
@@ -110,8 +93,8 @@ impl<'a> Source<'a> {
     /// `_text(node)[:400]`. A text of 400 ASCII bytes needs no decoding. Another text is cut after
     /// 1 600 bytes first, because 400 characters are at most 1 600 bytes, so a long node is never
     /// decoded in full.
-    fn excerpt(&self, node: Node) -> String {
-        let (start, end) = (node.start_byte(), node.end_byte());
+    fn excerpt(&self, range: std::ops::Range<usize>) -> String {
+        let (start, end) = (range.start, range.end);
         let short = &self.data[start..end.min(start + 400)];
         if short.is_ascii() {
             return decode(short).into_owned();
@@ -123,12 +106,20 @@ impl<'a> Source<'a> {
     /// `_Source.span`: the position of `node`, with the excerpt and column of `start` if given.
     pub(crate) fn span(&self, node: Node, start: Option<Node>) -> Span {
         let first = start.unwrap_or(node);
-        let line = self.line_of(first.start_byte());
+        let mut span = self.byte_span(first.start_byte()..node.end_byte());
+        span.excerpt = self.excerpt(first.byte_range());
+        span
+    }
+
+    /// Locate a byte range that the caller has verified is inside this source.
+    pub(crate) fn byte_span(&self, bytes: std::ops::Range<usize>) -> Span {
+        let line = self.line_of(bytes.start);
         Span {
             line: line as i64,
-            end_line: self.line_of(node.end_byte()) as i64,
-            column: self.column(line, first.start_byte()),
-            excerpt: self.excerpt(first),
+            end_line: self.line_of(bytes.end) as i64,
+            column: self.column(line, bytes.start),
+            excerpt: self.excerpt(bytes.clone()),
+            bytes,
         }
     }
 }
@@ -162,4 +153,18 @@ fn units_before(line: &[u8]) -> Option<Vec<u32>> {
         }
     }
     Some(table)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Source;
+
+    #[test]
+    fn byte_span_maps_utf16_columns() {
+        let source = Source::new("a\n😀x\n".as_bytes());
+        let mapped = source.byte_span(6..7);
+        assert_eq!((mapped.line, mapped.end_line, mapped.column), (2, 2, 3));
+        assert_eq!(mapped.excerpt, "x");
+        assert_eq!(mapped.bytes, 6..7);
+    }
 }

@@ -23,6 +23,7 @@ from python_annotation_binding_plants import BINDING_PLANTS
 from python_annotation_class_plants import CLASS_PLANTS
 from python_interface_plants import Plant, build
 from rust_repository import rule
+from test_cli_exact_runtime_window_approval import _approve, _sites
 from test_collector_false_pass_python_annotation_routes import _counter
 from test_collector_false_pass_python_trojan_attribute import _verdict
 
@@ -332,14 +333,15 @@ def _declaration(source: str) -> dict[str, object]:
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
-def test_a_clean_evaluation_is_unknown_and_pass_under_its_declaration(
+def test_a_declaration_does_not_close_a_clean_annotation_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     source, files = CONTROLS[name]
     root = _root_with(tmp_path / "a", source, files)
     assert _counter(root) == 0, "CPython must leave app.lib unloaded: the control is clean"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
 
     root = _root_with(tmp_path / "b", source, files)
     path = root / "architecture-contract.json"
@@ -349,3 +351,26 @@ def test_a_clean_evaluation_is_unknown_and_pass_under_its_declaration(
     path.write_text(json.dumps(contract))
     frame = _verdict(root, release_core, monkeypatch)["frame"]
     assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+
+
+def test_written_door_and_opaque_window_are_decided_separately(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    literal = _root_with(tmp_path / "literal", "__import__('app.lib')\n", {})
+    frame = _verdict(literal, release_core, monkeypatch)["frame"]
+    assert frame["rules"]["NO-LIB"][1] == "FAIL", frame
+
+    opaque = _root_with(
+        tmp_path / "opaque", "def load(name):\n    return __import__(name)\n", {}
+    )
+    frame = _verdict(opaque, release_core, monkeypatch)["frame"]
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    sites = _sites(frame, "src/app/consumer.py", "dynamic_import")
+    _approve(opaque, "dynamic_import", sites)
+    frame = _verdict(opaque, release_core, monkeypatch)["frame"]
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"

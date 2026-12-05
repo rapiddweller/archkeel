@@ -7,7 +7,7 @@
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
     Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role, SectionName,
-    TypeReach, Validation,
+    Validation,
 };
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::{CallFact, GapFact, ImportFact, Record, SymbolFact};
@@ -17,7 +17,6 @@ use archkeel_wire::typed::assemble;
 
 use crate::builder::Builder;
 use crate::tree::Walked;
-use crate::type_reach::Reached;
 use archkeel_snapshot::Snapshot;
 
 const SECTIONS: [&str; 4] = ["imports", "symbols", "unknowns", "calls"];
@@ -64,8 +63,8 @@ pub(crate) struct Collected {
     pub evidence: Vec<Evidence>,
     /// The scan states `LOCK_PREMISE` with its verdict.
     pub lock_premise: bool,
-    /// The binding values of the type-reach facts that the scan verified and used (AD-1116).
-    pub reached: Option<Reached>,
+    /// Host target of the verified written inventory.
+    pub host_target: Option<String>,
     pub written_sites: Option<archkeel_facts::door::WrittenSites>,
 }
 
@@ -84,8 +83,13 @@ impl Collected {
     /// stream keeps its frozen statement set, as the Python survey does (AD-504).
     pub(crate) fn typed(mut self, version: Version) -> Result<Reply, String> {
         let premise = self.lock_premise;
-        let reached = self.reached.take();
+        let host_target = self.host_target.take();
         let written_sites = self.written_sites.take();
+        let platform = host_target.map(|target| {
+            format!(
+                "; the checked platform is the host target {target}: code built only for other platforms is listed and not checked"
+            )
+        });
         let (head, records) = self.parts();
         let mut reply = assemble(version, head, |writer| records.produce(writer))?;
         reply.facts.profile_limits = Some(ProfileLimits {
@@ -95,23 +99,16 @@ impl Collected {
         });
         let features = &mut reply.facts.capabilities.resolution_features;
         features.push(ROUTES_FEATURE.to_owned());
-        reply.facts.type_reach = reached.map(|found| TypeReach {
-            rustc: found.rustc,
-            target_triple: found.target_triple,
-            driver_sha256: found.driver_sha256,
-            cargo_lock_sha256: found.cargo_lock_sha256,
-            members: found.members,
-            configs: found.configs,
-        });
         reply.facts.written_sites = written_sites;
-        reply.facts.scope_premise = Some(
-            (if premise {
+        reply.facts.scope_premise = Some(format!(
+            "{}; test-only code (`cfg(test)`) is not part of the checked scope{}",
+            if premise {
                 LOCK_PREMISE
             } else {
                 COMPILE_PREMISE
-            })
-            .to_owned(),
-        );
+            },
+            platform.unwrap_or_default()
+        ));
         Ok(reply)
     }
 
@@ -127,7 +124,7 @@ impl Collected {
             files_read,
             evidence,
             lock_premise: _,
-            reached: _,
+            host_target: _,
             written_sites: _,
         } = self;
         (
@@ -233,7 +230,7 @@ impl Builder {
             files_read,
             evidence: evidence.into_values().collect(),
             lock_premise,
-            reached: None,
+            host_target: None,
             written_sites: None,
         }
     }

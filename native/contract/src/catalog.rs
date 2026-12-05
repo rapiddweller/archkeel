@@ -30,15 +30,8 @@ fn need(kind: RuleKind) -> &'static str {
     use RuleKind as K;
     match kind {
         K::FileSize => "Limit the physical line count of each selected file.",
-        K::CallOwner => "Restrict who may call a bound target.",
-        K::ForbiddenCallArgument => "Reject a written string at a bound call parameter.",
-        K::CatalogArgument => "Restrict an argument to canonical enum catalog entries.",
-        K::CatalogUse => "Require a source read of each selected catalog member.",
-        K::ForbiddenEffectUnderCondition => "Reject an effect while a declared condition is true.",
         K::ForbiddenDependency => "Reject an import or an import chain across a selected boundary.",
-        K::AllowedDependency => "Record a permitted direction without a verdict.",
         K::ForbiddenConstruct => "Reject selected source constructs.",
-        K::SourceOwnership => "Retire a source name or restrict its use to a canonical owner.",
         K::ExternalDependencyScope => "Restrict where an external dependency can be imported.",
         K::CompleteAssignment => "Require one owner for each module.",
         K::RootLayout => "Restrict the immediate children of a root.",
@@ -48,10 +41,6 @@ fn need(kind: RuleKind) -> &'static str {
         K::NoComponentCycles => "Reject component or module import cycles.",
         K::InterfaceBoundary => "Require imports to use the declared public interface.",
         K::SiblingIsolation => "Prevent peers from importing each other.",
-        K::SymbolPlacement => "Restrict where selected class kinds can be defined.",
-        K::BoundaryTypes => "Reject broad containers and unpublished types at a public boundary.",
-        K::BoundedNumericOperand => "Require a minimum value for selected modulo operands.",
-        K::ProtocolDeclarations => "Require selected declarations to name a canonical protocol.",
         K::UnusedPublic => {
             "Require each selected public name to have a user outside its component."
         }
@@ -60,7 +49,7 @@ fn need(kind: RuleKind) -> &'static str {
 
 /// The accepted rule forms and their minimum versions, in parser order.
 pub fn rule_forms() -> impl Iterator<Item = RuleForm> {
-    PARSERS.iter().map(|&(kind, _)| {
+    PARSERS.iter().map(|&kind| {
         let (required, optional) = rule_fields(kind);
         let since = KIND_GATES
             .iter()
@@ -117,10 +106,7 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             need: "State the possible loads and changes of a runtime site.",
             since: start(Feature::TrojanHorseReach),
             required: RECORD_FIELDS.into_iter().chain(reach::REQUIRED).collect(),
-            optional: reach::OPTIONAL
-                .into_iter()
-                .chain(crate::window_approval::FIELDS)
-                .collect(),
+            optional: reach::OPTIONAL.into_iter().collect(),
         },
         DeclarationForm {
             id: "premises",
@@ -163,17 +149,6 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
             need: "Declare a Python evaluation site that runs code outside the product.",
             since: start(Feature::UserCode),
             required: Vec::new(),
-            optional: Vec::new(),
-        },
-        DeclarationForm {
-            id: "window_approval",
-            path: "declarations.trojan_horse_reach[]",
-            need: "Bind an independent approval to one user-code site and its premise.",
-            since: start(Feature::WindowApproval),
-            required: crate::window_approval::FIELDS
-                .into_iter()
-                .chain(["user_code", "scope", "statement"])
-                .collect(),
             optional: Vec::new(),
         },
         DeclarationForm {

@@ -4,7 +4,6 @@
     {
       "id": "app",
       "label": "app",
-      "role": "component",
       "packages": ["app"],
       "responsibilities": ["Own the application modules."],
       "forbidden_responsibilities": [],

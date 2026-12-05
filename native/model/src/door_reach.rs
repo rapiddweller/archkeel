@@ -12,16 +12,17 @@
 //! is a hint. An edit above the site moves the line and the declaration still applies. Without a
 //! `scope` the line must equal the line of the site, as before.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
 use archkeel_facts::envelope::{Facts, FileFact};
 use archkeel_facts::ids::ModuleName;
+use archkeel_facts::reason::GapKind;
 use archkeel_facts::vocab::SiteNamespace;
 
 use crate::coverage::data_of;
-use crate::door_match::{near, sites_of, trojan_horse, TrojanHorse};
+use crate::door_match::{trojan_horse, TrojanHorse};
 use crate::gap_class::EffectGap;
 use crate::imports::{Import, Resolved};
 use crate::ownership::in_scope;
@@ -50,8 +51,6 @@ pub struct Applied {
     pub line: u32,
     /// The declared module prefixes that the trojan horse may import.
     pub loads: Vec<String>,
-    /// The source binding and template of a constant-bound declaration.
-    pub constant: Option<String>,
     /// The possible dependency edges that the declaration supplies, from the module of the site:
     /// the scanned target and the id of the declared import (AD-1057).
     pub edges: Vec<(String, String)>,
@@ -67,13 +66,14 @@ pub struct Applied {
 }
 
 impl Applied {
+    /// What the declaration says the operation can change.
+    pub fn stated_effect(&self) -> &GapEffect {
+        &self.stated
+    }
+
     /// `D-1 (pkg.mod:12 eval)`: the declaration and its site, for a reader.
     pub fn site(&self) -> String {
-        let site = format!("{} ({}:{} {})", self.id, self.module, self.line, self.label);
-        match &self.constant {
-            Some(bound) => format!("{site}: loads only the targets from {bound}"),
-            None => site,
-        }
+        format!("{} ({}:{} {})", self.id, self.module, self.line, self.label)
     }
 
     /// The form word of the trojan horse, or the name that the declaration gives the site.
@@ -97,6 +97,8 @@ pub enum TrojanHorseProblem {
     Repeated(Vec<String>),
     /// The word names no form of a trojan horse.
     Form,
+    /// An occurrence count does not identify an operation.
+    LegacyCount,
     /// The record names a `scope` and no `statement`: a name in a scope does not show that the code
     /// of the site is the code that was reviewed (AD-1480).
     ScopeWithoutStatement,
@@ -108,8 +110,6 @@ pub enum TrojanHorseProblem {
     Exported(Vec<String>),
     /// The gap covers this number of unresolved imports.
     Unresolved(usize),
-    /// The scanned evidence does not establish a usable constant bound.
-    Constant(String),
     /// A user-code site whose call hands the names of the product to the code that it runs
     /// (#2239): the class of the names. The premise says the code changes no product module.
     UserCodeNamespace(SiteNamespace),
@@ -120,20 +120,20 @@ pub enum TrojanHorseProblem {
 
 impl TrojanHorseProblem {
     /// The stable code of the problem, for its row.
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> GapKind {
         match self {
-            TrojanHorseProblem::Unmatched(_) => "trojan_horse_reach.unmatched",
-            TrojanHorseProblem::Ambiguous(_) => "trojan_horse_reach.ambiguous",
-            TrojanHorseProblem::Repeated(_) => "trojan_horse_reach.repeated",
+            TrojanHorseProblem::Unmatched(_) => GapKind::TrojanHorseReachUnmatched,
+            TrojanHorseProblem::Ambiguous(_) => GapKind::TrojanHorseReachAmbiguous,
+            TrojanHorseProblem::Repeated(_) => GapKind::TrojanHorseReachRepeated,
             TrojanHorseProblem::Form
+            | TrojanHorseProblem::LegacyCount
             | TrojanHorseProblem::ScopeWithoutStatement
             | TrojanHorseProblem::ChangesOutside(_)
             | TrojanHorseProblem::LoadsNothing(_)
             | TrojanHorseProblem::Exported(_)
-            | TrojanHorseProblem::Constant(_)
             | TrojanHorseProblem::UserCodeNamespace(_)
             | TrojanHorseProblem::UserCodeImportState
-            | TrojanHorseProblem::Unresolved(_) => "trojan_horse_reach.invalid",
+            | TrojanHorseProblem::Unresolved(_) => GapKind::TrojanHorseReachInvalid,
         }
     }
 
@@ -153,12 +153,18 @@ impl TrojanHorseProblem {
                     format!("{base}. The module has: {near}")
                 }
             }
-            TrojanHorseProblem::Ambiguous(n) => format!("matches {n} trojan horses; name the site by its scope and its line, or state `count`; the declaration is not applied"),
+            TrojanHorseProblem::Ambiguous(n) => format!("matches {n} trojan horses; name one site by its scope and line; the declaration is not applied"),
             TrojanHorseProblem::Repeated(o) => format!("names a trojan horse that {} also name; the declarations of the trojan horse are not applied", o.join(", ")),
             TrojanHorseProblem::Form => format!(
                 "names no form of a trojan horse; the forms are {}; the declaration is not applied",
                 TrojanHorseForm::ALL.map(TrojanHorseForm::word).join(", ")
             ),
+            TrojanHorseProblem::LegacyCount => "uses `count`, which cannot identify an operation; \
+                the declaration is not applied. Remove this record. Use a written dependency or \
+                leave the window open. For a uniquely witnessed operation, use one entry in \
+                `declarations.window_patterns` (schema 3.25.0 or later) when the run can verify \
+                an independent human approval"
+                .to_owned(),
             TrojanHorseProblem::ScopeWithoutStatement => "names a `scope` and no `statement`: a name in a scope does not show that the code of the site is the code that was reviewed. Add the `statement` hash that the collector prints for the site (an unmatched record lists it), or drop the `scope` and name the site by its `line`; the declaration is not applied".to_owned(),
             TrojanHorseProblem::ChangesOutside(prefix) => format!(
                 "changes {prefix}, which holds no module of the scan; a change outside the \
@@ -171,7 +177,6 @@ impl TrojanHorseProblem {
             ),
             TrojanHorseProblem::Unresolved(n) => format!("names a trojan horse whose gap covers {n} imports that the scan cannot resolve; a declared reach does not resolve them; the declaration is not applied"),
             TrojanHorseProblem::LoadsNothing(p) => format!("loads {p}, which lies in the project and holds no module of the scan; the declaration is not applied"),
-            TrojanHorseProblem::Constant(reason) => format!("{reason}; the declaration is not applied"),
             TrojanHorseProblem::UserCodeNamespace(class) => format!(
                 "states user code, but the call hands {} to the code that it runs; the premise \
                  user_code_outside_product says that the code changes no product module; the \
@@ -192,14 +197,30 @@ impl TrojanHorseProblem {
 /// The declarations of a run, matched to the trojan horses of its reply.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TrojanHorses {
-    /// The trojan horse sites of the reply (each gap that names one).
-    sites: usize,
     applied: Vec<Applied>,
     problems: Vec<(usize, String, TrojanHorseProblem)>,
     imports: Vec<Import>,
 }
 
 impl TrojanHorses {
+    /// Assemble the reach assignments and rejected declarations selected by eval.
+    pub fn from_decisions(
+        decisions: impl IntoIterator<Item = (Applied, Vec<Import>)>,
+        mut problems: Vec<(usize, String, TrojanHorseProblem)>,
+    ) -> Self {
+        let (applied, imports): (Vec<_>, Vec<_>) = decisions.into_iter().unzip();
+        let mut imports: Vec<_> = imports.into_iter().flatten().collect();
+        problems.sort_by_key(|(index, _, _)| *index);
+        problems.dedup_by_key(|(index, _, _)| *index);
+        imports.sort_by(|a, b| a.id.cmp(&b.id));
+        imports.dedup_by(|a, b| a.id == b.id);
+        Self {
+            applied,
+            imports,
+            problems,
+        }
+    }
+
     /// Each applied declaration, in contract order.
     pub fn applied(&self) -> &[Applied] {
         &self.applied
@@ -208,22 +229,6 @@ impl TrojanHorses {
     /// Each declaration that is not applied: its index, its id and the problem.
     pub fn problems(&self) -> &[(usize, String, TrojanHorseProblem)] {
         &self.problems
-    }
-
-    /// True when each trojan horse site of the reply has an applied declaration that changes no name
-    /// (AD-1640): nothing that runs there can replace `typing` or bind `Any` in a module. With no
-    /// site it holds. A site without a declaration, or one that declares a change, breaks it.
-    pub(crate) fn change_nothing(&self) -> bool {
-        let declared: std::collections::BTreeSet<&str> = self
-            .applied
-            .iter()
-            .map(|applied| applied.gap.as_str())
-            .collect();
-        declared.len() == self.sites
-            && self
-                .applied
-                .iter()
-                .all(|applied| applied.changes.is_empty())
     }
 
     /// The declared imports of the applied declarations.
@@ -256,150 +261,65 @@ pub(crate) fn narrowed(
         .collect()
 }
 
-/// The refusal of a user-code declaration that the facts contradict (#2239): the call hands the
-/// names of the product to the code, or the module of the site changes the import system. A
-/// namespace that is `fresh` or `unknown` stands: the premise is a claim, not a proof.
-fn user_code_refusal(
-    horse: &TrojanHorse<'_>,
-    import_state: &std::collections::HashSet<&str>,
-) -> Option<TrojanHorseProblem> {
-    match horse.namespace {
-        Some(class @ (SiteNamespace::Shared | SiteNamespace::Default)) => {
-            Some(TrojanHorseProblem::UserCodeNamespace(class))
-        }
-        _ if import_state.contains(horse.module) => Some(TrojanHorseProblem::UserCodeImportState),
-        _ => None,
-    }
+/// Observed sites and relations that can support or contradict a reach declaration.
+pub struct ReachEvidence<'f> {
+    /// Each site measured by the collector.
+    pub sites: Vec<TrojanHorse<'f>>,
+    /// The number of unresolved imports related to each gap.
+    pub unresolved: HashMap<&'f str, usize>,
+    /// The modules where an operation changes the import system.
+    pub import_state: std::collections::HashSet<&'f str>,
+    facts: &'f Facts,
+    files: HashMap<&'f str, &'f FileFact>,
 }
 
-/// The number of gaps that name a trojan horse site.
-fn site_count(horses: &[TrojanHorse<'_>]) -> usize {
-    let gaps: std::collections::BTreeSet<&str> = horses.iter().map(|horse| horse.gap).collect();
-    gaps.len()
-}
-
-/// The form that a declaration names (none when it names its site by `name`), or why the record
-/// is refused before it is matched: a scope without a statement hash (AD-1480), or a word that
-/// names no form.
-fn site_form(declaration: &Declaration) -> Result<Option<TrojanHorseForm>, TrojanHorseProblem> {
-    if declaration.scope().is_some() && declaration.statement().is_none() {
-        return Err(TrojanHorseProblem::ScopeWithoutStatement);
-    }
-    if String::is_empty(declaration.trojan_horse()) {
-        return Ok(None);
-    }
-    TrojanHorseForm::of_word(declaration.trojan_horse())
-        .map(Some)
-        .ok_or(TrojanHorseProblem::Form)
-}
-
-/// Match the declarations to the trojan horses of `facts`.
-pub(crate) fn matched(
-    declared: &[Declaration],
-    facts: &Facts,
-    settings: &Settings,
-) -> TrojanHorses {
-    let trojan_horses: Vec<TrojanHorse<'_>> = facts
-        .coverage
-        .gaps
-        .iter()
-        .filter_map(trojan_horse)
-        .collect();
-    let mut found = TrojanHorses {
-        sites: site_count(&trojan_horses),
-        ..TrojanHorses::default()
-    };
-    let mut by_gap: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    let mut matches: Vec<(usize, &TrojanHorse<'_>)> = Vec::new();
-    for (index, declaration) in declared.iter().enumerate() {
-        let problem = |found: &mut TrojanHorses, problem| {
-            let id = declaration.id().as_text().to_owned();
-            found.problems.push((index, id, problem))
-        };
-        let form = match site_form(declaration) {
-            Ok(form) => form,
-            Err(refusal) => {
-                problem(&mut found, refusal);
-                continue;
-            }
-        };
-        let count = (*declaration.site_count()).map_or(1, |n| usize::try_from(n).unwrap_or(0));
-        let sites = sites_of(&trojan_horses, declaration, form, count);
-        match sites.as_slice() {
-            [] => problem(
-                &mut found,
-                TrojanHorseProblem::Unmatched(near(&trojan_horses, declaration, form)),
-            ),
-            many if many.len() == count => {
-                for horse in many {
-                    by_gap.entry(horse.gap).or_default().push(index);
-                    matches.push((index, horse));
-                }
-            }
-            many if many.len() < count => problem(
-                &mut found,
-                TrojanHorseProblem::Unmatched(near(&trojan_horses, declaration, form)),
-            ),
-            many => problem(&mut found, TrojanHorseProblem::Ambiguous(many.len())),
+impl<'f> ReachEvidence<'f> {
+    /// Relate observed sites, scopes, and imports within one collected reply.
+    pub fn of(facts: &'f Facts) -> Self {
+        Self {
+            sites: facts
+                .coverage
+                .gaps
+                .iter()
+                .filter_map(trojan_horse)
+                .collect(),
+            unresolved: crate::imports::covered(facts),
+            import_state: facts
+                .coverage
+                .gaps
+                .iter()
+                .map(|gap| data_of(&gap.data))
+                .filter(|data| data.import_system)
+                .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
+                .collect(),
+            facts,
+            files: facts
+                .files
+                .iter()
+                .map(|file| (file.module.as_str(), file))
+                .collect(),
         }
     }
-    let unresolved = crate::imports::covered(facts);
-    // The modules that change the import system: a user-code premise refuses them (#2239).
-    let import_state: std::collections::HashSet<&str> = facts
-        .coverage
-        .gaps
-        .iter()
-        .map(|gap| data_of(&gap.data))
-        .filter(|data| data.import_system)
-        .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
-        .collect();
-    let files: HashMap<&str, &FileFact> = facts
-        .files
-        .iter()
-        .map(|file| (file.module.as_str(), file))
-        .collect();
-    for (index, horse) in matches {
-        let declaration = &declared[index];
-        let id = declaration.id().as_text().to_owned();
-        let shared = &by_gap[horse.gap];
-        let reach = (horse.binding).map_or_else(Vec::new, |binding| {
-            crate::imports::importers(facts, (horse.module, binding), horse.exposed)
-        });
-        // `covers` names the modules whose use of the bound name the contract accepts (AD-1056).
-        let covers = declaration.covers().iter();
-        let at = |name: &String| {
-            covers
-                .clone()
-                .any(|prefix| in_scope(name, prefix.as_text()))
-        };
-        let (covered, blocking): (Vec<String>, Vec<String>) = reach.into_iter().partition(at);
-        let refused = if shared.len() > 1 {
-            let others = shared.iter().filter(|other| **other != index);
-            let others = others.map(|other| declared[*other].id().as_text().to_owned());
-            Some(TrojanHorseProblem::Repeated(others.collect()))
-        } else if let Some(count) = unresolved.get(horse.gap) {
-            Some(TrojanHorseProblem::Unresolved(*count))
-        } else if !blocking.is_empty() {
-            Some(TrojanHorseProblem::Exported(blocking))
-        } else if *declaration.user_code() {
-            user_code_refusal(horse, &import_state)
-        } else {
-            None
-        };
-        match refused.map_or_else(|| apply(declaration, horse, &files, settings), Err) {
-            Ok((mut applied, imports)) => {
-                applied.covered = covered;
-                found.applied.push(applied);
-                found.imports.extend(imports);
-            }
-            Err(problem) => found.problems.push((index, id, problem)),
-        }
+
+    /// Modules whose observed imports or source references reach the site's binding.
+    pub fn importers(&self, site: &TrojanHorse<'_>) -> Vec<String> {
+        site.binding.map_or_else(Vec::new, |binding| {
+            crate::imports::importers(self.facts, (site.module, binding), site.exposed)
+        })
     }
-    found.problems.sort_by_key(|(index, _, _)| *index);
-    found.problems.dedup_by_key(|(index, _, _)| *index);
-    found.imports.sort_by(|a, b| a.id.cmp(&b.id));
-    found.imports.dedup_by(|a, b| a.id == b.id);
-    found
+
+    /// Assign the declaration's explicit paths to observed modules and declared imports.
+    pub fn assign(
+        &self,
+        declaration: &Declaration,
+        site: &TrojanHorse<'_>,
+        settings: &Settings,
+        covered: Vec<String>,
+    ) -> Result<(Applied, Vec<Import>), TrojanHorseProblem> {
+        let (mut assigned, imports) = apply(declaration, site, &self.files, settings)?;
+        assigned.covered = covered;
+        Ok((assigned, imports))
+    }
 }
 
 /// The applied declaration and its declared imports, or the problem of its reach.
@@ -424,24 +344,10 @@ fn apply(
     let source = files
         .get(horse.module)
         .map_or("", |file| file.package.as_str());
-    let bound = declaration.loads_from().as_ref().map(|bound| {
-        (
-            bound.constant().as_str(),
-            bound.template().as_str(),
-            bound.call().as_str(),
-        )
-    });
-    let (constant, targets) =
-        crate::imports::constant_bound(files, (horse.form, horse.module, &horse.evidence), bound)
-            .map_err(TrojanHorseProblem::Constant)?;
     let edge = |target, package, resolved| {
         declared(declaration, horse, (source, target, package), resolved)
     };
-    let mut imports: Vec<Import> = targets
-        .into_iter()
-        .filter(|file| file.module.as_str() != horse.module)
-        .map(|file| edge(file.module.as_str(), file.package.as_str(), Resolved::Local))
-        .collect();
+    let mut imports = Vec::new();
     for prefix in declaration.loads().iter().flatten() {
         let prefix = prefix.as_text();
         let names = files_below(files, prefix);
@@ -473,7 +379,6 @@ fn apply(
         form: horse.form,
         label: site.unwrap_or_default(),
         line: horse.line,
-        constant,
         loads: declaration
             .loads()
             .iter()

@@ -56,14 +56,16 @@ def runtime_status(frame: dict[str, Any], rule: str) -> str:
     if status != "PASS" or not links:
         return status
     assert kind != "windows_accepted" and frame["status"] != "PASS", frame
-    known = {
-        window["id"]
+    # AD-2260 rule 9: an unapproved window makes its acceptance rule FAIL (UNKNOWN: unmeasured).
+    cited = {
+        window["id"]: frame["rules"][acceptance][1]
         for acceptance, windows in frame["windows"].items()
-        if frame["rules"][acceptance] == ["windows_accepted", "UNKNOWN"]
+        if frame["rules"][acceptance][0] == "windows_accepted"
+        and frame["rules"][acceptance][1] != "PASS"
         for window in windows
     }
-    assert known.issuperset(links), frame
-    return "UNKNOWN"
+    assert cited.keys() >= set(links), frame
+    return "FAIL" if "FAIL" in {cited[key] for key in links} else "UNKNOWN"
 
 
 def runtime_statuses(result: dict[str, Any]) -> dict[str, str]:
@@ -131,9 +133,6 @@ def ensure_target_dir(native: Path) -> None:
         tag.write(CACHE_TAG)
 
 
-COLLECTORS = ("archkeel-typescript-collector", "archkeel-rust-collector")
-
-
 def _build(*arguments: str, timeout: int = 1200) -> None:
     ensure_target_dir(NATIVE)
     command = [_cargo(), "build", "--locked", "-q", "-p", "archkeel-core", *arguments]
@@ -153,20 +152,19 @@ def _build(*arguments: str, timeout: int = 1200) -> None:
 
 @pytest.fixture(scope="session")
 def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A private copy of the debug binaries; another worker can relink the shared build."""
+    """A private copy of the debug core; another test can relink the shared build."""
     target = NATIVE / "target" / "shell"
-    packages = [argument for name in COLLECTORS for argument in ("-p", name)]
-    _build(*packages, "--target-dir", str(target))
+    _build("--target-dir", str(target))
     copied = tmp_path_factory.mktemp("core-binaries")
     with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
-        check_build_tree(target / "debug" / f"archkeel-core{SUFFIX}")
-        for name in ("archkeel-core", *COLLECTORS):
-            shutil.copy2(target / "debug" / f"{name}{SUFFIX}", copied)
+        binary = target / "debug" / f"archkeel-core{SUFFIX}"
+        check_build_tree(binary)
+        shutil.copy2(binary, copied)
     return copied
 
 
 def check_build_tree(binary: Path) -> None:
-    """Reject a core or worker from another checkout snapshot before the test runs a scan."""
+    """Reject a core from another checkout snapshot before the test runs a scan."""
     try:
         done = subprocess.run(
             [str(binary), "--check-build-tree", str(NATIVE)],
@@ -205,7 +203,7 @@ def release_core() -> Path:
     binary = NATIVE / "target" / "release" / f"archkeel-core{SUFFIX}"
     if (prebuilt := prebuilt_core(binary)) is not None:
         return prebuilt
-    _build("--release", *(argument for name in COLLECTORS for argument in ("-p", name)))
+    _build("--release")
     check_build_tree(binary)
     return binary
 

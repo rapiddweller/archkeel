@@ -3,37 +3,31 @@
 Follow this page in a new project that has no `archkeel.toml`. It takes five minutes and ends in
 a verdict. You need the native-core development build installed (`archkeel --version`) and a Git repository with a commit.
 
-## 0. Inspect before drafting
+## 0. Inspect before drafting (optional)
+
+Discovery requires an existing [scan configuration](reference.md#configuration).
+It does not require a Contract. If you have no scan configuration, go to step 1.
 
 ```bash
-archkeel studio .
+archkeel studio --discovery --config path/to/archkeel.toml
 ```
 
-Without a contract configuration, Studio shows observed source and groups from the folder layout.
-It does not write a contract or give a policy verdict. A layout group is not an approved component.
+Discovery shows observed source and groups from the folder layout.
+It does not write a Contract or give an architecture verdict. A layout group is not an approved component.
 Check the coverage information. An unresolved call or unsupported fact is not proof of absence.
 Open a group or an edge to inspect the source evidence. See [Explorer](explorer.md).
 
-## 1. Run `validate`: the files are drafted for you
+## 1. Draft the files with `init`
 
 ```bash
 cd /path/to/project
-archkeel validate
+archkeel init
 ```
 
-Without `archkeel.toml`, `validate` (and `report`) first drafts the files, as `archkeel init`
-does, and says so in one block before the verdict:
-
-```text
-ArchKeel created archkeel.toml and a first contract draft with 4 components from your package layout.
-Why: there was no archkeel.toml. Written: archkeel.toml, architecture-contract.json, docs/architecture/architecture.md. No file was replaced.
-Review the open decisions listed below, then run archkeel validate again. Guide: .../docs/onboarding.md
-```
-
-No existing file is replaced. If you want nothing written (CI, a read-only checkout), use
-`archkeel validate --no-init` or set `ARCHKEEL_NO_INIT=1`: the run writes nothing and tells you what
-the layout would give. `archkeel init` drafts the files without a run and prints text (`--json` for
-JSON).
+`init` lists the files it drafts. It does not replace existing files or run Verification.
+Use `--json` for JSON output.
+`validate` and `report` require existing scan configuration and a Contract.
+If a required input is missing, they refuse without a verdict and do not draft files.
 
 The draft reads the folder layout, not the code:
 
@@ -109,10 +103,9 @@ has one owner, and no component cycle. A Python project must declare `requires-p
 
 ## 2. Read the first verdict
 
-The first verdict is usually `UNKNOWN`: the draft leaves decisions open. If a rule finds a
-violation, the verdict is `FAIL` instead. For a component cycle, the run says: "This is a real cycle
-in your code that the drafted rule 'no component cycles' catches; keep it as a finding, or change the
-rule in the contract." The list is your work:
+Review the draft and run `archkeel validate --text`.
+Open decisions usually give `UNKNOWN`. A proved violation still gives `FAIL`.
+The result lists decisions that need your input:
 
 ```text
 validate: UNKNOWN -> exit 2 (0 of 2 rules cannot be decided)
@@ -128,7 +121,8 @@ Parts that are not decided (8):
 ```
 
 `graph drift` shows the imports between your components that the code has today.
-Read the built-in `WINDOWS-ACCEPTED` row too. An open window keeps it UNKNOWN.
+Read the built-in `WINDOWS-ACCEPTED` row too. Under the AD-2260 target, an unapproved window
+is FAIL. The rebuild to this target is in progress.
 See [doors and windows](../README.md#doors-and-windows) for the two ways to close a window.
 
 ## 3. Decide
@@ -173,9 +167,9 @@ graph TD
 archkeel validate --text
 ```
 
-- **PASS** (exit 0): every rule holds with the required evidence and stated premises.
-- **PASS under assumption**: the result depends on an approved premise. Read the premise before relying on it.
-- **FAIL** (exit 1): the code breaks a decision. The line names the import. Fix the code, or change
+- **PASS** (exit 0): every rule holds with the required evidence without an approved window premise.
+- **CONDITIONAL PASS**: the result depends on an approved premise. Read the premise before relying on it.
+- **FAIL** (exit 1): the code breaks a decision or has an unapproved window. Fix the code, or change
   the decision on purpose.
 - **UNKNOWN** (exit 2): the core cannot decide a rule. Read the line; UNKNOWN is not a pass.
 

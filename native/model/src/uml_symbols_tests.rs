@@ -7,7 +7,6 @@
 
 use archkeel_contract::EntityKind;
 
-use super::bases_complete;
 use crate::symbols::{Entity, Symbols};
 
 /// A table with the class `outer` and the class `inner` inside it, with their base receipts.
@@ -27,24 +26,24 @@ fn table(outer: bool, inner: bool) -> Symbols {
 
 #[test]
 fn a_class_with_resolved_bases_and_resolved_inner_classes_has_the_receipt() {
-    assert!(bases_complete(&table(true, true), "outer"));
+    assert!(table(true, true).bases_complete("outer"));
 }
 
 #[test]
 fn an_unresolved_base_of_the_class_or_of_a_class_inside_it_takes_the_receipt() {
-    assert!(!bases_complete(&table(false, true), "outer"));
-    assert!(!bases_complete(&table(true, false), "outer"));
+    assert!(!table(false, true).bases_complete("outer"));
+    assert!(!table(true, false).bases_complete("outer"));
 }
 
 #[test]
 fn an_unresolved_base_of_a_class_that_does_not_lie_inside_the_class_does_not_take_it() {
-    assert!(!bases_complete(&table(true, false), "inner"));
+    assert!(!table(true, false).bases_complete("inner"));
     let mut other = table(true, true);
     other.bases.insert("elsewhere".to_owned(), false);
-    assert!(bases_complete(&other, "outer"));
+    assert!(other.bases_complete("outer"));
 }
 
 #[test]
 fn a_class_without_a_receipt_has_none() {
-    assert!(!bases_complete(&Symbols::default(), "outer"));
+    assert!(!Symbols::default().bases_complete("outer"));
 }

@@ -83,39 +83,7 @@ pub(crate) fn published(level: &ItemLevel, own: &str, input: &[String]) -> (Item
     )
 }
 
-impl ItemLevel {
-    /// True when the expansion of the macro `own` can add a member to an `impl` block that is
-    /// not anchored in the module of the call (#1196, AD-357, AD-516): an impl is anchored when
-    /// its own arm defines its self type, or when the module of the call declares its trait or
-    /// its self type by that one name (`declared`). A call of another macro, a path call and a
-    /// macro definition hold an expansion that this reading does not see. A call of `own` expands
-    /// to arms that this reading holds already.
-    pub(crate) fn foreign_impl(&self, own: &str, declared: impl Fn(&str) -> bool) -> bool {
-        self.calls.iter().any(|call| call != own)
-            || self.path_calls
-            || self.defines_macros
-            || self.impls.iter().any(|head| !anchored(head, &declared))
-    }
-
-    /// True when the expansion may write a trait impl that is not anchored in the module of the
-    /// call, which code may run without a name of the module (#1371, AD-516): such a trait impl,
-    /// or a path call or a macro definition, whose expansion this reading does not see. A member
-    /// of an inherent impl is reached only by its name, which `foreign_impl` covers. A call of a
-    /// plain name is read on its own.
-    pub(crate) fn trait_home(&self, declared: impl Fn(&str) -> bool) -> bool {
-        let trait_impl = |head: &&(Option<String>, String)| head.0.is_some();
-        self.path_calls
-            || self.defines_macros
-            || (self.impls.iter().filter(trait_impl)).any(|head| !anchored(head, &declared))
-    }
-}
-
-/// An impl is anchored when the module of the call declares its trait or its self type by that
-/// one name in every configuration (`declared`).
-fn anchored((tr, ty): &(Option<String>, String), declared: &impl Fn(&str) -> bool) -> bool {
-    let written = |name: &str| !name.is_empty() && !name.starts_with('$') && declared(name);
-    written(ty) || tr.as_deref().is_some_and(written)
-}
+impl ItemLevel {}
 
 /// The trait and the self type of the `impl` at `at`, up to its body. Generic parameters and
 /// arguments are skipped.

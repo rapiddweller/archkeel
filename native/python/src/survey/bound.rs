@@ -15,17 +15,13 @@
 use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{
-    ExceptHandler, Expr, ExprContext, Parameter, Pattern, Stmt, StmtClassDef, StmtImportFrom,
-};
+use ruff_python_ast::{ExceptHandler, Expr, ExprContext, Parameter, Pattern, Stmt, StmtImportFrom};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::binders::{
     bind_handler, bind_handler_and_pattern, bind_pattern, declared, import_bindings, Bind,
 };
-use super::bound_kind::{scalar_literal, value_kind, Kind};
-use super::value::{value_deps, Deps};
-use crate::module::plain_name;
+use super::bound_kind::{value_kind, Kind};
 
 /// One statement that binds a name at module scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,28 +40,12 @@ pub(super) struct Bound {
     globals: HashSet<String>,
     /// A star import binds names that cannot be listed.
     pub(super) opaque: bool,
-    /// What the value of each plain `name = value` reads (AD-530).
-    values: HashMap<String, Deps>,
     /// A top-level `__getattr__` can give any attribute.
     pub(super) getattr: bool,
     /// A namespace write through a runtime attribute helper can change a binding.
     pub(super) attribute_write: bool,
     /// Attribute writes that can change a module of the scan.
     pub(super) foreign_writes: Vec<TextRange>,
-    /// The callee of `name = callee(...)`, for the names whose kind is `Kind::Call`.
-    callees: HashMap<String, String>,
-    /// The class statements of the module scope (AD-566).
-    classes: HashMap<String, Class>,
-}
-
-/// What a `class` statement of the module scope says about the call of its name.
-struct Class {
-    /// No base class and no keyword: the metaclass is `type`.
-    bare: bool,
-    /// The class body binds `__new__`, which may return any object.
-    new: bool,
-    /// The plain name of each decorator, or `None` for any other decorator form.
-    decorators: Vec<Option<String>>,
 }
 
 impl Bound {
@@ -118,26 +98,6 @@ impl Bound {
         }
     }
 
-    /// The callee of the sole `name = callee(...)` statement, when `name` has that kind.
-    pub(super) fn callee(&self, name: &str) -> Option<&str> {
-        (self.kind(name) == Some(Kind::Call))
-            .then(|| self.callees.get(name).map(String::as_str))
-            .flatten()
-    }
-
-    /// The decorator names of the class that `name` is, when a call of it makes an instance of
-    /// it: no base, no keyword, no `__new__`. A decorator that is not a plain name is `None`.
-    pub(super) fn bare_class(&self, name: &str) -> Option<&[Option<String>]> {
-        let class = self.classes.get(name)?;
-        (self.kind(name) == Some(Kind::Callable) && class.bare && !class.new)
-            .then_some(class.decorators.as_slice())
-    }
-
-    /// What the value of the sole plain binder of `name` reads, when that binder is `Derived`.
-    pub(super) fn deps(&self, name: &str) -> Option<&Deps> {
-        self.values.get(name)
-    }
-
     /// Each name that a statement of the module scope, or a `global` declaration, binds.
     pub(super) fn names(&self) -> HashSet<String> {
         let sites = self.sites.keys().cloned();
@@ -146,22 +106,6 @@ impl Bound {
 
     pub(super) fn unbound(&self, name: &str) -> bool {
         !self.opaque && !self.globals.contains(name) && !self.sites.contains_key(name)
-    }
-
-    pub(super) fn inert_typing_arg(&self, expr: &Expr) -> bool {
-        if scalar_literal(expr) {
-            return true;
-        }
-        match expr {
-            Expr::Name(name) => {
-                matches!(
-                    name.id.as_str(),
-                    "int" | "str" | "float" | "bool" | "bytes" | "object"
-                ) && self.unbound(name.id.as_str())
-            }
-            Expr::Tuple(tuple) => tuple.elts.iter().all(|item| self.inert_typing_arg(item)),
-            _ => false,
-        }
     }
 
     /// The names that only the statement at `start` binds (`from . import name`, AD-53).
@@ -227,33 +171,6 @@ impl Walk {
         self.scope -= 1;
     }
 
-    fn class(&mut self, node: &StmtClassDef) {
-        if self.scope != 0 {
-            return;
-        }
-        let bare = node
-            .arguments
-            .as_ref()
-            .is_none_or(|arguments| arguments.args.is_empty() && arguments.keywords.is_empty());
-        let mut news = NewWatch(false);
-        news.visit_body(&node.body);
-        let decorators = node
-            .decorator_list
-            .iter()
-            .map(|item| match &item.expression {
-                Expr::Call(call) => plain_name(&call.func),
-                other => plain_name(other),
-            })
-            .map(|name| name.map(str::to_owned))
-            .collect();
-        let class = Class {
-            bare,
-            new: news.0,
-            decorators,
-        };
-        self.bound.classes.insert(node.name.to_string(), class);
-    }
-
     fn definition(&mut self, name: &str, start: TextSize) {
         self.site(name, start, true, Kind::Callable);
     }
@@ -262,25 +179,10 @@ impl Walk {
     where
         Self: Visitor<'a>,
     {
-        let (mut kind, callee) = value.map_or((Kind::Other, None), value_kind);
-        let mut deps = None;
-        if kind == Kind::Other {
-            deps = value.and_then(value_deps);
-            if deps.is_some() {
-                kind = Kind::Derived;
-            }
-        }
+        let kind = value.map_or(Kind::Other, |value| value_kind(value).0);
         match target {
             Expr::Name(name) => {
                 self.site(name.id.as_str(), start, true, kind);
-                if let (0, Some(deps)) = (self.scope, deps) {
-                    self.bound.values.insert(name.id.to_string(), deps);
-                }
-                if let (Kind::Call, Some(callee)) = (kind, callee) {
-                    self.bound
-                        .callees
-                        .insert(name.id.to_string(), callee.to_owned());
-                }
             }
             other => self.visit_expr(other),
         }
@@ -303,7 +205,6 @@ impl<'a> Visitor<'a> for Walk {
             }
             Stmt::ClassDef(node) => {
                 self.definition(node.name.as_str(), start);
-                self.class(node);
                 // The decorators, the base classes and the keywords run in the enclosing scope.
                 node.decorator_list
                     .iter()
@@ -393,25 +294,6 @@ impl<'a> Visitor<'a> for Walk {
 impl<'a> Bind<'a> for Walk {
     fn bind_name(&mut self, name: &'a str) {
         self.site(name, TextSize::default(), false, Kind::Other);
-    }
-}
-
-/// A class body that binds `__new__`, by a definition or by a name.
-struct NewWatch(bool);
-
-impl<'a> Visitor<'a> for NewWatch {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if matches!(stmt, Stmt::FunctionDef(node) if node.name.as_str() == "__new__") {
-            self.0 = true;
-        }
-        visitor::walk_stmt(self, stmt);
-    }
-
-    fn visit_expr(&mut self, expr: &'a Expr) {
-        if matches!(expr, Expr::Name(node) if node.id.as_str() == "__new__") {
-            self.0 = true;
-        }
-        visitor::walk_expr(self, expr);
     }
 }
 

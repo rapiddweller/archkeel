@@ -2,71 +2,30 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// The run-level floor of the Explorer (AD-730): a box, a cell or an edge shows PASS only when the
-// run decides every rule. A run that is UNKNOWN for a reason of the whole run (an UNKNOWN rule
-// without a gap, a refused contract, an open scope) or that states no status shows no PASS.
+// The Explorer does not derive verdicts for components, cells or edges.
 
 use super::*;
 
-#[test]
-fn a_misplaced_class_belongs_to_its_defining_module_and_cites_only_its_evidence() {
-    let mut frame = frame_of(
-        Some("FAIL"),
-        json!({"LAYOUT": ["symbol_placement", "FAIL"]}),
-    );
-    frame["topology"]["modules"][0]["path"] = json!("src/client.py");
-    frame["details"] = json!({"LAYOUT": [{"source": "m0.Client", "target": "m0",
-        "cause": "class outside allowed modules", "misplaced_class_fact": "SYM-1", "evidence": ["E1"]}]});
-    frame["locations"] = json!({"E1": {"path": "src/client.py", "line": 7},
-        "E2": {"path": "Cargo.toml", "line": 3}});
-    let page = document(&frame);
-    let data = payload(&page);
+fn no_local_verdicts(data: &Value) {
     let atlas = &data["atlas"];
-    let finding = &atlas["findings"][0];
-    assert_eq!(finding["title"], "Misplaced class: m0.Client");
-    assert_eq!(finding["line"], 7);
-    let owner = atlas["components"]
+    assert_eq!(atlas["symbols_complete"], false);
+    assert!(atlas["components"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["id"] == "COMP-0")
-        .unwrap();
-    assert_eq!(owner["status"], "FAIL");
-    let block = page
-        .split("id=\"x1\"")
-        .nth(1)
-        .unwrap()
-        .split("</article>")
-        .next()
-        .unwrap();
-    assert!(block.contains("m0</span>") && block.contains("src/client.py:7"));
-    assert!(!block.contains("IMPORTS") && !block.contains("Cargo.toml"));
-    frame["locations"] = json!({});
-    assert!(document(&frame).contains("No source location recorded"));
-}
-
-/// Every status that the Explorer data shows for a component, a cell or an edge of a level.
-fn shown(data: &Value) -> Vec<String> {
-    let atlas = &data["atlas"];
-    let word = |v: &Value| v.as_str().unwrap().to_owned();
-    let nodes = atlas["components"]
+        .all(|c| c.get("status").is_none()));
+    assert!(atlas["cells"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|c| word(&c["status"]));
-    let cells = atlas["cells"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| word(&c[3]));
-    let edges = atlas["levels"].as_array().unwrap().iter().flat_map(|l| {
-        l["edges"]
+        .all(|c| c[3].is_null()));
+    for level in atlas["levels"].as_array().unwrap() {
+        assert!(level["edges"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|e| word(&e["status"]))
-    });
-    nodes.chain(cells).chain(edges).collect()
+            .all(|e| e.get("status").is_none()));
+    }
 }
 
 /// A frame of three components and two imports between them, with this status and these rules.
@@ -100,41 +59,23 @@ fn a_run_that_is_unknown_for_a_reason_of_the_whole_run_shows_no_pass() {
     ];
     for (name, frame) in cases {
         let data = payload(&document(&frame));
-        let found = shown(&data);
-        assert!(found.len() > 3, "{name}: {found:?}");
-        assert!(!found.iter().any(|s| s == "PASS"), "{name}: {found:?}");
-        // The box tells why: it has no gap of its own, the run is open.
-        let reason = data["atlas"]["components"][0]["reason_ref"]
-            .as_u64()
-            .unwrap() as usize;
-        let text = data["atlas"]["reference_ids"][reason].as_str().unwrap();
-        assert!(text.contains("the run is not decided"), "{name}: {text}");
+        assert!(
+            !data["atlas"]["components"].as_array().unwrap().is_empty(),
+            "{name}"
+        );
+        no_local_verdicts(&data);
     }
 }
 
 // AD-730: the floor holds only an open run. A decided run keeps PASS where nothing fails.
 #[test]
-fn a_decided_run_keeps_pass_where_no_rule_fails() {
+fn a_decided_run_does_not_assign_local_verdicts() {
     let pass = frame_of(
         Some("PASS"),
         json!({"R-DEP": ["forbidden_dependency", "PASS"]}),
     );
-    assert!(shown(&payload(&document(&pass)))
-        .iter()
-        .all(|s| s == "PASS"));
-    // A FAIL run that proves every rule decided (complete scope, no rule without a row): the box
-    // without a violated place stays PASS.
-    assert_eq!(boxes(&decided_fail()), ["FAIL", "PASS"]);
-}
-
-/// The status of each component box of the rendered page.
-fn boxes(frame: &Value) -> Vec<String> {
-    payload(&document(frame))["atlas"]["components"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["status"].as_str().unwrap().to_owned())
-        .collect()
+    no_local_verdicts(&payload(&document(&pass)));
+    no_local_verdicts(&payload(&document(&decided_fail())));
 }
 
 /// A FAIL frame of one violated import that proves each rule of the contract decided, as the
@@ -171,7 +112,7 @@ fn a_fail_beside_a_rule_without_a_row_shows_no_pass_box() {
     frame["explain"]["rules"]["PLACE"] = json!({"kind": "symbol_placement"});
     cases.push(("unshaped rule", frame));
     for (name, frame) in cases {
-        assert_eq!(boxes(&frame), ["FAIL", "UNKNOWN"], "{name}");
+        no_local_verdicts(&payload(&document(&frame)));
         let page = document(&frame);
         assert!(page.contains("<h1>Verdict: FAIL</h1>"), "{name}");
     }

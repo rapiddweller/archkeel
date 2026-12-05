@@ -13,13 +13,11 @@
 use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
 use crate::model::{is_false, ItemId, Package};
-use crate::names::{dotted_name, public_entry, qualified_identifier};
-use crate::premises::DeclaredPremise;
+use crate::names::{dotted_name, qualified_identifier};
 use crate::read::{
     declared_items, flag, listed_strings, nonempty_field, positive, present, record, text,
 };
 use crate::version::{ContractVersion, Feature};
-use crate::window_approval::{self, WindowApproval};
 
 record!(
     pub(crate),
@@ -37,8 +35,8 @@ record!(
         /// `__self__`). Contract 3.20.0 (AD-1052).
         #[serde(rename = "name", skip_serializing_if = "Option::is_none")]
         site_name: Option<String>,
-        /// How many sites the module has with this name and scope (and line, when the record has no
-        /// scope); the declaration applies to all of them or to none. Contract 3.20.0.
+        /// Historical count of matching sites (contract 3.20.0). Kept for canonical reads;
+        /// evaluation refuses declarations that use it.
         #[serde(rename = "count", skip_serializing_if = "Option::is_none")]
         site_count: Option<u64>,
         /// The line of the site, counted from 1. With a `scope` it is only a hint (AD-1480): the site
@@ -56,9 +54,6 @@ record!(
         /// The module prefixes that the trojan horse may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         loads: Option<Vec<Package>>,
-        /// A bound from a scanned literal tuple, instead of explicit prefixes.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        loads_from: Option<ConstantLoad>,
         /// The module prefixes whose names the trojan horse may change.
         changes: Vec<Package>,
         /// The site runs user input, not a module of the product (contract 3.23.0, #2239). The
@@ -74,22 +69,6 @@ record!(
         covers: Vec<Package>,
         /// Where the item comes from.
         provenance: Vec<String>,
-        /// The decision recorded on this site.
-        #[serde(flatten)]
-        approval: WindowApproval,
-    }
-);
-
-record!(
-    pub(crate),
-    /// The source binding, template and exact call of a loader bound.
-    ConstantLoad {
-        /// The binding as `module:name`.
-        constant: String,
-        /// An absolute module template with one `{}` segment.
-        template: String,
-        /// The source text of the call at the declared line.
-        call: String,
     }
 );
 
@@ -115,7 +94,6 @@ pub(crate) const OPTIONAL: [&str; 12] = [
 pub(crate) fn trojan_horse_reach(
     object: &Object,
     version: ContractVersion,
-    premises: &[DeclaredPremise],
 ) -> Parsed<(Vec<TrojanHorseReach>, bool)> {
     let (old, new) = (
         field(object, "door_reach"),
@@ -140,32 +118,32 @@ pub(crate) fn trojan_horse_reach(
     };
     let mut deprecated = old.is_some();
     let mut records = Vec::new();
-    let optional = OPTIONAL
-        .into_iter()
-        .chain(window_approval::FIELDS)
-        .collect::<Vec<_>>();
     for (index, raw) in items.iter().enumerate() {
-        let (record, used) = one(
-            raw,
-            &format!("{key}[{index}]"),
-            version,
-            premises,
-            &optional,
-        )?;
+        let (record, used) = one(raw, &format!("{key}[{index}]"), version)?;
         deprecated |= used;
         records.push(record);
     }
     Ok((records, deprecated))
 }
 
-fn one(
-    raw: &Json,
-    label: &str,
-    version: ContractVersion,
-    premises: &[DeclaredPremise],
-    optional: &[&str],
-) -> Parsed<(TrojanHorseReach, bool)> {
-    let (item, id, provenance) = record(raw, &REQUIRED, optional, label)?;
+fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorseReach, bool)> {
+    let item = crate::read::object(raw, label)?;
+    if [
+        "authored_by",
+        "decided_by",
+        "approved_by",
+        "premise_id",
+        "path",
+        "entry_digest",
+    ]
+    .iter()
+    .any(|key| field(item, key).is_some())
+    {
+        return Err(invalid(format!(
+            "{label}: trojan_horse_reach approvals are retired; upgrade to schema 3.25 and use a reviewed window_patterns group when a typed witness is available"
+        )));
+    }
+    let (item, id, provenance) = record(raw, &REQUIRED, &OPTIONAL, label)?;
     let module: Package = nonempty_field(item, "module", label)?;
     if !dotted_name(module.as_text()) {
         return Err(invalid(format!(
@@ -195,18 +173,10 @@ fn one(
     if user_code {
         user_code_shape(item, label, version, &trojan_horse, name_given(item))?;
     }
-    let loads_from = field(item, "loads_from")
-        .map(|raw| constant(raw, label, version))
-        .transpose()?;
-    if user_code {
-        // The shape is checked above: no `loads`, no `loads_from`.
-    } else if loads_from.is_some() {
-        if field(item, "loads").is_some() || line.is_none() {
-            return Err(invalid(format!(
-                "{label}.loads_from requires a line and cannot be used with loads"
-            )));
-        }
-    } else {
+    if field(item, "loads_from").is_some() {
+        return Err(invalid(format!("{label}.loads_from is retired")));
+    }
+    if !user_code {
         present(item, "loads", label)?;
     }
     let loads = field(item, "loads")
@@ -232,13 +202,11 @@ fn one(
         scope,
         statement,
         loads,
-        loads_from,
         covers,
         changes,
         user_code,
         rationale: nonempty_field(item, "rationale", label)?,
         provenance,
-        approval: window_approval::read(item, label, version, premises)?,
     };
     Ok((record, alias))
 }
@@ -314,32 +282,6 @@ fn site_key(item: &Object, label: &str, version: ContractVersion) -> Parsed<Site
         )));
     }
     Ok((trojan_horse, name, count, alias))
-}
-
-fn constant(raw: &Json, label: &str, version: ContractVersion) -> Parsed<ConstantLoad> {
-    if !crate::version::supports(version, Feature::ConstantLoad) {
-        return Err(invalid(
-            "loads_from requires contract schema_version 3.18.0",
-        ));
-    }
-    let label = format!("{label}.loads_from");
-    let fields = crate::read::fields(raw, &["constant", "template", "call"], &[], &label)?;
-    let constant: String = nonempty_field(fields, "constant", &label)?;
-    let template: String = nonempty_field(fields, "template", &label)?;
-    let call = nonempty_field(fields, "call", &label)?;
-    if !public_entry(&constant)
-        || template.split('.').filter(|part| *part == "{}").count() != 1
-        || !dotted_name(&template.replacen("{}", "item", 1))
-    {
-        return Err(invalid(format!(
-            "{label} needs module:name and a dotted template with one {{}} segment"
-        )));
-    }
-    Ok(ConstantLoad {
-        constant,
-        template,
-        call,
-    })
 }
 
 /// The statement hash: 16 lowercase hex digits (AD-1480).

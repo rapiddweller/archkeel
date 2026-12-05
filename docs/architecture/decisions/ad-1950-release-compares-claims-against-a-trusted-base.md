@@ -1,6 +1,6 @@
 # AD-1950: Release compares claims against a trusted base
 
-Status: proposed. This decision covers the release part of #2172.
+Status: superseded by [AD-2260](ad-2260-doors-and-windows-the-one-model.md): release condition A, the trusted-base comparison and the two-frame approval gate are deleted. Earlier status: proposed. This decision covers the release part of #2172.
 
 ## Decision
 

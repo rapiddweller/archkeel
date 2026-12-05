@@ -8,7 +8,7 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::{repository, request};
 
@@ -18,10 +18,12 @@ fn outcome(input: &[u8]) -> Result<String, String> {
     let result = crate::scan_answer(input);
     assert!(started.elapsed() < Duration::from_secs(20), "a hang");
     match result {
-        Ok(answered) => {
-            let frame: Value = serde_json::from_slice(&answered.frame).expect("a frame is JSON");
-            Ok(frame["status"].as_str().unwrap_or("").to_owned())
-        }
+        Ok(answered) => Ok(answered
+            .frame
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned()),
         Err(error) => Err(error.to_string()),
     }
 }
@@ -68,7 +70,9 @@ fn wrong_types_unknown_fields_and_a_wrong_protocol_are_refused() {
         ("part_of", json!({"document": "x", "extra": 1})),
         ("extra", json!(1)),
         ("protocol", json!(1)),
-        ("protocol", json!("archkeel-core-scan-2")),
+        ("protocol", json!("archkeel-core-scan-1")),
+        ("mode", json!(null)),
+        ("mode", json!("unknown_mode")),
     ] {
         let mut value = request(&root);
         value[field] = replacement;
@@ -102,7 +106,7 @@ fn deep_nesting_and_a_very_long_string_are_refused_without_a_crash() {
 fn a_repeated_key_is_not_a_second_value() {
     let root = repository("hostile-duplicate");
     let text = format!(
-        "{{\"protocol\":\"archkeel-core-scan-1\",\"root\":{},\"root\":\"/\",\"config\":\"archkeel.toml\"}}",
+        "{{\"protocol\":\"archkeel-core-scan-2\",\"mode\":\"verification\",\"root\":{},\"root\":\"/\",\"config\":\"archkeel.toml\"}}",
         json!(root.to_str().unwrap())
     );
     refused(text.as_bytes());

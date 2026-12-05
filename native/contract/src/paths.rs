@@ -28,36 +28,3 @@ fn normal(value: &str) -> bool {
 pub(crate) fn normal_relative_path(value: &str) -> bool {
     relative(value) && normal(value)
 }
-
-/// `PurePosixPath(value).suffix`.
-fn suffix(value: &str) -> &str {
-    let name = value.rsplit('/').next().unwrap_or(value);
-    match name.rfind('.') {
-        Some(index) if index > 0 && index + 1 < name.len() => &name[index..],
-        _ => "",
-    }
-}
-
-/// The source suffixes of the languages, one `language suffix` line each. The file is the one
-/// owner of the table: the shell reads the same file (`archkeel.cli.init_areas`).
-const SOURCE_SUFFIXES: &str = include_str!("../../../schema/archkeel-source-suffixes.txt");
-
-/// True when the suffix (with its dot) is a source suffix of a language.
-fn source_suffix(text: &str) -> bool {
-    SOURCE_SUFFIXES
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .any(|(_, known)| known == text)
-}
-
-/// `validate_module_target_path`: a repository-relative source path.
-pub(crate) fn module_target_path(value: &str) -> bool {
-    let drive = value.len() >= 2
-        && value.as_bytes()[0].is_ascii_alphabetic()
-        && value.as_bytes()[1] == b':';
-    !value.is_empty()
-        && normal_relative_path(value)
-        && !drive
-        && !value.contains('\0')
-        && source_suffix(suffix(value))
-}

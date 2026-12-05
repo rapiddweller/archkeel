@@ -7,20 +7,22 @@ reads the file, as a user does."""
 import html
 import json
 import re
+import shutil
 from pathlib import Path
 
 import pytest
 from core_support import ROOT, run
+from corpus_support import commit_tree
 from frozen_native import frozen_root as frozen_root
 from planted_cycle import cycle_root as cycle_root
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, core_output
 
 RUNS = {
     # AD-1260: a self run has no pinned status; the page must show the status of its own result.
     "shell": (None, "docs/architecture/shell.toml", None),
     "H-typescript": ("fixtures/H-typescript", "archkeel.toml", "UNKNOWN"),
-    "L-nest-realworld": ("fixtures/L-nest-realworld", "archkeel.toml", "UNKNOWN"),
+    "L-nest-realworld": ("fixtures/L-nest-realworld", "archkeel.toml", "FAIL"),
     "I-flutter-shop": ("fixtures/I-flutter-shop", "archkeel.toml", "UNKNOWN"),
 }
 
@@ -30,21 +32,46 @@ def write_page(
 ) -> tuple[int, str, dict]:
     monkeypatch.setattr(core_only, "locate_core", lambda: core)
     code, found = run("report", "--root", str(root), "--config", config, "--output", str(target))
+    assert target.is_file(), found
     return code, target.read_text(), found
 
 
 @pytest.fixture(scope="module")
-def self_page(
+def native_file_size_page(
     release_core: Path, frozen_root: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> str:
-    """The page of the core self run, on the frozen copy of `native/`."""
+    """A native page for the file-size rule, with no compiler build."""
+    root = tmp_path_factory.mktemp("native-page")
+    shutil.copytree(frozen_root, root, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
+    contract_path = root / "native/architecture-contract.json"
+    contract = json.loads(contract_path.read_text())
+    contract["rules"] = [rule for rule in contract["rules"] if rule["kind"] == "file_size"]
+    contract_path.write_text(json.dumps(contract))
+    commit_tree(root)
     with pytest.MonkeyPatch.context() as patch:
         target = tmp_path_factory.mktemp("page") / "core.html"
-        code, text, found = write_page(
-            release_core, patch, frozen_root, "native/archkeel.toml", target
-        )
-    assert code in (0, 2) and found["status"] in ("PASS", "UNKNOWN"), found["status"]
+        code, text, found = write_page(release_core, patch, root, "native/archkeel.toml", target)
+    assert code in (0, 1, 2) and found["status"] == found["frame"]["status"], found
     return text
+
+
+def test_native_self_contract_requires_compiler_evidence(
+    release_core: Path, frozen_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    target = tmp_path / "core.html"
+    code, found = run(
+        "report",
+        "--root",
+        str(frozen_root),
+        "--config",
+        "native/archkeel.toml",
+        "--output",
+        str(target),
+    )
+    assert code == 2 and "compiler facts" in found["refusal"]["message"]
+    assert not target.exists()
 
 
 @pytest.fixture(scope="module")
@@ -64,8 +91,8 @@ def markup(page: str) -> str:
     return re.sub(r"(<script[^>]*>).*?</script>", r"\1</script>", page, flags=re.S)
 
 
-def test_the_page_loads_nothing_and_links_to_its_gap_file(self_page: str) -> None:
-    page = markup(self_page)
+def test_the_page_loads_nothing_and_links_to_its_gap_file(native_file_size_page: str) -> None:
+    page = markup(native_file_size_page)
     assert "src=" not in page and "<link" not in page and "@import" not in page
     links = re.findall(r'href="(?!#)([^"]+)"', page)
     assert len(links) == 1
@@ -74,12 +101,17 @@ def test_the_page_loads_nothing_and_links_to_its_gap_file(self_page: str) -> Non
     assert not re.findall(r"url\((?!data:|#)", page)
     assert "http://" not in page and "https://" not in page
     # A script cannot request anything either: the policy admits no source.
-    assert "default-src 'none'" in self_page and "connect-src" not in self_page
+    assert (
+        "default-src 'none'" in native_file_size_page and "connect-src" not in native_file_size_page
+    )
 
 
-def test_the_verdict_heading_is_the_one_exact_line_that_the_shell_checks(cycle_page: str) -> None:
-    assert cycle_page.count("<h1>Verdict: FAIL</h1>") == 1
-    assert len(re.findall(r"<h1\b", cycle_page)) == 1
+def test_the_shell_reads_the_frame_not_a_heading() -> None:
+    document = "<h1>A report</h1>"
+    frame = {
+        "html": {"protocol": "archkeel-core-html-1", "status": "UNKNOWN", "document": document}
+    }
+    assert core_output.read_html(frame, {"html": True}) == document
 
 
 def test_a_cycle_page_shows_one_block_for_its_cycle(cycle_page: str) -> None:
@@ -97,36 +129,19 @@ def test_a_cycle_page_shows_one_block_for_its_cycle(cycle_page: str) -> None:
     assert "members are in this cycle. Shortest closed path shown:" in cycle
 
 
-def test_the_self_run_page_holds_the_explorer_with_the_components_of_its_line(
-    self_page: str,
+def test_the_native_page_holds_the_explorer_with_the_components_of_its_line(
+    native_file_size_page: str,
 ) -> None:
     # AD-606: the line of counts and the Explorer read the same data.
-    count = re.search(r"(\d+) components, \d+ modules", self_page)
-    data = re.search(r'<script id="flow-data" type="application/json">(.*?)</script>', self_page)
+    count = re.search(r"(\d+) components, \d+ modules", native_file_size_page)
+    data = re.search(
+        r'<script id="flow-data" type="application/json">(.*?)</script>', native_file_size_page
+    )
     assert count and data
     components = json.loads(data.group(1))["atlas"]["components"]
     real = [c for c in components if not c["id"].startswith(("LAYER:", "GROUP:"))]
     assert int(count.group(1)) == len(real)
     assert all(c["language"] == "rust" for c in real if c["observed_modules"])
-
-
-@pytest.mark.parametrize("name", sorted(RUNS))
-def test_the_page_keeps_its_verdict(
-    release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
-) -> None:
-    folder, config, status = RUNS[name]
-    root = ROOT / folder if folder else ROOT
-    _, text, found = write_page(release_core, monkeypatch, root, config, tmp_path / "p.html")
-    causes = [
-        found.get("scope"),
-        list(found.get("explained", {}).items())[:3],
-        [g["reason"][:200] for g in found.get("gaps", [])][:4],
-        [s for s in __import__("json").dumps(found).split('"') if "outside_file" in s][:3],
-    ]
-    if status is None:
-        status = found["status"]
-        assert status != "FAIL", causes
-    assert found["status"] == status and f"<h1>Verdict: {status}</h1>" in text, causes
 
 
 def test_a_page_request_adds_no_topology_to_the_output_of_the_run(
@@ -139,9 +154,9 @@ def test_a_page_request_adds_no_topology_to_the_output_of_the_run(
     assert "topology" not in paged["frame"] and paged == plain
 
 
-def test_the_core_self_page_holds_no_json_block(self_page: str) -> None:
+def test_the_native_page_holds_no_json_block(native_file_size_page: str) -> None:
     """The page is a report for people: it holds no JSON dump."""
-    page = markup(self_page)
+    page = markup(native_file_size_page)
     assert "<pre" not in page and '"kind":' not in page and "&quot;kind&quot;" not in page
 
 
@@ -158,28 +173,28 @@ def test_the_links_hold_on_each_dogfood_page(
     assert not (links - ids), sorted(links - ids)[:5]
 
 
-def test_every_link_inside_the_core_self_page_has_its_target(
-    self_page: str, cycle_page: str
+def test_every_link_inside_the_native_page_has_its_target(
+    native_file_size_page: str, cycle_page: str
 ) -> None:
     # A PASS page has no violation or cause to link to; the page of a failing run does, so the
     # check is not empty: it sees links there, and none of either page is dangling.
-    for page in (self_page, cycle_page):
+    for page in (native_file_size_page, cycle_page):
         ids = set(re.findall(r' id="([^"]+)"', page))
         links = re.findall(r'href="#([^"]+)"', page)
         assert not (set(links) - ids), sorted(set(links) - ids)[:5]
     assert re.findall(r'href="#([^"]+)"', cycle_page)
-    assert re.findall(r' id="([^"]+)"', self_page)
+    assert re.findall(r' id="([^"]+)"', native_file_size_page)
 
 
 @pytest.mark.parametrize("name", ["H-typescript", "L-nest-realworld"])
 def test_the_page_of_an_unknown_run_names_its_cause_and_at_most_five_held_rules(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
-    folder, config, _ = RUNS[name]
+    folder, config, status = RUNS[name]
     _, text, found = write_page(
         release_core, monkeypatch, ROOT / folder, config, tmp_path / "p.html"
     )
-    assert found["status"] == "UNKNOWN"
+    assert found["status"] == status
     held = [rule for rule, row in found["frame"]["rules"].items() if row[1] == "UNKNOWN"]
     cards = text.split('id="unknown"', 1)[1].split("</section>", 1)[0]
     assert 'class="rp-cause"' in cards
@@ -195,11 +210,11 @@ def test_no_box_cell_or_edge_of_an_unknown_run_shows_pass(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
     """AD-730 (#1468): a run that does not decide every rule draws no PASS in the Explorer."""
-    folder, config, _ = RUNS[name]
+    folder, config, status = RUNS[name]
     _, text, found = write_page(
         release_core, monkeypatch, ROOT / folder, config, tmp_path / "p.html"
     )
-    assert found["status"] == "UNKNOWN"
+    assert found["status"] == status
     data = re.search(r'<script id="flow-data" type="application/json">(.*?)</script>', text)
     assert data
     atlas = json.loads(data.group(1))["atlas"]

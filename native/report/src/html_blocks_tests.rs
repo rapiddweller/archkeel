@@ -12,8 +12,7 @@ use super::*;
 const HOSTILE: &str = "<script>\"&'";
 
 fn document(frame: &Value) -> String {
-    let rendered = render(frame.as_object().unwrap()).unwrap();
-    rendered["document"].as_str().unwrap().to_owned()
+    render(frame.as_object().unwrap()).document
 }
 
 fn holds(kind: &str, total: usize, pairs: &[(&str, &str)]) -> Value {
@@ -119,15 +118,13 @@ fn a_page_names_each_pass_under_a_declared_trojan_horse_reach() {
     let site = "D-EVAL (app.model:2 eval)";
     let frame = json!({"status": "PASS", "scope": "complete",
         "rules": {"A": ["no_component_cycles", "PASS"], "L": ["root_layout", "PASS"]},
-        "assumed": {"A": [site]},
         "trojan_horse_reach": [{"id": "D-EVAL", "module": "app.model", "line": 2, "trojan_horse": "eval",
                         "loads": [], "changes": []}],
-        "premises": {"A": [{"kind": "trojan_horse_reach", "subject": site}]},
-        "assuming": "1 declared reach"});
+        "premises": {"A": [{"kind": "trojan_horse_reach", "subject": site}]}});
     let page = document(&frame);
     assert!(page.contains("1 hold under 1 declared reach"), "{page}");
     assert!(page.contains("PASS under 1 declared reach: 1 rule holds only"));
-    assert!(page.contains("PASS UNDER 1 DECLARED REACH"));
+    assert!(page.contains("PASS UNDER PREMISES"));
     assert!(page.contains(&escape(site)));
     let plain = page.split("PASS UNDER").next().unwrap_or_default();
     assert!(
@@ -233,7 +230,7 @@ fn the_page_keeps_its_size_by_rule_and_states_the_cut() {
 fn the_rules_that_hold_are_one_line_each_folded_by_kind() {
     let frame = json!({"status": "PASS", "rules": {
         "P1": ["complete_requires", "PASS"], "P2": ["complete_requires", "PASS"],
-        "P3": ["layer_order", "PASS"], "D1": ["allowed_dependency", "DECLARATION"]}});
+        "P3": ["layer_order", "PASS"]}});
     let page = document(&frame);
     let section = page
         .split("id=\"rules\"")
@@ -242,13 +239,12 @@ fn the_rules_that_hold_are_one_line_each_folded_by_kind() {
         .split("</section>")
         .next()
         .unwrap();
-    assert!(section.contains("3 rules hold, 1 rule declare a permission, 0 fail, 0 are unknown"));
+    assert!(section.contains("3 rules hold, 0 fail, 0 are unknown"));
     assert!(
         section.contains("complete requires &#183; 2 rules")
             && section.contains("layer order &#183; 1 rule")
     );
-    assert_eq!(section.matches("<li class=\"body-sm\">").count(), 4);
-    assert!(section.contains("allowed dependency &#183; 1 rule"));
+    assert_eq!(section.matches("<li class=\"body-sm\">").count(), 3);
     assert!(!section.contains("<details class=\"rp-fold rp-grp\" open"));
 }
 
@@ -307,7 +303,7 @@ fn hostile_names_reach_no_markup_in_any_new_block() {
     let mut frame = unknown_frame();
     frame["explained"]["D"] = json!(HOSTILE);
     frame["rules"][HOSTILE] = json!(["layer_order", "PASS"]);
-    frame["rules"]["Q"] = json!([HOSTILE, "DECLARATION"]);
+    frame["rules"]["Q"] = json!([HOSTILE, "PASS"]);
     frame["topology"]["components"][0]["name"] = json!(HOSTILE);
     frame["topology"]["modules"][0] =
         json!({"name": HOSTILE, "path": HOSTILE, "component": "COMP-1"});

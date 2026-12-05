@@ -67,8 +67,21 @@ fn linked_reply_names_excluded_tests_but_keeps_production_names() {
     let survey = crate::survey::survey(&prepared).unwrap();
     let reply = typed(&prepared, survey, &BUILD).unwrap();
     assert_eq!(
-        reply.facts.excluded_sources,
-        ["src/app/test_api.py", "src/app/tests/helper.py"]
+        reply
+            .facts
+            .excluded_sources
+            .iter()
+            .map(|file| {
+                (
+                    file.path.as_str(),
+                    file.module.as_ref().map(|name| name.as_str()),
+                )
+            })
+            .collect::<Vec<_>>(),
+        [
+            ("src/app/test_api.py", Some("app.test_api")),
+            ("src/app/tests/helper.py", Some("app.tests.helper")),
+        ]
     );
     assert_eq!(reply.facts.coverage.selected_files, ["src/app/latest.py"]);
 }
@@ -93,7 +106,11 @@ fn test_scope_is_explicit_and_crossing_into_it_is_unknown() {
     request.scope.exclude_test_sources = Some(true);
     let prepared = Prepared::of(&request).unwrap();
     let excluded = typed(&prepared, crate::survey::survey(&prepared).unwrap(), &BUILD).unwrap();
-    assert_eq!(excluded.facts.excluded_sources, ["src/app/test_api.py"]);
+    assert_eq!(excluded.facts.excluded_sources.len(), 1);
+    assert_eq!(
+        excluded.facts.excluded_sources[0].path,
+        "src/app/test_api.py"
+    );
     assert!(!excluded.facts.coverage.full_scope);
     assert!(excluded
         .facts
@@ -147,7 +164,7 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
         .all(|item| item.status == archkeel_facts::envelope::ConstructSupport::Supported));
     assert_eq!(
         capabilities.constructs[6].status,
-        archkeel_facts::envelope::ConstructSupport::Partial
+        archkeel_facts::envelope::ConstructSupport::Decided
     );
     // #1537: the run states a construct of a module `supported`; the module carries the gap.
     assert_eq!(
@@ -176,9 +193,9 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
 }
 
 #[test]
-fn the_reply_has_protocol_11_and_echoes_the_interpreter() {
+fn the_reply_has_protocol_13_and_echoes_the_interpreter() {
     let (reply, _) = decoded(&SHOP);
-    assert_eq!(reply.protocol_version, ProtocolVersion::V11);
+    assert_eq!(reply.protocol_version, ProtocolVersion::V13);
     let validation = &reply.facts.validation;
     assert_eq!(validation.standard_library, "archkeel-python-analyzer@3.12");
     let runtime = &reply.facts.runtime;
@@ -195,7 +212,7 @@ fn the_reply_has_protocol_11_and_echoes_the_interpreter() {
 }
 
 #[test]
-fn the_validation_table_only_admits_partial_any_annotations() {
+fn the_validation_table_admits_written_any_annotations() {
     use archkeel_facts::envelope::ConstructSupport;
     let table = validation("3.12");
     let entries: Vec<_> = table
@@ -207,7 +224,7 @@ fn the_validation_table_only_admits_partial_any_annotations() {
     assert_eq!(entries.len(), 6);
     assert!(entries
         .iter()
-        .all(|entry| entry.statuses == [ConstructSupport::Partial]));
+        .all(|entry| entry.statuses == [ConstructSupport::Partial, ConstructSupport::Decided]));
 }
 
 #[test]
@@ -228,7 +245,7 @@ fn the_source_digest_is_the_digest_of_the_python_collector() {
         "src/app/__init__.py".to_owned(),
         "src/app/sub.py".to_owned(),
     ];
-    let (_, expected) = inputs::inputs(&mut snapshot, &selected);
+    let (_, expected) = inputs::inputs(&mut snapshot, &selected, &[]);
     let (reply, _) = decoded(&SHOP);
     assert_eq!(reply.facts.source.source_digest, expected);
     assert_eq!(reply.facts.source.scope, ["src/**"]);

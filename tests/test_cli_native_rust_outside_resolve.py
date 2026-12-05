@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 from rust_repository import outcome, repository
+from test_cli_native_rust_compiler_inputs import _observe_cargo
 from test_cli_native_rust_non_member_crate import (
     FOREIGN_X,
     MARKED_MAIN,
@@ -128,8 +129,10 @@ def test_a_patch_in_a_workspace_above_the_scan_roots_does_not_hide_an_edge(
     assert result["frame"]["rules"]["FORBID"][1] != "PASS", result["frame"]["rules"]
 
 
-def test_a_leaf_that_reaches_no_member_keeps_its_pass_with_the_permission_to_build(
-    tmp_path: Path, release_core: Path
+@pytest.mark.skipif(os.name != "posix", reason="Uses a shell shim")
+@pytest.mark.parametrize("fail_resolve", [False, True], ids=["resolved", "direct-fallback"])
+def test_a_leaf_that_reaches_no_member_needs_the_full_resolve_to_pass(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, fail_resolve: bool
 ) -> None:
     layout = {
         "crates/Cargo.toml": WORKSPACE,
@@ -139,14 +142,35 @@ def test_a_leaf_that_reaches_no_member_keeps_its_pass_with_the_permission_to_bui
         "vendor/x/Cargo.toml": FOREIGN_X,
         "vendor/x/src/lib.rs": "pub fn f() {}\n",
     }
-    root = _scan(tmp_path, release_core, layout)
-    _recommit(root)
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files=layout,
+        components=PARTS,
+        rules=_forbid(True),
+        type_reach=True,
+    )
     assert _run(root, "crates/app/Cargo.toml") == "app ran\n"
-    built = outcome(root, "validate", allow_build=True)[1]
-    assert built["frame"]["rules"]["FORBID"][1] == "PASS", built["frame"]["rules"]
-    # Without the permission the dep-info is not read: the leaf is not proven, no PASS.
-    unbuilt = outcome(root, "validate", allow_build=False)[1]
-    assert unbuilt["frame"]["rules"]["FORBID"][1] != "PASS", unbuilt["frame"]["rules"]
+    trace = _observe_cargo(tmp_path, monkeypatch, fail_resolve=fail_resolve)
+    result = outcome(root, "validate", allow_build=True)[1]
+    assert "frame" in result, result
+    frame = result["frame"]
+    expected = "UNKNOWN" if fail_resolve else "PASS"
+    assert frame["rules"]["FORBID"][1] == expected, frame["explained"]
+    outside = [
+        gap
+        for gap in frame["collection_gaps"]
+        if "a crate that is no workspace member" in gap["reason"]
+    ]
+    assert bool(outside) == fail_resolve, frame["collection_gaps"]
+    rows = trace.read_text().splitlines()
+    queries = [line for line in rows if line.startswith("metadata ")]
+    assert len(queries) == 2, queries
+    assert "--no-deps" in queries[0].split() and "--all-features" in queries[1].split()
+    assert [line for line in rows if line.startswith("metadata-status ")] == [
+        "metadata-status 0",
+        "metadata-status 101" if fail_resolve else "metadata-status 0",
+    ]
 
 
 @pytest.mark.parametrize("build", [True, False], ids=["build", "no-build"])

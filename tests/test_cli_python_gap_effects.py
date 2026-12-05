@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from core_support import runtime_status, runtime_statuses
 from test_cli_native_python_imports import RULE, project, rows, verdict
 
 # The cited page: the component graph that each plant has (AD-466).
@@ -98,7 +97,8 @@ def test_sys_modules_lookup_keeps_the_runtime_window(
         "src/app/service.py": "VALUE = 1\n",
     }
     result = verdict(release_core, project(tmp_path, files))
-    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert {"path": path, "line": 2} in sites
@@ -124,7 +124,8 @@ def test_only_local_variable_annotation_is_not_evaluated(
         "src/app/service.py": "VALUE = 1\n",
     }
     result = verdict(release_core, project(tmp_path, files))
-    assert runtime_status(result["frame"], "FORBID") == expected
+    assert rows(result)["FORBID"] == expected
+    assert rows(result)["WINDOWS-ACCEPTED"] == ("PASS" if expected == "PASS" else "FAIL")
 
 
 def test_a_shadowed_loader_write_keeps_the_forbidden_literal_edge(
@@ -221,9 +222,13 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
         "FAIL" if name == "loader" else "UNKNOWN" if name == "no effect" else "PASS"
     )
     expected["WINDOWS-ACCEPTED"] = (
-        "UNKNOWN" if name in {"no effect", "exec", "loader", "seen"} else "PASS"
+        "FAIL"
+        if name in {"exec", "loader", "seen"}
+        else "UNKNOWN"
+        if name == "no effect"
+        else "PASS"
     )
-    assert runtime_statuses(result) == expected, result
+    assert rows(result) == expected, result
     statuses = set(expected.values())
     status = "FAIL" if "FAIL" in statuses else "UNKNOWN" if "UNKNOWN" in statuses else "PASS"
     assert result["status"] == status, result
@@ -255,5 +260,3 @@ def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(
     (gap,) = holds["gaps"]
     assert sorted(gap["rules"]) == sorted(held)
     assert gap["id"] == holds["rules"]["CLIENT-NO-SECRET"]["gaps"][0]
-    # A PASS beside the gap is a PASS beyond the reference engine, and the frame says so.
-    assert set(frame["beyond"]) == {"SERVICE-NO-CLIENT", "ASSIGN", "LAYOUT"}

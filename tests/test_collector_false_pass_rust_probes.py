@@ -144,7 +144,7 @@ def test_a_rust_source_that_hides_a_module_edge_gives_no_pass(
 # is a use of `b` by `a`, so a rule that forbids the edge is FAIL. A call that the scan cannot
 # place (inside another macro, or by a module path) must give UNKNOWN, never PASS.
 EXPANDS = "macro_rules! m { () => { $crate::b::make() }; }\n"
-EXPANSION_LIB = "mod macros;\nmod a;\nmod b;\nmod c;\n"
+EXPANSION_LIB = "#[macro_use] mod macros;\nmod a;\nmod b;\nmod c;\n"
 UNPLACED = {
     "a call inside another macro": "pub fn run() { other::wrap! { m!(); } }\n",
     "a call by a module path": "pub fn run() { macros::m!(); }\n",
@@ -160,7 +160,9 @@ def _expansion(
     sources.update({f"crates/app/src/{name}": text for name, text in files.items()})
     sources.setdefault("crates/app/src/b.rs", "pub fn make() {}\n")
     sources.setdefault("crates/app/src/c.rs", "")
-    return validate(repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules)), capsys)
+    return validate(
+        repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules), type_reach=True), capsys
+    )
 
 
 def test_a_module_that_calls_a_macro_uses_the_module_that_its_body_names(
@@ -235,10 +237,7 @@ def test_a_macro_call_that_the_scan_cannot_place_gives_no_pass(
     assert result["status"] in {"FAIL", "UNKNOWN"}
 
 
-# The review of head 1114d663: three ways to use the crate `base_crate` that a path in source does
-# not show. Each compiles, and the app crate declares the dependency on `base` but its contract
-# does not require it. A crate can use another crate only if its Cargo.toml declares it, so the
-# declared dependency is an edge, and the verdict is FAIL.
+# AD-2260: Cargo declarations make names available to rustc. Checked doors come from bound uses.
 MANIFEST = '[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2021"\n{rest}'
 BASE_DEP = 'base-crate = { path = "../base" }\n'
 PROC_MACRO = (
@@ -271,26 +270,39 @@ PROC_FILES = {
         src__lib="#[derive(d::D)]\npub struct S;\n",
     ),
 }
-VENDOR_DEPS = f'[dependencies]\n{BASE_DEP}c = {{ path = "../../../vendor/c" }}\n'
+VENDOR_DEPS = f'[dependencies]\n{BASE_DEP}c = {{ path = "../../vendor/c" }}\n'
 VENDOR_FILES = {
     "vendor/c/Cargo.toml": MANIFEST.format(name="c", rest=""),
     "vendor/c/src/lib.rs": EXPORTED_MACRO,
 }
-NO_BASE = ("[dev_dependencies]\n", "[build_dependencies]\n")
 HIDDEN_DEPENDENCY = {
-    "a proc-macro crate builds the path from a string": (PROC_FILES, ("base", "d", "app"), ("d",)),
+    "a proc-macro crate builds the path from a string": (
+        PROC_FILES,
+        ("base", "d", "app"),
+        ("d",),
+        "UNKNOWN",
+    ),
     "an exported macro of a crate outside the scan": (
         {**VENDOR_FILES, **_app(VENDOR_DEPS, src__lib="pub fn f() { c::call_b!(); }\n")},
         ("base", "app"),
         (),
+        "PASS",
     ),
     "a derive helper of a crate outside the scan": (
         {
             **VENDOR_FILES,
-            **_app(VENDOR_DEPS, src__lib="#[derive(c::D)]\n#[base_crate]\npub struct S;\n"),
+            "vendor/c/Cargo.toml": MANIFEST.format(name="c", rest="[lib]\nproc-macro = true\n"),
+            "vendor/c/src/lib.rs": PROC_MACRO.replace(
+                "derive(D)", "derive(D, attributes(base_crate))"
+            ),
+            **_app(
+                VENDOR_DEPS,
+                src__lib="use c::D;\n#[derive(D)]\n#[base_crate]\npub struct S;\n",
+            ),
         },
         ("base", "app"),
         (),
+        "UNKNOWN",
     ),
     "dev_dependencies with an underscore": (
         _app(
@@ -300,6 +312,7 @@ HIDDEN_DEPENDENCY = {
         ),
         ("base", "app"),
         (),
+        "PASS",
     ),
     "build_dependencies with an underscore": (
         _app(
@@ -309,35 +322,40 @@ HIDDEN_DEPENDENCY = {
         ),
         ("base", "app"),
         (),
+        "FAIL",
     ),
     "a declared dependency that no source uses": (
         _app(f"[dependencies]\n{BASE_DEP}", src__lib="pub fn f() {}\n"),
         ("base", "app"),
         (),
+        "PASS",
     ),
 }
 
 
 @pytest.mark.parametrize(
-    ("files", "labels", "app_requires"),
+    ("files", "labels", "app_requires", "expected"),
     HIDDEN_DEPENDENCY.values(),
     ids=HIDDEN_DEPENDENCY.keys(),
 )
-def test_a_dependency_that_source_hides_is_a_declared_edge_and_fails(
+def test_a_cargo_declaration_does_not_prove_a_written_door(
     tmp_path: Path,
     core_binary: Path,
     capsys: pytest.CaptureFixture[str],
     files: dict[str, str],
     labels: tuple[str, ...],
     app_requires: tuple[str, ...],
+    expected: str,
 ) -> None:
     crates = {"base": "base_crate", "d": "d", "app": "app"}
     parts = tuple(
         component(label, crates[label], app_requires if label == "app" else ()) for label in labels
     )
-    result = validate(repository(tmp_path, core_binary, files, components=parts), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, files, components=parts, type_reach=True), capsys
+    )
 
-    assert statuses(result)["REQUIRES"] == "FAIL"
+    assert statuses(result)["REQUIRES"] == expected
 
 
 # Review of #916 (issue #946): each manifest compiles with `cargo build`, and the app crate uses
@@ -375,7 +393,9 @@ NO_REQUIRES = (component("base", "base_crate"), component("app", "app"))
 def test_a_string_form_of_a_dependency_is_decoded_as_cargo_does_and_fails(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
 ) -> None:
-    result = validate(repository(tmp_path, core_binary, files, components=NO_REQUIRES), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, files, components=NO_REQUIRES, type_reach=True), capsys
+    )
 
     assert statuses(result)["REQUIRES"] == "FAIL"
 

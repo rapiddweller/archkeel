@@ -10,10 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use proc_macro2::Span;
 
 use super::extracted::Tally;
-use super::receivers::Selves;
-use crate::definitions::{
-    Calls, Definition, Field, Holder, ImplBlock, MethodCall, OnSelf, ReceiverChain,
-};
+use super::gates::Gates;
+use crate::definitions::{Calls, Definition, Holder};
 use crate::plant;
 use crate::site::Site;
 use crate::tokens::Chain;
@@ -43,8 +41,6 @@ pub(crate) enum Via {
     /// A path in code, in an attribute or in the body of a macro call.
     #[default]
     Path,
-    /// A dot call whose receiver and member the collector resolves.
-    Method,
     /// A validated derive-helper path, including a bare child-module name.
     Helper,
     /// A leaf of a `use` item: the local name that it binds.
@@ -84,7 +80,6 @@ pub(crate) struct Child {
 
 #[derive(Debug, Default)]
 pub(crate) struct Scan {
-    pub has_static: bool,
     pub(crate) calls: Calls,
     pub references: Vec<Reference>,
     pub concerns: Vec<Concern>,
@@ -116,10 +111,6 @@ pub(crate) struct Scan {
     /// Each `extern crate foo as bar;` (or `extern crate foo;`) at the top level of the file, outside
     /// a function body: `bar` and `foo` (#1711).
     pub extern_aliases: Vec<(String, String)>,
-    /// The inherent `impl` blocks at any depth, and the method calls (#953).
-    pub impls: Vec<ImplBlock>,
-    pub method_calls: Vec<MethodCall>,
-    pub orphans: crate::definitions::OrphanFacts,
     /// The structs and enums at module level that are in every configuration (AD-383).
     pub exact_types: BTreeSet<String>,
     /// The structs, enums and traits at module level that every configuration has, by their
@@ -127,7 +118,6 @@ pub(crate) struct Scan {
     pub exact_items: BTreeSet<(Vec<String>, String)>,
     /// Written types whose derive-helper identity needs the workspace proof.
     pub helper_types: Vec<(String, Vec<Concern>)>,
-    pub fields: BTreeMap<(String, String), Vec<Field>>,
     /// An inner attribute of the file may remove the module in some configuration.
     pub gated_file: bool,
     /// Expression paths whose first name can be hidden by a generic parameter in this file.
@@ -150,20 +140,6 @@ pub(crate) struct Scan {
 }
 
 impl Scan {
-    /// The trait implementations recorded in the file.
-    pub(crate) fn trait_impls(&self) -> impl Iterator<Item = &crate::definitions::TraitImpl> {
-        self.orphans.trait_impls()
-    }
-
-    /// Whether the blocks around an impl decide the first name of its path.
-    pub(crate) fn impl_in_blocks(
-        &self,
-        found: &crate::definitions::TraitImpl,
-        path: &[String],
-    ) -> Option<bool> {
-        self.orphans.in_blocks(found, path)
-    }
-
     /// The calls read from the file.
     pub(crate) fn call_sites(&self) -> &[crate::definitions::Call] {
         &self.calls.sites
@@ -281,7 +257,7 @@ pub(super) struct Walker<'a> {
     /// What the walk is inside: it decides which members are definitions.
     pub(super) holder: Holder,
     /// What a plain `self` is at the walk (AD-383).
-    pub(super) selves: Selves,
+    pub(super) gates: Gates,
     pub(super) helpers: crate::attrs::model::Context,
     pub(super) tools: bool,
     pub(super) derives: Vec<Concern>,
@@ -290,50 +266,7 @@ pub(super) struct Walker<'a> {
 
 impl Walker<'_> {
     pub(super) fn site(&self, span: Span) -> Site {
-        let (start, end) = (span.start(), span.end());
-        let line = self.lines.get(start.line.saturating_sub(1)).copied();
-        let excerpt: String = line.unwrap_or("").trim().chars().take(200).collect();
-        Site {
-            line: to_i64(start.line),
-            end_line: to_i64(end.line),
-            column: to_i64(start.column),
-            excerpt,
-        }
-    }
-
-    /// A call `x.m(..)` (`path` false), or a path call that the scan cannot resolve (`path` true).
-    pub(super) fn method_call(
-        &mut self,
-        name: String,
-        span: Span,
-        (path, arity): (bool, Option<usize>),
-    ) {
-        self.method_call_on(name, span, (path, arity), (None, None));
-    }
-
-    pub(super) fn method_call_on(
-        &mut self,
-        name: String,
-        span: Span,
-        (path, arity): (bool, Option<usize>),
-        (on_self, chain): (Option<OnSelf>, Option<ReceiverChain>),
-    ) {
-        let (site, scope) = (self.site(span), self.inline.clone());
-        if plant::lose("method") {
-            return;
-        }
-        self.out.method_calls.push(MethodCall {
-            bound_name: false,
-            name,
-            site,
-            macro_site: None,
-            scope,
-            path,
-            arity,
-            on_self,
-            owner: None,
-            chain: chain.map(Box::new),
-        });
+        Site::preview(&self.lines, span)
     }
 
     /// The depth of the blocks (function bodies) that enclose the walk.

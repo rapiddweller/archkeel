@@ -40,7 +40,7 @@ premise `rust_type_reach`, and each PASS that a dropped gap decides names it.
 --all-targets --offline --locked` for each configuration. `native/rust` (`Expected`) needs one file for each unit that
 Cargo names, and each scanned file with its hash. `native/facts` holds the typed cause `Unavailable`.
 
-**Rejected.** SCIP (AD-1036): no temporaries, drops or coercions. Syntax-only reach: no inferred type. The driver in
+**Rejected.** SCIP: no temporaries, drops or coercions. Syntax-only reach: no inferred type. The driver in
 `native/rustc-facts`: `extern crate rustc_driver` made the self-scan UNKNOWN.
 
 **Stages 3 and 4.** `[scan] rust_type_reach = true` (Rust only) makes the core run `FactsTools::produce` and pass a

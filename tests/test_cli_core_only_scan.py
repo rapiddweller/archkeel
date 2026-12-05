@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, SUFFIX, case_root
-from rust_repository import repository
 from test_cli_core_only import GUARD, ROOT
 
 
@@ -22,6 +21,7 @@ def command(
     *flags: str,
     cwd: Path | None = None,
     verb: str = "validate",
+    timeout: int = 60,
 ) -> subprocess.CompletedProcess[str]:
     guard = GUARD.replace(
         "from archkeel.cli import main",
@@ -41,9 +41,39 @@ def command(
         capture_output=True,
         text=True,
         check=False,
-        timeout=60,
+        timeout=timeout,
         cwd=cwd,
     )
+
+
+def test_discovery_without_contract_and_verification_refusal(release_core: Path) -> None:
+    with case_root(HONEST) as root:
+        (root / "architecture-contract.json").rename(root / "unused-contract.json")
+        request = {
+            "protocol": "archkeel-core-scan-2",
+            "mode": "discovery",
+            "root": str(root),
+            "config": "archkeel.toml",
+            "explorer": True,
+        }
+        discovery = subprocess.run(
+            [str(release_core), "scan"],
+            input=json.dumps(request),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        frame = json.loads(discovery.stdout)["frame"]
+        assert discovery.returncode == 0
+        assert frame["mode"] == "discovery" and frame["outcome"] == "completed"
+        assert frame["explorer"][0]["files"]
+        assert "status" not in frame and "rules" not in frame
+        verification = command(release_core, root, "--no-init", "--json")
+        result = json.loads(verification.stdout)
+        assert verification.returncode != 0
+        assert result["outcome"] == "command_refused"
+        assert result["status"] is None
 
 
 @pytest.mark.parametrize(
@@ -66,14 +96,6 @@ def test_a_real_pass_has_no_python_collector_ir_or_checker(
     assert done.returncode == (2 if verb == "check" else 0), done.stdout + done.stderr
     assert "Traceback" not in done.stderr
     assert "not ported" in done.stdout if verb == "check" else "PASS" in done.stdout
-
-
-def test_a_real_rust_pass_also_blocks_python_decision_imports(built: Path, tmp_path: Path) -> None:
-    binary = built / f"archkeel-core{SUFFIX}"
-    root = repository(tmp_path / "project", binary)
-    done = command(binary, root, "--json")
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert json.loads(done.stdout)["status"] == "PASS"
 
 
 def test_a_real_failure_names_its_edge_and_source_location(built: Path) -> None:
@@ -141,39 +163,27 @@ def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> 
         test = root / "extra/test/new.dart"
         test.parent.mkdir()
         test.write_bytes(b"x\n" * 3)
+        unreadable = ["extra/bad.dart"]
+        for index in range(100):
+            path = f"extra/test/unreadable-{index:03}.dart"
+            (root / path).write_bytes(b"\xff")
+            unreadable.append(path)
         failed = command(core_binary, root, "--json")
         assert failed.returncode == 1, failed.stdout + failed.stderr
         frame = json.loads(failed.stdout)["frame"]
         assert frame["rules"]["FILE-SIZE"][1] == "FAIL"
-        assert frame["file_sizes"]["FILE-SIZE"]["unreadable"] == ["extra/bad.dart"]
+        assert frame["file_sizes"]["FILE-SIZE"]["unreadable"] == unreadable
+        assert len(frame["rule_holds"]["FILE-SIZE"]) == len(unreadable)
+        audit = frame["explain"]["audit"]
+        assert audit["total"] == len(unreadable)
+        assert [len(page) for page in audit["pages"]] == [100, 1]
+        assert all(row["rule"] == "FILE-SIZE" for page in audit["pages"] for row in page)
+        assert "extra/test/unreadable-099.dart" in audit["pages"][-1][0]["blocker"]
         assert {row["source"]: row["line_count"] for row in frame["details"]["FILE-SIZE"]} == {
             "extra/generated/site.css": 3,
             "extra/test/new.dart": 3,
         }
         assert "FILE-SIZE" not in frame.get("rule_windows", {})
-
-
-def test_a_construct_failure_from_main_keeps_its_cause_and_location(built: Path) -> None:
-    with case_root(HONEST) as root:
-        (root / "src/a/a.ts").write_text('export function a(x: string) { return x === "a"; }\n')
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        contract["rules"].append(
-            {
-                "id": "NO-RAW-CONTROL",
-                "kind": "forbidden_construct",
-                "source": "app",
-                "constructs": ["string_literal_compare"],
-                "rationale": "Use typed control.",
-                "provenance": ["README.md"],
-                "decided_by": "architect",
-            }
-        )
-        path.write_text(json.dumps(contract))
-        done = command(built / f"archkeel-core{SUFFIX}", root, "--text")
-    assert done.returncode == 1, done.stdout + done.stderr
-    for text in ("NO-RAW-CONTROL", "forbidden construct", "string_literal_compare", "src/a/a.ts:1"):
-        assert text in done.stdout
 
 
 @pytest.mark.parametrize("language", ["python"])
@@ -241,6 +251,9 @@ def test_an_inside_contract_is_refused_by_its_path(built: Path) -> None:
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
     assert "inside contracts" in done.stdout and "inside.json" in done.stdout
+    result = json.loads(done.stdout)
+    assert result["outcome"] == "command_refused"
+    assert "frame" not in result
 
 
 def test_subdirectory_and_selected_config_use_the_repository_root(built: Path) -> None:

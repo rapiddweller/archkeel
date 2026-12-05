@@ -19,6 +19,7 @@ use super::super::hazards_names::{
     BUILTIN_TROJAN_HORSES, DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, LITERAL, TROJAN_HORSE_STRINGS,
 };
 use super::super::literal::{Loader, Proof};
+use super::super::module_scopes::{Kind, Scope};
 use super::bind::imported;
 use super::reexport::Reexports;
 use super::trojan_horse::Site;
@@ -29,16 +30,18 @@ pub(super) struct Walk<'r> {
     annotation: bool,
     strings: annotation::Strings,
     pub(super) found: Vec<Site>,
-    bound: HashMap<String, Vec<String>>,
+    bound: &'r HashMap<String, Vec<String>>,
+    file_config_local_end: Option<TextSize>,
     uncertain_code: bool,
     class_body: bool,
     proof: Proof,
+    loader_scopes: Vec<Scope>,
     // Class namespaces are skipped by nested function and comprehension lookups.
     locals: Vec<(HashSet<String>, HashSet<String>, bool)>,
     getattr_bound: bool,
     rebound_loaders: [(Loader, Option<TextSize>); Loader::ALL.len()],
     /// The names of the classes and functions that hold the walk, outermost first.
-    scope: Vec<String>,
+    scope: super::super::statement::ItemPath,
     /// The ranges of the calls that hold the walk, outermost first (AD-1480).
     calls: Vec<TextRange>,
     /// The ranges of the statements that hold the walk, outermost first (AD-1480).
@@ -57,17 +60,18 @@ impl Walk<'_> {
             HashSet::new(),
             false,
         ));
+        self.loader_scopes
+            .push(Scope::lambda(node.parameters.as_deref(), &node.body));
         self.visit_expr(&node.body);
+        self.loader_scopes.pop();
         self.locals.pop();
     }
 
-    /// A site of a name, an attribute or an import: a trojan horse when its name is one (AD-664).
     fn push(&mut self, kind: &'static str, detail: &str, node: &impl Ranged) {
         let trojan_horse = trojan_horse::form(kind, detail);
         self.add(kind, detail, node, trojan_horse);
     }
 
-    /// A site that is never a trojan horse site: a string that names a trojan horse.
     fn push_text(&mut self, kind: &'static str, detail: &str, node: &impl Ranged) {
         self.add(kind, detail, node, None);
     }
@@ -79,32 +83,19 @@ impl Walk<'_> {
         node: &impl Ranged,
         trojan_horse: Option<archkeel_facts::data::TrojanHorseForm>,
     ) {
+        let enclosing = self.calls.last().or(self.stmts.last()).copied();
         self.found.push(Site {
             kind,
             detail: detail.to_owned(),
             range: node.range(),
-            statement: Some(
-                self.calls
-                    .last()
-                    .or(self.stmts.last())
-                    .copied()
-                    .unwrap_or_else(|| node.range()),
-            ),
+            statement: Some(enclosing.unwrap_or_else(|| node.range())),
             trojan_horse,
-            scope: Some(self.scope.join(".")),
+            scope: trojan_horse::Scope::Named(self.scope.snapshot()),
             binding: None,
             namespace: None,
         });
     }
 
-    /// AD-664: the name that an import statement binds for the trojan horse site just pushed.
-    fn bind_trojan_horse(&mut self, stmt: &Stmt, name: &str) {
-        if let Some(site) = self.found.last_mut() {
-            site.binding = bind::local_of(stmt, name);
-        }
-    }
-
-    /// The qualified origins of a plain name: its import bindings, else the name itself.
     fn origins(&self, name: &str) -> Vec<String> {
         if name == "code"
             && !self.uncertain_code
@@ -118,10 +109,15 @@ impl Walk<'_> {
             .cloned()
             .unwrap_or_else(|| vec![name.to_owned()])
     }
+    fn push_import(&mut self, kind: &'static str, name: &str, stmt: &Stmt) {
+        self.push(kind, name, stmt);
+        if let Some(site) = self.found.last_mut() {
+            site.binding = bind::local_of(stmt, name);
+        }
+    }
 
-    /// True when a function binds `id` and no import binds it: a local value, no trojan horse (AD-530).
     fn local(&self, id: &str) -> bool {
-        names::local(&self.bound, &self.locals, id)
+        names::local(self.bound, &self.locals, id)
     }
 
     /// `getattr(name, "attr")` and `getattr(name, "attr", default)` with a literal attribute that
@@ -184,7 +180,6 @@ impl Walk<'_> {
         })
     }
 
-    /// A plain name that is not the base of an attribute.
     fn name(&mut self, id: &str, expr: &Expr) {
         if self.local(id) {
             return;
@@ -213,16 +208,34 @@ impl Walk<'_> {
         evaluates
             .iter()
             .for_each(|name| self.push(DYNAMIC, name, expr));
-        match self.proof.target(call) {
+        if self.proof.ambiguous(call, &self.loader_scopes) {
+            self.push_text(
+                DYNAMIC,
+                "loader identity ambiguous: a scanned module has the name of the standard module",
+                expr,
+            );
+        }
+        match self.proof.target(call, &self.loader_scopes) {
             Some(target) => {
                 self.push(LITERAL, &target, expr);
                 if let Some(kind) = module_hazard(&target) {
                     self.push(kind, &target, expr);
                 }
+                for arg in &call.arguments.args {
+                    self.visit_expr(arg);
+                }
+                for keyword in &call.arguments.keywords {
+                    self.visit_expr(&keyword.value);
+                }
             }
-            None if !reflect::code(expr, &self.bound) && self.literal_getattr(call) => {}
+            None if !reflect::code(expr, self.bound) && self.literal_getattr(call) => {}
             None => {
-                if reflect::code(expr, &self.bound) {
+                if matches!(&*call.func, Expr::Name(name)
+                    if name.id.as_str() == "__import__" && self.local(name.id.as_str()))
+                {
+                    self.push_text(DYNAMIC, "__import__", expr);
+                }
+                if reflect::code(expr, self.bound) {
                     self.push(DYNAMIC, "code", expr);
                 }
                 let bare = matches!(&*call.func, Expr::Name(f) if f.id.as_str() == "vars");
@@ -231,6 +244,17 @@ impl Walk<'_> {
                 }
                 let first = self.found.len();
                 visitor::walk_expr(self, expr);
+                if reflect::file_config_gap(&call.func, self.bound, self.file_config_local_end)
+                    && !self.found[first..]
+                        .iter()
+                        .any(|site| site.range == call.func.range())
+                {
+                    self.push_text(
+                        DYNAMIC,
+                        "unresolved logging configuration call",
+                        &*call.func,
+                    );
+                }
                 let class = namespace::of(call, &|name| {
                     !self.local(name) && !self.bound.contains_key(name)
                 });
@@ -257,7 +281,6 @@ impl Walk<'_> {
         }
     }
 
-    /// A hazard behind a name that a module of the scan binds to a standard library module.
     fn reexported(&mut self, attributes: &[&str], expr: &Expr) {
         if let Some((kind, name)) = reexport::find(self.reexports, attributes) {
             self.push(kind, &name, expr);
@@ -293,7 +316,7 @@ impl Walk<'_> {
                 return self.add(kind, name, expr, form);
             }
         }
-        if attributes.contains(&"code") && reflect::module(base, &self.bound) {
+        if attributes.contains(&"code") && reflect::module(base, self.bound) {
             return self.push(DYNAMIC, "code", expr);
         }
         if reflect::runner(base, &attributes, &self.code_aliases) {
@@ -333,15 +356,22 @@ impl Walk<'_> {
 }
 
 impl<'r> Walk<'r> {
-    pub(super) fn new(tree: &ModModule, proof: Proof, reexports: &'r Reexports) -> Self {
-        let bound = bind::bindings(tree);
-        let module_bindings = Bound::of(&tree.body);
+    pub(super) fn new(
+        tree: &ModModule,
+        proof: Proof,
+        reexports: &'r Reexports,
+        bound: &'r HashMap<String, Vec<String>>,
+        module_bindings: &Bound,
+    ) -> Self {
         Self {
             found: Vec::new(),
             bound,
+            file_config_local_end: module_bindings
+                .local_callable_end(&tree.body, names::FILE_CONFIG_MEMBER),
             uncertain_code: module_bindings.opaque || reflect::deleted_code(tree),
             class_body: false,
             proof,
+            loader_scopes: vec![Scope::of(Kind::Module, &tree.body, None)],
             locals: Vec::new(),
             getattr_bound: !module_bindings.unbound("getattr"),
             rebound_loaders: Loader::ALL.map(|loader| {
@@ -350,7 +380,7 @@ impl<'r> Walk<'r> {
                     module_bindings.local_callable_end(&tree.body, loader.member()),
                 )
             }),
-            scope: Vec::new(),
+            scope: Default::default(),
             calls: Vec::new(),
             stmts: Vec::new(),
             code_aliases: reflect::code_aliases(tree),
@@ -360,11 +390,7 @@ impl<'r> Walk<'r> {
         }
     }
 
-    /// The statement walk of `visit_stmt`, apart so that the statement stack stays balanced at each return.
-    fn statement<'a>(&mut self, stmt: &'a Stmt)
-    where
-        Self: Visitor<'a>,
-    {
+    fn statement(&mut self, stmt: &Stmt) {
         if annotation::writes_annotations(stmt) {
             self.push_text(DYNAMIC, "__annotations__", stmt);
         }
@@ -377,8 +403,7 @@ impl<'r> Walk<'r> {
             if name.ends_with(".code") {
                 self.push(DYNAMIC, &name, stmt);
             } else if let Some(kind) = hazard(&name) {
-                self.push(kind, &name, stmt);
-                self.bind_trojan_horse(stmt, &name);
+                self.push_import(kind, &name, stmt);
             }
         }
         let previous = self.class_body;
@@ -394,10 +419,16 @@ impl<'r> Walk<'r> {
             self.class_body = false;
             let (locals, globals) = super::super::globals_locals::local_scope(node);
             self.locals.push((locals, globals, false));
-            self.scope.push(node.name.to_string());
+            self.loader_scopes.push(Scope::of(
+                Kind::Function,
+                &node.body,
+                Some(&node.parameters),
+            ));
+            self.scope.enter(stmt);
             self.visit_body(&node.body);
-            self.scope.pop();
+            self.scope.leave();
             self.locals.pop();
+            self.loader_scopes.pop();
             self.class_body = previous;
             return;
         }
@@ -417,10 +448,13 @@ impl<'r> Walk<'r> {
                 super::super::globals_locals::class_blockers(&node.body),
                 true,
             ));
-            self.scope.push(node.name.to_string());
+            self.loader_scopes
+                .push(Scope::of(Kind::Class, &node.body, None));
+            self.scope.enter(stmt);
             self.visit_body(&node.body);
-            self.scope.pop();
+            self.scope.leave();
             self.locals.pop();
+            self.loader_scopes.pop();
             self.class_body = previous;
             return;
         }
@@ -459,22 +493,24 @@ impl<'a> Visitor<'a> for Walk<'_> {
         if let Some((first, rest, targets, values)) = comprehension::parts(expr) {
             self.visit_expr(&first.iter);
             self.locals.push((targets, HashSet::new(), false));
+            self.loader_scopes
+                .push(Scope::comprehension(std::iter::once(first).chain(rest)));
             self.visit_expr(&first.target);
             first.ifs.iter().for_each(|test| self.visit_expr(test));
             rest.iter().for_each(|item| self.visit_comprehension(item));
             values.into_iter().for_each(|value| self.visit_expr(value));
             self.locals.pop();
+            self.loader_scopes.pop();
             return;
         }
         match expr {
             Expr::Lambda(node) => self.lambda(node),
-            // The proved call converts the loader use to an import edge.
             Expr::Call(call) => {
                 self.calls.push(call.range());
                 self.call(expr, call);
                 self.calls.pop();
             }
-            Expr::Subscript(_) if reflect::code(expr, &self.bound) => {
+            Expr::Subscript(_) if reflect::code(expr, self.bound) => {
                 self.push(DYNAMIC, "code", expr);
                 visitor::walk_expr(self, expr);
             }

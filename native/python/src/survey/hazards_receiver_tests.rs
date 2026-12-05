@@ -120,18 +120,43 @@ fn a_shadowed_builtin_is_no_site() {
 }
 
 #[test]
-fn a_literal_name_a_proved_receiver_or_a_local_literal_is_no_site() {
+fn only_a_written_plain_attribute_name_clears_the_read_site() {
     for source in [
         "def f(x):\n    return getattr(x, 'a')\n",
         "def f(x):\n    return getattr(x, '__name__')\n",
-        // A write of a name that no behavior reads: `__doc__`, `__module__` and plain names (#1979).
-        "class C: ...\nsetattr(C, '__doc__', 'text')\nC.__module__ = 'm'\nC.value = 1\ndel C.value\n",
+        // A store of a name that no behavior reads: `__module__` and plain names (#1979).
+        "class C: ...\nC.__module__ = 'm'\nC.value = 1\ndel C.value\n",
         "def f(x):\n    return getattr(x, '__doc__')\n",
-        "def f(x):\n    n = 'a'\n    return getattr(x, n)\n",
         "def f(m):\n    return vars(m)['a']\n",
         "def f(m):\n    return m.__dict__['a']\n",
     ] {
         let found = trojan_names(source);
         assert!(found.is_empty(), "{source}: {found:?}");
+    }
+    // AD-2260 rules 6 and 10: an assignment does not make the argument a written literal.
+    for (source, name) in [
+        (
+            "def f(x):\n    n = 'a'\n    return getattr(x, n)\n",
+            "getattr",
+        ),
+        (
+            "def f(x):\n    n = 'a'\n    return vars(x)[n]\n",
+            "__dict__",
+        ),
+    ] {
+        assert_eq!(trojan_names(source), [name], "{source}");
+    }
+}
+
+#[test]
+fn a_write_by_a_literal_name_is_a_site() {
+    // The scan cannot read the receiver, so the call is a window at its site (AD-2260 rule 10).
+    for source in [
+        "class C: ...\nsetattr(C, '__doc__', 'text')\n",
+        "def f(x):\n    setattr(x, 'sub', 1)\n",
+        "def f(x):\n    delattr(x, 'sub')\n",
+        "def f(patcher, path):\n    patcher.setattr(path, 1)\n",
+    ] {
+        assert_eq!(trojan_names(source).len(), 1, "{source}");
     }
 }

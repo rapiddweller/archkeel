@@ -270,7 +270,8 @@ impl Collection<'_> {
         };
         let explicit =
             relative && classify_file(specifier).is_some_and(|suffix| suffix.explicit_runtime());
-        let direct = matches!(reference.form, Form::Require | Form::ImportEquals);
+        // `import x = require("m")` is a declaration that the compiler resolves statically (AD-2390).
+        let direct = matches!(reference.form, Form::Require);
         let common_lookup = relative && direct && !explicit;
         if !type_only {
             // Compiler substitution does not prove the file that Node loads.

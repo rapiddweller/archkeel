@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `EngineFrame`: the bytes of one engine frame of the core (AD-388, review N1 of #1090).
+//! `EngineFrame`: one structured frame of the core (AD-388, review N1 of #1090).
 //!
 //! Only `Ruling::frame` makes one, through `write`. It writes the keys of the ruling (`status`, `rules`,
 //! `explained`, `violations`, `beyond`, `scope` and `unsupported.rules`) and adds the parts of the
@@ -12,18 +12,19 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::html;
+use crate::html::{self, HtmlPage};
 
-/// The canonical bytes of one engine frame. The field is private: only `Ruling::frame` makes one.
+/// The object of one engine frame. Only `Ruling::frame` makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EngineFrame {
-    bytes: Vec<u8>,
+    document: Map<String, Value>,
+    html: Option<HtmlPage>,
 }
 
 impl EngineFrame {
-    /// The bytes, to be written one time.
-    pub fn into_bytes(self) -> Vec<u8> {
-        self.bytes
+    /// The frame to publish and its optional HTML presentation.
+    pub fn into_parts(self) -> (Map<String, Value>, Option<HtmlPage>) {
+        (self.document, self.html)
     }
 }
 
@@ -34,7 +35,7 @@ pub enum FrameError {
     NotAnObject,
     /// A part has a key that only the ruling writes.
     RulingKey(String),
-    /// The bytes cannot be written.
+    /// A frame value cannot be built.
     Encode(String),
 }
 
@@ -64,7 +65,7 @@ fn object(value: Result<Value, serde_json::Error>) -> Result<Map<String, Value>,
 
 /// The page of a frame that the core joined itself: a system frame (AD-618). The page reads the
 /// frame and decides nothing.
-pub fn page(frame: &Map<String, Value>) -> Result<Value, serde_json::Error> {
+pub fn page(frame: &Map<String, Value>) -> HtmlPage {
     html::render(frame)
 }
 
@@ -103,7 +104,7 @@ pub(crate) fn write<P: Serialize>(
     frame.extend(ruling);
     frame.extend(parts);
     frame.insert("unsupported".to_owned(), Value::Object(merged));
-    if html {
+    let html = if html {
         // E4: the system of a part is an input of the page only; the frame does not carry it.
         let rendered = match part_of {
             Some(link) => {
@@ -112,11 +113,13 @@ pub(crate) fn write<P: Serialize>(
                 html::render(&input)
             }
             None => html::render(&frame),
-        }
-        .map_err(|error| FrameError::Encode(error.to_string()))?;
-        frame.insert("html".to_owned(), rendered);
-    }
-    let bytes = serde_json::to_vec(&Value::Object(frame))
-        .map_err(|error| FrameError::Encode(error.to_string()))?;
-    Ok(EngineFrame { bytes })
+        };
+        Some(rendered)
+    } else {
+        None
+    };
+    Ok(EngineFrame {
+        document: frame,
+        html,
+    })
 }

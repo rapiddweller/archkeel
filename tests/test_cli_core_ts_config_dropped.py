@@ -38,6 +38,23 @@ LINK = "-> "
 Files = dict[str, str]
 
 
+def test_an_unobserved_package_extends_names_its_config_and_package() -> None:
+    _, document = _validate(
+        {
+            "tsconfig.json": _tsconfig({"extends": "@sindresorhus/tsconfig", "include": ["src"]}),
+            "src/a/a.ts": 'import { t } from "../b/t";\nexport const a = t;\n',
+        }
+    )
+    expected = (
+        "TSConfig 'tsconfig.json' extends through a package that is not observed: "
+        "@sindresorhus/tsconfig"
+    )
+    assert any(
+        gap["kind"] == "source_resolution_gap" and gap["reason"] == expected
+        for gap in document["frame"]["collection_gaps"]
+    )
+
+
 @pytest.fixture(autouse=True)
 def release(release_core: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)

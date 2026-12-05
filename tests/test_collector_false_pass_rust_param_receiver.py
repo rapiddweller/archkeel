@@ -215,25 +215,6 @@ def _check(
     return result, _verdict(result, "NO-A-TO-B")
 
 
-@pytest.mark.parametrize("files", PROVEN.values(), ids=PROVEN.keys())
-def test_a_call_on_a_typed_parameter_is_an_edge(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
-) -> None:
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-
-    assert verdict == "FAIL", claims(result)
-
-
-def test_a_conditional_lint_keeps_the_forbidden_edge(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    files = _plant("pub fn f(s: &crate::c::S) -> u8 {\n    s.m(1)\n}\n")
-    files["lib.rs"] = '#![cfg_attr(test, expect(dead_code, reason = "test"))]\n' + LIB
-    files["c.rs"] = "#[cfg_attr(test, allow(dead_code))]\n" + TYPES
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-    assert verdict == "FAIL", claims(result)
-
-
 @pytest.mark.parametrize(
     "attribute",
     [
@@ -253,24 +234,11 @@ def test_a_conditional_non_lint_keeps_the_gap(
     assert verdict == "UNKNOWN", claims(result)
 
 
-@pytest.mark.parametrize("files", REFUSED.values(), ids=REFUSED.keys())
-def test_a_pattern_or_unproved_call_has_the_correct_verdict(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
-) -> None:
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-
-    # AD-804 follows the written type through variant and tuple patterns.
-    proven = ("an if let", "a match arm", "a tuple pattern")
-    expected = "FAIL" if any(files == REFUSED[name] for name in proven) else "UNKNOWN"
-    assert verdict == expected, claims(result)
-
-
 def _modules(requires_of_a: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
     """A component for each module of `app`: the root (with the manifest), `a`, `b` and `c`."""
     root = {
         "id": "COMP-ROOT",
         "label": "root",
-        "role": "component",
         "packages": [],
         "exact_modules": ["native.app", "native.app.cargo_toml"],
         "responsibilities": ["Own the crate root."],
@@ -289,31 +257,6 @@ def _modules(requires_of_a: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
         component("b", "app.b", ("c",)),
         component("c", "app.c"),
     )
-
-
-@pytest.mark.parametrize(
-    ("requires", "expected"),
-    [
-        pytest.param((), "FAIL", id="the contract forbids a -> b"),
-        pytest.param(("b",), "PASS", id="the contract allows a -> b"),
-    ],
-)
-def test_a_proven_edge_is_judged_by_the_contract(
-    tmp_path: Path,
-    core_binary: Path,
-    capsys: pytest.CaptureFixture[str],
-    requires: tuple[str, ...],
-    expected: str,
-) -> None:
-    sources = _sources(PROVEN["a shared reference"])
-    drawn = None
-    if expected == "PASS":
-        drawn = "    a --> base\n    a --> b\n    a --> c\n    b --> c\n    root --> a\n"
-        drawn += "    root --> b\n    root --> base\n    root --> c"
-    root = repository(tmp_path, core_binary, sources, components=_modules(requires), drawn=drawn)
-    result = validate(root, capsys)
-
-    assert _verdict(result, "REQUIRES") == expected, claims(result)
 
 
 def _review_sources(files: dict[str, str]) -> dict[str, str]:

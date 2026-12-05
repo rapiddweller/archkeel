@@ -2,32 +2,30 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The publication route of each import that names a symbol (AD-504; `ir/reexports.py`,
+//! The written binding and publication route of each import that names a symbol (AD-504; `ir/reexports.py`,
 //! `resolve_reexports`): the names that the symbol passes through when a module re-exports it.
 //!
-//! The route is the evidence that `interface_boundary` reads. It is written only when each hop is
-//! proven. A route that this survey cannot prove stays empty, and the model then gives the named
-//! gap "unproven publication route" and never a verdict. The forms that withhold a route:
+//! The written binding answers the door. A complete route serves readers that need the origin.
+//! The forms that withhold a route:
 //!
-//! - a hop whose binding is not unique in its module (`stable_bindings`), a cycle, or an alias
+//! - a hop whose binding is not unique in its module, a cycle, or an alias
 //!   with two targets (4.0.1 `reexport_candidate`);
 //! - a hop in a module whose `__all__` is not one literal list of strings (dynamic, augmented,
 //!   imported or only read), because the names that the module publishes are unknown;
 //! - a binding that is not the one plain statement of its module (`bound.rs`): an import in a
 //!   function, a class body or a compound statement binds no module name, or another statement
 //!   binds the name too;
-//! - a hop in a module that another module writes to (`writes.rs`);
 //! - a package name that may be the attribute or the submodule (`from pkg import name` where
 //!   the package body binds `name` in any form), and a guarded import that passes a re-export.
 //!
-//! 4.0.1 follows a route past an unproven hop and judges it `UNKNOWN` only when no hop is public.
-//! This survey withholds it at once, so it is never less strict.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::envelope::FileFact;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::{ImportFact, Record};
+
+use super::binders::Binders;
+use super::bound::Bound;
+use crate::module::Module;
 
 type Aliases = HashMap<String, BTreeSet<String>>;
 
@@ -39,50 +37,52 @@ struct Link {
     proven: bool,
 }
 
-/// Why a module is opaque: its `__all__` is not read, or code outside the scan can write it.
-#[derive(Default)]
-pub(crate) struct SurfaceCauses {
-    pub(crate) unread_all: HashSet<String>,
-    pub(crate) outside: HashSet<String>,
-    /// The first use inside the scan that escapes each module (#2117).
-    pub(crate) escapes: super::uses::Escapes,
-}
-
-impl SurfaceCauses {
-    /// The causes: the modules with an unread `__all__` and those that outside code can write.
-    pub(crate) fn of(
-        unread_all: HashSet<String>,
-        outside: HashSet<String>,
-        escapes: super::uses::Escapes,
-    ) -> Self {
-        Self {
-            unread_all,
-            outside,
-            escapes,
-        }
+/// Resolve the written entry without following the definition behind a re-export.
+pub(super) fn written(
+    imports: &mut [Record<ImportFact>],
+    (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+) {
+    let bounds: HashMap<_, _> = modules
+        .iter()
+        .zip(binders)
+        .zip(bounds)
+        .map(|((module, binders), bound)| (module.name.as_str(), (bound, binders)))
+        .collect();
+    for record in imports {
+        let ImportFact::Import(data) = &mut record.data else {
+            continue;
+        };
+        let Some((bound, binders)) = bounds.get(data.target_module.as_str()) else {
+            continue;
+        };
+        data.written_binding = Some(
+            data.written_binding != Some(false)
+                && data
+                    .symbol
+                    .as_deref()
+                    .is_none_or(|name| bound.kind(name).is_some()),
+        );
+        data.written_exposure =
+            data.symbol
+                .as_deref()
+                .filter(|_| !binders.all_unread)
+                .map(|name| {
+                    if binders.all_literal {
+                        binders.all_exports.contains(name)
+                    } else {
+                        !name.starts_with('_')
+                    }
+                });
     }
 }
 
-/// Write the route of each import that names a symbol. `opaque` holds the modules whose
-/// `__all__` the survey cannot read.
+/// Write the route of each import that names a symbol.
 pub(crate) fn resolve(
     imports: &mut [Record<ImportFact>],
-    files: &[FileFact],
-    (opaque, causes): (&HashSet<String>, &SurfaceCauses),
+    unread_all: &HashSet<String>,
     (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
 ) {
-    let stable: HashMap<&str, HashSet<&str>> = files
-        .iter()
-        .map(|file| {
-            let names = file.stable_bindings.iter().map(String::as_str).collect();
-            (file.module.as_str(), names)
-        })
-        .collect();
-    let unique = |module: &str, name: &str| stable.get(module).is_none_or(|set| set.contains(name));
-    let links: Vec<Option<Link>> = imports
-        .iter()
-        .map(|record| link(record, &unique, sole))
-        .collect();
+    let links: Vec<_> = imports.iter().map(|record| link(record, sole)).collect();
     let mut aliases = Aliases::new();
     let mut uncertain = HashSet::new();
     for item in links.iter().flatten() {
@@ -107,8 +107,8 @@ pub(crate) fn resolve(
         }
     }
     for record in imports.iter_mut() {
-        let skipped = ambiguous.contains(record.id.as_str());
         let data = record.data.data_mut();
+        let skipped = data.written_binding == Some(false) && ambiguous.contains(record.id.as_str());
         let Some(symbol) = data.symbol.as_deref().filter(|symbol| *symbol != "*") else {
             continue;
         };
@@ -125,17 +125,9 @@ pub(crate) fn resolve(
         } else if let Some(module) = chain
             .iter()
             .filter_map(|hop| hop.rsplit_once('.').map(|(module, _)| module))
-            .find(|module| opaque.contains(*module))
+            .find(|module| unread_all.contains(*module))
         {
-            if causes.unread_all.contains(module) {
-                Some((RouteWithheld::UnreadAll, Some(module.to_owned())))
-            } else if causes.outside.contains(module) {
-                Some((RouteWithheld::OutsideWrite, Some(module.to_owned())))
-            } else if let Some((kind, at)) = causes.escapes.get(module) {
-                Some((*kind, Some(at.clone())))
-            } else {
-                Some((RouteWithheld::Escaped, Some(module.to_owned())))
-            }
+            Some((RouteWithheld::UnreadAll, Some(module.to_owned())))
         } else {
             // A route under `TYPE_CHECKING` that passes a re-export is not proven for the model,
             // which reads the first hop of a guarded import only (the TypeScript type rule).
@@ -151,11 +143,7 @@ pub(crate) fn resolve(
 }
 
 /// The re-export that one import states, when it states one with a binding and a symbol.
-fn link(
-    record: &Record<ImportFact>,
-    unique: &impl Fn(&str, &str) -> bool,
-    sole: &HashSet<String>,
-) -> Option<Link> {
+fn link(record: &Record<ImportFact>, sole: &HashSet<String>) -> Option<Link> {
     let data = record.data.data();
     let (symbol, binding) = (data.symbol.as_deref()?, data.binding.as_deref()?);
     let candidate = data.reexport_candidate == Some(true);
@@ -168,8 +156,7 @@ fn link(
         target: format!("{target}.{symbol}"),
         proven: !candidate
             && sole.contains(record.id.as_str())
-            && unique(source, binding)
-            && unique(target, symbol),
+            && data.written_binding != Some(false),
     })
 }
 

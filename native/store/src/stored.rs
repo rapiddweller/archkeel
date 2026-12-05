@@ -12,7 +12,7 @@
 //! is saved: an unresolved import gets `resolution`; a TypeScript import gets its external package
 //! or builtin flag; a resolved import loses the five keys of the re-export bookkeeping.
 
-use archkeel_facts::envelope::Reply;
+use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::{FactData, Record, Section};
 
 /// A typed visitor of the records of one section.
@@ -51,16 +51,16 @@ pub(crate) fn visit<V: Visitor>(
 }
 
 /// The validated reply.
-pub(crate) struct Store {
-    reply: Reply,
+pub(crate) struct Store<F = Facts> {
+    reply: Reply<F>,
 }
 
-impl Store {
-    pub(crate) fn new(reply: Reply) -> Self {
+impl<F> Store<F> {
+    pub(crate) fn new(reply: Reply<F>) -> Self {
         Store { reply }
     }
 
-    pub(crate) fn reply(&self) -> &Reply {
+    pub(crate) fn reply(&self) -> &Reply<F> {
         &self.reply
     }
 }

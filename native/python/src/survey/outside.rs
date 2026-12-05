@@ -14,47 +14,38 @@
 //! - A Python file is read with the escape rule of AD-504 (`uses.rs`): a use of a module of the scan
 //!   other than a load or call of an attribute escapes that module. A literal import call of a
 //!   module of the scan escapes it and the packages above it.
-//! - A hazard site of a Python file (AD-450) can give a module object by its name. Each module of
-//!   the scan that a string of the file names then escapes (`outside_sites.rs`). Three forms are
-//!   proven harmless: an import call whose name cannot name a module of the scan, `exec`, `eval` or
-//!   `compile` of a literal text without a name, and a loader that makes a module under a foreign
-//!   literal name (AD-1049).
-//! - A Python file that Python cannot run (it does not decode or parse at Python 3.14) writes
-//!   nothing. A file over the size limit, or with a declared encoding that is not UTF-8, can run:
-//!   it is read as the text of an extension.
-//! - An extension source (C, C++, Cython, a Rust file with the C API of Python) or a compiled
-//!   module escapes each module of the scan that a dotted word of its text names
-//!   (`outside_native.rs`).
+//! - An import-system site in an outside file has unknown process reach.
+//!   A hazard inferred only from a string is covered by the scope premise.
+//! - An outside Python file that the collector cannot read, decode or parse leaves a gap.
+//! - The walk does not search extension sources for dotted words (AD-2260 rules 6 and 10).
 //!
-//! An escaped module withholds its routes and its names (AD-504, AD-550): the rules that read them
-//! are UNKNOWN with the gap of the unproven publication route. A write that the repository does not
-//! show (a name built at run time, code outside the repository) is the stated premise of the run.
+//! An escape leaves a runtime window (AD-2210). A write that the repository does not show
+//! (a name built at run time, code outside the repository) is the stated premise of the run.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::data::{GapData, GapEffect};
-use archkeel_facts::ids::ModuleName;
+use archkeel_facts::data::{
+    GapData, GapEffect, OperationAnchor, RuntimeSite, RuntimeSiteKind, RuntimeWitness,
+};
+use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
-use archkeel_facts::{GapFact, ImportFact, Record};
+use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::paths::{is_cache_tag, join, CACHE_TAG};
 use archkeel_snapshot::{Entry, Snapshot};
+use ruff_text_size::TextRange;
 
 use super::binders::Binders;
+use super::bound::Bound;
 use super::class_writes::ClassWrites;
-use super::hazards::Site;
-use super::imports;
+use super::hazards::IMPORT_SYSTEM;
+use super::imports::Written;
+use super::uses::Escapes;
 use crate::discover::is_test_source;
-use crate::module::{first_part, EvidenceMap, Module};
+use crate::module::{EvidenceMap, Module};
 use crate::parse::parse;
 use crate::source::{declared_encoding, decode, newlines};
-
-#[path = "outside_grammar.rs"]
-mod grammar;
-#[path = "outside_native.rs"]
-mod native;
-#[path = "outside_sites.rs"]
-mod sites;
 
 /// The package of the names of the modules of the repository outside the scan. It is no Python
 /// name, so it can be the name of no module of the scan.
@@ -74,26 +65,30 @@ const SKIPPED: [&str; 6] = [
 /// The files that prove a directory as build output or as installed packages.
 const VENV_MARKER: &str = "pyvenv.cfg";
 
-/// The reason word of the gap that names a file outside the scan that withholds symbol records.
+/// The legacy reason word identifies existing outside-file windows.
 const WITHHELD: &str = "outside_file_withholds_symbols";
 
-/// One site of a file outside the scan that gives a module object by its name. Each module that
-/// the site names escapes, so the survey writes no symbol record for it (#1963).
+/// One site of a file outside the scan that can change the modules that it names (#1963).
 pub(super) struct Withheld {
     file: String,
     line: Option<i64>,
     site: String,
     modules: Vec<String>,
+    import_system: bool,
+    operation: Option<RuntimeSite>,
 }
 
-/// The gap of each site that withholds symbol records. Its effect is `Symbols`: only a rule that
-/// reads symbols is held, no edge, layout or cycle rule.
+/// The runtime effect of each outside-file site.
 pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
-    // Two equal sites on one line give one reason and so one id; the facts allow each id once.
-    // The sites of one place join, so no module drops out of the effect.
-    let mut places: BTreeMap<(&str, Option<i64>, &str), BTreeSet<&str>> = BTreeMap::new();
+    let mut places = BTreeMap::<_, BTreeSet<&str>>::new();
     for found in withheld {
-        let key = (found.file.as_str(), found.line, found.site.as_str());
+        let key = (
+            found.file.as_str(),
+            found.line,
+            found.site.as_str(),
+            found.import_system,
+            found.operation.as_ref(),
+        );
         places
             .entry(key)
             .or_default()
@@ -101,24 +96,43 @@ pub(super) fn gaps(withheld: &[Withheld]) -> Vec<Record<GapFact>> {
     }
     places
         .into_iter()
-        .map(|((file, line, site), modules)| {
+        .map(|((file, line, site, import_system, operation), modules)| {
             let count = BTreeSet::len(&modules);
             let unit = if count == 1 { "module" } else { "modules" };
             let at = line.map_or_else(|| file.to_owned(), |line| format!("{file}:{line}"));
-            let reason = format!(
-                "{WITHHELD}: {at} {site} names {count} {unit} of the scan; \
-                 their symbol records are withheld"
-            );
+            let prefix = format!("{WITHHELD}: {at} {site} names {count} {unit} of the scan");
+            let reason = if import_system {
+                format!("{WITHHELD}: {at} {site}; whole-scope hold for import edges and the window inventory because process reach is unknown")
+            } else if operation.is_some() {
+                format!("{prefix}; their namespaces can change at runtime")
+            } else {
+                format!("{prefix}; the operation is not known")
+            };
+            let legacy = format!("{prefix}; their symbol records are withheld");
+            let anchor = match operation.map(|site| &site.witness) {
+                Some(RuntimeWitness::ExactOperation { anchor, .. }) => anchor.as_str(),
+                _ => "",
+            };
+            let id = FactId::new(stable_id("UNKNOWN", &[Part::Text(&legacy), Part::Text(anchor)]));
             let mut data = GapData::at(&reason, "");
             data.resolution_dimension = Some(ResolutionDimension::Imports);
-            data.runtime_hazard = true;
+            data.runtime_hazard = operation.is_some();
+            data.window_inventory_incomplete = operation.is_none();
+            data.runtime_site_kind = operation.map(|_| RuntimeSiteKind::DynamicImport);
+            data.runtime_site = operation.cloned();
             data.file = Some(file.to_owned());
             data.line = line;
-            data.effect = Some(GapEffect::Symbols {
-                modules: modules.into_iter().map(ModuleName::new).collect(),
+            data.effect = Some(if import_system {
+                GapEffect::Edges {
+                    sources: modules.into_iter().map(ModuleName::new).collect(),
+                }
+            } else {
+                GapEffect::Symbols {
+                    modules: modules.into_iter().map(ModuleName::new).collect(),
+                }
             });
             let gap = GapFact::SourceResolutionGap(data);
-            Record::unknown_gap(&reason, None, "", gap).1
+            Record::unknown(id, &reason, None, "", gap)
         })
         .collect()
 }
@@ -130,31 +144,140 @@ struct Files {
     native: Vec<String>,
 }
 
-/// The modules of `scan` that code of the repository outside the scan can write.
-pub(super) fn written(
+/// Top-level names supplied by source roots.
+#[derive(Default)]
+pub(super) struct RootShadows(HashSet<String>);
+
+impl RootShadows {
+    fn add_path(&mut self, roots: &HashSet<String>, rel: &str) {
+        let source =
+            str::strip_suffix(rel, "/__init__.py").or_else(|| str::strip_suffix(rel, ".py"));
+        let native = || {
+            let suffix = str::rsplit_once(rel, '.')?.1;
+            matches!(suffix, "so" | "pyd").then_some(rel)
+        };
+        let Some(module) = source.or_else(native) else {
+            return;
+        };
+        let (directory, name) = str::rsplit_once(module, '/').unwrap_or(("", module));
+        if !str::is_empty(directory) && !roots.contains(directory) {
+            return;
+        }
+        let name = str::split_once(name, '.').map_or(name, |(module, _)| module);
+        self.0.insert(name.to_owned());
+    }
+
+    pub(super) fn shadows(&self, module: &str) -> bool {
+        self.0.contains(module)
+    }
+}
+
+/// The sources and the witnesses of writes outside the scan.
+pub(super) struct Outside {
+    pub(super) modules: Vec<Module>,
+    pub(super) binders: Vec<Binders>,
+    pub(super) bounds: Vec<Bound>,
+    pub(super) written: HashSet<String>,
+    pub(super) withheld: Vec<Withheld>,
+    pub(super) unread: Vec<Record<GapFact>>,
+    pub(super) shadows: RootShadows,
+}
+
+impl Outside {
+    pub(super) fn add_hazards(&mut self, scan: &[Module], imports: &mut [Written]) {
+        let names = scan.iter().map(|module| module.name.clone()).collect();
+        let (literals, hazards) = super::hazards_split::split(
+            (&self.modules, &self.binders, &self.bounds),
+            imports,
+            &self.shadows,
+        );
+        for (index, load) in &literals {
+            let hit = reached(&load.target, &names);
+            let module = &self.modules[*index];
+            self.withheld.extend(site_of(
+                module,
+                "import call",
+                (&load.range, Some(load.scope.as_str())),
+                &hit,
+                false,
+            ));
+            self.written.extend(hit);
+        }
+        // The full set bounds the missing import evidence. It is not a set of observed targets.
+        let scope: Vec<String> = names.into_iter().collect();
+        for (index, site) in hazards
+            .iter()
+            .filter(|(_, site)| site.kind == IMPORT_SYSTEM)
+        {
+            let module = &self.modules[*index];
+            self.withheld.extend(site_of(
+                module,
+                &site.detail,
+                (&site.range, None),
+                &scope,
+                true,
+            ));
+        }
+    }
+
+    pub(super) fn escape_gaps(
+        &mut self,
+        escapes: Vec<Escapes>,
+        evidence: &mut EvidenceMap,
+    ) -> Vec<Record<GapFact>> {
+        let mut gaps = Vec::new();
+        let covered = HashMap::new();
+        for (module, escape) in self.modules.iter().zip(escapes) {
+            if escape.modules.is_empty() {
+                continue;
+            }
+            self.written.extend(escape.modules.iter().cloned());
+            if !escape.unmeasured.is_empty() {
+                self.withheld.push(Withheld {
+                    file: module.rel.clone(),
+                    line: None,
+                    site: "use of a module".to_owned(),
+                    modules: escape.unmeasured.iter().cloned().collect(),
+                    import_system: false,
+                    operation: None,
+                });
+            }
+            gaps.extend(escape.gaps(&covered, evidence, Some(OUTSIDE)));
+        }
+        gaps
+    }
+}
+
+/// Read files outside the scan once.
+pub(super) fn inspect(
     snapshot: &mut Snapshot,
-    (scan, selected): (&mut Vec<Module>, &[String]),
-    namespace: &str,
+    (roots, selected): (&[String], &[String]),
     writes: &mut ClassWrites,
-) -> (HashSet<String>, Vec<Withheld>) {
-    let names: HashSet<String> = scan.iter().map(|module| module.name.clone()).collect();
+) -> Outside {
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
-    let mut files = walk(snapshot, &selected);
-    let roots = import_roots(scan);
+    let files = walk(snapshot, &selected);
+    let roots: HashSet<String> = roots
+        .iter()
+        .map(|root| {
+            root.trim_start_matches("./")
+                .trim_end_matches('/')
+                .to_owned()
+        })
+        .collect();
     let paths = selected
         .iter()
         .copied()
         .chain(files.python.iter().chain(&files.native).map(String::as_str));
-    paths.for_each(|rel| writes.add_path(&roots, rel));
+    let mut shadows = RootShadows::default();
+    paths.for_each(|rel| shadows.add_path(&roots, rel));
     let mut outside = Vec::new();
+    let mut unread = Vec::new();
     for rel in &files.python {
         match read(snapshot, rel, Vec::len(&outside)) {
-            Read::Module(module) => outside.push(*module),
-            Read::Silent => {}
-            Read::Opaque => files.native.push(rel.clone()),
+            Ok(module) => outside.push(module),
+            Err(reason) => unread.push(super::failures::file_gap(rel, &reason, reason.clone())),
         }
     }
-    let mut found = native::named(snapshot, &files.native, &names);
     // #1523: a store of an outside file can give a class of the scan a name (AD-802).
     for module in &outside {
         writes.add(&module.tree);
@@ -163,231 +286,91 @@ pub(super) fn written(
         .iter()
         .map(|module| Binders::of(&module.tree))
         .collect();
-    let (literals, hazards) = super::hazards_split::split(&outside, &binders, (&[], &[]), false);
-    let mut withheld = Vec::new();
-    for (index, load) in &literals {
-        let hit = native::reached(&load.target, &names);
-        let module = &outside[*index];
-        withheld.extend(site_of(
-            module,
-            "import call",
-            module.location(&load.range).line,
-            &hit,
-        ));
-        found.extend(hit);
-    }
-    let mut own: HashMap<usize, Vec<&Site>> = HashMap::new();
-    for (index, site) in &hazards {
-        own.entry(*index).or_default().push(site);
-    }
-    let foreign: Vec<bool> = (0..Vec::len(&outside))
-        .map(|at| {
-            let sites = own.get(&at).map_or(&[][..], Vec::as_slice);
-            sites::foreign_specs(&outside[at], sites.iter().copied(), &names)
-        })
+    let bounds: Vec<_> = outside
+        .iter()
+        .map(|module| Bound::of(&module.tree.body))
         .collect();
-    // #1963, AD-1211: a file in the closed grammar of a read-only script holds nothing.
-    let closed: Vec<bool> = outside.iter().map(grammar::closed).collect();
-    for (index, site) in &hazards {
-        if closed[*index] {
-            continue;
-        }
-        let module = &outside[*index];
-        let file = sites::File {
-            module,
-            foreign_specs: foreign[*index],
-        };
-        if !sites::harmless(site, &file, &names) {
-            let hit = sites::named(module, &names);
-            withheld.extend(site_of(
-                module,
-                &site.detail,
-                module.location(&site.range).line,
-                &hit,
-            ));
-            found.extend(hit);
-        }
+    Outside {
+        modules: outside,
+        binders,
+        bounds,
+        written: HashSet::new(),
+        withheld: Vec::new(),
+        unread,
+        shadows,
     }
-    for (module, _) in outside.iter().zip(&closed).filter(|(_, closed)| !**closed) {
-        for call in grammar::api_calls(module, &names) {
-            let hit: Vec<String> = if call.computed {
-                names.iter().cloned().collect()
-            } else {
-                sites::named(module, &names)
-            };
-            withheld.extend(site_of(module, &call.name, call.line, &hit));
-            found.extend(hit);
-        }
-    }
-    let (names_used, uses) = escaped(scan, outside, namespace);
-    found.extend(names_used);
-    withheld.extend(uses);
-    (found, withheld)
+}
+
+fn reached(text: &str, names: &HashSet<String>) -> Vec<String> {
+    let parts: Vec<&str> = text.split('.').collect();
+    let Some(module) = (1..=parts.len())
+        .rev()
+        .map(|count| parts[..count].join("."))
+        .find(|prefix| names.contains(prefix.as_str()))
+    else {
+        return Vec::new();
+    };
+    let below = format!("{module}.");
+    names
+        .iter()
+        .filter(|name| {
+            name.starts_with(&below) || module.starts_with(&format!("{name}.")) || **name == module
+        })
+        .cloned()
+        .collect()
 }
 
 /// The site of `module` that names `hit`, or `None` when it names no module of the scan.
-fn site_of(module: &Module, site: &str, line: i64, hit: &[String]) -> Option<Withheld> {
+fn site_of(
+    module: &Module,
+    site: &str,
+    (range, item): (&TextRange, Option<&str>),
+    hit: &[String],
+    import_system: bool,
+) -> Option<Withheld> {
     let modules: Vec<String> = hit
         .iter()
         .cloned()
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    (!modules.is_empty()).then(|| Withheld {
+    let operation = (|| {
+        let item = item?;
+        let expression = super::statement::normalize(module.source_of(range)?);
+        let anchor = OperationAnchor::of(item, &expression)?;
+        let effect = serde_json::to_string(&(expression, &modules)).ok()?;
+        RuntimeSite::exact(&module.rel, OUTSIDE, anchor, &effect)
+    })();
+    (import_system || !modules.is_empty()).then(|| Withheld {
         file: module.rel.clone(),
-        line: Some(line),
+        line: Some(module.location(range).line),
         site: site.to_owned(),
         modules,
+        import_system,
+        operation,
     })
 }
 
-/// The directories where the modules of the scan are found: the part of the path before the
-/// first name of the module (`src` for the module `app.page` in the directory `src/app`).
-fn import_roots(modules: &[Module]) -> HashSet<String> {
-    let mut roots = HashSet::new();
-    for module in modules {
-        let path = String::as_str(&module.rel);
-        let stem =
-            str::strip_suffix(path, "/__init__.py").or_else(|| str::strip_suffix(path, ".py"));
-        let tail = module.name.replace('.', "/");
-        let Some(found) = stem.and_then(|stem| str::strip_suffix(stem, String::as_str(&tail)))
-        else {
-            continue;
-        };
-        if str::is_empty(found) || str::ends_with(found, '/') {
-            roots.insert(str::trim_end_matches(found, '/').to_owned());
-        }
-    }
-    roots
-}
-
-/// What the read of one Python file gives.
-enum Read {
-    /// A module to read.
-    Module(Box<Module>),
-    /// A file that Python cannot run.
-    Silent,
-    /// A file that Python can run and the collector cannot read.
-    Opaque,
-}
-
-fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Read {
-    let Some(raw) = snapshot.read(rel) else {
-        // A file that is absent or that does not read is a problem of the snapshot, so a gap.
-        return if snapshot.size_gap(rel).is_some() {
-            Read::Opaque
-        } else {
-            Read::Silent
-        };
-    };
-    if declared_encoding(&raw).is_err() {
-        return Read::Opaque;
-    }
-    let Some(text) = decode(&raw) else {
-        return Read::Silent;
-    };
-    let text = newlines(text).into_owned();
-    match parse(&text, PyMinor::Py314) {
-        Ok(tree) => {
-            let name = format!("{OUTSIDE}.f{index}");
-            Read::Module(Box::new(Module::new(rel.to_owned(), name, text, tree)))
-        }
-        Err(_) => Read::Silent,
-    }
-}
-
-/// The modules of the scan that the escape rule of AD-504 finds in `outside`. Only a file that
-/// spells the first part of a module of the scan can bind one by an import.
-fn escaped(
-    scan: &mut Vec<Module>,
-    files: Vec<Module>,
-    namespace: &str,
-) -> (HashSet<String>, Vec<Withheld>) {
-    let parts: HashSet<String> = scan
-        .iter()
-        .map(|module| first_part(&module.name).to_owned())
-        .collect();
-    let count = Vec::len(scan);
-    scan.extend(files.into_iter().filter(|module| {
-        parts
-            .iter()
-            .any(|part| Module::text(module).contains(String::as_str(part)))
-    }));
-    if Vec::len(scan) == count {
-        return (HashSet::new(), Vec::new());
-    }
-    let binders: Vec<Binders> = scan
-        .iter()
-        .map(|module| Binders::of(&module.tree))
-        .collect();
-    let none = HashSet::new();
-    let mut evidence = EvidenceMap::new();
-    let records = imports::collect_all(scan, &binders, namespace, &mut evidence, &none, &[]);
-    // The uses of an outside file follow its names through the records of the scan, so both
-    // walks read all records; the escapes that the scan alone gives are not its own.
-    let all = super::uses::escaped(scan, &records.records);
-    let from = |record: &Record<ImportFact>| {
-        ModuleName::as_str(&ImportFact::data(&record.data).source_module).to_owned()
-    };
-    let own: Vec<_> = (records.records.iter())
-        .filter(|record| !outside(&from(record)))
-        .cloned()
-        .collect();
-    let outsiders = scan.split_off(count);
-    let inside = super::uses::escaped(scan, &own);
-    let names: HashSet<&str> = scan
-        .iter()
-        .map(|module| String::as_str(&module.name))
-        .collect();
-    let result: HashSet<String> = all
-        .into_keys()
-        .filter(|name| names.contains(String::as_str(name)) && !inside.contains_key(name))
-        .collect();
-    // #1963: the file of each use. One file names every module that escapes. With more files the
-    // scan runs once more for each file, with that file alone added, until each module has a file.
-    let mut uses = Vec::new();
-    let mut open: BTreeSet<&String> = result.iter().collect();
-    let single = Vec::len(&outsiders) == 1;
-    for module in outsiders {
-        if open.is_empty() {
-            break;
-        }
-        let (hit, module): (Vec<String>, Module) = if single {
-            (result.iter().cloned().collect(), module)
-        } else {
-            let mine = (records.records.iter())
-                .filter(|record| from(record) == module.name)
-                .cloned();
-            let both: Vec<_> = own.iter().cloned().chain(mine).collect();
-            let name = module.name.clone();
-            scan.push(module);
-            let hit = super::uses::escaped(scan, &both);
-            let Some(module) = scan.pop() else { break };
-            debug_assert_eq!(module.name, name);
-            (hit.into_keys().collect(), module)
-        };
-        let modules: Vec<String> = (hit.into_iter())
-            .filter(|name| result.contains(name))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        open.retain(|name| !modules.contains(*name));
-        if !modules.is_empty() {
-            let file = module.rel.clone();
-            uses.push(Withheld {
-                file,
-                line: None,
-                site: "use of a module".to_owned(),
-                modules,
-            });
-        }
-    }
-    (result, uses)
-}
-
-/// True for the name of a module of the repository outside the scan.
-fn outside(name: &str) -> bool {
-    name.starts_with(OUTSIDE)
+fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Result<Module, String> {
+    let raw = snapshot.read(rel).ok_or_else(|| {
+        snapshot
+            .size_gap(rel)
+            .unwrap_or_else(|| format!("Cannot read outside Python source: {rel}"))
+    })?;
+    declared_encoding(&raw).map_err(|name| {
+        format!("Cannot decode outside Python source: {rel} declares encoding {name}")
+    })?;
+    let text = decode(&raw)
+        .map(newlines)
+        .ok_or_else(|| format!("Cannot decode outside Python source as UTF-8: {rel}"))?;
+    let tree = parse(&text, PyMinor::Py314).map_err(|failure| {
+        format!(
+            "Cannot parse outside Python source: {rel}:{}: {}",
+            failure.line, failure.message
+        )
+    })?;
+    let name = format!("{OUTSIDE}.f{index}");
+    Ok(Module::new(rel.to_owned(), name, text.into_owned(), tree))
 }
 
 /// True when the directory holds a regular `CACHEDIR.TAG` with the valid signature: the rule of the
@@ -399,7 +382,7 @@ fn has_cache_tag(snapshot: &mut Snapshot, names: &HashMap<&str, Entry>, director
             .is_some_and(|raw| is_cache_tag(&raw))
 }
 
-/// The Python files and the extension files of the snapshot outside the scan modules.
+/// The Python files and the compiled module files of the snapshot outside the scan modules.
 fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>) -> Files {
     let mut files = Files::default();
     let mut pending = vec![String::new()];
@@ -442,7 +425,8 @@ impl Files {
     fn add(&mut self, rel: String) {
         if rel.ends_with(".py") || rel.ends_with(".pyw") {
             self.python.push(rel);
-        } else if native::extension(&rel) {
+        } else if rel.ends_with(".so") || rel.ends_with(".pyd") {
+            // Only the file name is read: a compiled module can shadow a standard module.
             self.native.push(rel);
         }
     }

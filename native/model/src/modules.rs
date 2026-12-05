@@ -9,10 +9,11 @@
 //! `check/evaluation/topology.py` `module_records`. The fan counts and ranks of the rows of the
 //! `modules` and `packages` sections are in `topology.rs` (slice S3).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use archkeel_facts::envelope::FileFact;
+use archkeel_facts::envelope::{Facts, FileFact};
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::{FactData, Section};
 
 use crate::ids::{ModuleId, PackageId, Table};
 use crate::reason::Reason;
@@ -29,8 +30,6 @@ pub struct Module {
     exports: Vec<String>,
     exports_literal: bool,
     compatibility_logic_free: bool,
-    class_inventory_empty: bool,
-    class_inventory_site: Option<String>,
 }
 
 impl Module {
@@ -59,7 +58,7 @@ impl Module {
         self.blank
     }
 
-    /// The id of the module record: `stable_id("MOD", name)`.
+    /// The collector's file fact ID.
     pub fn fact_id(&self) -> &str {
         &self.fact_id
     }
@@ -77,15 +76,6 @@ impl Module {
     /// True when the collector proves that the module holds no compatibility logic.
     pub fn compatibility_logic_free(&self) -> bool {
         self.compatibility_logic_free
-    }
-
-    pub(crate) fn class_inventory_empty(&self) -> bool {
-        self.class_inventory_empty
-    }
-
-    /// A call of the file that can create a class at run time (#1713), as `path:line (callee)`.
-    pub(crate) fn class_inventory_site(&self) -> Option<&str> {
-        self.class_inventory_site.as_deref()
     }
 }
 
@@ -116,6 +106,29 @@ impl Package {
 
 /// The modules in the order of the reply and the packages in name order.
 pub(crate) type Tables = (Table<ModuleId, Module>, Table<PackageId, Package>);
+
+/// The symbols of each module, when the reply has a symbols section (`symbols_measured`).
+pub(crate) fn symbol_counts(
+    facts: &Facts,
+    modules: &Table<ModuleId, Module>,
+) -> Option<Vec<usize>> {
+    let records = facts.sections.iter().find_map(|section| match section {
+        Section::Symbols(records) => Some(records),
+        _ => None,
+    })?;
+    let mut by_name: HashMap<&str, usize> = HashMap::new();
+    for record in records {
+        if let Some(Some(module)) = record.data.fields().module {
+            *by_name.entry(module).or_default() += 1;
+        }
+    }
+    Some(
+        modules
+            .iter()
+            .map(|(_, module)| by_name.get(module.name()).copied().unwrap_or(0))
+            .collect(),
+    )
+}
 
 /// The modules and packages of the files of a reply.
 pub(crate) fn tables(files: &[FileFact]) -> Result<Tables, Reason> {
@@ -160,12 +173,10 @@ pub(crate) fn tables(files: &[FileFact]) -> Result<Tables, Reason> {
                 file: file.rel_path.clone(),
                 evidence: file.evidence_id.as_str().to_owned(),
                 blank: file.blank,
-                fact_id: stable_id("MOD", &[Part::Text(file.module.as_str())]),
+                fact_id: file.id.as_str().to_owned(),
                 exports: sorted(&file.all_exports),
                 exports_literal: file.all_literal,
                 compatibility_logic_free: file.compatibility_logic_free,
-                class_inventory_empty: file.class_inventory_empty == Some(true),
-                class_inventory_site: file.class_inventory_site.clone(),
             })
             .collect(),
     )

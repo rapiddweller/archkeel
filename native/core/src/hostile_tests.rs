@@ -9,11 +9,11 @@
 use serde_json::{json, Value};
 
 use super::answer;
-use crate::engine::tests::{golden_profile, golden_reply_by, golden_reply_with};
+use crate::engine::tests::{
+    golden_import_contract, golden_profile, golden_reply_by, golden_reply_with,
+};
 
 const NO_RULES: &str = r#"{"schema_version": "2.2.0", "components": [], "rules": []}"#;
-/// The contract of the H-typescript fixture: its decided rules pass on the frozen reply.
-const FIXTURE: &str = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
 const EXTERNAL: &str = "incomplete scope: the reply does not come from the bundled collector, \
                         and the collector pin is not verified by the core";
 
@@ -30,8 +30,8 @@ fn request(reply: &[u8]) -> Value {
 }
 
 fn frame(value: &Value) -> Value {
-    let bytes = answer(value.to_string().as_bytes()).map_or(Vec::new(), |answered| answered.frame);
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    answer(value.to_string().as_bytes())
+        .map_or(Value::Null, |answered| Value::Object(answered.frame))
 }
 
 /// Item 4: the request has no field for a status or a verdict; the status comes from the report.
@@ -80,7 +80,8 @@ fn passes(frame: &Value) -> usize {
 fn an_external_collector_is_never_trusted_and_each_rule_names_the_pin() {
     let reply = golden_reply_by(None);
     let mut bundled = request(&reply);
-    bundled["contracts"] = json!({"architecture-contract.json": FIXTURE});
+    bundled["contracts"] =
+        json!({"architecture-contract.json": golden_import_contract().to_string()});
     assert!(passes(&frame(&bundled)) >= 6, "{}", frame(&bundled));
     let mut external = bundled.clone();
     external["collector_argv"] = json!(["/x"]);
@@ -88,12 +89,12 @@ fn an_external_collector_is_never_trusted_and_each_rule_names_the_pin() {
     assert_eq!(passes(&got), 0, "{got}");
     assert_eq!(got["status"], "UNKNOWN");
     assert_eq!(got["scope"], EXTERNAL);
-    let mut explained = got["explained"].as_object().cloned().unwrap_or_default();
-    // AD-470: the UML target row is UNKNOWN for its own cause, with or without a trusted reply.
-    let uml = explained.remove("UML-TARGET-a2e40c5592b1b06a");
-    assert!(uml.is_some_and(|why| why.as_str().is_some_and(|why| why.starts_with("the UML"))));
-    assert!(explained.len() >= 6, "{got}");
-    assert!(explained.values().all(|why| why == EXTERNAL), "{got}");
+    let rules = got["rules"].as_object().expect("the frame has rules");
+    assert!(rules.len() >= 6, "{got}");
+    for (id, row) in rules {
+        assert_eq!(row[1], "UNKNOWN", "{id}: {got}");
+        assert_eq!(got["explained"][id], EXTERNAL, "{id}: {got}");
+    }
 }
 
 /// L-35c: a request that holds a trust statement is refused, in each spelling and nesting.
@@ -144,7 +145,8 @@ fn a_planted_reply_that_claims_a_pin_is_not_trusted() {
     });
     let mut refused = request(&planted);
     refused["collector_argv"] = json!(["/x"]);
-    refused["contracts"] = json!({"architecture-contract.json": FIXTURE});
+    let contract = golden_import_contract().to_string();
+    refused["contracts"] = json!({"architecture-contract.json": contract});
     let got = frame(&refused);
     assert_eq!((passes(&got), got["status"].clone()), (0, json!("UNKNOWN")));
     assert!(got["self_test"]["reply"].get("refused").is_some(), "{got}");
@@ -155,7 +157,7 @@ fn a_planted_reply_that_claims_a_pin_is_not_trusted() {
     });
     let mut external = request(&claimed);
     external["collector_argv"] = json!(["/x"]);
-    external["contracts"] = json!({"architecture-contract.json": FIXTURE});
+    external["contracts"] = json!({"architecture-contract.json": contract});
     let got = frame(&external);
     assert_eq!(
         (passes(&got), got["scope"].clone()),

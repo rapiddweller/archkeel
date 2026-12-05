@@ -4,39 +4,23 @@
 
 //! The model of one run: what the contract and the reply give, derived once.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use archkeel_contract::{Component, Contract};
+use archkeel_facts::envelope::ExcludedSource;
 use archkeel_store::Ingested;
 
 use crate::domain::Domain;
+use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
+use crate::imports::OwnedImport;
 use crate::ownership;
-use crate::pair_gaps::{self, Pairs};
-use crate::proof::{self, State};
+use crate::page_boundary::PageBoundary;
+use crate::pair_gaps::{self, PairGap};
 use crate::reason::{Reason, Unsupported};
-use crate::section::Section;
-use crate::settings::Settings;
-
-/// The rows of one derived section that the model holds. The rows of the sections of slice S3
-/// come from the `Graph`; each other section has no rows yet, and a section that is not ported
-/// has no empty form.
-#[derive(Debug)]
-pub enum Rows {}
-
-/// The module and evidence that EVAL needs to report a missing unique owner.
-pub struct UnassignedModule<'a> {
-    /// The held module.
-    pub module: ModuleId,
-    /// The module name.
-    pub name: &'a str,
-    /// The fact that records the module.
-    pub fact_id: &'a str,
-    /// The evidence for the module fact.
-    pub evidence: &'a str,
-}
+use crate::settings::{Producer, Settings};
 
 /// The model of one contract of a run: the contract, the reply part (`Graph`), the components,
 /// the owner of each module and the state of the scope (made one time, slice S4). The model of
@@ -48,30 +32,40 @@ pub struct Model {
     components: Table<ComponentId, Component>,
     owners: HashMap<ModuleId, ComponentId>,
     graph: Arc<Graph>,
-    scope: State,
-    layout_scope: State,
-    pairs: Pairs,
-    pub(crate) pair_window_effects: OnceLock<BTreeMap<String, PairWindowEffect>>,
+    clipped_parent: Option<String>,
+    pairs: Vec<PairGap>,
+    pub(crate) page_boundary: PageBoundary,
     serial: u64,
     domain: Option<Domain>,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct PairWindowEffect {
-    pub(crate) unproven: bool,
-    pub(crate) rules: BTreeMap<String, Option<&'static str>>,
-}
-
-impl PairWindowEffect {
-    pub(crate) fn open(&self) -> bool {
-        self.unproven || self.rules.values().any(Option::is_none)
-    }
 }
 
 /// The serial of the next model: a PASS decision names the model that made it (AD-378).
 static SERIALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Model {
+    /// Observed imports between uniquely owned components, in the selected source domain.
+    pub fn observed_crossings<'m>(&'m self) -> impl Iterator<Item = OwnedImport<'m>> {
+        let mut owners = HashMap::new();
+        let mut owner = move |name: &'m str| {
+            *owners
+                .entry(name)
+                .or_insert_with(|| crate::owner_of(self.components(), name))
+        };
+        self.graph().imports().iter().filter_map(move |import| {
+            if !self.selects(import.source_module()) {
+                return None;
+            }
+            let (from, to) = (
+                owner(import.source_module())?,
+                owner(import.target_module())?,
+            );
+            (from != to).then_some(OwnedImport {
+                import,
+                source: self.components().get(from)?,
+                target: self.components().get(to)?,
+            })
+        })
+    }
     /// Derive the model of a contract, a validated reply and the settings of the shell.
     pub fn derive(
         contract: &Contract,
@@ -79,7 +73,7 @@ impl Model {
         settings: Settings,
     ) -> Result<Model, Reason> {
         let graph = Graph::derive(reply, settings)?;
-        Model::of(contract, graph).map_err(|refused| refused.1)
+        Model::of(contract, graph, None).map_err(|refused| refused.1)
     }
 
     /// The components of a contract, in contract order: the first input of `Model::of`.
@@ -89,7 +83,11 @@ impl Model {
 
     /// The model of a contract and the reply part of the run. The reply part moves into the
     /// model, so a run derives it one time; a contract with too many components gives it back.
-    pub fn of(contract: &Contract, graph: Graph) -> Result<Model, Box<(Graph, Reason)>> {
+    pub fn of(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+    ) -> Result<Model, Box<(Graph, Reason)>> {
         // AD-385: the model of an inside contract needs the domain of its mount and the scope
         // state of its tree; only `ModelTree::tree` makes it.
         if contract.mount().is_some() {
@@ -100,24 +98,24 @@ impl Model {
             Ok(components) => components,
             Err(reason) => return Err(Box::new((graph, reason))),
         };
-        let scope = proof::state(contract, &graph, None);
-        let layout = proof::layout_state(contract, &graph, None, &scope);
         Ok(Model::made(
             contract.clone(),
             components,
             Arc::new(graph),
-            (scope, layout),
             None,
+            None,
+            static_serving,
         ))
     }
 
-    /// The model of one contract over a shared reply part, with its scope state and domain.
+    /// The model of one contract over a shared reply part, with its source domain.
     pub(crate) fn made(
         contract: Contract,
         components: Table<ComponentId, Component>,
         graph: Arc<Graph>,
-        (scope, layout_scope): (State, State),
+        clipped_parent: Option<String>,
         domain: Option<Domain>,
+        static_serving: Option<&str>,
     ) -> Model {
         let modules = graph.modules();
         let owners = match &domain {
@@ -128,24 +126,38 @@ impl Model {
             }
             None => ownership::owners(&components, modules.iter()),
         };
-        // Slice S7 (AD-384). In a tree each gap is already a cause of the shared state (AD-385).
-        let pairs = pair_gaps::pairs(&contract, &components, &graph);
+        // Eval reads the pairs in each rule's scope, even when the tree keeps them for run coverage.
+        let pairs = pair_gaps::pairs(&components, &graph);
+        let page_boundary = PageBoundary::read(&graph, static_serving);
         Model {
             contract,
             components,
             owners,
             graph,
-            scope,
-            layout_scope,
+            clipped_parent,
             pairs,
-            pair_window_effects: OnceLock::new(),
+            page_boundary,
             serial: SERIALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             domain,
         }
     }
 
     /// The serial of this model, distinct for each model of the process.
-    pub(crate) fn serial(&self) -> u64 {
+    ///
+    /// A caller can read the model serial, but cannot change it (E0616).
+    ///
+    /// ```
+    /// fn serial(model: &archkeel_model::Model) -> u64 { model.serial() }
+    /// ```
+    ///
+    /// ```compile_fail,E0616
+    /// use archkeel_model::Model;
+    /// fn forge(mut previous: Model) -> Model {
+    ///     previous.serial = 1;
+    ///     previous
+    /// }
+    /// ```
+    pub fn serial(&self) -> u64 {
         self.serial
     }
 
@@ -154,62 +166,21 @@ impl Model {
         &self.contract
     }
 
-    /// The ID and expected member count of each declared window pattern.
-    pub fn window_pattern_inventory(&self) -> Vec<(&str, usize)> {
-        self.contract
-            .declarations()
-            .iter()
-            .flat_map(|declarations| declarations.window_patterns())
-            .map(|pattern| (pattern.id(), pattern.members.len()))
-            .collect()
+    /// The parent key when clipping removed an outside claim.
+    pub fn clipped_parent(&self) -> Option<&str> {
+        self.clipped_parent.as_deref()
     }
 
-    /// The state of the scope of the model (`Scope::complete` reads it).
-    pub(crate) fn scope_state(&self) -> &State {
-        &self.scope
-    }
-
-    /// The scope state for a rule that reads only files: `scope_state` without the cause of
-    /// unresolved imports that no gap names (AD-1560).
-    pub(crate) fn layout_state(&self) -> &State {
-        &self.layout_scope
-    }
-
-    /// The pair gaps of the run, classified by the drop rule (slice S7, AD-384).
-    pub(crate) fn pairs(&self) -> &Pairs {
+    /// The assigned pair gaps of the run.
+    pub fn pairs(&self) -> &[PairGap] {
         &self.pairs
     }
 
-    /// The number of pair gaps that the drop rule keeps. The reference engine makes each rule
-    /// UNKNOWN for one; the core holds only the rules that a gap can change (AD-384).
-    pub fn kept_pair_gaps(&self) -> usize {
-        self.pairs.kept.len()
-    }
-
-    /// The module pairs `(source, target)` of the kept and the dropped pair gaps between two scanned modules.
-    /// A compiler fact can resolve such a gap into an edge: a selected impl (AD-1136) or a call (AD-1185).
-    pub fn resolvable_pair_gaps(&self) -> impl Iterator<Item = (&str, &str)> {
-        let gaps = self.pairs.kept.iter().chain(&self.pairs.dropped);
-        gaps.filter(|gap| gap.observed)
-            .map(|gap| (String::as_str(&gap.source), String::as_str(&gap.target)))
-    }
-
-    /// True when the run used compiler facts (AD-1047): the reply proves it, not the config.
-    pub fn used_compiler_facts(&self) -> bool {
-        self.graph.observed().type_reach.is_some()
-    }
-
-    /// The number of gaps that state their effect (AD-564). The reference engine makes each rule
-    /// UNKNOWN for one; the core holds only the rules that read the effect.
-    pub fn effect_gaps(&self) -> usize {
-        self.graph.observed().effect_gaps.len()
-    }
-
-    /// The module pairs `(source, target)` of the pair gaps that the drop rule dropped because the
-    /// contract allows the edge. The code may use the edge: it is only not resolved.
-    pub fn dropped_pair_gaps(&self) -> impl Iterator<Item = (&str, &str)> {
-        let gaps = self.pairs.dropped.iter();
-        gaps.map(|gap| (gap.source.as_str(), gap.target.as_str()))
+    /// Whether the compiler reports a complete written inventory.
+    pub fn has_written_coverage(&self) -> bool {
+        self.graph
+            .written_doors()
+            .is_some_and(|doors| doors.complete() && doors.unavailable().is_none())
     }
 
     /// The reply part of the model.
@@ -217,15 +188,37 @@ impl Model {
         &self.graph
     }
 
-    /// The linked scan's physical line counts for this rule.
-    pub fn file_size(
-        &self,
-        rule: &archkeel_contract::FileSize,
-    ) -> Option<&archkeel_facts::data::file_sizes::FileSizes> {
+    /// The window of this contract, including its page load boundary.
+    pub fn window(&self, id: &str) -> Option<&Window> {
+        self.page_boundary
+            .windows
+            .get(id)
+            .or_else(|| self.graph().windows().get(id))
+    }
+
+    /// The page load gaps of this contract.
+    pub fn page_load_gaps(&self) -> &[CoverageGap] {
+        &self.page_boundary.gaps
+    }
+
+    /// The items that only another platform builds. They hold no rule (AD-2406).
+    pub fn platform_coverage(&self) -> &[archkeel_facts::door::PlatformGap] {
         self.graph
-            .settings()
-            .file_sizes()
-            .get(rule.head().id().as_text())
+            .written_doors()
+            .map_or(&[][..], |doors| doors.platform_coverage())
+    }
+
+    /// The comparison inventory of compiler-observed indirect Rust calls.
+    pub fn rust_indirect_calls(&self) -> Option<&archkeel_facts::indirect_calls::IndirectCalls> {
+        if self.graph.settings().producer() != Producer::Trusted {
+            return None;
+        }
+        self.graph.observed().rust_indirect_calls.as_ref()
+    }
+
+    /// The linked scan's physical line counts for this rule.
+    pub fn file_size(&self, rule_id: &str) -> Option<&archkeel_facts::data::file_sizes::FileSizes> {
+        self.graph.settings().file_sizes().get(rule_id)
     }
 
     /// The components of the contract, in contract order.
@@ -256,32 +249,56 @@ impl Model {
         self.owners.get(&module).copied()
     }
 
-    /// The nonblank modules below `source` that this model holds without a unique owner.
-    pub fn unassigned_modules(&self, source: &str) -> Vec<UnassignedModule<'_>> {
-        self.graph
-            .modules()
+    /// The unique assignments in this model, indexed by observed module name.
+    pub fn module_owners(&self) -> HashMap<&str, ComponentId> {
+        self.owners
             .iter()
-            .filter(|(module, row)| {
-                self.holds(*module)
-                    && !row.blank()
-                    && ownership::in_scope(row.name(), source)
-                    && self.owner(*module).is_none()
-            })
-            .map(|(module, row)| UnassignedModule {
-                module,
-                name: row.name(),
-                fact_id: row.fact_id(),
-                evidence: row.evidence(),
-            })
+            .filter_map(|(&module, &owner)| Some((self.graph.module(module)?.name(), owner)))
             .collect()
     }
 
-    /// The modules of the domain that a rule `source` selects (`_modules_for_rule_source` over
-    /// the observed modules of the scope).
-    pub fn source_modules(&self, source: &str) -> Vec<ModuleId> {
-        let mut found = ownership::source_modules(&self.components, self.graph.modules(), source);
-        found.retain(|module| self.holds(*module));
-        found
+    /// The unique observed module at the window's source, if the evidence names one.
+    pub fn window_source(&self, window: &Window) -> Option<ModuleId> {
+        let owner_file = match &window.origin {
+            WindowOrigin::IndirectCall { site } => Some(site.owner_file.as_str()),
+            _ => window.file.as_deref(),
+        };
+        let mut candidates =
+            self.graph()
+                .module_rows()
+                .filter(|(_, module)| match &window.source_module {
+                    Some(source) => module.name() == source,
+                    None => owner_file == Some(module.file()),
+                });
+        let (Some((id, _)), None) = (candidates.next(), candidates.next()) else {
+            return None;
+        };
+        Some(id)
+    }
+
+    /// Assign a window from its observed source and the model's unique ownership relation.
+    pub fn window_component(&self, window: &Window) -> WindowComponent<'_> {
+        let Some(id) = self.window_source(window) else {
+            return WindowComponent::Unresolved;
+        };
+        let Some(module) = self.graph().module(id) else {
+            return WindowComponent::Unresolved;
+        };
+        let Some(component) = self.owner(id).and_then(|owner| self.component_by_id(owner)) else {
+            return WindowComponent::Unresolved;
+        };
+        WindowComponent::Assigned {
+            component_id: component.id().as_text(),
+            module_fact_id: module.fact_id(),
+            evidence: module.evidence(),
+        }
+    }
+
+    /// The modules this model holds without a unique owner, in observation order.
+    pub fn unassigned_modules(&self) -> impl Iterator<Item = (ModuleId, &crate::modules::Module)> {
+        self.graph
+            .module_rows()
+            .filter(|(id, _)| self.holds(*id) && self.owner(*id).is_none())
     }
 
     /// True when the module lies in the source domain of this model: always for a root, and for
@@ -299,6 +316,13 @@ impl Model {
             .is_none_or(|domain| domain.selects(module))
     }
 
+    /// True when the declared source scope contains this name, even without an observed file.
+    pub fn source_scope_contains(&self, module: &str) -> bool {
+        self.domain
+            .as_ref()
+            .is_none_or(|domain| domain.source_scope_contains(module))
+    }
+
     /// True when a package of the reply lies below a package of the parent of this mount
     /// (`source_roots`); always for a root.
     pub fn below_roots(&self, package: &str) -> bool {
@@ -309,7 +333,7 @@ impl Model {
 
     /// The packages and the exact modules of the parent of this mount (`source_roots`,
     /// `source_exact_modules`); none for a root.
-    pub(crate) fn parent_scopes(&self) -> (&[String], &[String]) {
+    pub fn parent_scopes(&self) -> (&[String], &[String]) {
         self.domain.as_ref().map_or((&[], &[]), Domain::scopes)
     }
 
@@ -318,20 +342,14 @@ impl Model {
         self.graph().observed().scope_premise.as_deref()
     }
 
-    /// The paths intentionally excluded from the source scope.
-    pub fn excluded_sources(&self) -> &[String] {
+    /// The observed files excluded from the source scope.
+    pub fn excluded_sources(&self) -> &[ExcludedSource] {
         &self.graph().observed().excluded_sources
     }
 
     /// True for the model of an inside contract.
     pub fn is_mount(&self) -> bool {
         self.domain.is_some()
-    }
-
-    /// The rows of one section that the model holds. None is ported here: the rows of slice S3
-    /// come from the `Graph`, and each other section answers its slice by name.
-    pub fn rows(&self, section: Section) -> Result<Rows, Reason> {
-        Err(Reason::Unsupported(Unsupported::Section(section)))
     }
 }
 

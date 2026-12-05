@@ -25,17 +25,29 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from corpus_support import commit_tree
 from rust_repository import CRATE_RULES, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
 FIXTURE = json.loads(Path(__file__).with_name("rust_registry_replacement.json").read_text())
 # AD-608, #1779: each Rust run states that the code compiles; the lock premise follows it.
-COMPILES = "the Rust code compiles (rustc accepts it)"
+BASE = "the Rust code compiles (rustc accepts it)"
+TEST_SCOPE = "test-only code (`cfg(test)`) is not part of the checked scope"
+COMPILES = f"{BASE}; {TEST_SCOPE}"
 PREMISE = (
-    f"{COMPILES}; registry crates are built from the identity that Cargo.lock records; "
-    "no outside source replacement"
+    f"{BASE}; registry crates are built from the identity that Cargo.lock records; "
+    f"no outside source replacement; {TEST_SCOPE}"
 )
+PLATFORM = "; the checked platform is the host target "
+
+
+def _premise(document: dict[str, Any]) -> str:
+    """The premise without the host platform clause, which names the machine that ran the scan."""
+    text = document["frame"]["premise"]
+    return text.split(PLATFORM)[0]
+
+
 NO_A_TO_B = rule(
     "NO-A-TO-B",
     "forbidden_dependency",
@@ -70,7 +82,12 @@ def _plant(tmp_path: Path, core: Path, extra: dict[str, str] | None = None) -> P
     }
     parts = (component("base", "base_crate"), component("app", "app"))
     root = repository(
-        tmp_path / "repo", core, files, components=parts, rules=(*CRATE_RULES, NO_A_TO_B)
+        tmp_path / "repo",
+        core,
+        files,
+        components=parts,
+        rules=(*CRATE_RULES, NO_A_TO_B),
+        type_reach=True,
     )
     _write(tmp_path / "replacement", FIXTURE["vendor"])
     return root
@@ -111,7 +128,7 @@ def test_a_replacement_inside_the_repository_withholds_the_derive_proof(
     reasons = [gap["reason"] for gap in document["frame"]["collection_gaps"]]
     named = [r for r in reasons if "crates/.cargo/config.toml:2" in r and "serde" in r]
     assert named, reasons
-    assert document["frame"]["premise"] == COMPILES
+    assert _premise(document) == COMPILES
 
 
 def test_a_replacement_outside_the_repository_passes_under_the_printed_premise(
@@ -123,17 +140,35 @@ def test_a_replacement_outside_the_repository_passes_under_the_printed_premise(
     monkeypatch.setenv("CARGO_HOME", str(home))
     document = validate(root)
     _cargo_builds(root, home)
-    assert _row(document) == "PASS"
-    assert document["frame"]["premise"] == PREMISE
+    assert _row(document) == "PASS", (
+        document["frame"]["explain"]["audit"],
+        document["frame"]["collection_gaps"],
+    )
+    assert _premise(document) == PREMISE
 
 
 def test_a_configuration_without_a_source_setting_keeps_the_proof(
     tmp_path: Path, release_core: Path
 ) -> None:
     root = _plant(tmp_path, release_core, {".cargo/config.toml": "[build]\njobs = 1\n"})
+    subprocess.run(
+        [
+            "cargo",
+            "generate-lockfile",
+            "--offline",
+            "--manifest-path",
+            str(root / "crates/Cargo.toml"),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    commit_tree(root)
     document = validate(root)
-    assert _row(document) == "PASS"
-    assert document["frame"]["premise"] == PREMISE
+    assert _row(document) == "PASS", (
+        document["frame"]["explain"]["audit"],
+        document["frame"]["collection_gaps"],
+    )
+    assert _premise(document) == PREMISE
 
 
 def test_a_cache_tag_does_not_hide_a_nested_paths_override(
@@ -150,7 +185,7 @@ def test_a_cache_tag_does_not_hide_a_nested_paths_override(
     )
     document = validate(root)
     assert _row(document) == "UNKNOWN"
-    assert document["frame"]["premise"] == COMPILES
+    assert _premise(document) == COMPILES
     assert any(
         f"A paths override in {path}:1" in gap["reason"]
         for gap in document["frame"]["collection_gaps"]

@@ -186,7 +186,9 @@ def _verdict(tmp_path: Path, core: Path, files: dict[str, str], target: str) -> 
         target=target,
         include_type_checking=True,
     )
-    root = repository(tmp_path / "repo", core, files, rules=(*CRATE_RULES, forbidden))
+    root = repository(
+        tmp_path / "repo", core, files, rules=(*CRATE_RULES, forbidden), type_reach=True
+    )
     verdict = statuses(validate(root))["NO-HIDDEN"]
     _rustc_accepts(root)
     return verdict

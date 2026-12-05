@@ -19,18 +19,12 @@ from tools import report_gallery
 from tools.report_product import (
     ALL_NAMED_LIMIT,
     MAX_PLACES,
-    Contract,
     Part,
     contract_of,
-    judge,
+    frame_result,
     part_of,
-    summed,
-    system,
-    system_line,
-    weakest,
-    worst,
 )
-from tools.report_product_page import headline_of, product_page, system_note
+from tools.report_product_page import product_page
 from tools.system_parts import load
 
 NAME = load().name
@@ -69,7 +63,7 @@ def _frame(*, cycles: int = 2, imports: int = 1, comps: int = 4, gaps: int = 1) 
 
 
 def _part(entry: dict[str, str], frame: dict[str, Any] | None, status: str = "FAIL") -> Part:
-    envelope = None if frame is None else {"status": status, "frame": frame}
+    envelope = None if frame is None else {"frame": {**frame, "status": status}}
     return part_of(envelope, entry, f"self/{entry['name']}.html", "boom")
 
 
@@ -94,10 +88,10 @@ def test_a_component_with_a_violation_is_named_and_an_unknown_one_after_it() -> 
     part = _part(CORE, _frame(comps=5))
     states = [(tile.label, tile.state) for tile in part.tiles]
     assert states == [
-        ("comp-0", "FAIL"),
-        ("comp-2", "FAIL"),
-        ("comp-3", "FAIL"),
-        ("comp-1", "UNKNOWN"),
+        ("comp-0", "violation"),
+        ("comp-2", "violation"),
+        ("comp-3", "violation"),
+        ("comp-1", "gap"),
         ("comp-4", ""),
     ]
     assert part.tiles[0].place == 1
@@ -122,11 +116,8 @@ def test_a_part_without_an_envelope_shows_its_error_and_no_verdict() -> None:
     part = _part(SHELL, None)
     page = _page([part, _part(CORE, _frame())])
     assert not part.decided and "No result: boom" in page
-    assert worst([part]) == "UNKNOWN"
-    # The system is as weak as its weakest part: a part without a result is UNKNOWN, not PASS.
-    passing = {**_frame(), "rules": {"R": ["x", "PASS"]}}
-    assert worst([part, _part(CORE, passing, "PASS")]) == "UNKNOWN"
-    assert f"{NAME}: FAIL" in page
+    assert f"{NAME}: FAIL" not in page
+    assert "Verdict of the system" not in page
 
 
 def test_a_refused_part_shows_the_reason_of_the_core_escaped() -> None:
@@ -207,81 +198,32 @@ def test_a_part_of_at_most_twelve_components_names_each_one_and_a_larger_one_cou
 
 def test_another_contract_is_one_line_with_its_counts_and_a_failure_shows_no_counts() -> None:
     rules = {"R": ["x", "UNKNOWN"]}
-    ok = contract_of({"status": "UNKNOWN", "frame": {"rules": rules}}, "Studio UI")
+    ok = contract_of({"frame": {"status": "UNKNOWN", "rules": rules}}, "Studio UI")
     bad = contract_of(None, "Browser assets", "boom")
     parts = [_part(SHELL, _frame(), "PASS"), _part(CORE, _frame())]
     ids = {part.key: frozenset[str]() for part in parts}
     text = _visible(product_page(NAME, parts, ids, "abc", "now", [ok, bad]))
-    assert "UNKNOWN Studio UI 0/0/1" in text
+    assert "UNKNOWN Studio UI 0/0/0/1" in text
     assert "NO RESULT Browser assets boom" in text
 
 
-def test_the_system_is_the_weakest_verdict_of_its_parts_with_the_counts_added_up() -> None:
-    assert weakest(["PASS", "UNKNOWN"]) == "UNKNOWN"
-    assert weakest(["UNKNOWN", "FAIL", "PASS"]) == "FAIL"
-    assert weakest(["PASS", "PASS"]) == "PASS"
-    assert weakest(["PASS", ""]) == "UNKNOWN" and weakest([]) == "UNKNOWN"
-    assert summed([{"PASS": 63, "UNKNOWN": 20}, {"PASS": 22}]) == {
-        "PASS": 85,
-        "FAIL": 0,
-        "UNKNOWN": 20,
+def test_the_frame_status_is_not_changed_by_rows_or_exit_code() -> None:
+    envelope = {
+        "status": "UNKNOWN",
+        "exit_code": 2,
+        "frame": {"status": "PASS", "rules": {"R": ["x", "FAIL"]}},
     }
-    line = system_line(
-        NAME,
-        [
-            Contract("a", "PASS", {"PASS": 22}),
-            Contract("b", "UNKNOWN", {"PASS": 63, "UNKNOWN": 20}),
-        ],
-    )
-    assert line == f"{NAME}: UNKNOWN: 85 PASS · 0 FAIL · 20 UNKNOWN"
+    result = frame_result(envelope)
+    assert result is not None and result.status == "PASS" and result.counts["FAIL"] == 1
+    for bad in (None, {}, [], "x", {"frame": {"status": "MAYBE"}}):
+        assert frame_result(bad) is None
 
 
-def test_the_card_of_the_system_comes_first_and_is_never_a_green_pass_over_an_unknown() -> None:
-    unknown = _part(CORE, {**_frame(), "rules": {"R": ["x", "UNKNOWN"]}}, "UNKNOWN")
-    passing = _part(SHELL, {**_frame(), "rules": {"R": ["x", "PASS"]}}, "PASS")
-    page = _page([passing, unknown])
-    first = page.split("Verdict of the system")[1][:600]
-    assert "ak-verdict--unknown" in page.split("Verdict of the system")[0][-120:]
-    assert "cannot be decided" in first and "UNKNOWN is not a pass" in first
-
-
-def _mk(key: str, status: str, counts: dict[str, int]) -> Part:
-    return Part(key, key, "py", "s", f"{key}.html", status=status, counts=counts)
-
-
-def test_the_note_follows_the_verdict_when_a_part_fails_and_another_has_no_result() -> None:
-    failing = _mk("a", "FAIL", {"PASS": 1, "FAIL": 1, "UNKNOWN": 0})
-    missing = Part("b", "b", "rs", "s", "b.html", error="no envelope")
-    note = system_note(system([failing, missing]), [failing, missing])
-    assert note.startswith("No result for b.") and "A violation is a fact of this run" in note
-    assert "No violation found" not in note
-    only_missing = system_note(system([missing]), [missing])
-    assert "No violation found" in only_missing and "UNKNOWN is not a pass" in only_missing
-    assert headline_of(system([missing])) == "The system cannot be decided"
-
-
-def test_the_badge_shows_the_fail_of_one_part_when_another_part_has_no_result() -> None:
-    failing = _mk("a", "FAIL", {"PASS": 1, "FAIL": 1, "UNKNOWN": 0})
-    missing = Part("b", "b", "rs", "s", "b.html", error="no envelope")
-    badge = report_gallery.system_badge([failing, missing])
-    assert badge["color"] == "f2606b" and badge["message"].endswith("1 no result")
-    assert badge["color"] == report_gallery.COLORS[worst([failing, missing])]
-    ok = _mk("c", "PASS", {"PASS": 5, "FAIL": 0, "UNKNOWN": 0})
-    assert report_gallery.system_badge([ok, missing])["color"] == "ecb64a"
-
-
-def test_the_join_does_not_trust_the_word_of_an_envelope() -> None:
-    row = {"R": ["x", "FAIL"]}
-    assert judge({"status": "PASS", "exit_code": 0, "frame": {"rules": row}}).status == "FAIL"
-    assert judge({"status": "PASS", "exit_code": 2, "frame": {}}).status == "UNKNOWN"
-    assert judge({"status": "PASS", "exit_code": 0, "frame": {}}).status == "PASS"
-    for bad in (None, {}, [], "x", {"status": None}, {"status": "MAYBE"}):
-        assert judge(bad) is None
-    one = Part("a", "a", "x", "s", "a.html", status="PASS", counts={}, commit="1")
-    two = Part("b", "b", "x", "s", "b.html", status="PASS", counts={}, commit="2")
-    assert system([one, two]).status == "UNKNOWN"
-    assert system([one, two]).cause == "parts are from different commits"
-    assert system([one, one]).status == "PASS"
+def test_a_part_shows_conditional_pass_without_a_system_verdict() -> None:
+    page = _page([_part(CORE, _frame(), "CONDITIONAL_PASS")])
+    assert "CONDITIONAL_PASS" in page
+    assert "Verdict of the system" not in page
+    assert "weakest verdict" not in page
 
 
 def test_a_part_card_labels_the_unit_of_its_exception_counts() -> None:

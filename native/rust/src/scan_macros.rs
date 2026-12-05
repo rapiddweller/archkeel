@@ -12,14 +12,14 @@ use syn::{ItemMacro, Macro};
 
 use super::attributes::concern;
 use super::state::{Local, MacroCall, MacroDef, Via, Walker};
-use crate::definitions::{Holder, MethodCall};
+use crate::definitions::Holder;
 use crate::macro_items::{holds_impl, item_level, macro_paths};
 use crate::net;
 use crate::plant;
 use crate::std_macros;
 use crate::tokens::{
-    chains, fn_names, idents, macro_names, method_idents, method_names, names_relative,
-    only_dollar_crate, plain, string_paths, writes_use, Chain,
+    chains, fn_names, idents, macro_names, method_names, names_relative, only_dollar_crate, plain,
+    string_paths, writes_use, Chain,
 };
 
 /// A `macro_rules!` definition. Its expansion stays in this crate, so its body is read as code
@@ -181,12 +181,6 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
     let before = walker.out.macro_calls.len();
     walker.out.macro_calls.extend(hidden);
     let references = chains(node.tokens.clone());
-    let exact = inner.is_empty()
-        && references.is_some()
-        && std_macros::has(&name, std_macros::NO_BIND)
-        && !call.writes_use
-        && !call.writes_impl;
-    argument_methods(walker, node, &call, exact);
     walker.out.tally.hidden += walker.out.macro_calls.len() - before;
     if !plant::lose("call") {
         walker.out.macro_calls.push(call);
@@ -218,42 +212,4 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         let reason = format!("The macro {name}! holds a path that the scan cannot read");
         concern(walker, reason, span);
     }
-}
-
-fn argument_methods(walker: &mut Walker<'_>, node: &Macro, call: &MacroCall, exact: bool) {
-    let invocation = node
-        .path
-        .leading_colon
-        .as_ref()
-        .map_or_else(|| call.site.clone(), |colon| walker.site(colon.spans[0]));
-    let macro_site = exact.then_some((invocation.line, invocation.column));
-    let methods = if exact {
-        method_idents(node.tokens.clone())
-            .into_iter()
-            .map(|ident| (plain(&ident), walker.site(ident.span())))
-            .collect::<Vec<_>>()
-    } else {
-        let mut names = BTreeSet::new();
-        method_names(node.tokens.clone(), 0, &mut names);
-        names
-            .into_iter()
-            .map(|name| (name, call.site.clone()))
-            .collect()
-    };
-    walker.out.tally.hidden_methods += methods.len();
-    walker
-        .out
-        .method_calls
-        .extend(methods.into_iter().map(|(name, site)| MethodCall {
-            bound_name: false,
-            name,
-            site,
-            macro_site,
-            scope: call.scope.clone(),
-            path: false,
-            arity: None,
-            on_self: None,
-            owner: None,
-            chain: None,
-        }));
 }

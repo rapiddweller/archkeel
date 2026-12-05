@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Input, Reason, Section, Settings, Unsupported};
+use archkeel_model::{Input, Reason, Settings, Unsupported};
+use archkeel_report::Section;
 use archkeel_report::{Named, RuleReasons};
 
 use super::{Answer, Engine};
@@ -24,11 +25,10 @@ const LIMIT: u64 = 1 << 30;
 /// The frame of the ruling of the engine, and the reason of each rule without a decision (`*`
 /// for one reason of the whole contract).
 pub(crate) fn ruled(engine: &mut Engine, named: Named) -> (Value, BTreeMap<String, String>) {
-    let Answer::Rules(ruling) = engine.answer(Request::Rules(named)) else {
-        assert_eq!("no ruling", "a ruling");
-        return (Value::Null, BTreeMap::new());
-    };
-    let ruling = ruling.expect("a consistent ruling");
+    let ruling = engine
+        .rule(named, Default::default(), false, &[])
+        .expect("a consistent ruling")
+        .ruling;
     let reasons = match ruling.unsupported() {
         RuleReasons::Each(each) => each.clone(),
         RuleReasons::All(all) => BTreeMap::from([("*".to_owned(), all.clone())]),
@@ -39,6 +39,12 @@ pub(crate) fn ruled(engine: &mut Engine, named: Named) -> (Value, BTreeMap<Strin
     )
 }
 
+fn run_sections(engine: &mut Engine, sections: &[Section]) -> crate::rules::Ruled {
+    engine
+        .rule(Named::default(), Default::default(), false, sections)
+        .expect("a consistent ruling")
+}
+
 /// The contract of the native workspace: only structural rule kinds.
 pub(crate) const NATIVE_CONTRACT: &str = include_str!("../../architecture-contract.json");
 
@@ -47,6 +53,19 @@ pub(crate) fn native_rule_count() -> usize {
     let document: Value =
         serde_json::from_str(NATIVE_CONTRACT).expect("the native contract is JSON");
     document["rules"].as_array().map_or(0, Vec::len)
+}
+
+/// The contract of the frozen reply, without the UML target that needs symbol facts.
+pub(crate) fn golden_import_contract() -> Value {
+    let mut document: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/H-typescript/architecture-contract.json"
+    ))
+    .expect("the fixture contract is JSON");
+    document["declarations"]
+        .as_object_mut()
+        .expect("the fixture has declarations")
+        .remove("uml");
+    document
 }
 
 /// The frozen H-typescript reply (AD-343), with the provenance of a run, compressed.
@@ -172,12 +191,24 @@ fn the_engine_reads_the_rules_of_a_structural_contract() {
     }
 }
 
+#[test]
+fn a_contract_without_rules_is_unknown_and_names_the_contract() {
+    let mut engine = Engine::default();
+    let mut contract = golden_import_contract();
+    contract["rules"] = json!([]);
+    let _ = engine.answer(Request::Contract(ContractInput::root(
+        contract.to_string().into_bytes(),
+    )));
+    let _ = ingest(&mut engine);
+    let (frame, reasons) = ruled(&mut engine, Named::default());
+    assert_eq!(frame["status"], "UNKNOWN");
+    assert_eq!(frame["rules"], json!({}));
+    assert_eq!(reasons["*"], "unsupported: contract has no decided rule");
+}
+
 /// The H-typescript contract with the packages of `data` moved away: two modules lose their owner.
-fn unowned_contract() -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/H-typescript/architecture-contract.json");
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let mut value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+pub(crate) fn unowned_contract() -> Vec<u8> {
+    let mut value = golden_import_contract();
     if let Some(components) = value["components"].as_array_mut() {
         for component in components {
             if component["id"] == "COMP-DATA" {
@@ -193,7 +224,8 @@ fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
     let mut engine = Engine::default();
     let _ = engine.answer(Request::Contract(ContractInput::root(unowned_contract())));
     let _ = ingest(&mut engine);
-    let (frame, _) = ruled(&mut engine, Named::default());
+    let run = run_sections(&mut engine, &[Section::Violations]);
+    let frame = serde_json::to_value(&run.ruling).unwrap();
     assert_eq!(
         frame["rules"]["ASSIGNMENT"],
         json!(["complete_assignment", "FAIL"])
@@ -207,11 +239,11 @@ fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
     );
     assert_eq!(frame["violations"]["ASSIGNMENT"], 2);
     assert_eq!(frame["status"], "FAIL");
-    let Answer::Sections(rows) = engine.answer(Request::Sections(vec![Section::Violations])) else {
-        fail("a sections answer");
-        return;
-    };
-    let rows = rows.into_iter().next().and_then(|(_, rows)| rows.ok());
+    let rows = run
+        .sections
+        .into_iter()
+        .next()
+        .and_then(|(_, rows)| rows.ok());
     let rows = rows.unwrap_or_default();
     assert_eq!(rows.len(), 2);
     let typed = crate::dual_run::typed_rows(std::collections::BTreeMap::from([(
@@ -223,9 +255,8 @@ fn the_engine_decides_the_s1_kinds_and_writes_their_violation_rows() {
     let expected = json!({
         "id": "VIO-671ede9c9771d825", "evidence_class": "VIOLATION", "area": "components",
         "kind": "complete_assignment",
-        "title": "shop.src.data.local_x2e_ts is not owned by exactly one component",
         "subjects": ["shop.src.data.local_x2e_ts"], "evidence_ids": [local.map(|r| r["evidence_ids"][0].clone())],
-        "rule_ids": ["ASSIGNMENT"], "fact_ids": ["MOD-18a1182dc796d79c"], "provenance": [],
+        "rule_ids": ["ASSIGNMENT"], "fact_ids": ["FILE-18a1182dc796d79c"], "provenance": [],
         "data": {"source": "shop", "module": "shop.src.data.local_x2e_ts"}
     });
     assert_eq!(local, Some(&expected));
@@ -250,7 +281,7 @@ fn a_contract_that_mounts_an_inside_contract_names_the_missing_paths_and_is_neve
     let mut engine = Engine::default();
     let answer = engine.answer(Request::Contract(ContractInput::root(
         br#"{"schema_version": "2.1.0", "rules": [], "components": [{"id": "C-A",
-        "label": "a", "role": "component", "packages": ["p.a"], "responsibilities": ["A."],
+        "label": "a", "packages": ["p.a"], "responsibilities": ["A."],
         "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "inner.json"}]}"#
             .to_vec(),
     )));
@@ -269,16 +300,10 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
         NATIVE_CONTRACT.as_bytes().to_vec(),
     )));
     assert!(matches!(ingest(&mut engine), Answer::Reply(ReplyState::Ingested(files)) if files > 0));
-    let rows = match engine.answer(Request::Sections(Section::ALL.to_vec())) {
-        Answer::Sections(rows) => rows,
-        other => {
-            assert_eq!(format!("{other:?}"), "a sections answer");
-            return;
-        }
-    };
+    let rows = run_sections(&mut engine, Section::ALL).sections;
     assert_eq!(rows.len(), Section::ALL.len());
     // Each row that the builders write is a row of a typed kind (AD-600).
-    let (found, _) = crate::sections::split(rows.clone());
+    let (found, _) = archkeel_report::split_sections(rows.clone());
     let typed = crate::dual_run::typed_rows(found);
     assert!(typed.is_ok(), "{:?}", typed.err());
     for (section, rows) in rows {
@@ -287,7 +312,7 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
             assert!(rows.is_ok_and(|rows| rows.is_empty()));
             continue;
         }
-        if crate::topology::owns(section) {
+        if section.is_topology() {
             // The rows of slice S3; the golden reply has no cycle.
             let empty = section == Section::Cycles;
             assert!(
@@ -296,10 +321,7 @@ fn the_engine_ingests_a_reply_and_each_section_has_rows_or_names_its_slice() {
             );
             continue;
         }
-        assert_eq!(
-            rows.err(),
-            Some(Reason::Unsupported(Unsupported::Section(section)))
-        );
+        assert_eq!(rows.err(), Some(section.unavailable()));
     }
 }
 
@@ -311,18 +333,14 @@ fn a_run_derives_its_model_one_time_until_an_input_changes() {
     )));
     let _ = ingest(&mut engine);
     assert_eq!(engine.derivations(), 0);
-    let _ = engine.answer(Request::Sections(vec![
-        Section::Modules,
-        Section::Violations,
-    ]));
-    let _ = engine.answer(Request::Rules(Named::default()));
-    let _ = engine.answer(Request::Sections(vec![Section::DependencyEdges]));
+    let _ = run_sections(&mut engine, &[Section::Modules, Section::Violations]);
+    let _ = run_sections(&mut engine, &[Section::DependencyEdges]);
     assert_eq!(engine.derivations(), 1);
     // A new contract drops the derivation, so the next request derives again.
     let _ = engine.answer(Request::Contract(ContractInput::root(
         NATIVE_CONTRACT.as_bytes().to_vec(),
     )));
-    let _ = engine.answer(Request::Rules(Named::default()));
+    let _ = run_sections(&mut engine, &[]);
     assert_eq!(engine.derivations(), 2);
 }
 
@@ -341,9 +359,7 @@ fn a_module_outside_the_namespace_refuses_the_four_sections_of_slice_s3() {
         Section::Packages,
         Section::Cycles,
     ];
-    let Answer::Sections(rows) = engine.answer(Request::Sections(owned)) else {
-        return fail("a sections answer");
-    };
+    let rows = run_sections(&mut engine, &owned).sections;
     assert_eq!(rows.len(), 4);
     for (section, rows) in rows {
         let text = rows
@@ -368,20 +384,20 @@ fn new_settings_or_a_new_reply_drop_the_cached_model() {
         NATIVE_CONTRACT.as_bytes().to_vec(),
     )));
     let _ = ingest(&mut engine);
-    let _ = engine.answer(Request::Rules(Named::default()));
+    let _ = run_sections(&mut engine, &[]);
     assert_eq!(engine.derivations(), 1);
     let _ = engine.answer(Request::Settings(Settings::new(
         "shop".to_owned(),
         golden_profile(),
         Vec::new(),
     )));
-    let _ = engine.answer(Request::Rules(Named::default()));
+    let _ = run_sections(&mut engine, &[]);
     assert_eq!(engine.derivations(), 2);
     let _ = engine.answer(Request::Ingest {
         reply: golden_reply(),
         inflate_limit: LIMIT,
     });
-    let _ = engine.answer(Request::Sections(vec![Section::Modules]));
+    let _ = run_sections(&mut engine, &[Section::Modules]);
     assert_eq!(engine.derivations(), 3);
 }
 
@@ -393,9 +409,7 @@ fn a_section_named_twice_has_its_rows_built_once() {
     )));
     let _ = ingest(&mut engine);
     let repeated = vec![Section::Cycles, Section::Modules, Section::Cycles];
-    let Answer::Sections(rows) = engine.answer(Request::Sections(repeated)) else {
-        return fail("a sections answer");
-    };
+    let rows = run_sections(&mut engine, &repeated).sections;
     let sections: Vec<Section> = rows.iter().map(|(section, _)| *section).collect();
     assert_eq!(sections, [Section::Cycles, Section::Modules]);
 }
@@ -424,22 +438,33 @@ fn the_report_is_unsupported_until_slice_0d() {
 #[test]
 fn a_section_without_a_contract_or_a_reply_names_the_missing_input() {
     let mut engine = Engine::default();
-    let rows = engine.answer(Request::Sections(vec![Section::Metrics]));
-    let text = format!("{rows:?}");
-    assert!(text.contains("MissingInput(Contract)"), "{text}");
+    let rows = run_sections(&mut engine, &[Section::Metrics]).sections;
+    assert_eq!(
+        rows,
+        vec![(
+            Section::Metrics,
+            Err("missing input: no valid contract".to_owned())
+        )],
+    );
     // A section of slice S3 needs only the reply part of the model: it names the reply.
-    let rows = engine.answer(Request::Sections(vec![Section::Modules]));
-    let text = format!("{rows:?}");
-    assert!(text.contains("MissingInput(Reply)"), "{text}");
+    let rows = run_sections(&mut engine, &[Section::Modules]).sections;
+    assert_eq!(
+        rows,
+        vec![(
+            Section::Modules,
+            Err("missing input: no valid collector reply".to_owned())
+        )],
+    );
     let _ = engine.answer(Request::Contract(ContractInput::root(
         NATIVE_CONTRACT.as_bytes().to_vec(),
     )));
-    let rows = engine.answer(Request::Sections(vec![Section::Metrics]));
-    let text = format!("{rows:?}");
-    assert!(text.contains("MissingInput(Reply)"), "{text}");
+    let rows = run_sections(&mut engine, &[Section::Metrics]).sections;
     assert_eq!(
-        Reason::MissingInput(Input::Reply).to_string(),
-        "missing input: no valid collector reply"
+        rows,
+        vec![(
+            Section::Metrics,
+            Err("missing input: no valid collector reply".to_owned())
+        )],
     );
 }
 
@@ -460,9 +485,4 @@ fn the_uml_target_of_a_contract_is_an_unknown_row_with_its_cause() {
         row.as_deref(),
         Some("UML-TARGET-a2e40c5592b1b06a: the UML target: it declares no entity, relationship or scope")
     );
-}
-
-/// Fail the test with a message (clippy refuses `panic!` in this workspace).
-fn fail(message: &str) {
-    assert_eq!(message, "", "the test setup failed");
 }

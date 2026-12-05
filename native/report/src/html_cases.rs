@@ -15,19 +15,22 @@ use crate::head::RuleVerdict;
 
 /// The names of the modules and the components of the topology.
 pub(super) struct Names<'a> {
-    modules: BTreeMap<&'a str, &'a Module>,
+    modules: BTreeMap<&'a str, Option<&'a Module>>,
     components: BTreeMap<&'a str, &'a str>,
 }
 
 impl<'a> Names<'a> {
     pub(super) fn of(frame: &'a Frame) -> Names<'a> {
         let topology = frame.topology.as_ref();
+        let mut modules = BTreeMap::new();
+        for module in topology.into_iter().flat_map(|t| &t.modules) {
+            modules
+                .entry(module.name.as_str())
+                .and_modify(|previous| *previous = None)
+                .or_insert(Some(module));
+        }
         Names {
-            modules: topology
-                .into_iter()
-                .flat_map(|t| &t.modules)
-                .map(|m| (m.name.as_str(), m))
-                .collect(),
+            modules,
             components: topology
                 .into_iter()
                 .flat_map(|t| &t.components)
@@ -38,12 +41,22 @@ impl<'a> Names<'a> {
 
     /// The component id and name that own a module.
     pub(super) fn component(&self, module: &str) -> Option<(&'a str, &'a str)> {
-        let id = self.modules.get(module)?.component.as_deref()?;
+        let id = self
+            .modules
+            .get(module)
+            .copied()
+            .flatten()?
+            .component
+            .as_deref()?;
         Some((id, *self.components.get(id)?))
     }
 
     pub(super) fn file(&self, module: &str) -> Option<&'a str> {
-        self.modules.get(module).map(|m| m.path.as_str())
+        self.modules
+            .get(module)
+            .copied()
+            .flatten()
+            .map(|m| m.path.as_str())
     }
 
     /// Whether a name is a module of the topology.
@@ -365,17 +378,6 @@ pub(super) fn section(frame: &Frame, places: &Places, names: &Names<'_>) -> Stri
     );
     for place in &places.shown {
         let block = match &place.kind {
-            Kind::MisplacedClass {
-                module, evidence, ..
-            } => {
-                let (owner, _) = tower(names, module, None, "Defining module");
-                let mut sites = evidence_line(frame, evidence, 5);
-                if sites.is_empty() {
-                    sites.push_str("No source location recorded");
-                }
-                format!("<article class=\"rp-dos\" id=\"x{}\">{}<div class=\"rp-dos__body\">{owner}<p class=\"caption rp-at\">Evidence: {sites}</p></div>{}</article>",
-                    place.number, head(place.number, &one_line(names, place)), violated(frame, names, &place.rules, None))
-            }
             Kind::Import {
                 source,
                 target,
@@ -417,7 +419,6 @@ pub(super) fn section(frame: &Frame, places: &Places, names: &Names<'_>) -> Stri
 /// A place as one line of text, for the list of the exceptions.
 pub(super) fn one_line(names: &Names<'_>, place: &Place) -> String {
     match &place.kind {
-        Kind::MisplacedClass { name, .. } => format!("Misplaced class: {name}"),
         Kind::Cycle(cycle) => {
             let mut owners = cycle
                 .path

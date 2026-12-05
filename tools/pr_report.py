@@ -60,9 +60,9 @@ def steps(base: str) -> list[Step]:
         ),
         Step("types", ("make", "typecheck"), "fix the mypy findings", HEAVY),
         Step(
-            "self-validate",
-            ("make", "self-validate"),
-            "the architecture of the Python source breaks a rule: read the named rule",
+            "self-check",
+            ("make", "self-check"),
+            "read the system result and the self-check log",
             HEAVY,
         ),
         Step(

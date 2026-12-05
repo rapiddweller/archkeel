@@ -11,25 +11,17 @@
 
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
-mod collection;
 mod dartstr;
-mod declarations;
-mod definitions;
 mod directives;
 mod discover;
 mod import_survey;
-mod members;
 mod module;
 mod nesting;
-mod parameters;
 mod parse;
 mod pubspec;
 mod pytext;
 mod records;
-mod resolve;
 mod sdk;
-mod sites;
-mod symbol_survey;
 mod syntax;
 mod tree;
 mod unicode_tables;

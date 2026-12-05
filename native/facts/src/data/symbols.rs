@@ -32,7 +32,6 @@ facts_data! {
         /// The kind of the class.
         [read skip] class_kind: Option<ClassKind>,
         /// The names of the members of the class.
-        [read skip] class_members: Option<Vec<String>>,
         /// True when `__all__` lists the name.
         [read skip] declared_in_all: Option<bool>,
         /// The evidence of the decorators.
@@ -60,6 +59,7 @@ facts_data! {
         /// The instance members that the class writes.
         [read skip] instance_member_writes: Option<Vec<String>>,
         /// The id of the symbol that holds it in the source text.
+        #[schemars(with = "crate::nullable::Nullable<FactId>")]
         [read required] lexical_parent_id: Option<FactId>,
         /// The inventories of the members, by kind.
         [read] member_inventories: Vec<MemberInventory>,
@@ -78,6 +78,7 @@ facts_data! {
         /// The package that holds the module.
         [read] package: PackageName,
         /// The qualified name of the parent symbol.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] parent: Option<String>,
         /// The names of the properties.
         [read skip] property_members: Option<Vec<String>>,
@@ -128,6 +129,7 @@ facts_data! {
         /// The places where the definition is made.
         [read skip] definition_contexts: Option<Vec<DefinitionContext>>,
         /// The id of the symbol that holds it in the source text.
+        #[schemars(with = "crate::nullable::Nullable<FactId>")]
         [read required] lexical_parent_id: Option<FactId>,
         /// The kind of the method.
         [read skip] method_kind: Option<MethodKind>,
@@ -147,9 +149,14 @@ facts_data! {
         [read] package: PackageName,
         /// The parameters in order.
         [read] parameters: Vec<Parameter>,
+        /// Evidence of the text between the parameter parentheses.
+        #[serde(deserialize_with = "crate::envelope::present")]
+        #[schemars(with = "EvidenceId")]
+        [read skip] parameter_list_evidence_id: Option<EvidenceId>,
         /// True when the collector reads each parameter.
         [read skip] parameters_contained: Option<bool>,
         /// The qualified name of the parent symbol.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] parent: Option<String>,
         /// The binding that a property method makes.
         [read skip] property_binding: Option<PropertyBinding>,
@@ -158,7 +165,12 @@ facts_data! {
         /// The parameter that holds the receiver.
         [read skip_nullable] receiver_parameter: Nullable<String>,
         /// The return annotation as written.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] returns: Option<String>,
+        /// Evidence of the written return type tokens.
+        #[serde(deserialize_with = "crate::envelope::present")]
+        #[schemars(with = "EvidenceId")]
+        [read skip] returns_evidence_id: Option<EvidenceId>,
         /// The shape of the written return type.
         [read skip] returns_shape: Option<TypeShape>,
         /// The shape of the function body, as a digest text.
@@ -167,6 +179,10 @@ facts_data! {
         [read skip] shape_nodes: Option<i64>,
         /// True when the collector reads the whole signature.
         [read skip] signature_complete: Option<bool>,
+        /// Evidence of the whole written signature.
+        #[serde(deserialize_with = "crate::envelope::present")]
+        #[schemars(with = "EvidenceId")]
+        [read skip] signature_evidence_id: Option<EvidenceId>,
         /// True when the decorators of the signature are proven.
         [read skip] signature_decorators_proven: Option<bool>,
         /// True when no statement rebinds the name.
@@ -224,6 +240,7 @@ facts_data! {
         /// The parameters, when the value is a callable type.
         [read skip] parameters: Option<Vec<Parameter>>,
         /// The qualified name of the parent symbol.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] parent: Option<String>,
         /// The name with the names of its parents.
         [read] qualified_name: String,
@@ -281,7 +298,6 @@ impl ClassData {
             class_body_control_flow: None,
             class_header_static: true,
             class_kind: Some(class_kind),
-            class_members: None,
             declared_in_all: None,
             decorator_evidence_ids: None,
             decorators: Vec::new(),
@@ -345,16 +361,19 @@ impl CallableData {
             overloaded: None,
             package: header.package,
             parameters: Vec::new(),
+            parameter_list_evidence_id: None,
             parameters_contained: None,
             parent: header.parent,
             property_binding: None,
             qualified_name: header.qualified_name,
             receiver_parameter: Nullable::Absent,
             returns: None,
+            returns_evidence_id: None,
             returns_shape: None,
             shape: None,
             shape_nodes: None,
             signature_complete: Some(false),
+            signature_evidence_id: None,
             signature_decorators_proven: None,
             source_binding_static: None,
             source_binding_unique: Some(header.unique),

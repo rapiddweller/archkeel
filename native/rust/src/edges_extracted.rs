@@ -5,7 +5,7 @@
 //! The invariant of the extraction (AD-352, as `imports.rs` of the TypeScript collector): each
 //! `use` leaf, qualified path and macro call of a file ends as a record, as a gap, or as a local
 //! path that gives no edge. A second count of the tree (`scan_extracted.rs`) must equal the
-//! outcomes that the edges produced (a method call ends in `method_gaps`, #953): each record, gap or local outcome adds one to
+//! outcomes that the edges produced: each record, gap or local outcome adds one to
 //! `Builder::ended`, and a branch that ends nothing adds nothing. A bug that drops one of them is
 //! then a gap named `unextracted`, so it can never read as a complete scan.
 
@@ -19,10 +19,8 @@ impl Builder {
             let tally = module.scan.tally;
             let references = self.ended_references.get(&module.rel).copied().unwrap_or(0);
             let calls = self.ended_calls.get(&module.rel).copied().unwrap_or(0);
-            let methods = self.ended_methods.get(&module.rel).copied().unwrap_or(0);
-            let ended = references.saturating_sub(tally.unseen)
-                + calls.saturating_sub(tally.hidden)
-                + methods.saturating_sub(tally.hidden_methods);
+            let ended =
+                references.saturating_sub(tally.unseen) + calls.saturating_sub(tally.hidden);
             if ended == tally.expected {
                 continue;
             }

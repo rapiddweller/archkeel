@@ -34,15 +34,6 @@ pub(crate) fn record_ids(contract: &Contract) -> BTreeSet<String> {
     let Some(declarations) = &contract.declarations else {
         return ids;
     };
-    ids.extend(texts(declarations.capabilities.iter().map(|item| &item.id)));
-    ids.extend(texts(
-        declarations.review_scopes.iter().map(|item| &item.id),
-    ));
-    ids.extend(texts(
-        declarations.public_commands.iter().map(|item| &item.id),
-    ));
-    ids.extend(texts(declarations.paths.iter().map(|item| &item.id)));
-    ids.extend(texts(declarations.spot_owners.iter().map(|item| &item.id)));
     if let Some(target) = &declarations.uml {
         ids.extend(texts(target.entities.iter().map(|item| &item.id)));
         ids.extend(texts(target.relationships.iter().map(|item| &item.id)));
@@ -76,11 +67,6 @@ pub fn provenance_paths(contract: &Contract) -> BTreeSet<String> {
 
 fn declaration_provenance<'a>(declarations: &'a Declarations, lists: &mut Vec<&'a Vec<String>>) {
     let d = declarations;
-    lists.extend(d.capabilities.iter().map(|item| &item.provenance));
-    lists.extend(d.review_scopes.iter().map(|item| &item.provenance));
-    lists.extend(d.public_commands.iter().map(|item| &item.provenance));
-    lists.extend(d.paths.iter().map(|item| &item.provenance));
-    lists.extend(d.spot_owners.iter().map(|item| &item.provenance));
     lists.extend(d.measurement_budgets.iter().map(|item| &item.provenance));
     lists.extend(
         d.facade_budgets
@@ -100,7 +86,6 @@ fn declaration_provenance<'a>(declarations: &'a Declarations, lists: &mut Vec<&'
         lists.extend(target.scopes.iter().map(|item| &item.provenance));
     }
     lists.push(&d.public_api_provenance);
-    lists.push(&d.context_roots_provenance);
 }
 
 /// The declarations that only a root holds.
@@ -110,18 +95,8 @@ pub(crate) fn unsupported_fields(contract: &Contract) -> Vec<&'static str> {
     };
     let held = |values: Option<usize>| values.is_some_and(|count| count > 0);
     let fields = [
-        ("capabilities", Some(d.capabilities.len())),
-        ("review_scopes", Some(d.review_scopes.len())),
         ("public_api", Some(d.public_api.len())),
         ("public_api_provenance", Some(d.public_api_provenance.len())),
-        ("public_commands", Some(d.public_commands.len())),
-        ("context_roots", Some(d.context_roots.len())),
-        (
-            "context_roots_provenance",
-            Some(d.context_roots_provenance.len()),
-        ),
-        ("paths", Some(d.paths.len())),
-        ("spot_owners", Some(d.spot_owners.len())),
         ("compat", Some(d.compat.len())),
         ("measurement_budgets", Some(d.measurement_budgets.len())),
         ("facade_budgets", d.facade_budgets.as_ref().map(Vec::len)),

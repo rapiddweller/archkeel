@@ -2,6 +2,7 @@ import { cards, element } from "./studio-dom.js";
 import { state } from "./studio-state.js";
 export const proofMarks = {
     proven: ["✓", "Proven"], claim: ["✎", "Claim"], declared: ["◇", "Declared"],
+    recorded: ["◇", "Recorded"], resolved: ["◇", "Resolved"],
     unknown: ["?", "Unknown"], missing: ["×", "Missing"],
 };
 export const reducedStoryMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

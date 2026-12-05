@@ -146,17 +146,17 @@ section_facts! {
 
 section_facts! {
     /// The kinds of the `calls` section.
-    pub enum CallFact in Calls {
+    pub enum CallFact in Calls with CallData {
         /// The calls of one scope.
-        Calls(CallData),
+        Calls,
         /// A call.
-        Call(CallData),
+        Call,
         /// A call with one proven target.
-        ResolvedCall(CallData),
+        ResolvedCall,
         /// A call with a target that is only partly proven.
-        PartiallyResolvedCall(CallData),
+        PartiallyResolvedCall,
         /// A call with no proven target.
-        UnresolvedCall(CallData),
+        UnresolvedCall,
     }
 }
 
@@ -324,24 +324,29 @@ impl FactData for GapFact {
         kind: &str,
         deserializer: D,
     ) -> Result<Self, D::Error> {
-        let make = match Kind::parse(kind) {
-            Some(Kind::CollectionGap) => GapFact::CollectionGap,
-            Some(Kind::SourceResolutionGap) => GapFact::SourceResolutionGap,
-            Some(Kind::DynamicImportLimit) => GapFact::DynamicImportLimit,
-            Some(Kind::PrivateAttributeAccessLimit) => GapFact::PrivateAttributeAccessLimit,
+        match Kind::parse(kind) {
+            Some(Kind::CollectionGap) => {
+                Ok(Self::CollectionGap(GapData::deserialize(deserializer)?))
+            }
+            Some(Kind::SourceResolutionGap) => Ok(Self::SourceResolutionGap(GapData::deserialize(
+                deserializer,
+            )?)),
+            Some(Kind::DynamicImportLimit) => Ok(Self::DynamicImportLimit(GapData::deserialize(
+                deserializer,
+            )?)),
+            Some(Kind::PrivateAttributeAccessLimit) => Ok(Self::PrivateAttributeAccessLimit(
+                GapData::deserialize(deserializer)?,
+            )),
             _ => match ExceptionName::parse(kind) {
                 Some(exception) => {
                     let data = GapData::deserialize(deserializer)?;
-                    return Ok(GapFact::ExceptionGap { exception, data });
+                    Ok(Self::ExceptionGap { exception, data })
                 }
-                None => {
-                    return Err(D::Error::custom(format!(
-                        "the kind {kind} is not a gap kind"
-                    )))
-                }
+                None => Err(D::Error::custom(format!(
+                    "the kind {kind} is not a gap kind"
+                ))),
             },
-        };
-        GapData::deserialize(deserializer).map(make)
+        }
     }
 
     fn variants(generator: &mut SchemaGenerator) -> Vec<(Value, Schema)> {
@@ -388,37 +393,17 @@ pub enum Section {
 }
 
 impl Section {
-    /// The name of the section on the wire.
-    /// The value invariants of each record of the section (`Record::invariants`). Each fact
-    /// type reads its own section (`IntoSection::records`), so a new section must list its type.
+    /// Check the value invariants of each record in the section.
     pub fn invariants(&self) -> Result<(), &'static str> {
-        fn each<D: IntoSection>(section: &Section) -> Result<(), &'static str> {
-            D::records(section)
-                .unwrap_or_default()
-                .iter()
-                .try_for_each(Record::invariants)
-        }
-        type Check = fn(&Section) -> Result<(), &'static str>;
-        let checks: [Check; 8] = [
-            each::<ImportFact>,
-            each::<SymbolFact>,
-            each::<CallFact>,
-            each::<ReferenceFact>,
-            each::<BindingFact>,
-            each::<ConstructFact>,
-            each::<SignalFact>,
-            each::<GapFact>,
-        ];
-        // Exhaustive on purpose: a new section fails to compile here until `checks` names it.
         match self {
-            Section::Imports(_)
-            | Section::Symbols(_)
-            | Section::Calls(_)
-            | Section::References(_)
-            | Section::Bindings(_)
-            | Section::Constructs(_)
-            | Section::TypingSignals(_)
-            | Section::Unknowns(_) => checks.iter().try_for_each(|check| check(self)),
+            Section::Imports(records) => records.iter().try_for_each(Record::invariants),
+            Section::Symbols(records) => records.iter().try_for_each(Record::invariants),
+            Section::Calls(records) => records.iter().try_for_each(Record::invariants),
+            Section::References(records) => records.iter().try_for_each(Record::invariants),
+            Section::Bindings(records) => records.iter().try_for_each(Record::invariants),
+            Section::Constructs(records) => records.iter().try_for_each(Record::invariants),
+            Section::TypingSignals(records) => records.iter().try_for_each(Record::invariants),
+            Section::Unknowns(records) => records.iter().try_for_each(Record::invariants),
         }
     }
 

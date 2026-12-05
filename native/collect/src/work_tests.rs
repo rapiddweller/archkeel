@@ -3,12 +3,33 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use crate::tests::{identity, repository};
+use crate::tests::{identity, repository, scan};
+use serde_json::json;
 
 // The two limits of AD-420 as the tests state them. A drift of the real limit fails the tests that
 // run a scan to the exact byte below and above the cap.
 const NESTING_CAP: usize = 512;
 const SCAN_BYTES_CAP: u64 = 64 << 20;
+
+#[test]
+fn preparation_timing_includes_the_producer() {
+    let root = repository("H-typescript");
+    let calls = std::cell::Cell::new(0);
+    let clock = || {
+        calls.set(calls.get() + 1);
+        Duration::from_millis(calls.get())
+    };
+    let scanned = LanguagePrepared::prepare(
+        &identity(root.to_str().unwrap()),
+        Some(1 << 26),
+        Some(&clock),
+        false,
+    )
+    .unwrap()
+    .collect(Some(&clock), false)
+    .unwrap();
+    assert_eq!(scanned.prepared, Duration::from_millis(2));
+}
 
 /// The bytes of every input that a reply names: the distinct input that the scan charged.
 fn input_bytes(root: &str, reply: &archkeel_facts::envelope::Reply) -> u64 {
@@ -29,10 +50,7 @@ fn a_typescript_corpus_project_below_both_bounds_keeps_byte_equal_reply() {
     let root = repository("H-typescript");
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
-    assert_eq!(
-        crate::tests::binary_bytes(&request),
-        serde_json::to_vec(scanned.reply.reply()).unwrap()
-    );
+    crate::tests::check_typescript_source_facts(&request, scanned.reply.reply());
 }
 
 #[test]
@@ -48,8 +66,7 @@ fn a_file_just_below_the_byte_cap_keeps_every_fact() {
     std::fs::write(&path, &source).unwrap();
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
-    let before = crate::tests::binary_bytes(&request);
-    assert_eq!(before, serde_json::to_vec(scanned.reply.reply()).unwrap());
+    crate::tests::check_typescript_source_facts(&request, scanned.reply.reply());
     std::fs::write(path, above).unwrap();
     let refusal = scan(&identity(root.to_str().unwrap()), 1 << 26)
         .err()
@@ -69,16 +86,19 @@ fn measure_scan_input_from_public_corpus_roots() {
         serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
     for (name, path, config_path) in cases {
         let root = crate::repository::Root::of(&path).unwrap();
-        let Ok(config) = read_config(&root, &config_path) else {
+        let Ok((_, config)) = read_config(root, &config_path, Some(1 << 26)) else {
             continue;
         };
         let identity = Identity {
             config: &config_path,
             ..identity(&path)
         };
-        let request = serde_json::to_vec(&request(&identity, &config)).unwrap();
+        let prepared =
+            LanguagePrepared::prepare(&identity, Some(1 << 26), None::<&fn() -> Duration>, false)
+                .unwrap();
+        let request = serde_json::to_vec(&prepared.request.request).unwrap();
         let profile = config.profile;
-        let reply = run::isolated(move || reply_of(profile, &request).unwrap()).unwrap();
+        let reply = reply_of(profile, &request).unwrap();
         let distinct = input_bytes(&path, &reply);
         println!(
             "SCAN_INPUT {}",
@@ -92,8 +112,7 @@ fn measure_scan_input_from_public_corpus_roots() {
 }
 
 fn guarded_rust(root: &str, request: &[u8]) -> (archkeel_facts::envelope::Reply, u64) {
-    let request = request.to_vec();
-    let reply = run::isolated(move || reply_of(Profile::Rust, &request).unwrap()).unwrap();
+    let reply = reply_of(Profile::Rust, request).unwrap();
     let charged = input_bytes(root, &reply);
     (reply, charged)
 }

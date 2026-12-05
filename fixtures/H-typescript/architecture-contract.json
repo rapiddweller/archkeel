@@ -4,7 +4,6 @@
     {
       "id": "COMP-APP",
       "label": "app",
-      "role": "component",
       "packages": [
         "shop.src.main_x2e_ts"
       ],
@@ -31,12 +30,11 @@
     {
       "id": "COMP-PRESENTATION",
       "label": "presentation",
-      "role": "component",
       "packages": [
         "shop.src.presentation"
       ],
       "public": [
-        "shop.src.presentation"
+        "shop.src.presentation.page_x2e_ts"
       ],
       "responsibilities": ["Present user-facing flows and translate user actions into domain operations."],
       "forbidden_responsibilities": [],
@@ -54,12 +52,11 @@
     {
       "id": "COMP-DATA",
       "label": "data",
-      "role": "component",
       "packages": [
         "shop.src.data"
       ],
       "public": [
-        "shop.src.data"
+        "shop.src.data.local_x2e_ts"
       ],
       "responsibilities": ["Persist and retrieve domain data through external systems."],
       "forbidden_responsibilities": [],
@@ -77,12 +74,12 @@
     {
       "id": "COMP-DOMAIN",
       "label": "domain",
-      "role": "component",
       "packages": [
         "shop.src.domain"
       ],
       "public": [
-        "shop.src.domain"
+        "shop.src.domain.index_x2e_ts",
+        "shop.src.domain.repository_x2e_ts"
       ],
       "responsibilities": ["Define shop concepts and enforce business rules independently of storage and presentation."],
       "forbidden_responsibilities": [],

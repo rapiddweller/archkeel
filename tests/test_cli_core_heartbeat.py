@@ -1,0 +1,84 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""AD-2380: the shell stops the core after a silence, not after a fixed total time."""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from archkeel.cli import native_scan
+from archkeel.cli.core_json import CoreError
+
+
+def _core(tmp_path: Path, body: str) -> str:
+    binary = tmp_path / "core"
+    binary.write_text(f"#!{sys.executable}\nimport sys, time\nsys.stdin.read()\n{body}")
+    binary.chmod(0o755)
+    return str(binary)
+
+
+def test_a_core_that_beats_outlives_the_silence_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 0.4)
+    body = (
+        "for _ in range(8):\n"
+        "    sys.stderr.write('archkeel-core-heartbeat\\n'); sys.stderr.flush(); time.sleep(0.1)\n"
+        "sys.stdout.write('frame')\n"
+    )
+    sink: list[bytes] = []
+    out, code = native_scan.exchange(_core(tmp_path, body), "scan", b"{}", sink)
+    assert (out, code) == (b"frame", 0)
+    assert sink == [b""]  # the heartbeat lines are no standard error text
+
+
+def test_a_silent_core_is_stopped_after_the_silence_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 0.3)
+    with pytest.raises(CoreError, match="silence"):
+        native_scan.exchange(_core(tmp_path, "time.sleep(60)\n"), "scan", b"{}")
+
+
+def test_a_core_that_moves_once_and_hangs_is_stopped_after_the_silence_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 0.3)
+    body = "sys.stderr.write('archkeel-core-heartbeat\\n'); sys.stderr.flush(); time.sleep(60)\n"
+    with pytest.raises(CoreError, match="silence"):
+        native_scan.exchange(_core(tmp_path, body), "scan", b"{}")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_timeout_stops_the_core_child(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 0.5)
+    pid_file = tmp_path / "child.pid"
+    body = (
+        "import subprocess\n"
+        f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+        "child.wait()\n"
+    )
+    with pytest.raises(CoreError, match="silence"):
+        native_scan.exchange(_core(tmp_path, body), "scan", b"{}")
+    pid = int(pid_file.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    os.kill(pid, 9)
+    pytest.fail("the child survived the core timeout")
+
+
+def test_a_refusal_keeps_its_message_beside_heartbeats(tmp_path: Path) -> None:
+    body = "sys.stderr.write('archkeel-core-heartbeat\\nno\\n'); sys.exit(2)\n"
+    with pytest.raises(CoreError, match="refused the request.*no"):
+        native_scan.exchange(_core(tmp_path, body), "scan", b"{}")

@@ -31,7 +31,10 @@ pub(super) struct Scope {
     kind: Kind,
     imported: HashMap<String, Vec<String>>,
     other: HashSet<String>,
-    aliases: HashMap<String, Vec<String>>,
+    assigned: HashSet<String>,
+    local: HashSet<String>,
+    parameters: HashSet<String>,
+    object_bases: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -57,7 +60,10 @@ impl Scope {
             binds.visit_stmt(stmt);
         }
         if let Some(parameters) = parameters {
-            binds.other.extend(parameter_names(parameters));
+            let names: Vec<_> = parameter_names(parameters).collect();
+            binds.other.extend(names.iter().cloned());
+            binds.parameters.extend(names.iter().cloned());
+            binds.local.extend(names);
         }
         binds.scope(kind)
     }
@@ -68,12 +74,20 @@ impl Scope {
         binds
             .other
             .extend(parameters.into_iter().flat_map(parameter_names));
+        binds
+            .local
+            .extend(parameters.into_iter().flat_map(parameter_names));
+        binds
+            .parameters
+            .extend(parameters.into_iter().flat_map(parameter_names));
         binds.visit_expr(body);
         binds.scope(Kind::Function)
     }
 
     /// The scope of a comprehension: its targets.
-    pub(super) fn comprehension(generators: &[Comprehension]) -> Self {
+    pub(super) fn comprehension<'a>(
+        generators: impl IntoIterator<Item = &'a Comprehension>,
+    ) -> Self {
         let mut binds = Binds::default();
         for generator in generators {
             binds.visit_expr(&generator.target);
@@ -105,6 +119,9 @@ pub(super) fn definition<'a>(
             for decorator in &node.decorator_list {
                 walk.visit_decorator(decorator);
             }
+            if let Some(params) = &node.type_params {
+                walk.visit_type_params(params);
+            }
             walk.visit_parameters(&node.parameters);
             if let Some(returns) = &node.returns {
                 walk.visit_annotation(returns);
@@ -115,6 +132,9 @@ pub(super) fn definition<'a>(
         Stmt::ClassDef(node) => {
             for decorator in &node.decorator_list {
                 walk.visit_decorator(decorator);
+            }
+            if let Some(params) = &node.type_params {
+                walk.visit_type_params(params);
             }
             if let Some(arguments) = &node.arguments {
                 walk.visit_arguments(arguments);
@@ -131,38 +151,41 @@ pub(super) fn resolve(stack: &[Scope], name: &str) -> Resolved {
     owner(stack, name).map_or(Resolved::Unbound, |at| stack[at].decide(name))
 }
 
-/// An import origin in the name's own scope, also through one assignment alias.
-pub(super) fn may_read_import(stack: &[Scope], name: &str, origin: &str) -> bool {
+pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
+    if stack
+        .last()
+        .is_some_and(|scope| scope.global.contains(name) || scope.nonlocal.contains(name))
+    {
+        return true;
+    }
+    owner(stack, name).is_none_or(|at| {
+        let scope = &stack[at];
+        !scope.local.contains(name)
+            || scope.assigned.contains(name)
+            || scope.parameters.contains(name)
+            || scope.imported.contains_key(name)
+            || scope.imported.contains_key("*")
+            || (scope.object_bases.contains(name) && !unbound(&stack[..=at], "object"))
+    })
+}
+
+/// A name bound only by written imports of this origin in its lexical scope.
+pub(super) fn imports(stack: &[Scope], name: &str, origin: &str) -> bool {
     let Some(at) = owner(stack, name) else {
         return false;
     };
     let scope = &stack[at];
-    scope.imports(name, origin)
-        || alias_reads_import(stack, at, name, origin)
-        // Class bodies can read the module binding before their own store.
-        || (scope.kind == Kind::Class
-            && stack.first().is_some_and(|module| module.imports(name, origin)))
-}
-
-fn alias_reads_import(stack: &[Scope], at: usize, name: &str, origin: &str) -> bool {
-    let defining_scopes = &stack[..=at];
-    stack[at]
-        .aliases
-        .get(name)
-        .into_iter()
-        .flatten()
-        .any(|source| {
-            owner(defining_scopes, source)
-                .is_some_and(|alias_at| defining_scopes[alias_at].imports(source, origin))
+    !scope.imported.contains_key("*")
+        && scope.decide(name) == Resolved::Imported
+        && scope.imported.get(name).is_some_and(|origins| {
+            !origins.is_empty() && origins.iter().all(|found| found == origin)
         })
 }
 
-impl Scope {
-    fn imports(&self, name: &str, origin: &str) -> bool {
-        self.imported
-            .get(name)
-            .is_some_and(|origins| origins.iter().any(|found| found == origin))
-    }
+/// A star import can replace an otherwise unbound builtin name.
+pub(super) fn unbound(stack: &[Scope], name: &str) -> bool {
+    resolve(stack, name) == Resolved::Unbound
+        && stack.iter().all(|scope| !scope.imported.contains_key("*"))
 }
 
 fn owner(stack: &[Scope], name: &str) -> Option<usize> {
@@ -200,7 +223,10 @@ fn parameter_names(parameters: &Parameters) -> impl Iterator<Item = String> + '_
 struct Binds {
     imported: HashMap<String, Vec<String>>,
     other: HashSet<String>,
-    aliases: HashMap<String, Vec<String>>,
+    assigned: HashSet<String>,
+    local: HashSet<String>,
+    parameters: HashSet<String>,
+    object_bases: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
 }
@@ -211,18 +237,12 @@ impl Binds {
             kind,
             imported: self.imported,
             other: self.other,
-            aliases: self.aliases,
+            assigned: self.assigned,
+            local: self.local,
+            parameters: self.parameters,
+            object_bases: self.object_bases,
             global: self.global,
             nonlocal: self.nonlocal,
-        }
-    }
-
-    fn alias(&mut self, target: &Expr, value: &Expr) {
-        if let (Expr::Name(target), Expr::Name(value)) = (target, value) {
-            self.aliases
-                .entry(target.id.to_string())
-                .or_default()
-                .push(value.id.to_string());
         }
     }
 }
@@ -230,8 +250,50 @@ impl Binds {
 impl<'a> Visitor<'a> for Binds {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(node) => drop(self.other.insert(node.name.to_string())),
-            Stmt::ClassDef(node) => drop(self.other.insert(node.name.to_string())),
+            Stmt::FunctionDef(node) => {
+                self.other.insert(node.name.to_string());
+                if !self.local.insert(node.name.to_string()) || !node.decorator_list.is_empty() {
+                    self.assigned.insert(node.name.to_string());
+                }
+                for decorator in &node.decorator_list {
+                    self.visit_decorator(decorator);
+                }
+                if let Some(params) = &node.type_params {
+                    self.visit_type_params(params);
+                }
+                self.visit_parameters(&node.parameters);
+                if let Some(returns) = &node.returns {
+                    self.visit_annotation(returns);
+                }
+            }
+            Stmt::ClassDef(node) => {
+                self.other.insert(node.name.to_string());
+                if node.arguments.as_ref().is_some_and(|arguments| {
+                    matches!(arguments.args.as_slice(), [Expr::Name(name)] if name.id.as_str() == "object")
+                }) {
+                    self.object_bases.insert(node.name.to_string());
+                }
+                let plain_bases = node.arguments.as_ref().is_none_or(|arguments| {
+                    arguments.keywords.is_empty()
+                        && (arguments.args.is_empty()
+                            || matches!(arguments.args.as_slice(), [Expr::Name(name)] if name.id.as_str() == "object"))
+                });
+                if !self.local.insert(node.name.to_string())
+                    || !node.decorator_list.is_empty()
+                    || !plain_bases
+                {
+                    self.assigned.insert(node.name.to_string());
+                }
+                for decorator in &node.decorator_list {
+                    self.visit_decorator(decorator);
+                }
+                if let Some(params) = &node.type_params {
+                    self.visit_type_params(params);
+                }
+                if let Some(arguments) = &node.arguments {
+                    self.visit_arguments(arguments);
+                }
+            }
             Stmt::Import(node) => {
                 for alias in &node.names {
                     let full = alias.name.as_str();
@@ -256,18 +318,6 @@ impl<'a> Visitor<'a> for Binds {
                     );
                 }
             }
-            Stmt::Assign(node) => {
-                for target in &node.targets {
-                    self.alias(target, &node.value);
-                }
-                visitor::walk_stmt(self, stmt);
-            }
-            Stmt::AnnAssign(node) => {
-                if let Some(value) = &node.value {
-                    self.alias(&node.target, value);
-                }
-                visitor::walk_stmt(self, stmt);
-            }
             Stmt::Global(node) => self
                 .global
                 .extend(node.names.iter().map(ToString::to_string)),
@@ -281,16 +331,18 @@ impl<'a> Visitor<'a> for Binds {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Name(node) if !node.ctx.is_load() => drop(self.other.insert(node.id.to_string())),
-            Expr::Named(node) => {
-                self.alias(&node.target, &node.value);
-                visitor::walk_expr(self, expr);
+            Expr::Name(node) if !node.ctx.is_load() => {
+                self.other.insert(node.id.to_string());
+                self.assigned.insert(node.id.to_string());
             }
-            // A lambda is a scope of its own.
-            Expr::Lambda(_) => {}
+            Expr::Lambda(node) => {
+                if let Some(parameters) = &node.parameters {
+                    self.visit_parameters(parameters);
+                }
+            }
             // A comprehension binds its targets; a walrus in it binds in this scope.
             Expr::ListComp(_) | Expr::SetComp(_) | Expr::DictComp(_) | Expr::Generator(_) => {
-                let mut walrus = Walrus(&mut self.other);
+                let mut walrus = Walrus(&mut self.other, &mut self.assigned);
                 walrus.visit_expr(expr);
             }
             _ => visitor::walk_expr(self, expr),
@@ -300,6 +352,8 @@ impl<'a> Visitor<'a> for Binds {
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
         let ExceptHandler::ExceptHandler(node) = handler;
         self.other
+            .extend(node.name.as_ref().map(ToString::to_string));
+        self.assigned
             .extend(node.name.as_ref().map(ToString::to_string));
         visitor::walk_except_handler(self, handler);
     }
@@ -312,20 +366,26 @@ impl<'a> Visitor<'a> for Binds {
             _ => None,
         };
         self.other.extend(name.map(ToString::to_string));
+        self.assigned.extend(name.map(ToString::to_string));
         visitor::walk_pattern(self, pattern);
     }
 }
 
 /// The walrus targets of a comprehension, which bind in the enclosing scope.
-struct Walrus<'s>(&'s mut HashSet<String>);
+struct Walrus<'s>(&'s mut HashSet<String>, &'s mut HashSet<String>);
 
 impl<'a> Visitor<'a> for Walrus<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Lambda(_) => {}
+            Expr::Lambda(node) => {
+                if let Some(parameters) = &node.parameters {
+                    self.visit_parameters(parameters);
+                }
+            }
             Expr::Named(node) => {
                 if let Expr::Name(target) = &*node.target {
                     self.0.insert(target.id.to_string());
+                    self.1.insert(target.id.to_string());
                 }
                 self.visit_expr(&node.value);
             }

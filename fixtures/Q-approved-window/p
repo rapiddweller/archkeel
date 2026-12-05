@@ -1,0 +1,7 @@
+# Target
+
+<!-- archkeel-component-graph -->
+```mermaid
+graph TD
+    client --> service
+```

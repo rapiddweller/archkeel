@@ -97,18 +97,6 @@ const CASES: &[Case] = &[
         problems: &[],
     },
     Case {
-        name: "script_env",
-        files: &[("tsconfig.json", "{\"compilerOptions\":{\"noLib\":true,\"lib\":[\"es2020\"]},\"archkeel\":{\"scriptHost\":\"x\",\"scriptProviders\":[{\"source\":\"a\",\"provenance\":\"a\"},{\"source\":\"a\",\"provenance\":\"a\"},{\"source\":\"/a\",\"provenance\":\"b\"}]}}")],
-        partial: true,
-        resolution: "node10",
-        resolve_json: false,
-        base_url: None,
-        paths: &[],
-        paths_base: ".",
-        unmodeled: &[],
-        problems: &["Archkeel script host is not supported", "Archkeel script provider is declared more than once", "Archkeel script provider needs two snapshot-relative paths", "Compiler option 5053: 'lib' cannot be specified with 'noLib'."],
-    },
-    Case {
         name: "parent_base",
         files: &[("tsconfig.json", "{\"extends\":\"./configs/base.json\"}"), ("configs/base.json", "{\"compilerOptions\":{\"baseUrl\":\".\",\"paths\":{\"a\":[\"a.ts\"]},\"module\":\"nodenext\"}}")],
         partial: false,

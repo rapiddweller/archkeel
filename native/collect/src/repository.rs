@@ -27,8 +27,43 @@ const MAX_DEPTH: usize = 256;
 const MAX_TOTAL_BYTES: u64 = 1 << 30;
 
 /// The repository root: a canonical absolute directory.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Root(PathBuf);
+
+/// Root contract bytes and the repository boundary for its mounts.
+#[derive(Debug)]
+pub struct ContractFiles {
+    pub(crate) root: Root,
+    /// The repository path and bytes of the root contract.
+    pub file: (String, Vec<u8>),
+}
+
+impl ContractFiles {
+    pub(crate) fn read(root: Root, path: String, budget: u64) -> Result<Self, Refusal> {
+        let bytes = match root.read(&path, budget) {
+            Ok(Some((_, bytes))) => bytes,
+            Ok(None) => {
+                return Err(Refusal::contract(format!(
+                    "the core cannot read the contract {path}"
+                )))
+            }
+            Err(Over(path)) => {
+                return Err(Refusal::contract(format!(
+                    "{path} holds more than {budget} bytes"
+                )))
+            }
+        };
+        Ok(Self {
+            root,
+            file: (path, bytes),
+        })
+    }
+
+    /// Read a mount through the same bounded repository reader as the root contract.
+    pub fn read_inside(&self, path: &str, budget: u64) -> Result<Option<(String, Vec<u8>)>, Over> {
+        self.root.read(path, budget)
+    }
+}
 
 /// Only disk paths with ordinary Win32 names can lose their verbatim prefix (AD-442).
 #[cfg(any(windows, test))]

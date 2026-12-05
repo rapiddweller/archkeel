@@ -317,19 +317,21 @@ def test_isinstance_after_a_local_annotation_keeps_the_runtime_read(
     root = _root(tmp_path, source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert {"path": "src/app/consumer.py", "line": 5} in sites
 
 
-def test_a_declared_trojan_horse_site_passes_under_its_declaration(
+def test_a_declaration_does_not_close_an_attribute_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = "def read(n):\n    return getattr(read, n)\n"
     root = _root(tmp_path / "a", source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
 
     declared = [
         {
@@ -345,5 +347,6 @@ def test_a_declared_trojan_horse_site_passes_under_its_declaration(
     ]
     root = _root(tmp_path / "b", source, "3.20.0", declared)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert frame["trojan_horse_reach"][0]["id"] == "T-1", frame

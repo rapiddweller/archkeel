@@ -4,7 +4,6 @@
     {
       "id": "host-runtime",
       "label": "Host and runtime composition",
-      "role": "component",
       "packages": [],
       "public": [
         "app",
@@ -67,7 +66,6 @@
     {
       "id": "http-interface",
       "label": "RealWorld HTTP interface",
-      "role": "component",
       "packages": [],
       "public": [
         "app.api",
@@ -181,7 +179,6 @@
     {
       "id": "product-policy",
       "label": "Product policy and identity services",
-      "role": "component",
       "packages": [],
       "public": [
         "app.services",
@@ -235,7 +232,6 @@
     {
       "id": "product-contracts",
       "label": "Product and wire contracts",
-      "role": "component",
       "packages": [],
       "public": [
         "app.models",
@@ -300,7 +296,6 @@
     {
       "id": "postgres-adapter",
       "label": "PostgreSQL persistence adapter",
-      "role": "component",
       "packages": [],
       "public": [
         "app.db",

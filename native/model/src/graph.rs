@@ -10,11 +10,8 @@
 //! The macro bodies are typed rows of the split (`MacroBody`): the fan counts of the modules
 //! read them while the graph is derived, and nothing reads them after.
 
-use std::collections::HashMap;
-
-use archkeel_facts::envelope::{Facts, Target};
+use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_facts::{FactData, ImportFact, Section};
 use archkeel_store::Ingested;
 
 use crate::constructs::Constructs;
@@ -32,24 +29,21 @@ use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
 
-mod call_inventory;
 mod written;
 
-pub(crate) use call_inventory::CallInventory;
-pub use call_inventory::ExactCall;
-pub(crate) use written::DoorInventory;
+pub use written::DoorInventory;
 
 /// The reply part of the model of one run.
 #[derive(Debug)]
 pub struct Graph {
     modules: Table<ModuleId, Module>,
     packages: Table<PackageId, Package>,
-    incomplete: Option<Incomplete>,
+    incomplete: Vec<Incomplete>,
     gaps: Vec<crate::gaps::CoverageGap>,
     windows: std::collections::BTreeMap<String, crate::gaps::Window>,
+    linked: bool,
     settings: Settings,
     imports: Vec<Import>,
-    receiver_publications: HashMap<String, String>,
     fixed_runtime_loads: Vec<FixedRuntimeLoad>,
     /// The names that the records of the reply bind or declare (AD-668, AD-1048).
     names: crate::imports::Names,
@@ -68,11 +62,8 @@ pub struct Graph {
     constructs: Constructs,
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
-    /// Type shapes for `boundary_types`, when the collector provides them (AD-550).
-    boundary: Option<crate::boundary_facts::BoundaryFacts>,
-    placement: Option<Vec<crate::placement_facts::Class>>,
-    exact_calls: Option<CallInventory>,
     written_doors: Option<DoorInventory>,
+    configuration_imports: Option<Vec<std::ops::Range<usize>>>,
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
@@ -81,7 +72,7 @@ pub struct Graph {
 impl Graph {
     /// Derive the reply part of a model from a validated reply and the settings of the shell.
     pub fn derive(reply: &Ingested, settings: Settings) -> Result<Graph, Reason> {
-        Self::derive_for(reply, settings, &Needs::default())
+        Self::derive_for(reply, settings, &Needs::default(), TrojanHorses::default())
     }
 
     /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
@@ -91,10 +82,20 @@ impl Graph {
         reply: &Ingested,
         settings: Settings,
         needs: &Needs,
+        reach: TrojanHorses,
     ) -> Result<Graph, Reason> {
         let facts = admitted(reply, &settings)?;
-        let live = settings.producer() == Producer::Trusted;
-        let mut graph = Self::from_facts(facts, reply.analysis_capabilities(), settings, needs)?;
+        let mut graph = Self::from_facts(
+            facts,
+            reply.analysis_capabilities(),
+            settings,
+            reach,
+            reply.linked(),
+        )?;
+        graph.linked = reply.linked();
+        if !reply.linked() {
+            graph.observed.scope_premise = None;
+        }
         if needs.symbols() && graph.observed.analysis.symbol_facts {
             graph.symbols = Some(crate::symbol_table::derive(
                 facts,
@@ -105,36 +106,6 @@ impl Graph {
         if needs.published() {
             graph.published = Some(crate::published_items::items(facts));
         }
-        if needs.boundary() && graph.observed.analysis.type_shapes {
-            graph.boundary = Some(crate::boundary_facts::BoundaryFacts::derive(facts));
-        }
-        if needs.placement() && graph.observed.analysis.symbol_facts {
-            graph.placement = Some(crate::placement_facts::classes(facts));
-        }
-        if live && needs.call_owner() {
-            graph.exact_calls = call_inventory::direct_calls(facts, reply.call_owners());
-        }
-        if live {
-            graph.written_doors = facts.written_sites.as_ref().map(DoorInventory::read);
-        }
-        if live && facts.type_reach.is_some() {
-            graph.receiver_publications = facts
-                .sections
-                .iter()
-                .filter_map(|section| match section {
-                    Section::Imports(records) => Some(records),
-                    _ => None,
-                })
-                .flatten()
-                .filter(|record| matches!(record.data, ImportFact::SelectedImpl(_)))
-                .filter_map(|record| {
-                    Some((
-                        record.id.as_str().to_owned(),
-                        record.data.data().receiver_publication.clone()?,
-                    ))
-                })
-                .collect();
-        }
         Ok(graph)
     }
 
@@ -142,27 +113,42 @@ impl Graph {
         facts: &Facts,
         analysis: AnalysisCapabilities,
         settings: Settings,
-        needs: &Needs,
+        mut trojan_horses: TrojanHorses,
+        linked: bool,
     ) -> Result<Graph, Reason> {
         let settings = settings.bound(&facts.adapter.name, facts.profile.as_str());
         let (modules, packages) = modules::tables(&facts.files)?;
         // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
-        let mut trojan_horses = door_reach::matched(needs.trojan_horses(), facts, &settings);
-        let mut split = imports::split(facts, analysis.target_marks, |gap| {
-            trojan_horses.of_gap(gap).is_some()
-        });
-        split.imports.extend(trojan_horses.take_imports());
-        split.names.declared = crate::published_items::declared(facts);
+        let written_doors = if linked && settings.producer() == Producer::Trusted {
+            facts.written_sites.as_ref().map(DoorInventory::read)
+        } else {
+            None
+        };
+        let (split, configuration_imports) =
+            import_inputs(facts, analysis, written_doors.as_ref(), &mut trojan_horses);
+        let builtins = imports::builtins(facts, &settings, &split.imports);
         let (module_edges, package_edges) =
             edges::both(&facts.files, &split.imports, settings.namespace());
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
-        let cycles = cycles::cycles(
-            &modules,
-            &packages,
-            (&module_measured, &module_edges),
-            (&package_measured, &package_edges),
-        );
+        let cycles = if let Some(configurations) = &configuration_imports {
+            cycles::compiled(
+                &modules,
+                &packages,
+                &facts.files,
+                settings.namespace(),
+                configurations
+                    .iter()
+                    .map(|range| &split.imports[range.clone()]),
+            )
+        } else {
+            cycles::cycles(
+                &modules,
+                &packages,
+                (&module_measured, &module_edges),
+                (&package_measured, &package_edges),
+            )
+        };
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
             modules.iter().map(|(_, module)| module.name()).collect();
@@ -173,15 +159,9 @@ impl Graph {
             Producer::Trusted | Producer::External => None,
         };
         let mut observed = observed::observed(facts, analysis, &classes, live_target);
+        crate::pair_gaps::measure_module_cycles(&mut observed.pair_gaps, &names, &split.imports);
         let windows = if settings.door_rules() {
-            crate::gaps::windows(
-                facts,
-                &classes,
-                |name| names.contains(name),
-                &trojan_horses,
-                needs,
-                &settings.pattern_inputs,
-            )
+            crate::gaps::windows(facts, &classes, |name| names.contains(name))
         } else {
             std::collections::BTreeMap::new()
         };
@@ -190,17 +170,17 @@ impl Graph {
         });
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
         drop(names);
-        let constructs = Constructs::derive(facts, settings.producer() == Producer::Trusted)?;
+        let constructs = Constructs::derive(facts);
         Ok(Graph {
-            symbol_counts: symbol_counts(facts, &modules),
+            symbol_counts: modules::symbol_counts(facts, &modules),
             modules,
             packages,
             incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown.len()),
             gaps,
             windows,
+            linked: false,
             settings,
             imports: split.imports,
-            receiver_publications: HashMap::new(),
             fixed_runtime_loads: split.fixed_runtime_loads,
             names: split.names,
             macro_bodies: split
@@ -220,13 +200,11 @@ impl Graph {
             package_measures: package_measured.measures,
             cycles,
             observed,
-            builtins: builtins(facts),
+            builtins,
             constructs,
             symbols: None,
-            boundary: None,
-            placement: None,
-            exact_calls: None,
-            written_doors: None,
+            written_doors,
+            configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,
         })
@@ -237,12 +215,30 @@ impl Graph {
         &self.trojan_horses
     }
 
-    pub(crate) fn exact_calls(&self) -> Option<&CallInventory> {
-        self.exact_calls.as_ref()
+    /// The compiler's written sites and their bound imports, when supplied.
+    pub fn written_doors(&self) -> Option<&DoorInventory> {
+        self.written_doors.as_ref()
     }
 
-    pub(crate) fn written_doors(&self) -> Option<&DoorInventory> {
-        self.written_doors.as_ref()
+    /// Written entries with a unique binding in their compiler configuration.
+    pub fn written_named_uses(
+        &self,
+    ) -> impl Iterator<Item = (&Import, &archkeel_facts::door::Binding, Option<&str>, bool)> {
+        self.written_doors
+            .iter()
+            .flat_map(DoorInventory::named_uses)
+    }
+
+    pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
+        self.configuration_imports
+            .iter()
+            .flatten()
+            .map(|range| (range.start, &self.imports[range.clone()]))
+            .chain(
+                self.configuration_imports
+                    .is_none()
+                    .then_some((0, self.imports.as_slice())),
+            )
     }
 
     /// The modules of the reply, in the order of the reply.
@@ -298,15 +294,9 @@ impl Graph {
         self.packages.get(module.package()).map(Package::name)
     }
 
-    /// What the reply proves not seen, if anything. It can only give UNKNOWN, never PASS.
-    pub fn incomplete(&self) -> Option<Incomplete> {
-        self.incomplete
-    }
-
-    /// True when the only thing that the reply proves not seen is a set of unresolved imports that
-    /// no gap names: an unknown edge, and no unknown file (AD-1560).
-    pub fn only_unknown_imports(&self) -> bool {
-        matches!(self.incomplete, Some(Incomplete::UnknownImports(_)))
+    /// What the reply proves not seen. This evidence can hold coverage, never establish it.
+    pub fn incomplete(&self) -> &[Incomplete] {
+        &self.incomplete
     }
 
     /// Referencing sites for the unresolved imports that no coverage gap names.
@@ -334,8 +324,18 @@ impl Graph {
         &self.imports
     }
 
-    pub(crate) fn receiver_publications(&self) -> &HashMap<String, String> {
-        &self.receiver_publications
+    /// Walk reverse re-export edges from a module. A cycle visits each module once.
+    pub fn reexport_facades<'a>(
+        module: &'a str,
+        reexports: &[(&'a str, &'a str)],
+    ) -> impl Iterator<Item = &'a str> {
+        let mut reached = vec![module];
+        let mut next = 0;
+        while let Some(&target) = reached.get(next) {
+            next += 1;
+            add_reexport_facades(target, reexports, &mut reached);
+        }
+        reached.into_iter().skip(1)
     }
 
     /// Fixed targets from the linked collector, before dependency resolution or declarations.
@@ -343,35 +343,24 @@ impl Graph {
         &self.fixed_runtime_loads
     }
 
-    pub(crate) fn imports_for_symbol_rule(
-        &self,
-        source_names_only: bool,
-    ) -> impl Iterator<Item = &Import> {
-        // A saved reply does not distinguish a written name from an inferred receiver.
-        let live = self.settings.producer() == Producer::Trusted;
-        self.imports
-            .iter()
-            .filter(move |import| !source_names_only || live && import.written_name())
-    }
-
     /// The source and target module of each resolved macro body (AD-670).
-    pub(crate) fn macro_bodies(&self) -> &[(String, String)] {
+    pub fn macro_bodies(&self) -> &[(String, String)] {
         &self.macro_bodies
     }
 
     /// The public module-level items, when a rule of the run reads them (AD-670).
-    pub(crate) fn published(&self) -> Option<&[crate::published_items::PublicItem]> {
+    pub fn published(&self) -> Option<&[crate::published_items::PublicItem]> {
         self.published.as_deref()
     }
 
     /// Whether a record binds `symbol` under another name (`use a::Profile as Lang`, AD-668).
-    pub(crate) fn renamed(&self, symbol: &str) -> bool {
+    pub fn renamed(&self, symbol: &str) -> bool {
         self.names.renamed(symbol)
     }
 
     /// Whether a module-level symbol of this name lies in a module that `of_target` accepts
     /// (AD-1048).
-    pub(crate) fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
+    pub fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
         self.names.declared(of_target, symbol)
     }
 
@@ -404,21 +393,12 @@ impl Graph {
         &self.cycles
     }
 
-    /// The original construct inventory and actual named owners of the reply.
-    pub(crate) fn constructs(&self) -> &Constructs {
+    /// Construct observations and producer coverage before rule selection.
+    pub fn constructs(&self) -> &Constructs {
         &self.constructs
     }
 
     /// The symbol table, when a need of the run reads it (AD-512).
-    /// The records that `boundary_types` reads, when the run has them (AD-550).
-    pub(crate) fn boundary(&self) -> Option<&crate::boundary_facts::BoundaryFacts> {
-        self.boundary.as_ref()
-    }
-
-    pub(crate) fn placement(&self) -> Option<&[crate::placement_facts::Class]> {
-        self.placement.as_deref()
-    }
-
     pub(crate) fn symbols(&self) -> Option<&crate::symbols::Symbols> {
         self.symbols.as_ref()
     }
@@ -429,47 +409,48 @@ impl Graph {
         self.observed.analysis.language
     }
 
+    /// True only when the store validated the output of a linked evidence producer.
+    pub fn linked(&self) -> bool {
+        self.linked
+    }
+
     /// What the reply says about its own scope (slice S4).
-    pub(crate) fn observed(&self) -> &Observed {
+    pub fn observed(&self) -> &Observed {
         &self.observed
     }
 
+    /// Symbol names and their physical modules.
+    pub fn construct_symbols(&self) -> &[(String, String)] {
+        self.constructs.symbols()
+    }
+
     /// The names of the builtin import targets of the reply.
-    pub(crate) fn builtins(&self) -> &[String] {
+    pub fn builtins(&self) -> &[String] {
         &self.builtins
     }
 }
 
-/// The names of the builtin import targets (`BuiltinTarget.name`).
-fn builtins(facts: &Facts) -> Vec<String> {
-    facts
-        .imports
-        .iter()
-        .filter_map(|target| match target {
-            Target::Builtin { name, .. } => Some(name.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The symbols of each module, when the reply has a symbols section (`symbols_measured`).
-fn symbol_counts(facts: &Facts, modules: &Table<ModuleId, Module>) -> Option<Vec<usize>> {
-    let records = facts.sections.iter().find_map(|section| match section {
-        Section::Symbols(records) => Some(records),
-        _ => None,
-    })?;
-    let mut by_name: HashMap<&str, usize> = HashMap::new();
-    for record in records {
-        if let Some(Some(module)) = record.data.fields().module {
-            *by_name.entry(module).or_default() += 1;
-        }
-    }
-    Some(
-        modules
-            .iter()
-            .map(|(_, module)| by_name.get(module.name()).copied().unwrap_or(0))
-            .collect(),
-    )
+fn import_inputs(
+    facts: &Facts,
+    analysis: AnalysisCapabilities,
+    doors: Option<&DoorInventory>,
+    trojan_horses: &mut TrojanHorses,
+) -> (imports::Split, Option<Vec<std::ops::Range<usize>>>) {
+    let (mut split, ranges) = if analysis.written_sites_required {
+        let mut split = imports::Split::default();
+        let ranges = doors
+            .map(|doors| doors.project(&facts.files, &mut split.imports))
+            .unwrap_or_default();
+        (split, Some(ranges))
+    } else {
+        let mut split = imports::split(facts, analysis.target_marks, |gap| {
+            trojan_horses.of_gap(gap).is_some()
+        });
+        split.imports.extend(trojan_horses.take_imports());
+        (split, None)
+    };
+    split.names.declared = crate::published_items::declared(facts);
+    (split, ranges)
 }
 
 /// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).
@@ -482,11 +463,22 @@ fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, R
     settings
         .bind_roots(&facts.source.scope)
         .map_err(Reason::Refused)?;
-    crate::settings::check_reach(facts).map_err(Reason::Refused)?;
     for file in &facts.files {
         settings
             .admits(file.module.as_str(), file.package.as_str())
             .map_err(Reason::Refused)?;
     }
     Ok(facts)
+}
+
+fn add_reexport_facades<'a>(
+    target: &str,
+    reexports: &[(&'a str, &'a str)],
+    reached: &mut Vec<&'a str>,
+) {
+    for (facade, _) in reexports.iter().filter(|(_, to)| *to == target) {
+        if !reached.contains(facade) {
+            reached.push(facade);
+        }
+    }
 }

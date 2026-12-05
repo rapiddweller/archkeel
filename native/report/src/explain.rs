@@ -2,19 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `explain` part gives the shape of each rule, each cycle path and the gap links (AD-484).
-//! It copies the reason of each rule without changing the verdict or computing a new hold.
-//!
-//! Each list has a budget. A list over its budget keeps the first rows, sets `truncated` and keeps
-//! the exact `total`: a short list never hides its size.
+//! Rule shapes, cycle paths, gap links and reasons, without changing verdicts (AD-484).
+//! Each budgeted list keeps its exact total and marks truncation.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{head_of, Rule};
-use archkeel_eval::{Outcome, Violation};
-use archkeel_model::{
-    shape, Cause, CoverageGap, Incomplete, Model, PairOrigin, Reason, Shape, UmlGap,
-};
+use archkeel_eval::{shape, Outcome, Shape, Violation};
+use archkeel_model::{Cause, CoverageGap, Incomplete, Model, PairOrigin, Reason, UmlGap};
 use serde::Serialize;
 
 #[path = "explain_audit.rs"]
@@ -23,13 +18,18 @@ mod audit_rows;
 mod cycles;
 #[path = "explain_gap_index.rs"]
 mod gap_index;
+#[path = "explain_holds.rs"]
+mod holds;
 #[path = "explain_interface.rs"]
 mod interface;
 #[path = "explain_limits.rs"]
 mod limits;
-use audit_rows::{audit_uml, gap_holds, Audit, AuditRow, GapHolds};
+use audit_rows::{audit_uml, gap_holds, route_blocker, written_rows, Audit, AuditRow};
 use cycles::Cycles;
-use interface::{distinct, interface_value, origin_counts, uml_value};
+use holds::{HoldKind, Holds, Pair, RuleHolds};
+use interface::{
+    distinct, interface_value, origin_counts, uml_value, InterfaceEvidence, UmlEvidence,
+};
 use limits::{budgets_schema, version_schema, Budgets, BUDGETS, MAX_GAPS, MAX_HELD, VERSION};
 
 use crate::why::WhyUnknown;
@@ -43,25 +43,6 @@ pub(crate) struct RuleShape {
     target: Vec<String>,
 }
 
-/// What kind of gap holds a rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum HoldKind {
-    CoverageGaps,
-    PairGaps,
-    AllowedPairGaps,
-    /// Gaps that state their effect, and the rule reads the effect (AD-564).
-    ScopedGaps,
-    UnknownImports,
-    /// The imports of an `interface_boundary` rule that it could not decide (`interface`).
-    InterfaceImports,
-    /// The assessments of a UML target that the core cannot decide (`uml`).
-    UmlAssessments,
-    NoSourceFiles,
-    /// Any other cause: the text of `explained` names it.
-    Other,
-}
-
 /// What the reason of one rule says about the gaps that hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Held {
@@ -72,9 +53,9 @@ struct Held {
     ids: Vec<String>,
     unnamed_imports: usize,
     /// The held imports of an interface rule, as the frame writes them.
-    interface: Option<serde_json::Value>,
+    interface: Option<InterfaceEvidence>,
     /// The undecided assessments of a UML target, as the frame writes them.
-    uml: Option<serde_json::Value>,
+    uml: Option<UmlEvidence>,
     imports_total: usize,
 }
 
@@ -139,6 +120,8 @@ pub(crate) struct Collected {
     rules: BTreeMap<String, RuleShape>,
     cycles: BTreeMap<String, Cycles>,
     secondary: BTreeMap<String, Vec<Reason>>,
+    /// The unresolved written sites of each rule that reads them, whatever its verdict.
+    written: BTreeMap<String, Reason>,
 }
 
 impl Collected {
@@ -152,21 +135,6 @@ impl Collected {
                 target: Vec::new(),
             },
         );
-    }
-
-    /// The declared (importer, imported) pairs of each row of each rule, and for each rule with a
-    /// cycle the ids of the declarations that supply a step of a cycle. The join of a cycle is by
-    /// the id of the declared import (AD-1057), not by module names.
-    pub(crate) fn declared(
-        &self,
-        details: &BTreeMap<String, Vec<crate::violation_detail::ViolationDetail>>,
-    ) -> (crate::assumed::DeclaredPairs, BTreeMap<String, Vec<String>>) {
-        let pairs = crate::violation_detail::ViolationDetail::declared_by_rule(details);
-        let mut found = BTreeMap::new();
-        for (rule, cycles) in &self.cycles {
-            found.insert(rule.clone(), cycles.declarations());
-        }
-        (pairs, found)
     }
 
     /// The shape of the rule of an outcome, and the cycles of its violations.
@@ -206,66 +174,26 @@ impl Collected {
         }
     }
 
-    pub(crate) fn secondary(&mut self, rule: &str, primary: &Reason, reasons: Vec<Reason>) {
-        if let [first, _, ..] = reasons.as_slice() {
-            if first == primary {
-                self.secondary.insert(rule.to_owned(), reasons);
-            }
+    pub(crate) fn written(&mut self, rule: &str, reason: Reason) {
+        self.written.insert(rule.to_owned(), reason);
+    }
+
+    pub(crate) fn secondary(&mut self, rule: &str, primary: Option<&Reason>, reasons: &[Reason]) {
+        let additional = match primary {
+            Some(primary) => matches!(reasons, [first, _, ..] if first == primary),
+            None => !reasons.is_empty(),
+        };
+        if additional {
+            self.secondary.insert(rule.to_owned(), reasons.to_vec());
         }
     }
-}
 
-/// The pair of a gap between two modules.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-struct Pair {
-    source: String,
-    target: String,
-    /// Why the pair holds an interface rule; absent for the other rules.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    origin: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rust_dispatch: Option<archkeel_facts::data::DispatchHold>,
-}
-
-/// The gaps that hold one rule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-struct RuleHolds {
-    cause: WhyUnknown,
-    kind: HoldKind,
-    /// The ids of the coverage gaps of the reply that hold the rule.
-    gaps: Vec<String>,
-    /// The first module pairs that hold the rule (a pair is two modules with a gap between them).
-    pairs: Vec<Pair>,
-    /// Held pairs or scoped gaps with compiler evidence, including those outside the sample.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    rust_dispatch_counts: BTreeMap<archkeel_facts::data::DispatchCause, usize>,
-    /// The number of module pairs that hold the rule. A pair can have several gap records. A
-    /// rule that no pair holds counts gap ids. `pairs` and `gaps` keep at most `held_per_rule`.
-    total: usize,
-    /// True when `total` is larger than the lists that this frame keeps.
-    truncated: bool,
-    /// The imports that the collector could not resolve and that no gap names.
-    unnamed_imports: usize,
-    /// The number of held pairs of each origin, for an interface rule.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    origins: Vec<serde_json::Value>,
-    /// The held imports of an interface rule, each with its stated cause.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    interface: Option<serde_json::Value>,
-    /// The undecided assessments of a UML target rule, with the absent symbols and their causes.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    uml: Option<serde_json::Value>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-struct Holds {
-    rules: BTreeMap<String, RuleHolds>,
-    gaps: Vec<GapHolds>,
-    /// The number of coverage gaps of the reply.
-    gaps_total: usize,
-    /// The number of coverage gaps that hold at least one rule.
-    gaps_holding: usize,
-    gaps_truncated: bool,
+    pub(crate) fn secondary_holds(&self, rule: &str) -> &[Reason] {
+        self.secondary
+            .get(rule)
+            .and_then(|reasons| reasons.get(1..))
+            .unwrap_or_default()
+    }
 }
 
 /// The `explain` part of the frame.
@@ -282,7 +210,32 @@ pub struct Explain {
     audit: Option<Audit>,
 }
 
-/// The gaps of a rule that its reason names: the ids of the gaps of the reply that it holds.
+impl Explain {
+    /// Combine the part views without rereading their serialized rows.
+    pub fn join(parts: impl IntoIterator<Item = Self>) -> Option<Self> {
+        let mut parts = parts.into_iter();
+        let mut first = parts.next()?;
+        for part in parts {
+            first.rules.extend(part.rules);
+            first.cycles.extend(part.cycles);
+            first.holds.rules.extend(part.holds.rules);
+            first.holds.gaps.extend(part.holds.gaps);
+            first.holds.gaps.truncate(MAX_GAPS);
+            first.holds.gaps_total += part.holds.gaps_total;
+            first.holds.gaps_holding += part.holds.gaps_holding;
+            if let Some(audit) = part.audit {
+                match &mut first.audit {
+                    Some(joined) => joined.append(audit),
+                    None => first.audit = Some(audit),
+                }
+            }
+        }
+        first.holds.gaps_truncated = first.holds.gaps_holding > MAX_GAPS;
+        Some(first)
+    }
+}
+
+/// The gap IDs that the rule reason holds.
 fn ids_of(held: &Held, gaps: &[CoverageGap]) -> Vec<String> {
     match held.kind {
         HoldKind::CoverageGaps => gap_index::whole_ids(gaps),
@@ -304,18 +257,17 @@ impl Collected {
         gaps: &[CoverageGap],
         unresolved_imports: &[archkeel_model::UnresolvedImport],
         causes: &BTreeMap<String, Reason>,
-        windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
+        windows: &BTreeMap<String, Vec<crate::rule_publication::PublishedWindow>>,
         links: impl Iterator<Item = (&'a String, &'a [String])>,
     ) -> Explain {
         let audit = audit(
             gaps,
             unresolved_imports,
             causes,
-            &self.secondary,
+            (&self.secondary, &self.written),
             windows,
             links,
         );
-        let compiler = gap_index::Compiler::of(gaps);
         let mut held_by_rule: BTreeMap<String, RuleHolds> = BTreeMap::new();
         let mut rules_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (rule, reason) in causes {
@@ -334,12 +286,6 @@ impl Collected {
                 | HoldKind::NoSourceFiles
                 | HoldKind::Other => ids.len(),
             };
-            let scoped = if held.kind == HoldKind::ScopedGaps {
-                &ids[..]
-            } else {
-                &[]
-            };
-            let rust_dispatch_counts = compiler.counts(&held.pairs, scoped);
             held_by_rule.insert(
                 rule.clone(),
                 RuleHolds {
@@ -355,10 +301,8 @@ impl Collected {
                             source: source.clone(),
                             target: target.clone(),
                             origin: origin.map(PairOrigin::word),
-                            rust_dispatch: compiler.pair(source, target),
                         })
                         .collect(),
-                    rust_dispatch_counts,
                     total,
                     truncated: total > MAX_HELD,
                     unnamed_imports: held.unnamed_imports,
@@ -391,16 +335,22 @@ fn audit<'a>(
     gaps: &[CoverageGap],
     unresolved_imports: &[archkeel_model::UnresolvedImport],
     causes: &BTreeMap<String, Reason>,
-    secondary: &BTreeMap<String, Vec<Reason>>,
-    windows: &BTreeMap<String, Vec<archkeel_model::Window>>,
+    (secondary, written): (&BTreeMap<String, Vec<Reason>>, &BTreeMap<String, Reason>),
+    windows: &BTreeMap<String, Vec<crate::rule_publication::PublishedWindow>>,
     links: impl Iterator<Item = (&'a String, &'a [String])>,
 ) -> Option<Audit> {
-    let window_by_id: BTreeMap<_, _> = windows.values().flatten().map(|w| (&w.id, w)).collect();
+    let window_by_id: BTreeMap<_, _> = windows
+        .values()
+        .flatten()
+        .map(|w| (&w.observed.id, w))
+        .collect();
     let gap_by_id: BTreeMap<_, _> = gaps.iter().map(|gap| (&gap.id, gap)).collect();
     let links: BTreeMap<_, _> = links.collect();
     let rules: BTreeSet<_> = causes
         .keys()
+        .chain(secondary.keys())
         .chain(windows.keys())
+        .chain(written.keys())
         .chain(links.keys().copied())
         .collect();
     let mut rows = Vec::new();
@@ -410,19 +360,23 @@ fn audit<'a>(
         let read = linked.filter_map(|id| window_by_id.get(id).copied());
         let mut visited = BTreeSet::new();
         for window in inventory.chain(read) {
+            let window = &window.observed;
             if !visited.insert(window.id.clone()) {
                 continue;
             }
             let gap = gap_by_id.get(&window.id).copied();
             rows.push(AuditRow::window(rule, window, gap));
         }
-        let Some(first) = causes.get(rule) else {
-            continue;
-        };
-        let reasons = match secondary.get(rule).map(Vec::as_slice) {
-            Some(reasons @ [primary, ..]) if primary == first => reasons,
-            _ => std::slice::from_ref(first),
-        };
+        let reasons = secondary.get(rule).map_or_else(
+            || causes.get(rule).map_or(&[][..], std::slice::from_ref),
+            Vec::as_slice,
+        );
+        let listed = reasons
+            .iter()
+            .any(|reason| matches!(reason, Reason::NotComplete(Cause::WrittenSites(_))));
+        if let (false, Some(held)) = (listed, written.get(rule)) {
+            written_rows(&mut rows, rule, held);
+        }
         for reason in reasons {
             if let (Reason::Incomplete(Incomplete::UnknownImports(_)), [_, ..]) =
                 (reason, unresolved_imports)
@@ -444,48 +398,44 @@ fn audit_reason(
     gap_by_id: &BTreeMap<&String, &CoverageGap>,
     visited: &mut BTreeSet<String>,
 ) {
-    if let Reason::Uml(UmlGap::Undecided {
-        count,
-        kinds,
-        absent,
-    }) = reason
-    {
-        audit_uml(rows, rule, *count, kinds, absent);
-        return;
-    }
-    let imports = if let Reason::Interface(hold) = reason {
-        hold.all_imports()
-    } else if let Reason::NotComplete(Cause::ItemRoute(held)) = reason {
-        std::slice::from_ref(held.as_ref())
-    } else {
-        &[]
+    let imports = match reason {
+        Reason::Uml(UmlGap::Undecided {
+            count,
+            kinds,
+            absent,
+        }) => return audit_uml(rows, rule, *count, kinds, absent),
+        Reason::NotComplete(Cause::WrittenSites(_)) => return written_rows(rows, rule, reason),
+        Reason::Interface(hold) => hold.all_imports(),
+        Reason::NotComplete(Cause::ItemRoute(held)) => std::slice::from_ref(held.as_ref()),
+        Reason::Unsupported(_)
+        | Reason::TooManyRows(_)
+        | Reason::MissingInput(_)
+        | Reason::MissingSource(_)
+        | Reason::Incomplete(_)
+        | Reason::NoSubjects
+        | Reason::UncitedChild(_)
+        | Reason::Refused(_)
+        | Reason::NotComplete(_)
+        | Reason::Hygiene(_)
+        | Reason::Uml(_) => &[],
     };
-    if let [_, ..] = imports {
-        rows.extend(imports.iter().map(|import| {
-            let (class, withheld_at) = import.cause.as_ref().map_or((None, None), |(class, at)| {
-                (
-                    Some(archkeel_facts::vocab::RouteWithheld::as_str(*class)),
-                    at.as_deref(),
-                )
-            });
-            let blocker = class.map_or_else(
-                || import.gap.to_string(),
-                |class| format!("{}: {class}", import.gap),
-            );
+    if !imports.is_empty() {
+        return rows.extend(imports.iter().map(|import| {
+            let (blocker, at) = route_blocker(import.gap, import.cause.as_ref());
+            let (source, target) = (&import.source, &import.target);
             AuditRow::import(
                 rule,
                 blocker,
                 &import.evidence,
-                &import.source,
-                &import.target,
+                source,
+                target,
                 import.name.as_deref(),
-                withheld_at,
+                at,
             )
         }));
-        return;
     }
     let ids = ids_of(&Held::of(reason), gaps);
-    if Vec::is_empty(&ids) {
+    if ids.is_empty() {
         rows.push(AuditRow::reason(rule, reason.to_string()));
     }
     for id in ids {

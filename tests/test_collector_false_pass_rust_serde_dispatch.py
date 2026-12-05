@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from core_support import runtime_statuses as statuses
-from rust_repository import APP, BASE, assert_open_pair, component, repository, rule, validate
+from rust_repository import APP, BASE, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="Rust runs the fixtures")
 
@@ -22,7 +22,8 @@ RECORD = "native.base_crate.record"
 SKIP = "native.base_crate.skip"
 RECORD_FILE = "crates/base/src/record.rs"
 RECORD_SOURCE = """\
-#[derive(serde::Serialize)]
+use serde::Serialize;
+#[derive(Serialize)]
 pub struct Record {
     #[serde(default, skip_serializing_if = "crate::skip::omitted")]
     pub field: Option<u8>,
@@ -52,7 +53,7 @@ def _exact(label: str, needs: tuple[str, ...], *modules: str) -> dict[str, Any]:
     return {**component(label, label, needs), "packages": [], "exact_modules": list(modules)}
 
 
-def _check(result: dict[str, Any], selects_impl: bool, allow_callback: bool) -> None:
+def _check(result: dict[str, Any], allow_callback: bool) -> None:
     verdict = statuses(result)["REQUIRES"]
     frame = result["frame"]
     if not allow_callback:
@@ -62,23 +63,13 @@ def _check(result: dict[str, Any], selects_impl: bool, allow_callback: bool) -> 
             row["source"] == RECORD
             and row["target"] == SKIP
             and any(
-                (locations[key]["path"], locations[key]["line"]) == (RECORD_FILE, 3)
+                (locations[key]["path"], locations[key]["line"]) == (RECORD_FILE, 4)
                 for key in row["evidence"]
             )
             for row in frame["details"]["REQUIRES"]
         ), frame["details"]
-    elif selects_impl:
-        assert verdict in {"UNKNOWN", "FAIL"}, frame["rules"]
-        if verdict == "UNKNOWN":
-            assert_open_pair(frame, "REQUIRES", PRODUCER, SKIP)
-        else:
-            rows = frame["details"]["REQUIRES"]
-            assert any(row["source"] == PRODUCER and row["target"] == SKIP for row in rows), rows
     else:
-        assert verdict in {"PASS", "UNKNOWN"}, frame["rules"]
-        if frame["rules"]["REQUIRES"][1] == "UNKNOWN":
-            hold = frame["explain"]["holds"]["rules"]["REQUIRES"]
-            assert hold["kind"] == "pair_gaps" and hold["pairs"], hold
+        assert verdict == "PASS", (frame["explain"]["audit"], frame["collection_gaps"])
 
 
 def test_requires_keeps_evidence_for_a_serialization_hook(
@@ -142,9 +133,14 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             _exact("producer", ("record",), PRODUCER),
         )
         root = repository(
-            tmp_path / name, release_core, files, parts, (rule("REQUIRES", "complete_requires"),)
+            tmp_path / name,
+            release_core,
+            files,
+            parts,
+            (rule("REQUIRES", "complete_requires"),),
+            type_reach=True,
         )
-        _check(validate(root), selects_impl, allow_callback)
+        _check(validate(root), allow_callback)
 
         witness = subprocess.run(
             [
@@ -163,3 +159,27 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             check=False,
         )
         assert witness.returncode == 0, (name, witness.stderr)
+
+
+def test_derive_with_an_array_length_has_complete_written_coverage(
+    tmp_path: Path, release_core: Path
+) -> None:
+    lock = Path(__file__).with_name("rust_serde_dispatch.lock").read_text(encoding="utf-8")
+    root = repository(
+        tmp_path,
+        release_core,
+        {
+            "crates/Cargo.lock": lock,
+            "crates/base/Cargo.toml": BASE
+            + '[dependencies]\nserde = { version = "1", features = ["derive"] }\n',
+            "crates/base/src/lib.rs": (
+                "use serde::Deserialize;\npub fn make() {}\n"
+                "#[derive(Deserialize)]\npub struct Record { pub edges: Vec<[String; 2]> }\n"
+            ),
+            "crates/app/Cargo.toml": APP + 'serde_json = "1"\n',
+        },
+        rules=(rule("REQUIRES", "complete_requires"),),
+        type_reach=True,
+    )
+    result = validate(root)
+    assert statuses(result)["REQUIRES"] == "PASS", result["frame"]["explain"]["audit"]

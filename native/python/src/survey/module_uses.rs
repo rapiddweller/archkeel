@@ -21,20 +21,16 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Stmt};
+use ruff_python_ast::{Expr, ExprContext, Stmt, TypeParams};
 use ruff_text_size::{Ranged, TextRange};
 
-use super::binders::{first_part, Binders};
 use super::guard::Guard;
-use super::module_scopes::{definition, may_read_import, resolve, Kind, Resolved, Scope};
+use super::module_scopes::{definition, resolve, Kind, Resolved, Scope};
 use crate::module::Module;
 
 /// AD-708: a whole-module import whose module object escapes gives names that the scan does not
 /// read, so it is no proof of its names.
-pub(super) fn unread_names(
-    records: &mut [Record<ImportFact>],
-    escaped: &HashSet<(String, String)>,
-) {
+pub(super) fn unread_names(records: &mut [Record<ImportFact>], uses: &ModuleUses) {
     for record in records {
         let ImportFact::Import(data) = &mut record.data else {
             continue;
@@ -43,8 +39,14 @@ pub(super) fn unread_names(
         let (source, Some(binding)) = key else {
             continue;
         };
-        if data.symbol.is_none() && escaped.contains(&(source, binding)) {
-            data.symbols_known = false;
+        if data.symbol.is_none() {
+            let key = (source, binding);
+            if uses.ambiguous.contains(&key) {
+                data.written_binding = Some(false);
+            }
+            if uses.escaped.contains(&key) || uses.ambiguous.contains(&key) {
+                data.symbols_known = false;
+            }
         }
     }
 }
@@ -68,18 +70,19 @@ pub(super) struct Use {
 pub(super) struct ModuleUses {
     pub uses: Vec<Vec<Use>>,
     /// Each (source module, binding) whose module object escapes.
-    pub escaped: HashSet<(String, String)>,
+    escaped: HashSet<(String, String)>,
+    ambiguous: HashSet<(String, String)>,
 }
 
 /// The uses of each whole-module binding that `imports` states.
-pub(super) fn find(
+pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
     modules: &[Module],
-    binders: &[Binders],
-    imports: &[Record<ImportFact>],
+    (names, directories): (&HashSet<&str>, &HashSet<&str>),
+    guards: &[Guard],
+    imports: &'a [Record<ImportFact>],
+    bound_modules: impl Fn(&'a Record<ImportFact>) -> Targets,
 ) -> ModuleUses {
-    let (names, directories) = module_names(modules);
     let mut bindings: HashMap<&str, HashMap<&str, HashSet<String>>> = HashMap::new();
-    let mut unread = HashSet::new();
     for record in imports {
         let ImportFact::Import(data) = &record.data else {
             continue;
@@ -87,36 +90,25 @@ pub(super) fn find(
         let (Some(binding), None) = (data.binding.as_deref(), data.symbol.as_deref()) else {
             continue;
         };
-        let (source, target) = (data.source_module.as_str(), data.target_module.as_str());
-        // `import a.b` binds the package `a`; `import a.b as c` and `from a import b` bind `a.b`.
-        // `import a.a` and `from a import a` give the same record: which module the name binds is
-        // not read, so its uses are not either.
-        let top = binding == first_part(target);
-        if top && target != binding && target.rsplit('.').next() == Some(binding) {
-            unread.insert((source.to_owned(), binding.to_owned()));
-            continue;
-        }
-        let module = if top { binding } else { target };
-        // Only a module of the scan can be a component; another one crosses none.
-        if names.contains(module) || directories.contains(module) {
-            let source = bindings.entry(source).or_default();
+        let local = |module: &&str| names.contains(module) || directories.contains(module);
+        for module in bound_modules(record).into_iter().filter(local) {
+            let source = bindings.entry(data.source_module.as_str()).or_default();
             source.entry(binding).or_default().insert(module.to_owned());
         }
     }
-    let mut found = ModuleUses {
-        escaped: unread,
-        ..ModuleUses::default()
-    };
-    for (module, binders) in modules.iter().zip(binders) {
+    let mut found = ModuleUses::default();
+    for (module, guard) in modules.iter().zip(guards) {
         let mut walk = Walk {
-            names: &names,
-            directories: &directories,
+            names,
+            directories,
             bindings: bindings.get(module.name.as_str()),
-            guard: Guard::of(&module.tree, binders),
+            guard,
             guarded: false,
+            in_type_params: false,
             scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
             uses: Vec::new(),
             escaped: HashSet::new(),
+            ambiguous: HashSet::new(),
         };
         walk.visit_body(&module.tree.body);
         for binding in walk.escaped {
@@ -124,6 +116,11 @@ pub(super) fn find(
                 .escaped
                 .insert((module.name.clone(), binding.to_owned()));
         }
+        found.ambiguous.extend(
+            walk.ambiguous
+                .into_iter()
+                .map(|binding| (module.name.clone(), binding.to_owned())),
+        );
         found.uses.push(walk.uses);
     }
     found
@@ -143,12 +140,14 @@ struct Walk<'s, 'm> {
     names: &'s HashSet<&'m str>,
     directories: &'s HashSet<&'m str>,
     bindings: Option<&'s HashMap<&'m str, HashSet<String>>>,
-    guard: Guard,
+    guard: &'s Guard,
     guarded: bool,
+    in_type_params: bool,
     /// The scopes that enclose the walk, the module first (#1506).
     scopes: Vec<Scope>,
     uses: Vec<Use>,
     escaped: HashSet<&'m str>,
+    ambiguous: HashSet<&'m str>,
 }
 
 impl<'m> Walk<'_, 'm> {
@@ -165,7 +164,7 @@ impl<'m> Walk<'_, 'm> {
         };
         let (binding, modules) = self.bindings?.get_key_value(node.id.as_str())?;
         match resolve(&self.scopes, node.id.as_str()) {
-            Resolved::Imported if modules.len() == 1 => {
+            Resolved::Imported if !self.in_type_params && modules.len() == 1 => {
                 Some(Bound::Module(binding, modules.iter().next()?.clone()))
             }
             Resolved::Imported | Resolved::Either => Some(Bound::Either(binding)),
@@ -193,7 +192,7 @@ impl<'m> Walk<'_, 'm> {
             Some(Bound::Module(binding, module)) => (binding, module),
             // The name may be the module: its uses are not read.
             Some(Bound::Either(binding)) => {
-                self.escaped.insert(binding);
+                self.ambiguous.insert(binding);
                 return true;
             }
         };
@@ -231,6 +230,13 @@ enum Bound<'m> {
 }
 
 impl<'a> Visitor<'a> for Walk<'_, '_> {
+    fn visit_type_params(&mut self, params: &'a TypeParams) {
+        // The resolver does not model Python's annotation scope.
+        let outer = std::mem::replace(&mut self.in_type_params, true);
+        visitor::walk_type_params(self, params);
+        self.in_type_params = outer;
+    }
+
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if let Some((scope, body)) = definition(self, stmt) {
             return self.scoped(scope, |walk| walk.visit_body(body));
@@ -271,200 +277,13 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
                 let scope = Scope::lambda(node.parameters.as_deref(), &node.body);
                 return self.scoped(scope, |walk| walk.visit_expr(&node.body));
             }
-            Expr::ListComp(node) => Scope::comprehension(&node.generators),
-            Expr::SetComp(node) => Scope::comprehension(&node.generators),
-            Expr::DictComp(node) => Scope::comprehension(&node.generators),
-            Expr::Generator(node) => Scope::comprehension(&node.generators),
+            Expr::ListComp(node) => Scope::comprehension(node.generators.iter()),
+            Expr::SetComp(node) => Scope::comprehension(node.generators.iter()),
+            Expr::DictComp(node) => Scope::comprehension(node.generators.iter()),
+            Expr::Generator(node) => Scope::comprehension(node.generators.iter()),
             _ => return visitor::walk_expr(self, expr),
         };
         self.scoped(scope, |walk| visitor::walk_expr(walk, expr));
-    }
-}
-
-/// The loaders that a visible write or module shadow leaves unproven.
-pub(super) fn replaced_loaders(
-    modules: &[Module],
-    binders: &[Binders],
-    shadowed: impl Fn(&str) -> bool,
-) -> Vec<super::literal::Loader> {
-    super::literal::Loader::ALL
-        .into_iter()
-        .filter(|loader| {
-            shadowed(loader.module()) || replaces_literal_loader(modules, binders, *loader)
-        })
-        .collect()
-}
-
-fn replaces_literal_loader(
-    modules: &[Module],
-    binders: &[Binders],
-    loader: super::literal::Loader,
-) -> bool {
-    modules.iter().zip(binders).any(|(module, binders)| {
-        if loader == super::literal::Loader::ImportModule && !binders.imports_importlib {
-            return false;
-        }
-        let tree = &module.tree;
-        let mut walk = LoaderWrites {
-            binders,
-            scopes: vec![Scope::of(Kind::Module, &tree.body, None)],
-            found: false,
-            loader,
-        };
-        walk.visit_body(&tree.body);
-        walk.found
-    })
-}
-
-struct LoaderWrites<'a> {
-    binders: &'a Binders,
-    scopes: Vec<Scope>,
-    found: bool,
-    loader: super::literal::Loader,
-}
-
-impl LoaderWrites<'_> {
-    fn key(&self, expr: &Expr) -> bool {
-        matches!(expr, Expr::StringLiteral(node) if node.value.to_str() == self.loader.member())
-    }
-
-    fn imported(&self, expr: &Expr, origin: &str) -> bool {
-        matches!(expr, Expr::Name(name) if may_read_import(&self.scopes, name.id.as_str(), origin))
-    }
-
-    fn receiver(&self, expr: &Expr) -> bool {
-        self.imported(expr, self.loader.module())
-            || (self.loader == super::literal::Loader::DunderImport
-                && self.builtin(expr, "__builtins__"))
-    }
-
-    fn builtin(&self, expr: &Expr, name: &str) -> bool {
-        matches!(expr, Expr::Name(node) if node.id.as_str() == name
-            && self.binders.count(name).is_some()
-            && resolve(&self.scopes, name) == Resolved::Unbound)
-    }
-
-    fn call(&self, call: &ExprCall) -> bool {
-        let arguments = &call.arguments;
-        let [first, rest @ ..] = &*arguments.args else {
-            return false;
-        };
-        let bound_writer = match &*call.func {
-            Expr::Attribute(attr)
-                if matches!(attr.attr.as_str(), "__setattr__" | "__delattr__") =>
-            {
-                if self.receiver(&attr.value) {
-                    return self.key(first);
-                }
-                self.builtin(&attr.value, "object")
-            }
-            Expr::Attribute(attr) => {
-                matches!(attr.attr.as_str(), "setattr" | "delattr")
-                    && self.imported(&attr.value, "builtins")
-            }
-            func => {
-                self.builtin(func, "setattr")
-                    || self.builtin(func, "delattr")
-                    || self.imported(func, "builtins.setattr")
-                    || self.imported(func, "builtins.delattr")
-            }
-        };
-        bound_writer && self.receiver(first) && rest.first().is_some_and(|key| self.key(key))
-    }
-
-    fn dictionary(&self, expr: &Expr) -> bool {
-        match expr {
-            Expr::Attribute(attr) => attr.attr.as_str() == "__dict__" && self.receiver(&attr.value),
-            Expr::Call(call) => {
-                self.builtin(&call.func, "vars")
-                    && matches!(&*call.arguments.args, [module] if self.receiver(module))
-            }
-            Expr::Name(_) if self.loader == super::literal::Loader::DunderImport => {
-                self.builtin(expr, "__builtins__")
-            }
-            _ => false,
-        }
-    }
-
-    fn scoped(&mut self, scope: Scope, walk: impl FnOnce(&mut Self)) {
-        self.scopes.push(scope);
-        walk(self);
-        self.scopes.pop();
-    }
-
-    fn comprehension<'a>(
-        &mut self,
-        generators: &'a [Comprehension],
-        values: [Option<&'a Expr>; 2],
-    ) {
-        let Some((first, rest)) = generators.split_first() else {
-            return;
-        };
-        self.visit_expr(&first.iter);
-        self.scoped(Scope::comprehension(generators), |walk| {
-            walk.visit_expr(&first.target);
-            for test in &first.ifs {
-                walk.visit_expr(test);
-            }
-            for generator in rest {
-                walk.visit_comprehension(generator);
-            }
-            for value in values.into_iter().flatten() {
-                walk.visit_expr(value);
-            }
-        });
-    }
-}
-
-impl<'a> Visitor<'a> for LoaderWrites<'_> {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if self.found {
-            return;
-        }
-        if let Some((scope, body)) = definition(self, stmt) {
-            self.scoped(scope, |walk| walk.visit_body(body));
-        } else {
-            visitor::walk_stmt(self, stmt);
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &'a Expr) {
-        if self.found {
-            return;
-        }
-        self.found |= match expr {
-            Expr::Attribute(node) => {
-                node.ctx != ExprContext::Load
-                    && node.attr.as_str() == self.loader.member()
-                    && self.receiver(&node.value)
-            }
-            Expr::Subscript(node) => {
-                node.ctx != ExprContext::Load
-                    && self.key(&node.slice)
-                    && self.dictionary(&node.value)
-            }
-            Expr::Call(node) => self.call(node),
-            _ => false,
-        };
-        if self.found {
-            return;
-        }
-        match expr {
-            Expr::Lambda(node) => {
-                if let Some(parameters) = &node.parameters {
-                    self.visit_parameters(parameters);
-                }
-                let scope = Scope::lambda(node.parameters.as_deref(), &node.body);
-                self.scoped(scope, |walk| walk.visit_expr(&node.body));
-            }
-            Expr::ListComp(node) => self.comprehension(&node.generators, [Some(&node.elt), None]),
-            Expr::SetComp(node) => self.comprehension(&node.generators, [Some(&node.elt), None]),
-            Expr::Generator(node) => self.comprehension(&node.generators, [Some(&node.elt), None]),
-            Expr::DictComp(node) => {
-                self.comprehension(&node.generators, [node.key.as_deref(), Some(&node.value)])
-            }
-            _ => visitor::walk_expr(self, expr),
-        }
     }
 }
 

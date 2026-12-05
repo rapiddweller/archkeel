@@ -6,7 +6,7 @@
 //! a cut list says how many pairs it shows.
 
 use super::{Cause, Held};
-use crate::causes::{HeldImport, InterfaceGap, InterfaceHold};
+use crate::causes_interface::{HeldImport, InterfaceGap, InterfaceHold};
 use crate::coverage::PairOrigin;
 
 fn pairs(count: usize) -> Vec<(String, String)> {
@@ -93,6 +93,8 @@ fn an_interface_hold_lists_its_imports_and_cuts_the_list() {
         target: n.clone(),
         name: Some("X".to_owned()),
         cause: None,
+        written_cause: None,
+        site_id: None,
         evidence: Vec::new(),
     });
     let hold = InterfaceHold::of(listed).expect("an import");
@@ -115,6 +117,8 @@ fn an_interface_hold_counts_each_class_and_names_the_cause_in_its_text() {
         target: target.to_owned(),
         name: Some("X".to_owned()),
         cause,
+        written_cause: None,
+        site_id: None,
         evidence: vec!["EVD-1".to_owned()],
     };
     let hold = InterfaceHold::of(
@@ -170,6 +174,8 @@ fn an_interface_hold_keeps_every_import_for_the_frame_and_shows_five() {
         target: format!("m{n}"),
         name: None,
         cause: None,
+        written_cause: None,
+        site_id: None,
         evidence: Vec::new(),
     });
     let hold = InterfaceHold::of(held).expect("an import");

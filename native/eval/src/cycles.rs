@@ -9,27 +9,34 @@
 //! member in its scope; a module rule reports each module cycle that has a member owned by a
 //! component of its scope. The row cites each import between two members.
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use archkeel_contract::{CycleLevel, NoComponentCycles};
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{cycle_path, Import, Level, Link, Model};
+use archkeel_model::{cycle_path, ComponentCycle, ComponentId, Import, Level, Link, Model};
 
 use crate::violation::{CycleStep, Cyclic, Violation};
 
 /// The violations of a `no_component_cycles` rule.
-pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Violation> {
+pub(crate) fn check(
+    id: &str,
+    rule: &NoComponentCycles,
+    model: &Model,
+    component_cycles: &OnceCell<Vec<ComponentCycle>>,
+) -> Vec<Violation> {
     let in_scope = |label: &str| {
         rule.components()
             .as_ref()
             .is_none_or(|labels| labels.iter().any(|l| l.as_text() == label))
     };
     let mut found: Vec<Violation> = match rule.level() {
-        CycleLevel::Component => archkeel_model::cycles_of_components(model)
+        CycleLevel::Component => component_cycles
+            .get_or_init(|| archkeel_model::cycles_of_components(model))
             .iter()
             .filter(|cycle| cycle.members().iter().any(|label| in_scope(label)))
             .map(|cycle| {
-                let path = steps(model, &cycle.links(model), true);
+                let path = steps(model, cycle.links(), |label| model.component(label));
                 cyclic(id, cycle.members(), &cycle.imports(model), None, path)
             })
             .collect(),
@@ -41,6 +48,7 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                 .filter(|component| in_scope(component.label().as_text()))
                 .collect();
             let imports = model.graph().imports();
+            let owners = model.module_owners();
             model
                 .graph()
                 .cycles()
@@ -56,12 +64,18 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                 .map(|cycle| {
                     let members: BTreeSet<&str> =
                         cycle.members().iter().map(String::as_str).collect();
+                    let mut cited: BTreeSet<&str> = BTreeSet::new();
+                    let proof: BTreeSet<&str> =
+                        cycle.imports().iter().map(String::as_str).collect();
                     let inside: Vec<(usize, &Import)> = imports
                         .iter()
                         .enumerate()
                         .filter(|(_, import)| {
                             let ends = [import.source_module(), import.target_module()];
-                            ends.iter().all(|end| members.contains(end)) && ends[0] != ends[1]
+                            ends.iter().all(|end| members.contains(end))
+                                && ends[0] != ends[1]
+                                && proof.contains(import.id())
+                                && cited.insert(import.id())
                         })
                         .collect();
                     let closing: Vec<&Import> = inside.iter().map(|(_, import)| *import).collect();
@@ -86,7 +100,7 @@ pub(crate) fn check(id: &str, rule: &NoComponentCycles, model: &Model) -> Vec<Vi
                         cycle.members(),
                         &closing,
                         Some(edges.into_iter().collect()),
-                        steps(model, &links, false),
+                        steps(model, &links, |module| owners.get(module).copied()),
                     )
                 })
                 .collect()
@@ -135,9 +149,12 @@ fn cited<'a>(imports: impl Iterator<Item = &'a Import>) -> (Vec<String>, Vec<Str
 }
 
 /// The ordered path through a cycle, from the links between its members (AD-484). The model finds
-/// the path; this function names the imports and the owners of each step. A component step names
-/// the member by its label, so `by_label` reads the component id of the label.
-fn steps(model: &Model, links: &[Link], by_label: bool) -> Vec<CycleStep> {
+/// the path; this function attaches the original import and component IDs.
+fn steps(
+    model: &Model,
+    links: &[Link],
+    assigned: impl Fn(&str) -> Option<ComponentId>,
+) -> Vec<CycleStep> {
     let mut members: Vec<String> = links
         .iter()
         .flat_map(|(_, from, to)| [from.clone(), to.clone()])
@@ -145,22 +162,14 @@ fn steps(model: &Model, links: &[Link], by_label: bool) -> Vec<CycleStep> {
     members.sort();
     members.dedup();
     let imports = model.graph().imports();
-    let components = model.contract().components();
     let component_of = |name: &str| -> Option<String> {
-        if by_label {
-            return components
-                .iter()
-                .find(|component| component.label().as_text() == name)
-                .map(|component| component.id().as_text().to_owned());
-        }
-        let mut owners = components
-            .iter()
-            .filter(|component| archkeel_model::claims(component, name));
-        let first = owners.next()?;
-        owners
-            .next()
-            .is_none()
-            .then(|| first.id().as_text().to_owned())
+        Some(
+            model
+                .component_by_id(assigned(name)?)?
+                .id()
+                .as_text()
+                .to_owned(),
+        )
     };
     cycle_path(&members, links)
         .into_iter()
@@ -178,4 +187,38 @@ fn steps(model: &Model, links: &[Link], by_label: bool) -> Vec<CycleStep> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn cycle_origin_needs_a_closed_path_with_source_evidence() {
+    use crate::EvidenceOrigin;
+
+    let hop = |from: &str, to: &str| CycleStep {
+        possible: false,
+        from: from.to_owned(),
+        to: to.to_owned(),
+        from_component: None,
+        to_component: None,
+        imports: vec![format!("IMP-{from}")],
+        evidence: vec![format!("EVD-{from}")],
+    };
+    let mut cycle = Cyclic {
+        id: "VIO-cycle".to_owned(),
+        rule: "NO-CYCLES".to_owned(),
+        members: vec!["a".to_owned(), "b".to_owned()],
+        facts: Vec::new(),
+        evidence: Vec::new(),
+        edges: None,
+        path: vec![hop("a", "b"), hop("b", "a")],
+    };
+    assert_eq!(cycle.evidence_origin(), EvidenceOrigin::Observed);
+    cycle.path[1].possible = true;
+    assert_eq!(cycle.evidence_origin(), EvidenceOrigin::Declared);
+    cycle.path[1].evidence.clear();
+    assert_eq!(cycle.evidence_origin(), EvidenceOrigin::Unspecified);
+    cycle.path.pop();
+    assert_eq!(cycle.evidence_origin(), EvidenceOrigin::Unspecified);
+    cycle.path.clear();
+    assert_eq!(cycle.evidence_origin(), EvidenceOrigin::Unspecified);
 }

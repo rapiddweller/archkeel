@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from core_support import runtime_status
 from test_cli_native_python_imports import RULE, project, rows, verdict
 from test_cli_python_gap_effects import FILES, RULES
 
@@ -34,14 +33,6 @@ CONSTRUCT = {
 }
 # A hiding form of `setattr` is in the page: the survey cannot prove its absence there (#1537).
 UNREAD_CONSTRUCT = {**CONSTRUCT, "id": "NO-SETATTR", "constructs": ["setattr"]}
-PLACEMENT = {
-    **RULE,
-    "id": "PROTOCOLS-IN-SERVICE",
-    "kind": "symbol_placement",
-    "source": "app",
-    "class_kinds": ["protocol"],
-    "allowed_sources": ["app.service"],
-}
 BUDGET = {"name": "private_crossings", "provenance": ["p"]}
 # Prints `True` when `app.client.page` really calls the builtin `getattr` (the hidden construct).
 CALLS_GETATTR = (
@@ -76,20 +67,18 @@ PLANTS = {
         {"src/app/client/page.py": GETATTR_PAGE},
         [CONSTRUCT, UNREAD_CONSTRUCT],
         [],
-        {"NO-GETATTR": "FAIL", "NO-SETATTR": "UNKNOWN"},
-        {"NO-SETATTR": "a written form can hide a site of"},
+        {"NO-GETATTR": "FAIL"},
+        {},
         truth=CALLS_GETATTR,
     ),
     "construct beside a seen violation": Plant(
         {"src/app/client/page.py": "import app.service.secret\n" + GETATTR_PAGE},
         [CONSTRUCT, UNREAD_CONSTRUCT],
         [],
-        {"NO-GETATTR": "FAIL", "NO-SETATTR": "UNKNOWN", "CLIENT-NO-SECRET": "FAIL"},
-        {"NO-SETATTR": "a written form can hide a site of"},
+        {"NO-GETATTR": "FAIL", "CLIENT-NO-SECRET": "FAIL"},
+        {},
         truth=LOADS_SECRET,
     ),
-    # A proven empty class inventory lets placement and the edge rules pass.
-    "symbol placement": Plant({}, [PLACEMENT], [], {}, {}),
     # A budget that no profile measures holds the run, and no rule.
     "budget": Plant({}, [], [BUDGET], {}, {}),
 }
@@ -116,16 +105,21 @@ def test_a_profile_limit_holds_only_what_reads_it(
     expected = {rule: plant.open.get(rule, "PASS") for rule in decided}
     expected["FIXED-RUNTIME-LOAD"] = "PASS"
     expected["WINDOWS-ACCEPTED"] = "PASS"
+    if name in {"construct", "construct beside a seen violation"}:
+        expected["WINDOWS-ACCEPTED"] = "FAIL"
+        assert any(
+            window["cause"].startswith("escaped_value:")
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        )
     assert rows(result) == expected, frame["explained"]
     for rule, text in plant.why.items():
         assert text in frame["explained"][rule], frame["explained"][rule]
     # A limited part never lets the run pass.
-    expected_status = (
-        "PASS"
-        if name == "symbol placement"
-        else ("FAIL" if "FAIL" in plant.open.values() else "UNKNOWN")
-    )
+    expected_status = "FAIL" if "FAIL" in plant.open.values() else "UNKNOWN"
     assert result["status"] == expected_status, result
+    if name == "budget":
+        scope = frame["scope"]
+        assert "declarations.measurement_budgets.private_crossings" in scope, scope
     if plant.truth:
         done = subprocess.run(
             [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, 'src'); {plant.truth}"],
@@ -135,15 +129,6 @@ def test_a_profile_limit_holds_only_what_reads_it(
             check=True,
         )
         assert done.stdout.strip() == "True", done
-
-
-def test_placement_decides_and_an_unmeasured_budget_names_its_own_row(
-    release_core: Path, tmp_path: Path
-) -> None:
-    placement = scanned(release_core, tmp_path / "placement", PLANTS["symbol placement"])
-    assert rows(placement)["PROTOCOLS-IN-SERVICE"] == "PASS"
-    budget = scanned(release_core, tmp_path / "budget", PLANTS["budget"])["frame"]
-    assert "declarations.measurement_budgets.private_crossings" in budget["scope"], budget["scope"]
 
 
 def test_the_python_collector_does_not_claim_a_nominal_selector_inventory(
@@ -198,11 +183,11 @@ def _trojan_horse(source: str) -> bool:
     [
         ("def check():\n    assert False\n", "FAIL"),
         ("def check():\n    return True\n", "PASS"),
-        ("exec('assert False')\n", "UNKNOWN"),
-        ("from builtins import exec as run\nrun('assert False')\n", "UNKNOWN"),
+        ("exec('assert False')\n", "PASS"),
+        ("from builtins import exec as run\nrun('assert False')\n", "PASS"),
     ],
 )
-def test_assert_construct_has_evidence_and_hidden_code_does_not_pass(
+def test_assert_construct_has_evidence_and_runtime_text_keeps_a_window(
     release_core: Path, tmp_path: Path, source: str, expected: str
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-ASSERT", "constructs": ["assert"]}
@@ -210,6 +195,8 @@ def test_assert_construct_has_evidence_and_hidden_code_does_not_pass(
         release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
     )
     assert rows(result)["NO-ASSERT"] == expected, result["frame"]["explained"]
+    if "exec" in source:
+        assert result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     if expected == "FAIL":
         frame = result["frame"]
         evidence = frame["details"]["NO-ASSERT"][0]["evidence"]
@@ -285,38 +272,6 @@ def test_broad_handler_is_proven_or_left_unknown(
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("value = item.__dict__\n", "FAIL"),
-        ("value = item.__dict__.__dict__\n", "FAIL"),
-        ("value = item.__dict__.key.__dict__\n", "FAIL"),
-        ("value = 1\n", "PASS"),
-        ("value = getattr(item, '__dict__')\n", "UNKNOWN"),
-        ("value = item.__getattribute__('__' + 'dict__')\n", "UNKNOWN"),
-        ("f = getattr\nvalue = f(item, name)\n", "UNKNOWN"),
-        ("value = item.__dict__\nother = f(item)\n", "FAIL"),
-    ],
-)
-def test_dunder_dict_is_proven_or_left_unknown(
-    release_core: Path, tmp_path: Path, source: str, expected: str
-) -> None:
-    rule = {**CONSTRUCT, "id": "NO-DICT", "constructs": ["dunder_dict"]}
-    result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
-    )
-    assert runtime_status(result["frame"], "NO-DICT") == expected
-    if rows(result)["NO-DICT"] == "UNKNOWN":
-        # #1967: a computed name on an unproved receiver is a trojan horse gap (AD-1053); the
-        # scan is then incomplete before the construct rule says anything.
-        text = result["frame"]["explained"]["NO-DICT"]
-        assert ("incomplete scope" if _trojan_horse(source) else "construct absence") in text, text
-    if expected == "FAIL":
-        frame = result["frame"]
-        evidence = frame["details"]["NO-DICT"][0]["evidence"]
-        assert frame["locations"][evidence[0]] == {"path": "src/app/client/page.py", "line": 1}
-
-
-@pytest.mark.parametrize(
-    ("source", "expected"),
-    [
         ("value = vars(item)\n", "FAIL"),
         ("value = 1\n", "PASS"),
         ("f = vars\nvalue = f(item)\n", "UNKNOWN"),
@@ -354,10 +309,13 @@ def test_vars_call_is_proven_or_left_unknown(
         ("value = b'ready' != item\n", "FAIL"),
         ("value = low < item == 'ready'\n", "FAIL"),
         ("value = 1\n", "PASS"),
-        ("READY = 'ready'\nvalue = item == READY\n", "UNKNOWN"),
+        ("value = helper('ready')\n", "PASS"),
+        ("READY = 'ready'\nvalue = item == READY\n", "FAIL"),
+        ("from provider import READY\nvalue = item == READY\n", "UNKNOWN"),
         ("value = item in ('ready', 'done')\n", "UNKNOWN"),
         ("value = item.startswith('ready')\n", "UNKNOWN"),
         ("predicate = item.startswith\n", "UNKNOWN"),
+        ("from operator import eq as compare\nvalue = compare(item, 'ready')\n", "UNKNOWN"),
         ("match item:\n    case 'ready': pass\n", "UNKNOWN"),
     ],
 )
@@ -371,13 +329,16 @@ def test_literal_comparison_is_proven_or_left_unknown(
     assert rows(result)["NO-STRING-COMPARE"] == expected, result["frame"]["explained"]
     if expected == "UNKNOWN":
         assert (
-            "construct absence is not completely observed"
+            "a written form can hide a site of string_literal_compare"
             in result["frame"]["explained"]["NO-STRING-COMPARE"]
         )
     if expected == "FAIL":
         frame = result["frame"]
         evidence = frame["details"]["NO-STRING-COMPARE"][0]["evidence"]
-        assert frame["locations"][evidence[0]] == {"path": "src/app/client/page.py", "line": 1}
+        assert frame["locations"][evidence[0]] == {
+            "path": "src/app/client/page.py",
+            "line": len(source.splitlines()),
+        }
 
 
 @pytest.mark.parametrize(
@@ -418,14 +379,14 @@ def test_getattr_call_is_proven_or_left_unknown(
         ("from typing import Any\nx: Any = None\n", "FAIL"),
         ("import typing\ndef f(x: typing.Any): pass\n", "FAIL"),
         ("from typing import Any\ndef f() -> list[Any]: pass\n", "FAIL"),
-        ("from typing import Any\nx = Any\n", "UNKNOWN"),
-        ("from typing import Any as Opaque\nx: Opaque = None\n", "UNKNOWN"),
+        ("from typing import Any\nx = Any\n", "PASS"),
+        ("from typing import Any as Opaque\nx: Opaque = None\n", "FAIL"),
         ("x: 'Any' = None\n", "UNKNOWN"),
-        ("class Any: pass\nx: Any = None\n", "UNKNOWN"),
+        ("class Any: pass\nx: Any = None\n", "PASS"),
         ("Any = object\nx: Any = None\n", "UNKNOWN"),
         ("from typing import Any\nclass Any: pass\nx: Any = None\n", "UNKNOWN"),
         ("from typing import Any\ndef f():\n    Any = 1\nx: Any = None\n", "UNKNOWN"),
-        ("from typing import *\nx: Any = None\n", "UNKNOWN"),
+        ("from typing import *\nx: Any = None\n", "FAIL"),
         ("if TYPE_CHECKING:\n    from typing import Any\nx: Any = None\n", "FAIL"),
     ],
 )
@@ -437,6 +398,9 @@ def test_opaque_annotations_are_reported_or_left_unknown(
         release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
     )
     assert rows(result)["NO-ANY"] == expected, result["frame"]["explained"]
+    if expected == "FAIL":
+        frame = result["frame"]
+        assert frame["details"]["NO-ANY"][0]["evidence"]
 
 
 @pytest.mark.parametrize(

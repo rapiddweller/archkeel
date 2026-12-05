@@ -1,0 +1,232 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Decide when the observed scan roots and ownership cover a rule (AD-384).
+
+use archkeel_contract::{CycleLevel, Lifecycle, NoComponentCycles, Rule, RuleKind};
+
+use archkeel_model::{claims, in_scope, Cause, Model, Part, Reason, Roots};
+
+/// True when the contract has a planned component.
+fn planned(model: &Model) -> bool {
+    model
+        .contract()
+        .components()
+        .iter()
+        .any(|component| component.lifecycle() == &Some(Lifecycle::Planned))
+}
+
+/// The receipt of a `no_component_cycles` rule. A rule that selects no owned module has none.
+pub(crate) fn cycle(
+    model: &Model,
+    rule: &NoComponentCycles,
+    scan: Result<Roots<'_>, Vec<Reason>>,
+) -> Vec<Reason> {
+    let selected = |label: &str| {
+        rule.components()
+            .as_ref()
+            .is_none_or(|labels| labels.iter().any(|l| l.as_text() == label))
+    };
+    // AD-500: without a proof that the reply sees each local package, a cycle can close through
+    // a package that it does not see.
+    let mut holds = Vec::new();
+    if !model.graph().observed().analysis().cycle_scope {
+        holds.push(
+            Cause::Receipt("the collector does not prove that it sees each local package").into(),
+        );
+    }
+    let modules = model.graph().modules();
+    match rule.level() {
+        CycleLevel::Component => {
+            let any = modules.iter().any(|(id, _)| {
+                model
+                    .owner(id)
+                    .and_then(|owner| model.components().get(owner))
+                    .is_some_and(|component| selected(component.label().as_text()))
+            });
+            if !any {
+                holds.push(Reason::NoSubjects);
+            }
+            holds.extend(check_scan(scan, |roots| {
+                if model.contract().components().iter().any(|component| {
+                    let packages: Vec<&str> =
+                        component.packages().iter().map(|p| p.as_text()).collect();
+                    let exact: Vec<&str> = component
+                        .exact_modules()
+                        .iter()
+                        .map(|e| e.as_text())
+                        .collect();
+                    !roots.covers(&packages, &exact)
+                }) {
+                    return Err(Cause::Receipt("a component lies outside the scan roots").into());
+                }
+                Ok(())
+            }));
+        }
+        CycleLevel::Module => {
+            let scope: Vec<_> = model
+                .contract()
+                .components()
+                .iter()
+                .filter(|component| selected(component.label().as_text()))
+                .collect();
+            let any = modules.iter().any(|(_, module)| {
+                rule.components().is_none() || scope.iter().any(|c| claims(c, module.name()))
+            });
+            if !any {
+                holds.push(Reason::NoSubjects);
+            }
+            holds.extend(check_scan(scan, |roots| {
+                let namespace = model.graph().settings().namespace();
+                if roots.files().iter().any(|(name, file)| {
+                    !(namespace.is_empty() || in_scope(name, namespace)) || !roots.under(file)
+                }) {
+                    return Err(Cause::Receipt(
+                        "a module lies outside the namespace or the scan roots",
+                    )
+                    .into());
+                }
+                Ok(())
+            }));
+        }
+    }
+    if planned(model) {
+        holds.push(Cause::Receipt("the contract has a planned component").into());
+    }
+    holds
+}
+
+/// The receipt of a `complete_requires` rule: the scan roots hold each component domain, the
+/// collector read each selected file, and one component owns each module of the reply.
+pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
+    let (roots, mut holds) = match scan {
+        Ok(roots) => (Some(roots), Vec::new()),
+        Err(holds) => (None, holds),
+    };
+    let contract = model.contract();
+    if contract.rules().iter().any(selector_source) {
+        holds.push(Part::ReceiptSources.into());
+    }
+    if !model.graph().observed().inventory_complete() {
+        holds
+            .push(Cause::Receipt("the collector did not read and parse each selected file").into());
+    }
+    if let Some(roots) = roots {
+        holds.extend(covered(model, &roots).err());
+    }
+    holds.extend(ownership(model));
+    holds
+}
+
+/// The receipt of an `interface_boundary` rule: the scan roots hold each component domain and
+/// one component owns each module of the domain (`receipt_scope_complete` and
+/// `_inside_rule_scope_is_complete` of 4.0.1, which `complete_requires` shares, AD-480).
+pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
+    let mut holds = check_scan(scan, |roots| covered(model, roots));
+    holds.extend(ownership(model));
+    holds
+}
+
+fn check_scan(
+    scan: Result<Roots<'_>, Vec<Reason>>,
+    assess: impl FnOnce(&Roots<'_>) -> Result<(), Reason>,
+) -> Vec<Reason> {
+    match scan {
+        Ok(roots) => assess(&roots).err().into_iter().collect(),
+        Err(holds) => holds,
+    }
+}
+
+/// The scan roots hold the packages and the exact modules of each component, and, for a mount,
+/// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
+fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
+    let contract = model.contract();
+    let (parent_packages, parent_exact) = model.parent_scopes();
+    let packages: Vec<&str> = parent_packages
+        .iter()
+        .map(String::as_str)
+        .chain(
+            contract
+                .components()
+                .iter()
+                .flat_map(|component| component.packages())
+                .map(|package| package.as_text()),
+        )
+        .collect();
+    let exact: Vec<&str> = parent_exact
+        .iter()
+        .map(String::as_str)
+        .chain(
+            contract
+                .components()
+                .iter()
+                .flat_map(|component| component.exact_modules())
+                .map(|exact| exact.as_text()),
+        )
+        .collect();
+    if !roots.covers(&packages, &exact) {
+        return Err(Cause::Receipt("a component domain lies outside the scan roots").into());
+    }
+    Ok(())
+}
+
+/// The one ownership-completeness proof shared by dependency and interface receipts. It reads
+/// the modules of the source domain of the model: every module for a root, and the modules of
+/// its mount for an inside contract (`_inside_rule_scope_is_complete`, AD-480).
+pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
+    let modules: Vec<_> = model
+        .graph()
+        .modules()
+        .iter()
+        .filter(|(id, _)| model.holds(*id))
+        .collect();
+    let mut holds = Vec::new();
+    if modules.is_empty() {
+        holds.push(Reason::NoSubjects);
+    }
+    if planned(model) {
+        holds.push(Cause::Receipt("the contract has a planned component").into());
+    }
+    if modules.iter().any(|(id, _)| model.owner(*id).is_none()) {
+        holds.push(Cause::Receipt("a module has not exactly one owner").into());
+    }
+    holds
+}
+
+/// The kinds of the edges whose rules add no receipt scope (`scope_receipts_complete`).
+const EDGE_KINDS: [RuleKind; 6] = [
+    RuleKind::CompleteRequires,
+    RuleKind::ForbiddenDependency,
+    RuleKind::InterfaceBoundary,
+    RuleKind::LayerOrder,
+    RuleKind::NoComponentCycles,
+    RuleKind::SiblingIsolation,
+];
+
+/// A kind outside the two lists adds a module receipt scope, unless it has its own proof.
+fn selector_source(rule: &Rule) -> bool {
+    let kind = archkeel_contract::kind_of(rule);
+    match rule {
+        Rule::FileSize(_) => false,
+        Rule::ForbiddenConstruct(rule) => rule.selector().is_some(),
+        _ => !(EDGE_KINDS.contains(&kind) || MODULE_KINDS.contains(&kind)),
+    }
+}
+
+/// The kinds of the modules, symbols and imports whose rules add no receipt scope.
+const MODULE_KINDS: [RuleKind; 5] = [
+    RuleKind::CompleteAssignment,
+    RuleKind::CompleteExternalScope,
+    RuleKind::ExternalDependencyScope,
+    RuleKind::RootLayout,
+    RuleKind::UnusedPublic,
+];
+
+#[cfg(test)]
+#[path = "receipts_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "receipts_mount_tests.rs"]
+mod mount_tests;

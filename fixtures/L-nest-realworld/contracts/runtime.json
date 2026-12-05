@@ -4,7 +4,6 @@
     {
       "id": "bootstrap",
       "label": "Bootstrap lifecycle",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.main_x2e_ts"
@@ -34,7 +33,6 @@
     {
       "id": "nest-root",
       "label": "Nest root module",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.app_x2e_module_x2e_ts"
@@ -64,7 +62,6 @@
     {
       "id": "root-controller",
       "label": "Root response controller",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.app_x2e_controller_x2e_ts"

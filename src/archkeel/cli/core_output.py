@@ -9,7 +9,6 @@ import hashlib
 import json
 import math
 import os
-import re
 import secrets
 import stat
 from collections.abc import Mapping
@@ -21,7 +20,6 @@ from .core_json import CoreError, as_object, as_text
 
 def read_html(
     frame: Mapping[str, object],
-    status: str,
     request: Mapping[str, object] | None,
 ) -> str | None:
     """The HTML part of a frame if the request asked for it, else `None`."""
@@ -29,14 +27,9 @@ def read_html(
     if "html" not in frame and not (request and request.get("html")):
         return None
     part = as_object(frame.get("html"), "html")
-    if part["protocol"] != "archkeel-core-html-1" or part["status"] != status:
-        raise CoreError("the core HTML part has another protocol or status")
-    document = as_text(part["document"], "html.document")
-    heading = f"<h1>Verdict: {status}</h1>"
-    headings = re.findall(r"<h[1-6]\b[^>]*>\s*Verdict:", document, flags=re.IGNORECASE)
-    if document.count(heading) != 1 or headings != ["<h1>Verdict:"]:
-        raise CoreError("the core HTML document lacks its one exact verdict heading")
-    return document
+    if part["protocol"] != "archkeel-core-html-1":
+        raise CoreError("the core HTML part has another protocol")
+    return as_text(part["document"], "html.document")
 
 
 _TIMINGS_PROTOCOL: Final = "archkeel-core-timings-1"

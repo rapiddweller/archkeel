@@ -6,13 +6,11 @@
 //!
 //! `parse.py` finds them with seven queries, and each query walks the whole tree. One walk with a
 //! match on the node kind finds the same nodes. `scan_tests.rs` keeps the seven queries as the
-//! reference and compares both on real files. The same walk feeds `Walk`, which keeps the stack of
-//! the ancestors and collects the syntax facts of the file (AD-323).
+//! reference and compares both on real files.
 
 use tree_sitter::{Language, Node, TreeCursor};
 
 use crate::source::Source;
-use crate::walk::Walk;
 
 /// The ids of the node kinds that the walk matches, resolved once for a grammar.
 #[derive(Clone, Copy)]
@@ -128,36 +126,20 @@ fn visit<'t>(kinds: &Kinds, source: &Source, node: Node<'t>, found: &mut Scan<'t
     {
         name(kinds, source, node, kind, found);
     } else if kind == kinds.import_statement {
-        #[cfg(feature = "dump")]
-        if std::env::var("ARCHKEEL_PLANT_SCAN").is_ok_and(|planted| planted == "import") {
-            return;
-        }
         found.imports.push(node);
     } else if kind == kinds.export_statement {
         let sourced = node
             .child_by_field_name("source")
             .is_some_and(|source| source.is_named());
-        #[cfg(feature = "dump")]
-        if std::env::var("ARCHKEEL_PLANT_SCAN").is_ok_and(|planted| planted == "export") {
-            return;
-        }
         if sourced {
             found.exports.push(node);
         }
     } else if kind == kinds.call_expression {
         match field_kind(node, "function") {
             Some((id, _)) if id == kinds.import => {
-                #[cfg(feature = "dump")]
-                if std::env::var("ARCHKEEL_PLANT_SCAN").is_ok_and(|planted| planted == "dynamic") {
-                    return;
-                }
                 found.dynamic.push(node);
             }
             Some((id, callee)) if id == kinds.identifier && is_text(source, callee, b"require") => {
-                #[cfg(feature = "dump")]
-                if std::env::var("ARCHKEEL_PLANT_SCAN").is_ok_and(|planted| planted == "require") {
-                    return;
-                }
                 found.requires.push(node);
             }
             _ => {}
@@ -213,29 +195,20 @@ fn subscript<'t>(kinds: &Kinds, source: &Source, node: Node<'t>, found: &mut Sca
     }
 }
 
-/// Walk the tree once, in document order, and sort each node into its list. `walk` sees each node
-/// on the way down and on the way up, so it keeps the ancestors of the node that it visits.
-pub(crate) fn scan<'t>(
-    kinds: &Kinds,
-    source: &Source,
-    root: Node<'t>,
-    walk: &mut Walk<'_, 't>,
-) -> Scan<'t> {
+/// Walk the tree once, in document order, and sort each node into its list.
+pub(crate) fn scan<'t>(kinds: &Kinds, source: &Source, root: Node<'t>) -> Scan<'t> {
     let mut found = Scan::default();
     let mut cursor: TreeCursor<'t> = root.walk();
     loop {
         let node = cursor.node();
         visit(kinds, source, node, &mut found);
-        walk.enter(node);
         if cursor.goto_first_child() {
             continue;
         }
-        walk.leave();
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
                 return found;
             }
-            walk.leave();
         }
     }
 }

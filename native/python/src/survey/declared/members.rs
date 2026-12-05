@@ -51,7 +51,8 @@ pub(super) fn attributes(
             Stmt::AnnAssign(assign) => match (&*assign.target, assign.value.as_deref()) {
                 (_, _) if enumeration => return Ok(open()),
                 (Expr::Name(name), Some(value)) if constant(value) => {
-                    (vec![name.id.as_str()], scan.text(Some(&assign.annotation))?)
+                    let annotation = scan.text(Some(&assign.annotation)).unwrap_or(None);
+                    (vec![name.id.as_str()], annotation)
                 }
                 (Expr::Name(name), None)
                     if matches!(&*assign.annotation, Expr::Name(annotation)
@@ -59,7 +60,8 @@ pub(super) fn attributes(
                         && !bound.names().contains(annotation.id.as_str())
                         && !namespace_holds(scan, &node.body, annotation.id.as_str())) =>
                 {
-                    (vec![name.id.as_str()], scan.text(Some(&assign.annotation))?)
+                    let annotation = scan.text(Some(&assign.annotation)).unwrap_or(None);
+                    (vec![name.id.as_str()], annotation)
                 }
                 _ => continue,
             },

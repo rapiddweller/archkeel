@@ -37,7 +37,7 @@ fn reply(tree: &Tree) -> Reply {
         "protocol_version": "8.0.0",
         "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
-        "resolver": resolver(),
+        "resolver": {"language": "dart"},
     });
     crate::run::reply_of(Profile::Dart, request.to_string().as_bytes()).unwrap()
 }
@@ -71,6 +71,21 @@ fn the_store_accepts_the_survey_with_its_part_owner() {
     assert_eq!(reply.facts.coverage.files_parsed, 3);
     assert!(reply.facts.coverage.full_scope);
     bound(&root(&tree), &reply).unwrap();
+    archkeel_store::ingest_typed(reply).unwrap();
+}
+
+#[test]
+fn a_part_does_not_hide_a_coverage_gap() {
+    let tree = project();
+    fs::write(
+        tree.root.join("lib/a.dart"),
+        "import 'missing.dart';\npart 'p.dart';\n",
+    )
+    .unwrap();
+    let reply = reply(&tree);
+    assert_eq!(reply.facts.coverage.files_parsed, 3);
+    assert!(!reply.facts.coverage.full_scope);
+    assert!(!reply.facts.coverage.gaps.is_empty());
     archkeel_store::ingest_typed(reply).unwrap();
 }
 
@@ -150,7 +165,7 @@ fn an_import_with_known_symbols_or_a_specifier_is_refused() {
 fn a_dart_test_exclusion_is_accepted_by_the_configuration() {
     let config = "[scan]\nlanguage = \"dart\"\nroots = [\"lib\"]\nnamespace = \"shop\"\n\
                   contract = \"c.json\"\nexclude_test_sources = true\n";
-    let parsed = crate::config::parse(config.as_bytes(), "archkeel.toml").unwrap();
+    let parsed = crate::config::parse(config.as_bytes(), "archkeel.toml", true).unwrap();
     assert!(parsed.exclude_test_sources);
 }
 
@@ -184,7 +199,7 @@ fn a_part_with_two_owners_is_refused() {
     assert!(refused(reply).contains("no unique owner"));
 }
 
-/// The survey registers each published section once; the interface statement needs no feature.
+/// The survey registers its import sections and no symbol section (Dart is import level in 5.0); the interface statement needs no feature.
 #[test]
 fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
     use archkeel_facts::envelope::{LimitSupport, SectionName};
@@ -198,7 +213,7 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
             .iter()
             .filter(|section| **section == SectionName::Symbols)
             .count(),
-        1
+        0
     );
     assert_eq!(
         symbols
@@ -207,7 +222,7 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
             .iter()
             .filter(|section| matches!(section, archkeel_facts::Section::Symbols(_)))
             .count(),
-        1
+        0
     );
     archkeel_store::ingest_typed(symbols).expect("the published sections are registered");
     let mut interface = reply(&tree);

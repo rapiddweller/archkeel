@@ -2,19 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The Dart part of the composition (AD-468): the request of the import survey and the binding
-//! of the reply digests to the files of the snapshot.
+//! Bind Dart reply digests to the files of the snapshot (AD-468).
 
 use archkeel_facts::envelope::{source_digest, Reply};
-use serde_json::{json, Value};
 
 use crate::python::reread;
 use crate::repository::Root;
-
-/// The resolver of a Dart request: the survey has no settings.
-pub(crate) fn resolver() -> Value {
-    json!({"language": "dart"})
-}
 
 /// Read each input of the reply again (`python::reread`). The source digest of a Dart reply is
 /// the digest of its input listing, so it must agree with the inputs that were read again.

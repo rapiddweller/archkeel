@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// AD-1116: the reply carries the provenance of the type-reach facts only when the scan used them.
+// The platform premise requires written bindings that join to selected files.
 
 use crate::collect::tests::{APP, BASE, WORKSPACE};
 use archkeel_facts::envelope::{Dirty, Profile, Provenance};
@@ -11,28 +11,31 @@ use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_snapshot::test_tree::Tree;
 use archkeel_wire::protocol::Version;
 
-fn reached() -> crate::type_reach::Reached {
-    crate::type_reach::Reached {
-        rustc: "rustc 1.97.0\n".to_owned(),
-        target_triple: "aarch64-apple-darwin".to_owned(),
-        driver_sha256: "d".repeat(64),
-        cargo_lock_sha256: "c".repeat(64),
-        members: vec!["crates/app/".to_owned()],
-        configs: ["default", "no-default-features", "all-features"]
-            .map(str::to_owned)
-            .to_vec(),
-    }
-}
-
-/// One facts file that names one module as the driver does: `<crate>::<module>`, without the namespace.
-fn reach(module: &str) -> crate::type_reach::Announced {
-    let mut facts = crate::type_reach_facts::Facts::empty();
+fn reach(module: &str, file: &str, record: &str) -> crate::type_reach::Announced {
+    let mut facts = crate::type_reach_facts::Facts::default();
     let text = format!(
-        "{{\"k\":\"build\",\"test\":false}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"f\"]}}\n{}",
-        "{\"k\":\"mod\",\"m\":0,\"file\":1,\"mentions\":[],\"dyn\":[],\"opaque\":[],\"dyn_in\":[]}"
+        "{{\"k\":\"build\",\"test\":false}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"{file}\"]}}\n{record}"
     );
     facts.absorb(&text).unwrap();
-    Some(Ok((vec![facts], reached())))
+    let mut linked = crate::type_reach_facts::Facts::default();
+    linked.absorb(&text).unwrap();
+    facts.linked_written = Some(linked.written);
+    facts.release_matrix_complete = true;
+    Some(Ok((vec![facts], "aarch64-apple-darwin".to_owned())))
+}
+
+const BINDING: &str = r#"{"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}"#;
+const APP_FILE: &str = "crates/app/src/lib.rs";
+
+#[test]
+fn saved_reply_reads_the_written_site_extension() {
+    let reply = typed(reach("app", APP_FILE, BINDING));
+    let mut archive = serde_json::to_value(&reply).unwrap();
+    archive["protocol_version"] = serde_json::json!("14.0.0");
+    archive["facts"]["written_sites"] =
+        serde_json::to_value(reply.facts.written_sites.unwrap()).unwrap();
+    let saved: archkeel_facts::envelope::Reply = serde_json::from_value(archive).unwrap();
+    assert!(saved.facts.written_sites.unwrap().complete);
 }
 
 fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Reply {
@@ -58,33 +61,110 @@ fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Re
         resolver: RustSettings {},
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    crate::collect::collect_with(&request, provenance, |_, _| announce)
+    crate::collect::collect_with(&request, provenance, None, |_, _| announce)
         .typed(Version::V8)
         .unwrap()
 }
 
 #[test]
-fn a_reply_with_used_facts_carries_the_typed_fact() {
-    let reply = typed(reach("app"));
-    let fact = reply.facts.type_reach.expect("a fact");
-    assert_eq!(fact.configs, reached().configs);
-    assert_eq!(fact.members, reached().members);
-    assert_eq!(fact.driver_sha256, reached().driver_sha256);
+fn a_reply_with_bound_written_facts_names_the_host() {
+    let reply = typed(reach("app", APP_FILE, BINDING));
+    assert!(reply.facts.written_sites.unwrap().complete);
+    assert!(reply
+        .facts
+        .scope_premise
+        .unwrap()
+        .contains("host target aarch64-apple-darwin"));
 }
 
 #[test]
-fn a_reply_without_facts_carries_none() {
-    assert_eq!(typed(None).facts.type_reach, None);
+fn saved_written_sites_keep_the_compiler_inventory_and_refuse_corruption() {
+    let records = concat!(
+        r#"{"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}"#,
+        "\n",
+        r#"{"k":"door_site","from":0,"file":1,"line":1,"col":0,"end_line":1,"site":null,"cause":"generic_or_virtual"}"#
+    );
+    let live = typed(reach("app", APP_FILE, records));
+    let written = live.facts.written_sites.as_ref().unwrap();
+    assert!(written.complete);
+    assert!(written
+        .configurations
+        .iter()
+        .any(|config| !config.sites.is_empty()));
+    let mut archive = serde_json::to_value(&live).unwrap();
+    archive["protocol_version"] = serde_json::json!("14.0.0");
+    archive["facts"]["written_sites"] = serde_json::to_value(written).unwrap();
+    let saved: archkeel_facts::envelope::Reply = serde_json::from_value(archive.clone()).unwrap();
+    assert_eq!(saved.facts.written_sites.as_ref(), Some(written));
+
+    archive["facts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("written_sites");
+    let old: archkeel_facts::envelope::Reply = serde_json::from_value(archive.clone()).unwrap();
+    assert!(old.facts.written_sites.is_none());
+
+    archive["facts"]["written_sites"] = serde_json::json!({
+        "complete": true,
+        "configurations": [{"name": "default", "bindings": [], "sites": [{"source": 42}]}]
+    });
+    assert!(serde_json::from_value::<archkeel_facts::envelope::Reply>(archive).is_err());
 }
 
 #[test]
-fn unavailable_facts_and_facts_of_another_scan_carry_none() {
+fn old_reply_has_no_written_coverage_and_corrupt_inventory_is_refused() {
+    let live = typed(reach("app", APP_FILE, BINDING));
+    let mut old = serde_json::to_value(&live).unwrap();
+    let facts = old["facts"].as_object_mut().unwrap();
+    facts.remove("written_sites");
+    let read: archkeel_facts::envelope::Reply = serde_json::from_value(old.clone()).unwrap();
+    assert!(read.facts.written_sites.is_none());
+    old["facts"]["written_sites"] = serde_json::json!({
+        "complete": true,
+        "configurations": [{"name": "default", "bindings": [], "sites": [{"source": 42}]}]
+    });
+    assert!(serde_json::from_value::<archkeel_facts::envelope::Reply>(old).is_err());
+}
+
+#[test]
+fn bound_written_facts_do_not_complete_an_unavailable_release_matrix() {
+    let (mut facts, host) = reach("app", APP_FILE, BINDING).unwrap().unwrap();
+    facts[0].release_matrix_complete = false;
+    let written = typed(Some(Ok((facts, host)))).facts.written_sites.unwrap();
+    assert!(!written.complete);
+    assert_eq!(written.configurations.len(), 2);
+}
+
+#[test]
+fn a_reply_without_facts_names_no_host() {
+    assert!(!typed(None)
+        .facts
+        .scope_premise
+        .unwrap()
+        .contains("host target"));
+}
+
+#[test]
+fn unavailable_facts_name_no_host() {
     let failed = typed(Some(Err(FactsRefusal::new(
         RefusalCause::CargoCheckFailed,
         "cargo check failed",
     ))));
-    assert_eq!(failed.facts.type_reach, None);
-    assert_eq!(typed(reach("other")).facts.type_reach, None);
+    assert!(!failed.facts.scope_premise.unwrap().contains("host target"));
+}
+
+#[test]
+fn legacy_names_and_unmatched_bindings_do_not_prove_coverage() {
+    let legacy = r#"{"k":"mod","m":0}"#;
+    for facts in [
+        reach("app", APP_FILE, legacy),
+        reach("other", APP_FILE, BINDING),
+        reach("app", "elsewhere/src/lib.rs", BINDING),
+    ] {
+        let reply = typed(facts);
+        assert!(!reply.facts.scope_premise.unwrap().contains("host target"));
+        assert!(!reply.facts.written_sites.unwrap().complete);
+    }
 }
 
 #[test]

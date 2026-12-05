@@ -4,7 +4,6 @@
     {
       "id": "entry",
       "label": "entry",
-      "role": "component",
       "packages": [],
       "public": [],
       "responsibilities": [
@@ -57,7 +56,6 @@
     {
       "id": "checkout",
       "label": "checkout",
-      "role": "component",
       "packages": [
         "orders.checkout"
       ],
@@ -96,7 +94,6 @@
     {
       "id": "pricing",
       "label": "pricing",
-      "role": "component",
       "packages": [
         "orders.pricing"
       ],
@@ -116,7 +113,6 @@
     {
       "id": "storage",
       "label": "storage",
-      "role": "component",
       "packages": [
         "orders.storage"
       ],
@@ -137,7 +133,6 @@
     {
       "id": "common",
       "label": "common",
-      "role": "component",
       "packages": [
         "orders.common"
       ],

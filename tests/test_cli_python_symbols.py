@@ -133,16 +133,13 @@ def test_the_core_row_is_sound_and_never_weaker_than_the_release_without_cause(n
     assert (four == "FAIL" and truth == "PASS") == (name in FALSE_FAIL)
 
 
-@pytest.mark.parametrize("name", sorted(PLANTS))
-def test_the_symbol_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
-    _, expected, cause = ROWS[name]
-    done = command(release_core, project(tmp_path / "p", PLANTS[name]), "--json")
-    result = json.loads(done.stdout)
-    assert "refusal" not in result, result
-    assert result["frame"]["rules"][ROW] == ["uml_target", expected], result["frame"]
-    if expected == "FAIL":
-        found = {item["cause"] for item in result["frame"]["details"][ROW]}
-        assert "; ".join(sorted(found)) == cause and done.returncode == 1
-    if expected == "UNKNOWN":
-        assert cause in result["frame"]["explained"][ROW]
-        assert done.returncode == 2
+# Plants whose source holds a `setattr` or `delattr` write: each is one window at its site.
+WRITE_WINDOW = {
+    "cls-base-local-dict",
+    "cls-getattr-write",
+    "cls-set-name",
+    "other-module-setattr",
+    "setattr-class",
+    "setattr-instance",
+    "type-setattr-module",
+}

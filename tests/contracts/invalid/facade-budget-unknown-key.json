@@ -4,7 +4,6 @@
     {
       "id": "COMP-CORE",
       "label": "core",
-      "role": "component",
       "packages": [
         "sample.core"
       ],
@@ -20,7 +19,6 @@
     {
       "id": "COMP-CLI",
       "label": "cli",
-      "role": "component",
       "packages": [
         "sample.cli"
       ],

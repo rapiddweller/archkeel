@@ -9,13 +9,16 @@ import sys
 from pathlib import Path
 
 import pytest
-from areas import AREAS, SLOW_FILES, area_of, areas_of_change, parallel_areas, rust_checks
+from areas import AREAS, area_of, areas_of_change, parallel_areas, rust_checks
 
 ROOT = Path(__file__).parents[1]
 
 
 @pytest.mark.parametrize("cli_selection", ["run", "no matching paths"])
-def test_parallel_area_jobs_replace_the_base_area_tests(tmp_path: Path, cli_selection: str) -> None:
+def test_parallel_area_jobs_replace_the_base_area_tests(
+    tmp_path: Path, cli_selection: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PR_PARALLEL", raising=False)
     calls = tmp_path / "calls"
     uv = tmp_path / "uv"
     uv.write_text(
@@ -44,27 +47,165 @@ def test_parallel_area_jobs_replace_the_base_area_tests(tmp_path: Path, cli_sele
         [*command, "PR_PARALLEL=1"], cwd=ROOT, capture_output=True, text=True, check=False
     )
     assert parallel.returncode == 0, parallel.stderr
-    assert not calls.exists()
+    assert calls.read_text().splitlines() == ["run --locked python tools/rule_catalog.py"]
     local = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
     assert local.returncode == 0, local.stderr
     assert "python -m pytest" in calls.read_text()
 
 
-def test_a_changed_test_file_selects_its_own_area_and_nothing_else() -> None:
-    assert areas_of_change(["tests/test_cli_help.py"]) == ["CLI and core"]
-    assert areas_of_change(["tests/test_collector_native_catalog.py"]) == [
-        "native collector evidence"
-    ]
-    assert areas_of_change(["tests/test_collector_native_scaling.py"]) == ["native collectors"]
+def test_test_file_patterns_and_an_unshared_test() -> None:
+    assert areas_of_change(["tests/test_cli_help.py"]) == list(AREAS)
+    assert area_of("test_collector_native_catalog.py") == "native collector evidence"
+    assert area_of("test_collector_native_scaling.py") == "native collectors"
     for name in ("rust_impl_oracle", "python_first_difference"):
-        path = f"tests/test_collector_native_{name}.py"
-        assert areas_of_change([path]) == ["native impl oracle"], path
-    assert areas_of_change(["tests/test_collector_native_scaling_sites.py"]) == [
-        "native collector evidence"
-    ]
-    assert areas_of_change(["tests/test_native_self_core_rows.py"]) == ["core scans"]
-    assert areas_of_change(["tests/test_cli_native_core_scan_large.py"]) == ["core scans"]
-    assert areas_of_change(["tests/test_report_gallery.py"]) == ["reports"]
+        assert area_of(f"test_collector_native_{name}.py") == "native impl oracle"
+    assert area_of("test_collector_native_scaling_sites.py") == "native collector evidence"
+    assert area_of("test_native_self_core_rows.py") == "core scans"
+    assert area_of("test_cli_native_core_scan_large.py") == "core scans"
+    assert area_of("test_report_gallery.py") == "reports"
+
+
+def test_shared_test_and_tool_select_their_consumers() -> None:
+    assert {"collectors", "CLI and core"} <= set(
+        areas_of_change(["tests/test_collector_false_pass_sources.py"])
+    )
+    assert "CLI and core" in areas_of_change(["tools/fixture_tree.py"])
+
+
+def test_imports_of_importers_are_followed_and_parse_errors_fail_closed(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/a.py").write_text("value = 1\n")
+    (tmp_path / "tools/b.py").write_text("from tools.a import value\n")
+    (tmp_path / "tests/test_cli_help.py").write_text("from tools.b import value\n")
+    assert "CLI and core" in areas_of_change(["tools/a.py"], root=tmp_path)
+    (tmp_path / "tools/b.py").write_text("invalid !\n")
+    assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
+
+
+@pytest.mark.parametrize(
+    "loader",
+    [
+        "import importlib as lib\nlib.import_module('tools.a')\n",
+        "from importlib import import_module as load\nload('tools.a')\n",
+        "__import__('tools.a')\n",
+        "from builtins import __import__ as load\nload('tools.a')\n",
+    ],
+)
+def test_dynamic_import_of_test_helper_selects_all_areas(tmp_path: Path, loader: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/a.py").write_text("value = 1\n")
+    (tmp_path / "tests/test_cli_help.py").write_text(loader)
+    assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import sys\nsys.modules['importlib'].import_module('tools.a')\n",
+        "from tools.a import value\n",
+    ],
+)
+def test_python_changes_select_all_without_visible_loader(tmp_path: Path, source: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/a.py").write_text("value = 1\n")
+    (tmp_path / "tests/test_collector_native_catalog.py").write_text(source)
+    assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
+
+
+def test_a_deleted_test_has_unknown_consumers() -> None:
+    assert areas_of_change(["tests/test_collector_native_catalog.py"]) == list(AREAS)
+
+
+def test_nested_conftest_selects_all_areas(tmp_path: Path) -> None:
+    nested = tmp_path / "tests" / "nested"
+    nested.mkdir(parents=True)
+    (nested / "conftest.py").write_text("import shared\n")
+    (tmp_path / "tests" / "shared.py").write_text("value = 1\n")
+    (nested / "test_cli_help.py").write_text("")
+    (nested / "test_report_gallery.py").write_text("")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    assert areas_of_change(["tests/nested/conftest.py"], root=tmp_path) == list(AREAS)
+    assert areas_of_change(["tests/shared.py"], root=tmp_path) == list(AREAS)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "pytest_plugins = 'tools.fixture_plugin'\n",
+        "pytest_plugins = ['tools.fixture_plugin']\n",
+    ],
+)
+def test_pytest_plugin_selects_its_users(tmp_path: Path, declaration: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tests" / "conftest.py").write_text(declaration)
+    (tmp_path / "tools" / "fixture_plugin.py").write_text("")
+    (tmp_path / "tests" / "test_cli_help.py").write_text("")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    assert "native collector evidence" in areas_of_change(
+        ["tools/fixture_plugin.py"], root=tmp_path
+    )
+
+
+def test_source_imported_by_a_plugin_selects_its_consumers(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    package = tmp_path / "src" / "example"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "helper.py").write_text("value = 1\n")
+    (package / "fixture.py").write_text("from .helper import value\n")
+    (tmp_path / "tests" / "conftest.py").write_text("pytest_plugins = ['tools.plugin']\n")
+    (tmp_path / "tools" / "plugin.py").write_text("from example.fixture import value\n")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    assert "native collector evidence" in areas_of_change(["src/example/helper.py"], root=tmp_path)
+    (package / "fixture.py").write_text("invalid !\n")
+    assert areas_of_change(["src/example/helper.py"], root=tmp_path) == list(AREAS)
+
+
+def test_source_imported_by_conftest_selects_the_tests_below_it(tmp_path: Path) -> None:
+    nested = tmp_path / "tests" / "nested"
+    nested.mkdir(parents=True)
+    package = tmp_path / "src" / "example"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "helper.py").write_text("value = 1\n")
+    (nested / "conftest.py").write_text("from example import helper\n")
+    (nested / "test_report_gallery.py").write_text("")
+    assert "reports" in areas_of_change(["src/example/helper.py"], root=tmp_path)
+    assert "reports" in areas_of_change(["src/example/__init__.py"], root=tmp_path)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "pytest_plugins = ['missing.plugin']\n",
+        "pytest_plugins = make_plugins()\n",
+    ],
+)
+def test_unresolved_pytest_plugins_select_all_areas(tmp_path: Path, declaration: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tests" / "conftest.py").write_text(declaration)
+    (tmp_path / "tools" / "fixture_plugin.py").write_text("")
+    assert areas_of_change(["tools/fixture_plugin.py"], root=tmp_path) == list(AREAS)
+
+
+def test_pytest_entry_point_selects_users_and_unknown_provider_fails_closed(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "fixture_plugin.py").write_text("")
+    (tmp_path / "tests" / "test_collector_native_rust_oracle.py").write_text("")
+    config = tmp_path / "pyproject.toml"
+    config.write_text('[project.entry-points.pytest11]\nfixture = "tools.fixture_plugin"\n')
+    assert "native collector evidence" in areas_of_change(
+        ["tools/fixture_plugin.py"], root=tmp_path
+    )
+    config.write_text('[project.entry-points.pytest11]\nfixture = "missing.plugin"\n')
+    assert areas_of_change(["tools/fixture_plugin.py"], root=tmp_path) == list(AREAS)
 
 
 def test_a_path_that_no_rule_names_selects_every_area() -> None:
@@ -75,37 +216,55 @@ def test_a_path_that_no_rule_names_selects_every_area() -> None:
 
 def test_a_source_change_selects_the_areas_that_it_can_reach() -> None:
     for path in (
-        "native/python/src/lib.rs",
-        "native/core/src/main.rs",
-        "native/model/src/direction.rs",
-        "native/eval/src/scoped_requires_tests.rs",
         "src/archkeel/cli/native_scan.py",
         "Makefile",
         ".github/workflows/pr-gate.yml",
     ):
         assert areas_of_change([path]) == list(AREAS)
-    assert areas_of_change(["native/report/src/html.rs"]) == [
-        "core scans",
-        "CLI and core",
-        "reports",
-    ]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["native/report/src/html.rs", "native/python/src/lib.rs", "native/core/src/main.rs"],
+)
+def test_native_changes_select_the_areas_that_observe_the_affected_crates(path: str) -> None:
+    assert areas_of_change([path]) == [area for area in AREAS if area != "native impl oracle"]
+    assert rust_checks([path])
+
+
+@pytest.mark.parametrize("path", ["native/unmapped/source.rs", "new/path/config.toml"])
+def test_an_unmapped_path_selects_all_areas(path: str) -> None:
+    assert areas_of_change([path]) == list(AREAS)
+
+
+def test_missing_cargo_evidence_selects_all_areas(tmp_path: Path) -> None:
+    assert areas_of_change(["native/python/src/lib.rs"], root=tmp_path) == list(AREAS)
+
+
+def test_a_manifest_change_cannot_hide_a_dependency_removed_from_the_graph() -> None:
+    assert areas_of_change(["native/core/Cargo.toml"]) == list(AREAS)
 
 
 def test_parallel_jobs_follow_the_changed_paths() -> None:
     assert parallel_areas(["docs/readme.md"]) == ["self-check and CI"]
-    assert parallel_areas(["tools/self_check_summary.py"]) == ["reports", "self-check and CI"]
+    assert parallel_areas(["tools/self_check_summary.py"]) == list(AREAS)
     assert parallel_areas([]) == ["self-check and CI"]
     assert not rust_checks(["docs/readme.md"])
-    assert parallel_areas(["native/report/src/html.rs"]) == [
-        "core scans",
-        "CLI and core",
-        "reports",
-    ]
     assert rust_checks(["native/report/assets/explorer/explorer.html"])
     assert "collectors" in parallel_areas(["native/model/src/direction.rs"])
     assert "CLI and core" in parallel_areas(["native/collect/src/lib.rs"])
     assert parallel_areas(["Makefile"]) == list(AREAS)
     assert rust_checks(["Makefile"])
+
+
+@pytest.mark.parametrize("path", ["tools/rustc-facts/src/main.rs", "tools/rustc-facts/Cargo.toml"])
+def test_rustc_facts_changes_run_the_native_gate_and_all_areas(path: str) -> None:
+    assert areas_of_change([path]) == list(AREAS)
+    assert rust_checks([path])
+
+
+def test_the_area_selector_change_runs_all_areas() -> None:
+    assert areas_of_change(["tools/select_areas.py"]) == list(AREAS)
 
 
 def test_job_selector_reports_empty_and_rejects_unknown_areas(
@@ -148,31 +307,6 @@ def test_pr_aggregate_refuses_failed_or_skipped_jobs() -> None:
             check=False,
         )
         assert done.returncode == expected
-
-
-def _collect(*arguments: str) -> tuple[int, str]:
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:xdist", *arguments],
-        cwd=ROOT,
-        env={"PATH": "/usr/bin:/bin"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return done.returncode, done.stdout + done.stderr
-
-
-def test_an_area_that_is_empty_after_the_marker_filter_fails_also_beside_a_full_one() -> None:
-    """AD-1250: `-m slow` leaves tests only in the areas that own a slow file."""
-    slow = sorted({area_of(name) for name in SLOW_FILES})
-    quiet = sorted(set(AREAS) - set(slow))
-    assert slow and quiet
-    code, text = _collect("--area", slow[0], "-m", "slow")
-    assert code == 0, text[-600:]
-    code, text = _collect("--area", quiet[0], "-m", "slow")
-    assert code != 0 and "selects no tests" in text
-    code, text = _collect("--area", slow[0], "--area", quiet[0], "-m", "slow")
-    assert code != 0 and f"{quiet[0]}" in text and "selects no tests" in text
 
 
 def test_a_test_session_under_make_never_builds_the_shared_core(

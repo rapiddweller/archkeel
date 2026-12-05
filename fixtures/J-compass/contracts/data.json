@@ -4,7 +4,6 @@
     {
       "id": "data-api-models",
       "label": "Serialized API value models",
-      "role": "component",
       "packages": [
         "compass.data.services.api.model"
       ],
@@ -23,7 +22,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.data.services.api.model",
       "exact_modules": [
         "compass.data.services.api.model.booking.booking_api_model",
         "compass.data.services.api.model.login_request.login_request",
@@ -34,7 +32,6 @@
     {
       "id": "data-api-services",
       "label": "HTTP API clients",
-      "role": "component",
       "packages": [],
       "public": [
         "compass.data.services.api.api_client",
@@ -69,7 +66,6 @@
     {
       "id": "data-auth-storage",
       "label": "Persisted authentication state",
-      "role": "component",
       "packages": [],
       "public": [
         "compass.data.services.shared_preferences_service"
@@ -90,7 +86,6 @@
     {
       "id": "data-local-services",
       "label": "Bundled local data",
-      "role": "component",
       "packages": [
         "compass.data.services.local"
       ],
@@ -106,7 +101,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.data.services.local",
       "exact_modules": [
         "compass.data.services.local.local_data_service"
       ]
@@ -114,7 +108,6 @@
     {
       "id": "data-repository-activity",
       "label": "Repository ports and adapters for activity",
-      "role": "component",
       "packages": [
         "compass.data.repositories.activity"
       ],
@@ -149,7 +142,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.data.repositories.activity",
       "exact_modules": [
         "compass.data.repositories.activity.activity_repository",
         "compass.data.repositories.activity.activity_repository_local",
@@ -159,7 +151,6 @@
     {
       "id": "data-repository-auth",
       "label": "Repository ports and adapters for auth",
-      "role": "component",
       "packages": [
         "compass.data.repositories.auth"
       ],
@@ -204,7 +195,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.data.repositories.auth",
       "exact_modules": [
         "compass.data.repositories.auth.auth_repository",
         "compass.data.repositories.auth.auth_repository_dev",
@@ -214,7 +204,6 @@
     {
       "id": "data-repository-booking",
       "label": "Repository ports and adapters for booking",
-      "role": "component",
       "packages": [
         "compass.data.repositories.booking"
       ],
@@ -257,7 +246,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.data.repositories.booking",
       "exact_modules": [
         "compass.data.repositories.booking.booking_repository",
         "compass.data.repositories.booking.booking_repository_local",
@@ -267,7 +255,6 @@
     {
       "id": "data-repository-continent",
       "label": "Repository ports and adapters for continent",
-      "role": "component",
       "packages": [
         "compass.data.repositories.continent"
       ],
@@ -302,7 +289,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.data.repositories.continent",
       "exact_modules": [
         "compass.data.repositories.continent.continent_repository",
         "compass.data.repositories.continent.continent_repository_local",
@@ -312,7 +298,6 @@
     {
       "id": "data-repository-destination",
       "label": "Repository ports and adapters for destination",
-      "role": "component",
       "packages": [
         "compass.data.repositories.destination"
       ],
@@ -347,7 +332,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.data.repositories.destination",
       "exact_modules": [
         "compass.data.repositories.destination.destination_repository",
         "compass.data.repositories.destination.destination_repository_local",
@@ -357,7 +341,6 @@
     {
       "id": "data-repository-itinerary_config",
       "label": "Repository ports and adapters for itinerary_config",
-      "role": "component",
       "packages": [
         "compass.data.repositories.itinerary_config"
       ],
@@ -374,7 +357,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.data.repositories.itinerary_config",
       "exact_modules": [
         "compass.data.repositories.itinerary_config.itinerary_config_repository",
         "compass.data.repositories.itinerary_config.itinerary_config_repository_memory"
@@ -383,7 +365,6 @@
     {
       "id": "data-repository-user",
       "label": "Repository ports and adapters for user",
-      "role": "component",
       "packages": [
         "compass.data.repositories.user"
       ],
@@ -426,7 +407,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.data.repositories.user",
       "exact_modules": [
         "compass.data.repositories.user.user_repository",
         "compass.data.repositories.user.user_repository_local",

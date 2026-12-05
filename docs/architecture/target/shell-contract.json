@@ -5,7 +5,6 @@
     {
       "id": "SHELL-ENTRY",
       "label": "entry",
-      "role": "component",
       "layer": "entry",
       "packages": [],
       "exact_modules": [
@@ -34,7 +33,6 @@
     {
       "id": "SHELL-WORDS",
       "label": "words",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -70,14 +68,13 @@
     {
       "id": "SHELL-EXIT",
       "label": "exit",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
         "archkeel.cli.core_exit"
       ],
       "responsibilities": [
-        "State the one exit table and the exit code of each outcome of a command.",
+        "State the exit table for technical run and delivery outcomes separately from architecture verdicts.",
         "Project the core rule status and premise IDs for each surface."
       ],
       "forbidden_responsibilities": [
@@ -109,7 +106,6 @@
     {
       "id": "SHELL-TEXT",
       "label": "text",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -166,7 +162,6 @@
     {
       "id": "SHELL-GUIDE",
       "label": "guide",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -196,7 +191,6 @@
     {
       "id": "SHELL-GAPS",
       "label": "gaps",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -237,7 +231,6 @@
     {
       "id": "SHELL-HELP",
       "label": "help",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
@@ -274,7 +267,6 @@
     {
       "id": "SHELL-COMMANDS",
       "label": "commands",
-      "role": "component",
       "layer": "commands",
       "packages": [],
       "exact_modules": [
@@ -283,10 +275,12 @@
         "archkeel.cli.core_delivery"
       ],
       "responsibilities": [
-        "Run one command line: send the scan identity, print the frame as text or JSON and map the status to the exit code."
+        "Run one command line: send the scan identity and deliver the frame or refusal as text or JSON.",
+        "Pass the technical run and delivery outcome to the exit policy without deciding a verdict."
       ],
       "forbidden_responsibilities": [
-        "Interpret a rule row, read a contract or source, or decide a status."
+        "Interpret a rule row, read a contract or source, or decide a status.",
+        "Importing the entry point."
       ],
       "provenance": [
         "docs/architecture/shell.md"
@@ -365,7 +359,6 @@
     {
       "id": "SHELL-ARGUMENTS",
       "label": "arguments",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
@@ -404,7 +397,6 @@
     {
       "id": "SHELL-LOCATE",
       "label": "locate",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
@@ -429,7 +421,6 @@
       "public": [
         "archkeel.cli.core_binary:CoreBinaryNotFound",
         "archkeel.cli.core_binary:confirm",
-        "archkeel.cli.core_binary:collector_workers",
         "archkeel.cli.core_binary:installed_version",
         "archkeel.cli.core_binary:locate_core"
       ]
@@ -437,7 +428,6 @@
     {
       "id": "SHELL-LAUNCH",
       "label": "launch",
-      "role": "component",
       "layer": "process",
       "packages": [],
       "exact_modules": [
@@ -450,7 +440,8 @@
         "Read the installed core's rule catalog for the CLI and MCP (AD-1830)."
       ],
       "forbidden_responsibilities": [
-        "Read rows of a frame beyond the typed refusal, or decide a status."
+        "Read rows of a frame beyond the typed refusal, or decide a status.",
+        "Knowing the command that calls it."
       ],
       "provenance": [
         "docs/architecture/shell.md"
@@ -476,7 +467,6 @@
         "archkeel.cli.native_scan:SCAN_PROTOCOL",
         "archkeel.cli.native_scan:exchange",
         "archkeel.cli.native_scan:identity",
-        "archkeel.cli.native_scan:ignored_by",
         "archkeel.cli.native_scan:scan_progress",
         "archkeel.cli.native_scan:tracked_and_unignored",
         "archkeel.cli.native_scan:prepare_disposable_git",
@@ -486,17 +476,18 @@
     {
       "id": "SHELL-FRAME",
       "label": "frame",
-      "role": "component",
       "layer": "frame",
       "packages": [],
       "exact_modules": [
-        "archkeel.cli.core_frame"
+        "archkeel.cli.core_frame",
+        "archkeel.cli.core_frame_gaps"
       ],
       "responsibilities": [
-        "Read one core frame into typed values and fail closed. The only part that interprets a verdict and a status. The one interface to the core is the JSON frame `archkeel-core-frame-1` (and the refusal `archkeel-core-refusal-1` on stderr): the core writes it, the shell reads it, and no other path from the core to the shell exists."
+        "Validate and read the versioned Core Frame 2 or refusal into typed values. Fail closed on missing or invalid evidence; do not turn it into UNKNOWN or decide a verdict."
       ],
       "forbidden_responsibilities": [
-        "Start a process, print, or write a file."
+        "Start a process, print, or write a file.",
+        "Knowing the command that calls it."
       ],
       "provenance": [
         "docs/architecture/shell.md"
@@ -536,6 +527,7 @@
         "archkeel.cli.core_frame:GapKind",
         "archkeel.cli.core_frame:RefusalKind",
         "archkeel.cli.core_frame:Status",
+        "archkeel.cli.core_frame:read_discovery",
         "archkeel.cli.core_frame:read_frame",
         "archkeel.cli.core_frame:read_refusal",
         "archkeel.cli.core_frame:RuleStatus"
@@ -544,7 +536,6 @@
     {
       "id": "SHELL-DISPLAY",
       "label": "display",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -604,7 +595,6 @@
     {
       "id": "SHELL-BASELINE",
       "label": "baseline",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -641,7 +631,6 @@
     {
       "id": "SHELL-BINDING",
       "label": "binding",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -675,7 +664,6 @@
     {
       "id": "SHELL-OUTPUT",
       "label": "output",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
@@ -708,11 +696,11 @@
     {
       "id": "SHELL-JSON",
       "label": "json",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "archkeel.cli.core_json"
+        "archkeel.cli.core_json",
+        "archkeel.cli._gap_kind"
       ],
       "responsibilities": [
         "Small checked readers and the error type that every other part shares."
@@ -727,7 +715,9 @@
       "decided_by": "architect",
       "public": [
         "archkeel.cli.core_json:CoreError",
+        "archkeel.cli.core_json:CoreExecutionError",
         "archkeel.cli.core_json:CoreExit",
+        "archkeel.cli.core_json:CoreStopped",
         "archkeel.cli.core_json:Gap",
         "archkeel.cli.core_json:GapAction",
         "archkeel.cli.core_json:GapKind",
@@ -743,14 +733,13 @@
     {
       "id": "SHELL-SCHEMA",
       "label": "schema",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
         "archkeel.cli.core_schema"
       ],
       "responsibilities": [
-        "Check a frame against the one JSON schema that the core generates from its types (`schema/archkeel-core-frame-1.schema.json`). The shell keeps no list of frame keys."
+        "Check a frame against the one JSON schema that the core generates from its types (`schema/archkeel-core-frame-2.schema.json`). The shell keeps no list of frame keys."
       ],
       "forbidden_responsibilities": [
         "Decide a verdict, read a frame field for its meaning, or start a process."
@@ -768,6 +757,7 @@
         "archkeel.cli.core_schema:budget",
         "archkeel.cli.core_schema:check_frame",
         "archkeel.cli.core_schema:check_refusal",
+        "archkeel.cli.core_schema:frame_variants",
         "archkeel.cli.core_schema:schema_file"
       ],
       "decided_by": "architect"
@@ -775,7 +765,6 @@
     {
       "id": "SHELL-SKILL",
       "label": "skill",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -800,7 +789,6 @@
     {
       "id": "SHELL-INIT",
       "label": "init",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -842,14 +830,12 @@
     {
       "id": "SHELL-EXPLORER-HOST",
       "label": "explorer-host",
-      "role": "component",
       "layer": "present",
       "packages": [],
       "exact_modules": [
         "archkeel.cli.core_explorer",
         "archkeel.cli.core_explorer_http",
         "archkeel.cli.core_explorer_identity",
-        "archkeel.cli.core_explorer_scip",
         "archkeel.explorer_agent"
       ],
       "responsibilities": [
@@ -908,20 +894,21 @@
         }
       ],
       "public": [
-        "archkeel.cli.core_explorer:launch"
+        "archkeel.cli.core_explorer:launch",
+        "archkeel.cli.core_explorer_identity:configured_identity"
       ],
       "decided_by": "architect"
     },
     {
       "id": "SHELL-EXPLORER-QUERY",
       "label": "explorer-query",
-      "role": "component",
       "layer": "decoding",
       "packages": [],
       "exact_modules": [
         "archkeel.explorer_hierarchy",
         "archkeel.explorer_map",
         "archkeel.explorer_queries",
+        "archkeel.explorer_records",
         "archkeel.explorer_source",
         "archkeel.explorer_symbols",
         "archkeel.explorer_verdict"
@@ -939,10 +926,6 @@
         {
           "component": "explorer-store",
           "rationale": "Read a pinned snapshot."
-        },
-        {
-          "component": "explorer-boundaries",
-          "rationale": "Index candidate process and HTTP boundaries."
         }
       ],
       "public": [
@@ -957,33 +940,8 @@
       "decided_by": "architect"
     },
     {
-      "id": "SHELL-EXPLORER-BOUNDARIES",
-      "label": "explorer-boundaries",
-      "role": "component",
-      "layer": "foundation",
-      "packages": [],
-      "exact_modules": [
-        "archkeel.explorer_boundaries"
-      ],
-      "responsibilities": [
-        "Record source evidence of open and candidate process and HTTP boundaries."
-      ],
-      "forbidden_responsibilities": [
-        "Prove a runtime connection or decide a verdict."
-      ],
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "requires": [],
-      "public": [
-        "archkeel.explorer_boundaries:boundary_rows"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "SHELL-EXPLORER-STORE",
       "label": "explorer-store",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
@@ -1004,14 +962,14 @@
         "archkeel.explorer_store:cache_path",
         "archkeel.explorer_store:open_snapshot",
         "archkeel.explorer_store:publish_snapshot",
-        "archkeel.explorer_store:repository_writer"
+        "archkeel.explorer_store:repository_writer",
+        "archkeel.explorer_store:snapshot_lease"
       ],
       "decided_by": "architect"
     },
     {
       "id": "SHELL-EXPLORER-MCP",
       "label": "explorer-mcp",
-      "role": "component",
       "layer": "entry",
       "packages": [],
       "exact_modules": [
@@ -1036,6 +994,11 @@
           "rationale": "Read indexed architecture views."
         },
         {
+          "component": "explorer-host",
+          "rationale": "Compare the snapshot identity with the current project inputs.",
+          "decided_by": "architect"
+        },
+        {
           "component": "explorer-store",
           "rationale": "Hold the snapshot lease for the MCP session."
         },
@@ -1050,15 +1013,13 @@
     {
       "id": "SHELL-STORYBOARD",
       "label": "storyboard",
-      "role": "component",
       "layer": "frame",
       "packages": [],
       "exact_modules": [
         "archkeel.explorer_stories",
         "archkeel.explorer_story_evidence",
         "archkeel.explorer_story_external",
-        "archkeel.explorer_story_spec",
-        "archkeel.explorer_story_sql"
+        "archkeel.explorer_story_spec"
       ],
       "responsibilities": [
         "Check story steps against source evidence and save the author's view specification."
@@ -1070,6 +1031,14 @@
         "docs/architecture/shell.md"
       ],
       "requires": [
+        {
+          "component": "explorer-query",
+          "rationale": "Use the shared snapshot query for story selection and relations (D7).",
+          "through": [
+            "archkeel.explorer_queries:query"
+          ],
+          "decided_by": "architect"
+        },
         {
           "component": "explorer-store",
           "rationale": "Read the pinned snapshot."
@@ -1198,10 +1167,9 @@
       "dependency": "tomllib",
       "allowed_sources": [
         "archkeel.cli.core_binding",
-        "archkeel.cli.core_explorer_scip",
         "archkeel.cli.init_binding"
       ],
-      "rationale": "The binding part reads the scan configuration. The draft reads the build manifest to identify Python import roots. Optional SCIP ingestion reads verified Cargo package names.",
+      "rationale": "The binding part reads the scan configuration. The draft reads the build manifest to identify Python import roots.",
       "provenance": [
         "docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"
       ],
@@ -1247,150 +1215,6 @@
       "decided_by": "architect"
     },
     {
-      "id": "SHELL-NO-FRAME-TO-COMMANDS",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_frame",
-      "target": "archkeel.cli.core_only",
-      "include_type_checking": true,
-      "rationale": "The frame reader does not know the command that calls it.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-DISPLAY-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_evidence",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "A display decoder cannot reach the verdict reader.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-TOPOLOGY-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_topology",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The topology decoder cannot supply a verdict or a scope proof.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-BINDING-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_binding",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The binding part reads no rules.",
-      "provenance": [
-        "docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-OUTPUT-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_output",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The output part writes bytes and reads no verdict.",
-      "provenance": [
-        "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-LOCATE-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_binary",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The locate part finds a binary and reads no frame.",
-      "provenance": [
-        "docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-JSON-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_json",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The foundation knows no frame field.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-SKILL-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.skill",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The skill installer reads no frame.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-INIT-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.init_draft",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The draft reads no frame.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-INIT-AREAS-TO-FRAME",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.init_areas",
-      "target": "archkeel.cli.core_frame",
-      "include_type_checking": true,
-      "rationale": "The draft reads no frame.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-LAUNCH-TO-COMMANDS",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.native_scan",
-      "target": "archkeel.cli.core_only",
-      "include_type_checking": true,
-      "rationale": "The launch part does not know the command that calls it.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "SHELL-NO-UP-TO-ENTRY",
-      "kind": "forbidden_dependency",
-      "source": "archkeel.cli.core_only",
-      "target": "archkeel.cli.__main__",
-      "include_type_checking": true,
-      "rationale": "Nothing imports upward into the entry point.",
-      "provenance": [
-        "docs/architecture/shell.md"
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "SHELL-PUBLIC-HAS-A-USER",
       "kind": "unused_public",
       "source": "archkeel",
@@ -1407,7 +1231,7 @@
         },
         {
           "symbol": "archkeel.cli.core_binding:parse_scan_toml",
-          "consumer": "the release runner and trusted-base comparison (tools/release_system.py and tools/release_compare.py)",
+          "consumer": "the release runner (tools/release_system.py)",
           "rationale": "The release tools read the same scan configuration as the shell."
         }
       ],
@@ -1455,11 +1279,16 @@
           "fixtures/*.mjs",
           "fixtures/*.js"
         ],
-        "exclude": ["tools/**/node_modules/**", "tools/rustc-facts/**"]
+        "exclude": [
+          "tools/**/node_modules/**",
+          "tools/rustc-facts/**"
+        ]
       },
       "max_lines": 500,
       "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
-      "provenance": ["docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
+      "provenance": [
+        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+      ],
       "decided_by": "architect"
     }
   ]

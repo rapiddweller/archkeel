@@ -43,13 +43,17 @@ def test_malformed_collection_gap_metadata_refuses(gap: object) -> None:
     document = json.loads(frame())
     document["collection_gaps"] = gap
     with pytest.raises(CoreError):
-        read_frame(json.dumps(document).encode(), 0, scan=True, require_protocol=True)
+        read_frame(_response(document), 0, scan=True, require_protocol=True)
 
 
 def _read(document: dict) -> object:
     from archkeel.cli.core_frame import read_frame
 
-    return read_frame(json.dumps(document).encode(), 0, scan=True, require_protocol=True)
+    return read_frame(_response(document), 0, scan=True, require_protocol=True)
+
+
+def _response(document: dict) -> bytes:
+    return json.dumps({"frame": document}).encode()
 
 
 def test_a_frame_may_state_the_assumption_of_its_collector() -> None:
@@ -95,14 +99,10 @@ def test_a_scan_frame_of_a_language_with_a_premise_must_state_it(language: str) 
 
 
 @pytest.mark.parametrize("status", [Status.PASS, Status.FAIL, Status.UNKNOWN])
-def test_the_text_verdict_prints_the_assumption(
-    status: Status, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_the_text_verdict_prints_the_assumption(status: Status) -> None:
     document = json.loads(frame(status))
     document["premise"] = "code outside the scan roots hands in no global object"
     lines = core_text.render("validate", _read(document), EXIT[status], outcome=Outcome.VERDICT)
-    print("\n".join(lines))
-    lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith(f"validate: {status} -> exit {EXIT[status]} (")
     assert "Assumption: code outside the scan roots hands in no global object" in lines
 
@@ -113,6 +113,7 @@ def _stated_once_frame() -> dict:
     document["locations"].update(places)
     document["collection_gaps"] = [
         {
+            "id": "UNKNOWN-test",
             "kind": "source_resolution_gap",
             "subjects": ["app.a"],
             "reason": "A form that can write any global keeps every free name from a proof",
@@ -123,12 +124,9 @@ def _stated_once_frame() -> dict:
     return document
 
 
-def test_a_collection_gap_may_carry_a_detail_and_the_text_names_it_once(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_a_collection_gap_may_carry_a_detail_and_the_text_names_it_once() -> None:
     lines = core_text.render("validate", _read(_stated_once_frame()), 2, outcome=Outcome.VERDICT)
-    print("\n".join(lines))
-    text = capsys.readouterr().out
+    text = "\n".join(lines)
     assert text.count("7 uses of 2 free standard names depend on it") == 1
     assert "src/u1.ts:1" in text and "source_resolution_gap" not in text
 
@@ -151,7 +149,10 @@ def test_a_collection_gap_has_no_other_extra_field() -> None:
 def frame(status: Status = Status.PASS) -> bytes:
     return json.dumps(
         {
-            "protocol": "archkeel-core-frame-1",
+            "protocol": "archkeel-core-frame-2",
+            "mode": "verification",
+            "outcome": "completed",
+            "coverage": [],
             "engine": "archkeel-core " + "a" * 64,
             "contract_digest": hashlib.sha256(b"contract").hexdigest(),
             "status": status,
@@ -165,6 +166,9 @@ def frame(status: Status = Status.PASS) -> bytes:
                     {
                         "source": "app.a",
                         "target": "app.b",
+                        "source_component": None,
+                        "target_component": None,
+                        "evidence_origin": "observed",
                         "evidence": ["E1"],
                         "cause": "forbidden dependency",
                     }
@@ -202,9 +206,15 @@ def frame(status: Status = Status.PASS) -> bytes:
     ).encode()
 
 
-def test_call_measure_is_checked_before_the_frame_is_accepted() -> None:
-    from archkeel.cli.core_frame import read_frame
+def test_shell_copies_the_core_scope_without_redeciding_the_verdict() -> None:
+    document = json.loads(frame())
+    document["scope"] = "incomplete scope: test reason"
+    result = _read(document)
+    assert result.status is Status.PASS
+    assert result.scope == document["scope"]
 
+
+def test_call_measure_is_checked_before_the_frame_is_accepted() -> None:
     document = json.loads(frame())
     measure = dict.fromkeys(
         (
@@ -224,10 +234,10 @@ def test_call_measure_is_checked_before_the_frame_is_accepted() -> None:
         0,
     )
     document["measures"] = measure
-    read_frame(json.dumps(document).encode(), 0, scan=True, require_protocol=True)
+    _read(document)
     measure["calls_unresolved"] = 1
     with pytest.raises(CoreError, match="inconsistent call measures"):
-        read_frame(json.dumps(document).encode(), 0, scan=True, require_protocol=True)
+        _read(document)
 
 
 @pytest.fixture(autouse=True)
@@ -250,7 +260,7 @@ def test_an_old_engine_variable_selects_nothing(
 ) -> None:
     monkeypatch.setenv(variable, value)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (frame(), 0))
+    monkeypatch.setattr(core_only, "exchange", lambda *_: (_response(json.loads(frame())), 0))
     assert core_only.run(["validate", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == Status.PASS
     assert core_only.run(["check", "--json"]) == 2
@@ -281,26 +291,40 @@ def test_a_frame_of_another_commit_or_work_tree_state_is_refused(
     claims = {"git_head": ("b" * 40, False), "dirty": (HEAD, True), "no-claim": None}
     monkeypatch.setattr(core_only, "identity", lambda _: claims[fault])
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (frame(), 0))
+    monkeypatch.setattr(core_only, "exchange", lambda *_: (_response(json.loads(frame())), 0))
     assert core_only.run(["validate", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == Status.UNKNOWN
+    assert result["status"] is None
     assert result["refusal"]["kind"] == RefusalKind.REQUEST_MISMATCH
 
 
 @pytest.mark.parametrize(
     "status,expected", [(Status.PASS, 0), (Status.FAIL, 1), (Status.UNKNOWN, 2)]
 )
-def test_frame_status_not_core_exit_selects_command_exit(
+def test_one_decoded_frame_selects_command_exit_and_supplies_the_report(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
     status: Status,
     expected: int,
 ) -> None:
+    reply = _response(json.loads(frame(status)))
+    decoded: list[str] = []
+    raw_decode = json.JSONDecoder.raw_decode
+
+    def count(decoder: json.JSONDecoder, text: str, idx: int = 0) -> tuple[object, int]:
+        decoded.append(text)
+        return raw_decode(decoder, text, idx)
+
+    monkeypatch.setattr(json.JSONDecoder, "raw_decode", count)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (frame(status), 0))
-    assert core_only.run(["validate", "--json"]) == expected
+    monkeypatch.setattr(core_only, "exchange", lambda *_: (reply, 0))
+    target = tmp_path / "report.json"
+    args = ["report", "--json", "--output", str(target), "--format", "json"]
+    assert core_only.run(args) == expected
     assert json.loads(capsys.readouterr().out)["status"] == status
+    assert decoded.count(reply.decode("utf-8").strip()) == 1
+    assert json.loads(target.read_bytes()) == json.loads(frame(status))
 
 
 def test_text_names_each_failure_cause_edge_location_and_action(
@@ -308,7 +332,9 @@ def test_text_names_each_failure_cause_edge_location_and_action(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (frame(Status.FAIL), 0))
+    monkeypatch.setattr(
+        core_only, "exchange", lambda *_: (_response(json.loads(frame(Status.FAIL))), 0)
+    )
     assert core_only.run(["validate", "--text"]) == 1
     text = capsys.readouterr().out
     for word in ("R1", "forbidden dependency", "app.a -> app.b", "src/a.ts:4", "Next:"):
@@ -320,7 +346,9 @@ def test_text_names_each_unknown_kind_cause_location_and_action(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (frame(Status.UNKNOWN), 0))
+    monkeypatch.setattr(
+        core_only, "exchange", lambda *_: (_response(json.loads(frame(Status.UNKNOWN))), 0)
+    )
     assert core_only.run(["validate", "--text"]) == 2
     text = capsys.readouterr().out
     for word in ("R1", "pair gap", "src/a.ts:4", "Next:"):
@@ -338,7 +366,7 @@ def test_an_unported_rule_names_its_missing_kind(
     document["unsupported"]["rules"] = {"R2": reason}
     document["gaps"] = [{"kind": "rule_kind_not_ported", "subject": "R2", "reason": reason}]
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (json.dumps(document).encode(), 3))
+    monkeypatch.setattr(core_only, "exchange", lambda *_: (_response(document), 3))
     assert core_only.run(["validate", "--text"]) == 2
     text = capsys.readouterr().out
     assert "R2" in text and "rule kind that the core does not decide yet" in text
@@ -359,7 +387,9 @@ def test_a_failed_exchange_never_falls_back_or_passes(
         if fault in {"missing", "timeout"}:
             raise CoreError(fault)
         if fault == "protocol":
-            return frame().replace(b"archkeel-core-frame-1", b"wrong-protocol"), 0
+            return _response(json.loads(frame())).replace(
+                b"archkeel-core-frame-2", b"wrong-protocol"
+            ), 0
         return {
             "empty": (b"", 0),
             "bad-json": (b"broken", 0),
@@ -369,7 +399,20 @@ def test_a_failed_exchange_never_falls_back_or_passes(
 
     monkeypatch.setattr(core_only, "exchange", exchange)
     assert core_only.run(["validate", "--json"]) == 2
-    assert json.loads(capsys.readouterr().out)["status"] == Status.UNKNOWN
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] is None
+    assert "frame" not in result
+
+
+@pytest.mark.parametrize("status", [Status.PASS, Status.FAIL, Status.UNKNOWN])
+def test_failed_delivery_text_never_presents_a_current_success(status: Status) -> None:
+    value = _read(json.loads(frame(status)))
+    line = core_text.header(
+        "report", value, EXIT[status] if status is not Status.PASS else 2, Outcome.DELIVERY_FAILED
+    )
+    assert "DELIVERY FAILED" in line
+    assert f"recorded frame status is {status}" in line
+    assert "the run is" not in line
 
 
 @pytest.mark.skipif(os.name == "nt", reason="this executable test uses a POSIX shebang")
@@ -382,10 +425,11 @@ def test_real_process_faults_are_typed_refusals(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    wrong_protocol = _response(json.loads(frame())).replace(b"archkeel-core-frame-2", b"wrong")
     actions = {
         "empty": "pass",
         "bad-json": "print('broken')",
-        "protocol": f"print({frame().replace(b'archkeel-core-frame-1', b'wrong').decode()!r})",
+        "protocol": f"print({wrong_protocol.decode()!r})",
         "signal": "os.kill(os.getpid(), signal.SIGTERM)",
         "nonzero": "sys.exit(7)",
         "timeout": "time.sleep(60)",
@@ -398,7 +442,9 @@ def test_real_process_faults_are_typed_refusals(
     if action == "timeout":
         monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 0.05)
     assert core_only.run(["validate", "--json"]) == 2
-    assert json.loads(capsys.readouterr().out)["status"] == Status.UNKNOWN
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] is None
+    assert "frame" not in result
 
 
 def test_lookup_uses_checkout_or_verified_installed_layout(tmp_path: Path) -> None:
@@ -442,9 +488,7 @@ def test_lookup_uses_the_build_output_only_from_a_real_checkout(
         core_binary.locate_core(package)
 
 
-def test_the_text_shows_the_real_characters_of_an_escaped_module_name(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_the_text_shows_the_real_characters_of_an_escaped_module_name() -> None:
     """#1617: a TypeScript module identity escapes `.`, `-` and `_` (`_x2e_`, `_x2d_`, `_x5f_`).
     The text shows the real characters; the JSON keeps the identity."""
     planted = json.dumps(_stated_once_frame())

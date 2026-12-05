@@ -38,6 +38,15 @@ fn records(user: &str) -> Vec<(String, Option<String>, Option<String>, bool)> {
     rows
 }
 
+#[test]
+fn a_type_parameter_does_not_read_an_import_with_the_same_name() {
+    let rows = records("import app.lib as lib\ndef use[lib, T: lib.f](): pass\n");
+    assert!(
+        !rows.iter().any(|row| row.1.as_deref() == Some("f")),
+        "{rows:?}"
+    );
+}
+
 fn row(
     target: &str,
     symbol: Option<&str>,

@@ -17,11 +17,14 @@ use archkeel_facts::data::GapData;
 #[cfg(any(test, feature = "dump"))]
 use archkeel_facts::envelope::FileFact;
 use archkeel_facts::envelope::{Evidence, Input, Role};
-use archkeel_facts::identity::{sha256_hex, stable_id, Part};
+#[cfg(any(test, feature = "dump"))]
+use archkeel_facts::identity::sha256_hex;
+use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::vocab::{Area, EvidenceClass, ExceptionName};
 use archkeel_facts::GapFact;
 use archkeel_facts::Record;
+#[cfg(any(test, feature = "dump"))]
 use serde_json::{Map, Value};
 
 use crate::discover::{Discovery, Source};
@@ -281,6 +284,7 @@ pub(crate) fn gap(
     (id, record)
 }
 
+#[cfg(any(test, feature = "dump"))]
 /// The Python listing: the compact JSON object of each input, joined with no separator.
 pub(crate) fn listing_digest(inputs: &[Input]) -> String {
     let listing: String = inputs
@@ -301,6 +305,7 @@ pub(crate) fn listing_digest(inputs: &[Input]) -> String {
     sha256_hex(listing.as_bytes())
 }
 
+#[cfg(any(test, feature = "dump"))]
 pub(crate) fn pattern(root: &str) -> String {
     if root == "." {
         "**/*.dart".to_owned()

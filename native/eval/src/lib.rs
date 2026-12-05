@@ -5,8 +5,7 @@
 //! archkeel-eval: the rule families over the model (AD-359, AD-363, AD-370; epic #880).
 //!
 //! Each rule gives one `Outcome`. An outcome holds a `Decision`, never a bare `Verdict`: a PASS
-//! comes only from the scope proof of the model (AD-363). A rule kind that no slice has ported
-//! answers `Unsupported::Rule` by name.
+//! comes only from the scope proof of the model (AD-363).
 //!
 //! Slice S1 decides `complete_assignment` and `root_layout`: they read only the modules, the
 //! packages and the owners of the model. A violation is a fact also in an incomplete scope, so
@@ -20,9 +19,7 @@
 //! domain of its mount, and each rule reads the model of its own contract (`evaluate_tree`).
 //!
 //! Slice S5 decides the direction kinds (AD-380): `forbidden_dependency`, `sibling_isolation`,
-//! `complete_requires` and `layer_order`. An `allowed_dependency` rule is a permission
-//! declaration: the reference engine gives it no verdict (`ir/decisions.py` `_rule_status`), so
-//! its outcome holds no decision.
+//! `complete_requires` and `layer_order`.
 //!
 //! Slice S7 decides `no_component_cycles` at component and module level (AD-384).
 //!
@@ -32,7 +29,7 @@
 //!
 //! ```
 //! fn outcomes(model: &archkeel_model::Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(model)
+//!     archkeel_eval::evaluate(model, None)
 //! }
 //! ```
 //!
@@ -43,147 +40,326 @@
 //! use archkeel_contract::Contract;
 //! use archkeel_model::Model;
 //! fn forge(other: &Contract, model: &Model) -> Vec<archkeel_eval::Outcome> {
-//!     archkeel_eval::evaluate(other, model)
+//!     archkeel_eval::evaluate(other, model, None)
+//! }
+//! ```
+//!
+//! A caller cannot replace eval's run verdict (E0616).
+//!
+//! ```compile_fail,E0616
+//! use archkeel_eval::{Conformity, RunOutcome};
+//! fn forge(mut previous: RunOutcome) -> RunOutcome {
+//!     previous.status = Conformity::Pass;
+//!     previous
+//! }
+//! ```
+//!
+//! A caller cannot replace the evaluated rows after the run decision (E0616).
+//!
+//! ```compile_fail,E0616
+//! use archkeel_eval::{Evaluated, RunRows};
+//! fn forge<'m>(mut previous: Evaluated<'m>, rows: RunRows<'m>) -> Evaluated<'m> {
+//!     previous.rows = rows;
+//!     previous
 //! }
 //! ```
 
 #![deny(unreachable_pub)]
 
 mod assignment;
-mod boundary_types;
+mod builtin;
+#[cfg(test)]
+mod conformity;
+mod construct_match;
 mod constructs;
+mod crossing;
 mod cycles;
 mod decide;
+mod dependency_match;
 mod direction;
+mod dropped_gaps;
 mod external;
 mod file_size;
+mod gap_effects;
+mod hygiene;
+mod hygiene_graph;
+mod hygiene_pairs;
+mod hygiene_refs;
 mod interface;
+mod interface_lifecycle;
+mod interface_written;
 mod layout;
-mod placement;
-mod placement_row;
+mod limits;
+mod pair_reads;
+mod premises;
+mod proof;
+mod provider_door;
+mod published;
+mod receipts;
+mod requires;
+mod requires_written;
+mod run;
+mod run_proof;
+mod scope_order;
+mod scope_receipt;
+mod selection;
+mod sides;
+mod subjects;
+mod uml;
+mod uml_assessment;
+mod uml_details;
+mod uml_inventory;
+mod uml_scope;
+mod uml_scope_symbols;
+mod uml_symbols;
 mod unused_public;
+mod verdict;
 mod violation;
+mod window_approval;
+mod window_effects;
+mod written_coverage;
 
+#[cfg(test)]
+mod construct_replay_tests;
+#[cfg(test)]
+mod construct_selection_tests;
 #[cfg(test)]
 mod construct_tests;
 
 #[cfg(test)]
 mod layout_citation_tests;
 
-use archkeel_contract::{head_of, kind_of, FileSize, Rule, RuleKind};
+use std::collections::BTreeMap;
+
+use std::cell::OnceCell;
+
+use archkeel_contract::{fixed_runtime_load::FixedRuntimeLoadRule, head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
-use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_model::{Decision, Model, ModelTree, Part, Reason, Unsupported, Verdict};
+use archkeel_model::{ComponentCycle, Model, ModelTree, Reason, UmlTarget};
 
+pub use builtin::{Inventory, RuntimeLoad};
+pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
-pub use placement_row::PlacedClass;
-pub use violation::{Cited, ConstructViolation, CycleStep, Cyclic, Layered, Published, Violation};
-
-/// The result of one rule.
-pub struct Outcome {
-    rule: String,
-    kind: RuleKind,
-    /// `None` for a permission declaration, which has no verdict.
-    decision: Option<Decision>,
-    violations: Vec<Violation>,
-}
-
-impl Outcome {
-    /// The rule id.
-    pub fn rule(&self) -> &str {
-        &self.rule
-    }
-
-    /// The rule kind.
-    pub fn kind(&self) -> RuleKind {
-        self.kind
-    }
-
-    /// The decision: the verdict, and the reason of an UNKNOWN. A permission declaration
-    /// (`allowed_dependency`) has none: it is neither PASS, FAIL nor UNKNOWN.
-    pub fn decision(&self) -> Option<&Decision> {
-        self.decision.as_ref()
-    }
-
-    /// The violations of the rule, in the order of their ids.
-    pub fn violations(&self) -> &[Violation] {
-        &self.violations
-    }
-}
+pub use gap_effects::WindowKind;
+pub use hygiene::contract_hygiene;
+pub use premises::{decide_reach, static_serving};
+pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
+pub use run_proof::{RunGap, RunPass};
+pub use sides::{shape, Direction, Shape};
+pub use uml::{UmlOutcome, UmlResult};
+pub use uml_assessment::UmlDiff;
+pub use verdict::{Decision, ScopeComplete, Verdict};
+pub use violation::{
+    Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, Violation,
+};
+pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision};
+pub use window_effects::rule_window_kinds;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
 /// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
-/// rule of another contract cannot change a verdict (AD-381, B1 of the review of #1080).
-pub fn evaluate(model: &Model) -> Vec<Outcome> {
+/// rule of another contract cannot change a verdict (AD-381). A tree hold replaces a passing row
+/// with a named gap.
+pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
+    evaluate_scanned(
+        model,
+        hold,
+        None,
+        &WindowApprovals::decide(model),
+        &proof::Scope::of(model, None),
+    )
+}
+
+/// Evaluate after a scan. An implicit exclusion holds only the rules that read the missing facts.
+fn evaluate_scanned(
+    model: &Model,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
+    scope: &proof::Scope,
+) -> Vec<Outcome> {
     let rules = model.contract().rules();
+    let component_cycles = OnceCell::new();
     rules
         .iter()
-        .map(|rule| outcome(rule, rules, model))
+        .map(|rule| {
+            outcome(
+                rule,
+                model,
+                tree_hold,
+                test_scope,
+                approvals,
+                (scope, &component_cycles),
+            )
+        })
         .collect()
+}
+
+/// Evaluate the checks requested for verification and retain their findings and holds.
+pub fn evaluate_verification<'m>(
+    models: Result<&'m ModelTree, &Reason>,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
+    uml: Option<(String, &UmlTarget)>,
+    fixed: Option<&FixedRuntimeLoadRule>,
+) -> RunRows<'m> {
+    let mut approvals = BTreeMap::new();
+    let mut coverage = BTreeMap::new();
+    let derived = models.map(|tree| (tree, proof::Scope::of(tree.root(), Some(tree))));
+    let scoped = derived.as_ref().map_err(|reason| *reason);
+    let rules = scoped
+        .ok()
+        .into_iter()
+        .flat_map(|(tree, scope)| tree.models().map(move |model| (model, scope)))
+        .map(|(model, scope)| {
+            let decisions = WindowApprovals::decide(model);
+            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, scope);
+            coverage.insert(
+                model.serial(),
+                scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
+            );
+            approvals.insert(model.serial(), decisions);
+            (model, rows)
+        })
+        .collect();
+    let no_approvals = WindowApprovals::default();
+    let root = models
+        .ok()
+        .and_then(|tree| approvals.get(&tree.root().serial()))
+        .unwrap_or(&no_approvals);
+    let uml = uml.map(|(id, target)| {
+        let comparison =
+            scoped.map(|(tree, scope)| uml::decide_uml(tree, target, test_scope, root, scope));
+        (id, comparison.map_err(Clone::clone))
+    });
+    let builtins = fixed.map(|rule| {
+        (
+            builtin::windows_accepted(scoped, rule, test_scope, root),
+            builtin::fixed_runtime_load(scoped, rule, test_scope, root),
+        )
+    });
+    RunRows {
+        rules,
+        uml,
+        builtins,
+        approvals,
+        coverage,
+    }
 }
 
 /// The outcome of each rule of each contract of a tree: the root rules first, then the rules of
 /// each mount in the order of the walk. Each rule reads the model of its own contract (AD-385).
 pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome> {
-    tree.models().flat_map(evaluate).collect()
+    let scope = proof::Scope::of(tree.root(), Some(tree));
+    tree.models()
+        .flat_map(|model| {
+            evaluate_scanned(model, None, None, &WindowApprovals::decide(model), &scope)
+        })
+        .collect()
 }
 
-fn outcome(rule: &Rule, rules: &[Rule], model: &Model) -> Outcome {
+#[cfg(feature = "test-rule-count")]
+thread_local! {
+    static RULE_EXECUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static RULE_EXECUTIONS_BY_ID: std::cell::RefCell<std::collections::BTreeMap<String, usize>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// Count the declared rules executed on the current thread.
+#[cfg(feature = "test-rule-count")]
+pub fn rule_execution_count() -> usize {
+    RULE_EXECUTIONS.get()
+}
+
+/// Count the declared executions of each rule on the current thread in test builds.
+#[cfg(feature = "test-rule-count")]
+pub fn rule_execution_counts() -> std::collections::BTreeMap<String, usize> {
+    RULE_EXECUTIONS_BY_ID.with(|counts| counts.borrow().clone())
+}
+
+/// Count construct assessments on the current thread in test builds.
+#[cfg(feature = "test-rule-count")]
+pub fn construct_assessment_count() -> usize {
+    construct_match::ASSESSMENTS.get()
+}
+
+fn outcome(
+    rule: &Rule,
+    model: &Model,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
+    (scope, component_cycles): (&proof::Scope, &OnceCell<Vec<ComponentCycle>>),
+) -> Outcome {
+    #[cfg(feature = "test-rule-count")]
+    RULE_EXECUTIONS.set(RULE_EXECUTIONS.get() + 1);
     let id = head_of(rule).id().as_text();
-    let kind = kind_of(rule);
+    #[cfg(feature = "test-rule-count")]
+    RULE_EXECUTIONS_BY_ID.with(|counts| {
+        *counts.borrow_mut().entry(id.to_owned()).or_default() += 1;
+    });
+    let test_scope = test_scope.filter(|_| gap_effects::reads_excluded_sources(model, rule));
+    let public = match rule {
+        Rule::UnusedPublic(rule) => published::judge(model, rule),
+        _ => published::PublicUse::default(),
+    };
+    let mut assessed_holds = None;
+    let mut unused_allowances = Vec::new();
     let found = match rule {
-        Rule::FileSize(rule) => Ok(file_size_violations(id, rule, model)),
+        Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
-            Ok(assignment::check(
-                id,
-                source,
-                model.unassigned_modules(source),
-            ))
+            assignment::check(id, source, model).into()
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
-        Rule::InterfaceBoundary(rule) => Ok(interface::check(id, rule, model)),
-        Rule::ExternalDependencyScope(rule) => Ok(external::dependency_scope(id, rule, model)),
-        Rule::CompleteExternalScope(rule) => Ok(external::complete_scope(id, rule, rules, model)),
-        Rule::ForbiddenDependency(rule) => Ok(direction::forbidden(id, rule, model)),
-        Rule::SiblingIsolation(rule) => Ok(direction::siblings(id, rule, model)),
-        Rule::CompleteRequires(rule) => Ok(direction::requires(id, rule, model)),
-        Rule::LayerOrder(rule) => direction::layers(id, rule, model),
-        Rule::AllowedDependency(_) => return outcome_of(id, kind, None, Vec::new()),
-        // Each kind that no slice decides names its kind; a new kind needs an arm here.
-        Rule::NoComponentCycles(rule) => Ok(cycles::check(id, rule, model)),
-        Rule::ForbiddenConstruct(rule) => constructs::check(id, rule, model),
-        Rule::SymbolPlacement(rule) => placement::check(id, rule, model),
-        Rule::SourceOwnership(_) => unported(kind),
-        Rule::BoundedNumericOperand(_) => unported(kind),
-        Rule::CallOwner(rule) => archkeel_model::call_owner_violations(model, rule)
-            .map(|calls| call_violations(id, calls, None)),
-        Rule::ForbiddenCallArgument(rule) => {
-            archkeel_model::forbidden_argument_violations(model, rule)
-                .map(|calls| call_violations(id, calls, Some(rule.parameter())))
+        Rule::InterfaceBoundary(rule) => interface::check(id, rule, model).into(),
+        Rule::ExternalDependencyScope(rule) => {
+            let (violations, unused) = external::dependency_scope(id, rule, model);
+            unused_allowances = unused;
+            violations.into()
         }
-        Rule::CatalogArgument(_) => unported(kind),
-        Rule::CatalogUse(_) => unported(kind),
-        Rule::ForbiddenEffectUnderCondition(_) => unported(kind), // S15
-        Rule::ProtocolDeclarations(rule) => boundary_types::protocol(id, rule, model),
-        Rule::BoundaryTypes(rule) => boundary_types::check(id, rule, model), // AD-550
-        Rule::UnusedPublic(rule) => Ok(unused_public::check(id, rule, model)), // AD-670
+        Rule::CompleteExternalScope(rule) => {
+            external::complete_scope(id, rule, model.contract().rules(), model).into()
+        }
+        Rule::ForbiddenDependency(rule) => {
+            let (violations, holds, unused) = direction::forbidden(id, rule, model);
+            assessed_holds = Some(holds);
+            unused_allowances = unused;
+            violations.into()
+        }
+        Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
+        Rule::CompleteRequires(rule) => {
+            let (violations, holds) = direction::requires(id, rule, model);
+            assessed_holds = Some(holds);
+            violations.into()
+        }
+        Rule::LayerOrder(rule) => direction::layers(id, rule, model),
+        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
+        Rule::ForbiddenConstruct(rule) => {
+            let assessment = construct_match::assess(model, rule);
+            assessed_holds = Some(assessment.holds);
+            unused_allowances = assessment.unused;
+            constructs::check(id, rule, assessment.matched, assessment.matching_hold)
+        }
+        // A missing user invalidates the proof that a public item has no user.
+        Rule::UnusedPublic(_) => match test_scope {
+            Some(_) => violation::Check::default(),
+            None => unused_public::check(id, &public.unused),
+        },
     };
-    let violations = match found {
-        Ok(found) => found,
-        Err(reason) => return outcome_of(id, kind, Some(Decision::unknown(reason)), Vec::new()),
+    let evidence = decide::RuleEvidence {
+        holds: scope_order::read_rule(model, rule, public.unused.is_empty(), scope, assessed_holds),
+        windows: window_effects::rule_windows(model, rule),
+        premises: premises::for_rule(model, rule, public.stated_users),
     };
-    let mut decision = decide::decide(model, rule, &violations);
-    // AD-378: a PASS must name this rule of this model; a type cannot stop a value of another
-    // rule or model from moving here, so the identity is checked.
-    if matches!(decision.verdict(), Verdict::Pass(_)) && !decision.passes(model, id) {
-        decision = Decision::unknown(Part::ForeignRule.into());
-    }
-    outcome_of(id, kind, Some(decision), violations)
+    let mut outcome = decide::decide(
+        model, rule, found, tree_hold, test_scope, approvals, evidence,
+    );
+    outcome.unused_allowances = unused_allowances;
+    outcome
 }
 
 fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
-    let Some(sizes) = model.file_size(rule) else {
+    let Some(sizes) = model.file_size(id) else {
         return Vec::new();
     };
     let mut found: Vec<_> = sizes
@@ -201,68 +377,6 @@ fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violati
         .collect();
     found.sort_by(|a, b| a.id().cmp(b.id()));
     found
-}
-
-fn call_violations(
-    rule: &str,
-    calls: Vec<&archkeel_model::ExactCall>,
-    parameter: Option<&str>,
-) -> Vec<Violation> {
-    let mut violations: Vec<_> = calls
-        .into_iter()
-        .map(|(site, _, source, target, evidence)| {
-            let fact = FactId::as_str(site);
-            let id = stable_id("VIO", &[IdentityPart::Text(rule), IdentityPart::Text(fact)]);
-            let rule = rule.to_owned();
-            let fact = fact.to_owned();
-            let source = String::clone(source);
-            let target = String::clone(target);
-            let evidence = evidence
-                .iter()
-                .map(|item| EvidenceId::as_str(item).to_owned())
-                .collect();
-            match parameter {
-                Some(parameter) => Violation::ForbiddenArgument {
-                    id,
-                    rule,
-                    fact,
-                    source,
-                    target,
-                    evidence,
-                    parameter: parameter.to_owned(),
-                },
-                None => Violation::CallOwner {
-                    id,
-                    rule,
-                    fact,
-                    source,
-                    target,
-                    evidence,
-                },
-            }
-        })
-        .collect();
-    violations.sort_by(|a, b| Violation::id(a).cmp(Violation::id(b)));
-    violations
-}
-
-/// The reason of a kind that no slice decides yet.
-fn unported(kind: RuleKind) -> Result<Vec<Violation>, Reason> {
-    Err(Reason::Unsupported(Unsupported::Rule(kind)))
-}
-
-fn outcome_of(
-    id: &str,
-    kind: RuleKind,
-    decision: Option<Decision>,
-    violations: Vec<Violation>,
-) -> Outcome {
-    Outcome {
-        rule: id.to_owned(),
-        kind,
-        decision,
-        violations,
-    }
 }
 
 #[cfg(test)]
@@ -335,7 +449,3 @@ mod dropped_gap_tests;
 #[cfg(test)]
 #[path = "scoped_requires_tests.rs"]
 mod scoped_requires_tests;
-
-#[cfg(test)]
-#[path = "unported_tests.rs"]
-mod unported_tests;

@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::ImportData;
+use archkeel_facts::door::{Use, WrittenSites};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{ModuleName, PackageName};
@@ -16,13 +17,12 @@ use archkeel_facts::{ImportFact, Record};
 
 use crate::builder::{import_record, Builder};
 use crate::crates::Workspace;
-use crate::definitions::MethodCall;
 use crate::derive_imports::Local;
+use crate::macro_identity::CompiledMacros;
 use crate::modules::{Edge, Index, Outcome};
 use crate::names::{self, published, with_name};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{MacroCall, MacroDef, Reference, Site, Via};
-use crate::tokens::NAME_FROM_CALL;
 use crate::tree::Module;
 
 /// The `macro_rules!` definitions of each crate, by name: the module, and the definition.
@@ -164,7 +164,20 @@ impl Builder {
         workspace: &Workspace,
         index: &Index<'_>,
         modules: &[Module],
+        written: &WrittenSites,
     ) {
+        let compiled: CompiledMacros<'_> = written
+            .configurations
+            .iter()
+            .flat_map(|config| &config.sites)
+            .filter_map(|site| match &site.used {
+                Use::External {
+                    macro_path: Some(path),
+                    ..
+                } => Some((site.source.as_str(), site.evidence.as_str(), path.as_str())),
+                _ => None,
+            })
+            .collect();
         let mut defs = Defs::new();
         for module in modules {
             for def in &module.scan.macro_defs {
@@ -175,7 +188,7 @@ impl Builder {
         for module in modules {
             let local = Local::of(module);
             for call in &module.scan.macro_calls {
-                self.expand((workspace, index, modules), &defs, &local, call);
+                self.expand((workspace, index, modules), &defs, &local, call, &compiled);
                 *self.ended_calls.entry(module.rel.clone()).or_default() += 1;
             }
         }
@@ -187,6 +200,7 @@ impl Builder {
         defs: &Defs<'_>,
         local: &Local<'_>,
         call: &MacroCall,
+        compiled: &CompiledMacros<'_>,
     ) {
         let (module, name) = (local.module, call.name.as_str());
         if call.path.len() == 1
@@ -211,7 +225,7 @@ impl Builder {
             if let Some(owner_def) = exported(index, defs, module, call) {
                 self.expand_uses(index, module, call, owner_def);
             } else {
-                self.unread_call((workspace, index, modules), local, call);
+                self.unread_call((workspace, index, modules), local, call, compiled);
             }
             return;
         }
@@ -227,7 +241,6 @@ impl Builder {
         if let Some(reason) = reason {
             let evidence = self.cite(&module.rel, &call.site);
             self.gap(&reason, Some(&evidence), &module.module);
-            self.impl_home(module, call);
             return;
         }
         let mut seen = BTreeSet::new();
@@ -240,7 +253,6 @@ impl Builder {
             if let [(owner, def)] = found[..] {
                 queue.extend(def.calls.iter().cloned());
                 self.macro_items(module, call, def, next == name);
-                self.expand_methods(module, call, def);
                 self.call_edge(index, module, owner, (&next, &call.site));
                 self.unknown_expansion(module, call, (owner, def));
                 self.expand_uses(index, module, call, (owner, def));
@@ -249,52 +261,10 @@ impl Builder {
                 let inner = crate::macro_identity::inner(call, &next);
                 match exported(index, defs, module, &inner) {
                     Some(owner_def) => self.expand_uses(index, module, &inner, owner_def),
-                    None => self.unread_call((workspace, index, modules), local, &inner),
+                    None => self.unread_call((workspace, index, modules), local, &inner, compiled),
                 }
             }
         }
-    }
-
-    /// The methods that the body of a macro calls are calls of the module of the call (#953).
-    fn expand_methods(&mut self, module: &Module, call: &MacroCall, def: &MacroDef) {
-        // A `fn $name` takes its name from the call tokens (#1196). A macro that defines the type
-        // and its impl together adds such a name only to its own type, which no written type of
-        // a receiver proof is: only a foreign impl holds back a proof by the name (AD-383).
-        // A struct, enum or trait at module level that every configuration has (#1374).
-        let declared =
-            |name: &str| (module.scan.exact_items).contains(&(Vec::new(), name.to_owned()));
-        let foreign = def.item_level.foreign_impl(&def.name, declared) || call.writes_impl;
-        if def.item_level.trait_home(declared) || call.writes_impl {
-            self.impl_home(module, call);
-        }
-        let from_call = def.members.contains(NAME_FROM_CALL) && foreign;
-        let named = def
-            .members
-            .iter()
-            .filter(|name| *name != NAME_FROM_CALL && foreign);
-        let names = named.chain(call.idents.iter().filter(|_| from_call));
-        for name in names {
-            let modules = self.macro_members.entry(name.clone()).or_default();
-            modules.insert(module.module.clone());
-            if foreign {
-                let modules = self.macro_foreign_members.entry(name.clone()).or_default();
-                modules.insert(module.module.clone());
-            }
-        }
-        let calls = def.methods.iter().map(|name| MethodCall {
-            bound_name: false,
-            name: name.clone(),
-            site: call.site.clone(),
-            macro_site: None,
-            scope: Vec::new(),
-            path: false,
-            arity: None,
-            on_self: None,
-            owner: None,
-            chain: None,
-        });
-        let found = self.macro_methods.entry(module.module.clone()).or_default();
-        found.extend(calls);
     }
 
     /// The edges that the body of a macro names from the crate root, for the module of the call.
@@ -357,7 +327,6 @@ impl Builder {
             lexical: owner.module.clone(),
             symbol: Some(name.to_owned()),
             level: 1,
-            member_of: None,
         };
         self.module_import(index, module, &reference, &edge);
     }
@@ -381,15 +350,10 @@ impl Builder {
             Some(_) => ("template:", "macro_body"),
             None => ("", "module"),
         };
-        let receiver = match reference.via {
-            Via::Method => edge.member_of.clone(),
-            _ => None,
-        };
         let key = (
             module.module.clone(),
             format!("{template}module:{}", edge.module),
             reference.path.clone(),
-            receiver,
         );
         if !self.seen.insert(key) {
             self.ended += 1;
@@ -410,7 +374,7 @@ impl Builder {
         let evidence = self.cite(&module.rel, site);
         let local = Target::local(identity.as_str(), edge.module.as_str(), target_rel);
         self.targets.push(local);
-        let named = names::named(index, &mut self.publications, edge, &reference.via);
+        let named = names::named(index, edge, &reference.via);
         let external = named.external_package();
         if let Some(package) = external.filter(|_| reference.in_macro.is_none()) {
             self.external_origin(&module.module, &evidence, package);
@@ -445,7 +409,7 @@ fn module_record(
             block,
         } => (binding.clone(), *reexport, *block, false),
         Via::Glob { reexport, block } => (None, *reexport, *block, true),
-        Via::Path | Via::Method | Via::Helper => (None, false, true, false),
+        Via::Path | Via::Helper => (None, false, true, false),
     };
     let data = ImportData {
         source_module: ModuleName::new(&module.module),
@@ -457,7 +421,6 @@ fn module_record(
                 .map_or("", |frame| frame.module.package()),
         ),
         symbol: if glob { None } else { edge.symbol.clone() },
-        inferred_receiver: matches!(reference.via, Via::Method),
         binding,
         specifier: Some(reference.path.clone()),
         relative_level: edge.level,

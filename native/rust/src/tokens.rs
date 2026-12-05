@@ -99,10 +99,10 @@ pub(crate) fn only_dollar_crate(stream: TokenStream, depth: usize) -> bool {
 type Rest = std::iter::Peekable<proc_macro2::token_stream::IntoIter>;
 
 /// Each name that `pick` finds at a token of the stream, in any group down to `MAX_DEPTH`.
-fn each_name<T>(
+fn each_name<T, P: Fn(&TokenTree, &Rest) -> Option<T>>(
     stream: TokenStream,
     depth: usize,
-    pick: fn(&TokenTree, &Rest) -> Option<T>,
+    pick: &P,
     found: &mut impl FnMut(T),
 ) {
     if depth > MAX_DEPTH {
@@ -147,7 +147,7 @@ pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
 /// The names that the stream defines as functions or constants: `fn` or `const` and an
 /// identifier (AD-383). A path names an associated constant as it names a function (#1371).
 pub(crate) fn fn_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, fn_name, &mut |name| {
+    each_name(stream, depth, &fn_name, &mut |name| {
         found.insert(name);
     });
 }
@@ -172,7 +172,7 @@ pub(crate) fn idents(stream: TokenStream, depth: usize, found: &mut BTreeSet<Str
     each_name(
         stream,
         depth,
-        |token, _| match token {
+        &|token, _| match token {
             TokenTree::Ident(word) => Some(plain(word)),
             _ => None,
         },
@@ -184,7 +184,7 @@ pub(crate) fn idents(stream: TokenStream, depth: usize, found: &mut BTreeSet<Str
 
 /// The names that the stream calls as macros: an identifier, `!`, and a group.
 pub(crate) fn macro_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, macro_name, &mut |name| {
+    each_name(stream, depth, &macro_name, &mut |name| {
         found.insert(name);
     });
 }
@@ -200,15 +200,9 @@ fn macro_name(token: &TokenTree, rest: &Rest) -> Option<String> {
 
 /// The names that the stream calls as methods: `.`, an identifier, and a `(` group or `::`.
 pub(crate) fn method_names(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    each_name(stream, depth, method_ident, &mut |ident| {
+    each_name(stream, depth, &method_ident, &mut |ident| {
         found.insert(plain(&ident));
     });
-}
-
-pub(crate) fn method_idents(stream: TokenStream) -> Vec<proc_macro2::Ident> {
-    let mut found = Vec::new();
-    each_name(stream, 0, method_ident, &mut |ident| found.push(ident));
-    found
 }
 
 fn method_ident(token: &TokenTree, rest: &Rest) -> Option<proc_macro2::Ident> {

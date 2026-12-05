@@ -20,12 +20,15 @@ impl GapData {
     /// The data of a gap with a reason and a module, and no other field.
     pub fn at(reason: &str, module: &str) -> Self {
         Self {
+            runtime_site: None,
+            runtime_site_kind: None,
             code: None,
             dispatch: false,
             no_name_route: false,
             namespace: None,
             import_system: false,
             runtime_hazard: false,
+            window_inventory_incomplete: false,
             reason: Some(reason.to_owned()),
             module: Some(ModuleName::new(module)),
             resolution_dimension: None,
@@ -41,8 +44,6 @@ impl GapData {
             under_type_checking: None,
             effect: None,
             trojan_horse: None,
-            rust_dispatch: None,
-            platform_global: None,
         }
     }
 }

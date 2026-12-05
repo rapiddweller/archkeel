@@ -22,7 +22,7 @@ function storyStep(step: StoryHop): StoryDisplayStep {
   const target = endpoint(step, "target");
   return {
     ...step, ...target, title: step.expression,
-    status: step.resolution === "resolved" ? "proven" : "unknown",
+    status: step.resolution,
   };
 }
 function proof(step: StoryDisplayStep) {
@@ -213,6 +213,36 @@ export function createStory({ drawArrows, showEvidence, showSource }: StoryActio
     if (step.defined_at) evidence.push(sourceSite(step.defined_at));
     for (const site of step.evidence ?? []) evidence.push(sourceSite(site));
     storyBox("Evidence", evidence);
+    if (step.calls?.length) {
+      const calls: HTMLElement[] = [];
+      for (const call of step.calls) {
+        calls.push(element("p", call.expression ?? "Recorded call"));
+        if (call.fact_id) calls.push(breakPath(element("p", "", "meta"), "Call ID: " + call.fact_id));
+        calls.push(breakPath(element("p", "", "meta"), "Relation ID: " + call.id));
+        if (call.provenance) calls.push(element("p", "Provenance: " + call.provenance, "meta"));
+        if (call.evidence_class) calls.push(element("p", "Evidence class: " + call.evidence_class, "meta"));
+        if (call.source_file?.kind === "observed") {
+          calls.push(breakPath(element("p", "", "meta"), "Source file ID: " + call.source_file.id));
+        } else {
+          const fileState = call.source_file?.kind === "not_observed" ? "not observed"
+            : call.source_file?.kind === "ambiguous" ? "ambiguous" : "unavailable";
+          calls.push(element("p", "Source file: " + fileState, "unknown"));
+        }
+        if (call.binding_import_id !== undefined) {
+          calls.push(breakPath(element("p", "", "meta"),
+            "Binding import ID: " + (call.binding_import_id ?? "none recorded")));
+        }
+        if (call.candidate_count != null) calls.push(element("p", call.candidate_count + " candidates", "meta"));
+        if (call.candidates_truncated !== undefined) {
+          calls.push(element("p", "Candidates truncated: " + (call.candidates_truncated ? "yes" : "no"),
+            call.candidates_truncated ? "unknown" : "meta"));
+        }
+        for (const site of call.evidence ?? []) calls.push(sourceSite(site));
+      }
+      storyBox("Recorded calls", calls);
+    } else if (state.storyIndex > 0 && (!step.transition || step.transition === "call" || step.transition === "return")) {
+      storyBox("Recorded calls", [element("p", "No checked call relation is available for this step.", "unknown")]);
+    }
     if (step.external?.length) {
       const systems = step.external.flatMap((item) => {
         const observed = item.status === "observed_call" && item.evidence?.length;

@@ -52,7 +52,7 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked
 
-      # AD-1047: `make self-validate` reads native/ with compiler facts, so the toolchain needs rustc-dev and llvm-tools.
+      # AD-1047: the system check reads compiler facts and needs rustc-dev and llvm-tools.
       - name: Install the pinned Rust toolchain once, before any parallel step
         run: make type-reach-setup
 
@@ -66,13 +66,10 @@ jobs:
           restore-keys: |
             rustc-facts-main-${{ runner.os }}-
 
-      - name: Check architecture, lint, types, build, installed CLI and generated assets
-        run: make ci-core-check SKIP_TESTS=1
-
-      - name: Check the system with the core, each part once (AD-1064, AD-1380)
+      - name: Check lint, types, build, installed CLI, generated assets and architecture
         env:
           NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
-        run: make self-validate
+        run: make ci-core-check self-check SKIP_TESTS=1
 
       - name: Upload latest report evidence
         if: always()
@@ -82,6 +79,7 @@ jobs:
           path: |
             test-artifacts/pytest/*.xml
             test-artifacts/validation-system/result.json
+            test-artifacts/selfcheck/*.log
           if-no-files-found: warn
           retention-days: 1
 
@@ -138,9 +136,9 @@ jobs:
         working-directory: native
         run: rustup toolchain install
 
-      # AD-1047: the self-check tests of native/ read compiler facts, so this area needs rustc-dev and llvm-tools.
+      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
-        if: matrix.area == 'CLI and core' || matrix.area == 'core scans'
+        if: matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence'
         run: make type-reach-setup
 
       - name: Show the runner CPU

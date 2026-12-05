@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use archkeel_facts::data::GapData;
+use archkeel_facts::data::{GapData, OperationAnchor};
 use archkeel_facts::envelope::{FileFact, Target};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, ImportFact, Record};
@@ -56,18 +56,53 @@ pub(super) fn hazard_gap(
     module: &crate::module::Module,
     (id, exposed, statement): (&str, Vec<String>, Option<String>),
 ) -> (String, Record<GapFact>) {
+    use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, TrojanHorseForm};
+
     let (key, mut gap) = site_gap(site.kind, &site.detail, &module.name, id);
     if let GapFact::SourceResolutionGap(data) = &mut gap.data {
         data.runtime_hazard = true;
         data.namespace = site.namespace;
         data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;
+        let kind = if data.import_system {
+            RuntimeSiteKind::PythonImportSystem
+        } else if matches!(
+            site.trojan_horse,
+            Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
+        ) {
+            RuntimeSiteKind::DynamicImport
+        } else {
+            RuntimeSiteKind::PythonRuntime
+        };
+        let witness = site
+            .statement
+            .filter(|range| range.contains_range(site.range))
+            .and_then(|range| module.source_of(&range))
+            .and_then(|text| {
+                let operation = super::statement::normalize(text);
+                let anchor = OperationAnchor::of(site.scope.item(), &operation)?;
+                let caller = site.scope.named().unwrap_or(&module.name);
+                RuntimeSite::exact(&module.rel, caller, anchor, &operation)
+            });
+        if let Some(runtime_site) = witness {
+            data.runtime_site = Some(runtime_site);
+            data.runtime_site_kind = Some(kind);
+            data.file = Some(module.rel.clone());
+            data.line = Some(module.location(&site.range).line);
+        } else {
+            data.runtime_hazard = false;
+            data.window_inventory_incomplete = true;
+        }
         data.trojan_horse = Some(archkeel_facts::data::TrojanHorseSite {
             form: site.trojan_horse,
             site_name: Some(site.detail),
             line: u32::try_from(module.location(&site.range).line).unwrap_or(0),
             // A site that the walk did not scope is named by its line only (AD-1480).
-            line_only: site.scope.is_none(),
-            scope: site.scope.filter(|scope| !scope.is_empty()),
+            line_only: site.scope.named().is_none(),
+            scope: site
+                .scope
+                .named()
+                .filter(|scope| !scope.is_empty())
+                .map(str::to_owned),
             statement,
             binding: site.binding,
             exposed_to: exposed,
@@ -94,7 +129,7 @@ fn unlocated(name: &str) -> archkeel_facts::data::TrojanHorseSite {
 /// Attribute writes in the package and modules that its written imports reach.
 fn write_evidence(
     anchor: Option<&str>,
-    modules: &[crate::module::Module],
+    (modules, bounds): (&[crate::module::Module], &[super::bound::Bound]),
     imports: &[Record<ImportFact>],
     written: &HashSet<String>,
     evidence: &mut crate::module::EvidenceMap,
@@ -109,9 +144,13 @@ fn write_evidence(
         if !seen.insert(name) {
             continue;
         }
-        if let Some(module) = modules.iter().find(|item| item.name == name) {
-            for range in super::bound::Bound::of(&module.tree.body).foreign_writes {
-                let site = module.evidence(evidence, &range);
+        if let Some((module, bound)) = modules
+            .iter()
+            .zip(bounds)
+            .find(|(item, _)| item.name == name)
+        {
+            for range in &bound.foreign_writes {
+                let site = module.evidence(evidence, range);
                 found.push(archkeel_facts::ids::EvidenceId::new(site));
             }
             pending.extend(imports.iter().filter_map(|record| {
@@ -130,8 +169,8 @@ pub(super) fn resolve(
     stdlib: &HashSet<&str>,
     (project, root_relative, uncertain): (&HashSet<String>, bool, bool),
     ambiguous: &HashSet<String>,
-    (modules, written, evidence_map): (
-        &[crate::module::Module],
+    (sources, written, evidence_map): (
+        (&[crate::module::Module], &[super::bound::Bound]),
         &HashSet<String>,
         &mut crate::module::EvidenceMap,
     ),
@@ -164,7 +203,7 @@ pub(super) fn resolve(
             if let (AMBIGUOUS, GapFact::SourceResolutionGap(data)) = (kind, &mut record.data) {
                 // No line: the name of the submodule is the key of the site (AD-1052).
                 data.trojan_horse = Some(unlocated(detail));
-                let mut writes = write_evidence(anchor, modules, imports, written, evidence_map);
+                let mut writes = write_evidence(anchor, sources, imports, written, evidence_map);
                 writes.append(&mut record.evidence_ids);
                 record.evidence_ids = writes;
             }

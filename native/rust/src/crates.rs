@@ -42,7 +42,7 @@ pub(crate) struct Root {
     pub rel: String,
     /// A `tests/`, `benches/` or `examples/` target: Cargo builds it for tests only.
     pub test: bool,
-    /// A Cargo binary target can have the same compiler crate name as its library.
+    /// An executable needs its source root to disambiguate its compiler crate name.
     pub binary: bool,
 }
 
@@ -65,6 +65,8 @@ pub(crate) struct Crate {
 pub(crate) struct Workspace {
     pub crates: Vec<Crate>,
     pub problems: Vec<Problem>,
+    /// An unlisted manifest root prevents complete written-site coverage (AD-2260 rule 12).
+    pub unlisted_root: bool,
     /// The primary root of each crate by name; the first crate of a name wins.
     primaries: BTreeMap<String, Option<Root>>,
 }
@@ -74,6 +76,7 @@ pub(crate) fn discover(source: &mut Snapshot, files: &[String], namespace: &str)
     let mut found = Workspace {
         crates: Vec::new(),
         problems: Vec::new(),
+        unlisted_root: false,
         primaries: BTreeMap::new(),
     };
     let manifests: Vec<String> = files.iter().filter(|f| is_manifest(f)).cloned().collect();
@@ -293,7 +296,7 @@ impl Workspace {
                 module: format!("{namespace}.{name}"),
                 rel,
                 test: target.kind.is_test(),
-                binary: bin,
+                binary: bin || target.kind == TargetKind::Build,
             };
             if main {
                 primary = Some(root.clone());
@@ -329,6 +332,7 @@ impl Workspace {
             };
             let reason =
                 format!("The manifest names a source file that the scan did not list: {rel}");
+            self.unlisted_root = true;
             self.problems.push(Problem {
                 reason,
                 file: join(dir, "Cargo.toml"),

@@ -67,9 +67,25 @@ def test_checked_rust_call_path(
                 }
                 assert edges == {
                     (root, reservation),
-                    (reservation, stock["id"]),
                     (stock["id"], root),
                 }
+                (can_reserve,) = [
+                    item
+                    for item in both("children", parent=reservation)["items"]
+                    if item["qualified_name"] == "inventory.inventory.reservation.can_reserve"
+                ]
+                (alias_call,) = both(
+                    "relations", element=can_reserve["id"], direction="out", kind="call"
+                )["items"]
+                # The written callee name differs from the declaration name, so the renamed
+                # import has no target witness at this call.
+                assert alias_call["expression"] == "check_stock"
+                assert alias_call["resolution"] == "resolved"
+                assert alias_call["candidates"] == ["inventory.inventory.stock.available"]
+                assert alias_call["target"] is None
+                site = alias_call["evidence"][0]
+                assert (site["path"], site["line"]) == ("src/reservation.rs", 12)
+
                 assert (stock["recorded_calls"], stock["unresolved_calls"]) == (2, 1)
                 (available,) = both("children", parent=stock["id"])["items"]
                 rows = both("relations", element=available["id"], direction="out", kind="call")[
@@ -81,13 +97,21 @@ def test_checked_rust_call_path(
 
                 story = both("story_read", id="reserve-an-item")
                 steps = story["steps"]
-                assert [step["status"] for step in steps] == ["proven"] * 5
+                assert [step["status"] for step in steps] == [
+                    "recorded",
+                    "resolved",
+                    "resolved",
+                    "unknown",
+                    "resolved",
+                ]
+                assert steps[3]["evidence"] == []
                 assert [
-                    (step["evidence"][0]["path"], step["evidence"][0]["line"]) for step in steps[1:]
+                    (step["evidence"][0]["path"], step["evidence"][0]["line"])
+                    for step in steps
+                    if step["status"] == "resolved"
                 ] == [
                     ("src/lib.rs", 9),
                     ("src/reservation.rs", 8),
-                    ("src/reservation.rs", 12),
                     ("src/stock.rs", 6),
                 ]
             finally:

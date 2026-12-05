@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::ids::{ModuleName, PackageName};
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::type_shape::Binding;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
@@ -17,54 +17,21 @@ use super::shape_names::{Hidden, Names};
 use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
-use crate::survey::class_writes::ClassWrites;
-use crate::survey::support::PlaceholderDecision as Decision;
-
-pub(in crate::survey) fn standard_protocol(
-    modules: &[Module],
-    imports: &[Record<ImportFact>],
-    stdlib: &HashSet<&str>,
-    writes: &ClassWrites,
-) -> bool {
-    let owned: HashSet<&str> = modules
-        .iter()
-        .map(|module| String::as_str(&module.name))
-        .collect();
-    stdlib.contains("typing")
-        && writes.typing_holds("Protocol")
-        && [
-            "_ProtocolMeta",
-            "_is_protocol",
-            "__new__",
-            "__init_subclass__",
-        ]
-        .into_iter()
-        .all(|name| Option::is_none(&writes.change_of(name)))
-        && imports.iter().all(|record| {
-            let data = ImportFact::data(&record.data);
-            owned.contains(ModuleName::as_str(&data.target_module))
-                || (stdlib.contains(PackageName::as_str(&data.target_package))
-                    && !writes.shadows(PackageName::as_str(&data.target_package)))
-        })
-}
 
 pub(in crate::survey) fn decisions(
     module: &Module,
     binders: &Binders,
+    bound: &Bound,
     imports: &[&Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
-    protocol_unchanged: bool,
-) -> HashMap<TextSize, Decision> {
-    let names = Names::of((&module.name, &module.tree), binders, imports, sets);
+) -> HashSet<TextSize> {
+    let names = Names::of((&module.name, bound), binders, imports, sets);
     let mut walk = Declarations {
         names: &names,
         binders,
-        module,
-        module_bound: Bound::of(&module.tree.body),
-        protocol_unchanged,
         class: None,
         in_function: false,
-        found: HashMap::new(),
+        found: HashSet::new(),
     };
     walk.visit_body(&module.tree.body);
     walk.found
@@ -88,16 +55,12 @@ pub(in crate::survey) fn by_module(
 struct Declarations<'a> {
     names: &'a Names<'a>,
     binders: &'a Binders,
-    module: &'a Module,
-    module_bound: Bound,
-    protocol_unchanged: bool,
     class: Option<ClassBody>,
     in_function: bool,
-    found: HashMap<TextSize, Decision>,
+    found: HashSet<TextSize>,
 }
 
 enum ClassBody {
-    Protocol(Box<Bound>),
     Implementation,
     Unread,
 }
@@ -131,11 +94,6 @@ impl Declarations<'_> {
         {
             return ClassBody::Unread;
         }
-        if let [base] = arguments.args.as_ref() {
-            if self.protocol_base(node, base) {
-                return ClassBody::Protocol(Box::new(Bound::of(&node.body)));
-            }
-        }
         if arguments.args.iter().all(|base| {
             matches!(
                 self.names.binding(base, &Hidden::default()),
@@ -148,81 +106,11 @@ impl Declarations<'_> {
         }
     }
 
-    fn protocol_base(&self, node: &StmtClassDef, base: &Expr) -> bool {
-        self.protocol_unchanged
-            && node.type_params.is_none()
-            && self.module_bound.sole(
-                ruff_python_ast::name::Name::as_str(&node.name.id),
-                node.start(),
-            )
-            && matches!(
-                self.names.binding(base, &Hidden::default()),
-                Binding::Imported { target } if target == "typing.Protocol"
-            )
-            && self
-                .module
-                .tree
-                .body
-                .iter()
-                .take_while(|stmt| stmt.start() < node.start())
-                .any(|stmt| imports_base(stmt, base))
-    }
-
-    fn decision(&self, node: &StmtFunctionDef) -> Option<Decision> {
-        if let Some(ClassBody::Protocol(body)) = &self.class {
-            let proven = matches!(node.decorator_list.as_slice(), [])
-                && body.sole(
-                    ruff_python_ast::name::Name::as_str(&node.name.id),
-                    node.start(),
-                )
-                && body.unbound("_is_protocol");
-            return Some(if proven {
-                Decision::Declaration
-            } else {
-                Decision::Unread
-            });
-        }
-        (matches!(self.class, Some(ClassBody::Unread))
+    fn unread(&self, node: &StmtFunctionDef) -> bool {
+        matches!(self.class, Some(ClassBody::Unread))
             || self.decorator_is_unread(node)
-            || self.binders.count(&node.name.id) != Some(1))
-        .then_some(Decision::Unread)
+            || self.binders.count(&node.name.id) != Some(1)
     }
-}
-
-fn imports_base(stmt: &Stmt, base: &Expr) -> bool {
-    let (aliases, imported, binding) = match (stmt, base) {
-        (Stmt::ImportFrom(stmt), Expr::Name(name))
-            if stmt.level == 0
-                && stmt
-                    .module
-                    .as_ref()
-                    .is_some_and(|name| ruff_python_ast::Identifier::as_str(name) == "typing") =>
-        {
-            (
-                &stmt.names,
-                "Protocol",
-                ruff_python_ast::name::Name::as_str(&name.id),
-            )
-        }
-        (Stmt::Import(stmt), Expr::Attribute(attr))
-            if ruff_python_ast::Identifier::as_str(&attr.attr) == "Protocol" =>
-        {
-            let Expr::Name(name) = attr.value.as_ref() else {
-                return false;
-            };
-            (
-                &stmt.names,
-                "typing",
-                ruff_python_ast::name::Name::as_str(&name.id),
-            )
-        }
-        _ => return false,
-    };
-    aliases.iter().any(|alias| {
-        ruff_python_ast::Identifier::as_str(&alias.name) == imported
-            && ruff_python_ast::Identifier::as_str(alias.asname.as_ref().unwrap_or(&alias.name))
-                == binding
-    })
 }
 
 impl<'a> Visitor<'a> for Declarations<'_> {
@@ -230,8 +118,8 @@ impl<'a> Visitor<'a> for Declarations<'_> {
         let (class, function) = match stmt {
             Stmt::ClassDef(node) => (Some(self.class_body(node)), self.in_function),
             Stmt::FunctionDef(node) => {
-                if let Some(decision) = self.decision(node) {
-                    self.found.insert(node.start(), decision);
+                if self.unread(node) {
+                    self.found.insert(node.start());
                 }
                 (None, true)
             }

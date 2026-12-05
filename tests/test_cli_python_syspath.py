@@ -16,7 +16,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status, runtime_statuses
 from python_syspath_plants import CONTROL, Plant, plants
 from test_cli_native_python_imports import RULE, project, rows, rules, verdict
 
@@ -53,11 +52,135 @@ def tree(root: Path, plant: Plant) -> Path:
 def test_the_form_of_k_keeps_the_path_write_window(release_core: Path, tmp_path: Path) -> None:
     control = Plant("control", CONTROL)
     result = verdict(release_core, tree(tmp_path, control))
-    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
     assert any(
         gap["reason"] == "import_system_change: sys.path" and gap["evidence"]
         for gap in result["frame"]["collection_gaps"]
+    )
+
+
+@pytest.mark.parametrize("regular", [False, True], ids=["namespace", "regular"])
+def test_path_write_holds_the_cycle_rule_for_an_acyclic_package(
+    release_core: Path, tmp_path: Path, regular: bool
+) -> None:
+    plant = Plant(
+        "acyclic",
+        CONTROL + "from app import service\n",
+        {"app/__init__.py": "" if regular else None},
+    )
+    root = tree(tmp_path, plant)
+    result = verdict(release_core, root)
+    assert rows(result)["CYCLES"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+
+
+@pytest.mark.parametrize("regular", [False, True], ids=["namespace", "regular"])
+def test_path_write_does_not_hide_a_package_cycle(
+    release_core: Path, tmp_path: Path, regular: bool
+) -> None:
+    plant = Plant(
+        "cycle",
+        CONTROL + "from app import service\n",
+        {
+            "app/__init__.py": "" if regular else None,
+            "app/service.py": "from app import client\n",
+        },
+    )
+    root = tree(tmp_path, plant)
+    subprocess.run(
+        [
+            "uv",
+            "run",
+            "--no-project",
+            "--python",
+            "3.12.10",
+            "python",
+            "-c",
+            "import app.client; import app.service",
+        ],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["CYCLES"] == "FAIL"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+
+
+def test_two_namespace_portions_have_a_decided_import(release_core: Path, tmp_path: Path) -> None:
+    root = project(
+        tmp_path,
+        {
+            "first/app/client.py": "from app import service\n",
+            "second/app/service.py": "VALUE = 1\n",
+        },
+        roots='["first", "second"]',
+        contract_rules=DECIDED,
+    )
+    subprocess.run(
+        [
+            "uv",
+            "run",
+            "--no-project",
+            "--python",
+            "3.12.10",
+            "python",
+            "-c",
+            "import app.client; import app.service; assert app.service.VALUE == 1",
+        ],
+        cwd=root,
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join((str(root / "first"), str(root / "second"))),
+        },
+        check=True,
+        capture_output=True,
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["FORBID"][1] == "FAIL"
+    assert frame["rules"]["CYCLES"][1] == "PASS"
+
+
+def test_namespace_portion_on_pythonpath_is_outside_the_stated_scope(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = project(
+        tmp_path,
+        {
+            "first/app/client.py": "from app import service\n",
+            "first/app/service.py": "VALUE = 1\n",
+            "outside/app/extra.py": "VALUE = 2\n",
+        },
+        roots='["first"]',
+        contract_rules=DECIDED,
+    )
+    subprocess.run(
+        [
+            "uv",
+            "run",
+            "--no-project",
+            "--python",
+            "3.12.10",
+            "python",
+            "-c",
+            "import app.client, app.extra; assert app.extra.VALUE == 2",
+        ],
+        cwd=root,
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join((str(root / "first"), str(root / "outside"))),
+        },
+        check=True,
+        capture_output=True,
+    )
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join((str(root / "first"), str(root / "outside"))))
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["CYCLES"][1] == "PASS"
+    premise = frame["premise"]
+    assert (
+        "namespace package receives no portion from outside the configured import roots" in premise
     )
 
 
@@ -73,7 +196,7 @@ def test_comprehension_local_has_no_import_gap_but_site_module_does(
     module = Plant("module", "import site\nsite.addsitedir('x')\n")
     result = verdict(release_core, tree(tmp_path / "module", module))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -131,7 +254,7 @@ def test_module_use_beside_lambda_binding_keeps_gap(release_core: Path, tmp_path
     )
     result = verdict(release_core, tree(tmp_path, Plant("module", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -151,7 +274,7 @@ def test_module_and_class_bindings_keep_gap(release_core: Path, tmp_path: Path, 
     )
     result = verdict(release_core, tree(tmp_path, Plant("scope", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 @pytest.mark.parametrize("plant", PLANTS, ids=[plant.name for plant in PLANTS])
@@ -159,11 +282,12 @@ def test_each_other_write_keeps_the_gap_of_the_whole_run(
     release_core: Path, tmp_path: Path, plant: Plant
 ) -> None:
     result = verdict(release_core, tree(tmp_path, plant))
-    found = runtime_statuses(result)
+    found = rows(result)
     # A write to `sys.path` can affect every import. It adds no file to the scan.
     assert result["status"] != "PASS" and result["exit_code"] != 0, (plant.name, found)
     assert "import_system_change" in json.dumps(result), plant.name
     assert {found[name] for name in ("CYCLES", "FORBID")} == {"UNKNOWN"}, (plant.name, found)
+    assert found["WINDOWS-ACCEPTED"] == "FAIL"
     # A second gap without an effect (a link out of the snapshot) holds the rule on the files too.
     why = result["frame"]["explained"].get("ASSIGN", "")
     assert found["ASSIGN"] != "UNKNOWN" or "coverage gap" in why, (plant.name, found, why)
@@ -181,4 +305,4 @@ def test_a_writer_below_a_linked_directory_keeps_the_gap(
     (root / "app" / "link").symlink_to("../shared")
     result = verdict(release_core, tree(root, Plant("link", CONTROL)))
     # The linked directory and the path write each keep their own gap.
-    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)

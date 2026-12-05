@@ -14,17 +14,23 @@ from __future__ import annotations
 import json
 import os
 import tomllib
-from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
 from core_support import run
-from test_cli_native_python_imports import verdict
+from corpus_support import commit_tree
+from explorer_support import browser, serve
+from rust_repository import repository as rust_repository
+from test_cli_native_dart_imports import BASE as DART_BASE
+from test_cli_native_dart_imports import project as dart_project
+from test_cli_native_python_imports import BASE, RULE, command, project, verdict
+from test_collector_false_pass_sources import BASE as TYPESCRIPT_BASE
+from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
 
 from archkeel.cli import core_only
 from tools import fixture_source
-from tools.fixture_tree import fixture_tree, needs_copy
-from tools.report_gallery import MATRIX, STATUSES, load_runs, summarize
+from tools.fixture_tree import fixture_tree
+from tools.report_gallery import MATRIX, load_runs
 
 FIXTURES = MATRIX.parent
 RUNS = load_runs()
@@ -54,33 +60,136 @@ def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
 
 
 @pytest.mark.parametrize("entry", RUNS, ids=lambda entry: entry["name"])
-def test_the_release_core_gives_each_project_its_stated_intent(
-    release_core: Path, monkeypatch: pytest.MonkeyPatch, entry: dict
+def test_fixture_matches_its_product_expectation(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: dict
 ) -> None:
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    source = FIXTURES / entry["root"]
-    if fixture_source.load(source) and not os.environ.get("ARCHKEEL_FETCH_SOURCES"):
-        pytest.skip("the pinned source needs the network: the nightly run and the gallery fetch it")
-    edits = entry.get("plant", {}).get("edits")
-    # A fixture with resolver inputs or a planted change runs in a copy, as the gallery runs it.
-    with (
-        fixture_tree(source, edits, CACHE)
-        if needs_copy(source, edits)
-        else nullcontext(source) as root
+    if not entry.get("verification", True):
+        pytest.skip(entry["verification_reason"])
+    assert "intent" in entry, f"{entry['name']} has no product expectation"
+    if fixture_source.load(FIXTURES / entry["root"]) and not os.environ.get(
+        "ARCHKEEL_FETCH_SOURCES"
     ):
-        arguments = [entry["command"], "--root", str(root)]
-        if entry.get("config"):
-            arguments += ["--config", entry["config"]]
-        code, envelope = run(*arguments)
-    found = summarize(envelope)
-    # Every project gets an answer with a status and the exit code that goes with it.
-    assert found["status"] in STATUSES and code == found["exit"]
-    # A planted violation must FAIL, a clean demo must PASS and a sound hold must stay UNKNOWN,
-    # unless an issue is named as the blocker.
-    if entry.get("intent") and not entry.get("blocked_by"):
-        assert found["status"] == entry["intent"], (
-            f"{entry['name']}: the core gives {found['status']}, not {entry['intent']}"
+        pytest.skip("the pinned source needs the network")
+    if entry.get("facts_unavailable"):
+        monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+        monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "empty-facts"))
+    edits = entry.get("plant", {}).get("edits")
+    with fixture_tree(FIXTURES / entry["root"], edits, CACHE) as root:
+        flags = ["--config", entry["config"]] if entry.get("config") else []
+        timeout = 900 if entry["language"] == "rust" else 60
+        result = command(
+            release_core, root, "--json", *flags, verb=entry["command"], timeout=timeout
         )
+        text = command(
+            release_core, root, "--text", "--all", *flags, verb=entry["command"], timeout=timeout
+        )
+        if entry.get("showcase", True):
+            page = tmp_path / "report.html"
+            html = command(
+                release_core,
+                root,
+                "--json",
+                "--output",
+                str(page),
+                "--format",
+                "html",
+                *flags,
+                verb=entry["command"],
+                timeout=timeout,
+            )
+    expected = entry.get("expect", {})
+    exit_code = (
+        expected["exit_code"]
+        if "exit_code" in expected
+        else {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 2}[entry["intent"]]
+    )
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    if entry["intent"] == "REFUSED":
+        assert envelope["outcome"] == expected.get("outcome", "command_refused")
+        assert expected["refusal_rule"] in json.dumps(envelope["refusal"])
+        for scenario in entry.get("scenarios", []):
+            assert scenario["expected"] == "refused"
+            assert scenario["rule"] in json.dumps(envelope["refusal"])
+        assert "frame" not in envelope
+        assert text.returncode == exit_code, text.stdout + text.stderr
+        return
+    assert envelope["status"] == entry["intent"]
+    if entry.get("showcase", True):
+        assert html.returncode == exit_code, html.stdout + html.stderr
+        assert page.is_file(), html.stdout + html.stderr
+        if entry["intent"] == "CONDITIONAL_PASS":
+            with serve(tmp_path) as base, browser(tmp_path / "profile") as viewer:
+                viewer.open(f"{base}/report.html")
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.components.every(c => c.status === undefined)"
+                )
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.cells.every(c => c.status == null)"
+                )
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.levels.every("
+                    "level => level.edges.every(edge => edge.status === undefined))"
+                )
+                assert (
+                    viewer.evaluate("ArchkeelFlow.reportScene.atlas.status") == "CONDITIONAL PASS"
+                )
+                assert viewer.evaluate(
+                    "ArchkeelFlow.reportScene.atlas.rule_assessments"
+                    ".some(rule => rule.status === 'CONDITIONAL_PASS')"
+                )
+                rendered = viewer.evaluate("document.body.innerText")
+                assert "CONDITIONAL PASS" in rendered
+                for premises in expected.get("premises", {}).values():
+                    for premise in premises:
+                        assert premise in rendered
+    frame = envelope["frame"]
+    if entry["name"] == "K-python-realworld":
+        sites = {
+            (location["path"], location["line"])
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+            for evidence in window["evidence"]
+            if (location := frame["locations"].get(evidence))
+        }
+        assert {
+            ("app/db/migrations/env.py", 8),
+            ("app/db/migrations/env.py", 17),
+            ("app/core/logging.py", 17),
+        } <= sites
+        assert ("app/db/migrations/env.py", 3) not in sites
+    for scenario in entry.get("scenarios", []):
+        assert frame["rules"][scenario["rule"]] == [scenario["kind"], scenario["expected"]]
+    if "gap_reason" in expected:
+        assert any(expected["gap_reason"] in gap["reason"] for gap in frame["collection_gaps"]), (
+            frame
+        )
+    for rule, status in expected.get("rules", {}).items():
+        assert frame["rules"][rule][1] == status, frame
+        assert f"{rule}: {status.replace('_', ' ')}" in text.stdout
+    for rule, kind in expected.get("kinds", {}).items():
+        assert frame["rules"][rule][0] == kind, frame
+    for rule, detail in expected.get("details", {}).items():
+        assert any(
+            all(row.get(key) == value for key, value in detail.items())
+            for row in frame["details"][rule]
+        ), frame
+    for rule, count in expected.get("detail_count", {}).items():
+        assert len(frame["details"][rule]) == count, frame
+    for rule, site in expected.get("sites", {}).items():
+        assert any(
+            frame["locations"][evidence] == site
+            for row in frame["details"][rule]
+            for evidence in row["evidence"]
+        ), frame
+    for rule, premises in expected.get("premises", {}).items():
+        assert sorted(row["subject"] for row in frame["premises"][rule]) == sorted(premises)
+    for rule, site in expected.get("windows", {}).items():
+        assert any(
+            not window.get("approval")
+            and any(frame["locations"][evidence] == site for evidence in window["evidence"])
+            for window in frame["windows"][rule]
+        ), frame
+    assert text.returncode == exit_code, text.stdout + text.stderr
 
 
 def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:
@@ -93,184 +202,6 @@ def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> Non
     assert frame["rules"][rule][1] == "FAIL"
     [finding] = frame["details"][rule]
     assert (finding["source"], finding["target"]) == ("shop.store", "shop.store.sqlite")
-
-
-@pytest.mark.parametrize(
-    ("name", "status"),
-    [
-        ("M-module-acyclic", "PASS"),
-        ("M-module-cycle", "FAIL"),
-        ("M-module-possible-cycle", "UNKNOWN"),
-    ],
-)
-def test_module_cycle_demo_explains_its_rule(
-    release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str, status: str
-) -> None:
-    """The reverse import closes the cycle; an unreadable loader can hide that import."""
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    entry = next(run for run in RUNS if run["name"] == name)
-    source = FIXTURES / entry["root"]
-    edits = entry.get("plant", {}).get("edits")
-    with fixture_tree(source, edits, CACHE) if edits else nullcontext(source) as root:
-        assert "from app import b\n" in (root / "app/a.py").read_text()
-        _, envelope = run("report", "--root", str(root))
-    frame = envelope["frame"]
-    rule = "NO-MODULE-CYCLES"
-    assert frame["status"] == status
-    assert frame["rules"][rule][1] == ("PASS" if status == "UNKNOWN" else status)
-    if status == "FAIL":
-        [cycle] = frame["explain"]["cycles"]["NO-MODULE-CYCLES"]["items"]
-        assert {(step["from"], step["to"]) for step in cycle["path"]} == {
-            ("app.a", "app.b"),
-            ("app.b", "app.a"),
-        }
-        for step in cycle["path"]:
-            sites = {
-                (frame["locations"][evidence]["path"], frame["locations"][evidence]["line"])
-                for evidence in step["evidence"]
-            }
-            expected = {
-                ("app.a", "app.b"): ("app/a.py", 5),
-                ("app.b", "app.a"): ("app/b.py", 5),
-            }
-            assert expected[step["from"], step["to"]] in sites
-    if status == "UNKNOWN":
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
-        [window] = frame["windows"]["WINDOWS-ACCEPTED"]
-        assert frame["rule_windows"][rule] == {"count": 1, "ids": [window["id"]]}
-        [gap] = frame["collection_gaps"]
-        assert gap["subjects"] == ["app.b"]
-        assert gap["reason"] == "dynamic_import: __import__"
-        assert window["evidence"] == gap["evidence"]
-        assert {
-            (frame["locations"][evidence]["path"], frame["locations"][evidence]["line"])
-            for evidence in gap["evidence"]
-        } == {("app/b.py", 2)}
-
-
-@pytest.mark.parametrize(
-    ("name", "rule", "target", "cause"),
-    [
-        (
-            "M-plant-interface",
-            "INTERFACE-BOUNDARY",
-            "orders.pricing.tax:Vat",
-            "missing provider publication",
-        ),
-        (
-            "M-plant-requires",
-            "REQUIRES-COMPLETE",
-            "orders.storage",
-            "undeclared component dependency",
-        ),
-    ],
-)
-def test_review_demo_identifies_the_forbidden_import(
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    name: str,
-    rule: str,
-    target: str,
-    cause: str,
-) -> None:
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    entry = next(run for run in RUNS if run["name"] == name)
-    with fixture_tree(FIXTURES / entry["root"], entry["plant"]["edits"], CACHE) as root:
-        _, envelope = run("report", "--root", str(root))
-    frame = envelope["frame"]
-    assert frame["rules"][rule][1] == "FAIL"
-    [detail] = frame["details"][rule]
-    assert (detail["source"], detail["target"], detail["cause"]) == ("orders.api", target, cause)
-    assert any(
-        frame["locations"][evidence]["path"] == "orders/api.py"
-        and frame["locations"][evidence]["line"] == 8
-        for evidence in detail["evidence"]
-    )
-
-
-@pytest.mark.parametrize(
-    ("name", "rule", "reason"),
-    [
-        (
-            "M-interface-open-route",
-            "INTERFACE-BOUNDARY",
-            "incomplete scope: interface_boundary: unproven publication route",
-        ),
-        (
-            "M-requires-open-symbol",
-            "REQUIRES-COMPLETE",
-            "incomplete scope: the rule left 1 imports undecided",
-        ),
-    ],
-)
-def test_review_demo_keeps_an_open_binding_unknown(
-    release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str, rule: str, reason: str
-) -> None:
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    entry = next(run for run in RUNS if run["name"] == name)
-    source = FIXTURES / entry["root"]
-    contract = json.loads((source / "architecture-contract.json").read_text())
-    entry_component = next(c for c in contract["components"] if c["id"] == "entry")
-    pricing = next(c for c in contract["components"] if c["id"] == "pricing")
-    assert pricing["public"] == ["orders.pricing:price"]
-    assert any(r["through"] == ["orders.pricing:price"] for r in entry_component["requires"])
-    _, baseline = run("report", "--root", str(source))
-    assert baseline["frame"]["rules"][rule][1] == "PASS"
-    with fixture_tree(source, entry["plant"]["edits"], CACHE) as root:
-        api = (root / "orders/api.py").read_text()
-        if name == "M-interface-open-route":
-            assert "from orders.pricing import price, mystery" in api
-            facade = (root / "orders/pricing/__init__.py").read_text()
-            assert "from orders.pricing.tax import Vat as mystery" in facade
-            assert "from orders.pricing.base import Line as mystery" in facade
-        else:
-            assert "import orders.pricing as pricing\nvalue = pricing\n" in api
-        _, result = run("report", "--root", str(root), "--topology")
-    frame = result["frame"]
-    assert frame["rules"][rule][1] == "UNKNOWN"
-    assert frame["explained"][rule].startswith(reason)
-    assert frame["collection_gaps"] == []
-    hold = frame["explain"]["holds"]["rules"][rule]
-    if name == "M-interface-open-route":
-        # #2086: the frame names the held import and the cause that the collector states.
-        assert hold["kind"] == "interface_imports" and hold["total"] == 1
-        [held] = hold["interface"]["imports"]
-        assert (held["source"], held["target"], held["name"]) == (
-            "orders.api",
-            "orders.pricing",
-            "mystery",
-        )
-        assert (held["gap"], held["class"]) == ("publication_route", "uncertain_hop")
-        assert held["cause"] == {"kind": "uncertain_hop", "at": "orders.pricing.mystery"}
-        assert hold["interface"]["places"] == [
-            {"class": "uncertain_hop", "at": "orders.pricing.mystery", "count": 1}
-        ]
-        assert hold["interface"]["classes"] == [
-            {"gap": "publication_route", "class": "uncertain_hop", "count": 1}
-        ]
-    else:
-        assert hold["kind"] == "other"
-    [edge] = [
-        edge
-        for edge in frame["topology"]["edges"]
-        if edge["source"] == "orders.api" and edge["target"] == "orders.pricing"
-    ]
-    assert edge["resolution"] == "resolved"
-    if name == "M-requires-open-symbol":
-        assert {"path": "orders/api.py", "line": 21} in edge["evidence"]
-    else:
-        assert {"path": "orders/api.py", "line": 7} in edge["evidence"]
-        assert frame["rules"]["REQUIRES-COMPLETE"][1] == "FAIL"
-        [detail] = frame["details"]["REQUIRES-COMPLETE"]
-        assert (detail["source"], detail["target"], detail["cause"]) == (
-            "orders.api",
-            "orders.pricing:mystery",
-            "missing dependency port",
-        )
-        assert any(
-            frame["locations"][evidence] == {"path": "orders/api.py", "line": 7}
-            for evidence in detail["evidence"]
-        )
 
 
 def test_the_scope_line_counts_the_gaps_that_the_report_lists(
@@ -292,3 +223,84 @@ def test_the_scope_line_counts_the_gaps_that_the_report_lists(
         f"incomplete scope: the collector reports {reported} coverage gaps; "
         f"{whole} of them leave the whole scope unknown"
     )
+
+
+UNIMPLEMENTED = [
+    (
+        "source_ownership",
+        {
+            "source": "app",
+            "mode": "confined",
+            "symbols": ["app.service.VALUE"],
+            "owner": "app.service",
+            "roles": ["definition", "read"],
+        },
+    ),
+    (
+        "bounded_numeric_operand",
+        {"source": "app", "form": "both", "terminal_suffix": "nonce", "minimum_value": 8},
+    ),
+    (
+        "catalog_argument",
+        {
+            "source": "app.client",
+            "target": "app.service.read",
+            "parameter": "key",
+            "catalog": "app.service.Key",
+        },
+    ),
+    ("catalog_use", {"source": "app.client", "catalog": "app.service.Key"}),
+    (
+        "forbidden_effect_under_condition",
+        {
+            "source": "app.client",
+            "target": "app.service.read",
+            "condition": {"kind": "parameter", "owner": "app.client.run", "name": "seeded"},
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize(("kind", "fields"), UNIMPLEMENTED)
+@pytest.mark.parametrize("language", ["python", "typescript", "dart", "rust"])
+def test_unimplemented_rule_is_refused_at_contract_load(
+    release_core: Path, tmp_path: Path, language: str, kind: str, fields: dict
+) -> None:
+    # AD-2260 rules 13 and 14: a rule without an evaluator cannot produce a verdict.
+    rule = {**RULE, **fields, "id": "UNSUPPORTED", "kind": kind}
+    if language == "python":
+        root = project(tmp_path, BASE, contract_rules=[rule])
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+    elif language == "typescript":
+        root = tmp_path
+        rule["provenance"] = ["README.md"]
+        contract = {**TYPESCRIPT_CONTRACT, "rules": [rule]}
+        for name, content in {
+            **TYPESCRIPT_BASE,
+            "src/a/a.ts": "export const a = 1;\n",
+        }.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        path = root / "architecture-contract.json"
+        commit_tree(root)
+    elif language == "dart":
+        root = dart_project(tmp_path, DART_BASE)
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+        contract["rules"] = [rule]
+    else:
+        rule["provenance"] = ["docs/target.md"]
+        root = rust_repository(tmp_path, release_core, rules=(rule,), type_reach=False)
+        path = root / "architecture-contract.json"
+        contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.26.0"
+    path.write_text(json.dumps(contract))
+    result = command(release_core, root, "--json", verb="report")
+    assert result.returncode == 2, result.stdout + result.stderr
+    envelope = json.loads(result.stdout)
+    assert envelope["outcome"] == "contract_refused"
+    assert "UNSUPPORTED" in result.stdout
+    assert "refusal" in envelope
+    assert "frame" not in envelope

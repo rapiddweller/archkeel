@@ -78,8 +78,8 @@ fn validation(version: &str) -> Validation {
     let mut all = constructs.with_construct(Construct::Getattr.word(), &either);
     all.sections.push(TypingSignals);
     registered.push(all.clone());
-    let partial = [ConstructSupport::Partial];
-    all = all.with_construct(Construct::AnyAnnotation.word(), &partial);
+    let written = [ConstructSupport::Partial, ConstructSupport::Decided];
+    all = all.with_construct(Construct::AnyAnnotation.word(), &written);
     registered.push(all.clone());
     all = all.with_construct(Construct::DynamicImport.word(), &either);
     registered.push(all.clone());
@@ -135,43 +135,25 @@ pub(crate) fn typed(
     build: &Build<'_>,
 ) -> Result<Reply, String> {
     let request = &prepared.request;
-    // AD-504: the linked path also writes the publication routes that `interface_boundary` reads.
+    // AD-504: the linked path also writes the origin routes.
     // The subprocess reply stays the frozen survey of the phase `imports`.
     routes::resolve(
         &mut survey.imports,
-        &survey.files,
-        (&survey.opaque_surface, &survey.surface),
+        &survey.unread_all,
         (&survey.sole_binders, &survey.ambiguous),
     );
-    let mut standard = std::mem::take(&mut survey.standard);
-    standard.placeholder_under_premise =
-        survey.coverage.full_scope && survey.placeholder_under_premise;
     let excluded_sources = std::mem::take(&mut survey.excluded_sources);
+    let namespace_packages = std::mem::take(&mut survey.namespace_packages);
     let candidates = std::mem::take(&mut survey.source_call_candidates);
-    let direct_calls = if survey.coverage.full_scope {
-        std::mem::take(&mut survey.direct_calls)
-    } else {
-        Vec::new()
-    };
-    let constructed_calls = survey
-        .coverage
-        .full_scope
-        .then(|| std::mem::take(&mut survey.constructed));
-    let function_call_counts = if survey.coverage.full_scope {
-        std::mem::take(&mut survey.function_call_counts)
-    } else {
-        Vec::new()
-    };
+    let direct_calls = std::mem::take(&mut survey.direct_calls);
     let (head, records) = parts(prepared, survey, build)?;
     let mut reply = assemble(reply_version(request.protocol_version), head, |writer| {
         records.produce(writer)
     })?;
-    reply.facts.standard = Some(standard);
     reply.facts.excluded_sources = excluded_sources;
+    reply.facts.namespace_packages = namespace_packages;
     reply.facts.direct_calls = Some(direct_calls);
-    reply.facts.constructed_calls = constructed_calls;
     reply.facts.source_call_candidates = candidates;
-    reply.facts.function_call_counts = Some(function_call_counts);
     let features = &mut reply.facts.capabilities.resolution_features;
     features.push(ROUTES_FEATURE.to_owned());
     Ok(reply)
@@ -227,7 +209,7 @@ fn parts(
     let request = &prepared.request;
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let selected = survey.coverage.selected_files.clone();
-    let (inputs, source_digest) = inputs::inputs(&mut snapshot, &selected);
+    let (inputs, source_digest) = inputs::inputs(&mut snapshot, &selected, &survey.parsed);
     same_inputs(&inputs, &survey.parsed)?;
     let provenance = provenance(prepared, &mut snapshot, build)?;
     let validation = validation(&provenance.runtime.version);
@@ -281,16 +263,6 @@ fn same_inputs(inputs: &[Input], parsed: &[Input]) -> Result<(), String> {
 
 /// The adapter of this binary, and the runtime that the Python collector claims: the version of
 /// the interpreter block and the requirement of `pyproject.toml` (`runtime.collector_provenance`).
-/// `Python 3.9 and 3.10 are` / `Python 3.10 is`: the versions of the range below 3.11.
-fn unsupported_below(major: u32, minor: u32) -> String {
-    let names: Vec<String> = (minor..=10).map(|each| format!("{major}.{each}")).collect();
-    match names.as_slice() {
-        [] => format!("Python {major}.{minor} is"),
-        [one] => format!("Python {one} is"),
-        [head @ .., last] => format!("Python {} and {last} are", head.join(", ")),
-    }
-}
-
 fn provenance(
     prepared: &Prepared,
     snapshot: &mut Snapshot,
@@ -310,14 +282,7 @@ fn provenance(
             let text = required
                 .as_deref()
                 .ok_or("the Python requirement changed")?;
-            let mut said = format!("requires-python {text:?} in pyproject.toml");
-            if let Some([major, minor, _]) = requirement::clamped_from(text) {
-                said.push_str(&format!(
-                    "; {} not supported, so the lowest supported version inside that range is used",
-                    unsupported_below(major, minor)
-                ));
-            }
-            said
+            format!("requires-python {text:?} in pyproject.toml")
         }
         TargetSource::Default => "the collector default".to_owned(),
         TargetSource::Legacy => String::new(),

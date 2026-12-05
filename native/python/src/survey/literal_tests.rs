@@ -6,27 +6,45 @@
 // must keep a `dynamic_import` gap, so each one has a case. The cases run the hazard walk, so the
 // exemption of the callee is checked too.
 
-use super::super::hazards::{sites, Reexports, DYNAMIC, LITERAL};
+use super::super::hazards::{sites, DYNAMIC, LITERAL};
 use super::*;
 
 /// The kinds and texts of the sites of a module.
 fn found(source: &str) -> Vec<(&'static str, String)> {
-    let tree = crate::test_tree(source, 14).expect("valid probe");
-    let proof = Proof::of(&tree, &Binders::of(&tree));
-    sites(&tree, proof, &Binders::of(&tree), &Reexports::new())
+    sites(source, 14, true)
         .into_iter()
         .map(|site| (site.kind, site.detail))
         .collect()
 }
 
 #[test]
+fn relative_resolution_keeps_empty_package_and_positive_level_behavior() {
+    assert_eq!(resolve_relative(".", "").as_deref(), Some(""));
+    assert_eq!(
+        resolve_relative(".service", "").as_deref(),
+        Some(".service")
+    );
+    assert_eq!(resolve_relative("..service", ""), None);
+    assert_eq!(resolve_relative("service", "app"), None);
+}
+
+#[test]
 fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
     for source in [
         "import importlib\nimportlib.import_module('app.service')\n",
+        "import importlib\nimportlib.import_module(name='app.service')\n",
+        "import importlib\nimportlib.import_module(f'app.service')\n",
+        "import importlib\nimportlib.import_module(name=f'app.service')\n",
+        // D4: a global declaration in another scope does not change this written call.
+        "import importlib\ndef f():\n    global importlib\nimportlib.import_module('app.service')\n",
+        "import importlib\nimportlib.import_module('app.service', package='app')\n",
+        "import importlib\nimportlib.import_module(name='.service', package='app')\n",
+        "__import__(name='app.service', globals={}, locals=None, fromlist=(), level=0)\n",
         "import importlib\nload = lambda: importlib.import_module('app.service')\n",
         "import importlib\ndef later():\n    importlib.import_module('app.service')\n",
         "import importlib\nimport importlib\nimportlib.import_module('app.service')\n",
         "import importlib\nimportlib.import_module('.service', 'app')\n",
+        "import importlib\nimportlib.import_module('..service', 'app.sub')\n",
         "__import__('app.service')\n",
     ] {
         assert_eq!(
@@ -38,22 +56,42 @@ fn a_direct_unaliased_literal_call_is_a_static_edge_and_no_hazard() {
 }
 
 #[test]
+fn a_written_import_alias_binds_the_loader() {
+    for source in [
+        "import importlib as il\nil.import_module('app.service')\n",
+        "from importlib import import_module as load\nload('app.service')\n",
+    ] {
+        assert!(
+            found(source).contains(&(LITERAL, "app.service".to_owned())),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn each_neighbour_form_stays_a_dynamic_import() {
     for source in [
         "import importlib\nimportlib.import_module(name)\n",
         "import importlib\nimportlib.import_module(f'app.{name}')\n",
+        "import importlib\nimportlib.import_module(name=name)\n",
+        "import importlib\nimportlib.import_module(**kwargs)\n",
+        "import importlib\nimportlib.import_module(*args)\n",
+        "import importlib\nimportlib.import_module('app.' + 'service')\n",
+        "import importlib\nname = 'app.service'\nimportlib.import_module(name)\n",
+        "import importlib\nimportlib.import_module(f'app.' f'service')\n",
         "import importlib\nimportlib.import_module('app.' 'service')\n",
         "import importlib\nimportlib.import_module('.service')\n",
-        "import importlib\nimportlib.import_module('app.service', package='app')\n",
+        "import importlib\nimportlib.import_module('...service', 'app.sub')\n",
+        "import importlib\nimportlib.import_module(name='.service', package=package)\n",
+        "__import__(name='app.service', level=level)\n",
+        "__import__('app.service', name='app.service')\n",
+        "__import__(name='app.service', fromlist=['x'])\n",
         "import importlib\nimportlib.import_module('app service')\n",
         "__import__('app.service', globals(), None, ['x'])\n",
-        "import importlib.util\nimportlib.import_module('app.service')\n",
         "import importlib\nimportlib = other\nimportlib.import_module('app.service')\n",
         "import importlib\ndef f(importlib):\n    importlib.import_module('app.service')\n",
         "import importlib\nfor importlib in items:\n    importlib.import_module('app.service')\n",
-        "import importlib\ndef f():\n    global importlib\nimportlib.import_module('app.service')\n",
         "import importlib\nfrom tools import *\nimportlib.import_module('app.service')\n",
-        "import importlib\nvars()\nimportlib.import_module('app.service')\n",
         "importlib.import_module('app.service')\n",
         "__import__ = hook\n__import__('app.service')\n",
         "def __import__(name):\n    return name\n__import__('app.service')\n",
@@ -68,10 +106,28 @@ fn each_neighbour_form_stays_a_dynamic_import() {
 }
 
 #[test]
+fn a_submodule_import_binds_the_written_module_name() {
+    let source = "import importlib.util\nimportlib.import_module('app.service')\n";
+    let kinds: Vec<&str> = found(source).into_iter().map(|(kind, _)| kind).collect();
+    // D4: the import binds importlib; the existing dynamic site stays a window.
+    assert!(kinds.contains(&LITERAL), "{kinds:?}");
+    assert!(kinds.contains(&DYNAMIC), "{kinds:?}");
+}
+
+#[test]
 fn a_proven_call_exempts_only_its_own_callee() {
     let source = "import importlib\nimportlib.import_module('app.a')\nx = importlib.reload\n";
     let kinds: Vec<&str> = found(source).into_iter().map(|(kind, _)| kind).collect();
     assert_eq!(kinds, [LITERAL, DYNAMIC]);
+}
+
+#[test]
+fn a_fixed_load_keeps_hazards_in_its_arguments() {
+    let source = "import importlib\nimportlib.import_module('app', package=__import__('other'))\n";
+    assert_eq!(
+        found(source),
+        [(LITERAL, "app".to_owned()), (LITERAL, "other".to_owned())]
+    );
 }
 
 #[test]
@@ -120,36 +176,25 @@ fn a_trojan_horse_in_any_position_other_than_the_exempt_callee_is_a_gap() {
 }
 
 #[test]
-fn a_locals_call_proves_nothing() {
+fn a_locals_call_keeps_its_window_beside_the_written_door() {
     let source = "import importlib\nlocals()\nimportlib.import_module('app.service')\n";
     let kinds: Vec<&str> = found(source).into_iter().map(|(kind, _)| kind).collect();
-    assert!(!kinds.contains(&LITERAL), "{kinds:?}");
+    // D4: the namespace operation stays a window; the written call is a door.
+    assert!(kinds.contains(&LITERAL), "{kinds:?}");
+    assert!(kinds.contains(&DYNAMIC), "{kinds:?}");
 }
 
 #[test]
-fn a_constant_bound_uses_the_same_callee_identity_as_the_gap() {
-    let source = "import importlib\nMODULES = ('one', 'two')\nimportlib.import_module(name)\n";
-    let tree = crate::test_tree(source, 14).expect("valid probe");
-    let binders = Binders::of(&tree);
-    let module = Module::new("src/app.py".into(), "app".into(), source.into(), tree);
-    let gaps = sites(
-        &module.tree,
-        Proof::of(&module.tree, &binders),
-        &binders,
-        &Reexports::new(),
+fn a_tuple_member_is_not_a_written_loader_target() {
+    let source =
+        "import importlib\nMODULES = ('one', 'two')\nimportlib.import_module(MODULES[0])\n";
+    let observed = found(source);
+    assert!(
+        observed.iter().any(|(kind, _)| *kind == DYNAMIC),
+        "{observed:?}"
     );
-    let gap = gaps
-        .iter()
-        .find(|gap| gap.trojan_horse.is_some())
-        .expect("a loader gap");
-    let at = module.location(&gap.range);
-    let id = evidence_id(&module.rel, at.line, at.end_line, at.column);
-    let calls = loader_calls(&module, &binders);
-    assert_eq!(
-        calls.get(&id).map(String::as_str),
-        Some("importlib.import_module(name)")
+    assert!(
+        !observed.iter().any(|(kind, _)| *kind == LITERAL),
+        "{observed:?}"
     );
-    let tuples = literal_tuples(&module, &["MODULES".to_owned()]);
-    assert_eq!(tuples["MODULES"], (2, vec!["one".into(), "two".into()]));
-    assert!(literal_tuples(&module, &[]).is_empty());
 }

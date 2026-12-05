@@ -4,12 +4,14 @@
 """Serve the local Explorer snapshot over MCP stdio."""
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .cli.core_catalog import rule_catalog
+from .cli.core_explorer_identity import configured_identity
 from .explorer_queries import Row, query
-from .explorer_store import open_snapshot
+from .explorer_store import SnapshotIdentity, open_snapshot
 from .explorer_stories import list_stories, read_story, save_story
 
 if TYPE_CHECKING:
@@ -92,10 +94,19 @@ def _query_tools(server: "FastMCP", path: Path, root: Path) -> None:
         server.tool(operation)
 
 
-def _verdict_tools(server: "FastMCP", path: Path, root: Path) -> None:
+def _verdict_tools(
+    server: "FastMCP",
+    path: Path,
+    root: Path,
+    fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
+) -> None:
     def verdict() -> Row:
-        """Show the contract verdict, its exit code, its counts and whether the files changed."""
-        return query(path, root, "verdict", {})
+        """Read the historical contract verdict and its freshness."""
+        return query(path, root, "verdict", {}, current=fingerprint() if fingerprint else None)
+
+    def verify() -> Row:
+        """Inspect the saved verdict. Run validate for a current verification."""
+        return query(path, root, "verify", {}, current=fingerprint() if fingerprint else None)
 
     def findings(rule: str = "", component: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List one page of violations. Each row has a rule, a subject, a place and a basis."""
@@ -104,46 +115,42 @@ def _verdict_tools(server: "FastMCP", path: Path, root: Path) -> None:
             root,
             "findings",
             {"rule": rule, "component": component, "cursor": cursor, "limit": limit},
+            current=fingerprint() if fingerprint else None,
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List one page of parts that ArchKeel did not decide. Each row has a reason."""
-        return query(path, root, "unknowns", {"kind": kind, "cursor": cursor, "limit": limit})
-
-    def rules(cursor: str = "", limit: int = 25) -> Row:
-        """List rule verdicts, their premise IDs and their open window counts."""
-        return query(path, root, "rules", {"cursor": cursor, "limit": limit})
-
-    for operation in (verdict, findings, unknowns, rules):
-        server.tool(operation)
-    server.tool(rule_catalog)
-
-
-def _resolution_tools(server: "FastMCP", path: Path, root: Path) -> None:
-    def call_resolution(
-        element: str = "",
-        status: str = "",
-        provenance: str = "",
-        call_id: str = "",
-        cursor: str = "",
-        limit: int = 50,
-    ) -> Row:
-        """Read separate SCIP call resolution counts and rows without altering native calls."""
         return query(
             path,
             root,
-            "call_resolution",
-            {
-                "element": element,
-                "status": status,
-                "provenance": provenance,
-                "call_id": call_id,
-                "cursor": cursor,
-                "limit": limit,
-            },
+            "unknowns",
+            {"kind": kind, "cursor": cursor, "limit": limit},
+            current=fingerprint() if fingerprint else None,
         )
 
-    server.tool(call_resolution)
+    def windows(component: str = "", cursor: str = "", limit: int = 25) -> Row:
+        """List published windows, optionally filtered by component."""
+        return query(
+            path,
+            root,
+            "windows",
+            {"component": component, "cursor": cursor, "limit": limit},
+            current=fingerprint() if fingerprint else None,
+        )
+
+    def rules(cursor: str = "", limit: int = 25) -> Row:
+        """List rule verdicts, their premise IDs and their open window counts."""
+        return query(
+            path,
+            root,
+            "rules",
+            {"cursor": cursor, "limit": limit},
+            current=fingerprint() if fingerprint else None,
+        )
+
+    for operation in (verdict, verify, findings, unknowns, windows, rules):
+        server.tool(operation)
+    server.tool(rule_catalog)
 
 
 def _story_tools(server: "FastMCP", path: Path, root: Path) -> None:
@@ -168,6 +175,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", required=True, type=Path)
     parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument("--config")
     session = parser.parse_args()
     try:
         from fastmcp import FastMCP
@@ -185,9 +193,8 @@ def main() -> None:
         query(path, root, "overview", {"limit": 1})
         server = FastMCP("ArchKeel Explorer")
         _query_tools(server, path, root)
-        _verdict_tools(server, path, root)
+        _verdict_tools(server, path, root, lambda: configured_identity(root, session.config))
         _story_tools(server, path, root)
-        _resolution_tools(server, path, root)
         server.run(transport="stdio")
 
 

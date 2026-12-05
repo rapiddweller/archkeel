@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The producer of compiler type-reach facts (AD-1047).
+//! Build the compiler receipts for each Cargo configuration.
 //!
 //! It checks the pinned toolchain and `rustc-dev`, builds the rustc driver in a cache directory, and
 //! runs `cargo check --all-targets` of the scanned workspace with the driver as
@@ -11,20 +11,24 @@
 //! reader keeps every gap of the syntax scan. `archkeel_rust_collector::type_reach` verifies the facts.
 //!
 //! Cargo skips a fresh unit, and the driver does not run for it. So the target and raw directories of a
-//! configuration persist together. Each run writes the facts directory again from the raw files of the
-//! units that Cargo reported, so a stale file of a removed crate never reaches the reader.
+//! configuration persist together. The descriptor lists only the units that Cargo reported.
 
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::type_reach::{Config, Unavailable};
+use archkeel_facts::type_reach::{CompilerReceipts, CompilerRun, Config, Unavailable};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 use crate::rustc_facts_cache as cache;
-use crate::rustc_facts_members::{configs, flags, members, set_driver_vars, Members, KEPT_ENV};
-use crate::rustc_facts_merge::compact;
+use crate::rustc_facts_command::{sealed, WorkspaceMetadata};
+use crate::rustc_facts_job::Job;
+use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
+
+#[path = "rustc_facts_indirect.rs"]
+mod indirect;
+pub(super) use crate::rustc_facts_release_cache::{accept_published, recheck_published};
+pub(super) use indirect::read as read_indirect;
 
 /// Each file of `tools/rustc-facts` that a build needs, with its path inside that crate.
 macro_rules! driver_files {
@@ -41,23 +45,23 @@ pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "Cargo.lock",
     "rust-toolchain.toml",
     "src/body.rs",
-    "src/bounds.rs",
-    "src/formatting.rs",
-    "src/holders.rs",
+    "src/cfg_probe.rs",
     "src/items.rs",
     "src/json.rs",
-    "src/macro_calls.rs",
     "src/main.rs",
     "src/names.rs",
     "src/out.rs",
-    "src/publication.rs",
-    "src/reach.rs",
     "src/resolved.rs",
-    "src/selected.rs",
     "src/state.rs",
     "src/test_registration.rs",
+    "src/windows.rs",
     "src/written.rs",
-    "src/written_ops.rs"
+    "src/written_bindings.rs",
+    "src/written_cause.rs",
+    "src/written_handovers.rs",
+    "src/written_ops.rs",
+    "src/written_origin.rs",
+    "src/written_visit.rs"
 ];
 
 /// The channel in the text of a `rust-toolchain.toml`.
@@ -83,25 +87,6 @@ pub(crate) fn sha256() -> String {
     sha256_hex(&all)
 }
 
-/// `rustup run <channel> cargo <subcommand> --offline` with a clean environment. An empty `RUSTFLAGS`
-/// beats the `build.rustflags` and `target.<triple>.rustflags` of each config file; the options below
-/// set the rest of `[build]` that could change the compiler or the flags.
-pub(crate) fn sealed(rustup: &Path, channel: &str, subcommand: &str) -> Command {
-    let mut cmd = Command::new(rustup);
-    cmd.args(["run", channel, "cargo", subcommand, "--offline"]);
-    cmd.args(["--config", "build.rustflags=[]"]);
-    cmd.args(["--config", "build.rustc-wrapper=\"\""]);
-    cmd.args(["--config", "build.rustc=\"rustc\""]);
-    cmd.args(["--config", "build.incremental=false"]);
-    cmd.env_clear().env("RUSTFLAGS", "");
-    for name in KEPT_ENV {
-        if let Some(value) = std::env::var_os(name) {
-            cmd.env(name, value);
-        }
-    }
-    cmd
-}
-
 /// The driver binary for this source and channel. It is built on first use.
 pub(super) fn ensure(
     rustup: &Path,
@@ -115,24 +100,35 @@ pub(super) fn ensure(
     if binary.is_file() {
         return Ok(binary);
     }
+    std::fs::create_dir_all(cache).map_err(Unavailable::Cache)?;
+    std::fs::create_dir_all(&dir).map_err(Unavailable::Cache)?;
+    let _driver = crate::facts_lock::acquire(&dir.join("work.lock")).map_err(Unavailable::Cache)?;
+    if binary.is_file() {
+        return Ok(binary);
+    }
     let fail = |_: std::io::Error| Unavailable::DriverBuildFailed;
     for &(name, text) in SOURCES {
         let file = dir.join(name);
         std::fs::create_dir_all(file.parent().unwrap_or(&dir)).map_err(fail)?;
         std::fs::write(&file, text).map_err(fail)?;
     }
-    let target = cache.join("driver-target");
-    let built = sealed(rustup, channel, "build")
-        .args(["--release", "--locked", "--manifest-path"])
+    let target = dir.join("driver-target");
+    let mut command = sealed(rustup, channel, "build");
+    command
+        .args([
+            "--release",
+            "--locked",
+            "--message-format=json",
+            "--manifest-path",
+        ])
         .arg(dir.join("Cargo.toml"))
         // `rustc_private` is unstable: this is the stated limit of the driver on a stable toolchain.
         .env("RUSTC_BOOTSTRAP", "1")
         .env("CARGO_TARGET_DIR", &target)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+        .stderr(Stdio::null());
+    let built = crate::progress::output(&mut command, None);
     match built {
-        Ok(status) if status.success() => {
+        Ok(output) if output.status.success() => {
             std::fs::create_dir_all(dir.join("target/release")).map_err(fail)?;
             let staged = binary.with_extension("staged");
             std::fs::copy(target.join("release").join(name), &staged).map_err(fail)?;
@@ -164,43 +160,29 @@ impl FactsTools {
     ///
     /// `scan_root` is the root of the scan: the facts record each path relative to it. `cache` is the
     /// directory for the driver build and for the target and facts directories.
+    #[cfg(test)]
     pub(crate) fn produce(
         &self,
         scan_root: &Path,
         manifest: &Path,
         cache: &Path,
-    ) -> Result<FactsProduced, Unavailable> {
-        self.produce_for_scope(scan_root, manifest, cache, false)
+    ) -> Result<CompilerReceipts, Unavailable> {
+        let published = cache::receipt_dir(cache).map_err(Unavailable::Cache)?;
+        let mut metadata = WorkspaceMetadata::new(&self.rustup, channel());
+        let (receipts, failure) = produce_for_scan(
+            self,
+            scan_root,
+            manifest,
+            cache,
+            &published,
+            Some(false),
+            &mut metadata,
+        )?;
+        match failure {
+            Some(cause) => Err(cause),
+            None => Ok(receipts),
+        }
     }
-
-    pub(crate) fn produce_for_scope(
-        &self,
-        scan_root: &Path,
-        manifest: &Path,
-        cache: &Path,
-        excludes_tests: bool,
-    ) -> Result<FactsProduced, Unavailable> {
-        produce(self, scan_root, manifest, cache, excludes_tests)
-    }
-}
-
-/// The facts of one configuration.
-pub(crate) struct FactsRun {
-    pub(crate) config: Config,
-    pub(crate) dir: PathBuf,
-    pub(crate) units: Vec<String>,
-    pub(crate) elapsed: Duration,
-}
-
-/// What the producer made, with the binding values that the reader expects.
-pub(crate) struct FactsProduced {
-    pub(crate) rustc: String,
-    pub(crate) target_triple: String,
-    pub(crate) driver_sha256: String,
-    pub(crate) cargo_lock_sha256: String,
-    /// The directory of each workspace member, relative to the scan root, with a closing slash.
-    pub(crate) members: Vec<String>,
-    pub(crate) runs: Vec<FactsRun>,
 }
 
 fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {
@@ -235,23 +217,9 @@ pub(crate) fn toolchain(tools: &FactsTools, channel: &str) -> Result<String, Una
     }
 }
 
-struct Job<'a> {
-    tools: &'a FactsTools,
-    channel: &'a str,
-    manifest: &'a Path,
-    driver: &'a Path,
-    root: &'a str,
-    driver_sha256: &'a str,
-    lock_sha256: &'a str,
-    work: &'a Path,
-    donors: Vec<PathBuf>,
-    members: &'a Members,
-    excludes_tests: bool,
-}
-
 /// The units of the workspace that `cargo check` reported, fresh ones too. The name of a unit is the
 /// crate name and the metadata hash of its `.rmeta` file, as the driver names its file, and `-test`.
-pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<String> {
+pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> Option<BTreeSet<String>> {
     let mut units = BTreeSet::new();
     for message in stdout
         .lines()
@@ -260,8 +228,15 @@ pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<Str
         let text =
             |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
         let member = text(&message, "manifest_path").is_some_and(|m| members.contains(&m));
+        if text(&message, "reason").as_deref() != Some("compiler-artifact") || !member {
+            continue;
+        }
         let kinds = message.pointer("/target/kind").and_then(Value::as_array);
         let script = kinds.is_some_and(|k| k.iter().any(|kind| kind == "custom-build"));
+        if script {
+            units.insert(build_script_unit(&message)?);
+            continue;
+        }
         let rmeta = message
             .get("filenames")
             .and_then(Value::as_array)
@@ -271,9 +246,6 @@ pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<Str
                     .find(|f| f.ends_with(".rmeta"))
                     .map(str::to_string)
             });
-        if text(&message, "reason").as_deref() != Some("compiler-artifact") || !member || script {
-            continue;
-        }
         let stem = rmeta.and_then(|f| {
             Path::new(&f)
                 .file_stem()
@@ -288,7 +260,18 @@ pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> BTreeSet<Str
             )
         }));
     }
-    units
+    Some(units)
+}
+
+fn build_script_unit(artifact: &Value) -> Option<String> {
+    let name = artifact
+        .pointer("/target/name")?
+        .as_str()?
+        .replace('-', "_");
+    // Cargo exposes the executable alias and puts rustc's extra filename hash in its directory.
+    let output = Path::new(artifact.get("filenames")?.as_array()?.first()?.as_str()?);
+    let (_, hash) = output.parent()?.file_name()?.to_str()?.rsplit_once('-')?;
+    Some(format!("{name}-{hash}"))
 }
 
 /// Run `cargo check` for one configuration: the units that it reported, or `None` when it fails.
@@ -304,25 +287,25 @@ fn run_check(
         return Ok(None);
     }
     let target = base.join("target");
-    if let Some(old_target) = job
-        .donors
-        .iter()
-        .map(|donor| donor.join(config.dir_name()).join("target"))
-        .find(|target| target.is_dir())
-    {
-        cache::reuse_target(
-            &old_target,
+    let relative_target = Path::new(&config.dir_name()).join("target");
+    for donor in &job.donors {
+        if cache::reuse_target(
+            donor,
+            &relative_target,
             &target,
-            sealed(&job.tools.rustup, job.channel, "clean")
+            job.identity,
+            sealed(job.rustup, job.channel, "clean")
                 .args(["--workspace", "--locked", "--manifest-path"])
                 .arg(job.manifest)
                 .current_dir(job.manifest.parent().unwrap_or(job.manifest)),
-        )?;
+        )? {
+            break;
+        }
     }
     let Ok(log) = std::fs::File::create(base.join("cargo.log")) else {
         return Ok(None);
     };
-    let mut cmd = sealed(&job.tools.rustup, job.channel, "check");
+    let mut cmd = sealed(job.rustup, job.channel, "check");
     cmd.args([
         "--workspace",
         "--all-targets",
@@ -350,19 +333,20 @@ fn run_check(
     if set_driver_vars(&mut cmd, base, job.members, &base_vars).is_none() {
         return Ok(None);
     }
-    let output = cmd.output()?;
+    let log_path = base.join("cargo.log");
+    let output = crate::progress::output(&mut cmd, Some(&log_path))?;
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(output
         .status
         .success()
-        .then(|| units_of(&text, &job.members.manifests)))
+        .then(|| units_of(&text, &job.members.manifests))
+        .flatten())
 }
 
-/// Run `cargo check` for one configuration, then write the facts directory.
-fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
+/// Run `cargo check` for one configuration.
+fn check(job: &Job<'_>, config: Config) -> Result<CompilerRun, Unavailable> {
     let base = job.work.join(config.dir_name());
-    let (raw, facts) = (base.join("raw"), base.join("facts"));
-    let started = Instant::now();
+    let raw = base.join("raw");
     let units = match run_check(job, &config, &raw) {
         Ok(Some(units)) => units,
         Ok(None) => return Err(Unavailable::CargoCheckFailed(config)),
@@ -373,23 +357,22 @@ fn check(job: &Job<'_>, config: Config) -> Result<FactsRun, Unavailable> {
             })
         }
     };
-    compact(&raw, &facts, &units)?;
-    let units = units.into_iter().collect();
-    Ok(FactsRun {
-        config,
-        dir: facts,
-        units,
-        elapsed: started.elapsed(),
-    })
+    let units: Vec<_> = units.into_iter().collect();
+    let dir = job.published.join(config.dir_name());
+    cache::copy_units(&raw, &dir, &units)?;
+    Ok(CompilerRun { config, dir, units })
 }
 
-fn produce(
+pub(super) fn produce_for_scan(
     tools: &FactsTools,
     scan_root: &Path,
     manifest: &Path,
     cache: &Path,
-    excludes_tests: bool,
-) -> Result<FactsProduced, Unavailable> {
+    published: &Path,
+    written_excludes_tests: Option<bool>,
+    metadata: &mut WorkspaceMetadata<'_>,
+) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
+    let excludes_tests = written_excludes_tests.unwrap_or_default();
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
     let real = |path: &Path| {
         path.canonicalize()
@@ -400,76 +383,71 @@ fn produce(
     let rustc = toolchain(tools, channel)?;
     let sha = sha256();
     let binary = ensure(&tools.rustup, channel, &sha, cache)?;
+    let key = sha256_hex(format!("{scan_root:?}\n{manifest:?}\n{excludes_tests}").as_bytes());
+    let parent = cache.join(cache::WORK_DIR);
+    let work = parent.join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));
+    std::fs::create_dir_all(parent).map_err(Unavailable::Cache)?;
+    let work_guard =
+        crate::facts_lock::acquire(&cache::lock_path(&work)).map_err(Unavailable::Cache)?;
     let lock = std::fs::read(manifest.with_file_name("Cargo.lock"))
         .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
     let lock_sha256 = sha256_hex(&lock);
-    let key = sha256_hex(format!("{}\n{excludes_tests}", manifest.display()).as_bytes());
-    let work = cache
-        .join("work")
-        .join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));
-    let metadata = sealed(&tools.rustup, channel, "metadata")
-        .args([
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--locked",
-            "--manifest-path",
-        ])
-        .arg(manifest)
-        .output()
-        .map_err(|error| Unavailable::SpawnFailed {
-            cause: Box::new(Unavailable::MetadataFailed),
-            error,
-        })?;
-    if !metadata.status.success() {
-        return Err(Unavailable::MetadataFailed);
-    }
-    let members = members(&metadata.stdout, scan_root)?;
+    let answer = metadata
+        .read(manifest)
+        .map_err(|_| Unavailable::MetadataFailed)?;
+    let members = members(answer, scan_root)?;
     // Cargo keeps a unit fresh when only `Cargo.lock` changed, and its raw file would carry the old hash. A
     // fresh member does not run the driver, so its registry entry (its crate id) must be of this member set:
     // one lock and one member set, one work directory.
-    let marker = work.join("identity.sha256");
     let identity = sha256_hex(format!("{lock_sha256}\n{:?}", members.roots).as_bytes());
-    if std::fs::read_to_string(&marker).ok().as_deref() != Some(identity.as_str()) {
-        let _ = std::fs::remove_dir_all(&work);
-        std::fs::create_dir_all(&work)
-            .and_then(|()| std::fs::write(&marker, &identity))
-            .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
-    }
-
+    cache::prepare_work(&work, &identity).map_err(Unavailable::Cache)?;
     cache::prune_work(&work);
-    let configs = configs(&members)?;
     let root = format!("{}/", scan_root.display());
-    let job = Job {
-        tools,
-        channel,
-        manifest,
-        driver: &binary,
-        root: &root,
-        driver_sha256: &sha,
-        lock_sha256: &lock_sha256,
-        work: &work,
-        donors: cache::donors(&work, channel, &key[..16], &identity),
-        members: &members,
-        excludes_tests,
-    };
-    let runs = configs
-        .into_iter()
-        .map(|config| check(&job, config))
-        .collect::<Result<Vec<_>, _>>()?;
     let target_triple = rustc
         .lines()
         .find_map(|l| l.strip_prefix("host: "))
         .unwrap_or_default()
         .to_string();
-    Ok(FactsProduced {
+    let job = Job {
+        rustup: &tools.rustup,
+        channel,
+        manifest,
+        driver: &binary,
+        root: &root,
+        driver_sha256: &sha,
+        rustc: &rustc,
+        target_triple: &target_triple,
+        lock_sha256: &lock_sha256,
+        identity: &identity,
+        work: &work,
+        published,
+        donors: cache::donors(&work, channel, &key[..16]),
+        members: &members,
+        excludes_tests,
+    };
+    let checked = |_| {
+        configs(&members)?
+            .into_iter()
+            .map(|config| check(&job, config))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let (runs, check_failure) = match written_excludes_tests.map(checked).transpose() {
+        Ok(runs) => (runs.unwrap_or_default(), None),
+        Err(cause) => (Vec::new(), Some(cause)),
+    };
+    let release = indirect::build(&job, !runs.is_empty());
+    drop(work_guard);
+    cache::prune_work(&work);
+    let receipts = CompilerReceipts {
         rustc,
         target_triple,
         driver_sha256: sha,
         cargo_lock_sha256: lock_sha256,
         members: members.dirs,
         runs,
-    })
+        release,
+    };
+    Ok((receipts, check_failure))
 }
 
 #[cfg(test)]

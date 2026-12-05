@@ -91,25 +91,3 @@ def _fixture(root: Path, binary: Path, files: dict[str, str]) -> Path:
     commit_tree(root)
     _rustc_accepts(root)
     return root
-
-
-@pytest.mark.parametrize(
-    ("extra", "verdict"), [("", "PASS"), ("pub struct UnusedType;", "UNKNOWN")]
-)
-def test_dispatch_keeps_only_unproved_public_users_open(
-    tmp_path: Path, release_core: Path, extra: str, verdict: str
-) -> None:
-    files = {
-        "crates/base/src/lib.rs": (
-            "mod carrier;\npub fn make() -> impl Drop { carrier::Value }\n" + extra
-        ),
-        "crates/base/src/carrier.rs": "pub(crate) struct Value;\n"
-        "impl Drop for Value { fn drop(&mut self) {} }",
-        "crates/app/src/lib.rs": "pub fn run() { drop(base_crate::make()); }",
-    }
-    result = validate(_fixture(tmp_path, release_core, files))
-    assert any(
-        "A trait impl in native.base_crate.carrier" in gap["reason"]
-        for gap in result["frame"]["collection_gaps"]
-    )
-    assert statuses(result)["UNUSED"] == verdict

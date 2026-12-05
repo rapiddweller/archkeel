@@ -36,9 +36,4 @@ impl<const LIMIT: usize> Counter<LIMIT> {
     pub(crate) fn spent(&self) -> usize {
         self.spent.get()
     }
-
-    pub(crate) fn limit_to(&self, limit: usize) -> Result<(), WorkLimit> {
-        self.limit.set(limit.min(LIMIT));
-        self.charge(0)
-    }
 }

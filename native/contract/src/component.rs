@@ -7,31 +7,28 @@
 use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
 use crate::model::{
-    wrap_all, Component, ComponentLabel, ItemId, Lifecycle, Package, Requirement, Selector,
+    wrap_all, Component, ComponentLabel, Lifecycle, Package, Requirement, Selector,
 };
 use crate::names::{dotted_name, public_entry};
 use crate::read::{
     contract_strings, decided_by, fields, given, nonempty, nonempty_field, object,
-    optional_nonempty, present, record, strings_field, text,
+    optional_nonempty, record, strings_field, text,
 };
 use crate::version::{supports, ContractVersion, Feature};
 use crate::words::value_of;
 
-const REQUIRED: [&str; 5] = [
+const REQUIRED: [&str; 4] = [
     "label",
-    "role",
     "packages",
     "responsibilities",
     "forbidden_responsibilities",
 ];
-const OPTIONAL: [&str; 10] = [
-    "capability_id",
+const OPTIONAL: [&str; 8] = [
     "decided_by",
     "inside",
     "planned",
     "public",
     "requires",
-    "namespace",
     "exact_modules",
     "layer",
     "lifecycle",
@@ -54,8 +51,6 @@ pub(crate) fn parse_component(
         )));
     }
     let (item, id, provenance) = record(raw, &REQUIRED, &OPTIONAL, label)?;
-    let role_text = text(present(item, "role", label)?, &format!("{label}.role"))?;
-    let role = value_of(role_text).ok_or_else(|| invalid(format!("{label}.role is invalid")))?;
     let lifecycle = lifecycle(item, label)?;
     let public = public_entries(item, "public", label)?;
     let planned = public_entries(item, "planned", label)?;
@@ -67,23 +62,9 @@ pub(crate) fn parse_component(
     }
     let requires = requires(item, label)?;
     let (packages, exact_modules) = owned_names(item, label, planned_owner)?;
-    let namespace: Option<Package> = optional_nonempty(item, "namespace", label)?;
-    if let Some(name) = &namespace {
-        if !dotted_name(&name.0) {
-            return Err(invalid(format!(
-                "{label}.namespace must be a dotted Python package"
-            )));
-        }
-        if !packages.contains(name) {
-            return Err(invalid(format!(
-                "{label}.namespace must name one of {label}.packages"
-            )));
-        }
-    }
     Ok(Component {
         id,
         label: ComponentLabel(nonempty_field(item, "label", label)?),
-        role,
         packages,
         responsibilities: strings_field(item, "responsibilities", label, false)?,
         forbidden_responsibilities: strings_field(
@@ -93,13 +74,11 @@ pub(crate) fn parse_component(
             false,
         )?,
         provenance,
-        capability_id: optional_nonempty(item, "capability_id", label)?.map(ItemId),
         requires,
         inside: optional_nonempty(item, "inside", label)?,
         public,
         planned,
         decided_by: optional_decided_by(item, label)?,
-        namespace,
         exact_modules,
         layer: match field(item, "layer") {
             Some(value) => Some(nonempty(value, &format!("{label}.layer"))?),

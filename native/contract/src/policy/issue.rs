@@ -28,8 +28,6 @@ pub enum IssueKind {
     UnsupportedDeclarations,
     /// A scoped ID of the inside is an ID of the tree already.
     DeclarationIdCollision,
-    /// Two contracts of the tree declare one module target path.
-    DuplicateModuleTarget,
     /// The mount is deeper than `MAX_DEPTH` (stricter than Python, which stops without a verdict).
     TooDeep,
     /// The shell resolved the path to another file: a symbolic link (stricter than Python).
@@ -46,12 +44,12 @@ impl IssueKind {
             IssueKind::Cycle => "cycle",
             IssueKind::DuplicateMount => "duplicate_mount",
             IssueKind::Contract(ErrorKind::Invalid) => "contract_invalid",
+            IssueKind::Contract(ErrorKind::Retired) => "contract_retired",
             IssueKind::Contract(ErrorKind::Version) => "contract_version",
             IssueKind::Contract(ErrorKind::Input) => "contract_input",
             IssueKind::Contract(ErrorKind::DuplicateKey) => "contract_duplicate_key",
             IssueKind::UnsupportedDeclarations => "unsupported_declarations",
             IssueKind::DeclarationIdCollision => "declaration_id_collision",
-            IssueKind::DuplicateModuleTarget => "duplicate_module_target",
             IssueKind::TooDeep => "too_deep",
             IssueKind::Linked => "linked",
         }
@@ -123,6 +121,12 @@ pub enum TreeError {
 }
 
 impl TreeError {
+    /// A mounted contract names a retired field.
+    pub fn is_retired(&self) -> bool {
+        matches!(self, TreeError::Issues(issues) if issues.iter().any(|issue|
+            issue.kind == IssueKind::Contract(ErrorKind::Retired)))
+    }
+
     /// The repository paths that the shell must still send, when each issue is a missing path.
     /// The shell reads them and calls `assemble_tree` again; any other error gives `None`.
     pub fn missing_paths(&self) -> Option<Vec<String>> {

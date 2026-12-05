@@ -1,0 +1,383 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The contract references that need no reply (AD-466).
+//!
+//! Reference engine: `check/validation/references.py` (`reference.namespace`,
+//! `reference.public_owner`, `reference.public_underscore`), `ir/model.py` `module_references`,
+//! `check/validation/rationale.py` and `_responsibility_diagnostics`.
+
+use archkeel_contract::{Component, Contract, DecidedBy, PresenceKind, Rule, TargetKind};
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{claims, in_scope, Graph};
+
+use crate::hygiene_graph::space;
+
+/// One reference finding: the code, the pointer, the subject and the claim.
+pub(crate) type Finding = (GapKind, String, String, String);
+
+/// The held module references that the walk collects: each pointer and its value.
+#[derive(Default)]
+struct Held(Vec<(String, String)>);
+
+impl Held {
+    fn add(&mut self, pointer: String, text: &str) {
+        self.0.push((pointer, text.to_owned()));
+    }
+
+    fn list<'a>(&mut self, pointer: &str, values: impl Iterator<Item = &'a str>) {
+        for (item, value) in values.enumerate() {
+            self.add(format!("{pointer}/{item}"), value);
+        }
+    }
+}
+
+/// Each held module reference of the contract: its pointer and its value (`module_references`
+/// with `held`). A `forbidden_dependency` target of another target kind is not held.
+fn held(contract: &Contract, sdk: &[String]) -> Vec<(String, String)> {
+    let mut found = Held::default();
+    for (index, component) in contract.components().iter().enumerate() {
+        let at = |field| format!("/components/{index}/{field}");
+        found.list(
+            &at("packages"),
+            component.packages().iter().map(|p| p.as_text()),
+        );
+        found.list(
+            &at("exact_modules"),
+            component.exact_modules().iter().map(|p| p.as_text()),
+        );
+        found.list(
+            &at("public"),
+            component.public().iter().flatten().map(|p| p.as_text()),
+        );
+        found.list(
+            &at("planned"),
+            component.planned().iter().flatten().map(|p| p.as_text()),
+        );
+        for (position, entry) in component.requires().iter().flatten().enumerate() {
+            let pointer = format!("/components/{index}/requires/{position}/through");
+            found.list(&pointer, entry.through().iter().map(|p| p.as_text()));
+        }
+    }
+    for (index, rule) in contract.rules().iter().enumerate() {
+        rule_references(&mut found, index, rule, sdk);
+    }
+    if let Some(declarations) = contract.declarations() {
+        found.list(
+            "/declarations/public_api",
+            declarations.public_api().iter().map(|p| p.as_text()),
+        );
+        for (index, entity) in declarations
+            .uml()
+            .iter()
+            .flat_map(|uml| uml.entities())
+            .enumerate()
+        {
+            if entity.presence() != &PresenceKind::Referenced {
+                let pointer = format!("/declarations/uml/entities/{index}/qualified_name");
+                found.add(pointer, entity.qualified_name());
+            }
+        }
+    }
+    found.0
+}
+
+/// The held fields of one rule, by its kind.
+fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) {
+    let at = |field: &str| format!("/rules/{index}/{field}");
+    match rule {
+        Rule::ForbiddenDependency(rule) => {
+            found.add(at("source"), rule.source().as_text());
+            let target = rule.target().as_text();
+            if *rule.target_kind() == TargetKind::Module && !sdk.iter().any(|name| name == target) {
+                found.add(at("target"), target);
+            }
+            found.list(
+                &at("allowed_sources"),
+                rule.allowed_sources().iter().map(|p| p.as_text()),
+            );
+        }
+        Rule::ExternalDependencyScope(rule) => {
+            found.list(
+                &at("allowed_sources"),
+                rule.allowed_sources().iter().map(|p| p.as_text()),
+            );
+            found.list(
+                &at("exact_sources"),
+                rule.exact_sources().iter().map(|p| p.as_text()),
+            );
+        }
+        Rule::SiblingIsolation(rule) => {
+            found.list(&at("members"), rule.members().iter().map(|p| p.as_text()))
+        }
+        Rule::UnusedPublic(rule) => {
+            found.add(at("source"), rule.source().as_text());
+            for (item, user) in rule.external_users().iter().enumerate() {
+                found.add(at(&format!("external_users/{item}/symbol")), user.symbol());
+            }
+        }
+        Rule::InterfaceBoundary(rule) => {
+            for (item, grant) in rule.module_object_grants().iter().flatten().enumerate() {
+                let at = |field| at(&format!("module_object_grants/{item}/{field}"));
+                found.add(at("source_module"), grant.source_module().as_text());
+                found.add(at("target_module"), grant.target_module().as_text());
+            }
+        }
+        Rule::ForbiddenConstruct(rule) => found.add(at("source"), rule.source().as_text()),
+        Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
+            found.add(at("source"), rule.source().as_text());
+        }
+        Rule::CompleteRequires(_)
+        | Rule::FileSize(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::RootLayout(_) => {}
+    }
+}
+
+/// The held references outside the namespace of the configuration (`reference.namespace`).
+pub(crate) fn namespace(contract: &Contract, namespace: &str, sdk: &[String]) -> Vec<Finding> {
+    if namespace.is_empty() {
+        return Vec::new();
+    }
+    held(contract, sdk)
+        .into_iter()
+        .filter(|(_, value)| !in_scope(value.split(':').next().unwrap_or_default(), namespace))
+        .map(|(pointer, value)| {
+            let claim = format!("The reference is outside namespace {namespace}.");
+            (GapKind::ReferenceNamespace, pointer, value, claim)
+        })
+        .collect()
+}
+
+/// The `public` and `planned` entries that another component owns or that name an underscore
+/// name (`reference.public_owner`, `reference.public_underscore`).
+pub(crate) fn public(contract: &Contract) -> Vec<Finding> {
+    let components = contract.components();
+    let mut found = Vec::new();
+    for (index, component) in components.iter().enumerate() {
+        let lists = [
+            ("public", component.public()),
+            ("planned", component.planned()),
+        ];
+        for (field, entries) in lists {
+            for (item, entry) in entries.iter().flatten().enumerate() {
+                let pointer = format!("/components/{index}/{field}/{item}");
+                found.extend(entry_findings(components, index, pointer, entry.as_text()));
+            }
+        }
+    }
+    found
+}
+
+/// The findings of one entry of the component at `index`.
+fn entry_findings(
+    components: &[Component],
+    index: usize,
+    pointer: String,
+    entry: &str,
+) -> Vec<Finding> {
+    let (module, name) = entry.split_once(':').unwrap_or((entry, ""));
+    let mut owners = components
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| claims(c, module));
+    let sole = matches!((owners.next(), owners.next()), (Some((at, _)), None) if at == index);
+    let mut found = Vec::new();
+    if !sole {
+        let claim = "The public entry's module is not owned by this component.".to_owned();
+        found.push((
+            GapKind::ReferencePublicOwner,
+            pointer.clone(),
+            entry.to_owned(),
+            claim,
+        ));
+    }
+    if name.starts_with('_') {
+        let claim = "Underscore names are never public.".to_owned();
+        found.push((
+            GapKind::ReferencePublicUnderscore,
+            pointer,
+            entry.to_owned(),
+            claim,
+        ));
+    }
+    found
+}
+
+/// `(?:todo|tbd|placeholder)(?:\b|:)`, case-insensitive, at the start of `text`.
+fn placeholder(text: &str) -> Option<usize> {
+    ["placeholder", "todo", "tbd"].iter().find_map(|word| {
+        let head = text.get(..word.len())?;
+        let next = text.get(word.len()..)?.chars().next();
+        (head.eq_ignore_ascii_case(word) && next.is_none_or(|c| !(c.is_alphanumeric() || c == '_')))
+            .then_some(word.len())
+    })
+}
+
+/// `(?:The )?\S+ <phrase> \S+\.` as a full, case-insensitive match.
+fn repeats(text: &str, phrases: &[&str]) -> bool {
+    let plain = |body: &str| {
+        let Some(gap) = body.find(space) else {
+            return false;
+        };
+        let (Some(rest), true) = (body.get(gap..).and_then(|r| r.strip_prefix(' ')), gap > 0)
+        else {
+            return false;
+        };
+        phrases.iter().any(|phrase| {
+            let tail = rest
+                .get(..phrase.len())
+                .filter(|head| head.eq_ignore_ascii_case(phrase))
+                .and_then(|_| rest.get(phrase.len()..))
+                .and_then(|tail| tail.strip_prefix(' '));
+            tail.is_some_and(|word| word.len() > 1 && word.ends_with('.') && !word.contains(space))
+        })
+    };
+    let prefixed = text
+        .get(..4)
+        .filter(|head| head.eq_ignore_ascii_case("the "))
+        .and_then(|_| text.get(4..));
+    plain(text) || prefixed.is_some_and(plain)
+}
+
+/// The placeholder and repeated rationales of the rules and the `requires` entries
+/// (`rationale_diagnostics`).
+pub(crate) fn rationale(contract: &Contract) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let mut judge = |text: &str, phrases: &[&str], pointer: String, subject: String| {
+        let text = text.trim_matches(space);
+        if repeats(text, phrases) {
+            let claim = "The rationale repeats the rule without explaining why.".to_owned();
+            found.push((GapKind::RationaleRepeated, pointer, subject, claim));
+        } else if placeholder(text).is_some() {
+            let claim = "The rationale is a placeholder.".to_owned();
+            found.push((GapKind::RationalePlaceholder, pointer, subject, claim));
+        }
+    };
+    for (index, rule) in contract.rules().iter().enumerate() {
+        let head = archkeel_contract::head_of(rule);
+        let pointer = format!("/rules/{index}/rationale");
+        judge(
+            head.rationale(),
+            &["does not depend on"],
+            pointer,
+            head.id().as_text().to_owned(),
+        );
+    }
+    for (index, component) in contract.components().iter().enumerate() {
+        for (position, entry) in component.requires().iter().flatten().enumerate() {
+            let pointer = format!("/components/{index}/requires/{position}/rationale");
+            let subject = format!(
+                "{} -> {}",
+                component.label().as_text(),
+                entry.component().as_text()
+            );
+            judge(
+                entry.rationale(),
+                &["depends on", "requires", "uses", "needs"],
+                pointer,
+                subject,
+            );
+        }
+    }
+    found
+}
+
+/// The components that the architect decided without a responsibility that is not a placeholder
+/// (`responsibility.missing`).
+pub(crate) fn responsibility(contract: &Contract) -> Vec<Finding> {
+    // A placeholder value is the whole text: the word, then nothing or one colon.
+    let only_placeholder = |value: &str| {
+        placeholder(value).is_some_and(|end| matches!(value.get(end..), Some("" | ":")))
+    };
+    let substantive = |component: &Component| {
+        component.responsibilities().iter().any(|value| {
+            let value = value.trim_matches(space);
+            !value.is_empty() && !only_placeholder(value)
+        })
+    };
+    contract
+        .components()
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| *c.decided_by() == Some(DecidedBy::Architect) && !substantive(c))
+        .map(|(index, component)| {
+            let claim = "The architect-decided component has no substantive responsibility.";
+            let pointer = format!("/components/{index}/responsibilities");
+            (
+                GapKind::ResponsibilityMissing,
+                pointer,
+                component.label().as_text().to_owned(),
+                claim.to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The packages and exact modules with no scanned module (`reference.package_unscanned`).
+pub(crate) fn unscanned(contract: &Contract, graph: &Graph) -> Vec<Finding> {
+    let modules: Vec<&str> = graph.module_rows().map(|(_, m)| m.name()).collect();
+    let mut found = Vec::new();
+    for (index, component) in contract.components().iter().enumerate() {
+        for (item, package) in component.packages().iter().enumerate() {
+            let package = package.as_text();
+            if !modules.iter().any(|module| in_scope(module, package)) {
+                found.push((
+                    GapKind::ReferencePackageUnscanned,
+                    format!("/components/{index}/packages/{item}"),
+                    package.to_owned(),
+                    "The component package has no scanned module.".to_owned(),
+                ));
+            }
+        }
+        for (item, exact) in component.exact_modules().iter().enumerate() {
+            let exact = exact.as_text();
+            if !modules.contains(&exact) {
+                found.push((
+                    GapKind::ReferencePackageUnscanned,
+                    format!("/components/{index}/exact_modules/{item}"),
+                    exact.to_owned(),
+                    "The exact module has no scanned source file.".to_owned(),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// Check declared API entries against scanned modules and their stated exports.
+pub(crate) fn api_surface(contract: &Contract, graph: &Graph) -> Vec<Finding> {
+    let Some(declarations) = contract.declarations() else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (index, entry) in declarations.public_api().iter().enumerate() {
+        let entry = entry.as_text();
+        let (module, name) = entry.split_once(':').unwrap_or((entry, ""));
+        let scanned = graph.module_rows().find(|(_, m)| m.name() == module);
+        let claim = match scanned {
+            None => "The declared public API entry's module has not been scanned.",
+            Some((_, m))
+                if !name.is_empty()
+                    && !m.exports().is_empty()
+                    && !m.exports().iter().any(|export| export == name) =>
+            {
+                "The module states its exports and the promised name is not in them."
+            }
+            Some(_) => continue,
+        };
+        found.push((
+            GapKind::ApiSurfaceMissing,
+            format!("/declarations/public_api/{index}"),
+            entry.to_owned(),
+            claim.to_owned(),
+        ));
+    }
+    found
+}
+
+#[cfg(test)]
+#[path = "hygiene_refs_tests.rs"]
+mod tests;

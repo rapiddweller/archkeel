@@ -419,36 +419,6 @@ fn a_route_follows_each_reexport_and_ends_at_a_macro_that_writes_no_import() {
 }
 
 #[test]
-fn the_route_of_a_member_carries_each_root_name_of_its_type() {
-    let files = [
-        (
-            "crates/app/src/lib.rs",
-            "mod a;\nmod t;\nmod x;\npub use t::T;\n",
-        ),
-        ("crates/app/src/t.rs", "pub struct T;\n"),
-        (
-            "crates/app/src/x.rs",
-            "impl crate::t::T {\n    pub fn make() -> Self {\n        crate::t::T\n    }\n}\n",
-        ),
-        (
-            "crates/app/src/a.rs",
-            "use crate::t::T;\npub fn f() -> T {\n    T::make()\n}\n",
-        ),
-    ];
-    let hops = |names: &[&str]| names.iter().map(|n| format!("ns.app{n}")).collect();
-    // AD-608: the member reaches the block in `x`; the root publishes `T`, so a root entry of
-    // `T` covers the call, and the use leaf and the path `T::make` keep the route of `crate::t::T`.
-    assert_eq!(
-        routes(&files),
-        [
-            ("T".to_owned(), hops(&[".t.T"]), Some(true)),
-            ("T".to_owned(), hops(&[".t.T"]), Some(true)),
-            ("T".to_owned(), hops(&[".x.T", ".T", ".t.T"]), Some(true)),
-        ]
-    );
-}
-
-#[test]
 fn a_declaration_of_a_child_module_is_no_name_of_its_parent() {
     // AD-614: `Shape` is declared once in `a` and once in its inline module `tests`. The path in
     // `a` resolves by the leaf of `a`; before, the count of the whole file made it UNKNOWN.

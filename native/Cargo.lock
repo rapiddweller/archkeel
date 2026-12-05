@@ -32,10 +32,12 @@ dependencies = [
  "archkeel-facts",
  "archkeel-pytext",
  "archkeel-python-collector",
+ "archkeel-rust-collector",
  "archkeel-snapshot",
  "archkeel-store",
- "archkeel-wire",
+ "archkeel-typescript-collector",
  "flate2",
+ "serde",
  "serde_json",
  "toml",
 ]
@@ -61,6 +63,7 @@ dependencies = [
  "archkeel-facts",
  "archkeel-model",
  "archkeel-report",
+ "archkeel-rust-collector",
  "archkeel-store",
  "flate2",
  "schemars",
@@ -103,6 +106,8 @@ dependencies = [
  "archkeel-model",
  "archkeel-store",
  "flate2",
+ "schemars",
+ "serde",
  "serde_json",
 ]
 
@@ -128,14 +133,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "archkeel-model-barrier"
-version = "0.0.0"
-dependencies = [
- "archkeel-contract",
- "archkeel-model",
 ]
 
 [[package]]
@@ -185,9 +182,7 @@ dependencies = [
  "archkeel-snapshot",
  "archkeel-wire",
  "proc-macro2",
- "serde",
  "serde_json",
- "sha2",
  "syn 3.0.9",
 ]
 
@@ -218,6 +213,7 @@ dependencies = [
  "archkeel-pytext",
  "archkeel-snapshot",
  "archkeel-wire",
+ "serde",
  "serde_json",
  "tree-sitter",
  "tree-sitter-typescript",

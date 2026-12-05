@@ -134,11 +134,18 @@ def test_a_name_that_is_no_import_table_keeps_the_proof(
 
 
 @pytest.mark.parametrize("name", sorted(WRITES))
-def test_a_write_to_the_real_table_withholds_the_proof(
+def test_a_write_to_the_real_table_opens_a_window(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    assert (
-        interface(release_core, tree(tmp_path, f"\n\nKEY = {KEY!r}\n" + WRITES[name])) == "UNKNOWN"
+    root = tree(tmp_path, f"\n\nKEY = {KEY!r}\n" + WRITES[name])
+    frame = verdict(release_core, root)["frame"]
+    expected = "UNKNOWN" if name == "star-import" else "PASS"
+    assert frame["rules"]["INTERFACE"][1] == expected, frame["explained"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert any(
+        frame["locations"][id_]["path"] == "src/app/service.py"
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        for id_ in window["evidence"]
     )
 
 

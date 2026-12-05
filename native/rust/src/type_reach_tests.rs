@@ -36,7 +36,7 @@ fn build(unit: &str, edit: impl FnOnce(&mut Value)) -> String {
 /// A whole file: the build line, the string table, one record and the end record.
 fn file(unit: &str, edit: impl FnOnce(&mut Value)) -> (String, String) {
     let text = format!(
-        "{}\n{{\"k\":\"str\",\"v\":[]}}\n{{\"k\":\"fn\"}}\n{{\"k\":\"end\",\"lines\":3}}\n",
+        "{}\n{{\"k\":\"str\",\"v\":[]}}\n{{\"k\":\"end\",\"lines\":2}}\n",
         build(unit, edit)
     );
     (unit.to_string(), text)
@@ -53,7 +53,7 @@ fn scan() -> BTreeMap<String, String> {
         .collect()
 }
 
-fn field(result: Result<Verified, Unavailable>) -> String {
+fn field(result: Result<(), Unavailable>) -> String {
     match result {
         Err(Unavailable::BindingMismatch(field)) => field.describe(),
         Err(other) => other.describe(),
@@ -67,31 +67,8 @@ fn check(names: &[&str], files: &[(String, String)]) -> String {
 }
 
 #[test]
-fn a_matching_binding_lists_the_files_that_no_unit_read_and_counts_the_unscanned_ones() {
-    let (config, wanted) = (Config::Default, units(&["a-1"]));
-    let done = expected(&config, &wanted)
-        .verify(&[file("a-1", |_| ())], &scan())
-        .ok()
-        .unwrap();
-    assert_eq!(done.units, 1);
-    assert_eq!(done.not_built, ["a/src/other.rs"]);
-    assert!(done.test_only.is_empty());
-    assert_eq!(done.outside_scan, 1);
-}
-
-#[test]
-fn a_file_that_only_a_test_unit_read_is_listed_as_test_only() {
-    let (config, wanted) = (Config::Default, units(&["a-1", "a-1-test"]));
-    let lib = file("a-1", |v| v["files"] = json!([["a/src/lib.rs", "h1"]]));
-    let test = file("a-1-test", |v| {
-        v["files"] = json!([["a/src/lib.rs", "h1"], ["a/src/other.rs", "h2"]])
-    });
-    let done = expected(&config, &wanted)
-        .verify(&[lib, test], &scan())
-        .ok()
-        .unwrap();
-    assert!(done.not_built.is_empty());
-    assert_eq!(done.test_only, ["a/src/other.rs"]);
+fn a_matching_receipt_can_name_a_generated_file_and_omit_a_scanned_file() {
+    assert_eq!(check(&["a-1"], &[file("a-1", |_| ())]), "matched");
 }
 
 #[test]
@@ -186,7 +163,7 @@ fn a_cut_off_file_and_a_file_without_an_end_record_are_refused() {
         check(&["a-1"], &[(unit.clone(), no_end)]),
         "end of unit a-1"
     );
-    let wrong = text.replace("\"lines\":3", "\"lines\":4");
+    let wrong = text.replace("\"lines\":2", "\"lines\":3");
     assert_eq!(check(&["a-1"], &[(unit, wrong)]), "end of unit a-1");
 }
 
@@ -235,51 +212,43 @@ fn a_directory_is_read_for_the_expected_units_only() {
         "unit b-2"
     );
     std::fs::write(dir.join("b-2.jsonl"), file("b-2", |_| ()).1).unwrap();
-    let done = expected(&config, &wanted)
-        .verify_dir(&dir, &scan())
-        .ok()
-        .unwrap();
-    assert_eq!(done.units, 2);
+    assert!(expected(&config, &wanted).verify_dir(&dir, &scan()).is_ok());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-fn descriptor(text: &str) -> Result<Vec<Facts>, FactsRefusal> {
-    let dir = std::env::temp_dir().join(format!(
-        "archkeel-descriptor-{}-{}",
-        std::process::id(),
-        text.len()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("descriptor.json");
-    std::fs::write(&path, text).unwrap();
-    let found = read_descriptor(&path, &scan(), false);
-    std::fs::remove_dir_all(&dir).unwrap();
-    found.map(|(facts, _)| facts)
+fn receipts(runs: Vec<archkeel_facts::type_reach::CompilerRun>) -> CompilerReceipts {
+    CompilerReceipts {
+        rustc: RUSTC.to_owned(),
+        driver_sha256: "d".repeat(64),
+        target_triple: "aarch64-apple-darwin".to_owned(),
+        cargo_lock_sha256: "c".repeat(64),
+        members: vec!["a/".to_owned()],
+        runs,
+        release: ReleaseReceipts {
+            runs: Vec::new(),
+            complete: false,
+            milliseconds: None,
+        },
+    }
 }
 
 #[test]
-fn a_descriptor_that_names_no_facts_says_why_and_never_gives_empty_facts() {
-    let why = descriptor("{\"unavailable\": \"the pinned Rust toolchain is not installed\"}");
+fn missing_receipts_say_why_and_never_give_empty_facts() {
+    let unavailable = Unavailable::ToolchainMissing.refusal();
+    let hashed = std::cell::Cell::new(false);
+    let why = announced(Some(Err(&unavailable)), &[], false, || {
+        hashed.set(true);
+        scan()
+    });
+    assert!(!hashed.get());
     assert_eq!(
-        why.err().unwrap().message,
+        why.unwrap().err().unwrap().message,
         "the pinned Rust toolchain is not installed"
     );
-    assert!(descriptor("not json")
+    let why = read_receipts(&receipts(Vec::new()), &[], &scan(), false)
         .err()
-        .unwrap()
-        .message
-        .contains("no JSON"));
-    assert!(descriptor("{\"configs\": []}")
-        .err()
-        .unwrap()
-        .message
-        .contains("no configuration"));
-    let unknown = "{\"configs\": [{\"name\": \"other\", \"dir\": \"x\", \"units\": []}]}";
-    assert!(descriptor(unknown)
-        .err()
-        .unwrap()
-        .message
-        .contains("unknown configuration"));
+        .unwrap();
+    assert_eq!(why.cause, RefusalCause::NoConfiguration);
 }
 
 #[test]
@@ -292,14 +261,53 @@ fn a_descriptor_whose_facts_do_not_match_the_scan_names_the_field() {
         file("a-1", |v| v["files"][0][1] = json!("h-old")).1,
     )
     .unwrap();
-    let text = format!(
-        "{{\"rustc\": {}, \"driver_sha256\": \"d1\", \"target_triple\": \"aarch64-apple-darwin\", \"cargo_lock_sha256\": \"c1\", \"configs\": [{{\"name\": \"default\", \"dir\": {}, \"units\": [\"a-1\"]}}]}}",
-        json!(RUSTC),
-        json!(dir.display().to_string())
-    );
-    let why = descriptor(&text).err().unwrap();
+    let mut input = receipts(vec![archkeel_facts::type_reach::CompilerRun {
+        config: Config::Default,
+        dir: dir.clone(),
+        units: vec!["a-1".to_owned()],
+    }]);
+    input.driver_sha256 = "d1".to_owned();
+    input.cargo_lock_sha256 = "c1".to_owned();
+    let why = read_receipts(&input, &[], &scan(), false).err().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(why.message.contains("file a/src/lib.rs"), "{why:?}");
+}
+
+#[test]
+fn a_descriptor_needs_each_fixed_configuration_before_it_can_supply_written_facts() {
+    let dir =
+        std::env::temp_dir().join(format!("archkeel-descriptor-matrix-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let driver = "d".repeat(64);
+    let lock = "c".repeat(64);
+    let configs: Vec<_> = archkeel_facts::type_reach::matrix()
+        .into_iter()
+        .map(|config| {
+            let name = config.cfg_name();
+            let unit = format!("a-{name}");
+            let (_, text) = file(&unit, |build| {
+                build["cfg"] = json!(name);
+                build["driver_sha256"] = json!(driver);
+                build["cargo_lock_sha256"] = json!(lock);
+            });
+            std::fs::write(dir.join(format!("{unit}.jsonl")), text).unwrap();
+            archkeel_facts::type_reach::CompilerRun {
+                config,
+                dir: dir.clone(),
+                units: vec![unit],
+            }
+        })
+        .collect();
+    let mut input = receipts(configs);
+    assert_eq!(
+        read_receipts(&input, &[], &scan(), false).unwrap().0.len(),
+        3
+    );
+    input.runs.pop();
+    let why = read_receipts(&input, &[], &scan(), false).err().unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(why.cause, RefusalCause::BindingMismatch);
+    assert_eq!(why.site.as_deref(), Some("cfg"));
 }
 
 #[test]
@@ -316,16 +324,10 @@ fn a_scanned_file_under_no_member_is_a_refusal() {
 }
 
 #[test]
-fn a_feature_alone_is_a_configuration_with_a_name_that_reads_back() {
+fn a_feature_configuration_names_the_package_and_feature() {
     let config = Config::Feature {
         package: "app".to_string(),
         feature: "fb".to_string(),
     };
     assert_eq!(config.cfg_name(), "feature:app/fb");
-    assert_eq!(
-        Config::named("feature:app/fb").unwrap().cfg_name(),
-        "feature:app/fb"
-    );
-    assert!(Config::named("feature:app").is_none());
-    assert!(Config::named("nothing").is_none());
 }

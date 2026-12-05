@@ -38,7 +38,7 @@ class _Difference(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class Changed:
+class _Changed:
     """One thing that the run and the file do not share."""
 
     what: _Difference
@@ -50,7 +50,7 @@ class Changed:
 
 
 @dataclass(frozen=True, slots=True)
-class NamedBaselineGap:
+class _NamedBaselineGap:
     """A gap that the core names about the baseline: its kind, subject and reason."""
 
     kind: str
@@ -66,19 +66,19 @@ class BaselineResult:
     exit_code: int
     accepted_entries: int
     accepted_unknowns: int
-    new: tuple[Changed, ...]
-    gone: tuple[Changed, ...]
-    gaps: tuple[NamedBaselineGap, ...]
+    new: tuple[_Changed, ...]
+    gone: tuple[_Changed, ...]
+    gaps: tuple[_NamedBaselineGap, ...]
     # The rule rows that the file accepts. Each stays UNKNOWN.
     accepted_rules: tuple[str, ...]
     # The bytes that `--write-baseline` writes, as text. `None` when the run writes nothing.
     file: str | None
 
 
-def _changed(value: object, where: str) -> tuple[Changed, ...]:
+def _changed(value: object, where: str) -> tuple[_Changed, ...]:
     if not isinstance(value, list):
         raise CoreError(f"the core frame field {where} is not a list")
-    found: list[Changed] = []
+    found: list[_Changed] = []
     for index, item in enumerate(value):
         row = as_object(item, f"{where}[{index}]")
         try:
@@ -86,7 +86,7 @@ def _changed(value: object, where: str) -> tuple[Changed, ...]:
         except ValueError as error:
             raise CoreError(f"the core frame field {where} has an unknown difference") from error
         found.append(
-            Changed(
+            _Changed(
                 what,
                 as_text(row["kind"], f"{where}.kind"),
                 as_text(row["subject"], f"{where}.subject"),
@@ -98,12 +98,12 @@ def _changed(value: object, where: str) -> tuple[Changed, ...]:
     return tuple(found)
 
 
-def _named(value: object) -> tuple[NamedBaselineGap, ...]:
+def _named(value: object) -> tuple[_NamedBaselineGap, ...]:
     if not isinstance(value, list):
         raise CoreError("the core frame field baseline.gaps is not a list")
     rows = [as_object(item, "baseline.gaps") for item in value]
     return tuple(
-        NamedBaselineGap(
+        _NamedBaselineGap(
             as_text(row["kind"], "baseline.gaps.kind"),
             as_text(row["subject"], "baseline.gaps.subject"),
             as_text(row["reason"], "baseline.gaps.reason"),
@@ -205,7 +205,7 @@ def as_json(result: BaselineResult) -> Mapping[str, object]:
     }
 
 
-def _vars_of(row: Changed) -> Mapping[str, object]:
+def _vars_of(row: _Changed) -> Mapping[str, object]:
     """The JSON fields of one changed baseline row."""
 
     return {

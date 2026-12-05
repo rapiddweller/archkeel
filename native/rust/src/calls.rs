@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use archkeel_facts::data::CallData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
+use archkeel_facts::nested::{CallOperation, WrittenCallTarget};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record, SymbolFact};
@@ -16,6 +17,7 @@ use archkeel_facts::{CallFact, Record, SymbolFact};
 use crate::builder::Builder;
 use crate::definitions::{Call, Definition, Form, Owner};
 use crate::scan::{Site, Via};
+use crate::site::call_line_matches;
 use crate::symbols::{id, item_name};
 use crate::tree::Module;
 
@@ -78,16 +80,28 @@ impl Builder {
             .filter(|module| !module.gated)
             .flat_map(|module| functions_in(module, &unique))
             .collect();
+        let mut module_counts = BTreeMap::new();
+        for module in modules {
+            *module_counts.entry(module.module.as_str()).or_insert(0) += 1;
+        }
         for module in modules {
             let uses = direct_uses(module);
+            let unique_root = module_counts.get(module.target.as_str()) == Some(&1);
             for call in module.scan.call_sites() {
-                self.call(module, call, &functions, &uses);
+                self.call(module, call, &functions, &uses, unique_root);
             }
         }
         self.calls.sort_by(|a, b| a.id.cmp(&b.id));
     }
 
-    fn call(&mut self, module: &Module, call: &Call, functions: &Functions<'_>, uses: &Uses<'_>) {
+    fn call(
+        &mut self,
+        module: &Module,
+        call: &Call,
+        functions: &Functions<'_>,
+        uses: &Uses<'_>,
+        unique_root: bool,
+    ) {
         let scope = qualified(&module.module, &call.scope);
         let methods = inherent_methods(module, call);
         let owner = methods
@@ -130,29 +144,128 @@ impl Builder {
             data.target_evidence_ids = Some(vec![EvidenceId::new(evidence)]);
         }
         let site = &call.site;
-        let identity = stable_id(
-            "RSCALL",
-            &[
-                Part::Text(&module.module),
-                Part::Text(&module.rel),
-                Part::Number(site.line),
-                Part::Number(site.column),
-                Part::Number(site.end_line),
-                Part::Number(call.end_column),
-            ],
-        );
-        let evidence = self.cite(&module.rel, site);
+        let identity = call_id(&module.module, &module.rel, call);
+        let anchor = if call.callee.is_some() {
+            self.cite_span(&module.rel, site)
+        } else {
+            EvidenceId::new(self.cite(&module.rel, site))
+        };
+        let mut evidence_ids = vec![anchor];
+        let operation = if methods.is_some() {
+            CallOperation::SelfReceiver
+        } else {
+            CallOperation::FunctionPath
+        };
+        evidence_ids.extend(self.written_call(
+            module,
+            (&identity, call),
+            (target.ok().filter(|_| unique_root), operation),
+            &mut data,
+        ));
         self.calls.push(Record {
-            id: FactId::new(identity),
+            id: identity,
             evidence_class: EvidenceClass::Fact,
             area: Area::Source,
             title: format!("Call to {}", call.expression),
             subjects: vec![module.module.clone()],
-            evidence_ids: vec![EvidenceId::new(evidence)],
+            evidence_ids,
             fact_ids: Vec::new(),
             data: CallFact::Calls(data),
         });
     }
+
+    fn written_call(
+        &mut self,
+        module: &Module,
+        (identity, call): (&FactId, &Call),
+        (target, operation): (Option<&Function<'_>>, CallOperation),
+        data: &mut CallData,
+    ) -> Option<EvidenceId> {
+        let callee = call.callee.as_ref()?;
+        if let Some(target) = target.filter(|found| {
+            callee.line == call.site.line
+                && callee.end_line == call.site.line
+                && call_line_matches(&call.site.excerpt, callee.column, &callee.excerpt)
+                && operation_matches(
+                    operation,
+                    &callee.excerpt,
+                    (&data.expression, &data.source_scope, &module.target),
+                    &found.name,
+                )
+        }) {
+            let definition_id =
+                FactId::new(id(&target.module.module, &target.name, target.definition));
+            let source_root = ModuleName::new(&module.target);
+            let expression_evidence_id = self.cite_call_span(
+                &module.rel,
+                callee,
+                identity,
+                (&definition_id, &source_root, operation),
+            );
+            data.written_target = Some(WrittenCallTarget {
+                definition_id,
+                expression_evidence_id: expression_evidence_id.clone(),
+                source_root,
+                operation,
+            });
+            return Some(expression_evidence_id);
+        }
+        Some(self.cite_span(&module.rel, callee))
+    }
+}
+
+pub(crate) fn call_id(module: &str, path: &str, call: &Call) -> FactId {
+    FactId::new(stable_id(
+        "RSCALL",
+        &[
+            Part::Text(module),
+            Part::Text(path),
+            Part::Number(call.site.line),
+            Part::Number(call.site.column),
+            Part::Number(call.site.end_line),
+            Part::Number(call.end_column),
+        ],
+    ))
+}
+
+/// Bind the written operation to the published callee without looking up a name.
+pub(crate) fn operation_matches(
+    operation: CallOperation,
+    text: &str,
+    (expression, source, root): (&str, &str, &str),
+    target: &str,
+) -> bool {
+    let Some((_, name)) = target.rsplit_once('.') else {
+        return false;
+    };
+    match operation {
+        CallOperation::FunctionPath => {
+            let Some(path) = text.strip_suffix('(') else {
+                return false;
+            };
+            let written = path.split("::").map(identifier);
+            path.rsplit("::").next().map(identifier) == Some(name)
+                && written.eq(expression.split("::"))
+                && function_path_matches(expression, source, root, target)
+        }
+        CallOperation::SelfReceiver => text.split_once('.').is_some_and(|(receiver, method)| {
+            receiver.trim() == "self" && identifier(method) == name && name == expression
+        }),
+    }
+}
+
+fn function_path_matches(expression: &str, source: &str, root: &str, target: &str) -> bool {
+    let Some((scope, _)) = source.rsplit_once('.') else {
+        return false;
+    };
+    let path: Vec<_> = expression.split("::").map(str::to_owned).collect();
+    rooted(root, scope, &path)
+        .map_or_else(|| qualified(scope, &path) == target, |path| path == target)
+}
+
+fn identifier(text: &str) -> &str {
+    let text = text.trim();
+    text.strip_prefix("r#").unwrap_or(text)
 }
 
 fn functions_in<'m, 'a>(
@@ -201,13 +314,13 @@ fn qualified(base: &str, names: &[String]) -> String {
         .fold(base.to_owned(), |base, name| format!("{base}.{name}"))
 }
 
-fn rooted(module: &Module, scope: &str, path: &[String]) -> Option<String> {
+fn rooted(target: &str, scope: &str, path: &[String]) -> Option<String> {
     let (first, rest) = path.split_first()?;
     if rest.is_empty() {
         return None;
     }
     match first.as_str() {
-        "crate" => Some(qualified(&module.target, rest)),
+        "crate" => Some(qualified(target, rest)),
         "self" => Some(qualified(scope, rest)),
         "super" => {
             let mut rest = path;
@@ -216,7 +329,7 @@ fn rooted(module: &Module, scope: &str, path: &[String]) -> Option<String> {
                 if name != "super" {
                     return Some(qualified(parent, rest));
                 }
-                if parent == module.target {
+                if parent == target {
                     return None;
                 }
                 parent = parent.rsplit_once('.')?.0;
@@ -247,11 +360,11 @@ fn target<'a, 'm>(
         }
         let alias = uses
             .get(&(Vec::as_slice(&call.scope), name.as_str()))
-            .and_then(|path| rooted(module, scope, (*path)?))
+            .and_then(|path| rooted(&module.target, scope, (*path)?))
             .ok_or(missing)?;
         return functions.get(&key(module, alias)).ok_or(missing);
     }
-    let path = rooted(module, scope, &call.path)
+    let path = rooted(&module.target, scope, &call.path)
         .or_else(|| relative(module, scope, call, uses))
         .ok_or(missing)?;
     functions.get(&key(module, path)).ok_or(missing)
@@ -272,7 +385,7 @@ fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Optio
         return None;
     }
     let prefix = match uses.get(&(Vec::as_slice(&call.scope), String::as_str(head))) {
-        Some(path) => rooted(module, scope, (*path)?)?,
+        Some(path) => rooted(&module.target, scope, (*path)?)?,
         None => format!("{scope}.{head}"),
     };
     Some(qualified(&prefix, rest))

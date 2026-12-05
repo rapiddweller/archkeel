@@ -13,10 +13,88 @@ use crate::coverage::{incomplete, Incomplete};
 use crate::ids::sealed::Sealed;
 use crate::ids::{ComponentId, Id, ModuleId, Table};
 use crate::modules::Module;
-use crate::ownership::{in_scope, owner_of, source_modules};
+use crate::ownership::{in_scope, owner_of};
 use crate::reason::{Input, Reason, Unsupported};
-use crate::section::{Porting, Section, Slice};
-use crate::verdict::{Decision, Verdict};
+
+#[test]
+fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'static str> {
+    use std::sync::Arc;
+
+    use archkeel_facts::data::{OperationAnchor, RuntimeSite};
+    use archkeel_facts::identity::outside_script_id;
+    use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
+
+    use crate::graph::Graph;
+    use crate::model::Model;
+    use crate::settings::{Producer, Settings};
+
+    let mut facts = crate::edges::tests::golden().unwrap().facts;
+    facts.adapter.name = facts.profile.as_str().to_owned();
+    let id = outside_script_id("boot.js", "1:15");
+    let write = "window.Math = f";
+    let anchor = OperationAnchor::of("", write).unwrap();
+    facts.page_loads = Some(vec![PageLoad {
+        page: "src/index.html".to_owned(),
+        source: "src/index.html".to_owned(),
+        line: 1,
+        url: Some("../boot.js".to_owned()),
+        target: PageLoadTarget::File {
+            path: "boot.js".to_owned(),
+            outside_writes: vec![PageWrite {
+                id: id.clone(),
+                line: 2,
+                site: RuntimeSite::exact("boot.js", "", anchor, write),
+            }],
+        },
+    }]);
+    let graph = Arc::new(
+        Graph::recorded(
+            &facts,
+            Settings::default()
+                .with_producer(Producer::Trusted)
+                .with_door_rules(true),
+        )
+        .unwrap(),
+    );
+    let mut contract = serde_json::json!({
+        "schema_version": "3.26.0", "components": [], "rules": []
+    });
+    let read = |value: &serde_json::Value, static_serving| {
+        let text = serde_json::to_vec(value).unwrap();
+        let ParsedContract::Complete(parsed) = archkeel_contract::parse(&text).unwrap() else {
+            return Err("expected a complete contract");
+        };
+        let components = Model::components_of(&parsed).unwrap();
+        Ok(Model::made(
+            parsed,
+            components,
+            Arc::clone(&graph),
+            None,
+            None,
+            static_serving,
+        ))
+    };
+    let without = read(&contract, None)?;
+    assert_eq!(without.windows().count(), 0);
+    assert_eq!(without.page_load_gaps().len(), 1);
+    contract["declarations"] = serde_json::json!({
+        "premises": [{
+            "id": "P-PAGES", "name": "static_pages_served_from_their_directory",
+            "rationale": "Serve the page from its directory.", "provenance": ["README.md"]
+        }]
+    });
+    let with = read(&contract, Some("P-PAGES"))?;
+    assert!(with.page_load_gaps().is_empty());
+    let window = with.window(&id).unwrap();
+    assert_eq!(window.line, Some(2));
+    assert_eq!(window.origin, crate::WindowOrigin::PageWrite { id });
+    assert_eq!(
+        with.window_component(window),
+        crate::WindowComponent::Unresolved
+    );
+    assert!(graph.windows().is_empty());
+    Ok(())
+}
 
 impl crate::graph::Graph {
     /// Recorded inputs for unit tests only; no production caller can bypass the store.
@@ -28,71 +106,10 @@ impl crate::graph::Graph {
             facts,
             facts.analysis_capabilities(),
             settings,
-            &crate::Needs::default(),
+            crate::TrojanHorses::default(),
+            true,
         )
     }
-}
-
-#[test]
-fn each_section_has_a_unique_name_that_names_it_back() {
-    let names: Vec<&str> = Section::ALL.iter().map(|s| s.name()).collect();
-    let unique: std::collections::BTreeSet<&str> = names.iter().copied().collect();
-    assert_eq!(unique.len(), names.len(), "{names:?}");
-    for section in Section::ALL {
-        assert_eq!(Section::of_name(section.name()), Some(*section));
-    }
-    assert_eq!(Section::of_name("transitive_paths"), None);
-}
-
-#[test]
-fn slice_s3_owns_the_four_topology_sections() {
-    let s3: Vec<Section> = Section::ALL
-        .iter()
-        .copied()
-        .filter(|section| section.porting() == Porting::Slice(Slice::S3))
-        .collect();
-    assert_eq!(
-        s3,
-        vec![
-            Section::Packages,
-            Section::Modules,
-            Section::DependencyEdges,
-            Section::Cycles
-        ]
-    );
-}
-
-#[test]
-fn an_unported_section_names_the_slice_that_ports_it() {
-    let reason = Reason::Unsupported(Unsupported::Section(Section::Metrics));
-    assert_eq!(
-        reason.to_string(),
-        "unsupported: section metrics: slice S10 ports it"
-    );
-    let store = Reason::Unsupported(Unsupported::Section(Section::Evidence));
-    assert!(store.to_string().contains("the store writes it"));
-    // Slice S4 makes the scope proof and no section; each section that it does not write names
-    // what its rows need (AD-378).
-    let paths = Reason::Unsupported(Unsupported::Section(Section::PathObservations));
-    assert_eq!(
-        paths.to_string(),
-        "unsupported: section path_observations: no slice owns it yet; it holds the declared \
-         paths of the contract over the package edges"
-    );
-}
-
-#[test]
-fn an_unknown_carries_its_reason_and_no_pass_exists_without_the_proof() {
-    let reason = Reason::Unsupported(Unsupported::ScopeProof(crate::causes::Part::ForeignRule));
-    let decision = Decision::unknown(reason.clone());
-    assert_eq!(decision.verdict(), &Verdict::Unknown);
-    assert_eq!(decision.reason(), Some(&reason));
-    assert_eq!(Decision::fail().reason(), None);
-    assert_eq!(Decision::fail().verdict(), &Verdict::Fail);
-    assert!(matches!(
-        Decision::passed("R".to_owned(), 0).verdict(),
-        Verdict::Pass(_)
-    ));
 }
 
 #[test]
@@ -151,8 +168,6 @@ fn file(module: &str, package: &str, path: &str) -> FileFact {
         all_literal: false,
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
-        literal_tuples: Default::default(),
-        loader_calls: Default::default(),
         blank: false,
         class_inventory_empty: None,
         class_inventory_site: None,
@@ -179,8 +194,7 @@ fn modules_keep_the_reply_order_and_packages_sort_by_name() {
         .collect();
     assert_eq!(packages, [("a", vec![1]), ("b", vec![0, 2])]);
     let first = modules.get(ModuleId::from_index(0));
-    // `stable_id("MOD", "b.z")` of `ir/facts.py`.
-    assert_eq!(first.map(Module::fact_id), Some("MOD-d55b1134d40767ff"));
+    assert_eq!(first.map(Module::fact_id), Some(files[0].id.as_str()));
 }
 
 #[test]
@@ -215,7 +229,7 @@ fn components(json: &str) -> Option<Table<ComponentId, Component>> {
 
 fn component(id: &str, packages: &str, exact: &str) -> String {
     format!(
-        r#"{{"id": "{id}", "label": "{id}", "role": "component", "packages": {packages},
+        r#"{{"id": "{id}", "label": "{id}", "packages": {packages},
         "responsibilities": ["Own it."], "forbidden_responsibilities": [], "provenance": ["docs/a.md"],
         "exact_modules": {exact}}}"#
     )
@@ -241,56 +255,9 @@ fn a_module_has_an_owner_only_when_exactly_one_component_claims_it() {
     assert_eq!(owner_of(&table, "elsewhere"), None);
 }
 
-#[test]
-fn a_source_that_names_a_component_package_selects_all_its_modules() {
-    let Some(table) = components(&format!(
-        "[{}]",
-        component("COMP-A", r#"["shop.a", "shop.b"]"#, "[]")
-    )) else {
-        fail("one component makes a table");
-        return;
-    };
-    let files = [
-        file("shop.a.x", "shop.a", "a/x.ts"),
-        file("shop.b.y", "shop.b", "b/y.ts"),
-    ];
-    let Ok((modules, _)) = crate::modules::tables(&files) else {
-        fail("two files make a model");
-        return;
-    };
-    assert_eq!(source_modules(&table, &modules, "shop.a").len(), 2);
-    assert_eq!(source_modules(&table, &modules, "shop.b.y").len(), 1);
-    assert_eq!(source_modules(&table, &modules, "shop.c").len(), 0);
-}
-
-#[test]
-fn a_package_of_two_components_selects_the_modules_of_the_last_one() {
-    let Some(table) = components(&format!(
-        "[{}, {}]",
-        component("COMP-A", r#"["shop.a", "shop.x"]"#, "[]"),
-        component("COMP-B", r#"["shop.a", "shop.y"]"#, "[]"),
-    )) else {
-        fail("two components make a table");
-        return;
-    };
-    let files = [
-        file("shop.a.m", "shop.a", "a/m.ts"),
-        file("shop.x.m", "shop.x", "x/m.ts"),
-        file("shop.y.m", "shop.y", "y/m.ts"),
-    ];
-    let Ok((modules, _)) = crate::modules::tables(&files) else {
-        fail("three files make a model");
-        return;
-    };
-    let selected: Vec<usize> = source_modules(&table, &modules, "shop.a")
-        .into_iter()
-        .map(|id| id.index())
-        .collect();
-    assert_eq!(selected, [0, 2]);
-}
-
 fn coverage(selected: &[&str], gaps: Vec<Record<GapFact>>) -> Coverage {
     Coverage {
+        scope_states: None,
         measures: None,
         files_parsed: 1,
         files_read: 1,
@@ -322,21 +289,37 @@ fn the_reply_proves_an_incomplete_scope_only_with_a_gap_that_no_contract_drops()
             .count();
         incomplete(coverage, whole, 0)
     };
-    assert_eq!(found(&coverage(&["a.ts"], Vec::new())), None);
+    assert!(found(&coverage(&["a.ts"], Vec::new())).is_empty());
     assert_eq!(
         found(&coverage(&[], Vec::new())),
-        Some(Incomplete::NoSourceFiles)
+        [Incomplete::NoSourceFiles]
     );
     let certain = coverage(&["a.ts"], vec![gap(None), gap(Some("shop.a"))]);
     assert_eq!(
         found(&certain),
-        Some(Incomplete::CoverageGaps {
+        [Incomplete::CoverageGaps {
             whole: 2,
             reported: 2
-        })
+        }]
     );
     // A gap between two modules can be allowed by the contract (`drop_allowed_pair_gaps`).
-    assert_eq!(found(&coverage(&["a.ts"], vec![gap(Some("shop.b"))])), None);
+    assert!(found(&coverage(&["a.ts"], vec![gap(Some("shop.b"))])).is_empty());
+}
+
+#[test]
+fn incomplete_coverage_keeps_each_independent_cause() {
+    let unread = coverage(&[], vec![gap(None)]);
+    assert_eq!(
+        incomplete(&unread, 1, 2),
+        [
+            Incomplete::NoSourceFiles,
+            Incomplete::CoverageGaps {
+                whole: 1,
+                reported: 1
+            },
+            Incomplete::UnknownImports(2),
+        ]
+    );
 }
 
 /// Fail the test with a message (clippy refuses `panic!` in this workspace).

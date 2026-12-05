@@ -63,6 +63,7 @@ const ICON: &str = "<svg class=\"ak-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"t
 pub(super) fn status_icon(status: Shown) -> String {
     let path = match status {
         Shown::Pass => "<path d=\"M3 8.5l3.2 3L13 4.5\"/>",
+        Shown::Conditional => "<path d=\"M3 8.5l3.2 3L13 4.5\"/><path d=\"M8 14v.01\"/>",
         Shown::Fail => "<path d=\"M4 4l8 8M12 4l-8 8\"/>",
         Shown::Unknown => {
             "<path d=\"M6 6.2a2.1 2.1 0 1 1 3 1.9c-.7.4-1 .8-1 1.6\"/><path d=\"M8 12.2v.01\"/>"

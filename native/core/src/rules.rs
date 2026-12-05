@@ -2,21 +2,18 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `Rules` request: the gaps that the core names next to the model.
-//!
-//! The core decides no verdict and no status here: the report evaluates the model and writes
-//! each rule verdict and the status of the run (`archkeel_report::rule`, AD-388). The core adds
-//! only gaps: the hold of a tree whose models do not hold every mount (AD-379, AD-385) and the
-//! reason of each rule of a run without models. A gap never makes a PASS.
+//! Evaluate the rules once and give their outcomes to sections and the ruling.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::{head_of, kind_of, Contract, RuleKind};
-use archkeel_eval::Outcome;
-use archkeel_model::{undecided_kind, ModelTree, Reason, Unsupported};
-use archkeel_report::Named;
+use archkeel_contract::{head_of, Contract, RuleKind};
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{Cause, Graph, ModelTree, Reason, Unsupported};
+use archkeel_report::Section;
+use archkeel_report::{Named, Ruling};
 
 use crate::contract::Usable;
+use archkeel_report::{answer_sections, SectionAnswer};
 
 /// What an inside-contract tree adds to the root rules: the scoped id and kind of each rule of
 /// its mounts, and the number of mounts. Each contract of the tree has its own model (AD-385);
@@ -42,13 +39,88 @@ impl Tree {
     }
 }
 
-/// The outcome of each rule of each contract of the tree, or none when the run has no model
-/// (the sections read them).
-pub(crate) fn outcomes(models: Result<&ModelTree, Reason>) -> Vec<Outcome> {
-    match models {
-        Ok(models) => archkeel_eval::evaluate_tree(models),
-        Err(_) => Vec::new(),
+/// The report and section rows from one evaluation.
+pub(crate) struct Ruled {
+    pub(crate) ruling: Ruling,
+    pub(crate) links: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) sections: Vec<SectionAnswer>,
+}
+
+/// Missing inputs for the base comparison and source coverage.
+#[derive(Default)]
+pub(crate) struct Holds {
+    pub(crate) base: Option<String>,
+    pub(crate) excluded_tests: Option<(Option<String>, String)>,
+    pub(crate) allowance_paths: Vec<String>,
+}
+
+pub(crate) fn ruling(
+    models: Result<&ModelTree, &Reason>,
+    graph: Result<&Graph, Reason>,
+    mut named: Named,
+    holds: Holds,
+    keep_links: bool,
+    requested: &[Section],
+) -> Result<Ruled, String> {
+    if let Some(why) = holds.base {
+        named.rules.insert(
+            "base".to_owned(),
+            Cause::InputHold(GapKind::Base, why).into(),
+        );
     }
+    let test_scope = holds.excluded_tests.map(|(part, why)| {
+        let reason = Reason::from(Cause::InputHold(GapKind::ImplicitTestExclusion, why));
+        let id = part.map_or_else(
+            || "source_scope".to_owned(),
+            |part| format!("source_scope/{part}"),
+        );
+        named.rules.insert(id, reason.clone());
+        reason
+    });
+    let uml = named.uml.take();
+    let evaluated = archkeel_eval::evaluate_verification(
+        models,
+        named.hold.as_ref(),
+        test_scope.as_ref(),
+        uml.as_ref().map(|(id, target)| (id.clone(), target)),
+        named.fixed_runtime_load.as_ref(),
+    );
+    named.rules.extend(crate::hygiene::rule_allowances(
+        &holds.allowance_paths,
+        &evaluated,
+    ));
+    let sections = answer_sections(
+        (graph, models.map(ModelTree::root).map_err(Clone::clone)),
+        &evaluated.rules,
+        requested,
+    );
+    if models.is_ok()
+        && named.contract.is_none()
+        && evaluated
+            .rules
+            .iter()
+            .all(|(_, outcomes)| outcomes.is_empty())
+        && evaluated.uml.is_none()
+        && named.rules.is_empty()
+    {
+        named.contract = Some(Reason::Unsupported(Unsupported::NoRules).to_string());
+        named.contract_kind = Some(GapKind::NoDecidedRule);
+    }
+    let evaluated = archkeel_eval::decide_run(
+        evaluated,
+        models,
+        named.contract.is_some(),
+        &named.rules,
+        test_scope.as_ref(),
+    )
+    .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
+    let (ruling, links) = archkeel_report::render_ruling(models.ok(), named, evaluated, keep_links)
+        .map_err(|error| error.to_string())?;
+    Ok(Ruled {
+        ruling,
+        links,
+        sections,
+    })
 }
 
 /// The gaps of the run: each inside rule of a tree, the hold of a mounted root, and without a
@@ -71,17 +143,12 @@ pub(crate) fn named(
     let models = match models {
         Ok(models) => models,
         Err(reason) => {
-            let root = contract.rules().iter().map(|rule| {
-                let id = head_of(rule).id().as_text().to_owned();
-                (id, kind_of(rule))
-            });
-            for (id, kind) in root.chain(tree.inside.iter().cloned()) {
-                let reason = if !undecided_kind(kind) {
-                    reason.clone()
-                } else {
-                    Reason::Unsupported(Unsupported::Rule(kind))
-                };
-                rules.insert(id, reason);
+            let root = contract
+                .rules()
+                .iter()
+                .map(|rule| head_of(rule).id().as_text());
+            for id in root.chain(tree.inside.iter().map(|(id, _)| id.as_str())) {
+                rules.insert(id.to_owned(), reason.clone());
             }
             return Named {
                 rules,
@@ -94,6 +161,7 @@ pub(crate) fn named(
     let whole = models.mounts().len() == tree.mounts;
     Named {
         rules,
+        notes: BTreeMap::new(),
         contract: None,
         contract_kind: None,
         hold: (!whole).then_some(Reason::Unsupported(Unsupported::TreeScope)),

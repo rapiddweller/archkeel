@@ -192,7 +192,7 @@ impl Builder {
         // One record for each distinct path of a file; the first use is its evidence.
         if !self
             .seen
-            .insert((from.module.to_owned(), key, reference.path.clone(), None))
+            .insert((from.module.to_owned(), key, reference.path.clone()))
         {
             self.ended += 1;
             return;
@@ -223,7 +223,10 @@ impl Builder {
             ),
             Named::Registry(package) => {
                 // #946: a registry dependency can redirect to a same-named workspace crate.
-                if let Some(root) = workspace.primary_of(package) {
+                if let Some(root) = workspace
+                    .primary_of(package)
+                    .filter(|_| !matches!(from.form, Form::Declared))
+                {
                     let id = FactId::new(identity.as_str());
                     let local = local_target(index, root, reference, id)
                         .map_or_else(|_| root.module.clone(), |(_, module, _)| module);
@@ -292,11 +295,6 @@ impl Builder {
         index: Option<&Index<'_>>,
         (target, target_module, name, other_crate): (Target, String, Option<ImportName>, bool),
     ) {
-        if matches!(from.form, Form::Import)
-            && matches!(&target, Target::External { .. } | Target::Builtin { .. })
-        {
-            self.opaque_values.insert(from.module.to_owned());
-        }
         let external = name.as_ref().and_then(ImportName::external_package);
         if let Some(package) = external.filter(|_| reference.in_macro.is_none()) {
             self.external_origin(from.module, &evidence, package);

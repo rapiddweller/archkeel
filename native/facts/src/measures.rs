@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Counts of one source file. Each call belongs to exactly one call class.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileMeasures {
     /// The path of the file.

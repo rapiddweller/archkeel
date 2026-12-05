@@ -143,6 +143,7 @@ fn an_execution_only_pair_needs_the_marker_and_live_dispatch(
         assert_eq!(
             pairs,
             vec![crate::observed::ObservedPairGap {
+                module_cycle: None,
                 source: "shop.source".to_owned(),
                 target: "shop.target".to_owned(),
                 dispatch,

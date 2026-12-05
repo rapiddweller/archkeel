@@ -7,8 +7,8 @@
 //! It is the only crate that names a language. The core gives it the scan identity: the
 //! repository root, the location of the configuration, and the Git head and dirty state that the
 //! shell read. It reads the configuration itself, derives the profile, the scan roots, the
-//! namespace, the test scope and the resolver settings. It starts a sibling worker or
-//! runs the linked collector for another profile. It gives the store the typed reply and returns the validated
+//! namespace, the test scope and the resolver settings. It runs the collector for that profile.
+//! It gives the store the typed reply and returns the validated
 //! reply and the contract bytes, or a `Refusal` that names the part it cannot run. No plugin, no
 //! trait: one function selects the collector.
 //!
@@ -22,36 +22,51 @@
 mod config;
 mod dart;
 mod entry_points;
+mod facts_lock;
 mod file_sizes;
 mod git;
+mod implicit_scope;
 mod outside_reach;
+mod producer;
+mod progress;
 mod python;
 mod refusal;
 mod repository;
 mod run;
 mod rustc_facts;
 mod rustc_facts_cache;
+mod rustc_facts_command;
+mod rustc_facts_job;
 mod rustc_facts_members;
-mod rustc_facts_merge;
+mod rustc_facts_preparation;
+mod rustc_facts_records;
+mod rustc_facts_release_cache;
+mod rustc_facts_windowed;
 mod system;
-mod worker;
 
 pub use system::{System, SystemPart};
 
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_store::Ingested;
-use serde_json::{json, Value};
 
+pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
-pub use crate::repository::Over;
+pub use crate::repository::{ContractFiles, Over};
 pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
-use archkeel_facts::envelope::Profile;
+pub(crate) use crate::run::Prepared;
+use crate::rustc_facts_preparation::facts_cache;
+#[cfg(test)]
+pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
+use archkeel_facts::envelope::{Dirty, Profile};
+use archkeel_facts::protocol::Version;
+use archkeel_facts::request::{
+    DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, Snapshot,
+    TypeScriptSettings,
+};
 
 /// What the caller gives: the scan identity, never facts.
 pub struct Identity<'a> {
@@ -76,9 +91,9 @@ pub struct Scanned {
     /// The namespace of the scanned code.
     pub namespace: String,
     /// The repository path of the root contract and its bytes.
-    pub contract: (String, Vec<u8>),
-    /// The collection request that the core derived, as the wire writes it.
-    pub request: Value,
+    pub contract: Option<(String, Vec<u8>)>,
+    /// The typed collection request that ran.
+    pub request: Request,
     /// The reply of the linked collector, validated once by the store.
     pub reply: Ingested,
     /// The time of the configuration, the Git state and the survey, before the collector (#659).
@@ -110,21 +125,6 @@ impl Scanned {
             .map(|file| (file.module.as_str(), file.rel_path.as_str()))
             .collect();
         entry_points::read(&self.root, self.profile, &files)
-    }
-
-    /// AD-1119: a scan that left test sources out because the config states no scope holds the verdict. A file
-    /// that the naming rule took for a test can hold the only violation, so the run cannot read PASS.
-    pub fn test_scope_hold(&self) -> Option<String> {
-        let excluded = &self.reply.reply().facts.excluded_sources;
-        let first: Vec<&str> = excluded.iter().take(3).map(String::as_str).collect();
-        (self.implicit_test_exclusion && !excluded.is_empty()).then(|| {
-            format!(
-                "implicit test exclusion hides {} files ({}): the config states no exclude_test_sources, \
-                 so the verdict is held; state it in archkeel.toml to decide the scope",
-                excluded.len(),
-                first.join(", ")
-            )
-        })
     }
 
     /// The name of the collector that made the reply: the adapter name that its reply must have.
@@ -163,190 +163,17 @@ pub(crate) fn test_features() -> &'static [&'static str] {
     [
         archkeel_python_collector::TEST_FEATURES,
         archkeel_dart_collector::TEST_FEATURES,
+        archkeel_rust_collector::TEST_FEATURES,
+        archkeel_typescript_collector::TEST_FEATURES,
     ]
     .into_iter()
     .find(|features| !features.is_empty())
     .unwrap_or_default()
 }
 
-/// Scan the repository of `identity` with the collector of its profile. `contract_budget` bounds
-/// the bytes of the root contract. The phase durations are zero without a clock.
-pub fn scan(identity: &Identity<'_>, contract_budget: u64) -> Result<Scanned, Refusal> {
-    scan_with_clock(identity, contract_budget, None::<&fn() -> Duration>)
-}
-
-/// Scan with an optional monotonic elapsed-time source from the caller. It must not decrease.
-pub fn scan_with_clock(
-    identity: &Identity<'_>,
-    contract_budget: u64,
-    clock: Option<&impl Fn() -> Duration>,
-) -> Result<Scanned, Refusal> {
-    scan_with_options(identity, contract_budget, clock, false)
-}
-
-/// Include navigation-only source candidates when the caller requests Explorer records.
-pub fn scan_with_options(
-    identity: &Identity<'_>,
-    contract_budget: u64,
-    clock: Option<&impl Fn() -> Duration>,
-    explorer: bool,
-) -> Result<Scanned, Refusal> {
-    let started = clock.map(|now| now());
-    built(test_features())?;
-    let root = root_of(identity)?;
-    let root_text = root
-        .path()
-        .to_str()
-        .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-    let mut config = read_config(&root, identity.config)?;
-    // AD-1119: the Explorer leaves test sources out unless the config states the scope. `validate` and `report` keep tests.
-    let implicit = explorer
-        && !config.test_scope_set
-        && matches!(config.profile, Profile::Python | Profile::TypeScript);
-    config.exclude_test_sources |= implicit;
-    let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
-    if let Some(claimed) = identity.git_head {
-        if head != claimed {
-            return Err(refused(
-                "git head",
-                format!("the shell names the commit {claimed}, and HEAD is {head}"),
-            ));
-        }
-    }
-    repository::survey(&root).map_err(|why| refused("work budget", why))?;
-    let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
-    if identity.dirty.is_some_and(|claimed| claimed != dirty) {
-        return Err(refused("dirty", "the request differs from the repository"));
-    }
-    let derived = Identity {
-        root: root_text,
-        config: identity.config,
-        discover_root: false,
-        git_head: Some(&head),
-        dirty: Some(dirty),
-    };
-    let mut request = request(&derived, &config);
-    if let Some(target) = &config.python {
-        request["resolver"]["python"] = json!(target);
-    }
-    let bytes =
-        serde_json::to_vec(&request).map_err(|error| refused("request", error.to_string()))?;
-    let prepared = clock
-        .zip(started)
-        .map_or(Duration::ZERO, |(now, start)| now() - start);
-    let descriptor = config
-        .rust_type_reach
-        .then(|| type_reach_descriptor(&root, &config))
-        .transpose()?;
-    let members = matches!(config.profile, Profile::Rust)
-        .then(|| rustc_facts_members::for_worker(root.path(), &config.roots, build_allowed()));
-    let collected_reply = run::collect_timed(
-        config.profile,
-        &bytes,
-        clock,
-        (
-            explorer,
-            descriptor.as_ref().map(|(path, _)| path.as_path()),
-            members.as_deref(),
-        ),
-    );
-    if let Some((path, _)) = &descriptor {
-        let _ = std::fs::remove_file(path);
-    }
-    let (reply, collected, validated) = collected_reply?;
-    let bound = match config.profile {
-        Profile::Python => python::bound(&root, reply.reply()),
-        Profile::Dart => dart::bound(&root, reply.reply()),
-        Profile::TypeScript | Profile::Rust => Ok(()),
-    };
-    bound.map_err(|why| refused("collector", why))?;
-    let contract = match root.read(&config.contract, contract_budget) {
-        Ok(Some((_, bytes))) => bytes,
-        Ok(None) => return Err(refused("contract", "the core cannot read the contract")),
-        Err(Over(path)) => {
-            return Err(refused(
-                "contract",
-                format!("{path} holds more than {contract_budget} bytes"),
-            ))
-        }
-    };
-    Ok(Scanned {
-        profile: config.profile,
-        roots: config.roots,
-        namespace: config.namespace,
-        contract: (config.contract, contract),
-        request,
-        reply,
-        prepared,
-        collected,
-        validated,
-        implicit_test_exclusion: implicit,
-        root,
-    })
-}
-
-/// The descriptor of produced facts: what the Rust worker verifies (`ARCHKEEL_TYPE_REACH`).
-fn descriptor_of(made: &rustc_facts::FactsProduced) -> Value {
-    let configs: Vec<Value> = made
-        .runs
-        .iter()
-        .map(|run| json!({"name": run.config.cfg_name(), "dir": run.dir, "units": run.units, "seconds": run.elapsed.as_secs_f64()}))
-        .collect();
-    json!({"rustc": made.rustc, "target_triple": made.target_triple, "driver_sha256": made.driver_sha256, "cargo_lock_sha256": made.cargo_lock_sha256, "members": made.members, "configs": configs})
-}
-
-/// AD-1047: produce the compiler facts of the Rust workspace and write the descriptor that the Rust worker
-/// reads (`ARCHKEEL_TYPE_REACH`). A missing toolchain, a failed build or a failed check is written into the
-/// descriptor as its cause: the worker keeps every gap and says why. Only a descriptor that cannot be
-/// written refuses the scan, because the worker would then run without facts and without a reason.
-/// The reason why the facts may not be used: the compiler type reach is a premise (AD-1047), and a
-/// contract that does not declare it must not get a PASS that rests on it. `None` when it is declared.
-fn premise_missing(root: &Path, contract: &str) -> Option<String> {
-    let word = archkeel_facts::type_reach::PREMISE;
-    let read = std::fs::read(root.join(contract)).ok();
-    let parsed = read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    let premises = parsed
-        .as_ref()
-        .and_then(|c| c["declarations"]["premises"].as_array());
-    let declared = premises.is_some_and(|all| all.iter().any(|p| p["name"] == word));
-    (!declared).then(|| format!("the contract does not declare the premise {word}"))
-}
-
-/// AD-1130: the one operator permission to compile the scanned repository. Only the process
-/// environment can grant it. No file of the repository can, and the sealed Cargo run does not inherit it.
-pub(crate) const ALLOW_BUILD: &str = "ARCHKEEL_ALLOW_BUILD";
-
-/// The typed gap when the repository asks for compilation and the operator did not allow it.
-const NOT_ALLOWED: &str = "type reach not allowed by the operator";
-
-fn build_allowed() -> bool {
-    std::env::var_os(ALLOW_BUILD).is_some_and(|value| value == "1")
-}
-
-fn lock_facts_cache() -> Result<(PathBuf, std::fs::File), Refusal> {
-    let base = std::env::var_os("ARCHKEEL_FACTS_CACHE")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .map(|home| PathBuf::from(home).join(".cache/archkeel/rustc-facts"))
-        })
-        .ok_or_else(|| refused("type reach", "no cache directory: set ARCHKEEL_FACTS_CACHE"))?;
-    std::fs::create_dir_all(&base)
-        .map_err(|why| refused("type reach", format!("cannot create cache: {why}")))?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(base.join("work.lock"))
-        .map_err(|why| refused("type reach", format!("cannot open cache lock: {why}")))?;
-    lock.lock()
-        .map_err(|why| refused("type reach", format!("cannot lock cache: {why}")))?;
-    Ok((base, lock))
-}
-
 /// Build the embedded compiler driver before a scan and return its source digest.
 pub fn prepare_rustc_facts() -> Result<String, Refusal> {
-    let (base, _lock) = lock_facts_cache()?;
+    let base = facts_cache()?;
     let tools = rustc_facts::FactsTools::system();
     let channel = rustc_facts::channel()
         .ok_or_else(|| refused("type reach", "the driver has no toolchain pin"))?;
@@ -356,39 +183,202 @@ pub fn prepare_rustc_facts() -> Result<String, Refusal> {
     Ok(sha)
 }
 
-fn type_reach_descriptor(
-    root: &repository::Root,
-    config: &config::Config,
-) -> Result<(PathBuf, std::fs::File), Refusal> {
-    let (base, lock) = lock_facts_cache()?;
-    let manifest = config
-        .roots
-        .iter()
-        .map(|r| root.path().join(r).join("Cargo.toml"))
-        .find(|m| m.is_file())
-        .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let text = match premise_missing(root.path(), &config.contract) {
-        _ if !build_allowed() => {
-            json!({"unavailable": FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)})
+impl LanguagePrepared {
+    /// Run the collector for a prepared configuration.
+    pub fn collect(
+        self,
+        clock: Option<&impl Fn() -> Duration>,
+        explorer: bool,
+    ) -> Result<Scanned, Refusal> {
+        self.check_inputs()?;
+        let LanguagePrepared {
+            config,
+            root,
+            contract,
+            request,
+            implicit,
+            prepared,
+            producer,
+            ..
+        } = self;
+        let preparing = clock.map(|now| now());
+        let producer = producer.prepare(&root, &config);
+        let prepared = prepared
+            + clock
+                .zip(preparing)
+                .map_or(Duration::ZERO, |(now, start)| now() - start);
+        let receipt = request.request.clone();
+        let profile = config.profile;
+        let collected_reply = request.collect(
+            clock,
+            move |request| producer.language(profile, request, explorer),
+            |facts| {
+                crate::producer::check_at(
+                    facts,
+                    Some((&receipt.snapshot.root, config.exclude_test_sources)),
+                )
+            },
+        );
+        let (reply, collected, validated) = collected_reply?;
+        let bound = match config.profile {
+            Profile::Python => python::bound(&root, reply.reply()),
+            Profile::Dart => dart::bound(&root, reply.reply()),
+            Profile::TypeScript | Profile::Rust => Ok(()),
+        };
+        bound.map_err(|why| refused("collector", why))?;
+        Ok(Scanned {
+            profile: config.profile,
+            roots: config.roots,
+            namespace: config.namespace,
+            contract: contract.map(|files| files.file),
+            request: receipt,
+            reply,
+            prepared,
+            collected,
+            validated,
+            implicit_test_exclusion: implicit,
+            root,
+        })
+    }
+}
+
+fn language(profile: Profile) -> archkeel_facts::language::Language {
+    use archkeel_facts::language::Language;
+    match profile {
+        Profile::Python => Language::Python,
+        Profile::Dart => Language::Dart,
+        Profile::TypeScript => Language::TypeScript,
+        Profile::Rust => Language::Rust,
+    }
+}
+
+/// The configuration and contract read before the collector runs.
+pub struct LanguagePrepared {
+    config: config::Config,
+    /// The root contract and the reader for its mounts.
+    pub contract: Option<ContractFiles>,
+    /// The selected collector profile.
+    pub language: archkeel_facts::language::Language,
+    producer: producer::Plan,
+    root: repository::Root,
+    request: Prepared<Resolver, Scope>,
+    implicit: bool,
+    prepared: Duration,
+}
+
+/// An input failure or a rejected configuration that can still name a contract.
+#[derive(Debug)]
+pub enum PrepareError {
+    /// Preparation has no usable inputs.
+    Input(Refusal),
+    /// The configuration cannot run, independently of collection evidence.
+    Configuration {
+        /// The reason that the configuration cannot run.
+        refusal: Refusal,
+        /// The safely named contract, if available for validation.
+        contract: Option<ContractFiles>,
+    },
+}
+
+impl From<Refusal> for PrepareError {
+    fn from(refusal: Refusal) -> Self {
+        Self::Input(refusal)
+    }
+}
+
+impl LanguagePrepared {
+    /// Check the collector inputs after the contract has been validated.
+    pub fn check_inputs(&self) -> Result<(), Refusal> {
+        for relative in &self.config.roots {
+            if !self.root.is_dir_or_file(relative, true) {
+                return Err(refused(
+                    "config",
+                    format!("scan root is not a directory or file: {relative}"),
+                ));
+            }
         }
-        Some(why) => json!({"unavailable": FactsRefusal::new(RefusalCause::MissingPremise, why)}),
-        None => match if config.exclude_test_sources {
-            rustc_facts::FactsTools::system().produce_for_scope(root.path(), &manifest, &base, true)
-        } else {
-            rustc_facts::FactsTools::system().produce(root.path(), &manifest, &base)
-        } {
-            Err(cause) => json!({"unavailable": cause.refusal()}),
-            Ok(made) => descriptor_of(&made),
-        },
-    };
-    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let unique = COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let dir = base.join("descriptors");
-    let path = dir.join(format!("{}-{unique}.json", std::process::id()));
-    std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(&path, text.to_string()))
-        .map_err(|why| refused("type reach", format!("cannot write the descriptor: {why}")))?;
-    Ok((path, lock))
+        if self.config.profile == Profile::TypeScript && !self.root.is_file(&self.config.tsconfig) {
+            return Err(refused(
+                "config",
+                format!(
+                    "scan TypeScript config is not a file: {}",
+                    self.config.tsconfig
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Bind validated compiler requirements to the selected producer before collection.
+    pub fn bind_contract(&mut self, premise: bool, requirements: &[String]) -> Result<(), String> {
+        self.producer.bind(premise, requirements)
+    }
+
+    /// Read the language of validated collector facts.
+    pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
+        language(reply.reply().facts.profile)
+    }
+}
+
+impl LanguagePrepared {
+    /// Read the configuration and contract without running a collector.
+    pub fn prepare(
+        identity: &Identity<'_>,
+        contract_budget: Option<u64>,
+        clock: Option<&impl Fn() -> Duration>,
+        _explorer: bool,
+    ) -> Result<LanguagePrepared, PrepareError> {
+        let started = clock.map(|now| now());
+        built(test_features())?;
+        let root = root_of(identity)?;
+        let (root, config) = read_config(root, identity.config, contract_budget)?;
+        let root_text = root
+            .path()
+            .to_str()
+            .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
+        // Explorer changes the projection, not the Verification collection scope.
+        let implicit = false;
+        let head = git::head(root.path()).map_err(|why| refused("git head", why))?;
+        if let Some(claimed) = identity.git_head {
+            if head != claimed {
+                return Err(refused(
+                    "git head",
+                    format!("the shell names the commit {claimed}, and HEAD is {head}"),
+                )
+                .into());
+            }
+        }
+        repository::survey(&root).map_err(|why| refused("work budget", why))?;
+        let dirty = git::dirty(root.path()).map_err(|why| refused("dirty", why))?;
+        if identity.dirty.is_some_and(|claimed| claimed != dirty) {
+            return Err(refused("dirty", "the request differs from the repository").into());
+        }
+        let snapshot = Snapshot {
+            root: root_text.to_owned(),
+            git_head: head,
+            dirty: Dirty::Known(dirty),
+        };
+        let request = request(snapshot, &config);
+        let prepared = clock
+            .zip(started)
+            .map_or(Duration::ZERO, |(now, start)| now() - start);
+        let contract = config
+            .contract
+            .as_ref()
+            .zip(contract_budget)
+            .map(|(path, budget)| ContractFiles::read(root.clone(), path.clone(), budget))
+            .transpose()?;
+        Ok(LanguagePrepared {
+            contract,
+            language: language(config.profile),
+            producer: producer::Plan::new(&config),
+            root,
+            config,
+            request: Prepared::new(request),
+            implicit,
+            prepared,
+        })
+    }
 }
 
 /// A build of a collector with a test feature reads planted faults from the environment
@@ -417,69 +407,85 @@ fn root_of(identity: &Identity<'_>) -> Result<repository::Root, Refusal> {
     repository::Root::of(text).map_err(|why| refused("root", why))
 }
 
-/// The configuration at `path`, with the checks of `load_config` against the repository.
-fn read_config(root: &repository::Root, path: &str) -> Result<config::Config, Refusal> {
-    repository::safe_config(path)?;
+/// Carry the named contract even if the configuration cannot run.
+fn read_config(
+    root: repository::Root,
+    path: &str,
+    contract_budget: Option<u64>,
+) -> Result<(repository::Root, config::Config), PrepareError> {
+    repository::safe_config(path).map_err(|refusal| PrepareError::Configuration {
+        refusal,
+        contract: None,
+    })?;
     let payload = match root.read(path, repository::MAX_CONFIG_BYTES) {
         Ok(Some((_, payload))) => payload,
-        Ok(None) => return Err(refused("config", format!("cannot read {path}"))),
-        Err(Over(_)) => return Err(refused("config", format!("{path} is too large"))),
+        Ok(None) => return Err(refused("config", format!("cannot read {path}")).into()),
+        Err(Over(_)) => {
+            return Err(PrepareError::Configuration {
+                refusal: refused("config", format!("{path} is too large")),
+                contract: None,
+            })
+        }
     };
-    let config = config::parse(&payload, path).map_err(|refusal| match refusal {
-        config::Refused::Invalid(why) => refused("config", why),
-        config::Refused::Unsupported(part, why) => refused(part, why),
-    })?;
-    for relative in &config.roots {
-        if !root.is_dir_or_file(relative, true) {
-            return Err(refused(
-                "config",
-                format!("scan root is not a directory or file: {relative}"),
-            ));
+    match config::parse(&payload, path, contract_budget.is_some()) {
+        Ok(config) => Ok((root, config)),
+        Err(config::Rejected { reason, contract }) => {
+            let refusal = match reason {
+                config::Refused::Invalid(why) => refused("config", why),
+                config::Refused::Unsupported(part, why) => refused(part, why),
+            };
+            let contract = contract
+                .zip(contract_budget)
+                .map(|(path, budget)| ContractFiles::read(root, path, budget))
+                .transpose()?;
+            Err(PrepareError::Configuration { refusal, contract })
         }
     }
-    if !root.is_file(&config.contract) {
-        let reason = format!("scan contract is not a file: {}", config.contract);
-        return Err(refused("config", reason));
-    }
-    if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
-        let reason = format!("scan TypeScript config is not a file: {}", config.tsconfig);
-        return Err(refused("config", reason));
-    }
-    Ok(config)
 }
 
-/// The request that the shell sends to a bundled collector (`observer_for`,
-/// `collection_request`, `ProcessCollector`): 8.0.0, or 9.0.0 with the test scope. A Python
-/// request is 10.0.0 and always states its test scope (AD-450).
-fn request(identity: &Identity<'_>, config: &config::Config) -> Value {
-    let mut scope = json!({"roots": config.roots, "namespace": config.namespace});
-    let version = if config.profile == Profile::Python {
-        scope["exclude_test_sources"] = Value::Bool(config.exclude_test_sources);
-        "10.0.0"
-    } else if config.exclude_test_sources {
-        scope["exclude_test_sources"] = Value::Bool(true);
-        "9.0.0"
-    } else {
-        "8.0.0"
+/// Build the request and its scope from the verified snapshot and configuration.
+fn request(snapshot: Snapshot, config: &config::Config) -> Request {
+    let version = match (config.profile, config.exclude_test_sources) {
+        (Profile::Python, _) => Version::V10,
+        (_, true) => Version::V9,
+        (_, false) => Version::V8,
     };
-    let mut resolver = match config.profile {
-        Profile::Rust => json!({"language": "rust"}),
-        Profile::Python => python::resolver(),
-        Profile::Dart => dart::resolver(),
-        _ => json!({"language": "typescript", "tsconfig": config.tsconfig}),
+    let resolver = match config.profile {
+        Profile::Rust => Resolver::Rust(RustSettings {}),
+        Profile::Python => Resolver::Python(PythonSettings {
+            phase: PythonPhase::Imports,
+            import_roots_ambiguous: config.import_roots_ambiguous,
+            python: config.python.clone(),
+            interpreter: None,
+        }),
+        Profile::Dart => Resolver::Dart(DartSettings {}),
+        Profile::TypeScript => Resolver::TypeScript(TypeScriptSettings {
+            tsconfig: config.tsconfig.clone(),
+            bundler: config.bundler,
+            assembly: config
+                .assembly_manifest
+                .as_ref()
+                .zip(config.assembly_page.as_ref())
+                .map(
+                    |(manifest, page)| archkeel_facts::request::TypeScriptAssembly {
+                        manifest: manifest.clone(),
+                        page: page.clone(),
+                    },
+                ),
+        }),
     };
-    if config.bundler {
-        resolver["bundler"] = Value::Bool(true);
+    Request {
+        protocol_version: version,
+        snapshot,
+        scope: Scope {
+            roots: config.roots.clone(),
+            namespace: config.namespace.clone(),
+            exclude_test_sources: version
+                .has_test_scope()
+                .then_some(config.exclude_test_sources),
+        },
+        resolver,
     }
-    if config.import_roots_ambiguous {
-        resolver["import_roots_ambiguous"] = Value::Bool(true);
-    }
-    json!({
-        "protocol_version": version,
-        "snapshot": {"root": identity.root, "git_head": identity.git_head, "dirty": identity.dirty},
-        "scope": scope,
-        "resolver": resolver,
-    })
 }
 
 #[cfg(test)]

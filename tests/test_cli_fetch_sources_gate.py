@@ -27,6 +27,7 @@ def test_a_change_that_can_alter_a_real_project_fetches_its_source() -> None:
     for path in (
         "native/python/src/survey/hazards_comprehension.rs",
         "native/dart/src/lib.rs",
+        "tools/rustc-facts/src/main.rs",
         "fixtures/matrix.json",
         "fixtures/N-fastapi-realworld/SOURCE.json",
         "tools/fixture_source.py",

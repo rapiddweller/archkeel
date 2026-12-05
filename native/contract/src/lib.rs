@@ -17,7 +17,6 @@
 
 #[macro_use]
 mod macros;
-mod boundary;
 mod catalog;
 pub use catalog::{
     declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
@@ -41,13 +40,11 @@ mod json;
 mod model;
 mod model_constructs;
 mod model_declarations;
-mod model_rules;
 mod model_uml;
 mod names;
 mod paths;
 pub mod policy;
 mod premises;
-mod python_rules;
 mod read;
 mod rule;
 mod rules;
@@ -57,7 +54,6 @@ mod uml;
 mod uml_merge;
 mod unused_public;
 mod version;
-mod window_approval;
 /// The typed declaration of a reviewed set of runtime windows.
 pub mod window_patterns;
 mod words;
@@ -66,7 +62,9 @@ pub use canonical::canonical_bytes;
 #[cfg(test)]
 pub(crate) use canonical::canonical_digest;
 pub use contract::parse;
-pub use document::{declared_premises, Contract, ParsedContract};
+#[cfg(feature = "test-parse-count")]
+pub use contract::parse_count;
+pub use document::{declared_premise_id, declared_premises, Contract, ParsedContract};
 pub(crate) use error::ErrorKind;
 pub use graph::uml_target_id;
 pub use graph_link::bare_reference;
@@ -76,12 +74,8 @@ pub use model::{
     Package, RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation, SourceRule,
     TargetKind,
 };
-pub use model_constructs::{ConstructSelector, ForbiddenConstruct};
+pub use model_constructs::{ConstructKind, ConstructSelector, ForbiddenConstruct};
 pub use model_declarations::BudgetName;
-pub use model_rules::{
-    BoundaryAllowance, BoundaryTypes, CallOwner, ForbiddenCallArgument, ProtocolDeclarations,
-    ProtocolRole, ProtocolSelector, ProtocolVisibility, SymbolClassKind, SymbolPlacement,
-};
 pub use model_uml::{
     CompletenessMode, Entity, EntityKind, ModifierKind, ParameterKind, PresenceKind, Relationship,
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
@@ -93,4 +87,3 @@ pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};
 pub use version::ContractVersion;
-pub use window_approval::WindowApproval;

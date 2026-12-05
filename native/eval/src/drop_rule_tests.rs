@@ -53,7 +53,7 @@ fn a_planted_allowed_gap_on_a_profile_whose_host_keeps_it_holds_its_readings_and
     // The gap holds the run, but the target has no return path at either level.
     let shown = [format!("{} -> {PAGE}", MAIN.0)];
     let found = run(unchanged, gap(MAIN.0, PAGE), rooted()).unwrap_or_else(failed);
-    assert_eq!(word(&found, "REQUIRES"), "PASS");
+    assert_eq!(word(&found, "REQUIRES"), "UNKNOWN");
     assert!(run_held(&found, &texts(&shown)));
     for rule in [
         "COMPONENT-CYCLES",
@@ -69,14 +69,15 @@ fn a_planted_allowed_gap_on_a_profile_whose_host_keeps_it_holds_its_readings_and
 }
 
 #[test]
-fn a_gap_that_the_drop_rule_drops_and_no_rule_reads_passes_each_rule_and_the_run() {
+fn a_gap_that_the_drop_rule_drops_can_hide_a_private_name() {
     let found = run(
         unchanged,
         both(dropping, gap(MAIN.0, PAGE)),
         dropping_settings(),
     )
     .unwrap_or_else(failed);
-    assert!(all_pass(&found), "{found:?}");
+    assert_eq!(word(&found, "REQUIRES"), "UNKNOWN");
+    assert!(found.1.is_err(), "{found:?}");
     let clean = run(unchanged, dropping, dropping_settings()).unwrap_or_else(failed);
     assert!(all_pass(&clean), "{:?}", clean.0);
 }
@@ -179,12 +180,11 @@ fn a_gap_along_a_requires_that_closes_a_component_cycle_is_kept() {
 }
 
 #[test]
-fn a_gap_from_a_module_that_the_scan_did_not_see_holds_every_rule() {
-    // Review S1 (c): the source end is outside the reply, the target end is a module of it.
+fn an_unseen_source_holds_edge_readers_and_assignment_but_not_layout() {
+    // AD-2260: the missing source can hide an assignment violation, but the pair is not layout evidence.
     let shown = [format!("shop.nowhere -> {}", MAIN.0)];
     let found = run(unchanged, gap("shop.nowhere", MAIN.0), rooted()).unwrap_or_else(failed);
     for rule in [
-        "LAYOUT",
         "ASSIGNMENT",
         "EXTERNAL-SHOP",
         "DOMAIN-NO-DATA",
@@ -196,4 +196,5 @@ fn a_gap_from_a_module_that_the_scan_did_not_see_holds_every_rule() {
             found.0.get(rule)
         );
     }
+    assert_eq!(found.0["LAYOUT"], ("PASS".to_owned(), None));
 }

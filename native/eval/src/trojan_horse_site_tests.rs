@@ -38,7 +38,7 @@ fn an_edit_above_the_site_moves_the_line_and_a_declaration_with_a_scope_still_ap
     )]);
     assert_eq!(found.applied, ["D-EVAL"], "{:?}", found.problems);
     assert!(found.problems.is_empty());
-    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "PASS");
+    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "UNKNOWN");
     // Without a scope the line must still be exact: the old declaration does not apply.
     let strict = run(vec![declared("D-EVAL", json!({"line": 99}), &[])]);
     assert!(strict.applied.is_empty());
@@ -69,9 +69,9 @@ fn a_site_that_moved_to_another_function_is_a_named_gap_that_lists_the_sites() {
 }
 
 #[test]
-fn a_scope_that_holds_more_sites_than_declared_needs_the_line_or_the_count() {
+fn an_ambiguous_legacy_scope_needs_an_exact_line() {
     let stale_hint = declared("D-EVAL", json!({"scope": "Calc.run", "line": 50}), &[]);
-    let found = run_with(vec![stale_hint.clone()], calc_sites(&[7, 9]));
+    let found = run_with(vec![stale_hint], calc_sites(&[7, 9]));
     assert!(found.applied.is_empty());
     assert_eq!(
         found.problems,
@@ -83,25 +83,43 @@ fn a_scope_that_holds_more_sites_than_declared_needs_the_line_or_the_count() {
         run_with(vec![by_line], calc_sites(&[7, 9])).applied,
         ["D-EVAL"]
     );
-    // The count says that the declaration holds for both, wherever they are.
-    let mut counted = stale_hint;
-    counted["count"] = json!(2);
-    let found = run_with(vec![counted.clone()], calc_sites(&[7, 9]));
-    assert_eq!(found.applied.len(), 2, "{:?}", found.problems);
-    // A third site in the scope makes the number differ: the declaration is reviewed again.
-    let found = run_with(vec![counted.clone()], calc_sites(&[7, 9, 11]));
-    assert!(found.applied.is_empty());
+}
+
+#[test]
+fn a_legacy_count_cannot_supply_a_declared_edge_or_narrow_a_gap() {
+    for (count, lines) in [(1, &[7][..]), (2, &[7, 9][..]), (2, &[8, 10][..])] {
+        let counted = declared(
+            "D-EVAL",
+            json!({"scope": "Calc.run", "line": 7, "count": count}),
+            &["shop.src.data"],
+        );
+        let observed = run_with(Vec::new(), calc_sites(lines));
+        let found = run_with(vec![counted], calc_sites(lines));
+        assert!(found.applied.is_empty());
+        assert_eq!(found.rules, observed.rules);
+        assert!(found.attributed.is_empty());
+        assert_eq!(
+            found.problems,
+            [("D-EVAL".to_owned(), TrojanHorseProblem::LegacyCount)]
+        );
+    }
+}
+
+#[test]
+fn a_refused_count_does_not_conflict_with_one_legacy_site() {
+    let counted = declared(
+        "D-COUNT",
+        json!({"scope": "Calc.run", "line": 7, "count": 2}),
+        &["shop.src.data"],
+    );
+    let single = declared("D-SITE", json!({"scope": "Calc.run", "line": 7}), &[]);
+    let found = run_with(vec![counted, single], calc_sites(&[7, 9]));
+    assert_eq!(found.applied, ["D-SITE"]);
+    assert!(found.attributed.is_empty());
     assert_eq!(
         found.problems,
-        [("D-EVAL".to_owned(), TrojanHorseProblem::Ambiguous(3))]
+        [("D-COUNT".to_owned(), TrojanHorseProblem::LegacyCount)]
     );
-    // A deleted site makes the number smaller: no match, no silent PASS.
-    let found = run_with(vec![counted], calc_sites(&[7]));
-    assert!(found.applied.is_empty());
-    assert!(matches!(
-        found.problems.as_slice(),
-        [(_, TrojanHorseProblem::Unmatched(_))]
-    ));
 }
 
 /// One `eval` site of `Calc.run` at line 7 that states the statement hash `hash`.
@@ -167,7 +185,10 @@ fn a_record_with_a_scope_and_no_statement_is_invalid_and_never_applies() {
             TrojanHorseProblem::ScopeWithoutStatement
         )]
     );
-    assert_eq!(found.problems[0].1.code(), "trojan_horse_reach.invalid");
+    assert_eq!(
+        found.problems[0].1.code().as_str(),
+        "trojan_horse_reach.invalid"
+    );
     assert!(found.problems[0].1.text().contains("Add the `statement`"));
     // A record with a line only keeps the exact-line match.
     let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[])]);

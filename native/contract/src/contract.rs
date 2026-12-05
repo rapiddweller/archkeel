@@ -8,17 +8,16 @@
 use crate::budgets::check_interface_budgets;
 use crate::component::parse_component;
 use crate::declarations::{
-    budgets, capabilities, declarations_object, finish, later_records, record_ids, Records,
+    budgets, declarations_object, finish, later_records, record_ids, Records,
 };
 use crate::document::{classify, Contract, ParsedContract};
 use crate::error::{invalid, ErrorKind, ParseError, Parsed};
 use crate::graph::check_declared_graph;
-use crate::json::{read, Json};
+use crate::json::{field, read, Json};
 use crate::model::{Component, ComponentLabel, ContractDigest, ItemId};
-use crate::model_declarations::Capability;
 use crate::read::{fields, given, nonempty, present, repeats};
 use crate::rule::{head_of, Rule};
-use crate::rules::{check_boundary_features, check_rule_features, parse_rule, rule_kind};
+use crate::rules::{check_rule_features, parse_rule, rule_kind};
 use crate::version::{version_of, ContractVersion};
 
 /// Parse contract bytes. The bytes are the whole file; this crate reads no file. A contract whose
@@ -28,9 +27,22 @@ pub fn parse(bytes: &[u8]) -> Result<ParsedContract, ParseError> {
     parse_file(bytes).map(classify)
 }
 
+#[cfg(feature = "test-parse-count")]
+thread_local! {
+    static PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The number of parser calls on this test thread.
+#[cfg(feature = "test-parse-count")]
+pub fn parse_count() -> usize {
+    PARSES.get()
+}
+
 /// Parse the bytes of one contract file, without its inside tree. The digest of the contract is
 /// the SHA-256 of these bytes. The tree assembly reads each file of the tree with this function.
 pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
+    #[cfg(feature = "test-parse-count")]
+    PARSES.with(|count| count.set(count.get() + 1));
     let raw = read(bytes)?;
     let root = fields(
         &raw,
@@ -38,6 +50,7 @@ pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
         &["$schema", "declarations"],
         "contract",
     )?;
+    reject_retired(root)?;
     let version = schema_version(present(root, "schema_version", "contract")?)?;
     let (Json::Array(components_raw), Json::Array(rules_raw)) = (
         present(root, "components", "contract")?,
@@ -48,13 +61,11 @@ pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
     let declared = given(root, "declarations")
         .map(declarations_object)
         .transpose()?;
-    let capabilities = declared.map(capabilities).transpose()?.unwrap_or_default();
     let components = components_raw
         .iter()
         .enumerate()
         .map(|(index, value)| parse_component(value, &format!("components[{index}]"), version))
         .collect::<Parsed<Vec<_>>>()?;
-    check_namespaces(&components)?;
     let records = declared
         .map(|object| later_records(object, version))
         .transpose()?;
@@ -63,12 +74,12 @@ pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
     check_rule_components(&components, &rules)?;
     let (facades, pairs) = records.as_ref().map(budgets).unwrap_or_default();
     check_interface_budgets(&components, &rules, facades, pairs)?;
-    check_unique_ids(&capabilities, &components, records.as_ref(), &rules)?;
+    check_unique_ids(&components, records.as_ref(), &rules)?;
     let schema = given(root, "$schema")
         .map(|value| nonempty(value, "contract.$schema"))
         .transpose()?;
     let declarations = match (declared, records) {
-        (Some(object), Some(records)) => Some(finish(object, capabilities, records)?),
+        (Some(object), Some(records)) => Some(finish(object, records)?),
         _ => None,
     };
     if let Some(declarations) = &declarations {
@@ -87,7 +98,79 @@ pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
     })
 }
 
-/// The rule kinds, the feature gates, each rule and the gates of the boundary positions.
+fn reject_retired(root: &crate::json::Object) -> Parsed<()> {
+    let fields = [
+        (true, "role", "express boundaries with requires and public"),
+        (true, "namespace", "use packages for component ownership"),
+        (
+            true,
+            "capability_id",
+            "document the capability outside the contract",
+        ),
+        (
+            false,
+            "spot_owners",
+            "document ownership outside the contract",
+        ),
+        (false, "paths", "express written dependencies with requires"),
+        (
+            false,
+            "modules",
+            "express ownership with packages and exact_modules",
+        ),
+        (
+            false,
+            "public_commands",
+            "document commands outside the contract",
+        ),
+        (
+            false,
+            "review_scopes",
+            "use rule selectors for checked scope",
+        ),
+        (
+            false,
+            "capabilities",
+            "document capabilities outside the contract",
+        ),
+        (
+            false,
+            "context_roots",
+            "use scan roots to set the checked scope",
+        ),
+        (
+            false,
+            "context_roots_provenance",
+            "document scan roots outside the contract",
+        ),
+    ];
+    let components = match field(root, "components") {
+        Some(Json::Array(items)) => items.as_slice(),
+        _ => &[],
+    };
+    let declarations = match field(root, "declarations") {
+        Some(Json::Object(item)) => Some(item),
+        _ => None,
+    };
+    for (component_field, name, hint) in fields {
+        let found = if component_field {
+            components
+                .iter()
+                .any(|value| matches!(value, Json::Object(item) if field(item, name).is_some()))
+        } else {
+            declarations.is_some_and(|item| field(item, name).is_some())
+        };
+        if found {
+            return Err(crate::error::ParseError {
+                kind: crate::error::ErrorKind::Retired,
+                message: format!("{name}: removed in 5.0; {hint}"),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Check the rule kinds and feature gates before parsing the rule bodies.
 fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
     let kinds = rules_raw
         .iter()
@@ -95,14 +178,12 @@ fn parse_rules(version: ContractVersion, rules_raw: &[Json]) -> Parsed<Vec<Rule>
         .map(|(index, value)| rule_kind(value, &format!("rules[{index}]")))
         .collect::<Parsed<Vec<_>>>()?;
     check_rule_features(version, rules_raw, &kinds)?;
-    let rules = rules_raw
+    rules_raw
         .iter()
         .zip(&kinds)
         .enumerate()
         .map(|(index, (value, kind))| parse_rule(value, &format!("rules[{index}]"), *kind))
-        .collect::<Parsed<Vec<_>>>()?;
-    check_boundary_features(version, &rules)?;
-    Ok(rules)
+        .collect()
 }
 
 /// Any failure to read the version is a version error, as in Python.
@@ -115,26 +196,6 @@ fn schema_version(raw: &Json) -> Parsed<ContractVersion> {
         kind: ErrorKind::Version,
         message: format!("contract.schema_version {raw:?} is not a known version"),
     })
-}
-
-/// A namespace must be a package of exactly one component.
-fn check_namespaces(components: &[Component]) -> Parsed<()> {
-    for component in components {
-        let Some(namespace) = &component.namespace else {
-            continue;
-        };
-        let owners = components
-            .iter()
-            .filter(|other| other.packages.contains(namespace))
-            .count();
-        if owners != 1 {
-            return Err(invalid(format!(
-                "component {:?}.namespace must identify one component package",
-                component.label.0
-            )));
-        }
-    }
-    Ok(())
 }
 
 fn input(pointer: String, message: String) -> ParseError {
@@ -203,16 +264,14 @@ fn check_rule_components(components: &[Component], rules: &[Rule]) -> Parsed<()>
     Ok(())
 }
 
-/// Each id of the contract is unique: capabilities, components, the records of the declarations,
+/// Each id of the contract is unique: components, the records of the declarations,
 /// rules, and the entities and relationships of the UML Target.
 fn check_unique_ids(
-    capabilities: &[Capability],
     components: &[Component],
     records: Option<&Records>,
     rules: &[Rule],
 ) -> Parsed<()> {
-    let mut ids: Vec<&ItemId> = capabilities.iter().map(|item| &item.id).collect();
-    ids.extend(components.iter().map(|component| &component.id));
+    let mut ids: Vec<&ItemId> = components.iter().map(|component| &component.id).collect();
     if let Some(records) = records {
         ids.extend(record_ids(records));
     }

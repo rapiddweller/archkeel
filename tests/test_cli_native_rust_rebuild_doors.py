@@ -1,0 +1,114 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Compiler-bound Rust door consumers (AD-2260)."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+from rust_repository import component, repository, rule, validate
+from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
+
+pytestmark = needs_rustc_dev
+
+
+@pytest.mark.parametrize(
+    ("body", "a_needs", "c_needs", "denied", "line"),
+    [
+        ("drop(crate::c::make());", ("c",), (), ("c", "b"), 1),
+        ("let value = crate::c::make(); value.method();", ("c",), ("b",), ("a", "b"), 1),
+        ("crate::c::opaque().run();", ("c",), ("b",), ("a", "b"), 2),
+        ("crate::c::generic(crate::c::make());", ("c",), (), ("c", "b"), 2),
+    ],
+)
+@pytest.mark.parametrize("grant", [False, True])
+def test_written_doors_use_the_compiler_owner(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    body: str,
+    a_needs: tuple[str, ...],
+    c_needs: tuple[str, ...],
+    denied: tuple[str, str],
+    line: int,
+    grant: bool,
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+
+    def part(name: str, needs: tuple[str, ...]) -> dict:
+        module = f"native.app.{name}"
+        return {
+            **component(name, "app", needs),
+            "packages": [],
+            "exact_modules": [module],
+            "public": [module],
+        }
+
+    a_source = f"pub fn run() {{ {body} }}\n"
+    if "opaque" in body:
+        a_source = "use crate::b::Run;\n" + a_source
+    c_source = "pub fn make() -> crate::b::T { crate::b::T }\n"
+    if "opaque" in body:
+        c_source += "pub fn opaque() -> impl crate::b::Run { make() }\n"
+    if "generic" in body:
+        c_source += "pub fn generic<X: crate::b::Run>(x: X) { x.run(); }\n"
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod c;\n",
+            "crates/app/src/a.rs": a_source,
+            "crates/app/src/b.rs": (
+                "pub struct T;\npub trait Run { fn run(&self); }\n"
+                "impl Run for T { fn run(&self) {} }\nimpl T { pub fn method(&self) {} }\n"
+            ),
+            "crates/app/src/c.rs": c_source,
+        },
+        components=(
+            component("base", "base_crate"),
+            {
+                **component("root", "app", ("a", "b", "c")),
+                "packages": [],
+                "exact_modules": ["native.app", "native.app.cargo_toml"],
+            },
+            part("a", ("b", "c") if grant else a_needs),
+            part("b", ()),
+            part("c", ("b",) if grant else c_needs),
+        ),
+        rules=(rule("REQUIRES", "complete_requires"), rule("INTERFACE", "interface_boundary")),
+        type_reach=True,
+    )
+    subprocess.run(
+        [
+            "cargo",
+            "check",
+            "--offline",
+            "--locked",
+            "--manifest-path",
+            str(root / "crates/Cargo.toml"),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    frame = validate(root)["frame"]
+    if "opaque" in body or "generic" in body:
+        # AD-2403: an open `T` or `impl Trait` binds to the trait item; `b` publishes its module.
+        assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
+        assert frame["rules"]["REQUIRES"][1] == ("PASS" if grant else "FAIL"), frame["explained"]
+        return
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
+    if grant:
+        assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+        return
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    source, target = (f"native.app.{name}" for name in denied)
+    rows = [
+        r for r in frame["details"]["REQUIRES"] if (r["source"], r["target"]) == (source, target)
+    ]
+    assert any(frame["locations"][e]["line"] == line for r in rows for e in r["evidence"])
+    if "method" not in body and "opaque" not in body:
+        assert not any(
+            r["source"] == "native.app.a" and r["target"] == "native.app.b"
+            for r in frame["details"]["REQUIRES"]
+        )

@@ -13,11 +13,11 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-_FORMAT = 9
-_READABLE_FORMATS = {3, 4, 5, 6, 7, 8, _FORMAT}
+_FORMAT = 17
 _PAGE = 4096
 CACHE_BYTES = 1024**3
 _KEY = re.compile(r"[0-9a-f]{64}")
+_SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
 
 
 @dataclass(frozen=True)
@@ -70,16 +70,23 @@ def repository_writer(path: Path) -> Iterator[None]:
 
 
 @contextmanager
+def snapshot_lease(path: Path) -> Iterator[None]:
+    """Keep one snapshot generation from eviction."""
+    with _lock(_lease(path), exclusive=False, timeout=5):
+        yield
+
+
+@contextmanager
 def open_snapshot(
     path: Path, identity: SnapshotIdentity | None = None
 ) -> Iterator[sqlite3.Connection]:
     """Pin a published snapshot and verify its format and optional expected identity."""
-    with _lock(_lease(path), exclusive=False, timeout=5):
+    with snapshot_lease(path):
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
             connection.row_factory = sqlite3.Row
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in _READABLE_FORMATS:
+            if version != _FORMAT:
                 raise ValueError("unsupported Explorer snapshot format")
             row = connection.execute(
                 "SELECT revision, contract, source, coverage FROM snapshot WHERE complete=1"
@@ -87,8 +94,9 @@ def open_snapshot(
             if row is None or not row["coverage"]:
                 raise ValueError("incomplete Explorer snapshot")
             actual = SnapshotIdentity(row["revision"], row["contract"], row["source"])
+            named = _SNAPSHOT.fullmatch(path.stem)
             if (identity is not None and identity != actual) or (
-                _KEY.fullmatch(path.stem) and path.stem != actual.key(version)
+                named is not None and named.group(1) != actual.key(version)
             ):
                 raise ValueError("Explorer snapshot identity mismatch")
             yield connection
@@ -102,7 +110,7 @@ def _evict(root: Path, keep: Path, needed: int) -> int:
     candidates = [
         item
         for item in root.glob("*/*.sqlite3")
-        if item != keep and _KEY.fullmatch(item.parent.name) and _KEY.fullmatch(item.stem)
+        if item != keep and _KEY.fullmatch(item.parent.name) and _SNAPSHOT.fullmatch(item.stem)
     ]
     ordered = sorted((item.stat().st_mtime_ns, item) for item in candidates)
     # Keep this repository usable if a larger replacement still exceeds the budget.
@@ -161,10 +169,11 @@ def publish_snapshot(
     *,
     max_bytes: int = CACHE_BYTES,
 ) -> None:
-    """Reuse a matching snapshot or publish a completed private build within the global cap."""
+    """Publish a completed private build within the global cap."""
     if not coverage or max_bytes < _PAGE:
         raise ValueError("missing coverage or invalid Explorer snapshot cache budget")
-    if _KEY.fullmatch(path.stem) and path.stem != identity.key():
+    named = _SNAPSHOT.fullmatch(path.stem)
+    if named is not None and named.group(1) != identity.key():
         raise ValueError("Explorer snapshot path and identity mismatch")
     root = _root(path)
     root.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -172,9 +181,6 @@ def publish_snapshot(
     with _lock(root / ".publisher", exclusive=True, timeout=30):
         temp = root / ".building.sqlite3"
         temp.unlink(missing_ok=True)
-        if path.is_file():
-            with open_snapshot(path, identity):
-                return
         available = max_bytes - _usage(root)
         try:
             while True:
@@ -194,6 +200,10 @@ def publish_snapshot(
                     if not reclaimed:
                         raise
                     available += reclaimed
-            temp.replace(path)
+            if path.exists():
+                with _lock(_lease(path), exclusive=True, timeout=30):
+                    temp.replace(path)
+            else:
+                temp.replace(path)
         finally:
             temp.unlink(missing_ok=True)

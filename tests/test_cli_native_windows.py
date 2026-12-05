@@ -17,6 +17,23 @@ def _project(root: Path, source: str) -> Path:
     return amend(root, lambda contract: contract.update(components=[component("app", ["app"])]))
 
 
+def test_table_driven_import_is_a_window_at_the_call(release_core: Path, tmp_path: Path):
+    source = (
+        "from importlib import import_module\n"
+        "T = {'service': 'app.service'}\n"
+        "def __getattr__(name):\n"
+        "    return import_module(T[name])\n"
+    )
+    root = _project(tmp_path, source)
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"][WINDOWS][1] == "FAIL"
+    assert any(
+        "dynamic_import" in window["cause"]
+        and any(frame["locations"][site]["line"] == 4 for site in window["evidence"])
+        for window in frame["windows"][WINDOWS]
+    )
+
+
 @pytest.mark.parametrize("violation", [False, True])
 def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, violation: bool):
     written = "import app.service\n" if violation else "import os\n"
@@ -26,13 +43,16 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
     result = verdict(release_core, root)
     frame = result["frame"]
     assert rows(result)["FORBID"] == ("FAIL" if violation else "PASS")
-    assert rows(result)[WINDOWS] == "UNKNOWN"
-    assert result["exit_code"] == (1 if violation else 2)
-    assert frame["status"] == ("FAIL" if violation else "UNKNOWN")
+    assert rows(result)[WINDOWS] == "FAIL"
+    assert result["exit_code"] == 1
+    assert frame["status"] == "FAIL"
     [window] = frame["windows"][WINDOWS]
     assert window["diagnosis"] == "runtime_selection"
     assert frame["rule_windows"]["FORBID"] == {"count": 1, "ids": [window["id"]]}
     [site] = window["evidence"]
+    assert frame["violations"][WINDOWS] == 1
+    [detail] = frame["details"][WINDOWS]
+    assert detail["source"] == window["id"] and detail["evidence"] == window["evidence"]
     assert frame["locations"][site]["path"] == "src/app/client.py"
     assert frame["locations"][site]["line"] == 3
     assert window["cause"] and window["action"]
@@ -41,6 +61,11 @@ def test_open_loader_and_written_import(release_core: Path, tmp_path: Path, viol
         assert "FORBID: PASS (doors), windows: 1" in text
         assert "src/app/client.py:3" in text
         assert "Diagnosis: runtime_selection" in text
+        line = next(line for line in text.splitlines() if window["cause"] in line)
+        assert "src/app/client.py:3" in line
+        assert "Diagnosis: runtime_selection" in line
+        assert "Make it a door:" in line
+        assert "approve it in the contract with a reason" in line
 
 
 def test_missing_input_does_not_pass_the_door(release_core: Path, tmp_path: Path):
@@ -56,10 +81,11 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     root = _project(tmp_path, "import app.missing\ndef load(name):\n    return __import__(name)\n")
     result = verdict(release_core, root)
     frame = result["frame"]
-    assert rows(result)["FORBID"] == rows(result)[WINDOWS] == "UNKNOWN"
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)[WINDOWS] == "FAIL"
     assert "the code of every module" in frame["explained"]["FORBID"]
     assert frame["rule_windows"]["FORBID"]["count"] == 1
-    assert result["exit_code"] == 2
+    assert result["exit_code"] == 1
     audit = frame["explain"]["audit"]
     records = [row for page in audit["pages"] for row in page]
     assert len(records) == audit["total"]
@@ -70,7 +96,8 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     assert original["diagnosis"] == "runtime_selection"
     assert window["first_action"] == original["action"]
     assert (
-        original["action"] == "Make it a door: replace the runtime effect with written structure."
+        original["action"] == "Make it a door: replace the runtime effect with written structure. "
+        "Or approve it in the contract with a reason."
     )
     assert "app.missing" in missing["blocker"]
     assert missing["first_action"].startswith("Provide the missing input")
@@ -86,3 +113,14 @@ def test_no_open_window_passes(release_core: Path, tmp_path: Path):
     assert rows(result)[WINDOWS] == "PASS"
     assert result["frame"]["windows"][WINDOWS] == []
     assert result["exit_code"] == 0
+    row = next(row for row in result["rule_verdicts"] if row["rule"] == WINDOWS)
+    assert row["label"] == "PASS" and row["premise_ids"] == []
+
+
+def test_unread_source_keeps_an_empty_inventory_unknown(release_core: Path, tmp_path: Path):
+    root = _project(tmp_path, "def broken(:\n")
+    result = verdict(release_core, root)
+    frame = result["frame"]
+    assert frame["windows"][WINDOWS] == []
+    assert frame["window_inventory"][WINDOWS]["complete"] is False
+    assert rows(result)[WINDOWS] == "UNKNOWN"

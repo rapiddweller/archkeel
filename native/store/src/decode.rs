@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The zlib frame of a protocol 8 or 9 reply, as `facts_codec.decode_response` reads it.
+//! The zlib frame of a collector reply or saved observation.
 
 use std::io::{BufReader, Read};
 
@@ -19,7 +19,7 @@ const ZLIB_CMF: u8 = 0x78;
 pub(crate) fn reply(payload: &[u8], limit: u64) -> Result<Reply, String> {
     if payload.first() != Some(&ZLIB_CMF) {
         return Err(
-            "the store reads only the compressed replies of protocols 8.0.0 and 9.0.0".to_owned(),
+            "the store reads only the compressed replies of supported protocols".to_owned(),
         );
     }
     let mut decoder = ZlibDecoder::new(payload);

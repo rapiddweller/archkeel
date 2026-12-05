@@ -15,13 +15,14 @@
 //! A macro body is not an import of the edges, the cycles or the ranks (AD-349). It stays as a
 //! row of its own (`MacroBody`): the fan counts of the modules read it (`count_macro_bodies`).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::data::TrojanHorseForm;
-use archkeel_facts::envelope::{Facts, FileFact, Target};
-use archkeel_facts::profile_traits::{AnalysisCapabilities, TargetMarks};
+use archkeel_facts::envelope::{Facts, Target};
+use archkeel_facts::profile_traits::TargetMarks;
 use archkeel_facts::vocab::RouteWithheld;
 use archkeel_facts::ImportFact;
+
+use crate::causes_interface::{HeldImport, InterfaceGap};
 
 #[path = "import_resolution.rs"]
 mod resolution;
@@ -39,54 +40,8 @@ pub enum Resolved {
     Builtin,
 }
 
-/// What a record states about publication: the route of its name (AD-504, AD-604), the name
-/// that it publishes outside the package of its module (AD-608), and whether it receives a
-/// publication of another crate of the workspace (AD-622).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Published {
-    pub(crate) chain: Vec<String>,
-    pub(crate) complete: bool,
-    pub(crate) module_namespace: bool,
-    pub(crate) needs_item_route_end: bool,
-    pub(crate) outside: Option<String>,
-    pub(crate) other_crate: bool,
-    pub(crate) withheld: Option<(RouteWithheld, Option<String>)>,
-    pub(crate) hops: Vec<String>,
-}
-
-impl Published {
-    fn of(fact: &ImportFact, analysis: AnalysisCapabilities) -> Self {
-        let data = fact.data();
-        let needs_item_route_end = analysis.explicit_item_route_end
-            && data.symbol.as_deref().is_some_and(|name| name != "*");
-        let chain = data.reexport_chain.clone().unwrap_or_default();
-        let withheld = data.withheld();
-        let complete = if needs_item_route_end {
-            data.route_complete == Some(true) && !chain.is_empty() && withheld.is_none()
-        } else {
-            data.route_complete != Some(false)
-        };
-        Self {
-            chain,
-            complete,
-            module_namespace: analysis.import_call_names_namespace
-                && matches!(fact, ImportFact::DynamicImport(_)),
-            needs_item_route_end,
-            outside: data.published_as.clone(),
-            other_crate: data.other_crate == Some(true),
-            withheld,
-            hops: data.route_withheld_hops.clone().unwrap_or_default(),
-        }
-    }
-
-    /// A complete route with no name: the import of a declared reach.
-    pub(crate) fn complete() -> Self {
-        Self {
-            complete: true,
-            ..Self::default()
-        }
-    }
-}
+mod publication;
+pub(crate) use publication::Published;
 
 /// One resolved import that is not a macro body: the input of the edges and the rules.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,7 +68,42 @@ pub struct Import {
     pub(crate) reexport: bool,
 }
 
+/// An observed import and the unique owner at each end.
+#[derive(Clone, Copy, Debug)]
+pub struct OwnedImport<'m> {
+    /// The observed import.
+    pub import: &'m Import,
+    /// The component of the importing module.
+    pub source: &'m archkeel_contract::Component,
+    /// The component of the imported module.
+    pub target: &'m archkeel_contract::Component,
+}
+
 impl Import {
+    /// Whether the written binding was resolved, when the producer reports it.
+    pub fn written_binding(&self) -> Option<bool> {
+        self.published.written_binding
+    }
+
+    /// Whether the written binding is exposed, when the producer reports it.
+    pub fn written_exposure(&self) -> Option<bool> {
+        self.published.written_exposure
+    }
+
+    /// The original import and evidence for a held binding.
+    pub fn held_binding(&self, gap: InterfaceGap, name: Option<&str>) -> HeldImport {
+        HeldImport {
+            gap,
+            source: self.source_module().to_owned(),
+            target: self.target_module().to_owned(),
+            name: name.map(str::to_owned),
+            cause: self.route_withheld().0.cloned(),
+            written_cause: None,
+            site_id: None,
+            evidence: self.evidence().to_vec(),
+        }
+    }
+
     /// The id of the import record.
     pub fn id(&self) -> &str {
         &self.id
@@ -209,8 +199,9 @@ impl Import {
         (self.published.withheld.as_ref(), &self.published.hops)
     }
 
-    pub(crate) fn incomplete_item_route(&self) -> bool {
-        self.published.needs_item_route_end && !self.route_complete()
+    /// The import names an item through an unresolved route.
+    pub fn incomplete_item_route(&self) -> bool {
+        self.symbol().is_some_and(|name| name != "*") && !self.route_complete()
     }
 
     /// The name that the record publishes outside the package of its module, when it is a
@@ -223,6 +214,11 @@ impl Import {
     /// name, as a binary target names its library (AD-622).
     pub fn other_crate(&self) -> bool {
         self.published.other_crate
+    }
+
+    /// The import declares a re-export of its target.
+    pub fn is_reexport(&self) -> bool {
+        self.reexport
     }
 
     /// True for a relative import, which names its target by position and not by name.
@@ -282,6 +278,8 @@ pub(crate) struct Split {
 /// One fixed runtime load, whether or not its target resolves to a graph edge.
 #[derive(Debug)]
 pub struct FixedRuntimeLoad {
+    /// The import fact that records the fixed target.
+    pub import_fact_id: String,
     /// The module with the call.
     pub source: String,
     /// The resolved module name or the literal specifier when no module resolves.
@@ -314,6 +312,30 @@ impl Names {
     }
 }
 
+pub(crate) fn builtins(
+    facts: &Facts,
+    settings: &crate::settings::Settings,
+    imports: &[Import],
+) -> Vec<String> {
+    if facts.analysis_capabilities().written_sites_required {
+        return imports
+            .iter()
+            .filter_map(|import| match import.resolved() {
+                Resolved::External(krate) if settings.standard(krate) => Some(krate.clone()),
+                _ => None,
+            })
+            .collect();
+    }
+    facts
+        .imports
+        .iter()
+        .filter_map(|target| match target {
+            Target::Builtin { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Split the imports of a reply. An unresolved import leaves first, then a macro body, as
 /// `split_imports` checks them.
 pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -> bool) -> Split {
@@ -337,6 +359,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
         let data = record.data.data();
         if data.fixed_runtime_load {
             found.fixed_runtime_loads.push(FixedRuntimeLoad {
+                import_fact_id: record.id.as_str().to_owned(),
                 source: data.source_module.as_str().to_owned(),
                 target: data.target_module.as_str().to_owned(),
                 evidence: sorted(evidence(record)),
@@ -433,41 +456,6 @@ pub(crate) fn importers(
     found.sort_unstable();
     found.dedup();
     found
-}
-
-/// The source location of a linked tuple and each exact target that the declaration names.
-pub(crate) fn constant_bound<'f>(
-    files: &HashMap<&str, &'f FileFact>,
-    (form, module, evidence): (Option<TrojanHorseForm>, &str, &[String]),
-    bound: Option<(&str, &str, &str)>,
-) -> Result<(Option<String>, Vec<&'f FileFact>), String> {
-    let Some((constant, template, call)) = bound else {
-        return Ok((None, Vec::new()));
-    };
-    let source = HashMap::get(files, module).ok_or("loader has no source file")?;
-    let [site] = evidence else {
-        return Err("loader has no unique call evidence".to_owned());
-    };
-    let actual = BTreeMap::get(&source.loader_calls, site).map(String::as_str);
-    if form != Some(TrojanHorseForm::Loader) || actual != Some(call) {
-        return Err("loader call text changed or the scan cannot prove its binding".to_owned());
-    }
-    let (module, name) = constant.split_once(':').ok_or("invalid constant")?;
-    let file =
-        HashMap::get(files, module).ok_or_else(|| format!("no source file for {constant}"))?;
-    let (line, members) = BTreeMap::get(&file.literal_tuples, name)
-        .ok_or_else(|| format!("no stable literal tuple {constant}"))?;
-    let targets = members
-        .iter()
-        .map(|member| {
-            let target = template.replacen("{}", member, 1);
-            HashMap::get(files, target.as_str())
-                .copied()
-                .ok_or_else(|| format!("constant target {target} is outside the scan"))
-        })
-        .collect::<Result<_, _>>()?;
-    let premise = format!("{constant} ({}:{line}, template {template})", file.rel_path);
-    Ok((Some(premise), targets))
 }
 
 /// The evidence ids sorted, as `classified` sorts the `evidence_ids` of a row. The site of a

@@ -22,9 +22,9 @@ run `make core` to build the core binary first.
 
 - `archkeel validate [--root PATH] [--config PATH] [--json | --text]` checks the contract.
   PASS exits 0, FAIL exits 1, UNKNOWN and a refusal exit 2.
-  A rule can pass its written structure and still list open runtime windows. Read
-  `WINDOWS-ACCEPTED` for each frame. An open window keeps the frame UNKNOWN unless a rule fails.
-  A window marked `no effect` stays visible with reasons. It needs no approval.
+  A rule about written structure can pass while the inventory contains an unapproved window. Read
+  `WINDOWS-ACCEPTED` for each frame. An unapproved window fails this rule and the run.
+  Keep every measured window in the inventory. Missing evidence holds only the results that read it.
   An approved `declarations.window_patterns` entry covers only its exact sites and current facts.
   Use the pattern count and site IDs in the frame to review what it accepts.
 - `archkeel report` prints the same frame with the same exit codes. Add `--topology` for the bounded
@@ -32,15 +32,15 @@ run `make core` to build the core binary first.
   frame instead: `archkeel report --output report.json --format json`. Without `--output`, the
   format option is refused. No file is written by default. The parent of `PATH` must exist.
 - `archkeel studio [PATH | --root PATH]` opens the local Explorer. Existing scripts can use
-  `archkeel explore`. Without a contract it shows observed source and preserves UNKNOWN.
+  `archkeel explore`. With an existing scan configuration, use `--discovery` to inspect
+  observations without a Contract or a verdict. Use `--config PATH` to select the configuration.
 - `archkeel rules --json` lists rule forms and language support without a project.
   The Explorer MCP tool `rule_catalog` returns the same catalog.
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file.
-- `archkeel init` drafts `archkeel.toml` and a contract from the folder layout (Python packages, a
-  Cargo workspace, a package.json workspace). `validate` and `report` do it by themselves when
-  `archkeel.toml` is missing, and never replace a file (`--no-init` or `ARCHKEEL_NO_INIT=1` writes
-  nothing). Every decision in the draft is a `TODO`: the first verdict is UNKNOWN and lists them. Ask
-  the owner for each decision; never fill one in alone. The walk is in `docs/onboarding.md`.
+- Run `archkeel init` to draft configuration and Contract files from the folder layout.
+  `init` does not replace existing files or run Verification. Ask the owner about each `TODO`.
+  `validate` and `report` refuse missing configuration or a required Contract without a verdict.
+  They do not draft files. See `docs/onboarding.md`.
 
 Release 4.0.1 has `check`. Saved reports, `architecture.json`, amendments, `--component` and
 `--write-graph` are refused by option name. A refusal is not a result: never report PASS after one,
@@ -97,7 +97,7 @@ without them `decided_by: "agent"`. Never treat an observed import as permission
    (each rule id with its state), not only the exit code.
 2. On FAIL, fix the code so the rule passes. Never weaken or delete a rule to make a violation
    disappear, unless the owner of the component approves the change of the contract.
-3. On UNKNOWN, read the gaps, open windows and rules that are UNKNOWN. Name them to the owner.
+3. On UNKNOWN, read the gaps and the rules they hold. Name them to the owner.
    Do not present UNKNOWN as PASS or hide a window.
 4. For a picture, run `archkeel report --topology --output report.html` and open the page.
 

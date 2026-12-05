@@ -12,6 +12,14 @@ pub(in crate::survey) const IMPORT_SYSTEM: &str = "import_system_change";
 /// A proven literal import call: a static edge, not a gap (AD-472, `literal.rs`).
 pub(in crate::survey) const LITERAL: &str = "literal_import";
 
+const FILE_CONFIG: &str = "logging.config.fileConfig";
+pub(super) const FILE_CONFIG_MEMBER: &str = "fileConfig";
+
+/// This import binds a function. Reading or calling it can hand control to logging configuration.
+pub(super) fn deferred_import(name: &str) -> bool {
+    name == FILE_CONFIG
+}
+
 /// The gap of a qualified name: a trojan horse, the import state, or a name below one of them.
 pub(in crate::survey) fn hazard(name: &str) -> Option<&'static str> {
     if let Some(module) = name.strip_suffix(".*") {
@@ -23,7 +31,8 @@ pub(in crate::survey) fn hazard(name: &str) -> Option<&'static str> {
                 .strip_prefix(*entry)
                 .is_some_and(|rest| rest.starts_with('.'))
     };
-    if STATE.iter().any(under) {
+    // The standard library exposes the import table through this binding too.
+    if under(&"os.sys") || STATE.iter().any(under) {
         Some(IMPORT_SYSTEM)
     } else if trojan_horses()
         .chain(importers())
@@ -92,6 +101,9 @@ pub(super) fn module_hazard(name: &str) -> Option<&'static str> {
 /// The first hazard on a qualified attribute chain.
 pub(super) fn first_hazard(origin: String, attributes: &[&str]) -> Option<(&'static str, String)> {
     let mut name = origin;
+    if deferred_import(&name) {
+        return Some((DYNAMIC, name));
+    }
     for attribute in attributes {
         name = format!("{name}.{attribute}");
         if let Some(kind) = hazard(&name) {

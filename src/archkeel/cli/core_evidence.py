@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Self
 
-from .core_json import CoreError, as_count, as_object, as_text, as_texts
+from .core_json import CoreError, as_count, as_object, as_text
 
 
 @dataclass(frozen=True, slots=True)
-class PathStep:
+class _PathStep:
     """One step of the closed path of a cycle: two members in import order, the number of imports
     and the evidence key of one of them (AD-786)."""
 
@@ -20,6 +20,8 @@ class PathStep:
     target: str
     imports: int
     evidence: str | None
+    source_component: str | None
+    target_component: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,9 +34,10 @@ class ViolationDetail:
     cause: str
     evidence: tuple[str, ...]
     members: tuple[str, ...] | None = None
-    path: tuple[PathStep, ...] | None = None
+    path: tuple[_PathStep, ...] | None = None
     possible: bool = False
     line_count: int | None = None
+    published: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +46,7 @@ class Location:
 
     path: str
     line: int
+    evidence_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +57,10 @@ class CollectionGap:
     subjects: tuple[str, ...]
     reason: str
     evidence: tuple[str, ...]
+    id: str
     # The collector's free text beside the reason; no part of the gap key (AD-540).
     detail: str | None = None
+    part: str | None = None
 
 
 class _DecisionRole(StrEnum):
@@ -77,7 +83,9 @@ class WindowDecision:
     @property
     def qualifier(self) -> str:
         """The verdict text for a passing row that uses this decision."""
-        return f"PASS under assumption {self.premise_id} (decided_by: {self.decided_by})"
+        return (
+            f"CONDITIONAL PASS under assumption {self.premise_id} (decided_by: {self.decided_by})"
+        )
 
     @classmethod
     def read(cls, value: object) -> Self | None:
@@ -113,13 +121,12 @@ class Window:
     line: int | None
     approval: WindowDecision | None = None
     read_path: str | None = None
-    no_effect: Mapping[str, str] | None = None
     diagnosis: str | None = None
 
     @property
     def is_open(self) -> bool:
         """True if the window still needs a proof or approval."""
-        return self.approval is None and self.no_effect is None
+        return self.approval is None
 
     def at(self, locations: Mapping[str, Location]) -> str | None:
         """Read the observed site, with the direct file first when present."""
@@ -151,17 +158,12 @@ def read_windows(
     for rule, rows in findings.items():
         if rule not in allow_open or (not allow_open[rule] and any(row.is_open for row in rows)):
             raise CoreError(f"the core frame has inconsistent windows for {rule}")
-    for_review = {
-        rule: tuple(window for window in rows if window.no_effect is None)
-        for rule, rows in findings.items()
-    }
-    return findings, for_review
+    return findings, findings
 
 
 def _window(value: object) -> Window:
     row = as_object(value, "window")
     site = as_object(row["pattern_site"], "pattern_site") if "pattern_site" in row else None
-    no_effect = row.get("no_effect")
     diagnosis = row.get("diagnosis")
     return Window(
         as_text(row["id"], "window.id"),
@@ -172,7 +174,6 @@ def _window(value: object) -> Window:
         None if row["line"] is None else as_count(row["line"], "window.line"),
         WindowDecision.read(row.get("approval")),
         None if site is None else as_text(site["path"], "pattern_site.path"),
-        None if no_effect is None else as_texts(no_effect, "window.no_effect"),
         None if diagnosis is None else as_text(diagnosis, "window.diagnosis"),
     )
 
@@ -274,23 +275,30 @@ def read_details(value: object) -> dict[str, tuple[ViolationDetail, ...]]:
                     as_count(item["line_count"], "detail.line_count")
                     if "line_count" in item
                     else None,
+                    item,
                 )
             )
         result[rule] = tuple(details)
     return result
 
 
-def _path(value: object) -> tuple[PathStep, ...]:
+def _path(value: object) -> tuple[_PathStep, ...]:
     steps = []
     for row in _list(value, "detail.path"):
         step = as_object(row, "detail.path")
         evidence = step["evidence"]
         steps.append(
-            PathStep(
+            _PathStep(
                 as_text(step["from"], "detail.path.from"),
                 as_text(step["to"], "detail.path.to"),
                 as_count(step["imports"], "detail.path.imports"),
                 None if evidence is None else as_text(evidence, "detail.path.evidence"),
+                as_text(step["source_component"], "detail.path.source_component")
+                if step["source_component"] is not None
+                else None,
+                as_text(step["target_component"], "detail.path.target_component")
+                if step["target_component"] is not None
+                else None,
             )
         )
     return tuple(steps)
@@ -318,7 +326,13 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
                 _strings(item["subjects"], "collection gap.subjects"),
                 as_text(item["reason"], "collection gap.reason"),
                 _strings(item["evidence"], "collection gap.evidence"),
-                as_text(item["detail"], "collection gap.detail") if "detail" in item else None,
+                as_text(item["id"], "collection gap.id"),
+                as_text(item["detail"], "collection gap.detail")
+                if item.get("detail") is not None
+                else None,
+                as_text(item["part"], "collection gap.part")
+                if item.get("part") is not None
+                else None,
             )
         )
     return tuple(gaps)

@@ -61,13 +61,11 @@ fn a_use_leaf_without_a_segment_names_no_path() {
 }
 
 #[test]
-fn the_count_includes_method_calls_and_qualified_self_paths() {
+fn the_count_leaves_out_method_calls() {
     let text = "fn f(x: u8) { x.m(); x.a().b::<u8>(); <u8>::c(); println!(\"{}\", x.hidden()); }\n";
     let found = scan(text, &BTreeSet::new(), false).unwrap();
     let tally = found.tally;
-    let read = found.references.len() - tally.unseen + found.macro_calls.len() - tally.hidden
-        + found.method_calls.len()
-        - tally.hidden_methods;
+    let read = found.references.len() - tally.unseen + found.macro_calls.len() - tally.hidden;
     assert_eq!(tally.expected, read);
-    assert!(tally.expected >= 5, "{}", tally.expected);
+    assert_eq!(tally.expected, 1, "only the macro call counts");
 }

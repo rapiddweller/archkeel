@@ -1,16 +1,17 @@
 # AD-1860: A window with no rule effect needs no approval
 
-Status: accepted (2026-11-30).
+Status: superseded by [AD-2260](ad-2260-doors-and-windows-the-one-model.md).
+A rule's read scope does not approve a window or clear missing evidence.
 
-## Decision
+## Former decision
 
 Keep a bounded execution window in `WINDOWS-ACCEPTED` when it cannot change a rule. Record the
 proof for each reading rule in `no_effect`. Keep the original ID, cause and evidence. A window in
 this state does not enter the open count or need approval. Recompute the proof on each scan.
 
-- `complete_requires`: The modules share an owner, or the implementation module is inside a
-  named `through` port of the caller. A bare `requires` entry does not give this proof. Use the
-  exact symbol identity for a symbol port. A module-only gap gives no symbol proof.
+- `complete_requires`: The modules share an owner, or the provider publishes the implementation
+  and a matching `through` port covers it. A bare `requires` entry does not give this proof.
+  Use the exact symbol identity for a symbol port. A module-only gap gives no symbol proof.
 - `interface_boundary`: Pure execution adds no written name. A written violation still fails.
 - `unused_public`: Every selected public item that the window can reach has a written user.
   A premise does not prove a written user. An unread route or inventory can keep the window open.

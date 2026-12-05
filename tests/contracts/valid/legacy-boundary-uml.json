@@ -4,7 +4,6 @@
     {
       "id": "CORE",
       "label": "core",
-      "role": "component",
       "packages": ["sample.core"],
       "responsibilities": ["Own the API."],
       "forbidden_responsibilities": [],

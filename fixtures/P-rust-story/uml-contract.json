@@ -1,0 +1,21 @@
+{
+  "schema_version": "3.22.0",
+  "components": [
+    {"id": "inventory", "label": "inventory", "packages": ["inventory"], "public": ["inventory"], "responsibilities": ["Own inventory."], "forbidden_responsibilities": [], "provenance": ["docs/architecture/inventory.md"], "decided_by": "architect"}
+  ],
+  "rules": [],
+  "declarations": {
+    "premises": [{"id": "RUST-FACTS", "name": "rust_type_reach", "rationale": "The fixture builds with its selected Rust toolchain.", "provenance": ["docs/architecture/inventory.md"]}],
+    "uml": {
+      "schema_version": "1.1.0",
+      "entities": [
+        {"id": "reservation", "kind": "module", "qualified_name": "inventory.inventory.reservation", "language": "rust", "presence": "planned", "responsibilities": ["Own reservations."], "provenance": ["docs/architecture/inventory.md"]},
+        {"id": "stock", "kind": "module", "qualified_name": "inventory.inventory.stock", "language": "rust", "presence": "planned", "responsibilities": ["Own stock."], "provenance": ["docs/architecture/inventory.md"]}
+      ],
+      "relationships": [
+        {"id": "reservation-imports-stock", "kind": "imports", "source_id": "reservation", "target_id": "stock", "provenance": ["docs/architecture/inventory.md"]}
+      ],
+      "scopes": []
+    }
+  }
+}

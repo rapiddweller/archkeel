@@ -30,17 +30,15 @@ def _window_lines(frame: CoreFrame, show_all: bool) -> list[str]:
                 else window.action
             )
             pattern = f" [{decision.pattern_id}]" if decision and decision.pattern_id else ""
-            lines.append(f"  {at}{pattern}: {window.cause}. {action}")
-            if window.diagnosis:
-                lines.append(f"    Diagnosis: {window.diagnosis}")
-            lines.extend(f"    {rule}: {why}" for rule, why in (window.no_effect or {}).items())
+            diagnosis = f" [Diagnosis: {window.diagnosis}]" if window.diagnosis else ""
+            lines.append(f"  {at}{pattern}{diagnosis}: {window.cause}. {action}")
         if more := rest(len(windows), SHOWN, show_all):
             lines.append(f"  {more.strip()}")
     for rule, ids in frame.window_links.items():
         verdict = frame.rules.get(rule)
         if verdict is not None:
             label = labels[rule]
-            if verdict.status is RuleStatus.PASS and label == verdict.status:
+            if verdict.status is RuleStatus.PASS and label == verdict.status.word:
                 label = "PASS (doors)"
             lines.append(f"  {rule}: {label}, windows: {len(ids)}")
     return lines

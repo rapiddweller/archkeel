@@ -8,16 +8,17 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from core_support import EMPTY_GRAPH
+from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 
 RULE = {"rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"}
 COMPONENT = {
-    "role": "component",
     "responsibilities": ["Own the modules."],
     "forbidden_responsibilities": [],
     "provenance": ["p"],
@@ -28,6 +29,23 @@ BASE = {
     "src/app/client.py": "import os\n",
     "src/app/service.py": "VALUE = 1\n",
 }
+
+
+def use_standard_library_premise(root: Path) -> None:
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.17.0"
+    contract["declarations"] = {
+        "premises": [
+            {
+                "id": "P-STD",
+                "name": "standard_library_unchanged",
+                "rationale": "The standard library is unchanged.",
+                "provenance": ["project policy"],
+            }
+        ]
+    }
+    path.write_text(json.dumps(contract))
 
 
 def component(
@@ -112,6 +130,58 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
 
 
+def test_forbidden_dependency_does_not_hide_the_interface_finding(
+    release_core: Path, tmp_path: Path
+) -> None:
+    boundary = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
+    root = project(
+        tmp_path,
+        {**BASE, "src/app/client.py": "from app.service import VALUE\n"},
+        contract_rules=[boundary],
+    )
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["components"][2]["public"] = []
+    path.write_text(json.dumps(contract))
+    (root / "p").write_text(
+        EMPTY_GRAPH.replace("flowchart LR\n", "flowchart LR\n    client --> service\n")
+    )
+    commit_tree(root)
+    alone = verdict(release_core, root, "report")["frame"]
+    contract["rules"].append(rules()[0])
+    path.write_text(json.dumps(contract))
+    commit_tree(root)
+    together = verdict(release_core, root, "report")["frame"]
+
+    assert alone["rules"]["BOUNDARY"][1] == together["rules"]["BOUNDARY"][1] == "FAIL"
+    assert together["rules"]["FORBID"][1] == "FAIL"
+    [original] = alone["details"]["BOUNDARY"]
+    [retained] = together["details"]["BOUNDARY"]
+    [forbidden] = together["details"]["FORBID"]
+    assert retained == original
+    assert forbidden["fact_ids"] == retained["fact_ids"]
+    assert forbidden["evidence"] == retained["evidence"]
+    assert forbidden["id"] != retained["id"]
+    assert set(together["explain"]["holds"]["rules"]) == {
+        "hygiene:closed_world.observed_forbidden:architecture-contract.json/rules:client -> service"
+    }
+    assert not together["explained"]
+
+    contract["components"][2]["public"] = ["app.service:VALUE"]
+    contract["rules"] = [{**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
+    grant = contract["components"][1]["requires"][0]
+    for through, expected in [
+        ([], "PASS"),
+        (["app.service:VALUE"], "PASS"),
+        (["app.service:OTHER"], "FAIL"),
+    ]:
+        grant["through"] = through
+        path.write_text(json.dumps(contract))
+        commit_tree(root)
+        published = verdict(release_core, root, "report")
+        assert published["status"] == rows(published)["REQUIRES"] == expected
+
+
 @pytest.mark.parametrize("verb", ["validate", "report"])
 def test_a_clean_project_passes_each_import_rule(
     release_core: Path, tmp_path: Path, verb: str
@@ -132,21 +202,74 @@ def test_a_clean_project_passes_each_import_rule(
     assert result["status"] == "PASS" and result["exit_code"] == 0
 
 
+@pytest.mark.parametrize("inside", [False, True])
+def test_import_system_site_keeps_its_scope_evidence(
+    release_core: Path, tmp_path: Path, inside: bool
+) -> None:
+    site = "src/app/tool.py" if inside else "tools/tool.py"
+    files = {**BASE, site: "import sys\nsys.path.append('other')\n"}
+    result = verdict(release_core, project(tmp_path, files))
+    windows = result["frame"]["windows"].get("WINDOWS-ACCEPTED", [])
+    if inside:
+        assert any(
+            result["frame"]["locations"][evidence]["path"] == site
+            for window in windows
+            for evidence in window["evidence"]
+        )
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    else:
+        assert not any(window.get("file") == site for window in windows)
+        assert any(
+            site in gap["reason"] and "unknown" in gap["reason"]
+            for gap in result["frame"]["collection_gaps"]
+        )
+        assert rows(result)["FORBID"] == "UNKNOWN"
+        assert rows(result)["ASSIGN"] == "PASS"
+        assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+
+
+def test_an_import_that_can_load_an_outside_writer_stays_unknown(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {
+        **BASE,
+        "src/app/client.py": "import tools.hook\n",
+        "tools/__init__.py": "",
+        "tools/hook.py": "import sys\nsys.path.append('other')\n",
+    }
+    root = project(tmp_path, files)
+    executed = subprocess.run(
+        [sys.executable, "-c", "import app.client; import tools.hook; print(tools.hook.__file__)"],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": f"{root / 'src'}{os.pathsep}{root}"},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert Path(executed.stdout.strip()) == root / "tools/hook.py"
+    result = verdict(release_core, root)
+    windows = result["frame"]["windows"].get("WINDOWS-ACCEPTED", [])
+    assert not any(window.get("file") == "tools/hook.py" for window in windows)
+    assert any("tools/hook.py" in gap["reason"] for gap in result["frame"]["collection_gaps"])
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+
+
 @pytest.mark.parametrize(
-    "source",
+    ("source", "column"),
     [
-        "import app.service\n",
-        "from . import service\n",
-        "from app.service import VALUE\n",
-        "try:\n    import app.service\nexcept ImportError:\n    pass\n",
-        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.service\n",
-        "def later():\n    import app.service\n",
-        "import importlib\nload = lambda: importlib.import_module('app.service')\n",
-        "__import__('app.service')\n",
+        ("import app.service\n", 0),
+        ("from . import service\n", 0),
+        ("from app.service import VALUE\n", 0),
+        ("try:\n    import app.service\nexcept ImportError:\n    pass\n", 4),
+        ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.service\n", 4),
+        ("def later():\n    import app.service\n", 4),
+        ("import importlib\nload = lambda: importlib.import_module('app.service')\n", 15),
+        ("__import__('app.service')\n", 0),
     ],
 )
 def test_a_forbidden_import_fails_and_names_its_file_and_line(
-    release_core: Path, tmp_path: Path, source: str
+    release_core: Path, tmp_path: Path, source: str, column: int
 ) -> None:
     files = {**BASE, "src/app/client.py": source}
     result = verdict(release_core, project(tmp_path, files))
@@ -155,7 +278,42 @@ def test_a_forbidden_import_fails_and_names_its_file_and_line(
     frame = result["frame"]
     line = next(n for n, text in enumerate(source.splitlines(), 1) if "service" in text)
     sites = [frame["locations"][e] for d in frame["details"]["FORBID"] for e in d["evidence"]]
-    assert {"path": "src/app/client.py", "line": line} in sites, frame
+    assert {
+        "path": "src/app/client.py",
+        "line": line,
+        "end_line": line,
+        "column": column,
+    } in sites, frame
+
+
+def test_a_relative_import_above_the_package_is_not_a_proven_forbidden_edge(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = "from .. import service\n"
+    result = verdict(release_core, project(tmp_path, {**BASE, "src/app/client.py": source}))
+    assert rows(result)["FORBID"] == "UNKNOWN", result["frame"]
+    assert result["exit_code"] == 2
+    assert not result["frame"]["details"].get("FORBID")
+    assert any(
+        gap["kind"] == "source_resolution_gap" and "relative_import_beyond_top" in gap["reason"]
+        for gap in result["frame"]["collection_gaps"]
+    )
+
+
+@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
+def test_python_unpublished_provider_fails(
+    release_core: Path, tmp_path: Path, publication: list[str] | None
+) -> None:
+    files = {**BASE, "src/app/client.py": "from app.service import VALUE\n"}
+    boundary = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
+    root = project(tmp_path, files, contract_rules=[boundary])
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    if publication is not None:
+        contract["components"][2]["public"] = publication
+    path.write_text(json.dumps(contract))
+    result = verdict(release_core, root)
+    assert rows(result)["BOUNDARY"] == "FAIL", result["frame"]
 
 
 def test_a_type_checking_import_is_outside_a_rule_that_leaves_it_out(

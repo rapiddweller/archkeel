@@ -6,7 +6,6 @@ import { focusMap, mapParents, loadMapFocus, appendSelectionNotes, unknownCalls 
 import { derivedMapGroup, mapView, relationDirection, relationLabel } from "./explorer-map-view.js";
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
-import { showScipSummary } from "./explorer-scip.js";
 
 interface Evidence {
   items: {path: string; line: number; reference: string; role?: string}[];
@@ -140,8 +139,8 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
       if (adjacent) route = `M ${x1} ${y1} L ${x2} ${y2}`;
       if (blocked) route = `M ${x1} ${y1} V ${midY} H ${x2} V ${y2}`;
       path.setAttribute("d", route);
-      if (["declared", "candidate"].includes(edge.resolution)) path.classList.add("declared");
-      if (["unresolved", "open"].includes(edge.resolution) || (edge.kind === "call" && edge.resolution !== "resolved")) path.classList.add("unknown");
+      if (edge.resolution === "declared") path.classList.add("declared");
+      if (["unresolved", "candidate"].includes(edge.resolution) || (edge.kind === "call" && edge.resolution !== "resolved")) path.classList.add("unknown");
       path.setAttribute("marker-end", "url(#arrow)");
       const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
       title.textContent = label(edge.source) + " → " + label(edge.target ?? "Unresolved target") + " · " + relationLabel(edge);
@@ -190,11 +189,6 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
       details.append(element("p", unresolved.title), button("Inspect unlinked calls", () => openCalls(), "detail-btn"));
     }
     else if (!callsUnavailable && Number.isInteger(item.recorded_calls)) details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));
-    const scipSlot = element("div", "");
-    details.append(scipSlot);
-    if (!callsUnavailable && (!item.language || item.language === "rust")) {
-      void showScipSummary(item, request, state.view, scipSlot, selectionHeading);
-    }
     async function openCalls(cursor = "", view = ++state.view) {
       const result = await api<Page<StudioEdge>>("relations", {element: item.id, scope: "unlinked_calls", cursor, limit: 30});
       if (state.request !== request || state.view !== view) return;
@@ -325,11 +319,19 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     drawArrows();
     const source = element("article", "", "source");
     source.append(element("h2", result.path));
+    if (result.truncated_lines === null) {
+      source.append(element("p", "Source truncation is unknown.", "unknown"));
+    }
     const code = element("pre", "");
     for (const [index, line] of result.lines.entries()) {
       const number = result.start + index;
-      code.append(element("div", String(number).padStart(4) + "  " + line,
-        number === result.line ? "marked" : ""));
+      const row = element("div", String(number).padStart(4) + "  ",
+        number === result.line ? "marked" : "");
+      if (result.truncated_lines?.includes(number)) {
+        row.append(element("span", "[Line truncated]  ", "unknown"));
+      }
+      row.append(line);
+      code.append(row);
     }
     source.append(code);
     if (result.start > 1) {
@@ -359,6 +361,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
 
 interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
   verdict: { label: string; reason?: string };
+  freshness: "fresh" | "stale" | "unknown";
 }
 
 export async function showRules(cursor = "") {
@@ -368,7 +371,7 @@ export async function showRules(cursor = "") {
   try {
     const result = await api<RulePage>("rules", { cursor });
     const summary = get("rule-summary");
-    summary.textContent = result.verdict.label;
+    summary.textContent = `Historical: ${result.verdict.label} · ${result.freshness}`;
     if (result.verdict.reason) summary.append(" · " + result.verdict.reason);
     const list = get("rule-rows");
     if (!cursor) list.replaceChildren();

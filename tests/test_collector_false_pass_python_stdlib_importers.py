@@ -50,7 +50,8 @@ def test_a_standard_library_importer_without_a_module_argument_keeps_its_window(
     root = _root(tmp_path, WINDOWS[name])
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert frame["rules"]["NO-LIB"][1] == "UNKNOWN", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert any(
         gap["reason"].startswith("dynamic_import:") and gap["evidence"]
         for gap in frame["collection_gaps"]

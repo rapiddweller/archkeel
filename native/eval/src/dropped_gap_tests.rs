@@ -69,13 +69,14 @@ const NAMING: &[&str] = &["DOMAIN-NO-DATA", "DATA-PEERS"];
 /// whole of `front` to the whole of `back`: its sides name one package of each, so the drop rule
 /// does not see a gap between the other two packages. No cycle rule: the components form one.
 fn nested(contract: &mut Value) {
-    let component = |id: &str, label: &str, packages: [&str; 2], requires: &str| {
-        json!({"id": id, "label": label, "role": "component", "packages": packages,
-               "public": packages, "responsibilities": ["A test."],
+    let component =
+        |id: &str, label: &str, packages: [&str; 2], public: &[&str], requires: &str| {
+            json!({"id": id, "label": label, "packages": packages,
+               "public": public, "responsibilities": ["A test."],
                "forbidden_responsibilities": [], "provenance": ["docs/architecture/shop.md"],
                "requires": [{"component": requires, "rationale": "A test."}],
                "decided_by": "architect"})
-    };
+        };
     // The UML declarations name the four components of the fixture.
     if let Some(object) = contract.as_object_mut() {
         object.remove("declarations");
@@ -85,12 +86,18 @@ fn nested(contract: &mut Value) {
             "COMP-FRONT",
             "front",
             ["shop.src.presentation", "shop.src.data"],
+            &[PAGE, LOCAL],
             "back"
         ),
         component(
             "COMP-BACK",
             "back",
             ["shop.src.domain", "shop.src.main_x2e_ts"],
+            &[
+                MAIN.0,
+                "shop.src.domain.index_x2e_ts",
+                "shop.src.domain.repository_x2e_ts"
+            ],
             "front"
         ),
     ]);
@@ -111,6 +118,20 @@ fn nested(contract: &mut Value) {
             "include_type_checking": false, "rationale": "A test.",
             "provenance": ["docs/architecture/shop.md"],
             "decided_by": "architect"}));
+    }
+}
+
+fn without_erased_imports(reply: &mut Value) {
+    let records = crate::direction_tests::records(reply);
+    let erased: Vec<_> = records
+        .iter()
+        .filter(|record| record["data"]["under_type_checking"] == true)
+        .filter(|record| record["data"]["target_package"] != "@shop/transport")
+        .map(|record| record["id"].clone())
+        .collect();
+    records.retain(|record| !erased.contains(&record["id"]));
+    if let Some(targets) = reply["facts"]["imports"].as_array_mut() {
+        targets.retain(|target| !erased.contains(&target["import_id"]));
     }
 }
 
@@ -143,51 +164,60 @@ fn a_dropped_gap_between_two_whole_component_sides_holds_the_forbidden_rule_and_
     // `data.local` or `main`, so the host drops the gap and passes F. The edge would break F.
     let shown = [format!("{} -> {}", LOCAL, MAIN.0)];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
-    let found = dropped(nested, gap(LOCAL, MAIN.0));
+    let found = dropped(nested, both(without_erased_imports, gap(LOCAL, MAIN.0)));
     assert!(dropped_held(&found, "F", &shown), "{:?}", found.0.get("F"));
     assert!(run_dropped(&found, &shown), "{:?}", found.1);
-    // The module set and the requires read no such edge.
+    // The gap has no effect on assignment, but can hide a private name.
     assert_eq!(word(&found, "ASSIGNMENT"), "PASS");
-    assert_eq!(word(&found, "REQUIRES"), "PASS");
+    assert!(dropped_held(&found, "REQUIRES", &shown), "{:?}", found.0);
     // The same facts without the gap: F passes, and so does the run.
-    let clean = dropped(nested, unchanged);
+    let clean = dropped(nested, without_erased_imports);
     assert_eq!(word(&clean, "F"), "PASS", "{:?}", clean.0.get("F"));
     assert_eq!(clean.1, Ok(()));
 }
 
 #[test]
-fn a_dropped_gap_that_no_reading_sees_changes_no_rule_and_not_the_run() {
-    // The host forgets `main -> page` and passes each rule; so does the core.
+fn a_dropped_gap_that_can_hide_a_private_name_holds_requires_and_the_run() {
     let found = dropped(unchanged, gap(MAIN.0, PAGE));
     assert_eq!(found.0.len(), 9, "{:?}", found.0);
     for (rule, (word, why)) in &found.0 {
-        assert_eq!((word.as_str(), why), ("PASS", &None), "{rule}");
+        if rule == "REQUIRES" {
+            assert_eq!(word, "UNKNOWN");
+            assert_eq!(why.as_ref(), found.1.as_ref().err());
+        } else {
+            assert_eq!((word.as_str(), why), ("PASS", &None), "{rule}");
+        }
     }
-    assert_eq!(found.1, Ok(()));
+    assert!(found.1.is_err());
 }
 
 #[test]
 fn a_duplicate_dropped_gap_is_one_pair_shown_once() {
     let shown = [format!("{} -> {}", LOCAL, MAIN.0)];
     let shown = [shown[0].as_str()];
-    let found = dropped(nested, twice(LOCAL, MAIN.0));
+    let found = dropped(nested, both(without_erased_imports, twice(LOCAL, MAIN.0)));
     let text = named_records(&shown, 2);
     assert!(matches!(found.0.get("F"), Some((_, Some(why))) if why.to_string().ends_with(&text)));
     assert!(matches!(&found.1, Err(why) if why.to_string().ends_with(&text)));
-    let quiet = dropped(unchanged, twice(MAIN.0, PAGE));
-    assert_eq!(quiet.1, Ok(()), "{:?}", quiet.0);
+    let requires_only = dropped(unchanged, twice(MAIN.0, PAGE));
+    let pair = format!("{} -> {PAGE}", MAIN.0);
+    let text = named_records(&[pair.as_str()], 2);
+    assert!(matches!(&requires_only.1, Err(why) if why.to_string().ends_with(&text)));
 }
 
 #[test]
-fn a_dropped_gap_to_a_module_that_the_scan_did_not_see_holds_every_rule() {
-    // `data` owns the unseen module by its package, so the drop rule drops the gap; the unseen
-    // end can stand for imports that no reach saw, so it holds each rule, the cycles too.
+fn a_dropped_gap_to_an_owned_unseen_module_holds_edge_readers() {
+    // AD-2260: the unseen end can change edges, but `data` owns it and the pair is not layout evidence.
     let ghost = "shop.src.data.ghost_x2e_ts";
     let shown = [format!("{} -> {ghost}", MAIN.0)];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
     let found = dropped(without(NAMING), gap(MAIN.0, ghost));
     assert_eq!(found.0.len(), 7, "{:?}", found.0);
     for rule in found.0.keys() {
+        if matches!(rule.as_str(), "LAYOUT" | "ASSIGNMENT") {
+            assert_eq!(found.0[rule], ("PASS".to_owned(), None));
+            continue;
+        }
         assert!(
             dropped_held(&found, rule, &shown),
             "{rule}: {:?}",

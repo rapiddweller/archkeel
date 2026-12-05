@@ -31,21 +31,32 @@ pub struct ProfileLimits {
     pub publication_surface: LimitSupport,
 }
 
-/// The provenance of the compiler type-reach facts that a scan verified and used (AD-1116). The model
-/// checks it before a rule can name the premise `rust_type_reach`.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// How much of a requested evidence stream the producer collected.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectionState {
+    /// The caller did not request this stream.
+    NotRequested,
+    /// The producer does not support this stream.
+    Unsupported,
+    /// The producer did not cover all requested inputs. Observations still apply.
+    Partial,
+    /// The producer covered the requested inputs, including when there are no observations.
+    Complete,
+}
+
+/// Coverage of the evidence streams that have separate collection conditions.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
-pub struct TypeReach {
-    /// The text of `rustc -vV` of the pinned toolchain.
-    pub rustc: String,
-    /// The target triple of the build.
-    pub target_triple: String,
-    /// The SHA-256 of the driver source.
-    pub driver_sha256: String,
-    /// The SHA-256 of `Cargo.lock`.
-    pub cargo_lock_sha256: String,
-    /// The directory of each workspace member, relative to the scan root, with a closing slash.
-    pub members: Vec<String>,
-    /// The name of each configuration that the facts cover.
-    pub configs: Vec<String>,
+pub struct ScopeStates {
+    /// Coverage of the selected source and its dependencies.
+    pub source: CollectionState,
+    /// Coverage of observed runtime windows.
+    pub windows: CollectionState,
+    /// Coverage of optional source call navigation.
+    pub source_calls: CollectionState,
 }

@@ -13,7 +13,6 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-import pytest
 from test_cli_native_python_imports import BASE, RULE, project, verdict
 
 SCRIPT = "import app.service\ngetattr(app.service, 'f')\n"
@@ -59,26 +58,31 @@ def test_without_a_script_each_rule_passes(release_core: Path, tmp_path: Path) -
     )
 
 
-@pytest.mark.parametrize(
-    ("script", "names"),
-    [
-        (SCRIPT, "names 1 module of"),
-        ("import app.service\nvalue = app.service\n", "names 1 module of"),
-        # Codex #2026: two equal sites on one line must not give one id twice.
-        # The site names the module and the package above it.
-        (
-            "import sys\nsys.modules['app.service']; sys.modules['app.service']\n",
-            "names 2 modules of",
-        ),
-    ],
-)
-def test_a_script_is_named_and_holds_only_the_symbol_rules(
-    release_core: Path, tmp_path: Path, script: str, names: str
+def test_unread_outside_python_holds_the_window_inventory(
+    release_core: Path, tmp_path: Path
 ) -> None:
-    result = verdict(release_core, tree(tmp_path, script))
-    found = statuses(result)
-    assert {rule: found[rule] for rule in EDGE_RULES} == dict.fromkeys(EDGE_RULES, "PASS"), found
-    assert found["INTERFACE"] == "UNKNOWN", found
-    named = [g["reason"] for g in result["frame"]["collection_gaps"]]
-    assert len(named) == 1 and "scripts/tool.py" in named[0], named
-    assert names in named[0], named
+    root = tree(tmp_path, "pass\n")
+    (root / "scripts/tool.py").write_bytes(b"# coding: latin-1\n# \xe9\n")
+    result = verdict(release_core, root)
+    assert statuses(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert not result["frame"]["windows"].get("WINDOWS-ACCEPTED")
+    assert any(
+        gap["kind"] == "collection_gap"
+        and "scripts/tool.py declares encoding latin-1" in gap["reason"]
+        for gap in result["frame"]["collection_gaps"]
+    )
+
+
+def test_outside_import_state_holds_edges_and_windows(release_core: Path, tmp_path: Path) -> None:
+    result = verdict(release_core, tree(tmp_path, "import sys\nstate = sys.modules\n"))
+    assert statuses(result) == {
+        "ASSIGN": "PASS",
+        "CYCLES": "UNKNOWN",
+        "EXTERNAL": "UNKNOWN",
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "FORBID": "UNKNOWN",
+        "INTERFACE": "UNKNOWN",
+        "WINDOWS-ACCEPTED": "UNKNOWN",
+    }
+    assert not result["frame"]["windows"].get("WINDOWS-ACCEPTED")
+    assert any("whole-scope hold" in gap["reason"] for gap in result["frame"]["collection_gaps"])

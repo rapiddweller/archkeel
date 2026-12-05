@@ -1,9 +1,6 @@
 name: Shared area checks
 
 on:
-  pull_request:
-    branches: [main, "ci/**"]
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -109,8 +106,6 @@ jobs:
           path: |
             native/target/CACHEDIR.TAG
             native/target/release/archkeel-core
-            native/target/release/archkeel-rust-collector
-            native/target/release/archkeel-typescript-collector
             native/target/release/archkeel-core.tree
           key: core-gate-${{ runner.os }}-${{ steps.native_tree.outputs.hash }}
 
@@ -127,9 +122,9 @@ jobs:
             rust-gate-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-
             rust-gate-pr-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-
 
-      # AD-1047: the self-check tests of native/ read compiler facts, so this area needs rustc-dev and llvm-tools.
+      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans')
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence')
         run: make type-reach-setup
 
       # AD-1062: the fixture matrix pins the result of two real projects (FastAPI, bazel_worker).

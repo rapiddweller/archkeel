@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from .core_baseline import BaselineResult, BaselineState
 from .core_baseline import lines as baseline_lines
 from .core_evidence import ViolationDetail, call_lines
-from .core_exit import Outcome, rule_views, verdict_code, verdict_view, word_of
+from .core_exit import Outcome, rule_views, verdict_view, word_of
 from .core_frame import CoreCommand as Command
 from .core_frame import CoreFrame, GapKind, RuleStatus, Status
 from .core_gaps import SHOWN, group_lines, not_installed_lines, places, rest
@@ -28,7 +28,6 @@ from .core_words import CAUSE_FIXES, GAP_ACTIONS, contract_fix, kind_label, plai
 #: The named parts that an `init` draft leaves: decisions that the person has not made yet.
 DRAFT_KINDS = frozenset(
     {
-        GapKind.DECISION_OPEN,
         GapKind.RESPONSIBILITY_MISSING,
         GapKind.RATIONALE_PLACEHOLDER,
         GapKind.RATIONALE_REPEATED,
@@ -101,11 +100,9 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
     match outcome:
         case Outcome.COLLECT_REFUSED | Outcome.COMMAND_REFUSED:
             return "the scan did not run"
-        case Outcome.DELIVERY_FAILED if code != verdict_code(frame):
-            return (
-                f"the run is {frame.status}; the exit is {code} because a file could not be written"
-            )
-        case Outcome.DELIVERY_FAILED | Outcome.VERDICT:
+        case Outcome.DELIVERY_FAILED:
+            return f"a file could not be written; the recorded frame status is {frame.status}"
+        case Outcome.VERDICT:
             pass
     if (baseline := frame.baseline) is not None:
         return _baseline_reason(frame, baseline, code)
@@ -115,7 +112,8 @@ def _reason_of(frame: CoreFrame, code: int, outcome: Outcome) -> str:
     total = len(frame.rules)
     if not frame.rules and any(gap.kind in PROBLEM_KINDS for gap in frame.gaps):
         return "no rule could be read: see the problem below"
-    if frame.status is Status.PASS and (words := frame.premises.assuming) is not None:
+    if frame.status in {Status.PASS, Status.CONDITIONAL_PASS} and frame.premises.rules:
+        words = frame.premises.assuming or "a premise of the contract"
         return f"all {total} rules pass; {len(frame.premises.rules)} pass under {words}"
     if frame.status is Status.PASS:
         return f"all {total} rules pass"
@@ -148,8 +146,12 @@ def header(
     """The first line: the word of the exit code, the code, the reason and (AD-776) the root
     and the configuration that the run scanned."""
     invalid = frame.baseline is not None and frame.baseline.state is BaselineState.INVALID
-    word = "REFUSED" if invalid else word_of(code)
-    if word == "PASS" and frame.status is Status.PASS:
+    word = (
+        "DELIVERY FAILED"
+        if outcome is Outcome.DELIVERY_FAILED
+        else ("REFUSED" if invalid else word_of(code))
+    )
+    if word == Status.PASS.word and frame.status in {Status.PASS, Status.CONDITIONAL_PASS}:
         word = verdict_view(frame)["label"]
     return readable(
         f"{command}: {word} -> exit {code} ({_reason_of(frame, code, outcome)}){scanned}"
@@ -338,19 +340,6 @@ def _errors(frame: CoreFrame, contract_files: Sequence[str]) -> list[str]:
     return errors
 
 
-#: Day one: the first run of a draft that finds a cycle says what it is, once (a cycle stays FAIL).
-_CYCLE_NOTE = (
-    "The drafted rule 'no component cycles' rejects this cycle in the contract graph. "
-    "The cycle does not show that the imports execute together."
-)
-
-
-def _cycle_note(frame: CoreFrame, drafted: bool) -> list[str]:
-    """The day-one note, when this run drafted the contract and a component cycle is violated."""
-    kinds = {frame.rules[rule].kind for rule in frame.details if rule in frame.rules}
-    return [_CYCLE_NOTE] if drafted and "no_component_cycles" in kinds else []
-
-
 def render(
     command: Command,
     frame: CoreFrame,
@@ -358,18 +347,13 @@ def render(
     *,
     outcome: Outcome,
     scanned: str = "",
-    drafted: bool = False,
     problems: Sequence[str] = (),
     show_all: bool = False,
     system: Mapping[str, object] | None = None,
     contract_files: Sequence[str] = (),
-    ignored: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """The text of one run, in reading order. `problems` are the errors of the command.
-
-    `ignored` maps a missing module to the Git ignore rule that covers its file.
-    """
-    gap_lines, ranking = group_lines(frame, show_all, ignored)
+    """The text of one run, in reading order. `problems` are the errors of the command."""
+    gap_lines, ranking = group_lines(frame, show_all)
     named_lines, named_ranking = _named_lines(frame, show_all)
     ranking = sorted([*ranking, *named_ranking], key=lambda item: -item[1])
     errors = _errors(frame, contract_files)
@@ -395,7 +379,6 @@ def render(
             out.append(f"  {row['rule']}: {row['label']}")
             if reason := row.get("reason"):
                 out.append(f"    {reason}")
-    out.extend(_cycle_note(frame, drafted))
     out.extend(_waiting_lines(frame, show_all))
     if gap_lines:
         out.append(f"Gaps in the scan ({len(frame.collection_gaps)}):")
@@ -441,7 +424,6 @@ def summary(
     code: int,
     contract_files: Sequence[str] = (),
     problems: Sequence[str] = (),
-    ignored: Mapping[str, str] | None = None,
     *,
     outcome: Outcome,
     scanned: str = "",
@@ -450,7 +432,7 @@ def summary(
 
     It prints about fifteen lines at most, whatever the size of the run.
     """
-    _, ranking = group_lines(frame, False, ignored)
+    _, ranking = group_lines(frame, False)
     _, named = _named_lines(frame, False)
     errors = _errors(frame, contract_files)
     ranking = sorted([*ranking, *named], key=lambda item: -item[1])

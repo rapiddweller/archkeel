@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Cause, Model, Reason, Settings, Verdict};
+use crate::Verdict;
+use archkeel_model::{Cause, Model, Reason, Settings};
 use serde_json::{json, Value};
 
 use crate::direction_tests::{both, point, unchanged, MAIN, PAGE_IMPORT};
@@ -33,21 +34,28 @@ pub(crate) fn run(
 ) -> Option<Run> {
     let contract = contract(contract_change)?;
     let reply = reply(reply_change)?;
+    let reply = if reply.reply().facts.profile == archkeel_facts::envelope::Profile::Rust {
+        let mut typed = reply.reply().clone();
+        typed.facts.written_sites = Some(fixture_doors(&typed.facts));
+        archkeel_store::ingest_typed(typed).ok()?
+    } else {
+        reply
+    };
     let model = Model::derive(&contract, &reply, settings).ok()?;
-    let rules = evaluate(&model)
+    let rules = evaluate(&model, None)
         .iter()
-        .filter_map(|outcome| {
-            let decision = outcome.decision()?;
+        .map(|outcome| {
+            let decision = outcome.decision();
             let word = match decision.verdict() {
                 Verdict::Pass(_) => "PASS",
                 Verdict::Fail => "FAIL",
                 Verdict::Unknown => "UNKNOWN",
             };
             let found = (word.to_owned(), decision.reason().cloned());
-            Some((outcome.rule().to_owned(), found))
+            (outcome.rule().to_owned(), found)
         })
         .collect();
-    Some((rules, model.scope(|scope| scope.run())))
+    Some((rules, crate::scope_order::run(&model)))
 }
 
 /// A gap `source -> module` in the coverage and the unknowns of the reply.
@@ -206,12 +214,11 @@ fn a_scoped_cycle_can_reach_a_selected_member_that_is_not_a_gap_end() {
 }
 
 #[test]
-fn a_gap_to_a_module_that_the_scan_did_not_see_holds_every_rule() {
+fn an_unseen_module_holds_edges_and_in_scope_assignment_but_not_layout() {
     let shown = [format!("{} -> shop.nowhere", MAIN.0)];
     let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
     let found = run(unchanged, gap(MAIN.0, "shop.nowhere"), rooted()).unwrap_or_else(failed);
     for rule in [
-        "LAYOUT",
         "ASSIGNMENT",
         "EXTERNAL-COMPLETE",
         "EXTERNAL-SHOP",
@@ -226,8 +233,43 @@ fn a_gap_to_a_module_that_the_scan_did_not_see_holds_every_rule() {
             found.0.get(rule)
         );
     }
+    // AD-2260: a missing edge cannot change layout. An unseen, unowned module in `shop`
+    // can still hide an assignment violation.
+    assert_eq!(word(&found, "LAYOUT"), "PASS");
+    let restricted = run(
+        |contract| {
+            let assignment = contract["rules"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|rule| rule["id"] == "ASSIGNMENT")
+                .unwrap();
+            assignment["source"] = json!("shop.src");
+        },
+        gap(MAIN.0, "shop.nowhere"),
+        rooted(),
+    )
+    .unwrap_or_else(failed);
+    assert_eq!(word(&restricted, "ASSIGNMENT"), "PASS");
     assert!(requires_held(&found), "{:?}", found.0.get("REQUIRES"));
     assert!(run_held(&found, &shown));
+}
+
+#[test]
+fn losing_the_owner_or_observation_of_a_cycle_end_does_not_close_the_proof() {
+    let ambiguous = |contract: &mut Value| {
+        contract["components"][2]["exact_modules"] = json!([PAGE]);
+    };
+    for (contract, source) in [
+        (unchanged as fn(&mut Value), PAGE),
+        (ambiguous, PAGE),
+        (unchanged, "shop.unseen"),
+    ] {
+        let found = run(contract, gap(source, MAIN.0), rooted()).unwrap_or_else(failed);
+        for rule in ["MODULE-CYCLES", "COMPONENT-CYCLES"] {
+            assert_eq!(word(&found, rule), "UNKNOWN", "{source}: {:?}", found.0);
+        }
+    }
 }
 
 #[test]
@@ -276,6 +318,61 @@ fn a_cycle_through_a_retargeted_import_fails_both_levels_over_a_kept_gap() {
 }
 /// The profile of the replies of the Rust collector, as the facts crate names it.
 const RUST_PROFILE: &str = "archkeel-rust-imports";
+
+/// Give the synthetic Rust fixture the same measured dependencies as its frozen imports.
+fn fixture_doors(facts: &archkeel_facts::envelope::Facts) -> archkeel_facts::door::WrittenSites {
+    use archkeel_facts::door::{Configuration, Site, Use, WrittenSites};
+    use archkeel_facts::envelope::Target;
+    use archkeel_facts::Section;
+
+    let sites = facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            Section::Imports(records) => Some(records),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|record| {
+            let data = record.data.data();
+            let target = facts
+                .imports
+                .iter()
+                .find(|target| target.import_id() == &record.id)?;
+            let used = match target {
+                Target::Local { module, .. } => Use::Entry {
+                    module: module.as_str().to_owned(),
+                    name: None,
+                    identity: module.as_str().to_owned(),
+                    prefix: false,
+                    origin: None,
+                },
+                Target::External { package, .. } => Use::External {
+                    krate: package.as_str().to_owned(),
+                    identity: package.as_str().to_owned(),
+                    macro_path: None,
+                },
+                _ => return None,
+            };
+            Some(Site {
+                source: data.source_module.as_str().to_owned(),
+                target_kind: None,
+                other_crate: false,
+                evidence: record.evidence_ids.first()?.as_str().to_owned(),
+                identity: None,
+                used,
+            })
+        })
+        .collect();
+    WrittenSites {
+        complete: true,
+        configurations: vec![Configuration {
+            sites,
+            ..Configuration::default()
+        }],
+        ..WrittenSites::default()
+    }
+}
 
 /// The H-typescript reply as a reply of the profile whose host drops an allowed pair gap: the
 /// two sections of that profile, no feature and no construct. The modules stay the same.

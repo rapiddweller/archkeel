@@ -4,11 +4,9 @@
     {
       "id": "demo-component",
       "label": "demo",
-      "role": "component",
       "packages": [
         "demo"
       ],
-      "namespace": "demo",
       "public": [
         "demo.src.core_x2e_ts",
         "demo.src.app_x2e_ts"

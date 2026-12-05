@@ -2,19 +2,33 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Check the member inventory against the entities that the symbol table holds (AD-747).
+//! Read the symbol inventories and check their coverage (AD-512, AD-747).
 
 use archkeel_contract::EntityKind;
 
-use super::Symbols;
+use super::{Edge, Entity, Symbols};
 
 impl Symbols {
+    /// The observed entities in reply order.
+    pub fn entities(&self) -> &[Entity] {
+        &self.entities
+    }
+
+    /// The observed sites in reply order.
+    pub fn edges(&self) -> &[Edge] {
+        &self.edges
+    }
+
+    /// True when the base inventory covers the class and every class inside it.
+    pub fn bases_complete(&self, class: &str) -> bool {
+        self.bases.get(class) == Some(&true)
+            && self.bases.iter().all(|(id, resolved)| {
+                *resolved || id == class || !self.ancestors(id).iter().any(|item| item == class)
+            })
+    }
+
     /// Check that exactly one complete inventory covers each kind and that its members belong to the owner.
-    pub(crate) fn check_member_inventory(
-        &self,
-        owner: &str,
-        kinds: &[EntityKind],
-    ) -> Result<(), String> {
+    pub fn check_member_inventory(&self, owner: &str, kinds: &[EntityKind]) -> Result<(), String> {
         let Some(inventories) = self.inventories.get(owner) else {
             return Err("the collector states no member inventory of the owner".to_owned());
         };
@@ -52,3 +66,7 @@ impl Symbols {
 #[cfg(test)]
 #[path = "../uml_inventory_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../uml_symbols_tests.rs"]
+mod base_tests;

@@ -41,11 +41,6 @@ text_type!(
 );
 text_type!(
     pub(crate),
-    /// A repository-relative source path.
-    SourcePath
-);
-text_type!(
-    pub(crate),
     /// The SHA-256 of bytes in lower-case hex.
     ContractDigest
 );
@@ -64,22 +59,6 @@ closed_enum!(
         Architect,
         /// An agent decided it.
         Agent,
-    }
-);
-
-closed_enum!(
-    /// What a component is for.
-    ComponentRole {
-        /// An ordinary component.
-        Component,
-        /// An interface that others import.
-        Interface,
-        /// A contract that others follow.
-        Contract,
-        /// A view of another component.
-        Projection,
-        /// A base that every component may use.
-        Foundation,
     }
 );
 
@@ -115,8 +94,6 @@ record!(
         id: ItemId,
         /// The name that a person reads.
         label: ComponentLabel,
-        /// The role that the rule reads.
-        role: ComponentRole,
         /// The packages that the component owns.
         packages: Vec<Package>,
         /// What the element is responsible for.
@@ -125,9 +102,6 @@ record!(
         forbidden_responsibilities: Vec<String>,
         /// Where the item comes from.
         provenance: Vec<String>,
-        /// The id of the capability that the component serves.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        capability_id: Option<ItemId>,
         /// The components that this one may import.
         #[serde(skip_serializing_if = "Option::is_none")]
         requires: Option<Vec<Requirement>>,
@@ -143,9 +117,6 @@ record!(
         /// Who decided it.
         #[serde(skip_serializing_if = "Option::is_none")]
         decided_by: Option<DecidedBy>,
-        /// The namespace of the component.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        namespace: Option<Package>,
         /// Empty when the contract declares no exact module.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exact_modules: Vec<Package>,
@@ -163,24 +134,10 @@ closed_enum!(
     RuleKind {
         /// A rule on the physical line count of a file.
         FileSize,
-        /// A rule on who may call a target.
-        CallOwner,
-        /// A rule on an argument that no call may pass.
-        ForbiddenCallArgument,
-        /// A rule on an argument that a catalog limits.
-        CatalogArgument,
-        /// A rule on the use of a catalog value.
-        CatalogUse,
-        /// A rule on an effect that a condition forbids.
-        ForbiddenEffectUnderCondition,
         /// A rule on an import that is forbidden.
         ForbiddenDependency,
-        /// A rule on an import that is allowed.
-        AllowedDependency,
         /// A rule on a written construct that is forbidden.
         ForbiddenConstruct,
-        /// A rule on who owns a source value.
-        SourceOwnership,
         /// A rule on where an external dependency may be imported.
         ExternalDependencyScope,
         /// A rule that each module has one owner.
@@ -199,14 +156,6 @@ closed_enum!(
         InterfaceBoundary,
         /// A rule that siblings do not import each other.
         SiblingIsolation,
-        /// A rule on where a kind of class may live.
-        SymbolPlacement,
-        /// A rule on the types at a boundary.
-        BoundaryTypes,
-        /// A rule on a bounded numeric operand.
-        BoundedNumericOperand,
-        /// A rule on the declarations of a protocol.
-        ProtocolDeclarations,
         /// A rule that each public name of a component has a user in another component.
         UnusedPublic,
     }
@@ -279,19 +228,6 @@ record!(
         /// True when a path of imports through other modules also breaks the rule.
         #[serde(skip_serializing_if = "is_false")]
         indirect: bool,
-    }
-);
-
-record!(
-    pub(crate),
-    /// A rule that allows an import of the target.
-    AllowedDependency {
-        /// The id, rationale, provenance and decider that every rule holds.
-        head: RuleHead,
-        /// The selector of the modules that the rule judges.
-        source: Selector,
-        /// The selector of the modules that the rule names as the other side.
-        target: Selector,
     }
 );
 

@@ -19,7 +19,13 @@ function decodeSource(value) {
         "line" in value && isLineNumber(value.line) &&
         "lines" in value && Array.isArray(value.lines) &&
         value.lines.every((line) => typeof line === "string")) {
-        return { path: value.path, start: value.start, line: value.line, lines: value.lines };
+        const { path, start, line, lines } = value;
+        if (!("truncated_lines" in value)) {
+            return { path, start, line, lines, truncated_lines: null };
+        }
+        if (Array.isArray(value.truncated_lines) && value.truncated_lines.every((number) => isLineNumber(number) && number >= start && number - start < lines.length)) {
+            return { path, start, line, lines, truncated_lines: value.truncated_lines };
+        }
     }
     throw new Error("Invalid source reply.");
 }

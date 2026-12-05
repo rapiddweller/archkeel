@@ -30,6 +30,43 @@ fn read(text: &str) -> Result<Contract, String> {
 }
 
 #[test]
+fn legacy_partial_approval_is_refused_with_a_migration_hint() {
+    let contract = include_str!("../tests/fixtures/py-partial-approval/architecture-contract.json");
+    let error = read(contract).expect_err("legacy approval must be refused");
+    assert!(
+        error.contains("trojan_horse_reach approvals are retired"),
+        "{error}"
+    );
+    assert!(error.contains("window_patterns"), "{error}");
+    let mut value: serde_json::Value = serde_json::from_str(contract).expect("fixture is JSON");
+    let entry = value["declarations"]["trojan_horse_reach"][0]
+        .as_object_mut()
+        .expect("reach entry");
+    let fields = [
+        "authored_by",
+        "decided_by",
+        "approved_by",
+        "premise_id",
+        "path",
+        "entry_digest",
+    ];
+    let removed: Vec<_> = fields
+        .iter()
+        .map(|field| entry.remove(*field).expect("approval field"))
+        .collect();
+    read(&value.to_string()).expect("plain reach remains valid");
+    for (field, original) in fields.into_iter().zip(removed) {
+        let mut partial = value.clone();
+        partial["declarations"]["trojan_horse_reach"][0][field] = original;
+        let error = read(&partial.to_string()).expect_err("partial approval");
+        assert!(
+            error.contains("trojan_horse_reach approvals are retired"),
+            "{field}: {error}"
+        );
+    }
+}
+
+#[test]
 fn a_user_code_record_with_its_premise_parses_and_keeps_the_flag() -> Result<(), String> {
     for form in ["eval", "exec", "compile"] {
         let reach = record("").replace("\"eval\"", &format!("\"{form}\""));

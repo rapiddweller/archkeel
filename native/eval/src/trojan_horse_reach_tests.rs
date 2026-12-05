@@ -11,7 +11,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem, Verdict};
+use crate::{Verdict, Violation};
+use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -53,10 +54,17 @@ fn trojan_horses(reply: &mut Value, gaps: Vec<Value>) {
 
 /// A trojan horse gap of `domain.index` at line 7 with the form `eval`.
 fn trojan_horse(reply: &mut Value) {
-    trojan_horses(
-        reply,
-        vec![trojan_horse_gap(ID, json!({"form": "eval", "line": 7}))],
-    );
+    let evidence = "EVD-00000000000000dd";
+    reply["facts"]["evidence"]
+        .as_array_mut()
+        .expect("evidence table")
+        .push(json!({
+            "id": evidence, "file": "src/domain/index.ts",
+            "line": 7, "end_line": 7, "column": 1, "excerpt": "eval(text)"
+        }));
+    let mut gap = trojan_horse_gap(ID, json!({"form": "eval", "line": 7}));
+    gap["evidence_ids"] = json!([evidence]);
+    trojan_horses(reply, vec![gap]);
 }
 
 /// The problems with the list of the sites of an unmatched declaration left out.
@@ -93,6 +101,8 @@ struct Found {
     applied: Vec<String>,
     problems: Vec<(String, TrojanHorseProblem)>,
     assumed: BTreeMap<String, Vec<String>>,
+    attributed: BTreeMap<String, Vec<String>>,
+    violations: BTreeMap<String, Vec<Violation>>,
 }
 
 fn run(declarations: Vec<Value>) -> Found {
@@ -119,20 +129,15 @@ fn run_in(
     })
     .expect("the contract parses");
     let reply = reply(reply_change).expect("the reply");
-    let trojan_horses = contract
-        .declarations()
-        .as_ref()
-        .map(|d| d.trojan_horse_reach().clone())
-        .unwrap_or_default();
-    let needs = Needs::default().with_trojan_horses(trojan_horses);
-    let graph = Graph::derive_for(&reply, rooted(), &needs).expect("the graph");
-    let model = Model::of(&contract, graph).expect("the model");
+    let reach = crate::decide_reach(&contract, &reply.reply().facts, &rooted());
+    let graph = Graph::derive_for(&reply, rooted(), &Needs::default(), reach).expect("the graph");
+    let model = Model::of(&contract, graph, crate::static_serving(&contract)).expect("the model");
     let mut rules = BTreeMap::new();
     let mut assumed = BTreeMap::new();
-    for outcome in evaluate(&model) {
-        let Some(decision) = outcome.decision() else {
-            continue;
-        };
+    let mut attributed = BTreeMap::new();
+    let mut violations = BTreeMap::new();
+    for outcome in evaluate(&model, None) {
+        let decision = outcome.decision();
         let word = match decision.verdict() {
             Verdict::Pass(_) => "PASS",
             Verdict::Fail => "FAIL",
@@ -145,7 +150,7 @@ fn run_in(
             .find(|rule| archkeel_contract::head_of(rule).id().as_text() == outcome.rule())
             .expect("the rule");
         // The trojan horse premises of the rule (AD-764), as the ids of their applied declarations.
-        let premised: Vec<String> = archkeel_model::rule_premises(&model, rule)
+        let premised: Vec<String> = crate::premises::for_rule(&model, rule, Vec::new())
             .into_iter()
             .filter(|p| p.kind == archkeel_model::PremiseKind::TrojanHorseReach)
             .map(|p| p.subject)
@@ -158,15 +163,32 @@ fn run_in(
         if word == "PASS" && !sites.is_empty() {
             assumed.insert(outcome.rule().to_owned(), sites);
         }
+        if !outcome.declared_reach().is_empty() {
+            attributed.insert(outcome.rule().to_owned(), outcome.declared_reach().to_vec());
+            let mut without_edges = model.graph().trojan_horses().applied().to_vec();
+            let supplier = &outcome.declared_reach()[0];
+            without_edges
+                .iter_mut()
+                .find(|site| &site.id == supplier)
+                .expect("an applied supplier")
+                .edges
+                .clear();
+            assert!(
+                crate::premises::declared_reach(outcome.violations(), &without_edges).is_empty()
+            );
+        }
         rules.insert(
             outcome.rule().to_owned(),
             (word, decision.reason().cloned()),
         );
+        if !outcome.violations().is_empty() {
+            violations.insert(outcome.rule().to_owned(), outcome.violations().to_vec());
+        }
     }
     let trojan_horses = model.graph().trojan_horses();
     Found {
         rules,
-        run: model.scope(|scope| scope.run()),
+        run: crate::scope_order::run(&model),
         applied: trojan_horses
             .applied()
             .iter()
@@ -178,6 +200,8 @@ fn run_in(
             .map(|(_, id, problem)| (id.clone(), problem.clone()))
             .collect(),
         assumed,
+        attributed,
+        violations,
     }
 }
 
@@ -208,16 +232,22 @@ fn an_undeclared_trojan_horse_holds_each_rule_but_the_rules_of_the_files() {
 }
 
 #[test]
-fn a_matched_declaration_decides_each_rule_and_each_pass_names_the_trojan_horse() {
+fn a_matched_declaration_does_not_authorize_a_passing_rule() {
     let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[])]);
     assert_eq!(found.applied, ["D-EVAL"]);
     assert!(found.problems.is_empty());
     for (rule, (word, why)) in &found.rules {
-        assert_eq!((*word, why), ("PASS", &None), "{rule}");
-        // The rules of the files read nothing that the trojan horse can change: a plain PASS.
-        let expected = (!FILES_ONLY.contains(&rule.as_str())).then(|| vec!["D-EVAL".to_owned()]);
-        assert_eq!(found.assumed.get(rule).cloned(), expected, "{rule}");
+        if FILES_ONLY.contains(&rule.as_str()) {
+            assert_eq!((*word, why), ("PASS", &None), "{rule}");
+        } else {
+            assert_eq!(*word, "UNKNOWN", "{rule}");
+            assert!(
+                matches!(why, Some(Reason::NotComplete(Cause::Receipt(message))) if message.contains("trojan_horse_reach")),
+                "{rule}: {why:?}"
+            );
+        }
     }
+    assert!(found.assumed.is_empty());
     assert_eq!(found.run, Ok(()));
 }
 
@@ -236,6 +266,82 @@ fn a_declared_load_is_a_real_edge_and_breaks_a_rule_that_forbids_it() {
     )]);
     assert_eq!(found.applied, ["D-EVAL"]);
     assert_eq!(word(&found, "DOMAIN-NO-DATA"), "FAIL");
+    assert_eq!(found.attributed["DOMAIN-NO-DATA"], ["D-EVAL"]);
+}
+
+#[test]
+fn a_cycle_needs_the_supplier_of_its_declared_hop() {
+    let found = run(vec![declared("D-EVAL", json!({"line": 7}), &[PAGE])]);
+    assert_eq!(word(&found, "MODULE-CYCLES"), "FAIL");
+    assert_eq!(found.attributed["MODULE-CYCLES"], ["D-EVAL"]);
+    let missing = run(vec![declared(
+        "D-EVAL",
+        json!({"line": 7}),
+        &["shop.src.nothing"],
+    )]);
+    assert_eq!(word(&missing, "MODULE-CYCLES"), "UNKNOWN");
+    assert!(!missing.attributed.contains_key("MODULE-CYCLES"));
+}
+
+#[test]
+fn reach_reports_all_cited_suppliers_across_findings_and_alternatives() -> Result<(), &'static str>
+{
+    let two_sites = |reply: &mut Value| {
+        trojan_horse(reply);
+        let first = reply["facts"]["coverage"]["gaps"][0].clone();
+        let mut second = first.clone();
+        second["id"] = json!("UNKNOWN-00000000000000de");
+        second["data"]["trojan_horse"]["line"] = json!(8);
+        trojan_horses(reply, vec![first, second]);
+    };
+    let two_declarations = |first, second| {
+        vec![
+            declared("D-FIRST", json!({"line": 7}), &[first]),
+            declared("D-SECOND", json!({"line": 8}), &[second]),
+        ]
+    };
+    let independent = run_with(
+        two_declarations(LOCAL, "shop.src.data.remote_x2e_ts"),
+        two_sites,
+    );
+    assert_eq!(word(&independent, "DOMAIN-NO-DATA"), "FAIL");
+    assert_eq!(
+        independent.attributed["DOMAIN-NO-DATA"],
+        ["D-FIRST", "D-SECOND"]
+    );
+    let [Violation::Forbidden { cited: first, .. }, Violation::Forbidden { cited: second, .. }] =
+        independent.violations["DOMAIN-NO-DATA"].as_slice()
+    else {
+        return Err("expected two separately cited forbidden imports");
+    };
+    assert!(first.possible && second.possible);
+    assert_ne!(first.import, second.import);
+    assert_ne!(first.target_module, second.target_module);
+
+    let alternatives = run_with(two_declarations(PAGE, PAGE), two_sites);
+    assert_eq!(word(&alternatives, "MODULE-CYCLES"), "FAIL");
+    assert_eq!(
+        alternatives.attributed["MODULE-CYCLES"],
+        ["D-FIRST", "D-SECOND"]
+    );
+    let [Violation::Cycle(cycle)] = alternatives.violations["MODULE-CYCLES"].as_slice() else {
+        return Err("expected one cited module cycle");
+    };
+    let possible: Vec<_> = cycle.path.iter().filter(|hop| hop.possible).collect();
+    assert_eq!(possible.len(), 1);
+    assert_eq!(possible[0].imports.len(), 2);
+    assert_ne!(possible[0].imports[0], possible[0].imports[1]);
+
+    let mixed = run_with(two_declarations(LOCAL, LOCAL), |reply| {
+        two_sites(reply);
+        crate::direction_tests::point(2, LOCAL, "src/data/local.ts", false)(reply);
+    });
+    assert_eq!(word(&mixed, "DOMAIN-NO-DATA"), "FAIL");
+    assert!(mixed.violations["DOMAIN-NO-DATA"]
+        .iter()
+        .any(|finding| matches!(finding, Violation::Forbidden { cited, .. } if !cited.possible)));
+    assert!(!mixed.attributed.contains_key("DOMAIN-NO-DATA"));
+    Ok(())
 }
 
 #[test]
@@ -253,8 +359,8 @@ fn a_declared_change_keeps_the_code_of_the_changed_modules_unknown() {
     assert_eq!(word(&found, "MODULE-CYCLES"), "UNKNOWN");
     assert_eq!(doubts("MODULE-CYCLES"), [format!("modules: {PAGE}")]);
     // DOMAIN-NO-DATA reads the edges of `domain` only.
-    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "PASS");
-    assert!(found.assumed.contains_key("DOMAIN-NO-DATA"));
+    assert_eq!(word(&found, "DOMAIN-NO-DATA"), "UNKNOWN");
+    assert!(!found.assumed.contains_key("DOMAIN-NO-DATA"));
     assert!(found.run.is_err(), "the changed code holds the run");
 }
 
@@ -335,9 +441,9 @@ fn an_outside_load_is_an_external_edge_of_the_trojan_horse_module() {
     // `lodash` is no package of the scan: the trojan horse may import it, so the external rules read it.
     let found = run(vec![declared("D-EVAL", json!({"line": 7}), &["lodash"])]);
     assert_eq!(found.applied, ["D-EVAL"]);
-    assert_ne!(word(&found, "EXTERNAL-SHOP"), "UNKNOWN");
+    assert_eq!(word(&found, "EXTERNAL-SHOP"), "UNKNOWN");
     // A load of a member module of DATA-PEERS from `domain` is no sibling edge.
-    assert_eq!(word(&found, "DATA-PEERS"), "PASS", "{LOCAL}");
+    assert_eq!(word(&found, "DATA-PEERS"), "UNKNOWN", "{LOCAL}");
 }
 
 #[test]
@@ -362,19 +468,8 @@ fn a_declaration_that_matches_two_trojan_horses_applies_to_neither() {
         found.problems,
         [("D-EVAL".to_owned(), TrojanHorseProblem::Ambiguous(2))]
     );
-    let one = |reply: &mut Value| {
-        let site = json!({"form": "eval", "line": 7, "scope": "Calc.run"});
-        let other = json!({"form": "eval", "line": 9, "scope": "Calc.run"});
-        trojan_horses(
-            reply,
-            vec![
-                trojan_horse_gap(ID, site),
-                trojan_horse_gap("UNKNOWN-0000000000000ddd", other),
-            ],
-        );
-    };
     let narrowed = declared("D-EVAL", json!({"scope": "Calc.run", "line": 7}), &[]);
-    let found = run_with(vec![narrowed], one);
+    let found = run_with(vec![narrowed], two);
     assert_eq!(found.applied, ["D-EVAL"]);
 }
 

@@ -34,11 +34,13 @@ fn the_proof_of_one_model_never_passes_a_rule_of_another_model() {
     let foreign: Reason = Part::ForeignRule.into();
     for (model, other) in [(first, second), (second, first), (models.root(), first)] {
         let rule = &other.contract().rules()[0];
-        let got = model.scope(|scope| scope.complete(rule).err());
+        let got = crate::scope_order::rule_causes(model, rule, false)
+            .into_iter()
+            .next();
         assert_eq!(got, Some(foreign.clone()));
     }
     let own = &first.contract().rules()[0];
-    assert!(first.scope(|scope| scope.complete(own).is_ok()));
+    assert!(crate::scope_order::rule_causes(first, own, false).is_empty());
     let found = evaluate_tree(&models);
     assert_eq!(verdict(&found, "domain:SAME").0, "PASS");
     assert_eq!(verdict(&found, "data:SAME").0, "PASS");
@@ -96,6 +98,56 @@ fn a_target_side_of_a_mount_rule_reads_every_module() {
     assert_eq!(verdict(&found, "domain:F").0, "PASS");
 }
 
+#[test]
+fn a_mount_keeps_symbol_and_chain_holds_beside_proven_violations() {
+    let symbol = rule(
+        "SYMBOL",
+        "forbidden_dependency",
+        json!({"source": D, "target": ORDER, "target_symbol": "Order",
+               "include_type_checking": true}),
+    );
+    let chain = rule(
+        "CHAIN",
+        "forbidden_dependency",
+        json!({
+            "source": REPO, "target": ORDER, "include_type_checking": true, "indirect": true
+        }),
+    );
+    let mut contract = inside(three(), vec![symbol, chain]);
+    contract["schema_version"] = json!("3.21.0");
+    let tree = tree(&[("domain", "a.json")], &[("a.json", contract)]).expect("mounted contract");
+    let models = models(&tree, |reply| {
+        let imports = crate::direction_tests::records(reply);
+        let gap = imports
+            .iter_mut()
+            .find(|row| {
+                row["data"]["source_module"] == INDEX && row["data"]["target_module"] == ORDER
+            })
+            .expect("index imports order");
+        gap["data"]["symbols_known"] = json!(false);
+    })
+    .expect("mounted models");
+    let outcomes = evaluate_tree(&models);
+    for (id, hold) in [
+        ("domain:SYMBOL", Cause::Undecided(1)),
+        (
+            "domain:CHAIN",
+            Cause::Receipt(
+                "an indirect rule reads no module outside the domain of a mounted contract",
+            ),
+        ),
+    ] {
+        let outcome = crate::tree_tests::find(&outcomes, id).expect("rule outcome");
+        assert_eq!(outcome.result().conformity(), crate::Conformity::Fail);
+        assert_eq!(rows(&outcomes, id), ["repository -> order"]);
+        assert!(
+            outcome.result().holds().contains(&hold.into()),
+            "{:?}",
+            outcome.result().holds()
+        );
+    }
+}
+
 /// A gap of the reply between two modules of components that a `requires` entry allows.
 fn allowed_pair_gap(reply: &mut Value) {
     let (source, module) = ("shop.src.main_x2e_ts", "shop.src.presentation.page_x2e_ts");
@@ -119,10 +171,15 @@ fn a_tree_keeps_every_pair_gap_that_a_root_alone_can_drop() {
         assert_eq!("the tree must load", "loaded");
         return;
     };
-    let found = models(&tree, allowed_pair_gap)
-        .map(|m| evaluate_tree(&m))
-        .unwrap_or_default();
-    assert!(held_by_gaps(&found, "ASSIGNMENT", 1));
+    let models = models(&tree, allowed_pair_gap).unwrap();
+    let root = models.root();
+    let scope = crate::proof::Scope::of(root, Some(&models));
+    let (holds, _) =
+        crate::scope_order::run_causes(root, crate::scope_order::RunCoverage::All, &scope);
+    assert!(holds.iter().any(
+        |reason| matches!(reason, Reason::NotComplete(Cause::PairGaps(gaps)) if gaps.count() == 1)
+    ));
+    assert_eq!(verdict(&evaluate_tree(&models), "ASSIGNMENT").0, "PASS");
 }
 
 /// True when the rule is UNKNOWN because `count` pair gaps hold it.
@@ -147,12 +204,9 @@ fn inner_gap(reply: &mut Value) {
     reply["facts"]["coverage"]["full_scope"] = json!(false);
 }
 
-/// Review of #1086 after #1084: a kept gap inside mount A holds the rule of A that reads it, and
-/// it does not release the rule of mount B that it cannot change. `drop_allowed_pair_gaps`
-/// keeps every gap of a tree and the reference engine holds each rule of the tree, so the gap
-/// scope of slice S7 never applies inside a tree (AD-385).
+/// AD-2260 keeps the pair in run coverage without holding a rule that does not read it.
 #[test]
-fn a_gap_inside_one_mount_holds_its_rule_and_releases_no_rule_of_another_mount() {
+fn a_gap_inside_one_mount_holds_its_edge_rule_and_not_other_assignment_rules() {
     let forbid = rule(
         "F",
         "forbidden_dependency",
@@ -177,9 +231,8 @@ fn a_gap_inside_one_mount_holds_its_rule_and_releases_no_rule_of_another_mount()
         .unwrap_or_default();
     // The gap order -> index can change the reading of `domain:F`.
     assert!(held_by_gaps(&found, "domain:F", 1));
-    // `data:B` reads the modules only, which no proven pair changes; still the tree holds it.
-    assert!(held_by_gaps(&found, "data:B", 1));
-    assert!(held_by_gaps(&found, "ASSIGNMENT", 1));
+    assert_eq!(verdict(&found, "data:B").0, "PASS");
+    assert_eq!(verdict(&found, "ASSIGNMENT").0, "PASS");
 }
 
 fn dynamic_import(source: &'static str) -> impl FnOnce(&mut Value) {
@@ -223,9 +276,24 @@ fn a_dynamic_import_reaches_a_rule_of_a_mount_only_from_its_domain() {
 fn a_profile_limit_of_a_mount_holds_only_the_rule_that_reads_it() {
     // AD-644: the limit of a mount rule holds that rule; the root rules read no part of it.
     let boundary = rule("IB", "interface_boundary", json!({}));
-    let found = domain(three(), vec![boundary]);
+    let mut violations = rows(&domain(three(), vec![boundary.clone()]), "domain:IB");
+    violations.sort();
+    assert_eq!(
+        violations,
+        [
+            "index -> order",
+            "index -> repository",
+            "repository -> order"
+        ]
+    );
+    // AD-2260 rule 4: publish the targets so the profile limit is the only remaining hold.
+    let mut components = three();
+    components[0]["public"] = json!([ORDER]);
+    components[1]["public"] = json!([REPO]);
+    let found = domain(components, vec![boundary]);
     assert_eq!(verdict(&found, "ASSIGNMENT").0, "PASS");
     assert_eq!(verdict(&found, "domain:IB").0, "UNKNOWN");
+    assert_eq!(rows(&found, "domain:IB"), Vec::<String>::new());
 }
 
 #[test]
@@ -256,7 +324,13 @@ fn a_layer_order_rule_of_a_mount_is_named_by_its_rows_and_by_its_receipt() {
     };
     let mount = &models.mounts()[0];
     let rule = &mount.contract().rules()[0];
-    assert_eq!(mount.scope(|scope| scope.complete(rule).err()), Some(part));
+    let scope = crate::proof::Scope::of(models.root(), Some(&models));
+    assert_eq!(
+        crate::scope_order::read_rule(mount, rule, false, &scope, None)
+            .into_iter()
+            .next(),
+        Some(part)
+    );
 }
 
 /// The domain mount with `order` and `rest` (which mounts `rest.json`) and the nested file.
@@ -406,12 +480,14 @@ fn an_inside_contract_has_a_model_only_through_its_tree() {
             assert_eq!("the reply does not load", "loaded");
             return;
         };
-        let found = Model::of(contract, graph).err().map(|refusal| refusal.1);
+        let found = Model::of(contract, graph, None)
+            .err()
+            .map(|refusal| refusal.1);
         assert_eq!(found, Some(refused.clone()));
         let graph = crate::tests::reply(|_| {})
             .and_then(|reply| Graph::derive(&reply, crate::tests::shop_settings()).ok());
         if let Some(graph) = graph {
-            let found = ModelTree::of(contract, graph)
+            let found = ModelTree::of(contract, graph, None)
                 .err()
                 .map(|refusal| refusal.1);
             assert_eq!(found, Some(refused.clone()));
@@ -420,5 +496,5 @@ fn an_inside_contract_has_a_model_only_through_its_tree() {
     // The root contract of the tree still has its model.
     let graph = crate::tests::reply(|_| {})
         .and_then(|reply| Graph::derive(&reply, crate::tests::shop_settings()).ok());
-    assert!(graph.is_some_and(|graph| Model::of(built.root(), graph).is_ok()));
+    assert!(graph.is_some_and(|graph| Model::of(built.root(), graph, None).is_ok()));
 }

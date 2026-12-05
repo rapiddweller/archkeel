@@ -28,7 +28,7 @@ use archkeel_facts::envelope::Coverage;
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
 
-use crate::coverage::{data_of, droppable};
+use crate::coverage::{data_of, is_pair};
 
 /// How much one gap leaves unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +57,9 @@ pub(crate) fn nature(
         return Nature::MissingInput;
     }
     let data = data_of(&gap.data);
+    if data.window_inventory_incomplete {
+        return Nature::MissingInput;
+    }
     let runtime = data.resolution_dimension == Some(ResolutionDimension::RuntimeEffects);
     let window = match (&gap.data, class) {
         (GapFact::CollectionGap(_), Class::Pair) => {
@@ -107,7 +110,7 @@ pub(crate) fn classes(coverage: &Coverage, is_module: impl Fn(&str) -> bool) -> 
 
 fn class(gap: &GapFact, is_module: &impl Fn(&str) -> bool) -> Class {
     let data = data_of(gap);
-    let pair = droppable(data);
+    let pair = is_pair(data);
     let Some(effect) = effect_of(gap) else {
         return if pair { Class::Pair } else { Class::Whole };
     };
@@ -134,7 +137,7 @@ pub(crate) fn effect_of(gap: &GapFact) -> Option<GapEffect> {
     let resolution = matches!(gap, GapFact::SourceResolutionGap(_));
     data.effect
         .clone()
-        .or_else(|| (resolution && !droppable(data)).then_some(GapEffect::EveryModule))
+        .or_else(|| (resolution && !is_pair(data)).then_some(GapEffect::EveryModule))
 }
 
 /// One gap with an effect: its id and its effect.
@@ -177,6 +180,8 @@ pub enum Doubt {
     RuntimeLoad,
     /// The effect of running a site has no approved bound.
     RuntimeEffect,
+    /// A runtime window may be missing from the inventory.
+    WindowInventory,
 }
 
 impl Doubt {
@@ -198,6 +203,7 @@ impl Doubt {
             Doubt::Layout(module) => ("layout", "the file and the layout of", Some(module)),
             Doubt::RuntimeLoad => ("runtime_load", "the target of a runtime loader", None),
             Doubt::RuntimeEffect => ("runtime_effect", "the effects of open windows", None),
+            Doubt::WindowInventory => ("window_inventory", "the runtime window inventory", None),
         }
     }
 }
@@ -234,7 +240,7 @@ impl Scoped {
 
 impl Scoped {
     /// The gaps `ids` and the facts `doubts` that they leave unknown, or `None` for no gap.
-    pub(crate) fn of(ids: Vec<String>, doubts: Vec<Doubt>) -> Option<Scoped> {
+    pub fn of(ids: Vec<String>, doubts: Vec<Doubt>) -> Option<Scoped> {
         (!ids.is_empty()).then_some(Scoped { ids, doubts })
     }
 

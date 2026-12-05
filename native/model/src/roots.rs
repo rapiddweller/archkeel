@@ -33,17 +33,23 @@ fn up(mut path: Vec<&str>, steps: usize) -> Vec<&str> {
 
 /// The scan roots of a run and the module files of its reply.
 #[derive(Debug)]
-pub(crate) struct Roots<'m> {
+pub struct Roots<'m> {
     roots: Vec<Vec<&'m str>>,
     files: Vec<(&'m str, &'m str)>,
+    namespace_packages: &'m [String],
 }
 
 impl<'m> Roots<'m> {
     /// The relative roots (an absolute root holds nothing) and the `(module, file)` pairs.
-    pub(crate) fn new(roots: &'m [String], files: Vec<(&'m str, &'m str)>) -> Self {
+    pub fn new(
+        roots: &'m [String],
+        files: Vec<(&'m str, &'m str)>,
+        namespace_packages: &'m [String],
+    ) -> Self {
         Roots {
             roots: roots.iter().filter_map(|root| parts(root)).collect(),
             files,
+            namespace_packages,
         }
     }
 
@@ -53,12 +59,12 @@ impl<'m> Roots<'m> {
     }
 
     /// True when a root holds a repository-relative file (`under_roots`).
-    pub(crate) fn under(&self, file: &str) -> bool {
+    pub fn under(&self, file: &str) -> bool {
         self.holds(parts(file).as_deref())
     }
 
     /// The module files of the reply.
-    pub(crate) fn files(&self) -> &[(&'m str, &'m str)] {
+    pub fn files(&self) -> &[(&'m str, &'m str)] {
         &self.files
     }
 
@@ -93,11 +99,13 @@ impl<'m> Roots<'m> {
                 self.files
                     .iter()
                     .any(|(name, file)| name == wanted && self.under(file))
+                    || self.namespace_packages.iter().any(|name| name == wanted)
+                        && self.covers_packages(&[wanted])
             })
     }
 
     /// `scan_domains_complete`: the packages (when there are any) and the exact modules.
-    pub(crate) fn covers(&self, packages: &[&str], exact: &[&str]) -> bool {
+    pub fn covers(&self, packages: &[&str], exact: &[&str]) -> bool {
         (packages.is_empty() || self.covers_packages(packages)) && self.covers_exact(exact)
     }
 }

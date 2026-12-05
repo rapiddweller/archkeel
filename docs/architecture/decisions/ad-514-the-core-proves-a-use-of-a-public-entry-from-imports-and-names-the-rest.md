@@ -18,8 +18,8 @@ is then: no `public` entry but imports received (`undeclared`); an entry that no
 reach it); a scanned `planned` entry that something reaches (`planned_built`). A mounted contract
 also counts imports from outside its domain when each boundary publishes them.
 
-**Decision.** The core reads the imports and no declared signature, so it proves a use and never an
-absence of use (`hygiene_interface.rs`, one function for the root and for each mount):
+**Decision.** Eval reads imports and no declared signature. It proves uses of contract entries for
+the root and each mount in `native/eval/src/interface_lifecycle.rs`. Core publishes its findings:
 
 | Finding of the core | When | 4.0.1 gives |
 |---|---|---|

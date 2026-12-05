@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
 from test_cli_native_python_imports import BASE, command, project, rows, verdict
 from test_cli_python_trojan_horse_reach import declaration
 
@@ -75,6 +74,11 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
     [
         ("import importlib\nimportlib.import_module(f'app')\n", 2),
         ("import importlib\nimportlib.import_module(name)\n", 2),
+        (
+            "import importlib\ndef load():\n"
+            "    name = 'app'\n    return importlib.import_module(name)\n",
+            4,
+        ),
         ("import importlib as il\nil.import_module(name)\n", 2),
         ("from importlib import import_module as load\nload(name)\n", 2),
         ("import importlib\nimportlib.import_module(name='app')\n", 2),
@@ -90,9 +94,9 @@ def test_an_open_python_loader_is_listed_as_a_window(
 ) -> None:
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     result = verdict(release_core, root, "report")
-    assert rows(result)[FIXED] == "PASS"
-    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
-    assert result["exit_code"] == 2
+    assert rows(result)[FIXED] == "UNKNOWN"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert result["exit_code"] == 1
     frame = result["frame"]
     held = set(frame["rule_windows"][FIXED]["ids"])
     sites = {
@@ -213,17 +217,17 @@ def test_lazy_table_needs_a_proven_loader(
     frame = result["frame"]
     if writes_globals:
         assert any(gap["reason"] == "dynamic_import: globals" for gap in frame["collection_gaps"])
+    # D4: the written loader call is a door; each write keeps its own window.
     if replaced:
-        assert rows(result)[FIXED] != "FAIL"
         assert any(
-            gap["reason"].startswith("dynamic_import")
-            and any(frame["locations"][e]["line"] == 8 for e in gap["evidence"])
-            for gap in frame["collection_gaps"]
+            window["file"] == "src/app/replacement.py" and window["line"] == 2
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
         )
-        return
+    if writes_globals:
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     [row] = frame["details"][FIXED]
     assert row["source"] == row["target"] == "app"
-    assert frame["locations"][row["evidence"][0]]["line"] == 7
+    assert frame["locations"][row["evidence"][0]]["line"] == (8 if replaced else 7)
 
 
 @pytest.mark.parametrize(
@@ -244,7 +248,8 @@ def test_unproved_python_targets_do_not_fail(
     result = verdict(release_core, root)
     assert rows(result)[FIXED] != "FAIL"
     if window:
-        assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
+        assert rows(result)["FORBID"] == "UNKNOWN"
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -300,25 +305,31 @@ def test_two_parts_qualify_the_fixed_load_before_explaining_it(
         "rules": [],
     }
     (root / "system.json").write_text(json.dumps(system))
+    if collision:
+        done = command(
+            release_core, root, "--json", "--topology", "--config", "system.json", verb="report"
+        )
+        result = json.loads(done.stdout)
+        assert done.returncode == result["exit_code"] == 2
+        assert result["refusal"]["kind"] == "core_error"
+        assert f"id is reserved: {collision}" in result["refusal"]["message"]
+        assert "frame" not in result
+        return
     result = verdict(release_core, root, "report", "--topology", "--config", "system.json")
     frame = result["frame"]
-    if collision:
-        assert f"id is reserved: {collision}" in json.dumps(frame["unsupported"])
-        assert f"{FIXED}/right" not in frame["rules"]
-    else:
-        for part in frame["system"]["parts"]:
-            key = f"{FIXED}/{part['id']}"
-            assert key in part["rules"]
-            assert key in frame["explain"]["rules"]
-            assert key in frame["rule_rationales"]
-            if broken and part["id"] == "right":
-                assert frame["rules"][key] == ["fixed_runtime_load", "UNKNOWN"]
-                holds = frame["explain"]["holds"]
-                assert key in holds["rules"]
-                assert any(key in gap["rules"] for gap in holds["gaps"])
-            else:
-                assert frame["rules"][key] == ["fixed_runtime_load", "FAIL"]
-                assert frame["details"][key][0]["target"] == (
-                    "app" if part["id"] == "left" else "other"
-                )
-        assert FIXED not in json.dumps(frame["explain"]).split('"')
+    for part in frame["system"]["parts"]:
+        key = f"{FIXED}/{part['id']}"
+        assert key in part["rules"]
+        assert key in frame["explain"]["rules"]
+        assert key in frame["rule_rationales"]
+        if broken and part["id"] == "right":
+            assert frame["rules"][key] == ["fixed_runtime_load", "UNKNOWN"]
+            holds = frame["explain"]["holds"]
+            assert key in holds["rules"]
+            assert any(key in gap["rules"] for gap in holds["gaps"])
+        else:
+            assert frame["rules"][key] == ["fixed_runtime_load", "FAIL"]
+            assert frame["details"][key][0]["target"] == (
+                "app" if part["id"] == "left" else "other"
+            )
+    assert FIXED not in json.dumps(frame["explain"]).split('"')

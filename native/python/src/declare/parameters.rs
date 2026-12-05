@@ -9,12 +9,9 @@
 use ruff_python_ast::{Expr, Parameter, StmtFunctionDef};
 use serde_json::{json, Map, Value};
 
-/// The text of an optional expression, or the error of a text that the reader cannot write.
-type Text<'t, E> = &'t dyn Fn(Option<&Expr>) -> Result<Option<String>, E>;
-
 /// `_function_signature`: the parameters, the receiver, the return annotation and `async`.
 pub(crate) fn signature<E>(
-    text: Text<'_, E>,
+    text: &impl Fn(Option<&Expr>) -> Result<Option<String>, E>,
     node: &StmtFunctionDef,
     data: &mut Map<String, Value>,
 ) -> Result<(), E> {
@@ -59,7 +56,7 @@ pub(crate) fn signature<E>(
 }
 
 fn parameter<E>(
-    text: Text<'_, E>,
+    text: &impl Fn(Option<&Expr>) -> Result<Option<String>, E>,
     param: &Parameter,
     kind: &str,
     default: Option<&Expr>,

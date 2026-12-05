@@ -21,7 +21,6 @@ from .core_arguments import Options
 from .core_baseline import BaselineResult, BaselineState
 from .core_frame import CoreError, CoreFrame, GapKind, RefusalKind
 from .core_guide import render
-from .core_json import as_object
 from .core_output import write_new, write_output
 
 _Refusal = tuple[RefusalKind, str]
@@ -44,7 +43,6 @@ def _refuse_timings_target(options: Options, root: Path) -> None:
 def _deliver(
     options: Options,
     frame: CoreFrame,
-    stdout: bytes,
     root: Path,
     document: Mapping[str, object],
     timings: bytes | None = None,
@@ -52,7 +50,7 @@ def _deliver(
     """Write each requested file. Each file that was not written, in the order of the request."""
     failures: list[_Refusal] = []
     try:
-        _write_report(options, frame, stdout, document)
+        _write_report(options, frame, document)
     except OSError as error:
         message = f"cannot write report file {options.output}: {error}; no report file was written"
         failures.append((RefusalKind.IO_ERROR, message))
@@ -114,9 +112,7 @@ def _gap_file(
     return markup, path, content
 
 
-def _write_report(
-    options: Options, frame: CoreFrame, stdout: bytes, document: Mapping[str, object]
-) -> None:
+def _write_report(options: Options, frame: CoreFrame, document: Mapping[str, object]) -> None:
     if options.output is None:
         return
     companion = None
@@ -135,7 +131,7 @@ def _write_report(
             raise _missing_report_part(frame, "topology")
         payload = render(frame.topology).encode("utf-8")
     else:
-        payload = stdout
+        payload = json.dumps(document).encode("utf-8")
     write_output(options.output, payload, companion=companion)
 
 
@@ -158,11 +154,11 @@ def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:
     return CoreError(f"the core frame lacks the requested {part}")
 
 
-def _explorer_report(stdout: bytes, frame: CoreFrame) -> tuple[str, tuple[str, bytes]]:
-    if frame.html is None:
+def _explorer_report(
+    page: str | None, document: Mapping[str, object]
+) -> tuple[str, tuple[str, bytes]]:
+    if page is None:
         raise CoreError("the core did not give the native report")
-    document = as_object(json.loads(stdout), "frame")
-    document.pop("html", None)
     gaps = document.get("collection_gaps")
     if not isinstance(gaps, list):
         raise CoreError("the core frame has no collection gaps")
@@ -172,4 +168,4 @@ def _explorer_report(stdout: bytes, frame: CoreFrame) -> tuple[str, tuple[str, b
         len(gaps),
         note="This link is available while the Explorer is running.",
     )
-    return frame.html.replace(_GAP_MARKER, markup, 1), (path.name, content)
+    return page.replace(_GAP_MARKER, markup, 1), (path.name, content)

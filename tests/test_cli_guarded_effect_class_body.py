@@ -6,7 +6,7 @@
 import json
 from pathlib import Path
 
-from test_cli_native_python_imports import RULE, project, rows, verdict
+from test_cli_native_python_imports import RULE, command, project
 
 
 def test_class_body_guard_mutation_is_unknown(release_core: Path, tmp_path: Path) -> None:
@@ -41,8 +41,13 @@ class Generator:
     contract["schema_version"] = "3.18.0"
     contract_path.write_text(json.dumps(contract))
 
-    result = verdict(release_core, root)
+    done = command(release_core, root, "--json")
+    result = json.loads(done.stdout)
 
-    assert result["status"] == "UNKNOWN", result
-    assert rows(result).get("GUARDED-EFFECT") != "PASS", result
-    assert "rule_kind_not_ported" in json.dumps(result), result
+    assert (done.returncode, result["status"], result["outcome"]) == (
+        2,
+        "UNKNOWN",
+        "command_refused",
+    )
+    assert "ForbiddenEffectUnderCondition" in result["refusal"]["message"]
+    assert "frame" not in result

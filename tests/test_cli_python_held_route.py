@@ -1,13 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#2198: a held facade route is no reason to remove a public entry.
-
-Consumer: a team that reads `interface.usage_unknown` for an entry that a facade re-exports.
-When the collector withholds the route through the facade (a script outside the scan roots), the
-gap is `route_held`: it names the cause and gives no removal hint. A proven route passes. An entry
-that no import names stays `no_import_found` and removable.
-"""
+"""Written interface imports decide independently of the effects of an escaped namespace."""
 
 from __future__ import annotations
 
@@ -18,6 +12,7 @@ from typing import Any
 
 import pytest
 from test_cli_native_python_imports import BASE, RULE, component, project, verdict
+from test_cli_python_writer_sites import _approve
 
 HOLD = 'import importlib.resources\nimportlib.resources.files("app")\n'
 SERVICE = "def run() -> None:\n    pass\n"
@@ -43,7 +38,9 @@ def tree(
         "src/app/client.py": client,
         **({"scripts/tool.py": script} if script else {}),
     }
-    rules = [{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}]
+    rules = [
+        {**RULE, "id": "INTERFACE", "kind": "interface_boundary", "include_type_checking": True}
+    ]
     project(root, files, contract_rules=rules)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -87,20 +84,225 @@ def holds(result: dict[str, Any]) -> dict[str, str]:
     }
 
 
-@pytest.mark.parametrize("facade_in_service", [False, True], ids=["own-facade", "same-component"])
-def test_a_held_route_is_unknown_names_its_cause_and_gives_no_removal_hint(
-    release_core: Path, tmp_path: Path, facade_in_service: bool
+def test_an_outside_writer_keeps_the_window_and_the_written_facade_passes(
+    release_core: Path, tmp_path: Path
 ) -> None:
     root = tree(
-        tmp_path, facade_in_service=facade_in_service, script=HOLD, public=["app.service:run"]
+        tmp_path,
+        facade_in_service=True,
+        script="import app.facade as facade\nfacade.run = print\n",
+        public=["app.service:run", "app.facade:run"],
     )
-    result = verdict(release_core, root)
-    assert result["frame"]["rules"]["INTERFACE"][1] == "UNKNOWN"
-    text = holds(result)["app.service:run"]
-    assert "held, not absent" in text and "does not recommend removing" in text, text
-    assert "outside_write" in text, text
-    assert "Remove the entry" not in text and "delete" not in text, text
-    assert actions(result, "app.service:run") == ["route_held"]
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert any(
+        window["file"] == "scripts/tool.py" for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    )
+
+
+@pytest.mark.parametrize("forbidden", [False, True])
+def test_an_outside_window_does_not_decide_a_written_interface(
+    release_core: Path, tmp_path: Path, forbidden: bool
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script="import app.facade as facade\nfacade.run = print\n",
+        public=["app.service:run"] + ([] if forbidden else ["app.facade:run"]),
+    )
+    expected = "FAIL" if forbidden else "PASS"
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == expected
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert frame["rule_windows"]["INTERFACE"]["ids"] == [window["id"]]
+    _approve(root, window)
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == expected
+    assert not frame.get("rule_windows", {}).get("INTERFACE")
+    assert not frame.get("premises", {}).get("INTERFACE")
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "CONDITIONAL_PASS"
+    [approved] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert approved["id"] == window["id"]
+    assert approved["approval"]["premise_id"] == "P-ESCAPE"
+
+
+def test_missing_written_binding_stays_unknown_beside_an_outside_window(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script="import app.facade as facade\nfacade.run = print\n",
+        public=["app.facade"],
+        facade="def run(): pass\nothers = []\n__all__ = ['run'] + others\n",
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame["explained"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert frame["rule_windows"]["INTERFACE"]["ids"]
+    assert frame["rule_holds"]["INTERFACE"]
+
+
+def test_a_written_facade_import_passes_when_the_namespace_later_escapes(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script=None,
+        public=["app.service:run", "app.facade"],
+        facade="from app.service import run\n__all__ = ['run']\n",
+        client=(
+            "from app.facade import run\nimport app.facade as facade\n"
+            "saved = facade\nsaved_again = facade\n"
+        ),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
+    [escape] = [
+        window
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        if window["cause"].startswith("escaped_value:")
+    ]
+    assert {"path": "src/app/client.py", "line": 3} in [
+        frame["locations"].get(evidence) for evidence in escape["evidence"]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("facade", "binding", "covers_other"),
+    [
+        ("import app.service\n", "app", True),
+        ("import app.service as service\n", "service", False),
+    ],
+)
+def test_an_escaped_reexport_keeps_the_bound_package_window(
+    release_core: Path, tmp_path: Path, facade: str, binding: str, covers_other: bool
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script=None,
+        public=["app.facade"],
+        facade=facade,
+        client=f"from app.facade import {binding} as ns\nsaved = ns\n",
+    )
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    for part in contract["components"]:
+        if part["label"] == "service":
+            part["packages"].remove("app.other")
+    contract["components"].append(component("other", ["app.other"], []))
+    contract["rules"].append(
+        {
+            **RULE,
+            "id": "OTHER-CONSTRUCT",
+            "kind": "forbidden_construct",
+            "source": "app.other",
+            "constructs": ["getattr"],
+            "allowed_sources": [],
+            "exact_sources": [],
+        }
+    )
+    path.write_text(json.dumps(contract))
+    frame = verdict(release_core, root)["frame"]
+    linked = frame.get("rule_windows", {}).get("OTHER-CONSTRUCT", {}).get("ids", [])
+    escape_ids = [
+        window["id"]
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        if window["cause"].startswith("escaped_name:")
+        and {"path": "src/app/client.py", "line": 2}
+        in [frame["locations"].get(evidence) for evidence in window["evidence"]]
+    ]
+    assert escape_ids, (frame["windows"], frame["locations"])
+    assert bool(set(linked) & set(escape_ids)) == covers_other, frame
+
+
+def test_a_published_reexport_under_type_checking_passes(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tree(
+        tmp_path,
+        facade_in_service=True,
+        script=None,
+        public=["app.facade:run"],
+        client=(
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.facade import run\n"
+        ),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
+
+
+def test_a_later_public_hop_cannot_grant_an_unpublished_written_entry(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tree(tmp_path, facade_in_service=True, script=None, public=["app.service:run"])
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+    violation = frame["details"]["INTERFACE"][0]
+    assert violation["target"] == "app.facade:run"
+    assert frame["locations"][violation["evidence"][0]] == {
+        "path": "src/app/client.py",
+        "line": 1,
+    }
+
+
+def test_a_written_import_from_unpublished_io_contracts_fails(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = project(
+        tmp_path,
+        {
+            **BASE,
+            "src/app/client.py": "from app.engine.io.contracts import OPTIONAL_TYPE\n",
+            "src/app/engine/io/contracts.py": "OPTIONAL_TYPE = 1\n",
+        },
+        contract_rules=[{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}],
+    )
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    provider = next(part for part in contract["components"] if part["label"] == "service")
+    provider["packages"].append("app.engine.io")
+    provider["public"] = ["app.service:VALUE"]
+    path.write_text(json.dumps(contract))
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+    violation = frame["details"]["INTERFACE"][0]
+    assert violation["target"] == "app.engine.io.contracts:OPTIONAL_TYPE"
+    assert frame["locations"][violation["evidence"][0]] == {
+        "path": "src/app/client.py",
+        "line": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("facade", "public", "expected"),
+    [
+        ("def run(): pass\n__all__ = ['other']\n", ["app.facade"], "FAIL"),
+        ("def run(): pass\n", ["app.facade"], "PASS"),
+        ("def run(): pass\nothers = []\n__all__ = ['run'] + others\n", ["app.facade"], "UNKNOWN"),
+        ("def other(): pass\n__all__ = ['run']\n", ["app.facade:run"], "UNKNOWN"),
+        ("def run(): pass\nrun = 1\n", ["app.facade:run"], "UNKNOWN"),
+    ],
+)
+def test_a_written_name_follows_the_module_publication(
+    release_core: Path, tmp_path: Path, facade: str, public: list[str], expected: str
+) -> None:
+    root = tree(tmp_path, facade_in_service=True, script=None, public=public, facade=facade)
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == expected, frame
+
+
+def test_a_package_attribute_that_can_be_a_submodule_stays_unknown(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tree(tmp_path, facade_in_service=True, script=None, public=["app.facade:run"])
+    (root / "src/app/facade/run.py").write_text("VALUE = 1\n")
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
 
 
 @pytest.mark.parametrize("facade_in_service", [False, True], ids=["own-facade", "same-component"])
@@ -125,13 +327,12 @@ def test_an_entry_that_no_import_names_is_still_removable(
     assert actions(result, UNUSED) == ["no_import_found"]
 
 
-def test_a_held_route_to_another_name_does_not_hide_an_unused_entry(
+def test_an_outside_window_does_not_hide_an_unused_entry(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The hold names `run`; the entry `unused` is named by no import, held or proven."""
     root = tree(tmp_path, facade_in_service=False, script=HOLD, public=["app.service:run", UNUSED])
     found = holds(verdict(release_core, root))
-    assert "held, not absent" in found["app.service:run"]
+    assert "app.service:run" not in found
     assert "Remove the entry from `public`" in found[UNUSED], found
 
 
@@ -142,22 +343,15 @@ ALIAS = {
 }
 
 
-def test_a_held_route_through_a_renamed_re_export_holds_the_origin_and_the_alias_alike(
+def test_an_outside_script_does_not_hide_a_renamed_written_entry(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """Acceptance of #2203: origin and alias both UNKNOWN, the hold named, no removal advice."""
     entries = ["app.service:run", "app.facade:public_run"]
     root = tree(tmp_path, facade_in_service=True, script=HOLD, public=entries, **ALIAS)
     result = verdict(release_core, root)
-    assert result["frame"]["rules"]["INTERFACE"][1] == "UNKNOWN"
-    found = holds(result)
-    assert sorted(found) == sorted(entries), found
-    for entry in entries:
-        text = found[entry]
-        assert "held, not absent" in text and "does not recommend removing" in text, text
-        assert "outside_write" in text, text
-        assert "Remove the entry" not in text and "delete" not in text, text
-        assert actions(result, entry) == ["route_held"], entry
+    assert result["frame"]["rules"]["INTERFACE"][1] == "PASS"
+    assert "writes no binding" in result["frame"]["premise"]
+    assert holds(result) == {}
 
 
 def test_a_proven_route_through_a_renamed_re_export_has_no_hold(
@@ -175,7 +369,7 @@ def test_a_proven_route_through_a_renamed_re_export_has_no_hold(
     assert result["frame"]["rules"]["INTERFACE"][1] == "PASS", result["frame"]["details"]
 
 
-def test_an_unused_entry_stays_removable_beside_a_held_renamed_route(
+def test_an_unused_entry_stays_removable_beside_a_renamed_route(
     release_core: Path, tmp_path: Path
 ) -> None:
     root = tree(
@@ -186,11 +380,11 @@ def test_an_unused_entry_stays_removable_beside_a_held_renamed_route(
         **ALIAS,
     )
     found = holds(verdict(release_core, root))
-    assert "held, not absent" in found["app.service:run"], found
+    assert "app.service:run" not in found, found
     assert "Remove the entry from `public`" in found[UNUSED], found
 
 
-def test_a_held_rename_of_an_unrelated_name_does_not_hide_an_unused_entry(
+def test_a_rename_of_an_unrelated_name_does_not_hide_an_unused_entry(
     release_core: Path, tmp_path: Path
 ) -> None:
     """The facade renames `helper`; nothing names `run`, so `run` stays removable."""

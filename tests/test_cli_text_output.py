@@ -53,6 +53,13 @@ def _baseline(state: str, exit_code: int, unknowns: int = 0, new: int = 0) -> di
     }
 
 
+def test_a_retired_declaration_verdict_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    document = json.loads(frame(Status.PASS))
+    document["rules"]["ALLOW"] = ["allowed_dependency", "DECLARATION"]
+    done, _ = _run(document, ["validate", "--text", "--all"], capsys)
+    assert done == 2
+
+
 def _matrix() -> list[tuple[str, dict, list[str], int, str]]:
     """(name, frame, argv, exit code, text that the reason must contain)."""
     cases = []
@@ -433,11 +440,11 @@ def _hygiene_gaps(kinds: list[str]) -> dict:
     return document
 
 
-def test_a_draft_that_leaves_only_open_decisions_says_why_the_run_stays_unknown(
+def test_a_draft_with_missing_rationales_says_why_the_run_stays_unknown(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """K13: every rule passes; the open decisions of the `init` draft hold the run."""
-    kinds = ["decision.open", "decision.open", "responsibility.missing"]
+    """K13: every rule passes; the missing draft content holds the run."""
+    kinds = ["rationale.placeholder", "rationale.placeholder", "responsibility.missing"]
     done, text = _run(_hygiene_gaps(kinds), ["validate", "--text"], capsys)
     lines = text.splitlines()
     assert done == 2
@@ -445,13 +452,15 @@ def test_a_draft_that_leaves_only_open_decisions_says_why_the_run_stays_unknown(
         "validate: UNKNOWN -> exit 2 (all 1 rules pass; the run stays UNKNOWN because the "
         "contract draft has 3 open decisions) · root "
     )
-    assert "2 x an open decision in the contract (a TODO)" in text
+    assert "2 x a rationale that is still a placeholder" in text
     assert "1 x a component without a written responsibility" in text
 
 
 def test_another_named_part_is_not_called_a_draft(capsys: pytest.CaptureFixture[str]) -> None:
     done, text = _run(
-        _hygiene_gaps(["decision.open", "reference.provenance"]), ["validate", "--text"], capsys
+        _hygiene_gaps(["responsibility.missing", "reference.provenance"]),
+        ["validate", "--text"],
+        capsys,
     )
     first = text.splitlines()[0]
     assert done == 2 and "contract draft" not in first

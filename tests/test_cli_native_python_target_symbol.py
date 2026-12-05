@@ -38,7 +38,6 @@ def _component(label: str) -> dict[str, object]:
     return {
         "id": f"COMP-{label.upper()}",
         "label": label,
-        "role": "component",
         "packages": [f"pkg.{label}"],
         "responsibilities": ["Own this package."],
         "forbidden_responsibilities": [],

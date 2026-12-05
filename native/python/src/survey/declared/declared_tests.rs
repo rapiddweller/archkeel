@@ -19,7 +19,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
     records(
         &module,
         &binders,
-        &escapes::all(std::slice::from_ref(&module), &[])[0],
+        &Bound::of(&module.tree.body),
         None,
         (&mut EvidenceMap::new(), &Project::empty()),
     )
@@ -42,9 +42,12 @@ fn a_type_statement_binds_its_name_and_the_function_is_not_written() {
 }
 
 #[test]
-fn a_class_with_type_parameters_has_no_kind() {
+fn a_class_with_type_parameters_keeps_its_written_members() {
     let found = declared("class A[T]:\n    def m(self):\n        pass\n", 12);
-    assert!(names(&found).is_empty());
+    assert_eq!(names(&found), ["app.probe.A", "app.probe.A.m"]);
+    assert!(found.iter().any(
+        |record| matches!(&record.data, SymbolFact::Class(data) if data.class_kind.is_none())
+    ));
 }
 
 #[test]
@@ -108,18 +111,18 @@ fn a_member_list_is_never_stated_complete() {
 }
 
 #[test]
-fn both_class_and_receiver_writes_open_the_inventory() {
+fn class_and_receiver_writes_keep_written_members() {
     let open = declared("class A:\n    x = 1\n\n\nA.y = 2\n", 11);
     assert_eq!(names(&open), ["app.probe.A"]);
     let own = declared(
         "class A:\n    x = 1\n\n    def m(self):\n        self.y = 2\n",
         11,
     );
-    assert_eq!(names(&own), ["app.probe.A"]);
+    assert_eq!(names(&own), ["app.probe.A", "app.probe.A.m"]);
 }
 
 #[test]
-fn a_text_that_the_reader_does_not_write_leaves_the_signature_unread_not_the_module() {
+fn complex_signature_text_is_written_when_python_versions_agree() {
     let found = declared(
         concat!(
             "def f(a: list[int]) -> int:\n    pass\n\n\ndef g(a: int = None) -> None:\n    pass\n\n\n",
@@ -139,9 +142,9 @@ fn a_text_that_the_reader_does_not_write_leaves_the_signature_unread_not_the_mod
     assert_eq!(
         complete,
         [
-            ("f".to_owned(), Some(false)),
+            ("f".to_owned(), Some(true)),
             ("g".to_owned(), Some(true)),
-            ("h".to_owned(), Some(false))
+            ("h".to_owned(), Some(true))
         ]
     );
     let plain = declared(
@@ -154,7 +157,7 @@ fn a_text_that_the_reader_does_not_write_leaves_the_signature_unread_not_the_mod
 const M: &str = "\n    def m(self):\n        pass\n";
 
 #[test]
-fn a_class_that_a_name_use_escapes_keeps_no_member() {
+fn a_class_that_escapes_keeps_written_members() {
     let called = declared(&format!("class A:{M}\n\nA()\nA.m\n"), 11);
     assert_eq!(names(&called), ["app.probe.A", "app.probe.A.m"]);
     let kept = declared(
@@ -166,23 +169,38 @@ fn a_class_that_a_name_use_escapes_keeps_no_member() {
         ["app.probe.A", "app.probe.A.m", "app.probe.f"]
     );
     let passed = declared(&format!("class A:{M}\n\nprint(A)\n"), 11);
-    assert_eq!(names(&passed), ["app.probe.A"]);
+    assert_eq!(names(&passed), ["app.probe.A", "app.probe.A.m"]);
 }
 
 #[test]
-fn a_write_through_a_base_that_may_be_a_class_opens_the_module() {
+fn writes_through_a_base_keep_written_members() {
     let metaclass = declared(
         &format!("class M(type):\n    def f(self):\n        self.y = 1\n\n\nclass A:{M}"),
         11,
     );
-    assert_eq!(names(&metaclass), ["app.probe.A"]);
+    assert_eq!(
+        names(&metaclass),
+        [
+            "app.probe.A",
+            "app.probe.A.m",
+            "app.probe.M",
+            "app.probe.M.f"
+        ]
+    );
     let hook = declared(
         &format!("class A:{M}\n    def __init_subclass__(self):\n        self.y = 1\n"),
         11,
     );
-    assert_eq!(names(&hook), ["app.probe.A"]);
+    assert_eq!(
+        names(&hook),
+        [
+            "app.probe.A",
+            "app.probe.A.__init_subclass__",
+            "app.probe.A.m"
+        ]
+    );
     let setter = declared(&format!("class A:{M}\n\ntype.__setattr__(A, 'm', 2)\n"), 11);
-    assert_eq!(names(&setter), ["app.probe.A"]);
+    assert_eq!(names(&setter), ["app.probe.A", "app.probe.A.m"]);
 }
 
 #[test]
@@ -212,23 +230,22 @@ fn a_bare_annotation_is_a_declaration_but_mangled_names_and_aliases_are_not() {
 fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>>, usize) {
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
-    let escapes = escapes::all(std::slice::from_ref(&module), &[]).remove(0);
     let mut evidence = EvidenceMap::new();
     let found = records(
         &module,
         &binders,
-        &escapes,
+        &Bound::of(&module.tree.body),
         None,
         (&mut evidence, &Project::empty()),
     );
     let none = std::collections::HashSet::new();
-    let context = Context::collect(std::slice::from_ref(&found), &[], (&none, &none));
-    let sites = site_records(
-        (&module, &binders),
-        &found,
-        (&context, &super::DirectMethods::empty()),
-        &mut evidence,
+    let context = Context::collect(
+        std::slice::from_ref(&found),
+        &[],
+        (&none, &none),
+        (&[], &none),
     );
+    let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
     (sites.calls, sites.references.len())
 }
 

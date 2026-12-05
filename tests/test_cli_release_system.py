@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli.native_scan import identity
-from tools import release_system
+from tools import release_system, self_check_gate
 
 
 @pytest.fixture
@@ -46,7 +46,24 @@ def evidence(tmp_path):
     }
     frame = {
         "engine": "archkeel-core 1",
+        "protocol": "archkeel-core-frame-2",
+        "mode": "verification",
+        "outcome": "completed",
+        "status": "PASS",
+        "scope": "complete",
         "contract_digest": files["system.json"],
+        "coverage": [],
+        "collection_gaps": [],
+        "gaps": [],
+        "locations": {},
+        "sections": {},
+        "unsupported": {"sections": {}, "report": None, "rules": {}},
+        "measures": None,
+        "details": {},
+        "violations": {},
+        "explained": {},
+        "unknown_kinds": {},
+        "beyond": {},
         "rules": {
             "one": ["test", "PASS"],
             "two": ["test", "PASS"],
@@ -56,11 +73,19 @@ def evidence(tmp_path):
             "WINDOWS-ACCEPTED/two": ["windows_accepted", "PASS"],
         },
         "system": {
+            "title": "System",
             "document": "system.json",
+            "interfaces": [],
             "parts": [
                 {
                     "id": part["id"],
+                    "title": part["id"],
                     "config": part["config"],
+                    "responsibilities": [],
+                    "forbidden_responsibilities": [],
+                    "provides": [],
+                    "profile": "python",
+                    "status": "PASS",
                     "rules": [
                         part["id"],
                         f"FIXED-RUNTIME-LOAD/{part['id']}",
@@ -71,15 +96,19 @@ def evidence(tmp_path):
             ],
         },
         "self_test": {
+            "contract": {"rules": {"one": "test", "two": "test"}},
+            "reply": {"files": 2},
             "collect": {
                 "contract_files": files,
                 "request": {
-                    "snapshot": {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False}
+                    "protocol_version": "10.0.0",
+                    "snapshot": {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False},
+                    "scope": {"roots": ["."], "namespace": ""},
+                    "resolver": {"language": "python", "phase": "imports"},
                 },
-            }
+            },
         },
         "premises": {"one": [{"kind": "external", "subject": "client"}]},
-        "assuming": "external client",
     }
     return tmp_path, wheel, {"core": {"path": str(binary)}, "frame": frame}
 
@@ -91,6 +120,66 @@ def check(evidence):
 
 def test_complete_evidence(evidence):
     assert check(evidence) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "accepted"),
+    [("PASS", True), ("CONDITIONAL_PASS", True), ("FAIL", False), ("UNKNOWN", False)],
+)
+def test_rule_status_policy(evidence, status, accepted):
+    evidence[2]["frame"]["rules"]["one"][1] = status
+    evidence[2]["frame"]["status"] = status
+    assert (check(evidence) == []) is accepted
+
+
+@pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
+def test_conditional_aggregate_does_not_hide_an_unaccepted_rule(evidence, status):
+    evidence[2]["frame"]["status"] = "CONDITIONAL_PASS"
+    evidence[2]["frame"]["rules"]["one"][1] = "CONDITIONAL_PASS"
+    evidence[2]["frame"]["rules"]["two"][1] = status
+    assert check(evidence)
+
+
+@pytest.mark.parametrize("case", ["refused", "absent", "no_system"])
+def test_missing_or_refused_part_fails_both_gates(evidence, case):
+    root, wheel, result = evidence
+    result["exit_code"] = 0
+    parts = result["frame"]["system"]["parts"]
+    if case == "refused":
+        parts[1]["rules"] = []
+    elif case == "absent":
+        parts.pop()
+        for rule in ("two", "FIXED-RUNTIME-LOAD/two", "WINDOWS-ACCEPTED/two"):
+            del result["frame"]["rules"][rule]
+    else:
+        del result["frame"]["system"]
+    document = json.loads((root / "system.json").read_text())
+    system_errors = self_check_gate.problems(result, document)
+    release_errors = release_system.check(result, root, "system.json", wheel, "a" * 40)
+    if case == "refused":
+        assert system_errors == [
+            "part: the result has no rules, so it proves nothing",
+            "rule FIXED-RUNTIME-LOAD/two has no system part",
+            "rule WINDOWS-ACCEPTED/two has no system part",
+            "rule two has no system part",
+        ]
+        assert release_errors == ["part two has missing, repeated or foreign rules"]
+    elif case == "absent":
+        assert system_errors == ["the system parts differ from the system document"]
+        assert release_errors == ["zip() argument 2 is shorter than argument 1"]
+    else:
+        assert system_errors == ["the result has no system parts, so it proves nothing"]
+        assert release_errors == ["'system'"]
+
+
+@pytest.mark.parametrize("field", ["protocol", "mode", "outcome"])
+def test_malformed_verification_is_refused_before_part_checks(evidence, field):
+    root, _, result = evidence
+    del result["frame"][field]
+    document = json.loads((root / "system.json").read_text())
+    assert self_check_gate.problems(result, document) == [
+        "the result is not a completed verification"
+    ]
 
 
 def test_a_real_dirty_checkout_is_refused(evidence):
@@ -268,7 +357,7 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
     output = capsys.readouterr()
     assert facts in output.out
     if not allow_build:
-        assert "rules not PASS: ['one']" in output.err
+        assert "rules not accepted: ['one']" in output.err
     command, options = next(
         (command, options) for command, options in commands if command[0] == "uv"
     )

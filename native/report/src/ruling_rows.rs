@@ -7,15 +7,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
-use archkeel_eval::Outcome;
-use archkeel_model::{
-    Cause, Decision, Model, ModelTree, Reason, UmlGap, UmlOutcome, UmlTarget,
-    Verdict as ModelVerdict, Window, WindowDecision,
+use archkeel_eval::{
+    Decision, Inventory, Outcome, RuleResult, RuntimeLoad, UmlOutcome, UmlResult, WindowApprovals,
 };
+use archkeel_model::{Model, Reason, Window};
 
 use crate::{
-    build_error::BuildError, head::RuleVerdict, status::Unexplained,
-    violation_detail::ViolationDetail, why::WhyUnknown,
+    build_error::BuildError,
+    head::RuleVerdict,
+    rule_publication::{
+        ComponentAssignment, InventoryCoverage, PatternCoverage, PublishedWindow, RuleWindows,
+    },
+    status::Unexplained,
+    violation_detail::ViolationDetail,
+    why::WhyUnknown,
 };
 
 #[path = "explain.rs"]
@@ -30,231 +35,133 @@ pub(super) struct Rows {
     pub(super) details: BTreeMap<String, Vec<ViolationDetail>>,
     pub(super) unknown_kinds: BTreeMap<String, WhyUnknown>,
     pub(super) causes: BTreeMap<String, Reason>,
-    pub(super) beyond: BTreeMap<String, String>,
     pub(super) premises: BTreeMap<String, Vec<crate::assumed::Premise>>,
-    pub(super) decisions: Vec<(String, Option<Decision>)>,
+    pub(super) fail_from_declared_reach: BTreeMap<String, Vec<String>>,
+    pub(super) decisions: Vec<(String, Decision)>,
     pub(super) explain: explain::Collected,
-    pub(super) windows: BTreeMap<String, Vec<Window>>,
+    pub(super) windows: BTreeMap<String, Vec<PublishedWindow>>,
     pub(super) window_inventory: BTreeMap<String, InventoryCoverage>,
     pub(super) rule_windows: BTreeMap<String, RuleWindows>,
+    pub(super) rule_holds: BTreeMap<String, Vec<crate::run_scope::RuleHold>>,
     pub(super) window_patterns: BTreeMap<String, BTreeMap<String, PatternCoverage>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub(super) struct InventoryCoverage {
-    count: usize,
-    complete: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub(super) struct RuleWindows {
-    count: usize,
-    pub(super) ids: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
-pub(super) struct PatternCoverage {
-    expected: usize,
-    accepted: RuleWindows,
-}
-
 impl Rows {
-    pub(super) fn link_windows(&mut self, rule: &str, model: &Model, mut ids: Vec<String>) {
-        let mut approved = Vec::new();
-        ids.retain(|id| {
-            let Some(premise) = model
-                .graph()
-                .windows()
-                .get(id)
-                .and_then(|w| w.approval.as_ref())
-            else {
-                return true;
-            };
-            approved.push(premise);
-            false
-        });
-        self.approved(rule, approved);
-        if !ids.is_empty() {
+    fn evidence(&mut self, rule: &str, result: &RuleResult) {
+        if !result.holds().is_empty() {
+            self.rule_holds.insert(
+                rule.to_owned(),
+                result
+                    .holds()
+                    .iter()
+                    .map(crate::run_scope::RuleHold::of)
+                    .collect(),
+            );
+        }
+        let windows = result.windows();
+        if !windows.is_empty() {
             self.rule_windows.insert(
                 rule.to_owned(),
                 RuleWindows {
-                    count: ids.len(),
-                    ids,
+                    count: windows.len(),
+                    ids: windows.to_vec(),
                 },
+            );
+        }
+        let premises = result.premises();
+        if !premises.is_empty() {
+            self.premises.insert(
+                rule.to_owned(),
+                premises.iter().map(crate::assumed::Premise::of).collect(),
             );
         }
     }
 
-    fn approved<'a>(
-        &mut self,
-        rule: &str,
-        decisions: impl IntoIterator<Item = &'a WindowDecision>,
-    ) {
-        if !self
-            .rules
-            .get(rule)
-            .is_some_and(|(_, status)| *status == RuleVerdict::Pass)
-        {
-            return;
-        }
-        for decision in decisions {
-            let premises = self.premises.entry(rule.to_owned()).or_default();
-            if premises
-                .iter()
-                .any(|premise| premise.approval.as_ref() == Some(decision))
-            {
-                continue;
-            }
-            premises.push(crate::assumed::Premise {
-                kind: archkeel_model::kind_word(archkeel_model::PremiseKind::ApprovedWindow)
-                    .to_owned(),
-                subject: decision.premise_id.clone(),
-                approval: Some(decision.clone()),
-            });
-        }
-    }
-
-    fn approved_inventory(&mut self, rule: &str, model: &Model) {
-        self.approved(
-            rule,
-            model
-                .graph()
-                .windows()
-                .values()
-                .filter_map(|window| window.approval.as_ref()),
-        );
-    }
-
-    /// A PASS needs a decision of its own rule. Each other verdict needs its explanation.
+    /// Encode the evaluated rule or its named gap.
     pub(super) fn add(
         &mut self,
         outcome: &Outcome,
         model: &Model,
-        hold: Option<&Reason>,
         gaps: &mut BTreeMap<String, Reason>,
     ) -> Result<(), BuildError> {
         let id = outcome.rule().to_owned();
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
+        let result = outcome.result();
+        self.evidence(&id, result);
+        if let Some(reason) = outcome.gap() {
+            gaps.insert(id, reason.clone());
+            return Ok(());
+        }
+        let verdict = result.conformity();
+        if let Some(reason) = outcome.decision().reason() {
+            self.unknown(&id, reason)?;
+        }
         let count = outcome.violations().len();
-        let verdict = match outcome.decision() {
-            None if model.declares(&id) => RuleVerdict::Declaration,
-            None => return Err(BuildError::ForeignDeclaration { rule: id }),
-            Some(decision) => match (decision.verdict(), decision.reason()) {
-                (_, Some(reason @ Reason::Unsupported(_))) => {
-                    gaps.insert(id, reason.clone());
-                    return Ok(());
-                }
-                (ModelVerdict::Pass(_), _) if !decision.passes(model, &id) => {
-                    return Err(BuildError::ForeignPass { rule: id });
-                }
-                // AD-379: a root rule of a mounted tree never passes.
-                (ModelVerdict::Pass(_), _) => match hold {
-                    Some(reason) => {
-                        gaps.insert(id, reason.clone());
-                        return Ok(());
-                    }
-                    None => {
-                        if let Some(why) = crate::beyond::reason(model) {
-                            self.beyond.insert(id.clone(), why);
-                        }
-                        let premises = crate::assumed::of(model, &id);
-                        if !premises.is_empty() {
-                            self.premises.insert(id.clone(), premises);
-                        }
-                        RuleVerdict::Pass
-                    }
-                },
-                (ModelVerdict::Fail, _) => RuleVerdict::Fail,
-                (ModelVerdict::Unknown, reason) => {
-                    let reason = reason.ok_or_else(|| {
-                        BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow])
-                    })?;
-                    self.unknown(&id, reason)?;
-                    RuleVerdict::Unknown
-                }
-            },
-        };
         fits(verdict, count, &id)?;
+        let component_id = |label: &str| {
+            let component = model.component_by_id(model.component(label)?)?;
+            Some(component.id().as_text().to_owned())
+        };
         if verdict == RuleVerdict::Fail {
+            if !outcome.declared_reach().is_empty() {
+                self.fail_from_declared_reach
+                    .insert(id.clone(), outcome.declared_reach().to_vec());
+            }
             self.violations.insert(id.clone(), count);
             self.details.insert(
                 id.clone(),
                 outcome
                     .violations()
                     .iter()
-                    .map(ViolationDetail::of)
+                    .map(|violation| ViolationDetail::of(violation, component_id))
                     .collect(),
             );
         }
         let kind = crate::kind::word(outcome.kind()).to_owned();
         self.rules.insert(id.clone(), (kind, verdict));
-        self.decisions.push((id, outcome.decision().cloned()));
+        self.decisions.push((id, outcome.decision().clone()));
         Ok(())
     }
 
-    /// The mandatory row reads the linked scan even when another rule has no scope proof.
+    /// Encode the fixed runtime load result and its violations.
     pub(super) fn fixed_runtime_load(
         &mut self,
-        rule: Option<FixedRuntimeLoadRule>,
-        models: Result<&ModelTree, &Reason>,
-        hold: Option<&str>,
-    ) -> Result<Option<RuleVerdict>, BuildError> {
-        let Some(rule) = rule else { return Ok(None) };
+        rule: &FixedRuntimeLoadRule,
+        outcome: &RuntimeLoad<'_>,
+    ) -> Result<RuleVerdict, BuildError> {
         let id = rule.id();
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
-        let (decision, loads) = match models {
-            Ok(tree) => tree.root().fixed_runtime_load(&rule),
-            Err(reason) => (Decision::unknown(reason.clone()), &[][..]),
-        };
+        let loads = outcome.loads;
         self.explain.built_in(&id, FixedRuntimeLoadRule::KIND);
-        let verdict = match decision.verdict() {
-            ModelVerdict::Pass(_) if models.is_ok_and(|tree| decision.passes(tree.root(), &id)) => {
-                match hold {
-                    None => RuleVerdict::Pass,
-                    Some(why) => {
-                        self.unknown(&id, &Cause::ContractHold(why.to_owned()).into())?;
-                        RuleVerdict::Unknown
-                    }
-                }
-            }
-            ModelVerdict::Pass(_) => return Err(BuildError::ForeignPass { rule: id }),
-            ModelVerdict::Fail => {
-                self.violations.insert(id.clone(), loads.len());
-                self.details.insert(
-                    id.clone(),
-                    loads
-                        .iter()
-                        .map(ViolationDetail::fixed_runtime_load)
-                        .collect(),
-                );
-                RuleVerdict::Fail
-            }
-            ModelVerdict::Unknown => {
-                let reason = decision
-                    .reason()
-                    .ok_or_else(|| BuildError::Unexplained(vec![Unexplained::UnknownWithoutRow]))?;
-                self.unknown(&id, reason)?;
-                RuleVerdict::Unknown
-            }
-        };
-        self.rules
-            .insert(id.clone(), (FixedRuntimeLoadRule::KIND.to_owned(), verdict));
-        if let Ok(tree) = models {
-            let root = tree.root();
-            self.link_windows(&id, root, Model::runtime_load_windows(root));
+        let verdict = outcome.result.conformity();
+        if !loads.is_empty() {
+            self.violations.insert(id.clone(), loads.len());
+            self.details.insert(
+                id.clone(),
+                loads
+                    .iter()
+                    .map(ViolationDetail::fixed_runtime_load)
+                    .collect(),
+            );
         }
-        Ok(Some(verdict))
+        if let Some(reason) = outcome.decision.reason() {
+            self.unknown(&id, reason)?;
+        }
+        self.evidence(&id, &outcome.result);
+        self.rules
+            .insert(id, (FixedRuntimeLoadRule::KIND.to_owned(), verdict));
+        Ok(verdict)
     }
 
     pub(super) fn windows_accepted(
         &mut self,
         rule: &FixedRuntimeLoadRule,
-        models: Result<&ModelTree, &Reason>,
-        hold: Option<&str>,
+        model: Option<(&Model, &WindowApprovals)>,
+        outcome: Inventory,
     ) -> Result<(), BuildError> {
         let id = rule.windows_id();
         if !self.seen.insert(id.clone()) {
@@ -262,63 +169,80 @@ impl Rows {
         }
         let kind = FixedRuntimeLoadRule::WINDOWS_KIND;
         self.explain.built_in(&id, kind);
-        let decision = match models {
-            Ok(tree) => {
-                let (decision, findings, complete) = ModelTree::windows_accepted(tree, rule);
-                self.window_inventory.insert(
-                    id.clone(),
-                    InventoryCoverage {
-                        count: findings.len(),
-                        complete,
-                    },
-                );
-                self.window_inventory(&id, tree.root().window_pattern_inventory(), findings);
-                decision
+        let mut open: Vec<_> = outcome
+            .violations()
+            .map(ViolationDetail::unapproved_window)
+            .collect();
+        if let (Some((model, approvals)), Some(findings)) = (model, outcome.findings) {
+            self.window_inventory.insert(
+                id.clone(),
+                InventoryCoverage {
+                    count: findings.len(),
+                    complete: outcome.complete,
+                },
+            );
+            self.window_inventory(&id, model, approvals, findings);
+            let owners: BTreeMap<_, _> = self.windows[&id]
+                .iter()
+                .filter_map(|window| match &window.component {
+                    ComponentAssignment::Assigned { component_id, .. } => {
+                        Some((window.observed.id.as_str(), component_id))
+                    }
+                    ComponentAssignment::Unresolved => None,
+                })
+                .collect();
+            for finding in &mut open {
+                finding.source_component = finding
+                    .window_id
+                    .as_deref()
+                    .and_then(|id| owners.get(id).copied())
+                    .cloned();
             }
-            Err(reason) => Decision::unknown(reason.clone()),
-        };
-        let verdict = match (decision.verdict(), decision.reason(), hold) {
-            (ModelVerdict::Pass(_), _, _)
-                if !models.is_ok_and(|tree| decision.passes(tree.root(), &id)) =>
-            {
-                return Err(BuildError::ForeignPass { rule: id });
-            }
-            (ModelVerdict::Pass(_), _, None) => RuleVerdict::Pass,
-            (ModelVerdict::Pass(_), _, Some(why)) => {
-                self.unknown(&id, &Cause::ContractHold(why.to_owned()).into())?;
-                RuleVerdict::Unknown
-            }
-            (ModelVerdict::Unknown, Some(why), _) => {
-                self.unknown(&id, why)?;
-                RuleVerdict::Unknown
-            }
-            _ => {
-                return Err(BuildError::Unexplained(vec![
-                    Unexplained::UnknownWithoutRow,
-                ]))
-            }
-        };
-        self.rules.insert(id.clone(), (kind.to_owned(), verdict));
-        if let Ok(tree) = models {
-            self.approved_inventory(&id, tree.root());
         }
+        if !open.is_empty() {
+            self.violations.insert(id.clone(), open.len());
+            self.details.insert(id.clone(), open);
+        }
+        if let Some(why) = outcome.decision.reason() {
+            self.unknown(&id, why)?;
+        }
+        self.evidence(&id, &outcome.result);
+        self.rules
+            .insert(id, (kind.to_owned(), outcome.result.conformity()));
         Ok(())
     }
 
-    fn window_inventory(&mut self, id: &str, patterns: Vec<(&str, usize)>, findings: Vec<Window>) {
-        for (pattern_id, expected) in patterns {
-            let ids: Vec<_> = findings
-                .iter()
-                .filter(|window| window.approved_pattern_id() == Some(pattern_id))
-                .map(|window| window.id.clone())
-                .collect();
+    fn window_inventory(
+        &mut self,
+        id: &str,
+        model: &Model,
+        approvals: &WindowApprovals,
+        findings: Vec<Window>,
+    ) {
+        let mut accepted: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for window in &findings {
+            if let Some(decision) = approvals.get(&window.id) {
+                accepted
+                    .entry(&decision.pattern_id)
+                    .or_default()
+                    .push(window.id.clone());
+            }
+        }
+        let patterns = model
+            .contract()
+            .declarations()
+            .iter()
+            .flat_map(|declaration| declaration.window_patterns());
+        for pattern in patterns {
+            let pattern_id = pattern.id();
+            let ids = accepted.remove(pattern_id).unwrap_or_default();
             self.window_patterns
                 .entry(id.to_owned())
                 .or_default()
                 .insert(
                     pattern_id.to_owned(),
                     PatternCoverage {
-                        expected,
+                        expected: 1,
                         accepted: RuleWindows {
                             count: ids.len(),
                             ids,
@@ -326,7 +250,13 @@ impl Rows {
                     },
                 );
         }
-        self.windows.insert(id.to_owned(), findings);
+        self.windows.insert(
+            id.to_owned(),
+            findings
+                .into_iter()
+                .map(|window| PublishedWindow::of(window, model, approvals))
+                .collect(),
+        );
     }
 
     fn unknown(&mut self, id: &str, reason: &Reason) -> Result<(), BuildError> {
@@ -346,63 +276,35 @@ impl Rows {
     /// The UML row reads the root model. It never enters `decisions` (AD-470, AD-494).
     pub(super) fn uml(
         &mut self,
-        target: Option<(String, UmlTarget)>,
-        decided: Option<&ModelTree>,
-        run: Option<&Reason>,
+        id: String,
+        evaluated: Result<UmlResult, Reason>,
         gaps: &mut BTreeMap<String, Reason>,
-    ) -> Result<bool, BuildError> {
-        let Some((id, target)) = target else {
-            return Ok(false);
-        };
+    ) -> Result<(), BuildError> {
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
-        let Some(tree) = decided else {
-            let gap = match target {
-                UmlTarget::Gap(gap) => gap,
-                UmlTarget::Compare(found) => {
-                    let (entities, relationships, scopes) = found.counts();
-                    UmlGap::NotCompared {
-                        entities,
-                        relationships,
-                        scopes,
-                    }
-                }
-            };
-            gaps.insert(id, run.cloned().unwrap_or(Reason::Uml(gap)));
-            return Ok(false);
-        };
-        let outcome = match target {
-            UmlTarget::Gap(gap) => UmlOutcome::Unknown(gap),
-            UmlTarget::Compare(found) => archkeel_model::compare_uml_tree(tree, &found, &id),
-        };
-        let verdict = match outcome {
-            UmlOutcome::Pass(decision) if decision.passes(tree.root(), &id) => RuleVerdict::Pass,
-            UmlOutcome::Pass(_) => {
-                return Err(BuildError::Unexplained(vec![
-                    Unexplained::UnknownWithoutRow,
-                ]))
+        let outcome = match evaluated {
+            Ok(outcome) => outcome,
+            Err(reason) => {
+                gaps.insert(id, reason);
+                return Ok(());
             }
+        };
+        match &outcome.comparison {
+            UmlOutcome::Pass => {}
             UmlOutcome::Fail(diffs) => {
                 self.violations.insert(id.clone(), diffs.len());
                 self.details
                     .insert(id.clone(), diffs.iter().map(ViolationDetail::uml).collect());
-                RuleVerdict::Fail
             }
             UmlOutcome::Unknown(gap) => {
-                let reason = Reason::Uml(gap);
-                self.explained.insert(id.clone(), reason.to_string());
-                self.unknown_kinds
-                    .insert(id.clone(), WhyUnknown::of(&reason));
-                self.causes.insert(id.clone(), reason);
-                RuleVerdict::Unknown
+                self.unknown(&id, &Reason::Uml(gap.clone()))?;
             }
-        };
+        }
+        self.evidence(&id, &outcome.result);
         self.rules
-            .insert(id.clone(), ("uml_target".to_owned(), verdict));
-        self.link_windows(&id, tree.root(), tree.root().uml_edge_windows());
-        self.approved_inventory(&id, tree.root());
-        Ok(true)
+            .insert(id, ("uml_target".to_owned(), outcome.result.conformity()));
+        Ok(())
     }
 }
 
@@ -412,8 +314,8 @@ pub(super) fn fits(verdict: RuleVerdict, count: usize, id: &str) -> Result<(), B
             Unexplained::FailWithoutViolation,
         ])),
         (RuleVerdict::Fail, _)
-        | (RuleVerdict::Pass | RuleVerdict::Unknown | RuleVerdict::Declaration, 0) => Ok(()),
-        (RuleVerdict::Pass | RuleVerdict::Unknown | RuleVerdict::Declaration, _) => {
+        | (RuleVerdict::Pass | RuleVerdict::ConditionalPass | RuleVerdict::Unknown, 0) => Ok(()),
+        (RuleVerdict::Pass | RuleVerdict::ConditionalPass | RuleVerdict::Unknown, _) => {
             Err(BuildError::ReasonMismatch {
                 rule: id.to_owned(),
             })

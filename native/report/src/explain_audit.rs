@@ -6,8 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::vocab::RouteWithheld;
-use archkeel_model::{AbsentSymbol, CoverageGap, UnresolvedImport, Window};
+use archkeel_facts::{door::UnresolvedCause, vocab::RouteWithheld};
+use archkeel_model::{AbsentSymbol, Cause, CoverageGap, Reason, UnresolvedImport, Window};
 use serde::Serialize;
 
 use super::limits::MAX_RULES;
@@ -34,6 +34,8 @@ pub(super) struct AuditRow {
     route: Option<AuditRoute>,
     #[serde(skip_serializing_if = "Option::is_none")]
     uml: Option<AuditUml>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    written_cause: Option<UnresolvedCause>,
     first_action: &'static str,
 }
 
@@ -81,15 +83,12 @@ fn gap_route(gap: &CoverageGap) -> Option<AuditRoute> {
     })
 }
 
-fn referring_site(gap: &CoverageGap) -> Option<AuditSite> {
-    let site = gap.rust_dispatch.as_ref()?.caller.as_ref()?;
-    Some(AuditSite {
-        file: site.file.clone(),
-        line: site.line,
-    })
-}
-
 impl Audit {
+    pub(super) fn append(&mut self, other: Self) {
+        self.total += other.total;
+        self.pages.extend(other.pages);
+    }
+
     pub(super) fn of(rows: Vec<AuditRow>) -> Option<Self> {
         let total = Vec::len(&rows);
         (total > 0).then(|| {
@@ -109,14 +108,13 @@ impl AuditRow {
             blocker: window.cause.clone(),
             id: Some(window.id.clone()),
             evidence: window.evidence.clone(),
-            site: gap.and_then(referring_site).or_else(|| {
-                window.file.as_ref().map(|file| AuditSite {
-                    file: file.clone(),
-                    line: window.line,
-                })
+            site: window.file.as_ref().map(|file| AuditSite {
+                file: file.clone(),
+                line: window.line,
             }),
             route: gap.and_then(gap_route),
             uml: None,
+            written_cause: None,
             first_action: window.action,
         }
     }
@@ -138,6 +136,7 @@ impl AuditRow {
                 withheld_at: None,
             }),
             uml: None,
+            written_cause: None,
             first_action: "Provide the missing input for the referring site.",
         })
     }
@@ -164,7 +163,31 @@ impl AuditRow {
                 withheld_at: withheld_at.map(str::to_owned),
             }),
             uml: None,
+            written_cause: None,
             first_action: "Provide the missing route evidence for the import.",
+        }
+    }
+
+    pub(super) fn written(
+        rule: &str,
+        source: &str,
+        name: Option<&str>,
+        cause: UnresolvedCause,
+        evidence: &[String],
+        id: Option<&str>,
+    ) -> Self {
+        let label = cause.as_str();
+        let name = name.map_or_else(String::new, |name| format!(": {name}"));
+        Self {
+            rule: rule.to_owned(),
+            blocker: format!("unresolved Rust written site in {source}{name}: {label}"),
+            id: id.map(str::to_owned),
+            evidence: evidence.to_vec(),
+            site: None,
+            route: None,
+            uml: None,
+            written_cause: Some(cause),
+            first_action: "Inspect the compiler binding for this written site.",
         }
     }
 
@@ -177,6 +200,7 @@ impl AuditRow {
             site: None,
             route: None,
             uml: None,
+            written_cause: None,
             first_action: "Resolve the named blocker and run the scan again.",
         }
     }
@@ -186,9 +210,10 @@ impl AuditRow {
             rule: rule.to_owned(),
             blocker,
             evidence: gap.map_or_else(Vec::new, |gap| gap.evidence.clone()),
-            site: gap.and_then(referring_site),
+            site: None,
             route: gap.and_then(gap_route),
             uml: None,
+            written_cause: None,
             id: Some(id),
             first_action: "Provide the missing input for the referring site.",
         }
@@ -220,6 +245,7 @@ pub(super) fn audit_uml(
                 cause,
                 at,
             }),
+            written_cause: None,
             first_action: "Provide the missing source assessment for this UML symbol.",
         });
     }
@@ -235,8 +261,20 @@ pub(super) fn audit_uml(
                 count,
                 kinds: kinds.to_vec(),
             }),
+            written_cause: None,
             first_action: "Provide the missing assessments for the UML target.",
         });
+    }
+}
+
+/// The blocker text of a held import and the module where its route is withheld.
+pub(super) fn route_blocker(
+    gap: impl std::fmt::Display,
+    cause: Option<&(RouteWithheld, Option<String>)>,
+) -> (String, Option<&str>) {
+    match cause {
+        None => (gap.to_string(), None),
+        Some((class, at)) => (format!("{gap}: {}", class.as_str()), at.as_deref()),
     }
 }
 
@@ -249,8 +287,6 @@ pub(super) struct GapHolds {
     rules: Vec<String>,
     rules_total: usize,
     truncated: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rust_dispatch: Option<Box<archkeel_facts::data::DispatchHold>>,
 }
 
 pub(super) fn gap_holds(
@@ -267,8 +303,27 @@ pub(super) fn gap_holds(
                 rules_total: rules.len(),
                 truncated: rules.len() > MAX_RULES,
                 rules: rules.iter().take(MAX_RULES).cloned().collect(),
-                rust_dispatch: gap.rust_dispatch.clone(),
             })
         })
         .collect()
+}
+
+/// The rows of the unresolved Rust written sites of one rule, whatever its verdict.
+pub(super) fn written_rows(rows: &mut Vec<AuditRow>, rule: &str, reason: &Reason) {
+    let Reason::NotComplete(Cause::WrittenSites(sites)) = reason else {
+        return;
+    };
+    rows.extend(sites.iter().map(|site| {
+        let cause = site
+            .written_cause
+            .unwrap_or(UnresolvedCause::MissingCompilerBinding);
+        AuditRow::written(
+            rule,
+            &site.source,
+            site.name.as_deref(),
+            cause,
+            &site.evidence,
+            site.site_id.as_deref(),
+        )
+    }));
 }

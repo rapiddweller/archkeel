@@ -65,7 +65,6 @@ def component(label: str, packages: list[str], public: list[str] | None, **more:
     found = {
         "id": label,
         "label": label,
-        "role": "component",
         "packages": packages,
         "responsibilities": [f"{label}."],
         "forbidden_responsibilities": [],

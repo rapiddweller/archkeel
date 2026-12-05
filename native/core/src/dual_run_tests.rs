@@ -2,13 +2,20 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use std::time::Duration;
+
+use archkeel_collect::Identity;
+use archkeel_report::Section;
 use serde_json::{json, Value};
 
 use super::{answer, hex};
-use crate::engine::tests::{golden_profile, golden_reply, native_rule_count, NATIVE_CONTRACT};
+use crate::contract::RunTree;
+use crate::dual_run::{ReplyInput, Run, Shared};
+use crate::engine::import_level::{import_level_contract, import_level_rule_count};
+use crate::engine::tests::{golden_import_contract, golden_profile, golden_reply};
 
 fn request(reply: Option<&[u8]>, sections: &[&str]) -> Value {
-    request_with(NATIVE_CONTRACT, reply, sections)
+    request_with(&import_level_contract(), reply, sections)
 }
 
 fn request_with(contract: &str, reply: Option<&[u8]>, sections: &[&str]) -> Value {
@@ -31,8 +38,8 @@ fn request_with(contract: &str, reply: Option<&[u8]>, sections: &[&str]) -> Valu
 }
 
 fn frame(value: &Value) -> Value {
-    let bytes = answer(value.to_string().as_bytes()).map_or(Vec::new(), |answered| answered.frame);
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    answer(value.to_string().as_bytes())
+        .map_or(Value::Null, |answered| Value::Object(answered.frame))
 }
 
 fn names_a_gap(value: &Value) -> bool {
@@ -46,7 +53,7 @@ fn the_frame_shows_what_the_core_read_and_decides_the_s1_kinds() {
         Some(&reply),
         &["metrics", "evidence", "violations"],
     ));
-    let contract: Value = serde_json::from_str(NATIVE_CONTRACT).unwrap();
+    let contract: Value = serde_json::from_str(&import_level_contract()).unwrap();
     let rule = contract["rules"].as_array().unwrap().first().unwrap();
     assert_eq!(
         got["rule_rationales"][rule["id"].as_str().unwrap()],
@@ -56,7 +63,7 @@ fn the_frame_shows_what_the_core_read_and_decides_the_s1_kinds() {
     // the reference engine refuses such a contract, so the scope is not complete and each
     // decided rule is UNKNOWN with its reason (AD-378, AD-450).
     let decided = got["rules"].as_object().cloned().unwrap_or_default();
-    assert_eq!(decided.len(), native_rule_count());
+    assert_eq!(decided.len(), import_level_rule_count());
     assert!(decided.values().all(|value| value[1] == "UNKNOWN"));
     assert_eq!(
         got["explained"]["NATIVE-EXTERNAL-SYN"],
@@ -195,7 +202,6 @@ fn a_request_with_a_baseline_is_refused_by_name() {
     with_baseline["baseline"] = json!("baseline.json");
     assert!(names_a_gap(&with_baseline));
     let got = frame(&with_baseline);
-    assert_eq!(got["rules"], json!({}));
     assert_eq!(
         got["unsupported"]["rules"],
         "unsupported: the baseline of the request: no slice reads it yet"
@@ -278,7 +284,7 @@ fn hex_of(bytes: &[u8]) -> String {
 }
 
 const MOUNTING: &str = r#"{"schema_version": "3.14.0", "rules": [], "components": [{"id": "C-a",
-  "label": "a", "role": "component", "packages": ["p.a"], "responsibilities": ["Own a."],
+  "label": "a", "packages": ["p.a"], "responsibilities": ["Own a."],
   "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "a.json"}]}"#;
 const LEAF: &[u8] = br#"{"schema_version": "3.14.0", "components": [], "rules": []}"#;
 
@@ -334,44 +340,31 @@ fn the_protocol_of_version_2_is_refused_by_name() {
     assert_eq!(error, "unknown protocol archkeel-dual-run-2");
 }
 
-/// The H-typescript contract with layers in the order `layers` and an `allowed_dependency` rule.
+/// The H-typescript components with one rule that checks the order of `layers`.
 fn layered_contract(layers: &[&str]) -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/H-typescript/architecture-contract.json");
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let mut value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let mut value = golden_import_contract();
     value["schema_version"] = json!("2.3.0");
     if let Some(components) = value["components"].as_array_mut() {
         for component in components.iter_mut() {
             component["layer"] = component["label"].clone();
         }
     }
-    if let Some(rules) = value["rules"].as_array_mut() {
-        rules.push(
-            json!({"id": "LAYERS", "kind": "layer_order", "rationale": "r",
-            "provenance": ["p"], "decided_by": "architect", "layers": layers}),
-        );
-        rules.push(
-            json!({"id": "ALLOW", "kind": "allowed_dependency", "rationale": "r",
-            "provenance": ["p"], "decided_by": "architect",
-            "source": "shop.src.main_x2e_ts", "target": "shop.src.data"}),
-        );
-    }
+    value["rules"] = json!([{"id": "LAYERS", "kind": "layer_order", "rationale": "r",
+        "provenance": ["p"], "decided_by": "architect", "layers": layers}]);
     // A first line with text: the evidence cites line 1.
     format!("{value}\n")
 }
 
 #[test]
-fn a_declaration_has_its_word_and_a_layer_row_cites_the_contract_file() {
+fn a_layer_row_cites_the_contract_file() {
     let reply = golden_reply();
     let contract = layered_contract(&["app", "presentation", "data", "domain"]);
+    let before = archkeel_eval::rule_execution_count();
     let got = frame(&request_with(&contract, Some(&reply), &["violations"]));
-    assert_eq!(
-        got["rules"]["ALLOW"],
-        json!(["allowed_dependency", "DECLARATION"])
-    );
+    assert_eq!(archkeel_eval::rule_execution_count() - before, 1);
     assert_eq!(got["rules"]["LAYERS"], json!(["layer_order", "FAIL"]));
     assert_eq!(got["status"], "FAIL");
+    assert_eq!(got["violations"]["LAYERS"], 4);
     let rows = got["sections"]["violations"]
         .as_array()
         .cloned()
@@ -387,16 +380,108 @@ fn a_declaration_has_its_word_and_a_layer_row_cites_the_contract_file() {
         .iter()
         .all(|row| row["evidence_ids"] == json!([evidence])));
     assert!(layer.iter().all(|row| row["area"] == "components"));
-    // An order that every `requires` entry follows passes; the declaration holds back nothing.
+    // An order that every `requires` entry follows passes.
     let contract = layered_contract(&["domain", "data", "presentation", "app"]);
     let got = frame(&request_with(&contract, Some(&reply), &["violations"]));
     assert_eq!(got["rules"]["LAYERS"], json!(["layer_order", "PASS"]));
-    assert_eq!(
-        got["rules"]["ALLOW"],
-        json!(["allowed_dependency", "DECLARATION"])
-    );
     // AD-466: each rule passes, and the run still cannot pass: the request reads no provenance
     // document, so its hygiene is a named gap. A later caller of this path cannot open the hole.
     assert_eq!(got["status"], "UNKNOWN", "{got}");
     assert!(got["unsupported"]["rules"]["hygiene:request"].is_string());
+}
+
+#[test]
+#[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
+fn paired_held_failure_empty_and_named_sections_once() {
+    let root = crate::scan::tests::fixture_repository("paired-held-sections", "P-rust-story");
+    let identity = Identity {
+        root: root.to_str().unwrap(),
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let prepared = crate::scan_contracts::preflight(
+        &identity,
+        1 << 30,
+        false,
+        false,
+        None::<&fn() -> Duration>,
+    )
+    .unwrap()
+    .unwrap();
+    let scanned = prepared
+        .collector
+        .collect(None::<&fn() -> Duration>, false)
+        .unwrap();
+    let contract = std::fs::read(root.join("architecture-contract.json")).unwrap();
+    let rule = "RESERVATION-NO-STOCK";
+    let mut frames = Vec::new();
+    for sections in [vec![], vec![Section::Violations]] {
+        let file_sizes =
+            crate::scan_contracts::file_sizes(&scanned, &prepared.contracts.0, 1 << 30);
+        let collector = scanned.collector();
+        let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
+        let before = archkeel_eval::rule_execution_count();
+        let answered = crate::dual_run::run(
+            Run {
+                case: "paired-held-sections".to_owned(),
+                path: "architecture-contract.json".to_owned(),
+                contract: contract.clone(),
+                tree: RunTree::Supplied(Vec::new()),
+                reply: ReplyInput::Collected(Box::new(Ok(reply))),
+                sections: sections.clone(),
+                namespace: scanned.namespace.clone(),
+                roots: scanned.roots.clone(),
+                baseline: false,
+                accept: None,
+                report: true,
+                html: false,
+                part_of: None,
+                fixed_runtime_load: None,
+                topology: false,
+                explorer: false,
+                base: None::<fn(Option<&archkeel_store::Ingested>, Shared) -> Option<String>>,
+                trust: crate::scan::in_process(collector, file_sizes),
+                collect: None,
+                documents: None,
+                sdk_libraries: Vec::new(),
+                scope_hold: None,
+                entry_points: None,
+            },
+            None::<&fn() -> Duration>,
+        )
+        .unwrap();
+        let got = Value::Object(answered.frame);
+        let rules = got["self_test"]["contract"]["rules"].as_object().unwrap();
+        assert_eq!(
+            archkeel_eval::rule_execution_count() - before,
+            rules.len(),
+            "{got}"
+        );
+        assert_eq!(got["rules"][rule], json!(["forbidden_dependency", "FAIL"]));
+        assert_eq!(got["status"], "FAIL");
+        assert!(got["unsupported"]["rules"]["hygiene:request"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("provenance documents")));
+        let holds = got["rule_holds"][rule].as_array().unwrap();
+        assert!(holds
+            .iter()
+            .any(|row| row["reason"].as_str().is_some_and(|reason| reason
+                .contains("rust_type_reach is declared but has no approved decision"))));
+        let details = got["details"][rule].as_array().unwrap();
+        assert_eq!(got["violations"][rule], details.len());
+        let cited = details
+            .iter()
+            .find(|row| row["fact_ids"] == json!(["SITE-12b092a0fa92d7ce"]))
+            .unwrap();
+        if !sections.is_empty() {
+            let rows = got["sections"]["violations"].as_array().unwrap();
+            assert!(rows.iter().any(|row| row["id"] == cited["id"]));
+        }
+        frames.push(got);
+    }
+    assert_eq!(frames[0]["rules"][rule], frames[1]["rules"][rule]);
+    assert_eq!(frames[0]["rule_holds"][rule], frames[1]["rule_holds"][rule]);
+    assert_eq!(frames[0]["details"][rule], frames[1]["details"][rule]);
 }

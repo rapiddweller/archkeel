@@ -100,7 +100,7 @@ def test_the_html_and_json_reports_are_written(guide_run: Path) -> None:
     )
     assert json.loads((guide_run / "architecture.json").read_text(encoding="utf-8"))[
         "protocol"
-    ] == ("archkeel-core-frame-1")
+    ] == ("archkeel-core-frame-2")
 
 
 def test_the_refused_input_names_the_command_of_the_guide(guide_run: Path) -> None:

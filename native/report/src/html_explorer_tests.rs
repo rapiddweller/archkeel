@@ -331,7 +331,7 @@ fn no_sheet_has_a_question_a_contradiction_or_a_filler_line() {
         "a sheet fills an empty list with None"
     );
     // The sheet of a component repeats no line of the whole run: only the card holds it.
-    assert!(script.contains("if(component)return recordedChecks"));
+    assert!(script.contains("if (component) return recordedChecks"));
 }
 
 // #1441: the owner of a module comes from the global assignments, so a module outside the level
@@ -339,7 +339,7 @@ fn no_sheet_has_a_question_a_contradiction_or_a_filler_line() {
 #[test]
 fn the_sheet_of_a_module_reads_owners_from_the_global_assignments() {
     let script = include_str!("../assets/explorer/flow.runtime.js");
-    assert!(script.contains("ATLAS.assignments.find(item=>item.id===id)"));
+    assert!(script.contains("ATLAS.assignments.find((item) => item.id === id)"));
     assert!(
         !script.contains("UNKNOWN owner / outside this level\"")
             || script.contains("ATLAS.assignments.find")
@@ -354,8 +354,8 @@ fn the_sheet_groups_provided_names_and_folds_long_lists() {
     for needed in [
         "function atlasProvidesMarkup(",
         "function atlasRequiresMarkup(",
-        "edge.through.length>2",
-        "names.length>6",
+        "edge.through.length > 2",
+        "names.length > 6",
         "Provides · ",
     ] {
         assert!(script.contains(needed), "the sheet lacks `{needed}`");
@@ -372,6 +372,6 @@ fn the_sheet_has_no_dangling_separator_and_folds_the_import_lists() {
     assert!(!script.contains("${esc(component.decided_by||\"the contract\")}${viewMode===\"target\"||!component.path?\"\":` · "));
     assert!(script.contains("Owns <code>"));
     // Imported by and Imports show a count and fold when there are many cells.
-    assert!(script.contains("rows.length>4"));
+    assert!(script.contains("rows.length > 4"));
     assert!(script.contains("class=\"atlas-imports\""));
 }

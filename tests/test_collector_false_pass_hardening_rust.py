@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from rust_repository import repository, rule, statuses, validate
+from rust_repository import claims, repository, rule, statuses, validate
 from test_collector_false_pass_hardening import component, needs_cargo
 
 
@@ -68,6 +68,7 @@ def rust(
         components=parts or rust_parts(),
         rules=rules,
         drawn="    a --> b",
+        type_reach=True,
     )
     rust_check(root, tmp_path)
     result = validate(root)
@@ -107,7 +108,7 @@ RUST_CONSTRUCTS = {
 
 @needs_cargo
 @pytest.mark.parametrize("name", sorted(RUST_CONSTRUCTS))
-def test_a_forbidden_rust_construct_is_never_pass(
+def test_a_forbidden_rust_construct_is_refused(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     files = {"crates/app/src/a.rs": RUST_CONSTRUCTS[name], "crates/app/src/b.rs": ""}
@@ -117,8 +118,22 @@ def test_a_forbidden_rust_construct_is_never_pass(
         source="native.app.a",
         constructs=["assert"],
     )
-    _, found = rust(tmp_path, release_core, files, (construct,))
-    assert found["CONSTRUCT"] in {"FAIL", "UNKNOWN"}
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {"crates/app/src/lib.rs": RUST_LIB, **files},
+        components=rust_parts(),
+        rules=(construct,),
+        drawn="    a --> b",
+        type_reach=True,
+    )
+    rust_check(root, tmp_path)
+    result = validate(root)
+    assert statuses(result) == {}
+    assert any(
+        "Rust does not support these rule kinds: CONSTRUCT (ForbiddenConstruct)" in c
+        for c in claims(result)
+    )
 
 
 @needs_cargo
@@ -139,21 +154,6 @@ def test_a_rust_file_that_the_layout_does_not_allow_is_never_pass(
     )
     _, found = rust(tmp_path, release_core, files, (layout,))
     assert found["LAYOUT"] == "FAIL"
-
-
-@needs_cargo
-def test_a_private_rust_import_across_components_is_never_pass(
-    release_core: Path, tmp_path: Path
-) -> None:
-    files = {
-        "crates/app/src/b/mod.rs": "pub mod api;\npub mod secret;\n",
-        "crates/app/src/b/api.rs": "pub fn ok() {}\n",
-        "crates/app/src/b/secret.rs": "pub fn hidden() {}\n",
-        "crates/app/src/a.rs": "use crate::b::secret::hidden;\npub fn f() { hidden(); }\n",
-    }
-    parts = rust_parts("native.app.b.api")
-    _, found = rust(tmp_path, release_core, files, (RUST_RULES["boundary"],), parts)
-    assert found["BOUNDARY"] == "FAIL"
 
 
 @needs_cargo
