@@ -9,6 +9,7 @@
 //! `ARCHKEEL_CODE_DIGEST` is SHA-256 over a version marker and sorted file records.
 //! Each record holds a marker, the relative path, a NUL, and the 32-byte SHA-256 of the file.
 //! Feature bytes follow the records. The digest is the same on every platform.
+//! A path that is not UTF-8 stops the build and the tree check.
 //!
 //! The inputs are the native tree and the build inputs it embeds from outside `native/`.
 //! This includes report assets and lookup tables as well as code. Cargo watches files and
@@ -139,12 +140,14 @@ impl Tree {
         digest.update(b"archkeel-native-build-tree-v2\0");
         for path in &self.inputs {
             let relative = path.strip_prefix(&self.root).map_err(io::Error::other)?;
-            let name: Vec<_> = relative
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy())
-                .collect();
+            let name = relative.to_str().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("native build input path is not UTF-8: {relative:?}"),
+                )
+            })?;
             digest.update(b"file\0");
-            digest.update(name.join("/").as_bytes());
+            digest.update(name.replace(std::path::MAIN_SEPARATOR, "/").as_bytes());
             digest.update(b"\0");
             digest.update(Sha256::digest(fs::read(path)?));
         }
@@ -247,5 +250,39 @@ mod tests {
             reversed.digest(&[]).unwrap(),
             Tree::read(&native).unwrap().digest(&[]).unwrap()
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tree_rejects_non_utf8_paths() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let root = std::env::temp_dir().join(format!(
+            "archkeel-build-path-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let native = root.join("native");
+        fs::create_dir_all(&native).unwrap();
+        fs::write(native.join("valid"), b"same").unwrap();
+        assert!(Tree::read(&native).unwrap().digest(&[]).is_ok());
+        for byte in [0x80, 0x81] {
+            let path = native.join(std::ffi::OsString::from_vec(vec![byte]));
+            #[cfg(target_os = "linux")]
+            fs::write(&path, b"same").unwrap();
+            let tree = Tree {
+                root: root.clone(),
+                inputs: vec![path],
+                directories: Vec::new(),
+            };
+            let error = tree.digest(&[]).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+            assert!(error.to_string().contains("UTF-8"));
+            #[cfg(target_os = "linux")]
+            assert!(check_tree(&native, "unused").unwrap_err().contains("UTF-8"));
+        }
     }
 }
