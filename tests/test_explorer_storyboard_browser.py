@@ -223,7 +223,10 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
         ],
     }
     reply_fields = iter(
-        [{"lines": [42]}, {"truncated_lines": [3]}, {"truncated_lines": None}, None]
+        [
+            {"lines": [42]}, {"truncated_lines": [3]}, {"truncated_lines": None},
+            {"start": 2}, {"lines": ["x"] * 33}, {"truncated_lines": [1, 1]}, None,
+        ]
     )
 
     def source_reply(path, root, operation, arguments):
@@ -253,7 +256,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     invalid = (
                         "document.getElementById('notice').textContent === 'Invalid source reply.'"
                     )
-                    for _ in range(3):
+                    for _ in range(6):
                         page.evaluate("document.getElementById('notice').replaceChildren()")
                         page.evaluate(link + ".click()")
                         page.wait(invalid)

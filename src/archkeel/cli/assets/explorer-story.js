@@ -1,4 +1,4 @@
-import { api, draftStory } from "./studio-api.js";
+import { api, draftStory, fetchRelations } from "./studio-api.js";
 import { breakPath, button, cards, details, element, get, notice, selectionHeading, showError, viewport } from "./studio-dom.js";
 import { state, known, label } from "./studio-state.js";
 import { setMapControls, setStoryLink } from "./explorer-map.js";
@@ -297,7 +297,7 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
         storyBox("Evidence", evidence);
         if (!hop.target)
             return;
-        const next = await api("relations", { element: hop.target, direction: "out", kind: "call", limit: 24 });
+        const next = await fetchRelations({ element: hop.target, direction: "out", kind: "call", limit: 24 });
         if (request !== state.request)
             return;
         if (next.items.length)

@@ -91,9 +91,9 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
         assert operation == "source" and args["reference"] == "call-site"
         return {
             "path": "app.py",
-            "start": 4,
+            "start": 1,
             "line": 4,
-            "lines": ["complete()"],
+            "lines": ["", "", "", "complete()"],
             "truncated_lines": [],
         }
 

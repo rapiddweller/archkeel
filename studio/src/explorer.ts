@@ -1,4 +1,4 @@
-import { api, fetchSource, type Page } from "./studio-api.js";
+import { api, fetchEvidence, fetchRelations, fetchSource, type EvidencePage, type Page } from "./studio-api.js";
 import type { MapResponse, ScopeClass, StudioCoverage, StudioEntryPoint, StudioItem, StudioEdge } from "./studio-model.js";
 import { state, label, known } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
@@ -7,15 +7,6 @@ import { declaredSignature, derivedMapGroup, mapDisplayCounts, mapEdgeName, mapV
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
 import { hasVerdicts, isTarget } from "./explorer-artifact.js";
-
-interface Evidence {
-  items: {path: string; line: number; reference: string; role?: string}[];
-  relation: StudioEdge;
-  next_cursor: string | null;
-  total: number;
-  evidence_total: number;
-  evidence_truncated: boolean;
-}
 
 interface AggregatePage extends Page<StudioEdge> {
   origin_counts: { part: string | null; kind: string; source_kind: string | null; total: number; count: number }[];
@@ -96,7 +87,7 @@ export async function readEdges(drawArrows: () => void) {
   const visible = new Set(displayed.map((item) => item.id));
   const edges = new Map<string, StudioEdge>();
   const replies = await Promise.all(displayed.map((item) =>
-    api<Page<StudioEdge>>("relations", { element: item.id, direction: "out", limit: 80 })));
+    fetchRelations({ element: item.id, direction: "out", limit: 80 })));
   if (displayed !== state.items) return;
   for (const reply of replies) {
     for (const edge of reply.items) if (edge.target && visible.has(edge.target)) edges.set(edge.id, edge);
@@ -201,7 +192,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
       details.append(element("p", "Calls: —", "meta", "not measured: Target has no source verification"));
     } else if (!callsUnavailable && Number.isInteger(item.recorded_calls)) details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));
     async function openCalls(cursor = "", view = ++state.view) {
-      const result = await api<Page<StudioEdge>>("relations", {element: item.id, scope: "unlinked_calls", cursor, limit: 30});
+      const result = await fetchRelations({element: item.id, scope: "unlinked_calls", cursor, limit: 30});
       if (state.request !== request || state.view !== view) return;
       if (!cursor) {
         selectionHeading(item.name, "Unlinked call sites");
@@ -230,7 +221,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     details.append(element("h3", "Connections"));
     const overviewView = state.view;
     async function load(cursor = "") {
-      const result = await api<Page<StudioEdge>>("relations", { element: item.id, limit: 30, cursor });
+      const result = await fetchRelations({ element: item.id, limit: 30, cursor });
       if (state.request !== request || state.view !== overviewView) return;
       for (const edge of result.items) {
         const endpoints = relationDirection(edge);
@@ -313,7 +304,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     if (edge.aggregate && edge.aggregate_id) return showAggregates([edge], relationDirection(edge));
     const request = ++state.request;
     inspector(true);
-    const result = await api<Evidence>("evidence", { relation: edge.id, limit: 30 });
+    const result = await fetchEvidence(edge.id, 30);
     if (request !== state.request) return;
     const relation = result.relation;
     selectionHeading(relation.declaration ? (relation.expression ?? relation.declaration) : relationDirection(edge), relationLabel(relation));
@@ -337,7 +328,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
     if (relation.schema) details.append(element("p", relation.schema, "meta"));
     if (!relation.declaration && result.total !== undefined) details.append(element("p", result.total + " indexed source locations"));
     if (result.evidence_truncated) details.append(element("p", "Some source locations were not retained.", "unknown"));
-    async function appendEvidence(page: Evidence) {
+    async function appendEvidence(page: EvidencePage) {
       if (!page.items.length && !page.next_cursor) details.append(element("p", "This relation has no indexed source location."));
       for (const item of page.items) {
         const role = item.role === "call_site" ? "Call site · " : item.role === "declaration" ? "Declaration · " : "";
@@ -347,7 +338,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
       }
       if (page.next_cursor) {
         const more = button("More source locations", async () => {
-          const next = await api<Evidence>("evidence", { relation: edge.id, limit: 30, cursor: page.next_cursor });
+          const next = await fetchEvidence(edge.id, 30, page.next_cursor ?? undefined);
           if (request !== state.request) return;
           more.remove();
           await appendEvidence(next);

@@ -1,4 +1,4 @@
-import { api, fetchSource } from "./studio-api.js";
+import { api, fetchEvidence, fetchRelations, fetchSource } from "./studio-api.js";
 import { state, label, known } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
 import { focusMap, mapParents, appendSelectionNotes, unknownCalls } from "./explorer-map.js";
@@ -92,7 +92,7 @@ export async function readEdges(drawArrows) {
     const displayed = state.items;
     const visible = new Set(displayed.map((item) => item.id));
     const edges = new Map();
-    const replies = await Promise.all(displayed.map((item) => api("relations", { element: item.id, direction: "out", limit: 80 })));
+    const replies = await Promise.all(displayed.map((item) => fetchRelations({ element: item.id, direction: "out", limit: 80 })));
     if (displayed !== state.items)
         return;
     for (const reply of replies) {
@@ -201,7 +201,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         else if (!callsUnavailable && Number.isInteger(item.recorded_calls))
             details.append(element("p", item.recorded_calls ? item.recorded_calls.toLocaleString() + " calls have a resolved target." : "No call sites recorded in this scope.", "meta"));
         async function openCalls(cursor = "", view = ++state.view) {
-            const result = await api("relations", { element: item.id, scope: "unlinked_calls", cursor, limit: 30 });
+            const result = await fetchRelations({ element: item.id, scope: "unlinked_calls", cursor, limit: 30 });
             if (state.request !== request || state.view !== view)
                 return;
             if (!cursor) {
@@ -236,7 +236,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
         details.append(element("h3", "Connections"));
         const overviewView = state.view;
         async function load(cursor = "") {
-            const result = await api("relations", { element: item.id, limit: 30, cursor });
+            const result = await fetchRelations({ element: item.id, limit: 30, cursor });
             if (state.request !== request || state.view !== overviewView)
                 return;
             for (const edge of result.items) {
@@ -331,7 +331,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             return showAggregates([edge], relationDirection(edge));
         const request = ++state.request;
         inspector(true);
-        const result = await api("evidence", { relation: edge.id, limit: 30 });
+        const result = await fetchEvidence(edge.id, 30);
         if (request !== state.request)
             return;
         const relation = result.relation;
@@ -375,7 +375,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             }
             if (page.next_cursor) {
                 const more = button("More source locations", async () => {
-                    const next = await api("evidence", { relation: edge.id, limit: 30, cursor: page.next_cursor });
+                    const next = await fetchEvidence(edge.id, 30, page.next_cursor ?? undefined);
                     if (request !== state.request)
                         return;
                     more.remove();

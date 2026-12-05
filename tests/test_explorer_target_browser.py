@@ -161,4 +161,62 @@ def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
             {"kind": "discovery"},
             {"kind": "target", "contract_revision": "abc"},
             "invalid", "invalid", "invalid", "invalid",
-        ]
+    ]
+
+
+def test_evidence_client_checks_identity_and_pagination(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        result = page.evaluate("""(async () => {
+          const { fetchEvidence } = await import('/studio-api.js');
+          const original = window.fetch;
+          const edge = {id: 'edge', source: 'a', target: 'b', kind: 'import', resolution: 'local'};
+          const valid = {relation: edge, items: [], total: 0, evidence_total: 0,
+            evidence_truncated: false, next_cursor: null};
+          const replies = [valid, {...valid, relation: {...edge, id: 'other'}},
+            {...valid, items: undefined}, {...valid, next_cursor: ''},
+            {...valid, total: -1}, {...valid, evidence_total: -1},
+            {...valid, relation: {...edge, source: 3}},
+            {...valid, total: 1, evidence_total: 1}, {...valid, next_cursor: '30'}];
+          try {
+            const results = [];
+            for (const reply of replies) {
+              window.fetch = async () => ({ok: true, json: async () => reply});
+              try { results.push(await fetchEvidence('edge', 30)); }
+              catch { results.push('invalid'); }
+            }
+            return results;
+          } finally { window.fetch = original; }
+        })()""")
+        assert result[0]["items"] == []
+        assert result[1:] == ["invalid"] * 8
+
+
+def test_relations_client_checks_request_and_page(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        result = page.evaluate("""(async () => {
+          const { fetchRelations } = await import('/studio-api.js');
+          const original = window.fetch;
+          const edge = {id: 'edge', source: 'a', target: 'b', kind: 'call', resolution: 'resolved'};
+          const replies = [
+            {items: [], next_cursor: null}, {items: [edge], next_cursor: null},
+            {items: [{...edge, source: 'other'}], next_cursor: null},
+            {items: [{...edge, kind: 'import'}], next_cursor: null},
+            {items: [edge], next_cursor: 'wrong'}, {items: null, next_cursor: null},
+          ];
+          try {
+            const results = [];
+            for (const reply of replies) {
+              window.fetch = async () => ({ok: true, json: async () => reply});
+              try { results.push(await fetchRelations({element: 'a', direction: 'out', kind: 'call', limit: 1})); }
+              catch { results.push('invalid'); }
+            }
+            return results;
+          } finally { window.fetch = original; }
+        })()""")
+        assert result[0]["items"] == []
+        assert result[1]["items"][0]["id"] == "edge"
+        assert result[2:] == ["invalid"] * 4
