@@ -138,7 +138,7 @@ export interface DeclaredEntity {
   qualified_name: string;
   parent_id?: string | null;
   annotation?: string | null;
-  visibility?: { kind?: string; basis?: string; spelling?: string | null };
+  visibility?: { kind?: string | null; basis?: string; spelling?: string | null } | null;
   signature?: {
     parameters?: { name: string; annotation?: string | null; kind?: string; default?: string | null; default_known?: boolean }[];
     returns?: string | null;

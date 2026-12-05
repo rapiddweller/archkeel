@@ -121,6 +121,7 @@ function UmlCard({ data }: NodeProps<UmlNode>) {
   const { entity, members } = data;
   const attributes = members.filter((member) => member.kind === "attribute");
   const operations = members.filter((member) => member.kind === "method");
+  const literals = members.filter((member) => member.kind === "enum_literal");
   const showMetadata = (item: DeclaredEntity) => {
     inspector(true);
     selectionHeading(item.qualified_name, `Declared ${item.kind}`);
@@ -136,10 +137,17 @@ function UmlCard({ data }: NodeProps<UmlNode>) {
       member.signature.returns ?? "return not declared";
     return `(${parameters}): ${returns}`;
   };
+  const memberVisibility = (member: DeclaredEntity) => {
+    if (member.visibility === null) return "visibility: null ";
+    if (member.visibility === undefined || member.visibility.kind === undefined) return "visibility not declared ";
+    if (member.visibility.kind === null) return "visibility kind: null ";
+    return ({ public: "+ ", private: "- ", protected: "# ", package: "~ " }[member.visibility.kind] ??
+      `visibility: ${member.visibility.kind} `);
+  };
   const compartment = (title: string, entries: DeclaredEntity[]) => entries.length > 0 &&
     <section className="uml-compartment"><h3>{title}</h3>{entries.map((member) =>
       <button key={member.id} className="uml-member" type="button" onClick={() => showMetadata(member)}>
-        {member.visibility?.kind && member.visibility.kind !== "public" ? `${member.visibility.kind} ` : ""}
+        {memberVisibility(member)}
         {member.qualified_name.split(".").at(-1)}
         {member.kind === "attribute" && `: ${member.annotation === null ? "null" : member.annotation ?? "type not declared"}`}
         {member.kind === "method" && signature(member)}
@@ -153,6 +161,7 @@ function UmlCard({ data }: NodeProps<UmlNode>) {
     {entity.kind === "type_alias" && <div className="uml-compartment">Type: {entity.annotation === null ? "null" : entity.annotation ?? "not declared"}</div>}
     {compartment("Attributes", attributes)}
     {compartment("Operations", operations)}
+    {compartment("Literals", literals)}
     <Handle type="source" position={Position.Right} />
   </div>;
 }
@@ -208,7 +217,7 @@ function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "cla
       setEdges(relations.flatMap((item) => item.target_id
         ? [{ id: item.id, source: item.source_id, target: item.target_id, label: item.kind,
           markerEnd: item.kind === "realizes" ? "uml-realization" : "uml-dependency",
-          style: { strokeDasharray: item.kind === "realizes" ? "6 4" : undefined } }] : []));
+          style: { strokeDasharray: "6 4" } }] : []));
     }).catch(() => { if (active) setError("The declared UML layout failed."); });
     return () => { active = false; };
   }, [uml, entities, relations, setNodes, setEdges]);

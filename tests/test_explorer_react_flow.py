@@ -347,6 +347,21 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
                 deviceScaleFactor=1,
                 mobile=False,
             )
+            page.send(
+                "Page.addScriptToEvaluateOnNewDocument",
+                source="""const originalFetch = window.fetch;
+                  window.fetch = async (...args) => {
+                    const response = await originalFetch(...args);
+                    if (!String(args[0]).includes('/api/v1/map')) return response;
+                    const body = await response.clone().json();
+                    const item = body.declared_uml?.entities?.find(
+                      entity => entity.id === 'null-visibility-attribute');
+                    if (item) item.visibility = null;
+                    return new Response(JSON.stringify(body), {
+                      status: response.status, headers: response.headers
+                    });
+                  };""",
+            )
             page.send("Page.navigate", url=result["url"])
             page.wait(
                 "document.querySelector('#notice')?.dataset.scopeState === 'complete'", timeout=10
@@ -381,6 +396,24 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
                 "button:nth-of-type(2)').click()"
             )
             page.wait("!!document.querySelector('[data-id=\"gateway\"]')", timeout=10)
+            page.wait(
+                "!!document.querySelector('[data-id=\"thing-gateway-reference\"].react-flow__edge')",
+                timeout=10,
+            )
+            dependency = page.evaluate(
+                """(() => {
+                    const edge = document.querySelector('[data-id="thing-gateway-reference"].react-flow__edge');
+                    const path = edge?.querySelector('.react-flow__edge-path');
+                    return path && {label: edge.getAttribute('aria-label'),
+                        marker: path.getAttribute('marker-end'),
+                        dash: getComputedStyle(path).strokeDasharray};
+                })()"""
+            )
+            assert dependency == {
+                "label": "Edge from thing to gateway",
+                "marker": "url('#uml-dependency')",
+                "dash": "6px, 4px",
+            }
             page.evaluate("document.querySelector('.flow-omitted summary').click()")
             omitted = page.evaluate("document.querySelector('.flow-omitted').innerText")
             assert "shop.submit" in omitted and "shop.audit" in omitted
@@ -391,10 +424,19 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             text = page.evaluate("document.querySelector('.flow-stage').innerText")
             assert "«class»" in text and "Thing" in text and "Operations" in text
             assert "realizes" in text
-            page.evaluate("document.querySelector('.uml-member').click()")
+            page.evaluate('document.querySelector("[data-id=thing] .uml-member").focus()')
+            assert page.evaluate("document.activeElement?.classList.contains('uml-member')")
+            page.press(" ")
             metadata = page.evaluate("document.querySelector('#details').innerText")
             assert "shop.Thing" in metadata and '"provenance"' in metadata
             assert page.evaluate("!document.querySelector('#details').hidden")
+            member_labels = page.evaluate(
+                """[...document.querySelectorAll('[data-id="thing"] .uml-member')]
+                    .map(button => button.innerText)"""
+            )
+            assert "+ label: str" in member_labels
+            assert any("visibility: null null_visibility: str" in label for label in member_labels)
+            assert any("visibility not declared missing_visibility: str" in label for label in member_labels)
             realization = page.evaluate(
                 """(() => {
                     const edge = document.querySelector('[data-id="realization"].react-flow__edge');
@@ -423,6 +465,7 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             text = page.evaluate("document.querySelector('.flow-stage').innerText")
             assert "amount: decimal.Decimal" in text
             assert "unknown: null" in text
+            assert "Color" in text and "RED" in text and "BLUE" in text
             assert "declared relationships not drawn" in text
             assert page.evaluate(
                 "!document.querySelector('[data-id=\"realization\"].react-flow__edge')"
@@ -430,6 +473,7 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             page.screenshot(root / "test-artifacts" / "uml-classes.png")
             page.evaluate("document.querySelector('.flow-omitted summary').click()")
             omitted = page.evaluate("document.querySelector('.flow-omitted').innerText")
+            assert "enum_literal" not in omitted
             assert "thing → gateway · realizes" in omitted
             assert "submit → thing · references" in omitted
             assert "submit → audit · calls" in omitted

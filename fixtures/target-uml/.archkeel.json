@@ -92,6 +92,40 @@
           "provenance": ["design.md"]
         },
         {
+          "id": "public-attribute",
+          "kind": "attribute",
+          "qualified_name": "shop.Thing.label",
+          "language": "python",
+          "parent_id": "thing",
+          "presence": "planned",
+          "annotation": "str",
+          "visibility": {"kind": "public"},
+          "responsibilities": ["Name a thing."],
+          "provenance": ["design.md"]
+        },
+        {
+          "id": "null-visibility-attribute",
+          "kind": "attribute",
+          "qualified_name": "shop.Thing.null_visibility",
+          "language": "python",
+          "parent_id": "thing",
+          "presence": "planned",
+          "annotation": "str",
+          "responsibilities": ["Keep visibility unknown."],
+          "provenance": ["design.md"]
+        },
+        {
+          "id": "missing-visibility-attribute",
+          "kind": "attribute",
+          "qualified_name": "shop.Thing.missing_visibility",
+          "language": "python",
+          "parent_id": "thing",
+          "presence": "planned",
+          "annotation": "str",
+          "responsibilities": ["Keep visibility undeclared."],
+          "provenance": ["design.md"]
+        },
+        {
           "id": "gateway",
           "kind": "interface",
           "qualified_name": "shop.Gateway",
@@ -194,6 +228,35 @@
           "signature": null,
           "responsibilities": ["Mark an optional method."],
           "provenance": ["design.md"]
+        },
+        {
+          "id": "color",
+          "kind": "enum",
+          "qualified_name": "shop.Color",
+          "language": "python",
+          "presence": "planned",
+          "responsibilities": ["Name a color."],
+          "provenance": ["design.md"]
+        },
+        {
+          "id": "color-red",
+          "kind": "enum_literal",
+          "qualified_name": "shop.Color.RED",
+          "language": "python",
+          "parent_id": "color",
+          "presence": "planned",
+          "responsibilities": ["Represent red."],
+          "provenance": ["design.md"]
+        },
+        {
+          "id": "color-blue",
+          "kind": "enum_literal",
+          "qualified_name": "shop.Color.BLUE",
+          "language": "python",
+          "parent_id": "color",
+          "presence": "planned",
+          "responsibilities": ["Represent blue."],
+          "provenance": ["design.md"]
         }
       ],
       "relationships": [
@@ -221,6 +284,13 @@
           "provenance": [
             "design.md"
           ]
+        },
+        {
+          "id": "thing-gateway-reference",
+          "kind": "references",
+          "source_id": "thing",
+          "target_id": "gateway",
+          "provenance": ["design.md"]
         }
       ],
       "scopes": [
