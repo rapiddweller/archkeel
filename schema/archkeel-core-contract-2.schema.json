@@ -4860,7 +4860,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "pattern": "\\S"
         },
         "visibility": {
           "description": "The visibility of the member.",
@@ -4882,7 +4883,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         },
         "modifiers": {
           "description": "The modifiers of the element.",
@@ -4935,14 +4937,16 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         },
         "file_path": {
           "description": "The file that holds the element.",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         }
       },
       "required": [
@@ -5257,7 +5261,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "pattern": "\\S"
         },
         "resolution": {
           "description": "How far the relationship is resolved.",
@@ -5275,7 +5280,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         },
         "evidence_ids": {
           "description": "The ids of the evidence that backs the item.",
@@ -5316,7 +5322,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         },
         "through": {
           "description": "The selectors that the import must pass through.",
@@ -5445,7 +5452,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         }
       },
       "required": [],
@@ -5465,7 +5473,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         },
         "kind": {
           "description": "The kind of the parameter.",
@@ -5756,7 +5765,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "\\S"
         }
       },
       "required": [],

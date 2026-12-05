@@ -255,10 +255,26 @@ fn declaration_text(defs: &mut Map<String, Value>) -> Option<()> {
 
 fn uml_text(defs: &mut Map<String, Value>) -> Option<()> {
     for (name, fields) in [
-        ("Entity", &["id", "qualified_name", "language"][..]),
-        ("Relationship", &["id", "source_id"][..]),
+        (
+            "Entity",
+            &[
+                "id",
+                "qualified_name",
+                "language",
+                "parent_id",
+                "annotation",
+                "initializer",
+                "file_path",
+            ][..],
+        ),
+        (
+            "Relationship",
+            &["id", "source_id", "target_id", "expression", "reason"][..],
+        ),
         ("TargetScope", &["scope_id", "rationale"][..]),
-        ("Parameter", &["name"][..]),
+        ("Parameter", &["name", "annotation"][..]),
+        ("Visibility", &["spelling"][..]),
+        ("Signature", &["returns"][..]),
     ] {
         let fields_schema = properties(defs.get_mut(name)?)?;
         for field in fields {
