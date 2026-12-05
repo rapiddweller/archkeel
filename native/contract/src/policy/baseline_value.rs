@@ -58,7 +58,7 @@ closed_enum!(
 );
 
 /// A scalar or keyed budget. A keyed value is the length of its names, never another count.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
 pub enum BaselineBudget {
     /// A budget that is one count.
     Scalar {

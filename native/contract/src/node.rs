@@ -22,12 +22,64 @@ pub const NODE_FILE: &str = ".archkeel.json";
 // The directory schema includes every feature of the shared rule and declaration readers.
 pub(crate) const NODE_FEATURES: ContractVersion = ContractVersion::V3_26;
 
+closed_enum!(
+    /// The original presence of an optional grammar field.
+    FieldPresence {
+        /// The document did not contain the field.
+        Missing,
+        /// The document contained the field with a null value.
+        Null,
+        /// The document contained a non-null value.
+        Value,
+    }
+);
+
+record!(
+    pub(crate),
+    /// The original presence of optional fields on one requirement.
+    RequirementPresence {
+        /// The presence of the through field.
+        through: FieldPresence,
+        /// The presence of the decider field.
+        decided_by: FieldPresence,
+    }
+);
+
+record!(
+    pub(crate),
+    /// The original presence of optional node fields before semantic normalization.
+    NodePresence {
+        /// The presence of the layer field.
+        layer: FieldPresence,
+        /// The presence of the public field.
+        public: FieldPresence,
+        /// The presence of the planned field.
+        planned: FieldPresence,
+        /// The presence of the requires field.
+        requires: FieldPresence,
+        /// The presence of the scan field.
+        scan: FieldPresence,
+        /// The presence of the scan tsconfig field.
+        scan_tsconfig: FieldPresence,
+        /// The presence of the decider field.
+        decided_by: FieldPresence,
+        /// The presence of the rules field.
+        rules: FieldPresence,
+        /// The presence of the declarations field.
+        declarations: FieldPresence,
+        /// The presence of optional fields for each requirement, in source order.
+        requirements: Vec<RequirementPresence>,
+    }
+);
+
 /// One parsed node. Directory assembly checks its location and binds its references.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
     pub(crate) component: Component,
     pub(crate) rules: Vec<Rule>,
     pub(crate) declarations: Option<Declarations>,
+    pub(crate) presence: NodePresence,
+    pub(crate) uml_presence: Option<crate::node_uml::UmlPresence>,
 }
 
 impl Node {
@@ -49,6 +101,11 @@ impl Node {
     /// Declarations made by a root node.
     pub fn declarations(&self) -> Option<&Declarations> {
         self.declarations.as_ref()
+    }
+
+    /// The presence of node and requirement fields in the source document.
+    pub fn presence(&self) -> &NodePresence {
+        &self.presence
     }
 }
 

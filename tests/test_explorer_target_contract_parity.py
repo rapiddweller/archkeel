@@ -17,6 +17,10 @@ def _sample(schema, root, path):
         return _sample(root["$defs"][schema["$ref"].split("/")[-1]], root, path)
     if "anyOf" in schema:
         return _sample(schema["anyOf"][0], root, path)
+    if "oneOf" in schema:
+        return _sample(schema["oneOf"][0], root, path)
+    if "const" in schema:
+        return schema["const"]
     if "enum" in schema:
         return schema["enum"][0]
     kind = schema.get("type")
@@ -25,6 +29,9 @@ def _sample(schema, root, path):
     if kind == "object":
         properties = schema.get("properties", {})
         if not properties:
+            extra = schema.get("additionalProperties", {})
+            if isinstance(extra, dict) and "$ref" in extra:
+                return {"node/.archkeel.json": _sample(extra, root, path)}
             return {"node/.archkeel.json": "b" * 64}
         return {key: _sample(value, root, f"{path}_{key}") for key, value in properties.items()}
     if kind == "array":
@@ -39,7 +46,7 @@ def _sample(schema, root, path):
 
 
 def test_behavioral_contract_decoder_preserves_every_schema_property(tmp_path, monkeypatch):
-    path = Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json"
+    path = Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json"
     schema = json.loads(path.read_text())
     document = _sample(schema, schema, "contract")
     issue = document["issues"][0]
@@ -53,7 +60,11 @@ def test_behavioral_contract_decoder_preserves_every_schema_property(tmp_path, m
     decoded = core_target.read_contract(tmp_path, Path("/core"))
     actual = json.loads(json.dumps(asdict(decoded)))
     # Outcome selects the result type. Issues are empty for a completed result.
-    consumed = {"outcome": "selects completed or refused", "issues": "empty on completion"}
+    consumed = {
+        "schema_version": "response version",
+        "outcome": "selects completed or refused",
+        "issues": "empty on completion",
+    }
     expected = {key: value for key, value in document.items() if key not in consumed}
     assert actual == expected
 

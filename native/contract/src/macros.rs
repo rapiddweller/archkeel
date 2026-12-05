@@ -26,7 +26,7 @@ pub(crate) fn wrap_all<T: Wrap>(texts: Vec<String>) -> Vec<T> {
 macro_rules! text_type {
     ($inner:vis, $(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
-        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize)]
+        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::schemars::JsonSchema)]
         pub struct $name($inner String);
 
         impl $name {
@@ -51,7 +51,7 @@ macro_rules! text_type {
 macro_rules! record {
     ($inner:vis, $(#[$meta:meta])* $name:ident { $($(#[$($fm:tt)*])* $field:ident: $kind:ty),* $(,)? }) => {
         $(#[$meta])*
-        #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize)]
+        #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
         pub struct $name {
             $($(#[$($fm)*])* $inner $field: $kind),*
         }
@@ -79,7 +79,7 @@ macro_rules! record {
 macro_rules! closed_enum {
     ($(#[$meta:meta])* $name:ident { $($(#[$variant_meta:meta])* $variant:ident),* $(,)? }) => {
         $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema)]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
             $($(#[$variant_meta])* $variant),*

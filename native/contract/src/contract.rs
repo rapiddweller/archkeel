@@ -83,7 +83,13 @@ pub(crate) fn parse_file(bytes: &[u8]) -> Result<Contract, ParseError> {
     };
     if let Some(declarations) = &declarations {
         if let Some(target) = &declarations.uml {
-            check_declared_graph(&components, &rules, declarations, target)?;
+            check_declared_graph(
+                &components,
+                &rules,
+                declarations,
+                target,
+                crate::graph::ComponentOrigin::Contract,
+            )?;
         }
     }
     Ok(Contract {

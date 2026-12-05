@@ -17,6 +17,7 @@ test-parse-count = []
 
 # AD-359: the crate does not depend on archkeel-facts, so a Target id can never be a source id.
 [dependencies]
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

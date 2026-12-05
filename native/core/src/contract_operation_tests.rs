@@ -39,7 +39,7 @@ fn put(dir: &Path, node: &Value) {
 
 fn read(root: &Path) -> Value {
     let mut request = request(root);
-    request["mode"] = json!("contract");
+    request["mode"] = json!("contract_v2");
     let before = COLLECTION_STARTS.get();
     let eval_before = archkeel_eval::rule_execution_count();
     let mut out = Vec::new();
@@ -51,6 +51,77 @@ fn read(root: &Path) -> Value {
     assert!(response.get("frame").is_none());
     assert!(response.get("verdict").is_none());
     response
+}
+
+#[test]
+fn legacy_contract_operation_is_refused() {
+    let root = folder("legacy-operation");
+    let mut request = request(&root.0);
+    request["mode"] = json!("contract");
+    let mut out = Vec::new();
+    let (code, error) = crate::write_scan(request.to_string().as_bytes(), &mut out);
+    assert_eq!(code, 2);
+    assert!(out.is_empty());
+    let refusal: Value = serde_json::from_str(&error.unwrap().to_string()).unwrap();
+    assert_eq!(refusal["protocol"], "archkeel-core-refusal-1");
+    assert!(refusal["reason"].as_str().unwrap().contains("contract_v2"));
+}
+
+#[test]
+fn typed_read_keeps_rules_and_declarations_without_collection() {
+    let root = folder("typed-contract");
+    let mut shop = node("shop");
+    shop["rules"] = json!([{
+        "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the public API.",
+        "decided_by": "architect", "include_type_checking": true, "provenance": ["design.md"]
+    }]);
+    shop["declarations"] = json!({
+        "public_api": ["shop.api:Order"], "public_api_provenance": ["design.md"]
+    });
+    put(&root.0, &shop);
+    put(&root.0.join("payments"), &node("payments"));
+    let response = read(&root.0);
+    assert_eq!(response["revision"]["files"].as_object().unwrap().len(), 2);
+    assert_eq!(response["nodes"][".archkeel.json"], shop);
+    assert_eq!(
+        response["nodes"]["payments/.archkeel.json"],
+        node("payments")
+    );
+    assert_eq!(
+        response["contract"]["rules"][0]["kind"],
+        "interface_boundary"
+    );
+    assert_eq!(
+        response["contract"]["rules"][0]["value"]["include_type_checking"],
+        true
+    );
+    assert_eq!(
+        response["contract"]["declarations"]["public_api"][0],
+        "shop.api:Order"
+    );
+    shop["rules"][0]["include_type_checking"] = json!(false);
+    put(&root.0, &shop);
+    let changed = read(&root.0);
+    assert_eq!(
+        changed["contract"]["rules"][0]["value"]["include_type_checking"],
+        false
+    );
+    assert_ne!(
+        response["revision"]["digest"],
+        changed["revision"]["digest"]
+    );
+}
+
+#[test]
+fn typed_read_refuses_duplicate_ids_without_a_partial_tree() {
+    let root = folder("typed-duplicate");
+    put(&root.0, &node("shop"));
+    put(&root.0.join("child"), &node("shop"));
+    let response = read(&root.0);
+    assert_eq!(response["outcome"], "refused");
+    assert!(response["contract"].is_null());
+    assert!(response["nodes"].is_null());
+    assert_eq!(response["issues"][0]["kind"], "duplicate_id");
 }
 
 #[test]
@@ -138,6 +209,42 @@ fn contract_preserves_all_projected_node_fields() {
     let result = read(&root.0);
     assert_eq!(result["outcome"], "completed", "{result}");
     check_grammar_projection(&shop, &result).unwrap();
+    assert_eq!(result["contract_schema"], shop["schema"]);
+    let full = &result["contract"];
+    let component = &full["components"][0];
+    for name in [
+        "id",
+        "responsibilities",
+        "forbidden_responsibilities",
+        "layer",
+        "decided_by",
+        "public",
+        "planned",
+        "scan",
+        "requires",
+    ] {
+        assert_eq!(component[name], shop[name], "node field {name}");
+    }
+    assert_eq!(full["components"][1]["id"], "payments");
+    assert_eq!(full["components"][1]["path"], "payments");
+    for (index, input) in shop["rules"].as_array().unwrap().iter().enumerate() {
+        let output = &full["rules"][index];
+        assert_eq!(output["kind"], input["kind"]);
+        for field in ["id", "rationale", "provenance", "decided_by"] {
+            assert_eq!(
+                output["value"]["head"][field], input[field],
+                "rule field {field}"
+            );
+        }
+    }
+    assert_eq!(
+        full["rules"][0]["value"]["components"],
+        shop["rules"][0]["components"]
+    );
+    assert_eq!(full["rules"][1]["value"]["include_type_checking"], true);
+    for (name, value) in shop["declarations"].as_object().unwrap() {
+        assert_eq!(&full["declarations"][name], value, "declaration {name}");
+    }
     assert_eq!(
         result["components"][0],
         json!({

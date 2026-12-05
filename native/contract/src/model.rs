@@ -244,6 +244,9 @@ record!(
         /// True when a path of imports through other modules also breaks the rule.
         #[serde(skip_serializing_if = "is_false")]
         indirect: bool,
+        /// The presence of optional rule fields in the source.
+        #[serde(skip)]
+        presence: DependencyPresence,
     }
 );
 
@@ -259,6 +262,41 @@ record!(
         allowed_sources: Vec<Selector>,
         /// The sources that the rule excepts by exact name.
         exact_sources: Vec<Selector>,
+        /// Whether the optional source lists are present.
+        #[serde(skip)]
+        sources_presence: SourceListsPresence,
+    }
+);
+
+record!(
+    pub(crate),
+    /// Presence of the optional source lists.
+    SourceListsPresence {
+        /// The prefix source list was written.
+        allowed: bool,
+        /// The exact source list was written.
+        exact: bool,
+    }
+);
+
+record!(
+    pub(crate),
+    /// Presence of the optional dependency rule fields.
+    DependencyPresence {
+        /// The target symbol field presence.
+        target_symbol: crate::FieldPresence,
+        /// The source symbol flag was written.
+        source_symbol_only: bool,
+        /// The allowed source list was written.
+        allowed_sources: bool,
+        /// The source match was written.
+        source_match: bool,
+        /// The target match was written.
+        target_match: bool,
+        /// The target kind was written.
+        target_kind: bool,
+        /// The indirect flag was written.
+        indirect: bool,
     }
 );
 
@@ -294,6 +332,9 @@ record!(
         head: RuleHead,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
+        /// Whether the source states the type-checking field.
+        #[serde(skip)]
+        include_type_checking_present: bool,
     }
 );
 
@@ -330,9 +371,15 @@ record!(
         /// The level at which the rule looks for cycles.
         #[serde(skip_serializing_if = "is_component")]
         level: CycleLevel,
+        /// The presence of the source level field.
+        #[serde(skip)]
+        level_presence: crate::FieldPresence,
         /// The components that the rule names.
         #[serde(skip_serializing_if = "Option::is_none")]
         components: Option<Vec<ComponentLabel>>,
+        /// The presence of the source component list.
+        #[serde(skip)]
+        components_presence: crate::FieldPresence,
     }
 );
 
@@ -355,6 +402,9 @@ record!(
         head: RuleHead,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
+        /// Whether the source states the type-checking field.
+        #[serde(skip)]
+        include_type_checking_present: bool,
         /// The module objects that the interface may expose.
         #[serde(skip_serializing_if = "Option::is_none")]
         module_object_grants: Option<Vec<ModuleObjectGrant>>,
@@ -371,6 +421,9 @@ record!(
         members: Vec<Selector>,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
+        /// Whether the source states the type-checking field.
+        #[serde(skip)]
+        include_type_checking_present: bool,
     }
 );
 

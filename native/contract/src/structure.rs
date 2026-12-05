@@ -53,6 +53,7 @@ pub(crate) fn complete_requires(raw: &Json, label: &str) -> Parsed<CompleteRequi
     Ok(CompleteRequires {
         head,
         include_type_checking,
+        include_type_checking_present: has(item, "include_type_checking"),
     })
 }
 
@@ -93,7 +94,9 @@ pub(crate) fn no_component_cycles(raw: &Json, label: &str) -> Parsed<NoComponent
     Ok(NoComponentCycles {
         head,
         level,
+        level_presence: crate::node_parse::field_presence(item, "level"),
         components,
+        components_presence: crate::node_parse::field_presence(item, "components"),
     })
 }
 
@@ -149,6 +152,7 @@ pub(crate) fn interface_boundary(raw: &Json, label: &str) -> Parsed<InterfaceBou
     Ok(InterfaceBoundary {
         head,
         include_type_checking,
+        include_type_checking_present: crate::json::has(item, "include_type_checking"),
         module_object_grants,
     })
 }
@@ -166,5 +170,6 @@ pub(crate) fn sibling_isolation(raw: &Json, label: &str) -> Parsed<SiblingIsolat
         head,
         members,
         include_type_checking,
+        include_type_checking_present: has(item, "include_type_checking"),
     })
 }

@@ -4,12 +4,8 @@
 
 //! The declared contract result, without source observations or verdicts.
 //!
-//! This is a display projection. Contract's `NODE_FIELDS` records the policy for each node key.
-//! Absent and empty `public`, `requires` and `rules` lists have the same display. Rules
-//! retain their headers, component lists and layer order; their other fields and provenance
-//! stay in Contract. Declarations show premise IDs and names, and counts of windows and budgets.
-//! Other declaration data (public API, compatibility, UML, reach and record detail) stays in
-//! Contract because this projection does not display or edit it.
+//! The nodes retain their typed documents. The other fields are a display projection.
+//! Absent and empty `public`, `requires` and `rules` lists have the same display.
 
 use std::collections::BTreeMap;
 
@@ -20,7 +16,12 @@ use serde::Serialize;
 #[derive(Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ContractResult {
+    #[schemars(extend("const" = "archkeel-core-contract-2"))]
+    pub(crate) schema_version: &'static str,
     pub(crate) outcome: Outcome,
+    pub(crate) contract_schema: Option<&'static str>,
+    pub(crate) contract: Option<archkeel_contract::Contract>,
+    pub(crate) nodes: Option<BTreeMap<String, archkeel_contract::Node>>,
     pub(crate) revision: Option<Revision>,
     pub(crate) git_head: Option<String>,
     pub(crate) dirty: Option<bool>,
@@ -46,7 +47,7 @@ pub(crate) struct Revision {
     pub(crate) files: BTreeMap<String, String>,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Issue {
     pub(crate) kind: IssueKind,
@@ -55,7 +56,7 @@ pub(crate) struct Issue {
     pub(crate) message: String,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum IssueKind {
     MissingRoot,
@@ -150,14 +151,17 @@ mod tests {
     use std::path::Path;
 
     fn text() -> String {
-        let schema = schemars::schema_for!(ContractResult);
+        let schema = schemars::generate::SchemaSettings::default()
+            .for_serialize()
+            .into_generator()
+            .into_root_schema_for::<ContractResult>();
         format!("{}\n", serde_json::to_string_pretty(&schema).unwrap())
     }
 
     #[test]
     fn committed_schema_matches_contract_projection() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../schema/archkeel-core-contract-1.schema.json");
+            .join("../../schema/archkeel-core-contract-2.schema.json");
         assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), text());
     }
 
@@ -165,7 +169,7 @@ mod tests {
     #[ignore = "writes the contract result schema"]
     fn write_contract_schema() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../schema/archkeel-core-contract-1.schema.json");
+            .join("../../schema/archkeel-core-contract-2.schema.json");
         std::fs::write(path, text()).unwrap();
     }
 }

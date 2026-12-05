@@ -38,6 +38,11 @@ pub(crate) fn forbidden_construct(raw: &Json, label: &str) -> Parsed<ForbiddenCo
         exact_sources,
         allowed_type_ignores,
         selector,
+        sources_presence: crate::model::SourceListsPresence {
+            allowed: has(item, "allowed_sources"),
+            exact: has(item, "exact_sources"),
+        },
+        type_ignores_present: has(item, "allowed_type_ignores"),
     })
 }
 
@@ -149,5 +154,7 @@ fn selector(item: &Object, label: &str) -> Parsed<Option<ConstructSelector>> {
         member,
         role,
         literal,
+        member_presence: crate::node_parse::field_presence(selected, "member"),
+        literal_presence: crate::node_parse::field_presence(selected, "literal"),
     }))
 }

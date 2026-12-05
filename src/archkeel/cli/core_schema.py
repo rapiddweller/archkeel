@@ -12,6 +12,7 @@ so a schema change that the shell cannot check fails closed.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
@@ -21,7 +22,7 @@ from .core_json import CoreError
 
 _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
-_CONTRACT_NAME: Final = "archkeel-core-contract-1.schema.json"
+_CONTRACT_NAME: Final = "archkeel-core-contract-2.schema.json"
 # Keywords that describe and never constrain.
 _NOTES: Final = frozenset({"$schema", "title", "description", "format", "$defs"})
 _CHECKS: Final = frozenset(
@@ -40,6 +41,7 @@ _CHECKS: Final = frozenset(
         "maximum",
         "enum",
         "const",
+        "pattern",
         "anyOf",
         "oneOf",
     }
@@ -160,7 +162,7 @@ def _problem(value: object, schema: object, root: Mapping[str, object], where: s
         found = _problem(value, _resolve(root, schema["$ref"]), root, where)
         if found is not None:
             return found
-    for key in ("type", "const", "enum", "minimum", "maximum"):
+    for key in ("type", "const", "enum", "minimum", "maximum", "pattern"):
         if key in schema and (found := _scalar(key, schema[key], value, where)) is not None:
             return found
     for key in ("anyOf", "oneOf"):
@@ -174,6 +176,14 @@ def _problem(value: object, schema: object, root: Mapping[str, object], where: s
 
 
 def _scalar(key: str, rule: object, value: object, where: str) -> str | None:
+    if key == "pattern":
+        if not isinstance(rule, str):
+            raise CoreError(f"the frame schema has an invalid pattern at {where}")
+        return (
+            f"{where} does not match its pattern"
+            if isinstance(value, str) and re.search(rule, value) is None
+            else None
+        )
     if key == "type":
         names = rule if isinstance(rule, list) else [rule]
         return None if any(_is(value, name) for name in names) else f"{where} is not {rule}"

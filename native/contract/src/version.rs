@@ -12,7 +12,7 @@ use crate::words::{spelling, value_of};
 macro_rules! versions {
     ($($(#[$meta:meta])* $variant:ident),+ $(,)?) => {
         /// A contract schema version, in order of contract evolution.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
         pub enum ContractVersion {
             $($(#[$meta])* $variant),+
         }

@@ -28,7 +28,7 @@ from .core_schema import check_contract
 from .native_scan import SCAN_PROTOCOL, exchange
 
 _CONTRACT_RESPONSE_BYTES = 64 << 20
-_CONTRACT_TEXT_CHARS = 1 << 20
+_CONTRACT_TEXT_CHARS = _CONTRACT_RESPONSE_BYTES
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -156,6 +156,9 @@ class TargetRefused(CoreError):
 class ContractResult:
     """The completed Core result, ready for publication."""
 
+    contract_schema: str | None
+    contract: Row | None
+    nodes: Row | None
     revision: ContractRevision
     components: tuple[Component, ...]
     requires: tuple[Require, ...]
@@ -247,7 +250,7 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
     """Request the contract tree from the installed Core, without a collector."""
     request = {
         "protocol": SCAN_PROTOCOL,
-        "mode": "contract",
+        "mode": "contract_v2",
         "root": str(root),
         "config": "archkeel.toml",
         "discover_root": False,
@@ -308,6 +311,11 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
         if dirty is not None and not isinstance(dirty, bool):
             raise CoreError("the Core contract dirty field is not a boolean")
         return ContractResult(
+            _optional_text(document["contract_schema"], "contract_schema"),
+            as_object(document["contract"], "contract")
+            if document["contract"] is not None
+            else None,
+            as_object(document["nodes"], "nodes") if document["nodes"] is not None else None,
             ContractRevision(digest, files),
             components,
             requires,

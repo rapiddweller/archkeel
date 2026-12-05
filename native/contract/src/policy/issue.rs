@@ -69,6 +69,7 @@ record!(
     /// One declared inside that cannot be mounted, at the JSON pointer of its `inside` field.
     TreeIssue {
         /// The kind of the value.
+        #[schemars(with = "String")]
         kind: IssueKind,
         /// The JSON pointer to the place in the contract.
         pointer: String,

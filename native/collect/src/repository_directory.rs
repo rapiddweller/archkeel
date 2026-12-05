@@ -32,12 +32,12 @@ pub struct ContractDirectories {
 }
 
 impl ContractDirectories {
-    pub(super) fn new(root: Root, bytes: u64) -> Self {
-        Self {
+    pub(super) fn new(root: Root, bytes: u64) -> Result<Self, DirectoryReadError> {
+        Ok(Self {
             root,
             entries_left: Cell::new(MAX_ENTRIES),
             bytes_left: Cell::new(bytes),
-        }
+        })
     }
 
     /// The physical name of the repository root, when it has a directory name.
@@ -154,7 +154,7 @@ mod tests {
         fs::create_dir(root.join(".git")).unwrap();
         fs::write(root.join("child/a"), "123").unwrap();
         fs::write(root.join("child/b"), "456").unwrap();
-        let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 5);
+        let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 5).unwrap();
         assert_eq!(files.child_dirs(""), Ok(vec!["child".to_owned()]));
         assert_eq!(
             files.child_dirs("child"),
@@ -180,7 +180,8 @@ mod tests {
         std::os::unix::fs::symlink(outside.as_ref(), root.join("escape")).unwrap();
         std::os::unix::fs::symlink(root.join("actual"), root.join("alias")).unwrap();
         std::os::unix::fs::symlink(root.join("actual/file"), root.join("link")).unwrap();
-        let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024);
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
         assert_eq!(files.child_dirs(""), Ok(vec!["actual".to_owned()]));
         assert_eq!(files.child_dirs("escape"), Err(Escape));
         assert_eq!(files.read("escape/file"), Err(Escape));

@@ -89,7 +89,11 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
         .collect();
     let (git_head, dirty) = reader.git_state();
     ContractResult {
+        schema_version: "archkeel-core-contract-2",
         outcome: Outcome::Completed,
+        contract_schema: Some(archkeel_contract::NODE_SCHEMA),
+        contract: Some(tree.comparison().clone()),
+        nodes: tree.directory_nodes().clone(),
         revision: tree.revision().as_ref().map(|revision| Revision {
             digest: revision.digest().as_text().to_owned(),
             files: revision
@@ -176,7 +180,11 @@ fn selectors(items: &[Selector]) -> Vec<String> {
 
 fn refused(issue: Issue) -> ContractResult {
     ContractResult {
+        schema_version: "archkeel-core-contract-2",
         outcome: Outcome::Refused,
+        contract_schema: None,
+        contract: None,
+        nodes: None,
         revision: None,
         git_head: None,
         dirty: None,

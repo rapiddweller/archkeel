@@ -19,8 +19,8 @@ use crate::unused_public::UnusedPublic;
 macro_rules! rules {
     ($inner:vis, $($(#[$vdoc:meta])* $variant:ident($value:ty)),* $(,)?) => {
         /// One rule. Each variant holds the fields of its kind.
-        #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize)]
-        #[serde(untagged)]
+        #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
+        #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
         pub enum Rule {
             $($(#[$vdoc])* $variant($value)),*
         }

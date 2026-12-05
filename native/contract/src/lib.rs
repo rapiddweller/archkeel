@@ -45,7 +45,14 @@ mod names;
 mod node;
 mod node_parse;
 #[cfg(test)]
+mod node_read_tests;
+mod node_schema;
+#[cfg(test)]
 mod node_tests;
+mod node_uml;
+#[cfg(test)]
+mod node_uml_tests;
+mod node_write;
 mod paths;
 pub mod policy;
 mod premises;
@@ -87,8 +94,12 @@ pub use model_uml::{
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
     VisibilityKind,
 };
-pub use node::{Node, NodeField, NodeObject, ProjectionStatus, NODE_FIELDS, NODE_SCHEMA};
+pub use node::{
+    FieldPresence, Node, NodeField, NodeObject, NodePresence, ProjectionStatus,
+    RequirementPresence, NODE_FIELDS, NODE_SCHEMA,
+};
 pub use node_parse::parse_node;
+pub use node_write::serialize_node;
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
 pub use rule::{head_of, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;

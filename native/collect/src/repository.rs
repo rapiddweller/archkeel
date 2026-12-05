@@ -15,7 +15,8 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-#[path = "repository_directory.rs"]
+#[cfg_attr(unix, path = "repository_directory_unix.rs")]
+#[cfg_attr(not(unix), path = "repository_directory.rs")]
 mod directory;
 pub use directory::{ContractDirectories, DirectoryReadError};
 
@@ -48,7 +49,9 @@ impl ContractFiles {
         identity: &crate::Identity<'_>,
         budget: u64,
     ) -> Result<ContractDirectories, Refusal> {
-        crate::root_of(identity).map(|root| ContractDirectories::new(root, budget))
+        let root = crate::root_of(identity)?;
+        ContractDirectories::new(root, budget)
+            .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
     }
 
     pub(crate) fn read(root: Root, path: String, budget: u64) -> Result<Self, Refusal> {

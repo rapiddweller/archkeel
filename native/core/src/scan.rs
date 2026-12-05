@@ -92,8 +92,10 @@ enum ScanMode {
 
 #[derive(Clone, Copy, Deserialize)]
 enum ContractMode {
-    #[serde(rename = "contract")]
+    #[serde(rename = "contract_v2")]
     Contract,
+    #[serde(rename = "contract")]
+    Legacy,
 }
 
 pub(crate) enum ScanResult {
@@ -115,6 +117,9 @@ pub(crate) fn operation(
         dirty: request.dirty,
     };
     match request.mode {
+        ScanMode::Contract(ContractMode::Legacy) => Err(crate::refusal::Error::contract(
+            "contract operation version 1 is not supported; use contract_v2",
+        )),
         ScanMode::Contract(ContractMode::Contract) => Ok(ScanResult::Contract(
             crate::contract_operation::read(&identity, MAX_BYTES),
         )),
