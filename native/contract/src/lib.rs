@@ -46,6 +46,7 @@ mod node;
 mod node_parse;
 #[cfg(test)]
 mod node_read_tests;
+mod node_schema;
 #[cfg(test)]
 mod node_tests;
 mod node_uml;

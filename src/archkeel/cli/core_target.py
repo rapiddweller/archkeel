@@ -158,6 +158,7 @@ class ContractResult:
 
     contract_schema: str | None
     contract: Row | None
+    nodes: Row | None
     revision: ContractRevision
     components: tuple[Component, ...]
     requires: tuple[Require, ...]
@@ -314,6 +315,7 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
             as_object(document["contract"], "contract")
             if document["contract"] is not None
             else None,
+            as_object(document["nodes"], "nodes") if document["nodes"] is not None else None,
             ContractRevision(digest, files),
             components,
             requires,

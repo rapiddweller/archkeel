@@ -68,6 +68,11 @@ fn typed_read_keeps_rules_and_declarations_without_collection() {
     put(&root.0.join("payments"), &node("payments"));
     let response = read(&root.0);
     assert_eq!(response["revision"]["files"].as_object().unwrap().len(), 2);
+    assert_eq!(response["nodes"][".archkeel.json"], shop);
+    assert_eq!(
+        response["nodes"]["payments/.archkeel.json"],
+        node("payments")
+    );
     assert_eq!(
         response["contract"]["rules"][0]["kind"],
         "interface_boundary"
@@ -101,6 +106,7 @@ fn typed_read_refuses_duplicate_ids_without_a_partial_tree() {
     let response = read(&root.0);
     assert_eq!(response["outcome"], "refused");
     assert!(response["contract"].is_null());
+    assert!(response["nodes"].is_null());
     assert_eq!(response["issues"][0]["kind"], "duplicate_id");
 }
 

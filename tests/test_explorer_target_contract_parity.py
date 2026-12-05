@@ -29,6 +29,9 @@ def _sample(schema, root, path):
     if kind == "object":
         properties = schema.get("properties", {})
         if not properties:
+            extra = schema.get("additionalProperties", {})
+            if isinstance(extra, dict) and "$ref" in extra:
+                return {"node/.archkeel.json": _sample(extra, root, path)}
             return {"node/.archkeel.json": "b" * 64}
         return {key: _sample(value, root, f"{path}_{key}") for key, value in properties.items()}
     if kind == "array":

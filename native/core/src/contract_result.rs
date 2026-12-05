@@ -4,12 +4,8 @@
 
 //! The declared contract result, without source observations or verdicts.
 //!
-//! This is a display projection. Contract's `NODE_FIELDS` records the policy for each node key.
-//! Absent and empty `public`, `requires` and `rules` lists have the same display. Rules
-//! retain their headers, component lists and layer order; their other fields and provenance
-//! stay in Contract. Declarations show premise IDs and names, and counts of windows and budgets.
-//! Other declaration data (public API, compatibility, UML, reach and record detail) stays in
-//! Contract because this projection does not display or edit it.
+//! The nodes retain their typed documents. The other fields are a display projection.
+//! Absent and empty `public`, `requires` and `rules` lists have the same display.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +19,7 @@ pub(crate) struct ContractResult {
     pub(crate) outcome: Outcome,
     pub(crate) contract_schema: Option<&'static str>,
     pub(crate) contract: Option<archkeel_contract::Contract>,
+    pub(crate) nodes: Option<BTreeMap<String, archkeel_contract::Node>>,
     pub(crate) revision: Option<Revision>,
     pub(crate) git_head: Option<String>,
     pub(crate) dirty: Option<bool>,

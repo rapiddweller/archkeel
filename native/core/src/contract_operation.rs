@@ -92,6 +92,7 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
         outcome: Outcome::Completed,
         contract_schema: Some(archkeel_contract::NODE_SCHEMA),
         contract: Some(tree.comparison().clone()),
+        nodes: tree.directory_nodes().clone(),
         revision: tree.revision().as_ref().map(|revision| Revision {
             digest: revision.digest().as_text().to_owned(),
             files: revision
@@ -181,6 +182,7 @@ fn refused(issue: Issue) -> ContractResult {
         outcome: Outcome::Refused,
         contract_schema: None,
         contract: None,
+        nodes: None,
         revision: None,
         git_head: None,
         dirty: None,
