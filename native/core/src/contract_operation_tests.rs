@@ -66,24 +66,30 @@ fn typed_read_keeps_rules_and_declarations_without_collection() {
     });
     put(&root.0, &shop);
     put(&root.0.join("payments"), &node("payments"));
-    let identity = archkeel_collect::Identity {
-        root: root.0.to_str().unwrap(),
-        config: "",
-        discover_root: false,
-        git_head: None,
-        dirty: None,
-    };
-    let before = COLLECTION_STARTS.get();
-    let (tree, _) = crate::contract_operation::read_tree(&identity, 1024 * 1024).unwrap();
-    assert_eq!(COLLECTION_STARTS.get(), before);
-    assert_eq!(tree.revision().as_ref().unwrap().files().len(), 2);
-    assert!(matches!(
-        &tree.root().rules()[0],
-        archkeel_contract::Rule::InterfaceBoundary(rule) if *rule.include_type_checking()
-    ));
+    let response = read(&root.0);
+    assert_eq!(response["revision"]["files"].as_object().unwrap().len(), 2);
     assert_eq!(
-        tree.root().declarations().as_ref().unwrap().public_api()[0].as_text(),
+        response["contract"]["rules"][0]["kind"],
+        "interface_boundary"
+    );
+    assert_eq!(
+        response["contract"]["rules"][0]["value"]["include_type_checking"],
+        true
+    );
+    assert_eq!(
+        response["contract"]["declarations"]["public_api"][0],
         "shop.api:Order"
+    );
+    shop["rules"][0]["include_type_checking"] = json!(false);
+    put(&root.0, &shop);
+    let changed = read(&root.0);
+    assert_eq!(
+        changed["contract"]["rules"][0]["value"]["include_type_checking"],
+        false
+    );
+    assert_ne!(
+        response["revision"]["digest"],
+        changed["revision"]["digest"]
     );
 }
 
@@ -92,23 +98,10 @@ fn typed_read_refuses_duplicate_ids_without_a_partial_tree() {
     let root = folder("typed-duplicate");
     put(&root.0, &node("shop"));
     put(&root.0.join("child"), &node("shop"));
-    let identity = archkeel_collect::Identity {
-        root: root.0.to_str().unwrap(),
-        config: "",
-        discover_root: false,
-        git_head: None,
-        dirty: None,
-    };
-    let before = COLLECTION_STARTS.get();
-    let error = match crate::contract_operation::read_tree(&identity, 1024 * 1024) {
-        Ok(_) => panic!("a duplicate ID must be refused"),
-        Err(error) => error,
-    };
-    assert!(matches!(
-        error.kind,
-        crate::contract_result::IssueKind::DuplicateId
-    ));
-    assert_eq!(COLLECTION_STARTS.get(), before);
+    let response = read(&root.0);
+    assert_eq!(response["outcome"], "refused");
+    assert!(response["contract"].is_null());
+    assert_eq!(response["issues"][0]["kind"], "duplicate_id");
 }
 
 #[test]
@@ -196,6 +189,42 @@ fn contract_preserves_all_projected_node_fields() {
     let result = read(&root.0);
     assert_eq!(result["outcome"], "completed", "{result}");
     check_grammar_projection(&shop, &result).unwrap();
+    assert_eq!(result["contract_schema"], shop["schema"]);
+    let full = &result["contract"];
+    let component = &full["components"][0];
+    for name in [
+        "id",
+        "responsibilities",
+        "forbidden_responsibilities",
+        "layer",
+        "decided_by",
+        "public",
+        "planned",
+        "scan",
+        "requires",
+    ] {
+        assert_eq!(component[name], shop[name], "node field {name}");
+    }
+    assert_eq!(full["components"][1]["id"], "payments");
+    assert_eq!(full["components"][1]["path"], "payments");
+    for (index, input) in shop["rules"].as_array().unwrap().iter().enumerate() {
+        let output = &full["rules"][index];
+        assert_eq!(output["kind"], input["kind"]);
+        for field in ["id", "rationale", "provenance", "decided_by"] {
+            assert_eq!(
+                output["value"]["head"][field], input[field],
+                "rule field {field}"
+            );
+        }
+    }
+    assert_eq!(
+        full["rules"][0]["value"]["components"],
+        shop["rules"][0]["components"]
+    );
+    assert_eq!(full["rules"][1]["value"]["include_type_checking"], true);
+    for (name, value) in shop["declarations"].as_object().unwrap() {
+        assert_eq!(&full["declarations"][name], value, "declaration {name}");
+    }
     assert_eq!(
         result["components"][0],
         json!({

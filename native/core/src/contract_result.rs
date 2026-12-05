@@ -21,6 +21,8 @@ use serde::Serialize;
 #[serde(deny_unknown_fields)]
 pub(crate) struct ContractResult {
     pub(crate) outcome: Outcome,
+    pub(crate) contract_schema: Option<&'static str>,
+    pub(crate) contract: Option<archkeel_contract::Contract>,
     pub(crate) revision: Option<Revision>,
     pub(crate) git_head: Option<String>,
     pub(crate) dirty: Option<bool>,
@@ -150,7 +152,10 @@ mod tests {
     use std::path::Path;
 
     fn text() -> String {
-        let schema = schemars::schema_for!(ContractResult);
+        let schema = schemars::generate::SchemaSettings::default()
+            .for_serialize()
+            .into_generator()
+            .into_root_schema_for::<ContractResult>();
         format!("{}\n", serde_json::to_string_pretty(&schema).unwrap())
     }
 

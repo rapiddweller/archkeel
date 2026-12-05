@@ -1,14 +1,19 @@
 # AD-3011: Keep the typed tree before the display projection
 
 The Core contract operation reads the complete validated `ContractTree` before it builds the
-display result. The internal `read_tree` operation returns that tree and the repository reader.
-The display result is not an authoring input: it omits rule and declaration fields.
+display result. Its response includes the typed contract and the directory grammar marker.
+It retains the existing display projection for Target. The display projection is not an
+authoring input: it omits rule and declaration fields.
 
 The tree read does not start collection. The existing tree assembly validates IDs and references.
 The operation does not authorize the contract.
 
 We reject a second parser and an authoring path that reconstructs a contract from the display.
-The tree is internal to Core; this change adds no external authoring API or writer.
+The typed result is the existing Contract model, not the original JSON document. Parsing can
+normalize defaults and presence. The result is not a serializer for the directory grammar.
+The `version` in the typed model names the rule feature version, not the directory grammar.
+The separate `contract_schema` field identifies the directory grammar.
+This change adds no authoring operation or writer.
 
 On Unix, the contract reader opens each directory relative to a held handle with `NOFOLLOW`.
 It opens the root from the filesystem root in the same way. A replacement path or a symlink

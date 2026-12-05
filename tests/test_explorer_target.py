@@ -104,6 +104,8 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
     request_log = []
     result = {
         "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
         "revision": {"digest": "a" * 64, "files": {".archkeel.json": "b" * 64}},
         "git_head": "head",
         "dirty": True,
@@ -235,6 +237,8 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
 def test_contract_result_rejects_schema_violations(tmp_path: Path, monkeypatch, violation) -> None:
     document = {
         "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
         "revision": {"digest": "a" * 64, "files": {}},
         "git_head": None,
         "dirty": None,
@@ -261,12 +265,18 @@ def test_contract_result_rejects_schema_violations(tmp_path: Path, monkeypatch, 
         core_target.read_contract(tmp_path, Path("/core"))
 
 
+def test_target_accepts_full_contract_from_core(core_binary: Path) -> None:
+    root = Path(__file__).parents[1] / "fixtures/target-shop"
+    result = core_target.read_contract(root.resolve(), core_binary)
+    assert len(result.components) == 5
+
+
 def test_contract_decoder_covers_schema_properties() -> None:
     path = Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json"
     schema = json.loads(path.read_text())
     assert set(schema["properties"]) == {
         field.name for field in fields(core_target.ContractResult)
-    } | {"outcome", "issues"}
+    } | {"outcome", "issues", "contract", "contract_schema"}
     for name in (
         "Component",
         "Require",
@@ -277,7 +287,13 @@ def test_contract_decoder_covers_schema_properties() -> None:
         "DeclarationSummary",
         "PremiseSummary",
     ):
-        assert set(schema["$defs"][name]["properties"]) == set(
+        property_name = {"Component": "components", "LayerOrder": "layers"}.get(name)
+        definition = (
+            schema["properties"][property_name]["items"]["$ref"].split("/")[-1]
+            if property_name
+            else name
+        )
+        assert set(schema["$defs"][definition]["properties"]) == set(
             get_type_hints(vars(core_target)[name])
         )
     assert set(schema["$defs"]["Revision"]["properties"]) == {
@@ -299,6 +315,11 @@ def test_contract_result_rejects_repeated_json_keys(tmp_path: Path, monkeypatch)
 def test_contract_reader_rejects_a_32_mib_digest(tmp_path: Path, monkeypatch) -> None:
     document = {
         "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
+        "git_head": None,
+        "dirty": None,
+        "declarations": None,
         "revision": {"digest": "a" * (32 << 20), "files": {}},
         "issues": [],
         "components": [],
@@ -317,6 +338,11 @@ def test_contract_reader_rejects_a_32_mib_digest(tmp_path: Path, monkeypatch) ->
 def test_contract_reader_rejects_invalid_digests(tmp_path: Path, monkeypatch, digest: str) -> None:
     document = {
         "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
+        "git_head": None,
+        "dirty": None,
+        "declarations": None,
         "revision": {"digest": digest, "files": {}},
         "issues": [],
         "components": [],
@@ -371,6 +397,8 @@ def test_refused_contract_never_publishes(tmp_path: Path, monkeypatch, capsys, k
     issue = {"kind": kind, "path": ".archkeel.json", "component_id": None, "message": "bad"}
     response = {
         "outcome": "refused",
+        "contract_schema": None,
+        "contract": None,
         "revision": None,
         "git_head": None,
         "dirty": None,
@@ -405,6 +433,8 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
     requests = []
     response = {
         "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
         "revision": {"digest": "a" * 64, "files": {}},
         "git_head": None,
         "dirty": None,
@@ -451,6 +481,8 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     requests = []
     response = {
         "outcome": "completed",
+        "contract_schema": None,
+        "contract": None,
         "revision": {"digest": "a" * 64, "files": {}},
         "git_head": None,
         "dirty": None,
