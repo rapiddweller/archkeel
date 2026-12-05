@@ -374,10 +374,23 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
                 "button:nth-of-type(2)').click()"
             )
             page.wait("!!document.querySelector('[data-id=\"gateway\"]')", timeout=10)
+            page.evaluate("document.querySelector('.flow-omitted summary').click()")
+            omitted = page.evaluate("document.querySelector('.flow-omitted').innerText")
+            assert "shop.submit" in omitted and "shop.audit" in omitted
+            assert "submit → audit · calls" in omitted
+            assert '"default_known": true' in omitted and '"provenance"' in omitted
+            page.screenshot(root / "test-artifacts" / "uml-not-drawn.png")
+            page.evaluate("document.querySelector('.flow-omitted summary').click()")
             text = page.evaluate("document.querySelector('.flow-stage').innerText")
             assert "shop.Gateway.accept" in text and "item: shop.Thing" in text
             assert "signature not declared" in text
-            assert "item: type not declared" in text and "return not declared" in text
+            assert "keyword_only" in text and "default known: true" in text
+            assert "kind: positional; default: null; default known: false" in text
+            assert "kind: not declared; default: not declared; default known: not declared" in text
+            assert "Provenance: design.md" in text
+            assert "item: type not declared" in text and "return: null" in text
+            assert "return not declared" in text
+            assert "signature: null" in text and "signature not declared" in text
             assert "realizes" in text
             realization = page.evaluate(
                 """(() => {
@@ -406,6 +419,7 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             page.wait("!document.querySelector('[data-id=\"gateway\"]')", timeout=10)
             text = page.evaluate("document.querySelector('.flow-stage').innerText")
             assert "shop.Thing.amount" in text and "decimal.Decimal" in text
+            assert "shop.Thing.unknown: null" in text
             assert "declared relationships not drawn" in text
             assert page.evaluate(
                 "!document.querySelector('[data-id=\"realization\"].react-flow__edge')"
@@ -415,6 +429,143 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             omitted = page.evaluate("document.querySelector('.flow-omitted').innerText")
             assert "thing → gateway · realizes" in omitted
             assert "submit → thing · references" in omitted
+            assert "submit → audit · calls" in omitted
+            assert "shop.submit" in omitted and "shop.audit" in omitted
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.communicate(timeout=10)
+
+
+@pytest.mark.parametrize(
+    "uml",
+    [
+        None,
+        {"schema_version": "1.3.0"},
+        {"schema_version": "1.3.0", "entities": []},
+        {"schema_version": "1.3.0", "relationships": []},
+        {"schema_version": "1.3.0", "entities": [], "relationships": []},
+    ],
+)
+def test_missing_uml_information_in_chrome(
+    tmp_path: Path, release_core: Path, uml: dict | None
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    project = Path(shutil.copytree(root / "fixtures" / "target-uml", tmp_path / "project"))
+    node_path = project / ".archkeel.json"
+    node = json.loads(node_path.read_text())
+    node["declarations"] = {} if uml is None else {"uml": uml}
+    node_path.write_text(json.dumps(node))
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "archkeel.cli",
+            "studio",
+            "--target",
+            "--root",
+            str(project),
+            "--no-open",
+            "--json",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=os.environ | {"XDG_CACHE_HOME": str(tmp_path / "cache")},
+    )
+    try:
+        assert process.stdout is not None
+        lines: Queue[str] = Queue()
+        Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True).start()
+        result = json.loads(lines.get(timeout=30))
+        assert result["outcome"] == "completed", result
+        with browser(tmp_path / "chrome") as page:
+            page.send("Page.navigate", url=result["url"])
+            page.wait(
+                "document.querySelector('#notice')?.dataset.scopeState === 'complete'", timeout=10
+            )
+            if uml is None:
+                page.wait("document.body.innerText.includes('UML not declared')", timeout=10)
+            else:
+                page.wait(
+                    "!!document.querySelector('[aria-label=\"Declared UML views\"]')", timeout=10
+                )
+                page.evaluate(
+                    'document.querySelector(\'[aria-label="Declared UML views"] '
+                    "button:nth-of-type(2)').click()"
+                )
+                expected = (
+                    "entities not declared" if "entities" not in uml else "No declared interfaces"
+                )
+                page.wait(f"document.body.innerText.includes({json.dumps(expected)})", timeout=10)
+                expected = (
+                    "relationships not declared"
+                    if "relationships" not in uml
+                    else "0 declared relationships"
+                )
+                assert expected in page.evaluate("document.body.innerText")
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.communicate(timeout=10)
+
+
+def test_layout_failure_keeps_uml_declarations(tmp_path: Path, release_core: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    project = Path(shutil.copytree(root / "fixtures" / "target-uml", tmp_path / "project"))
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "archkeel.cli",
+            "studio",
+            "--target",
+            "--root",
+            str(project),
+            "--no-open",
+            "--json",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=os.environ | {"XDG_CACHE_HOME": str(tmp_path / "cache")},
+    )
+    try:
+        assert process.stdout is not None
+        lines: Queue[str] = Queue()
+        Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True).start()
+        result = json.loads(lines.get(timeout=30))
+        assert result["outcome"] == "completed", result
+        with browser(tmp_path / "chrome") as page:
+            page.send(
+                "Page.addScriptToEvaluateOnNewDocument",
+                source="""Object.defineProperty(window, 'ArchkeelReportPlacement', {
+                  configurable: true, set(value) {
+                    const layout = value.layout;
+                    value.layout = graph => graph.id === 'declared-uml'
+                      ? Promise.reject(new Error('test layout failure')) : layout(graph);
+                    Object.defineProperty(window, 'ArchkeelReportPlacement', {value});
+                  }
+                });""",
+            )
+            page.send("Page.navigate", url=result["url"])
+            page.wait("!!document.querySelector('[aria-label=\"Declared UML views\"]')", timeout=10)
+            page.evaluate(
+                'document.querySelector(\'[aria-label="Declared UML views"] '
+                "button:nth-of-type(2)').click()"
+            )
+            page.wait(
+                "document.body.innerText.includes('The declared UML layout failed.')", timeout=10
+            )
+            assert "No declared interfaces available" not in page.evaluate(
+                "document.body.innerText"
+            )
+            page.evaluate("document.querySelector('.flow-omitted summary').click()")
+            text = page.evaluate("document.querySelector('.flow-omitted').innerText")
+            assert "shop.submit" in text and "shop.audit" in text
+            assert "shop.Gateway" in text and "shop.Thing" in text
+            assert "submit → audit · calls" in text
+            assert "thing → gateway · realizes" in text
     finally:
         if process.poll() is None:
             process.terminate()

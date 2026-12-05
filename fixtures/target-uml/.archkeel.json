@@ -81,6 +81,17 @@
           ]
         },
         {
+          "id": "unknown-attribute",
+          "kind": "attribute",
+          "qualified_name": "shop.Thing.unknown",
+          "language": "python",
+          "parent_id": "thing",
+          "presence": "planned",
+          "annotation": null,
+          "responsibilities": ["Hold an unknown value."],
+          "provenance": ["design.md"]
+        },
+        {
           "id": "gateway",
           "kind": "interface",
           "qualified_name": "shop.Gateway",
@@ -107,7 +118,13 @@
             "parameters": [
               {
                 "name": "item",
-                "annotation": "shop.Thing"
+                "annotation": "shop.Thing",
+                "kind": "keyword_only",
+                "default": "None",
+                "default_known": true
+              },
+              {
+                "name": "note"
               }
             ],
             "returns": "None"
@@ -118,6 +135,15 @@
           "provenance": [
             "design.md"
           ]
+        },
+        {
+          "id": "audit",
+          "kind": "function",
+          "qualified_name": "shop.audit",
+          "language": "python",
+          "presence": "planned",
+          "responsibilities": ["Audit an order."],
+          "provenance": ["design.md"]
         },
         {
           "id": "missing",
@@ -141,9 +167,32 @@
           "parent_id": "gateway",
           "presence": "planned",
           "signature": {
-            "parameters": [{"name": "item"}]
+            "parameters": [{"name": "item", "kind": "positional", "default": null, "default_known": false}],
+            "returns": null
           },
           "responsibilities": ["Inspect an order."],
+          "provenance": ["design.md"]
+        },
+        {
+          "id": "missing-return",
+          "kind": "method",
+          "qualified_name": "shop.Gateway.no_return",
+          "language": "python",
+          "parent_id": "gateway",
+          "presence": "planned",
+          "signature": {"parameters": []},
+          "responsibilities": ["Mark a missing return."],
+          "provenance": ["design.md"]
+        },
+        {
+          "id": "null-signature",
+          "kind": "method",
+          "qualified_name": "shop.Gateway.optional",
+          "language": "python",
+          "parent_id": "gateway",
+          "presence": "planned",
+          "signature": null,
+          "responsibilities": ["Mark an optional method."],
           "provenance": ["design.md"]
         }
       ],
@@ -156,6 +205,13 @@
           "provenance": [
             "design.md"
           ]
+        },
+        {
+          "id": "submit-audit",
+          "kind": "calls",
+          "source_id": "submit",
+          "target_id": "audit",
+          "provenance": ["design.md"]
         },
         {
           "id": "realization",

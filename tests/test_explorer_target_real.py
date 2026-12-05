@@ -191,7 +191,23 @@ def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monke
             second.revision.digest
         )
         assert first.revision.digest != second.revision.digest
-    assert [request["mode"] for _, request in requests] == ["contract"] * 4
+    assert [request["mode"] for _, request in requests] == ["contract_v2"] * 4
+
+
+@pytest.mark.parametrize("invalid", ["entities", "member_provenance"])
+def test_real_core_refuses_invalid_uml(tmp_path: Path, release_core: Path, invalid: str) -> None:
+    root = _copy(tmp_path, "target-uml")
+    path = root / ".archkeel.json"
+    node = json.loads(path.read_text())
+    uml = node["declarations"]["uml"]
+    if invalid == "entities":
+        uml["entities"] = None
+    else:
+        member = next(item for item in uml["entities"] if item["id"] == "accept")
+        member.pop("provenance")
+    path.write_text(json.dumps(node))
+    with pytest.raises(core_target.TargetRefused):
+        core_target.read_contract(root, release_core)
 
 
 def test_real_duplicate_requires_keep_each_declaration(tmp_path: Path, release_core: Path) -> None:

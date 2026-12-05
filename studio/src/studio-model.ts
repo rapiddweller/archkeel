@@ -128,8 +128,8 @@ export interface MapResponse {
 
 export interface DeclaredUml {
   schema_version: string;
-  entities: DeclaredEntity[];
-  relationships: DeclaredRelationship[];
+  entities?: DeclaredEntity[];
+  relationships?: DeclaredRelationship[];
 }
 
 export interface DeclaredEntity {
@@ -140,7 +140,7 @@ export interface DeclaredEntity {
   annotation?: string | null;
   visibility?: { kind?: string; basis?: string; spelling?: string | null };
   signature?: {
-    parameters?: { name: string; annotation?: string | null; kind?: string; default?: string | null }[];
+    parameters?: { name: string; annotation?: string | null; kind?: string; default?: string | null; default_known?: boolean }[];
     returns?: string | null;
   } | null;
   provenance?: string[];

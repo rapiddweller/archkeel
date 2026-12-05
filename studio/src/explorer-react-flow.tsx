@@ -123,15 +123,17 @@ function UmlCard({ data }: NodeProps<UmlNode>) {
     <div>«{entity.kind}» · declared</div>
     <strong>{entity.qualified_name}</strong>
     <div className="flow-name">Visibility: {entity.visibility?.kind ?? "not declared"}</div>
-    {entity.kind === "type_alias" && <div className="flow-name">Type: {entity.annotation ?? "not declared"}</div>}
+    {entity.kind === "type_alias" && <div className="flow-name">Type: {entity.annotation === null ? "null" : entity.annotation ?? "not declared"}</div>}
     <div className="flow-name">Owner: {entity.parent_id ?? "not declared"}</div>
     <div className="flow-name">Provenance: {entity.provenance?.join(", ") || "not declared"}</div>
     {members.map((member) => <div key={member.id} className="flow-name">
       {member.visibility?.kind ?? "visibility not declared"} {member.qualified_name}
       {member.kind === "method" && (member.signature
-        ? `(${member.signature.parameters?.map((p) => `${p.name}: ${p.annotation ?? "type not declared"}${p.default != null ? ` = ${p.default}` : ""}`).join(", ") ?? "parameters not declared"}) → ${member.signature.returns ?? "return not declared"}`
-        : " · signature not declared")}
-      {member.kind === "attribute" && `: ${member.annotation ?? "type not declared"}`}
+        ? `(${member.signature.parameters?.map((p) => `${p.name}: ${p.annotation === null ? "null" : p.annotation ?? "type not declared"} [kind: ${p.kind ?? "not declared"}; default: ${p.default === undefined ? "not declared" : p.default === null ? "null" : p.default}; default known: ${p.default_known ?? "not declared"}]`).join(", ") ?? "parameters not declared"}) → ${member.signature.returns === null ? "return: null" : member.signature.returns ?? "return not declared"}`
+        : member.signature === null ? " · signature: null" : " · signature not declared")}
+      {member.kind === "attribute" && `: ${member.annotation === null ? "null" : member.annotation ?? "type not declared"}`}
+      <div>Provenance: {member.provenance?.join(", ") || "not declared"}</div>
+      <details><summary>Member declaration</summary><pre>{JSON.stringify(member, null, 2)}</pre></details>
     </div>)}
     <div className="flow-names-label">Errors, constraints and multiplicity: not available</div>
     <Handle type="source" position={Position.Right} />
@@ -144,26 +146,32 @@ function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "cla
   const [nodes, setNodes, onNodesChange] = useNodesState<UmlNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [error, setError] = useState("");
-  const { entities, relations, omitted } = useMemo(() => {
+  const { entities, relations, omitted, omittedEntities } = useMemo(() => {
+    const declaredEntities = uml.entities ?? [];
+    const declaredRelations = uml.relationships ?? [];
     const kinds = view === "interfaces" ? ["interface"] : ["class", "enum", "type_alias"];
-    const selected = new Set(uml.entities.filter((item) => kinds.includes(item.kind)).map((item) => item.id));
-    const related = new Set(view === "interfaces" ? uml.relationships.flatMap((item) =>
+    const selected = new Set(declaredEntities.filter((item) => kinds.includes(item.kind)).map((item) => item.id));
+    const related = new Set(view === "interfaces" ? declaredRelations.flatMap((item) =>
       item.kind === "realizes" && item.target_id && selected.has(item.target_id)
         ? [item.source_id] : []) : []);
-    const entities = uml.entities.filter((item) => selected.has(item.id) ||
+    const entities = declaredEntities.filter((item) => selected.has(item.id) ||
       (related.has(item.id) && ["class", "enum"].includes(item.kind)));
     const ids = new Set(entities.map((item) => item.id));
     const interfaces = new Set(entities.filter((item) => item.kind === "interface").map((item) => item.id));
     const implementers = new Set(entities.filter((item) => item.kind === "class" || item.kind === "enum").map((item) => item.id));
-    const relevant = uml.relationships.filter((item) =>
-      ids.has(item.source_id) || (item.target_id != null && ids.has(item.target_id)));
-    const relations = relevant.filter((item) => item.kind === "realizes" &&
+    const relations = declaredRelations.filter((item) => item.kind === "realizes" &&
       implementers.has(item.source_id) && item.target_id != null && interfaces.has(item.target_id));
-    return { entities, relations, omitted: relevant.filter((item) => !relations.includes(item)) };
+    return {
+      entities, relations,
+      omitted: declaredRelations.filter((item) => !relations.includes(item)),
+      omittedEntities: declaredEntities.filter((item) =>
+        !ids.has(item.id) && !(item.parent_id && ids.has(item.parent_id))),
+    };
   }, [uml, view]);
   useEffect(() => {
     let active = true;
-    const members = (item: DeclaredEntity) => uml.entities.filter((member) => member.parent_id === item.id);
+    setError("");
+    const members = (item: DeclaredEntity) => (uml.entities ?? []).filter((member) => member.parent_id === item.id);
     window.ArchkeelReportPlacement.layout({
       id: "declared-uml",
       layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT",
@@ -184,7 +192,10 @@ function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "cla
     }).catch(() => { if (active) setError("The declared UML layout failed."); });
     return () => { active = false; };
   }, [uml, entities, relations, setNodes, setEdges]);
-  return error ? <p role="alert">{error}</p> : <div className="flow-stage">
+  const undrawnEntities = error ? uml.entities ?? [] : omittedEntities;
+  const undrawnRelations = error ? uml.relationships ?? [] : omitted;
+  return <div className="flow-stage">
+    {error && <p role="alert">{error}</p>}
     <svg width="0" height="0" aria-hidden="true"><defs>
       <marker id="uml-realization" viewBox="0 0 12 12" refX="12" refY="6"
         markerWidth="12" markerHeight="12" orient="auto" markerUnits="strokeWidth">
@@ -192,17 +203,22 @@ function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "cla
           stroke="var(--line-strong, #7b7c83)" />
       </marker>
     </defs></svg>
-    {!nodes.length && <p>No declared {view} available</p>}
-    {omitted.length > 0 && <details className="flow-omitted">
-      <summary>{omitted.length} declared relationships not drawn</summary>
-      <ul>{omitted.map((item) => <li key={item.id}>
-        {item.source_id} → {item.target_id ?? "not declared"} · {item.kind}
+    {!uml.entities ? <p>UML entities not declared</p> : !error && !nodes.length && <p>No declared {view} available</p>}
+    <details className="flow-omitted">
+      <summary>{uml.relationships ? `${undrawnRelations.length} declared relationships not drawn` : "UML relationships not declared"}
+        {" · "}{uml.entities ? `${undrawnEntities.length} declared entities not drawn` : "UML entities not declared"}</summary>
+      <ul>{undrawnEntities.map((item) => <li key={item.id}>
+        {item.qualified_name} · {item.kind} · not drawn <pre>{JSON.stringify(item, null, 2)}</pre>
       </li>)}</ul>
-    </details>}
-    <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+      <ul>{undrawnRelations.map((item) => <li key={item.id}>
+        {item.source_id} → {item.target_id ?? "not declared"} · {item.kind}
+        <pre>{JSON.stringify(item, null, 2)}</pre>
+      </li>)}</ul>
+    </details>
+    {!error && <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
       nodeTypes={umlNodeTypes} nodesConnectable={false} deleteKeyCode={null} fitView>
       <Background /><Controls />
-    </ReactFlow>
+    </ReactFlow>}
   </div>;
 }
 
@@ -211,11 +227,11 @@ function TargetViews({ response, actions, nodes, edges }: {
 }) {
   const [view, setView] = useState<"components" | "interfaces" | "classes">("components");
   return <>
-    {response.declared_uml && <nav aria-label="Declared UML views">
+    {response.declared_uml ? <nav aria-label="Declared UML views">
       <span>Declared UML · whole contract </span>
       {(["components", "interfaces", "classes"] as const).map((name) =>
         <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}
-    </nav>}
+    </nav> : <p>{response.declared_uml === null ? "UML not declared" : "UML declaration not available"}</p>}
     {view === "components" || !response.declared_uml
       ? <Diagram response={response} actions={actions} initialNodes={nodes} initialEdges={edges} />
       : <UmlDiagram uml={response.declared_uml} view={view} />}
