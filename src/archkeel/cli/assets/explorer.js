@@ -311,7 +311,8 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
                 const result = await fetchAggregate(edge.aggregate_id, 200, cursor);
                 if (request !== state.request)
                     return;
-                if (!cursor && result.total !== undefined && result.count !== undefined && result.total !== result.count) {
+                if (!cursor && typeof result.total === "number" && typeof result.count === "number" &&
+                    result.total !== result.count) {
                     details.append(element("p", result.total + " relations · " + result.count + (edge.kind === "import" ? " recorded imports" : " recorded sites"), "meta"));
                 }
                 if (!cursor)

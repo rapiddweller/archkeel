@@ -4,8 +4,8 @@ import type { CallStoryHop, CheckedStory, StorySummary } from "./explorer-story-
 export interface Page<T> {
   items: T[];
   next_cursor: string | null;
-  total?: number;
-  count?: number;
+  total?: number | null;
+  count?: number | null;
   coverage?: StudioCoverage | null;
 }
 
@@ -23,8 +23,11 @@ async function request(
 
 export async function fetchArtifact(): Promise<StudioArtifact> {
   const value = await request("overview", { limit: 1 });
-  if (typeof value !== "object" || value === null) throw new Error("Invalid overview reply.");
-  if (!("artifact" in value)) return { kind: "verification" };
+  if (!isRecord(value)) throw new Error("Invalid overview reply.");
+  if (!("artifact" in value)) {
+    if (!isLegacyOverview(value)) throw new Error("Invalid overview reply.");
+    return { kind: "verification" };
+  }
   const artifact = value.artifact;
   if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
       (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
@@ -35,6 +38,17 @@ export async function fetchArtifact(): Promise<StudioArtifact> {
     return { kind: artifact.kind, contract_revision: artifact.contract_revision };
   }
   return { kind: artifact.kind };
+}
+
+function isLegacyOverview(value: Record<string, unknown>): boolean {
+  const keys = Object.keys(value);
+  return keys.length === 4 && ["snapshot", "coverage", "items", "next_cursor"].every(key => key in value) &&
+    typeof value.snapshot === "string" && value.snapshot.length > 0 &&
+    (value.coverage === null || isCoverage(value.coverage)) &&
+    Array.isArray(value.items) && value.items.every(isItem) &&
+    (value.next_cursor === null ||
+      (typeof value.next_cursor === "string" && value.items.length === 1 &&
+        value.next_cursor === value.items[0]?.id));
 }
 
 interface SourceExcerpt {
@@ -369,13 +383,16 @@ function isMapPage(value: unknown, parent: string, view: string, cursor: string 
     isRecord(counts[key]) && isCount(counts[key].drawn) &&
     isCount(counts[key].underlying) && isCount(counts[key].not_drawn))) return false;
   const next = value.next_cursor;
+  const previous = cursor === null ? null : /^([0-9a-f]{64}):([0-9]+)$/.exec(cursor);
+  if (cursor !== null && previous === null) return false;
   if (next === null) return true;
   const match = /^([0-9a-f]{64}):([0-9]+)$/.exec(next);
-  const previous = cursor === null ? null : /^([0-9a-f]{64}):([0-9]+)$/.exec(cursor);
-  return match !== null && (cursor === null
-    ? Number(match[2]) > 0
-    : previous !== null && match[1] === previous[1] &&
-      Number(match[2]) > Number(previous[2]));
+  if (match === null) return false;
+  const previousOffset = previous === null ? 0 : Number(previous[2]);
+  const nextOffset = Number(match[2]);
+  return Number.isSafeInteger(previousOffset) && Number.isSafeInteger(nextOffset) &&
+    nextOffset === previousOffset + limit &&
+    (previous === null || match[1] === previous[1]);
 }
 
 export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
@@ -399,7 +416,8 @@ export async function fetchAggregate(aggregate: string, limit: number, cursor?: 
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       (value.next_cursor !== null && (value.items.length !== limit ||
         value.next_cursor !== value.items.at(-1)?.id)) ||
-      (value.total !== undefined && !isCount(value.total)) || (value.count !== undefined && !isCount(value.count))) {
+      (value.total !== undefined && value.total !== null && !isCount(value.total)) ||
+      (value.count !== undefined && value.count !== null && !isCount(value.count))) {
     throw new Error("Invalid aggregate reply.");
   }
   return {

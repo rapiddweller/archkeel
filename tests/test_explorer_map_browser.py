@@ -194,6 +194,12 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                             || url.searchParams.get('parent') !== 'component:A') {
                             return fetchPage(input, ...options);
                         }
+                        const requestedCursor = url.searchParams.get('cursor');
+                        const requestedOffset = requestedCursor
+                            ? Number(requestedCursor.split(':').at(-1)) : 0;
+                        if (requestedCursor) {
+                            url.searchParams.set('cursor', requestedCursor.replace(/:\\d+$/, ':' + requestedOffset / 200));
+                        }
                         url.searchParams.set('limit', '1');
                         if (url.searchParams.has('cursor')) {
                             if (window.holdPage) {
@@ -202,14 +208,20 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                             if (window.failPage) throw new Error('Second page did not load.');
                         }
                         const response = await fetchPage(url, ...options);
-                        if (window.changeSnapshot && url.searchParams.has('cursor')) {
+                        if (window.changeSnapshot && requestedCursor) {
                             const page = await response.json();
                             page.snapshot += '-changed';
                             return new Response(JSON.stringify(page), {
                                 headers: {'Content-Type': 'application/json'}
                             });
                         }
-                        return response;
+                        const page = await response.json();
+                        if (page.next_cursor !== null) {
+                            page.next_cursor = page.next_cursor.replace(/:\\d+$/, ':' + (requestedOffset + 200));
+                        }
+                        return new Response(JSON.stringify(page), {
+                            headers: {'Content-Type': 'application/json'}
+                        });
                     };
                 })()""",
                 )

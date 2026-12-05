@@ -15,7 +15,7 @@ import { readFile } from "node:fs/promises";
 const source = await readFile("./src/archkeel/cli/assets/studio-api.js", "utf8");
 const client = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
 const {
-  fetchAggregate, fetchCallStory, fetchChildren, fetchMapPage, fetchRules,
+  fetchAggregate, fetchArtifact, fetchCallStory, fetchChildren, fetchMapPage, fetchRules,
   fetchSearch, fetchStories, fetchStory, draftStory,
 } = client;
 
@@ -40,6 +40,9 @@ const map = {
   scope_chain: [], stubs: [], edges: [], scope_counts: emptyCounts,
   next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
 };
+const legacyOverview = {
+  snapshot: "old-snapshot", coverage: { total: {}, parts: [] }, items: [], next_cursor: null,
+};
 const search = { items: [item], next_cursor: null };
 const children = { items: [item], next_cursor: null };
 const rules = { items: [], next_cursor: null, verdict: { label: "PASS" }, freshness: "fresh" };
@@ -63,8 +66,11 @@ await rejects(() => fetchChildren("x", 1), { items: [item], next_cursor: "bad-cu
 
 assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2), map)).snapshot, "snapshot");
 assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2), {
-  ...map, scope_complete: false, total: 4, next_cursor: "a".repeat(64) + ":1",
+  ...map, scope_complete: false, total: 4, next_cursor: "a".repeat(64) + ":2",
 })).scope_complete, false);
+await rejects(() => fetchMapPage("system", "components", null, 200), {
+  ...map, scope_complete: false, total: null, next_cursor: "a".repeat(64) + ":400",
+});
 await rejects(() => fetchMapPage("system", "components", null, 2), { ...map, snapshot: undefined });
 await rejects(() => fetchMapPage("system", "components", null, 2), { ...map, next_cursor: undefined });
 await rejects(() => fetchMapPage("other", "components", null, 2), map);
@@ -78,8 +84,8 @@ await rejects(() => fetchMapPage("system", "components", mapCursor + ":2", 2), {
   ...map, scope_complete: false, next_cursor: "b".repeat(64) + ":4",
 });
 assert.equal((await accepts(() => fetchMapPage("system", "components", mapCursor + ":2", 2), {
-  ...map, scope_complete: false, next_cursor: mapCursor + ":3",
-})).next_cursor, mapCursor + ":3");
+  ...map, scope_complete: false, next_cursor: mapCursor + ":4",
+})).next_cursor, mapCursor + ":4");
 assert.equal((await accepts(() => fetchMapPage("system", "hierarchy", null, 2), {
   ...map, view: "hierarchy", total: null, coverage: { total: null },
 })).total, null);
@@ -90,6 +96,9 @@ await rejects(() => fetchRules(), { ...rules, items: [{ rule: "r", label: 4 }] }
 await rejects(() => fetchRules(), { ...rules, freshness: "sometimes" });
 
 assert.equal((await accepts(() => fetchAggregate("a", 1), aggregate)).items[0].id, "e");
+assert.equal((await accepts(() => fetchAggregate("a", 1), {
+  ...aggregate, total: null, count: null,
+})).total, null);
 await rejects(() => fetchAggregate("a", 1), { ...aggregate, origin_counts: [{ total: "1" }] });
 await rejects(() => fetchAggregate("a", 1), { ...aggregate, items: [null] });
 await rejects(() => fetchAggregate("a", 1), { ...aggregate, next_cursor: "not-last-item" });
@@ -105,6 +114,12 @@ await rejects(() => fetchCallStory("e"), { items: [{ ...edge, source: null }] })
 await rejects(() => fetchCallStory("e"), {
   items: [{ ...edge, source_owner: 4 }],
 });
+
+assert.deepEqual(await accepts(() => fetchArtifact(), legacyOverview), { kind: "verification" });
+await rejects(() => fetchArtifact(), {});
+await rejects(() => fetchArtifact(), { snapshot: "partial" });
+await rejects(() => fetchArtifact(), { ...legacyOverview, coverage: "bad" });
+await rejects(() => fetchArtifact(), { ...legacyOverview, layers: [], declared_rules: [], declarations: [] });
 
 body = story; status = 200;
 assert.equal((await draftStory({ prompt: "draft" })).id, "s");

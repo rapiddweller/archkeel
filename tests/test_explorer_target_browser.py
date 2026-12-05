@@ -140,8 +140,11 @@ def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
           const { fetchArtifact } = await import('/studio-api.js');
           const original = window.fetch;
           const replies = [
-            {}, {artifact: {kind: 'verification'}}, {artifact: {kind: 'discovery'}},
+            {snapshot: 'legacy', coverage: {total: {}, parts: []}, items: [], next_cursor: null},
+            {artifact: {kind: 'verification'}}, {artifact: {kind: 'discovery'}},
             {artifact: {kind: 'target', contract_revision: 'abc'}},
+            {}, {snapshot: 'target', coverage: null, items: [], next_cursor: null,
+              layers: [], declared_rules: [], declarations: []},
             null, {artifact: null}, {artifact: {kind: 'other'}},
             {artifact: {kind: 'target', contract_revision: 4}},
           ];
@@ -160,6 +163,7 @@ def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
             {"kind": "verification"},
             {"kind": "discovery"},
             {"kind": "target", "contract_revision": "abc"},
+            "invalid", "invalid",
             "invalid", "invalid", "invalid", "invalid",
     ]
 
