@@ -9,13 +9,20 @@ use serde::{Serialize, Serializer};
 
 use crate::model::Requirement;
 use crate::node::{FieldPresence, Node, RequirementPresence, NODE_SCHEMA};
+use crate::Rule;
 use crate::ScanScope;
 
-/// Serialize a node without rules or non-null declarations.
+/// Serialize a node with interface-boundary or cycle rules and without non-null declarations.
 ///
-/// Rules and declarations are refused until their nested field presence is retained.
+/// Other rules and non-null declarations are refused until their field presence is retained.
 pub fn serialize_node(node: &Node) -> Result<Vec<u8>, serde_json::Error> {
-    if !node.rules.is_empty() || node.declarations.is_some() {
+    if node.rules.iter().any(|rule| {
+        !matches!(
+            rule,
+            Rule::InterfaceBoundary(_) | Rule::NoComponentCycles(_)
+        )
+    }) || node.declarations.is_some()
+    {
         return Err(serde_json::Error::custom(
             "rule and declaration field presence is not retained",
         ));
@@ -95,13 +102,65 @@ impl Serialize for Document<'_> {
             *presence.decided_by(),
             component.decided_by.as_ref(),
         )?;
-        optional(&mut map, "rules", *presence.rules(), Some(&node.rules))?;
+        optional(
+            &mut map,
+            "rules",
+            *presence.rules(),
+            Some(&Rules(&node.rules)),
+        )?;
         optional(
             &mut map,
             "declarations",
             *presence.declarations(),
             node.declarations.as_ref(),
         )?;
+        map.end()
+    }
+}
+
+struct Rules<'a>(&'a [Rule]);
+
+impl Serialize for Rules<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
+        for rule in self.0 {
+            sequence.serialize_element(&RuleDocument(rule))?;
+        }
+        sequence.end()
+    }
+}
+
+struct RuleDocument<'a>(&'a Rule);
+
+impl Serialize for RuleDocument<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        let head = crate::head_of(self.0);
+        map.serialize_entry("kind", &crate::kind_of(self.0))?;
+        map.serialize_entry("id", &head.id)?;
+        map.serialize_entry("rationale", &head.rationale)?;
+        map.serialize_entry("provenance", &head.provenance)?;
+        map.serialize_entry("decided_by", &head.decided_by)?;
+        match self.0 {
+            Rule::InterfaceBoundary(rule) => {
+                if rule.include_type_checking_present {
+                    map.serialize_entry("include_type_checking", &rule.include_type_checking)?;
+                }
+                if let Some(grants) = &rule.module_object_grants {
+                    map.serialize_entry("module_object_grants", grants)?;
+                }
+            }
+            Rule::NoComponentCycles(rule) => {
+                optional(&mut map, "level", rule.level_presence, Some(&rule.level))?;
+                optional(
+                    &mut map,
+                    "components",
+                    rule.components_presence,
+                    rule.components.as_ref(),
+                )?;
+            }
+            _ => return Err(S::Error::custom("rule field presence is not retained")),
+        }
         map.end()
     }
 }

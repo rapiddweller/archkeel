@@ -330,9 +330,15 @@ record!(
         /// The level at which the rule looks for cycles.
         #[serde(skip_serializing_if = "is_component")]
         level: CycleLevel,
+        /// The presence of the source level field.
+        #[serde(skip)]
+        level_presence: crate::FieldPresence,
         /// The components that the rule names.
         #[serde(skip_serializing_if = "Option::is_none")]
         components: Option<Vec<ComponentLabel>>,
+        /// The presence of the source component list.
+        #[serde(skip)]
+        components_presence: crate::FieldPresence,
     }
 );
 
@@ -355,6 +361,9 @@ record!(
         head: RuleHead,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
+        /// Whether the source states the type-checking field.
+        #[serde(skip)]
+        include_type_checking_present: bool,
         /// The module objects that the interface may expose.
         #[serde(skip_serializing_if = "Option::is_none")]
         module_object_grants: Option<Vec<ModuleObjectGrant>>,

@@ -89,7 +89,7 @@ pub(crate) fn parse_node_at(bytes: &[u8], root: bool) -> Result<Node, ParseError
     })
 }
 
-fn field_presence(item: &Object, name: &str) -> FieldPresence {
+pub(crate) fn field_presence(item: &Object, name: &str) -> FieldPresence {
     match field(item, name) {
         None => FieldPresence::Missing,
         Some(Json::Null) => FieldPresence::Null,

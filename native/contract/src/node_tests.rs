@@ -35,7 +35,7 @@ fn directory_serialization_refuses_rules_and_declarations() {
         "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
         "forbidden_responsibilities": [],
         "rules": [{
-            "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the API.",
+            "id": "unused", "kind": "complete_requires", "rationale": "Keep direction.",
             "provenance": ["design.md"], "decided_by": "architect"
         }]
     });
@@ -45,6 +45,74 @@ fn directory_serialization_refuses_rules_and_declarations() {
     node["declarations"] = json!({});
     let parsed = parse_node(node.to_string().as_bytes()).unwrap();
     assert!(crate::serialize_node(&parsed).is_err());
+}
+
+#[test]
+fn directory_roundtrip_preserves_cycle_rule_field_presence() {
+    let rule = json!({
+        "id": "cycles", "kind": "no_component_cycles", "rationale": "Keep direction.",
+        "provenance": ["design.md"], "decided_by": "architect"
+    });
+    for (level, components) in [
+        (None, None),
+        (Some(json!(null)), Some(json!(null))),
+        (Some(json!("component")), Some(json!(["shop"]))),
+        (Some(json!("module")), None),
+    ] {
+        let mut rule = rule.clone();
+        if let Some(value) = level {
+            rule["level"] = value;
+        }
+        if let Some(value) = components {
+            rule["components"] = value;
+        }
+        let node = json!({
+            "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+            "forbidden_responsibilities": [], "rules": [rule]
+        });
+        let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+        let bytes = crate::serialize_node(&parsed).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            node
+        );
+        assert_eq!(parse_node(&bytes).unwrap(), parsed);
+    }
+}
+
+#[test]
+fn directory_roundtrip_preserves_interface_boundary_field_presence() {
+    let rule = json!({
+        "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the API.",
+        "provenance": ["design.md"], "decided_by": "architect"
+    });
+    for (parameter, grants) in [
+        (None, None),
+        (Some(true), Some(json!([]))),
+        (
+            Some(false),
+            Some(json!([{"source_module": "shop.api", "target_module": "shop.model"}])),
+        ),
+    ] {
+        let mut rule = rule.clone();
+        if let Some(value) = parameter {
+            rule["include_type_checking"] = json!(value);
+        }
+        if let Some(value) = grants {
+            rule["module_object_grants"] = value;
+        }
+        let node = json!({
+            "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+            "forbidden_responsibilities": [], "rules": [rule]
+        });
+        let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+        let bytes = crate::serialize_node(&parsed).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            node
+        );
+        assert_eq!(parse_node(&bytes).unwrap(), parsed);
+    }
 }
 
 #[test]
