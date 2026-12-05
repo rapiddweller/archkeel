@@ -1,12 +1,9 @@
-import { api } from "./studio-api.js";
+import { fetchArtifact } from "./studio-api.js";
 import { element, get } from "./studio-dom.js";
-import type { StudioOverview } from "./studio-model.js";
 import { artifactNow, setArtifact } from "./studio-state.js";
 
-// A snapshot without an artifact field comes from a release before Target; it is a Verification.
 export async function loadArtifact() {
-  const { artifact } = await api<StudioOverview>("overview", { limit: 1 });
-  setArtifact(artifact ?? { kind: "verification" });
+  setArtifact(await fetchArtifact());
   for (const id of ["native-report", "rule-verdicts"]) get(id).hidden = !hasVerdicts();
   const banner = get("artifact-banner");
   const target = isTarget();

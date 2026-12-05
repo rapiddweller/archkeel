@@ -130,3 +130,35 @@ def test_a_snapshot_without_an_artifact_is_a_verification(
         open_scope(page, "part:main", "main")
         facets = {name: disabled for name, disabled, _ in page.evaluate(FACETS)}
         assert not facets["declared"] and not facets["diff"]
+
+
+def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        result = page.evaluate("""(async () => {
+          const { fetchArtifact } = await import('/studio-api.js');
+          const original = window.fetch;
+          const replies = [
+            {}, {artifact: {kind: 'verification'}}, {artifact: {kind: 'discovery'}},
+            {artifact: {kind: 'target', contract_revision: 'abc'}},
+            null, {artifact: null}, {artifact: {kind: 'other'}},
+            {artifact: {kind: 'target', contract_revision: 4}},
+          ];
+          try {
+            const results = [];
+            for (const reply of replies) {
+              window.fetch = async () => ({ok: true, json: async () => reply});
+              try { results.push(await fetchArtifact()); }
+              catch { results.push('invalid'); }
+            }
+            return results;
+          } finally { window.fetch = original; }
+        })()""")
+        assert result == [
+            {"kind": "verification"},
+            {"kind": "verification"},
+            {"kind": "discovery"},
+            {"kind": "target", "contract_revision": "abc"},
+            "invalid", "invalid", "invalid", "invalid",
+        ]

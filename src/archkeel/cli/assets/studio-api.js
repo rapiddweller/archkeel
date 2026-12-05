@@ -9,6 +9,23 @@ export async function api(operation, args = {}) {
         throw new Error(await response.text());
     return response.json();
 }
+export async function fetchArtifact() {
+    const value = await api("overview", { limit: 1 });
+    if (typeof value !== "object" || value === null)
+        throw new Error("Invalid overview reply.");
+    if (!("artifact" in value))
+        return { kind: "verification" };
+    const artifact = value.artifact;
+    if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
+        (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
+        ("contract_revision" in artifact && typeof artifact.contract_revision !== "string")) {
+        throw new Error("Invalid overview reply.");
+    }
+    if ("contract_revision" in artifact && typeof artifact.contract_revision === "string") {
+        return { kind: artifact.kind, contract_revision: artifact.contract_revision };
+    }
+    return { kind: artifact.kind };
+}
 function isLineNumber(value) {
     return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }

@@ -1,5 +1,5 @@
 import type { CheckedStory } from "./explorer-story-types.js";
-import type { StudioCoverage } from "./studio-model.js";
+import type { StudioArtifact, StudioCoverage } from "./studio-model.js";
 
 export interface Page<T> {
   items: T[];
@@ -19,6 +19,22 @@ export async function api<T>(
   const response = await fetch("/api/v1/" + operation + "?" + query);
   if (!response.ok) throw new Error(await response.text());
   return response.json();
+}
+
+export async function fetchArtifact(): Promise<StudioArtifact> {
+  const value = await api<unknown>("overview", { limit: 1 });
+  if (typeof value !== "object" || value === null) throw new Error("Invalid overview reply.");
+  if (!("artifact" in value)) return { kind: "verification" };
+  const artifact = value.artifact;
+  if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
+      (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
+      ("contract_revision" in artifact && typeof artifact.contract_revision !== "string")) {
+    throw new Error("Invalid overview reply.");
+  }
+  if ("contract_revision" in artifact && typeof artifact.contract_revision === "string") {
+    return { kind: artifact.kind, contract_revision: artifact.contract_revision };
+  }
+  return { kind: artifact.kind };
 }
 
 interface SourceExcerpt {
