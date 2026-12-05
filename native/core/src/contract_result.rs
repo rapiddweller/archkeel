@@ -46,7 +46,7 @@ pub(crate) struct Revision {
     pub(crate) files: BTreeMap<String, String>,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Issue {
     pub(crate) kind: IssueKind,
@@ -55,7 +55,7 @@ pub(crate) struct Issue {
     pub(crate) message: String,
 }
 
-#[derive(Serialize, JsonSchema)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum IssueKind {
     MissingRoot,

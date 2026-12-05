@@ -36,10 +36,20 @@ fn read_failure(error: DirectoryReadError) -> ReadFailure {
 }
 
 pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
+    match read_tree(identity, budget) {
+        Ok((tree, reader)) => completed(&tree, &reader),
+        Err(error) => refused(error),
+    }
+}
+
+pub(crate) fn read_tree(
+    identity: &Identity<'_>,
+    budget: u64,
+) -> Result<(ContractTree, ContractDirectories), Issue> {
     let reader = match ContractFiles::directory(identity, budget) {
         Ok(directories) => RepositoryReader(directories),
         Err(error) => {
-            return refused(Issue {
+            return Err(Issue {
                 kind: IssueKind::Unreadable,
                 path: String::new(),
                 component_id: None,
@@ -47,10 +57,8 @@ pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
             })
         }
     };
-    match assemble_directory_tree(&reader) {
-        Ok(tree) => completed(&tree, &reader.0),
-        Err(error) => refused(issue(error)),
-    }
+    let tree = assemble_directory_tree(&reader).map_err(issue)?;
+    Ok((tree, reader.0))
 }
 
 fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResult {

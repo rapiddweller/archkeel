@@ -54,6 +54,64 @@ fn read(root: &Path) -> Value {
 }
 
 #[test]
+fn typed_read_keeps_rules_and_declarations_without_collection() {
+    let root = folder("typed-contract");
+    let mut shop = node("shop");
+    shop["rules"] = json!([{
+        "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the public API.",
+        "decided_by": "architect", "include_type_checking": true, "provenance": ["design.md"]
+    }]);
+    shop["declarations"] = json!({
+        "public_api": ["shop.api:Order"], "public_api_provenance": ["design.md"]
+    });
+    put(&root.0, &shop);
+    put(&root.0.join("payments"), &node("payments"));
+    let identity = archkeel_collect::Identity {
+        root: root.0.to_str().unwrap(),
+        config: "",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let before = COLLECTION_STARTS.get();
+    let (tree, _) = crate::contract_operation::read_tree(&identity, 1024 * 1024).unwrap();
+    assert_eq!(COLLECTION_STARTS.get(), before);
+    assert_eq!(tree.revision().as_ref().unwrap().files().len(), 2);
+    assert!(matches!(
+        &tree.root().rules()[0],
+        archkeel_contract::Rule::InterfaceBoundary(rule) if *rule.include_type_checking()
+    ));
+    assert_eq!(
+        tree.root().declarations().as_ref().unwrap().public_api()[0].as_text(),
+        "shop.api:Order"
+    );
+}
+
+#[test]
+fn typed_read_refuses_duplicate_ids_without_a_partial_tree() {
+    let root = folder("typed-duplicate");
+    put(&root.0, &node("shop"));
+    put(&root.0.join("child"), &node("shop"));
+    let identity = archkeel_collect::Identity {
+        root: root.0.to_str().unwrap(),
+        config: "",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let before = COLLECTION_STARTS.get();
+    let error = match crate::contract_operation::read_tree(&identity, 1024 * 1024) {
+        Ok(_) => panic!("a duplicate ID must be refused"),
+        Err(error) => error,
+    };
+    assert!(matches!(
+        error.kind,
+        crate::contract_result::IssueKind::DuplicateId
+    ));
+    assert_eq!(COLLECTION_STARTS.get(), before);
+}
+
+#[test]
 fn contract_returns_declared_architecture_for_a_folder_without_code_or_configuration() {
     let root = folder("target");
     let mut shop = node("shop");
