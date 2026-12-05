@@ -284,6 +284,41 @@ fn uml_text(defs: &mut Map<String, Value>) -> Option<()> {
                 .insert("pattern".into(), json!("\\S"));
         }
     }
+    for (name, fields) in [
+        (
+            "Entity",
+            &[
+                "modifiers",
+                "responsibilities",
+                "evidence_ids",
+                "provenance",
+                "record_ids",
+            ][..],
+        ),
+        (
+            "Relationship",
+            &[
+                "candidate_ids",
+                "evidence_ids",
+                "provenance",
+                "record_ids",
+                "through",
+            ][..],
+        ),
+        (
+            "TargetScope",
+            &["entity_kinds", "relationship_kinds", "provenance"][..],
+        ),
+    ] {
+        let fields_schema = properties(defs.get_mut(name)?)?;
+        for field in fields {
+            let list = fields_schema.get_mut(*field)?.as_object_mut()?;
+            list.insert("uniqueItems".into(), json!(true));
+            list.get_mut("items")?
+                .as_object_mut()?
+                .insert("pattern".into(), json!("\\S"));
+        }
+    }
     Some(())
 }
 

@@ -801,6 +801,9 @@ def test_node_schema_accepts_nested_uml_presence() -> None:
     }
     node_schema = schema["$defs"]["Node"]
     assert _problem(node, node_schema, schema, "node") is None
+    node["declarations"]["uml"]["entities"][0]["provenance"] = ["design.md", "design.md"]
+    assert _problem(node, node_schema, schema, "node") is not None
+    node["declarations"]["uml"]["entities"][0]["provenance"] = ["design.md"]
     node["declarations"]["uml"]["entities"][0]["annotation"] = ""
     assert _problem(node, node_schema, schema, "node") is not None
     node["declarations"]["uml"]["entities"][0]["annotation"] = None

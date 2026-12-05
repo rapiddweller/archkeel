@@ -4890,8 +4890,10 @@
           "description": "The modifiers of the element.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentModifierKind"
-          }
+            "$ref": "#/$defs/NodeDocumentModifierKind",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "presence": {
           "description": "Whether the element is defined, referenced or planned.",
@@ -4901,29 +4903,37 @@
           "description": "What the element is responsible for.",
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "evidence_ids": {
           "description": "The ids of the evidence that backs the item.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentItemId"
-          }
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "provenance": {
           "description": "Where the item comes from.",
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "record_ids": {
           "description": "The ids of the fact records that back the item.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentItemId"
-          }
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "definition_contexts": {
           "description": "The places where the element is defined.",
@@ -5272,8 +5282,10 @@
           "description": "The ids of the targets that the item can resolve to.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentItemId"
-          }
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "expression": {
           "description": "The expression as written.",
@@ -5287,22 +5299,28 @@
           "description": "The ids of the evidence that backs the item.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentItemId"
-          }
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "provenance": {
           "description": "Where the item comes from.",
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "record_ids": {
           "description": "The ids of the fact records that back the item.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentItemId"
-          }
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "candidate_count": {
           "description": "How many targets the item can resolve to.",
@@ -5329,8 +5347,10 @@
           "description": "The selectors that the import must pass through.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentSelector"
-          }
+            "$ref": "#/$defs/NodeDocumentSelector",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "decided_by": {
           "description": "Who decided it.",
@@ -5569,22 +5589,28 @@
           "description": "Where the item comes from.",
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "entity_kinds": {
           "description": "The entity kinds that the scope covers.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentEntityKind"
-          }
+            "$ref": "#/$defs/NodeDocumentEntityKind",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         },
         "relationship_kinds": {
           "description": "The relationship kinds that the scope covers.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/NodeDocumentRelationshipKind"
-          }
+            "$ref": "#/$defs/NodeDocumentRelationshipKind",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
