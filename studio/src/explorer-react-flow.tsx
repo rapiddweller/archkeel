@@ -1,5 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Background, Controls, Handle, MarkerType, Position, ReactFlow,
   useEdgesState, useNodesState, type Edge, type Node, type NodeProps,
@@ -144,18 +144,25 @@ function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "cla
   const [nodes, setNodes, onNodesChange] = useNodesState<UmlNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
+  const { entities, relations, omitted } = useMemo(() => {
     const kinds = view === "interfaces" ? ["interface"] : ["class", "enum", "type_alias"];
     const selected = new Set(uml.entities.filter((item) => kinds.includes(item.kind)).map((item) => item.id));
-    const related = new Set(uml.relationships.flatMap((item) =>
-      item.target_id && (selected.has(item.source_id) || selected.has(item.target_id))
-        ? [item.source_id, item.target_id] : []));
+    const related = new Set(view === "interfaces" ? uml.relationships.flatMap((item) =>
+      item.kind === "realizes" && item.target_id && selected.has(item.target_id)
+        ? [item.source_id] : []) : []);
     const entities = uml.entities.filter((item) => selected.has(item.id) ||
-      (related.has(item.id) && ["class", "interface", "enum", "type_alias"].includes(item.kind)));
+      (related.has(item.id) && ["class", "enum"].includes(item.kind)));
     const ids = new Set(entities.map((item) => item.id));
-    const relations = uml.relationships.filter((item) =>
-      ids.has(item.source_id) && item.target_id != null && ids.has(item.target_id));
+    const interfaces = new Set(entities.filter((item) => item.kind === "interface").map((item) => item.id));
+    const implementers = new Set(entities.filter((item) => item.kind === "class" || item.kind === "enum").map((item) => item.id));
+    const relevant = uml.relationships.filter((item) =>
+      ids.has(item.source_id) || (item.target_id != null && ids.has(item.target_id)));
+    const relations = relevant.filter((item) => item.kind === "realizes" &&
+      implementers.has(item.source_id) && item.target_id != null && interfaces.has(item.target_id));
+    return { entities, relations, omitted: relevant.filter((item) => !relations.includes(item)) };
+  }, [uml, view]);
+  useEffect(() => {
+    let active = true;
     const members = (item: DeclaredEntity) => uml.entities.filter((member) => member.parent_id === item.id);
     window.ArchkeelReportPlacement.layout({
       id: "declared-uml",
@@ -173,12 +180,25 @@ function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "cla
       }));
       setEdges(relations.flatMap((item) => item.target_id
         ? [{ id: item.id, source: item.source_id, target: item.target_id, label: item.kind,
-          markerEnd: { type: MarkerType.Arrow }, style: { strokeDasharray: "6 4" } }] : []));
+          markerEnd: "uml-realization", style: { strokeDasharray: "6 4" } }] : []));
     }).catch(() => { if (active) setError("The declared UML layout failed."); });
     return () => { active = false; };
-  }, [uml, view, setNodes, setEdges]);
+  }, [uml, entities, relations, setNodes, setEdges]);
   return error ? <p role="alert">{error}</p> : <div className="flow-stage">
+    <svg width="0" height="0" aria-hidden="true"><defs>
+      <marker id="uml-realization" viewBox="0 0 12 12" refX="12" refY="6"
+        markerWidth="12" markerHeight="12" orient="auto" markerUnits="strokeWidth">
+        <path d="M 0 0 L 12 6 L 0 12 Z" fill="var(--surface-0, #0f1014)"
+          stroke="var(--line-strong, #7b7c83)" />
+      </marker>
+    </defs></svg>
     {!nodes.length && <p>No declared {view} available</p>}
+    {omitted.length > 0 && <details className="flow-omitted">
+      <summary>{omitted.length} declared relationships not drawn</summary>
+      <ul>{omitted.map((item) => <li key={item.id}>
+        {item.source_id} → {item.target_id ?? "not declared"} · {item.kind}
+      </li>)}</ul>
+    </details>}
     <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
       nodeTypes={umlNodeTypes} nodesConnectable={false} deleteKeyCode={null} fitView>
       <Background /><Controls />

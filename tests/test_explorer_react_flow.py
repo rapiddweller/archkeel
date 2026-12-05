@@ -356,6 +356,18 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             page.wait("!!document.querySelector('[data-id=\"component:billing\"]')", timeout=10)
             page.wait("!!document.querySelector('[data-id=\"component:orders\"]')", timeout=10)
             page.wait("document.querySelectorAll('.react-flow__edge').length > 0", timeout=10)
+            dependency = page.evaluate(
+                """(() => {
+                    const edge = [...document.querySelectorAll('.react-flow__edge')].find(
+                        e => e.getAttribute('aria-label') ===
+                        'Edge from component:orders to component:billing');
+                    const path = edge?.querySelector('.react-flow__edge-path');
+                    return path && {marker: path.getAttribute('marker-end'),
+                        dash: getComputedStyle(path).strokeDasharray};
+                })()"""
+            )
+            assert dependency and "arrowclosed" not in dependency["marker"]
+            assert "arrow" in dependency["marker"] and dependency["dash"] != "none"
             page.screenshot(root / "test-artifacts" / "uml-components.png")
             page.evaluate(
                 'document.querySelector(\'[aria-label="Declared UML views"] '
@@ -367,15 +379,42 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             assert "signature not declared" in text
             assert "item: type not declared" in text and "return not declared" in text
             assert "realizes" in text
+            realization = page.evaluate(
+                """(() => {
+                    const edge = document.querySelector('[data-id="realization"].react-flow__edge');
+                    const path = edge?.querySelector('.react-flow__edge-path');
+                    const marker = document.querySelector('#uml-realization path');
+                    return path && marker && {label: edge.getAttribute('aria-label'),
+                        marker: path.getAttribute('marker-end'),
+                        dash: getComputedStyle(path).strokeDasharray,
+                        shape: marker.getAttribute('d'), fill: marker.getAttribute('fill')};
+                })()"""
+            )
+            assert realization == {
+                "label": "Edge from thing to gateway",
+                "marker": "url('#uml-realization')",
+                "dash": "6px, 4px",
+                "shape": "M 0 0 L 12 6 L 0 12 Z",
+                "fill": "var(--surface-0, #0f1014)",
+            }
             page.screenshot(root / "test-artifacts" / "uml-interfaces.png")
             page.evaluate(
                 'document.querySelector(\'[aria-label="Declared UML views"] '
                 "button:nth-of-type(3)').click()"
             )
             page.wait("!!document.querySelector('[data-id=\"thing\"]')", timeout=10)
+            page.wait("!document.querySelector('[data-id=\"gateway\"]')", timeout=10)
             text = page.evaluate("document.querySelector('.flow-stage').innerText")
             assert "shop.Thing.amount" in text and "decimal.Decimal" in text
+            assert "declared relationships not drawn" in text
+            assert page.evaluate(
+                "!document.querySelector('[data-id=\"realization\"].react-flow__edge')"
+            )
             page.screenshot(root / "test-artifacts" / "uml-classes.png")
+            page.evaluate("document.querySelector('.flow-omitted summary').click()")
+            omitted = page.evaluate("document.querySelector('.flow-omitted').innerText")
+            assert "thing → gateway · realizes" in omitted
+            assert "submit → thing · references" in omitted
     finally:
         if process.poll() is None:
             process.terminate()
