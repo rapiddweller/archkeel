@@ -366,6 +366,43 @@ def test_real_core_refuses_invalid_node(tmp_path: Path, core_binary: Path) -> No
     assert refused.value.issues[0]["kind"] == "invalid_node"
 
 
+def test_real_core_reports_missing_component_provenance_for_uml(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "shop",
+        "responsibilities": ["Sell orders."],
+        "forbidden_responsibilities": [],
+        "declarations": {
+            "uml": {
+                "schema_version": "1.3.0",
+                "entities": [
+                    {
+                        "id": "thing",
+                        "kind": "class",
+                        "qualified_name": "shop.Thing",
+                        "language": "python",
+                        "presence": "planned",
+                        "responsibilities": ["Represent a thing."],
+                        "provenance": ["design.md"],
+                    }
+                ],
+            }
+        },
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    with pytest.raises(core_target.TargetRefused) as refused:
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+    assert refused.value.issues[0]["kind"] == "invalid_node"
+    assert "Target needs independent provenance" in refused.value.issues[0]["message"]
+    node["provenance"] = ["design.md"]
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    with pytest.raises(core_target.TargetRefused) as refused:
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+    assert "node fields mismatch" in refused.value.issues[0]["message"]
+
+
 def test_real_core_node_preserves_declarations_and_optional_presence(
     tmp_path: Path, core_binary: Path
 ) -> None:

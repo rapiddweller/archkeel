@@ -305,36 +305,7 @@ impl Serialize for RuleDocument<'_> {
                     map.serialize_entry("exact_sources", &rule.exact_sources)?;
                 }
             }
-            Rule::ForbiddenDependency(rule) => {
-                map.serialize_entry("source", &rule.source)?;
-                map.serialize_entry("target", &rule.target)?;
-                map.serialize_entry("include_type_checking", &rule.include_type_checking)?;
-                let presence = &rule.presence;
-                optional(
-                    &mut map,
-                    "target_symbol",
-                    presence.target_symbol,
-                    rule.target_symbol.as_ref(),
-                )?;
-                if presence.source_symbol_only {
-                    map.serialize_entry("source_symbol_only", &rule.source_symbol_only)?;
-                }
-                if presence.allowed_sources {
-                    map.serialize_entry("allowed_sources", &rule.allowed_sources)?;
-                }
-                if presence.source_match {
-                    map.serialize_entry("source_match", &rule.source_match)?;
-                }
-                if presence.target_match {
-                    map.serialize_entry("target_match", &rule.target_match)?;
-                }
-                if presence.target_kind {
-                    map.serialize_entry("target_kind", &rule.target_kind)?;
-                }
-                if presence.indirect {
-                    map.serialize_entry("indirect", &rule.indirect)?;
-                }
-            }
+            Rule::ForbiddenDependency(rule) => forbidden_dependency(&mut map, rule)?,
             Rule::ForbiddenConstruct(rule) => {
                 map.serialize_entry("source", &rule.source)?;
                 map.serialize_entry("constructs", &rule.constructs)?;
@@ -354,6 +325,41 @@ impl Serialize for RuleDocument<'_> {
         }
         map.end()
     }
+}
+
+fn forbidden_dependency<M: SerializeMap>(
+    map: &mut M,
+    rule: &crate::model::ForbiddenDependency,
+) -> Result<(), M::Error> {
+    map.serialize_entry("source", &rule.source)?;
+    map.serialize_entry("target", &rule.target)?;
+    map.serialize_entry("include_type_checking", &rule.include_type_checking)?;
+    let presence = &rule.presence;
+    optional(
+        map,
+        "target_symbol",
+        presence.target_symbol,
+        rule.target_symbol.as_ref(),
+    )?;
+    if presence.source_symbol_only {
+        map.serialize_entry("source_symbol_only", &rule.source_symbol_only)?;
+    }
+    if presence.allowed_sources {
+        map.serialize_entry("allowed_sources", &rule.allowed_sources)?;
+    }
+    if presence.source_match {
+        map.serialize_entry("source_match", &rule.source_match)?;
+    }
+    if presence.target_match {
+        map.serialize_entry("target_match", &rule.target_match)?;
+    }
+    if presence.target_kind {
+        map.serialize_entry("target_kind", &rule.target_kind)?;
+    }
+    if presence.indirect {
+        map.serialize_entry("indirect", &rule.indirect)?;
+    }
+    Ok(())
 }
 
 struct FileSource<'a>(&'a crate::file_size::FileSource);
