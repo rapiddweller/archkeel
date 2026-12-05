@@ -17,6 +17,10 @@ def _sample(schema, root, path):
         return _sample(root["$defs"][schema["$ref"].split("/")[-1]], root, path)
     if "anyOf" in schema:
         return _sample(schema["anyOf"][0], root, path)
+    if "oneOf" in schema:
+        return _sample(schema["oneOf"][0], root, path)
+    if "const" in schema:
+        return schema["const"]
     if "enum" in schema:
         return schema["enum"][0]
     kind = schema.get("type")

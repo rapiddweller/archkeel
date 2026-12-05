@@ -156,6 +156,8 @@ class TargetRefused(CoreError):
 class ContractResult:
     """The completed Core result, ready for publication."""
 
+    contract_schema: str | None
+    contract: Row | None
     revision: ContractRevision
     components: tuple[Component, ...]
     requires: tuple[Require, ...]
@@ -308,6 +310,10 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
         if dirty is not None and not isinstance(dirty, bool):
             raise CoreError("the Core contract dirty field is not a boolean")
         return ContractResult(
+            _optional_text(document["contract_schema"], "contract_schema"),
+            as_object(document["contract"], "contract")
+            if document["contract"] is not None
+            else None,
             ContractRevision(digest, files),
             components,
             requires,

@@ -269,6 +269,9 @@ def test_target_accepts_full_contract_from_core(core_binary: Path) -> None:
     root = Path(__file__).parents[1] / "fixtures/target-shop"
     result = core_target.read_contract(root.resolve(), core_binary)
     assert len(result.components) == 5
+    assert result.contract_schema == "archkeel-contract-5"
+    assert result.contract is not None
+    assert len(result.contract["components"]) == 5
 
 
 def test_target_accepts_large_provenance_from_core(tmp_path: Path, core_binary: Path) -> None:
@@ -277,17 +280,23 @@ def test_target_accepts_large_provenance_from_core(tmp_path: Path, core_binary: 
         "id": "root",
         "responsibilities": [],
         "forbidden_responsibilities": [],
-        "rules": [{
-            "id": "cycles",
-            "kind": "no_component_cycles",
-            "rationale": "Avoid cycles.",
-            "decided_by": "architect",
-            "provenance": ["a" * ((1 << 20) + 1)],
-        }],
+        "rules": [
+            {
+                "id": "cycles",
+                "kind": "no_component_cycles",
+                "rationale": "Avoid cycles.",
+                "decided_by": "architect",
+                "provenance": ["a" * ((1 << 20) + 1)],
+            }
+        ],
     }
     (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
     result = core_target.read_contract(tmp_path.resolve(), core_binary)
     assert result.rules[0]["id"] == "cycles"
+    assert result.contract is not None
+    rules = result.contract["rules"]
+    assert isinstance(rules, list)
+    assert rules[0]["value"]["head"]["provenance"] == node["rules"][0]["provenance"]
 
 
 def test_contract_decoder_covers_schema_properties() -> None:
@@ -295,7 +304,7 @@ def test_contract_decoder_covers_schema_properties() -> None:
     schema = json.loads(path.read_text())
     assert set(schema["properties"]) == {
         field.name for field in fields(core_target.ContractResult)
-    } | {"outcome", "issues", "contract", "contract_schema"}
+    } | {"outcome", "issues"}
     for name in (
         "Component",
         "Require",
