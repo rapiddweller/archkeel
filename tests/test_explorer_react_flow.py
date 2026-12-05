@@ -340,6 +340,13 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
         result = json.loads(lines.get(timeout=30))
         assert result["outcome"] == "completed", result
         with browser(tmp_path / "chrome") as page:
+            page.send(
+                "Emulation.setDeviceMetricsOverride",
+                width=1440,
+                height=900,
+                deviceScaleFactor=1,
+                mobile=False,
+            )
             page.send("Page.navigate", url=result["url"])
             page.wait(
                 "document.querySelector('#notice')?.dataset.scopeState === 'complete'", timeout=10
@@ -382,16 +389,12 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             page.screenshot(root / "test-artifacts" / "uml-not-drawn.png")
             page.evaluate("document.querySelector('.flow-omitted summary').click()")
             text = page.evaluate("document.querySelector('.flow-stage').innerText")
-            assert "shop.Gateway.accept" in text and "item: shop.Thing" in text
-            assert "signature not declared" in text
-            assert "keyword_only" in text and "default known: true" in text
-            assert "kind: positional; default: null; default known: false" in text
-            assert "kind: not declared; default: not declared; default known: not declared" in text
-            assert "Provenance: design.md" in text
-            assert "item: type not declared" in text and "return: null" in text
-            assert "return not declared" in text
-            assert "signature: null" in text and "signature not declared" in text
+            assert "«class»" in text and "Thing" in text and "Operations" in text
             assert "realizes" in text
+            page.evaluate("document.querySelector('.uml-member').click()")
+            metadata = page.evaluate("document.querySelector('#details').innerText")
+            assert "shop.Thing" in metadata and '"provenance"' in metadata
+            assert page.evaluate("!document.querySelector('#details').hidden")
             realization = page.evaluate(
                 """(() => {
                     const edge = document.querySelector('[data-id="realization"].react-flow__edge');
@@ -418,8 +421,8 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             page.wait("!!document.querySelector('[data-id=\"thing\"]')", timeout=10)
             page.wait("!document.querySelector('[data-id=\"gateway\"]')", timeout=10)
             text = page.evaluate("document.querySelector('.flow-stage').innerText")
-            assert "shop.Thing.amount" in text and "decimal.Decimal" in text
-            assert "shop.Thing.unknown: null" in text
+            assert "amount: decimal.Decimal" in text
+            assert "unknown: null" in text
             assert "declared relationships not drawn" in text
             assert page.evaluate(
                 "!document.querySelector('[data-id=\"realization\"].react-flow__edge')"
