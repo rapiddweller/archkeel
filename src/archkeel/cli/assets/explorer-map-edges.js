@@ -1,6 +1,7 @@
 import { svgElement } from "./studio-dom.js";
 import { known } from "./studio-state.js";
 import { facets, mapEdgeName } from "./explorer-map-view.js";
+export const edgeRelations = new WeakMap();
 const headLength = 9;
 const headHalfWidth = 4.5;
 const lane = 6;
@@ -127,12 +128,12 @@ export function describeCounts(label, counts, incomplete) {
 function lanes(routed) {
     const groups = new Map();
     for (const item of routed) {
-        const key = [item.edge.source, item.edge.target].sort().join("\n");
+        const key = [JSON.stringify(item.from), JSON.stringify(item.to)].sort().join("\n");
         groups.set(key, [...(groups.get(key) ?? []), item]);
     }
     const offsets = new Map();
     for (const group of groups.values()) {
-        group.sort((a, b) => a.edge.source.localeCompare(b.edge.source) || a.edge.kind.localeCompare(b.edge.kind)
+        group.sort((a, b) => JSON.stringify(a.from).localeCompare(JSON.stringify(b.from)) || a.edge.kind.localeCompare(b.edge.kind)
             || a.edge.id.localeCompare(b.edge.id));
         group.forEach((item, index) => offsets.set(item, (index - (group.length - 1) / 2) * lane));
     }
@@ -156,6 +157,7 @@ export function paintEdges(plane, routed, width, height, boxes, open) {
             class: `map-edge origin-${edge.origin} kind-${edge.kind}`,
             "data-edge": edge.id, "data-from": edge.source, "data-to": edge.target,
         }, svg);
+        edgeRelations.set(group, item.edges);
         svgElement("path", { class: "map-edge-line", d: path([...way.slice(0, -1), base]) }, group);
         svgElement("path", { class: "map-edge-head", d: `M ${round(tip.x)} ${round(tip.y)} L ${wing(1)} L ${wing(-1)} Z` }, group);
         const name = mapEdgeName(edge) + (item.edges.length > 1 ? ` · ${item.edges.length} relations` : "");

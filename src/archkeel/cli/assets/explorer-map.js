@@ -2,7 +2,7 @@ import { button, cards, details, element, get, notice, showError } from "./studi
 import { artifactNow, known, pageTrails, state, system } from "./studio-state.js";
 import { bindMapPanes, inspector, structure, zoomMap, showMapPanes } from "./explorer-map-layout.js";
 import { paintDiagram, prepareDiagram } from "./explorer-map-diagram.js";
-import { describeCounts } from "./explorer-map-edges.js";
+import { describeCounts, edgeRelations } from "./explorer-map-edges.js";
 import { chooseFacet, facetRefusal, facets, mapView, onRepaint, relationLabel } from "./explorer-map-view.js";
 import { markTreeSelection, paintStructure, treeMapAnchor } from "./explorer-tree.js";
 import { canOpenScope, paintCards } from "./explorer-uml.js";
@@ -130,8 +130,8 @@ export function focusMap(id) {
     }
     plane.querySelector(".map-edges")?.classList.toggle("selecting", selection !== null);
     for (const edge of plane.querySelectorAll(".map-edge")) {
-        edge.classList.toggle("dim", selection !== null && !mapContains(selection, edge.dataset.from ?? null)
-            && !mapContains(selection, edge.dataset.to ?? null));
+        const relations = edgeRelations.get(edge) ?? [];
+        edge.classList.toggle("dim", selection !== null && !relations.some((relation) => mapContains(selection, relation.source) || mapContains(selection, relation.target)));
     }
 }
 function paintFacets(response, selected) {

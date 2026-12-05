@@ -22,6 +22,8 @@ separately. An aggregate keeps the published target name for that list.
 The map gives tiles enough space for the arrow and the port badge.
 When folded bands give several relations the same direction and route, one line shows them.
 Selecting that line lists each relation. The counter reports the shared lines.
+Opposite directions use separate lanes between the visible bands. Selecting any participant
+highlights its shared line.
 
 Studio reads `artifact.kind` of the `overview` reply once at start. A reply
 without `artifact` is a Verification. For a Target, Studio shows the contract

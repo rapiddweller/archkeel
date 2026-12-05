@@ -7,6 +7,7 @@ import { facets, mapEdgeName, type FacetId } from "./explorer-map-view.js";
 type Point = { x: number; y: number };
 type Anchors = { boxes: ReadonlyMap<string, Bounds>; frames: ReadonlyMap<string, Bounds>; folded: ReadonlySet<string> };
 export type Routed = { edge: RoutedEdge; edges: RoutedEdge[]; from: Bounds; to: Bounds };
+export const edgeRelations = new WeakMap<SVGElement, readonly RoutedEdge[]>();
 export interface EdgeCounts {
   drawn: number;
   inside: number;
@@ -136,12 +137,12 @@ export function describeCounts(label: string, counts: EdgeCounts, incomplete: bo
 function lanes(routed: readonly Routed[]) {
   const groups = new Map<string, Routed[]>();
   for (const item of routed) {
-    const key = [item.edge.source, item.edge.target].sort().join("\n");
+    const key = [JSON.stringify(item.from), JSON.stringify(item.to)].sort().join("\n");
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   const offsets = new Map<Routed, number>();
   for (const group of groups.values()) {
-    group.sort((a, b) => a.edge.source.localeCompare(b.edge.source) || a.edge.kind.localeCompare(b.edge.kind)
+    group.sort((a, b) => JSON.stringify(a.from).localeCompare(JSON.stringify(b.from)) || a.edge.kind.localeCompare(b.edge.kind)
       || a.edge.id.localeCompare(b.edge.id));
     group.forEach((item, index) => offsets.set(item, (index - (group.length - 1) / 2) * lane));
   }
@@ -169,6 +170,7 @@ export function paintEdges(
       class: `map-edge origin-${edge.origin} kind-${edge.kind}`,
       "data-edge": edge.id, "data-from": edge.source, "data-to": edge.target,
     }, svg);
+    edgeRelations.set(group, item.edges);
     svgElement("path", { class: "map-edge-line", d: path([...way.slice(0, -1), base]) }, group);
     svgElement("path", { class: "map-edge-head", d: `M ${round(tip.x)} ${round(tip.y)} L ${wing(1)} L ${wing(-1)} Z` }, group);
     const name = mapEdgeName(edge) + (item.edges.length > 1 ? ` · ${item.edges.length} relations` : "");

@@ -173,3 +173,30 @@ def test_folded_layers_share_a_line_without_losing_relations(tmp_path: Path) -> 
             "document.querySelector('.map-edge-hit').dispatchEvent(new MouseEvent('click'))"
         )
         assert page.evaluate("document.querySelector('#details').innerText").count("requires") == 6
+
+
+def test_folded_opposite_relations_use_separate_lanes_and_keep_all_focuses(tmp_path: Path) -> None:
+    data = topology(["Hazel", "Cedar"], 6)
+    data["requires"] = [
+        {"source": "hazel-0", "target": "cedar-0", "through": []},
+        {"source": "hazel-1", "target": "cedar-1", "through": []},
+        {"source": "cedar-1", "target": "hazel-1", "through": []},
+    ]
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        open_scope(page, "part:main", "main")
+        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        edges = page.evaluate(GEOMETRY)["edges"]
+        assert len(edges) == 2
+        page.evaluate("""[...document.querySelectorAll('.tree-select')]
+          .find(node => node.dataset.treeNode === 'component:hazel-1').click()""")
+        assert page.evaluate("""!document.querySelector(
+          '.map-edge[data-from="component:hazel-0"]').classList.contains('dim')""")
+        assert tip(edges[0]["head"])[0] != tip(edges[1]["head"])[0]
+        page.evaluate("""[...document.querySelectorAll('.tree-select')]
+          .find(node => node.dataset.treeNode === 'component:cedar-1').click()""")
+        assert page.evaluate("document.querySelectorAll('.map-edge.dim').length") == 0
+        page.evaluate("""[...document.querySelectorAll('.tree-select')]
+          .find(node => node.dataset.treeNode === 'component:hazel-2').click()""")
+        assert page.evaluate("document.querySelectorAll('.map-edge.dim').length") == 2
