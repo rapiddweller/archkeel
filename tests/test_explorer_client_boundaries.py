@@ -86,6 +86,16 @@ await rejects(() => fetchMapPage("system", "components", mapCursor + ":2", 2), {
 assert.equal((await accepts(() => fetchMapPage("system", "components", mapCursor + ":2", 2), {
   ...map, scope_complete: false, next_cursor: mapCursor + ":4",
 })).next_cursor, mapCursor + ":4");
+// A declared interface between system parts carries a declared-provenance record.
+const declared = { id: "i", source: "a", target: "b", kind: "interface", resolution: "declared",
+  scope_class: "internal", origin: "declared", drawn: true,
+  provenance: { kind: "declared", document: "d.json", contract_digest: "c", declaration_id: "x" } };
+assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2), {
+  ...map, edges: [declared], edge_total: 1,
+})).edges.length, 1);
+await rejects(() => fetchMapPage("system", "components", null, 2), {
+  ...map, edges: [{ ...declared, provenance: { kind: "declared" } }], edge_total: 1,
+});
 assert.equal((await accepts(() => fetchMapPage("system", "hierarchy", null, 2), {
   ...map, view: "hierarchy", total: null, coverage: { total: null },
 })).total, null);

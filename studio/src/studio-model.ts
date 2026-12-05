@@ -49,7 +49,7 @@ export interface StudioEdge {
   resolution: string;
   title?: string;
   expression?: string;
-  provenance?: "observed";
+  provenance?: "observed" | { kind: "declared"; document: string; contract_digest: string; declaration_id: string };
   evidence_class?: string;
   source_file?: { kind: "observed"; id: string } | { kind: "not_observed" | "ambiguous" };
   binding_import_id?: string | null;
