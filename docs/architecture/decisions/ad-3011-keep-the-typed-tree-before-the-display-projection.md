@@ -13,6 +13,9 @@ The typed result is the existing Contract model, not the original JSON document.
 normalize defaults and presence. The result is not a serializer for the directory grammar.
 It is not a complete Node document for editing. In particular, absent and empty `rules`,
 absent and null `public`, and absent and empty `through` are not distinguished.
+The Contract node parser retains those node and requirement field presences on `Node`.
+The directory assembly does not yet retain or publish them. The presence of fields inside
+rules and declarations is not retained. The parser result is not yet a writable document.
 The `version` in the typed model names the rule feature version, not the directory grammar.
 The separate `contract_schema` field identifies the directory grammar.
 This change adds no authoring operation or writer.

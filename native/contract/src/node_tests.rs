@@ -7,6 +7,53 @@ use crate::{DecidedBy, ErrorKind, Lifecycle};
 use serde_json::json;
 
 #[test]
+fn node_keeps_presence_before_normalization() {
+    let mut node = json!({
+        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "requires": [
+            {"component": "payments", "rationale": "Charge orders."},
+            {"component": "delivery", "rationale": "Deliver orders.", "through": []}
+        ]
+    });
+    let absent = parse_node(node.to_string().as_bytes()).unwrap();
+    node["rules"] = json!([]);
+    node["public"] = json!(null);
+    node["declarations"] = json!(null);
+    let present = parse_node(node.to_string().as_bytes()).unwrap();
+    use crate::FieldPresence::{Missing, Null, Value};
+    assert_eq!(*absent.presence().rules(), Missing);
+    assert_eq!(*present.presence().rules(), Value);
+    assert_eq!(*absent.presence().public(), Missing);
+    assert_eq!(*present.presence().public(), Null);
+    assert_eq!(*present.presence().declarations(), Null);
+    assert_eq!(*present.presence().requirements()[0].through(), Missing);
+    assert_eq!(*present.presence().requirements()[1].through(), Value);
+}
+
+#[test]
+fn node_keeps_null_and_empty_optional_values() {
+    let node = json!({
+        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+        "forbidden_responsibilities": [], "layer": null, "planned": [],
+        "requires": null, "scan": {"language": "typescript", "roots": ["src"],
+            "namespace": "shop", "tsconfig": "tsconfig.json"},
+        "decided_by": null
+    });
+    let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+    use crate::FieldPresence::{Missing, Null, Value};
+    let presence = parsed.presence();
+    assert_eq!(*presence.layer(), Null);
+    assert_eq!(*presence.planned(), Value);
+    assert_eq!(*presence.requires(), Null);
+    assert_eq!(*presence.scan(), Value);
+    assert_eq!(*presence.scan_tsconfig(), Value);
+    assert_eq!(*presence.decided_by(), Null);
+    assert_eq!(*presence.rules(), Missing);
+    assert!(presence.requirements().is_empty());
+}
+
+#[test]
 fn reads_node_fields_with_the_contract_readers() {
     let node = json!({
         "schema": NODE_SCHEMA,

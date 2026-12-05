@@ -87,7 +87,10 @@ pub use model_uml::{
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
     VisibilityKind,
 };
-pub use node::{Node, NodeField, NodeObject, ProjectionStatus, NODE_FIELDS, NODE_SCHEMA};
+pub use node::{
+    FieldPresence, Node, NodeField, NodeObject, NodePresence, ProjectionStatus,
+    RequirementPresence, NODE_FIELDS, NODE_SCHEMA,
+};
 pub use node_parse::parse_node;
 pub use premises::{assumption_words, premise_word, PremiseName, PREMISE_NAMES};
 pub use rule::{head_of, kind_of, rule_components, Rule};
