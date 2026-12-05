@@ -53,6 +53,7 @@ pub(crate) fn complete_requires(raw: &Json, label: &str) -> Parsed<CompleteRequi
     Ok(CompleteRequires {
         head,
         include_type_checking,
+        include_type_checking_present: has(item, "include_type_checking"),
     })
 }
 
@@ -169,5 +170,6 @@ pub(crate) fn sibling_isolation(raw: &Json, label: &str) -> Parsed<SiblingIsolat
         head,
         members,
         include_type_checking,
+        include_type_checking_present: has(item, "include_type_checking"),
     })
 }

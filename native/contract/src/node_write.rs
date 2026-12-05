@@ -12,14 +12,21 @@ use crate::node::{FieldPresence, Node, RequirementPresence, NODE_SCHEMA};
 use crate::Rule;
 use crate::ScanScope;
 
-/// Serialize a node with interface-boundary or cycle rules and without non-null declarations.
+/// Serialize a node with supported structure rules and without non-null declarations.
 ///
 /// Other rules and non-null declarations are refused until their field presence is retained.
 pub fn serialize_node(node: &Node) -> Result<Vec<u8>, serde_json::Error> {
     if node.rules.iter().any(|rule| {
         !matches!(
             rule,
-            Rule::InterfaceBoundary(_) | Rule::NoComponentCycles(_)
+            Rule::InterfaceBoundary(_)
+                | Rule::NoComponentCycles(_)
+                | Rule::CompleteRequires(_)
+                | Rule::SiblingIsolation(_)
+                | Rule::CompleteAssignment(_)
+                | Rule::CompleteExternalScope(_)
+                | Rule::RootLayout(_)
+                | Rule::LayerOrder(_)
         )
     }) || node.declarations.is_some()
     {
@@ -158,6 +165,30 @@ impl Serialize for RuleDocument<'_> {
                     rule.components_presence,
                     rule.components.as_ref(),
                 )?;
+            }
+            Rule::CompleteRequires(rule) => {
+                if rule.include_type_checking_present {
+                    map.serialize_entry("include_type_checking", &rule.include_type_checking)?;
+                }
+            }
+            Rule::SiblingIsolation(rule) => {
+                map.serialize_entry("members", &rule.members)?;
+                if rule.include_type_checking_present {
+                    map.serialize_entry("include_type_checking", &rule.include_type_checking)?;
+                }
+            }
+            Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
+                map.serialize_entry("source", &rule.source)?;
+            }
+            Rule::RootLayout(rule) => {
+                map.serialize_entry("root", &rule.root)?;
+                map.serialize_entry("allowed_children", &rule.allowed_children)?;
+            }
+            Rule::LayerOrder(rule) => {
+                map.serialize_entry("layers", &rule.layers)?;
+                if let Some(components) = &rule.components {
+                    map.serialize_entry("components", components)?;
+                }
             }
             _ => return Err(S::Error::custom("rule field presence is not retained")),
         }

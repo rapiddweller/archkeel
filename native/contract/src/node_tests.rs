@@ -30,12 +30,12 @@ fn directory_node_roundtrip_keeps_presence_and_typed_data() {
 }
 
 #[test]
-fn directory_serialization_refuses_rules_and_declarations() {
+fn directory_serialization_refuses_unimplemented_rules_and_declarations() {
     let mut node = json!({
         "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
         "forbidden_responsibilities": [],
         "rules": [{
-            "id": "unused", "kind": "complete_requires", "rationale": "Keep direction.",
+            "id": "unused", "kind": "unused_public", "source": "shop", "rationale": "Keep direction.",
             "provenance": ["design.md"], "decided_by": "architect"
         }]
     });
@@ -45,6 +45,67 @@ fn directory_serialization_refuses_rules_and_declarations() {
     node["declarations"] = json!({});
     let parsed = parse_node(node.to_string().as_bytes()).unwrap();
     assert!(crate::serialize_node(&parsed).is_err());
+}
+
+#[test]
+fn directory_roundtrip_preserves_structure_rules() {
+    let head = json!({
+        "id": "rule", "rationale": "Keep direction.",
+        "provenance": ["design.md"], "decided_by": "architect"
+    });
+    for fields in [
+        json!({"kind": "complete_requires"}),
+        json!({"kind": "complete_requires", "include_type_checking": false}),
+        json!({"kind": "complete_requires", "include_type_checking": true}),
+        json!({"kind": "sibling_isolation", "members": ["shop.a", "shop.b"]}),
+        json!({"kind": "sibling_isolation", "members": ["shop.a", "shop.b"], "include_type_checking": true}),
+        json!({"kind": "sibling_isolation", "members": ["shop.a", "shop.b"], "include_type_checking": false}),
+        json!({"kind": "complete_assignment", "source": "shop"}),
+        json!({"kind": "complete_external_scope", "source": "shop"}),
+        json!({"kind": "root_layout", "root": "shop", "allowed_children": []}),
+        json!({"kind": "layer_order", "layers": ["app", "data"]}),
+        json!({"kind": "layer_order", "layers": ["app"], "components": ["shop"]}),
+    ] {
+        let mut rule = head.clone();
+        rule.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        let node = json!({
+            "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+            "forbidden_responsibilities": [], "rules": [rule]
+        });
+        let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+        let bytes = crate::serialize_node(&parsed).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            node
+        );
+        assert_eq!(parse_node(&bytes).unwrap(), parsed);
+    }
+}
+
+#[test]
+fn structure_rule_fields_refuse_null_and_empty_when_not_in_the_grammar() {
+    let node = json!({
+        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+        "forbidden_responsibilities": [], "rules": [{
+            "id": "rule", "kind": "complete_requires", "rationale": "Keep direction.",
+            "provenance": ["design.md"], "decided_by": "architect",
+            "include_type_checking": null
+        }]
+    });
+    assert!(parse_node(node.to_string().as_bytes()).is_err());
+    for components in [json!(null), json!([])] {
+        let mut node = node.clone();
+        node["rules"][0]["kind"] = json!("layer_order");
+        node["rules"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("include_type_checking");
+        node["rules"][0]["layers"] = json!(["app"]);
+        node["rules"][0]["components"] = components;
+        assert!(parse_node(node.to_string().as_bytes()).is_err());
+    }
 }
 
 #[test]

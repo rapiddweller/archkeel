@@ -294,6 +294,9 @@ record!(
         head: RuleHead,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
+        /// Whether the source states the type-checking field.
+        #[serde(skip)]
+        include_type_checking_present: bool,
     }
 );
 
@@ -380,6 +383,9 @@ record!(
         members: Vec<Selector>,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
+        /// Whether the source states the type-checking field.
+        #[serde(skip)]
+        include_type_checking_present: bool,
     }
 );
 
