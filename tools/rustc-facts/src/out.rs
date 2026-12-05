@@ -384,7 +384,7 @@ pub(crate) fn write_rows(
     std::fs::rename(&temporary, &u.file).unwrap_or_else(|e| fail(&u.file, e));
 }
 
-fn fail(file: &str, e: std::io::Error) -> ! {
+pub(crate) fn fail(file: &str, e: std::io::Error) -> ! {
     eprintln!("archkeel-rustc-facts: cannot write {file}: {e}");
     std::process::exit(2);
 }

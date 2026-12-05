@@ -33,7 +33,13 @@ mod client {
 """
 
 
-def _receipt(tmp_path: Path, release_core: Path, text: str, proc_macro: str | None = None):
+def _receipt(
+    tmp_path: Path,
+    release_core: Path,
+    text: str,
+    proc_macro: str | None = None,
+    fail_registry: bool = False,
+):
     root = tmp_path.resolve()
     cache = root / "cache"
     channel = tomllib.loads(DRIVER_TOOLCHAIN.read_text())["toolchain"]["channel"]
@@ -57,6 +63,8 @@ def _receipt(tmp_path: Path, release_core: Path, text: str, proc_macro: str | No
     facts, registry = root / "facts", root / "registry"
     facts.mkdir()
     registry.mkdir()
+    if fail_registry:
+        registry = root / "missing" / "registry"
     members = root / "members.tsv"
     members.write_text(f"{root.as_posix()}\t{source.as_posix()}\tother\n")
     lib = rustc.parent.parent / "lib"
@@ -120,11 +128,20 @@ def _receipt(tmp_path: Path, release_core: Path, text: str, proc_macro: str | No
         text=True,
         timeout=15,
     )
+    if fail_registry:
+        assert compiled.returncode != 0
+        assert "cannot write" in compiled.stderr
+        assert not list(facts.glob("*.jsonl"))
+        return [], []
     assert compiled.returncode == 0, compiled.stderr
     [receipt] = facts.glob("*.jsonl")
     rows = [json.loads(line) for line in receipt.read_text().splitlines()]
     names = next(row["v"] for row in rows if row["k"] == "str")
     return rows, names
+
+
+def test_registry_write_failure_makes_no_receipt(tmp_path: Path, release_core: Path) -> None:
+    _receipt(tmp_path, release_core, "pub fn f() {}", fail_registry=True)
 
 
 def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) -> None:

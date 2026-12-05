@@ -64,7 +64,8 @@ impl rustc_driver::Callbacks for Driver {
         // A verified member tells the later runs that its crate id is workspace code. Cargo starts a dependent
         // only when the metadata of its dependency is there, and that comes after this callback.
         let id = tcx.stable_crate_id(rustc_hir::def_id::LOCAL_CRATE).as_u64();
-        let _ = std::fs::write(format!("{}/{id:016x}", self.unit.registry), "");
+        let marker = format!("{}/{id:016x}", self.unit.registry);
+        std::fs::write(&marker, "").unwrap_or_else(|e| out::fail(&marker, e));
         let state = &mut self.state;
         if self.unit.indirect_calls {
             let mut doors = Vec::new();
