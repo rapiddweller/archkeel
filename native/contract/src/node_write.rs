@@ -14,7 +14,7 @@ use crate::ScanScope;
 
 /// Serialize a node while retaining the presence of its source fields.
 pub fn serialize_node(node: &Node) -> Result<Vec<u8>, serde_json::Error> {
-    let mut bytes = serde_json::to_vec_pretty(&Document(node))?;
+    let mut bytes = serde_json::to_vec_pretty(node)?;
     bytes.push(b'\n');
     Ok(bytes)
 }
@@ -35,11 +35,9 @@ fn optional<M: SerializeMap, T: Serialize + ?Sized>(
     }
 }
 
-struct Document<'a>(&'a Node);
-
-impl Serialize for Document<'_> {
+impl Serialize for Node {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let node = self.0;
+        let node = self;
         let component = &node.component;
         let presence = &node.presence;
         let mut map = serializer.serialize_map(None)?;

@@ -19,6 +19,7 @@ fn directory_node_roundtrip_keeps_presence_and_typed_data() {
         "declarations": null
     });
     let original = parse_node(node.to_string().as_bytes()).unwrap();
+    assert_eq!(serde_json::to_value(&original).unwrap(), node);
     let bytes = crate::serialize_node(&original).unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
@@ -43,6 +44,7 @@ fn directory_serialization_keeps_uml_declarations() {
     node["rules"] = json!([]);
     node["declarations"] = json!({"uml": {"schema_version": "1.0.0"}});
     let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), node);
     let bytes = crate::serialize_node(&parsed).unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
@@ -79,6 +81,7 @@ fn directory_roundtrip_preserves_nested_uml_presence() {
         }}
     });
     let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), node);
     let bytes = crate::serialize_node(&parsed).unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
