@@ -17,6 +17,8 @@ The Contract node parser retains those node and requirement field presences on `
 Directory assembly retains each parsed node by its source path. Core does not yet publish these
 nodes. The presence of fields inside rules and declarations is not retained. The parser result is
 not yet a writable document.
+`serialize_node` writes a node without rules or non-null declarations. It refuses other nodes
+until their nested field presence is retained. It does not write a repository file.
 The `version` in the typed model names the rule feature version, not the directory grammar.
 The separate `contract_schema` field identifies the directory grammar.
 This change adds no authoring operation or writer.

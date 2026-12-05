@@ -7,6 +7,47 @@ use crate::{DecidedBy, ErrorKind, Lifecycle};
 use serde_json::json;
 
 #[test]
+fn directory_node_roundtrip_keeps_presence_and_typed_data() {
+    let node = json!({
+        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": ["Sell orders."],
+        "forbidden_responsibilities": [], "public": null, "planned": [],
+        "requires": [
+            {"component": "payments", "rationale": "Charge orders."},
+            {"component": "delivery", "rationale": "Deliver orders.", "through": []}
+        ],
+        "scan": {"language": "python", "roots": ["src"], "namespace": "shop"},
+        "rules": [],
+        "declarations": null
+    });
+    let original = parse_node(node.to_string().as_bytes()).unwrap();
+    let bytes = crate::serialize_node(&original).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+        node
+    );
+    let roundtrip = parse_node(&bytes).unwrap();
+    assert_eq!(roundtrip, original);
+}
+
+#[test]
+fn directory_serialization_refuses_rules_and_declarations() {
+    let mut node = json!({
+        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "rules": [{
+            "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the API.",
+            "provenance": ["design.md"], "decided_by": "architect"
+        }]
+    });
+    let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+    assert!(crate::serialize_node(&parsed).is_err());
+    node["rules"] = json!([]);
+    node["declarations"] = json!({});
+    let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+    assert!(crate::serialize_node(&parsed).is_err());
+}
+
+#[test]
 fn node_keeps_presence_before_normalization() {
     let mut node = json!({
         "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
@@ -51,6 +92,12 @@ fn node_keeps_null_and_empty_optional_values() {
     assert_eq!(*presence.decided_by(), Null);
     assert_eq!(*presence.rules(), Missing);
     assert!(presence.requirements().is_empty());
+    let bytes = crate::serialize_node(&parsed).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+        node
+    );
+    assert_eq!(parse_node(&bytes).unwrap(), parsed);
 }
 
 #[test]
