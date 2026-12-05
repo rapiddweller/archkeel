@@ -292,8 +292,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         scope.selected.clone(),
         unknowns.clone(),
     );
-    coverage.full_scope =
-        Coverage::is_full(unknowns.len(), scope.selected.len().abs_diff(modules.len()));
     coverage.measures = Some(
         modules
             .iter()

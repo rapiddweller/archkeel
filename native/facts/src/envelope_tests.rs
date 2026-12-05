@@ -4,7 +4,27 @@
 
 use serde_json::{json, Value};
 
-use super::{Dirty, FileFact, Reply, Target};
+use super::{Coverage, Dirty, FileFact, Reply, Target};
+
+#[test]
+fn coverage_requires_the_selected_inventory_to_be_parsed() {
+    let selected = vec!["a.py".to_owned(), "b.py".to_owned()];
+    assert!(Coverage::of((2, 2), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((2, 1), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((1, 1), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((1, 2), selected.clone(), vec![]).full_scope);
+    assert!(!Coverage::of((2, 3), selected.clone(), vec![]).full_scope);
+    let gap = crate::Record::unknown(
+        crate::ids::FactId::new("UNKNOWN-1"),
+        "unparsed",
+        None,
+        "",
+        crate::GapFact::collection("unparsed", ""),
+    );
+    assert!(!Coverage::of((2, 1), selected, vec![gap]).full_scope);
+    assert!(Coverage::of((0, 0), vec![], vec![]).full_scope);
+    assert!(!Coverage::of((0, 0), vec!["a.py".to_owned()], vec![]).full_scope);
+}
 
 #[test]
 fn an_older_file_without_a_class_receipt_remains_unread() {

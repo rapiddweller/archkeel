@@ -142,7 +142,8 @@ impl Coverage {
             scope_states: None,
             files_parsed: files_parsed as u64,
             files_read: files_read as u64,
-            full_scope: Self::is_full(gaps.len(), 0),
+            full_scope: files_read == files_parsed
+                && Self::is_full(gaps.len(), selected_files.len().abs_diff(files_parsed)),
             gaps,
             measures: None,
             selected_files,

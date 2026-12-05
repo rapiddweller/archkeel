@@ -149,6 +149,16 @@ fn a_gap_makes_the_collection_partial() {
 }
 
 #[test]
+fn an_unparsed_selected_file_is_not_full_in_the_stream() {
+    let mut partial = tail();
+    partial.selected_files.push("src/a.ts".to_owned());
+    partial.files_read = 1;
+    let reply: Value = serde_json::from_str(&plain(Version::V8, head(), partial)).unwrap();
+    assert_eq!(reply["facts"]["coverage"]["full_scope"], false);
+    assert_eq!(reply["facts"]["coverage"]["files_parsed"], 0);
+}
+
+#[test]
 fn the_plain_version_3_reply_is_not_written() {
     assert!(encode(Version::V3, head(), tail()).is_err());
 }

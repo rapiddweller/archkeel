@@ -75,6 +75,21 @@ fn the_store_accepts_the_survey_with_its_part_owner() {
 }
 
 #[test]
+fn a_part_does_not_hide_a_coverage_gap() {
+    let tree = project();
+    fs::write(
+        tree.root.join("lib/a.dart"),
+        "import 'missing.dart';\npart 'p.dart';\n",
+    )
+    .unwrap();
+    let reply = reply(&tree);
+    assert_eq!(reply.facts.coverage.files_parsed, 3);
+    assert!(!reply.facts.coverage.full_scope);
+    assert!(!reply.facts.coverage.gaps.is_empty());
+    archkeel_store::ingest_typed(reply).unwrap();
+}
+
+#[test]
 fn a_changed_input_or_source_digest_is_refused() {
     let tree = project();
     let mut reply = reply(&tree);

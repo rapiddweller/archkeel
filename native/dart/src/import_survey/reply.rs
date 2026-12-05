@@ -50,6 +50,7 @@ pub fn typed_reply(
     let found = survey(request)?;
     let parts = found.parts;
     let parsed = found.coverage.files_parsed;
+    let full_scope = found.coverage.full_scope;
     let head = Head {
         provenance,
         git_head: request.snapshot.git_head.clone(),
@@ -94,6 +95,7 @@ pub fn typed_reply(
         .collect();
     // The wire counts a parsed file for each module; a part is a parsed file too (AD-468).
     reply.facts.coverage.files_parsed = parsed;
+    reply.facts.coverage.full_scope = full_scope;
     reply.facts.owned_files = parts
         .into_iter()
         .map(|part| OwnedFile {
