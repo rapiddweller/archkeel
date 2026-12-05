@@ -220,3 +220,65 @@ def test_relations_client_checks_request_and_page(tmp_path: Path) -> None:
         assert result[0]["items"] == []
         assert result[1]["items"][0]["id"] == "edge"
         assert result[2:] == ["invalid"] * 4
+
+
+def test_rules_and_aggregate_clients_reject_invalid_pages(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        result = page.evaluate("""(async () => {
+          const { fetchRules, fetchAggregateRelations } = await import('/studio-api.js');
+          const original = window.fetch;
+          const rules = {items: [], next_cursor: null, freshness: 'stale',
+            verdict: {label: 'UNKNOWN'}};
+          const aggregate = {items: [], next_cursor: null, total: null, count: null, origin_counts: []};
+          const cases = [
+            [rules, () => fetchRules('')],
+            [{...rules, freshness: 'fresh-ish'}, () => fetchRules('')],
+            [{...rules, items: null}, () => fetchRules('')],
+            [aggregate, () => fetchAggregateRelations('id', 20)],
+            [{...aggregate, origin_counts: null}, () => fetchAggregateRelations('id', 20)],
+            [{...aggregate, total: -1}, () => fetchAggregateRelations('id', 20)],
+          ];
+          try {
+            const results = [];
+            for (const [reply, call] of cases) {
+              window.fetch = async () => ({ok: true, json: async () => reply});
+              try { results.push(await call()); } catch { results.push('invalid'); }
+            }
+            return results;
+          } finally { window.fetch = original; }
+        })()""")
+        assert result[0]["freshness"] == "stale"
+        assert result[1:3] == ["invalid", "invalid"]
+        assert result[3]["total"] is None
+        assert result[4:] == ["invalid", "invalid"]
+
+
+def test_search_and_children_validate_items(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        result = page.evaluate("""(async () => {
+          const { fetchSearch, fetchChildren } = await import('/studio-api.js');
+          const original = window.fetch;
+          const item = {id: 'item', name: 'Item', kind: 'class'};
+          const replies = [{items: [], next_cursor: null}, {items: [item], next_cursor: null},
+            {items: [{...item, name: null}], next_cursor: null},
+            {items: [{...item, property_names: [5]}], next_cursor: null},
+            {next_cursor: null}, {items: [], next_cursor: ''}];
+          try {
+            const results = [];
+            for (const reply of replies) {
+              window.fetch = async () => ({ok: true, json: async () => reply});
+              for (const call of [() => fetchSearch({text: 'x', limit: 12}),
+                                  () => fetchChildren('parent', 24)]) {
+                try { results.push(await call()); } catch { results.push('invalid'); }
+              }
+            }
+            return results;
+          } finally { window.fetch = original; }
+        })()""")
+        assert result[0]["items"] == result[1]["items"] == []
+        assert result[2]["items"][0]["id"] == result[3]["items"][0]["id"] == "item"
+        assert result[4:] == ["invalid"] * 8

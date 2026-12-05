@@ -71,7 +71,7 @@ function umlCompartment(title: string) {
 
 async function loadClassCard(item: StudioItem, compartments: HTMLElement[], drawArrows: () => void) {
   try {
-    const { items, next_cursor: more } = await api<Page<StudioItem>>("children", { parent: item.id, limit: 24 });
+    const { items, next_cursor: more } = await fetchChildren(item.id, 24);
     if (!compartments[0].isConnected) return;
     for (const [index, kind] of ["property", "method"].entries()) {
       const list = compartments[index].querySelector(".uml-members");

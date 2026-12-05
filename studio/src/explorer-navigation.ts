@@ -1,4 +1,4 @@
-import { api, type Page } from "./studio-api.js";
+import { fetchSearch, type Page } from "./studio-api.js";
 import type { MapResponse, StudioItem } from "./studio-model.js";
 import { state, pageTrails, system } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
@@ -39,7 +39,7 @@ export function createNavigation(
     }
     try {
       response = await (query
-        ? api<Page<StudioItem>>("search", { ...mapSearchArgs(current.id, query), limit: 12, cursor })
+        ? fetchSearch({ ...mapSearchArgs(current.id, query), limit: 12, cursor })
         : loadMapScope(current, active));
       if (!response || !active()) return;
       if (isMap(response)) {
@@ -130,7 +130,7 @@ export function createNavigation(
     const request = ++state.request;
     const current = state.ancestors.at(-1)!;
     const cursor = next.at(-1) ?? "";
-    const result = await api<Page<StudioItem>>("search", { ...mapSearchArgs(scope, state.search), cursor, limit: 12 });
+    const result = await fetchSearch({ ...mapSearchArgs(scope, state.search), cursor, limit: 12 });
     if (request !== state.request) return;
     pageTrails.set(scope, next);
     state.items = result.items;

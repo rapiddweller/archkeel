@@ -139,6 +139,42 @@ export async function fetchEvidence(relation, limit, cursor) {
         evidence_truncated: value.evidence_truncated, next_cursor: value.next_cursor,
     };
 }
+function isOriginCount(value) {
+    return isRecord(value) && (value.part === null || typeof value.part === "string") &&
+        typeof value.kind === "string" && (value.source_kind === null || typeof value.source_kind === "string") &&
+        isCount(value.total) && isCount(value.count);
+}
+export async function fetchAggregateRelations(aggregate, limit, cursor) {
+    const value = await api("relations", { aggregate, limit, cursor });
+    if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
+        value.items.length > limit || new Set(value.items.map(edge => edge.id)).size !== value.items.length ||
+        value.items.some(edge => edge.id === cursor) ||
+        (value.total !== null && !isCount(value.total)) || (value.count !== null && !isCount(value.count)) ||
+        !Array.isArray(value.origin_counts) || !value.origin_counts.every(isOriginCount) ||
+        (value.next_cursor !== null && (typeof value.next_cursor !== "string" ||
+            value.items.length !== limit || value.next_cursor !== value.items.at(-1)?.id))) {
+        throw new Error("Invalid aggregate relations reply.");
+    }
+    return { items: value.items, total: value.total, count: value.count,
+        origin_counts: value.origin_counts, next_cursor: value.next_cursor };
+}
+function isRule(value) {
+    return isRecord(value) && typeof value.rule === "string" &&
+        typeof value.label === "string" && optionalString(value.reason);
+}
+export async function fetchRules(cursor) {
+    const value = await api("rules", { cursor });
+    if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isRule) ||
+        (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+        (value.freshness !== "fresh" && value.freshness !== "stale" && value.freshness !== "unknown") ||
+        !isRecord(value.verdict) || typeof value.verdict.label !== "string" ||
+        !optionalString(value.verdict.reason))
+        throw new Error("Invalid rules reply.");
+    const verdict = { label: value.verdict.label };
+    if (typeof value.verdict.reason === "string")
+        verdict.reason = value.verdict.reason;
+    return { items: value.items, next_cursor: value.next_cursor, verdict, freshness: value.freshness };
+}
 export async function draftStory(body) {
     const reply = await fetch("/api/v1/story-chat", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
