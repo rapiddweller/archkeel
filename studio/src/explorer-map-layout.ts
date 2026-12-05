@@ -59,7 +59,8 @@ export async function loadMapScope(current: StudioItem, active: () => boolean, t
     if (cursor && cursors.has(cursor)) throw new Error("The map repeats a page.");
     if (cursor) cursors.add(cursor);
   } while (cursor);
-  if (scope.items.length !== scope.total || scope.groups.length !== scope.group_total
+  if ((scope.total !== null && scope.items.length !== scope.total) ||
+      scope.groups.length !== scope.group_total
       || scope.stubs.length !== scope.stub_total || scope.edges.length !== scope.edge_total) {
     throw new Error("The map is missing records.");
   }

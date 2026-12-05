@@ -29,7 +29,7 @@ function umlGlyph(outline: string) {
   return svg;
 }
 
-export function itemKind(item: StudioItem, observed = false) {
+export function itemKind(item: StudioItem, observed: boolean | null = false) {
   if (item.kind === "part") return "System part";
   if (item.kind === "component") return observed ? "Package group" : "Component";
   if (item.kind === "directory") return "Package group";

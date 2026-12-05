@@ -24,6 +24,12 @@ def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
         "scope_chain": [],
         "stubs": [],
         "edges": [],
+        "scope_counts": {
+            "internal": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "boundary": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "external": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "untargeted": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+        },
         "total": len(items),
         "next_cursor": None,
         "group_total": 0,
@@ -214,6 +220,8 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
     story = {
         "id": "example",
         "title": "Example",
+        "chapters": [],
+        "coverage": {},
         "steps": [
             {
                 "node": "app.first",

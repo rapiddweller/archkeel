@@ -201,7 +201,15 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                             }
                             if (window.failPage) throw new Error('Second page did not load.');
                         }
-                        return fetchPage(url, ...options);
+                        const response = await fetchPage(url, ...options);
+                        if (window.changeSnapshot && url.searchParams.has('cursor')) {
+                            const page = await response.json();
+                            page.snapshot += '-changed';
+                            return new Response(JSON.stringify(page), {
+                                headers: {'Content-Type': 'application/json'}
+                            });
+                        }
+                        return response;
                     };
                 })()""",
                 )
@@ -240,6 +248,18 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                 page.evaluate(open_a)
                 page.wait(ready + " === 'complete'")
                 assert projected.count("component:A") == 2
+                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                page.wait(ready + " === 'complete'")
+                page.evaluate("window.changeSnapshot = true")
+                page.evaluate(open_a)
+                page.wait(ready + " === 'partial'")
+                assert "same snapshot and scope" in page.evaluate(
+                    "document.getElementById('notice').textContent"
+                )
+                page.evaluate(
+                    "window.changeSnapshot = false; document.querySelector('#notice button').click()"
+                )
+                page.wait(ready + " === 'complete'")
         finally:
             server.shutdown()
             running.result(timeout=5)

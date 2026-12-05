@@ -5,7 +5,7 @@ export interface StudioItem {
   kind: string;
   parent?: string | null;
   path?: string;
-  source?: string;
+  source?: string | null;
   display_name?: string;
   language?: string | null;
   languages?: string[];
@@ -77,11 +77,11 @@ export interface StudioEntryPoint {
 }
 
 export interface StudioCoverage {
-  parts?: { part?: string; language?: string; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
-  total?: Record<string, number>;
-  observed_only?: boolean;
-  truncated?: boolean;
-  complete?: boolean;
+  parts?: { part?: string | null; language?: string | null; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
+  total?: Record<string, number> | null;
+  observed_only?: boolean | null;
+  truncated?: boolean | null;
+  complete?: boolean | null;
   external_imports?: { total: number; packages: string[] };
 }
 
@@ -114,7 +114,7 @@ export interface MapResponse {
   edges: MapEdge[];
   scope_counts: Record<ScopeClass, ScopeCounts>;
   next_cursor: string | null;
-  total: number;
+  total: number | null;
   group_total: number;
   stub_total: number;
   edge_total: number;

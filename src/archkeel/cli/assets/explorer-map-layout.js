@@ -64,7 +64,8 @@ export async function loadMapScope(current, active, tree = false) {
         if (cursor)
             cursors.add(cursor);
     } while (cursor);
-    if (scope.items.length !== scope.total || scope.groups.length !== scope.group_total
+    if ((scope.total !== null && scope.items.length !== scope.total) ||
+        scope.groups.length !== scope.group_total
         || scope.stubs.length !== scope.stub_total || scope.edges.length !== scope.edge_total) {
         throw new Error("The map is missing records.");
     }
