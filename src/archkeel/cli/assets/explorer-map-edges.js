@@ -43,7 +43,7 @@ function route(from, to, shift, boxes, width, bus) {
     }
     const x1 = bottomX(from, shift);
     const x2 = bottomX(to, shift);
-    const y1 = from.bottom + 5 + Math.abs(shift);
+    const y1 = from.bottom + 12 + Math.abs(shift);
     if (Math.abs(from.bottom - to.bottom) < 4) {
         return [{ x: x1, y: from.bottom }, { x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: to.bottom }];
     }
@@ -58,24 +58,25 @@ function route(from, to, shift, boxes, width, bus) {
     }
     // A folded band is entered from the side that faces the source, so the arrowhead points at it.
     const fromTop = folded && to.top > from.bottom;
-    const y2 = fromTop ? to.top - 5 - Math.abs(shift) : to.bottom + 5 + Math.abs(shift);
+    const y2 = fromTop ? to.top - 5 - Math.abs(shift) : to.bottom + 12 + Math.abs(shift);
     const laneX = (x1 + x2) / 2 < width / 2 ? 6 + bus * 3 : width - 6 - bus * 3;
     return [{ x: x1, y: from.bottom }, { x: x1, y: y1 }, { x: laneX, y: y1 }, { x: laneX, y: y2 },
         { x: x2, y: y2 }, { x: x2, y: fromTop ? to.top : to.bottom }];
 }
 export function routeEdges(response, anchors, facet) {
     const kinds = facets.find((item) => item.id === facet)?.kinds ?? [];
-    const counts = { drawn: 0, inside: 0, atScope: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0 };
+    const counts = { drawn: 0, inside: 0, atScope: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0, shared: 0 };
     const routed = [];
+    const paths = new Map();
     for (const edge of response.edges) {
         const from = anchor(edge.source, anchors);
         const to = anchor(edge.target, anchors);
-        if (edge.scope_class === "untargeted" || edge.target === null)
+        if (!kinds.includes(edge.kind))
+            counts.otherFacet++;
+        else if (edge.scope_class === "untargeted" || edge.target === null)
             counts.untargeted++;
         else if (edge.scope_class !== "internal")
             counts.outside++;
-        else if (!kinds.includes(edge.kind))
-            counts.otherFacet++;
         else if (!edge.drawn) {
             if (edge.source === response.parent || edge.target === response.parent)
                 counts.atScope++;
@@ -85,8 +86,19 @@ export function routeEdges(response, anchors, facet) {
         else if (!from || !to || from === to)
             counts.inside++;
         else {
-            routed.push({ edge: { ...edge, target: edge.target }, from, to });
-            counts.drawn++;
+            const selected = { ...edge, target: edge.target };
+            const key = JSON.stringify([from, to, edge.kind]);
+            const path = paths.get(key);
+            if (path) {
+                path.edges.push(selected);
+                counts.shared++;
+            }
+            else {
+                const path = { edge: selected, edges: [selected], from, to };
+                paths.set(key, path);
+                routed.push(path);
+                counts.drawn++;
+            }
         }
     }
     return { routed, counts };
@@ -95,6 +107,8 @@ export function describeCounts(label, counts, incomplete) {
     const parts = [counts.drawn ? `${counts.drawn} drawn${counts.drawn > denseLimit ? " (faint: select an element)" : ""}` : "none drawn"];
     if (counts.inside)
         parts.push(`${counts.inside} inside one element`);
+    if (counts.shared)
+        parts.push(`${counts.shared} share a line`);
     if (counts.atScope)
         parts.push(`${counts.atScope} to or from the open scope (not drawn)`);
     if (counts.notDrawn)
@@ -102,7 +116,7 @@ export function describeCounts(label, counts, incomplete) {
     if (counts.otherFacet)
         parts.push(`${counts.otherFacet} in other facets`);
     if (counts.outside)
-        parts.push(`${counts.outside} outside scope`);
+        parts.push(`${counts.outside} outside scope (open the outside panel)`);
     if (counts.untargeted)
         parts.push(`${counts.untargeted} with no linked target`);
     if (incomplete)
@@ -144,15 +158,15 @@ export function paintEdges(plane, routed, width, height, boxes, open) {
         }, svg);
         svgElement("path", { class: "map-edge-line", d: path([...way.slice(0, -1), base]) }, group);
         svgElement("path", { class: "map-edge-head", d: `M ${round(tip.x)} ${round(tip.y)} L ${wing(1)} L ${wing(-1)} Z` }, group);
-        const name = mapEdgeName(edge);
+        const name = mapEdgeName(edge) + (item.edges.length > 1 ? ` · ${item.edges.length} relations` : "");
         const hit = svgElement("path", {
             class: "map-edge-hit", d: path(way), tabindex: 0, role: "button", "aria-label": name,
         }, group);
         svgElement("title", {}, hit).textContent = name;
-        hit.addEventListener("click", () => open(edge));
+        hit.addEventListener("click", () => open(item.edges));
         hit.addEventListener("keydown", (event) => {
             if (event.key === "Enter")
-                open(edge);
+                open(item.edges);
         });
     }
 }

@@ -5,7 +5,7 @@ import { architecturePorts } from "./explorer-map-graph.js";
 import type { ArchitecturePort } from "./explorer-map-graph.js";
 import { placeArchitectureBands, tileWidth, tileHeight } from "./explorer-map-bands.js";
 import { inspector, mapPosition, zoomMap } from "./explorer-map-layout.js";
-import { activeFacet, declaredSignature, externalResources, type FacetId } from "./explorer-map-view.js";
+import { activeFacet, declaredSignature, externalResources, facets, type FacetId } from "./explorer-map-view.js";
 import { paintEdges, routeEdges, type EdgeCounts } from "./explorer-map-edges.js";
 import { itemKind, itemLanguage, umlCard } from "./explorer-uml.js";
 import type { MapActions } from "./explorer-map.js";
@@ -76,11 +76,18 @@ function openPorts(item: StudioItem, ports: ArchitecturePort[], response: MapRes
 
 type OutsideGroup = { label: string; members: StudioItem[]; children: Map<string, OutsideGroup> };
 
-function outsidePanel(response: MapResponse, actions: MapActions) {
+function outsidePanel(response: MapResponse, actions: MapActions, facet: FacetId) {
   const panel = element("aside", "", "map-outside-panel");
   const resources = externalResources(response);
-  const root: OutsideGroup = { label: "Outside scope", members: response.stubs, children: new Map() };
-  for (const stub of response.stubs) {
+  const kinds = facets.find((item) => item.id === facet)?.kinds ?? [];
+  const edges = response.edges.filter((edge) => facet === "structure" || kinds.includes(edge.kind));
+  const endpoints = new Set(edges.flatMap((edge) => edge.target ? [edge.source, edge.target] : [edge.source]));
+  const root: OutsideGroup = {
+    label: "Outside scope",
+    members: response.stubs.filter((stub) => endpoints.has(stub.id)),
+    children: new Map(),
+  };
+  for (const stub of root.members) {
     let branch = root;
     for (const item of [...(stub.context ?? []), stub]) {
       if (item.kind !== "part" && item.kind !== "layer" && item.kind !== "component") continue;
@@ -98,7 +105,7 @@ function outsidePanel(response: MapResponse, actions: MapActions) {
     const summary = element("summary", `${group.label} · ${group.members.length}`, undefined, group.label);
     branch.append(summary, button("Relations", () => {
       const ids = new Set(group.members.map((item) => item.id));
-      actions.showRelationList(response.edges.filter((edge) => ids.has(edge.source)
+      actions.showRelationList(edges.filter((edge) => ids.has(edge.source)
         || (edge.target !== null && ids.has(edge.target))), group.label);
     }, "map-outside-action"));
     const grouped = new Set<string>();
@@ -115,7 +122,7 @@ function outsidePanel(response: MapResponse, actions: MapActions) {
   if (root.members.length) panel.append(branchElement(root));
   if (resources.size) {
     const group = element("details", "");
-    group.append(element("summary", `External resources · ${resources.size}`));
+    group.append(element("summary", `External resources (imports) · ${resources.size}`));
     for (const [id, records] of resources) {
       const name = records[0].target_name ?? id;
       group.append(button(name, () => actions.showRelationList(records, name), "map-outside-action"));
@@ -143,8 +150,11 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
   const { routed, counts } = routeEdges(response, layout, facet);
   paintEdges(plane, routed, layout.underlay.width, layout.underlay.height,
     [...layout.boxes.values(), ...[...layout.folded].flatMap((id) => layout.frames.get(id) ?? [])],
-    (edge) => actions.showEvidence(edge).catch(showError));
-  const sidebar = outsidePanel(response, actions);
+    (edges) => {
+      if (edges.length === 1) actions.showEvidence(edges[0]).catch(showError);
+      else actions.showRelationList(edges, `${edges.length} relations on this line`);
+    });
+  const sidebar = outsidePanel(response, actions, facet);
   const width = layout.underlay.width + (sidebar.childElementCount ? 218 : 0);
   const height = Math.max(layout.underlay.height, sidebar.childElementCount ? 112 : 0);
   if (sidebar.childElementCount) {
@@ -212,5 +222,5 @@ export function paintDiagram(prepared: Prepared, response: MapResponse, actions:
     (host ?? underlay).append(tile);
   }
   cards.replaceChildren(plane);
-  painted({ facet, counts, shown: new Set(routed.map(({ edge }) => edge.id)) });
+  painted({ facet, counts, shown: new Set(routed.flatMap(({ edges }) => edges.map((edge) => edge.id))) });
 }

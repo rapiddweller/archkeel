@@ -136,7 +136,8 @@ export function focusMap(id: string | null) {
   }
   plane.querySelector(".map-edges")?.classList.toggle("selecting", selection !== null);
   for (const edge of plane.querySelectorAll<SVGElement>(".map-edge")) {
-    edge.classList.toggle("dim", selection !== null && edge.dataset.from !== selection && edge.dataset.to !== selection);
+    edge.classList.toggle("dim", selection !== null && !mapContains(selection, edge.dataset.from ?? null)
+      && !mapContains(selection, edge.dataset.to ?? null));
   }
 
 }
@@ -220,7 +221,7 @@ export function bindMap(showScope: (ancestors: StudioItem[]) => Promise<void>) {
     });
   }
   cards.addEventListener("click", (event) => {
-    if (event.target instanceof Element && !event.target.closest("button, a, [role=button]") && event.target.closest(".map-plane")) {
+    if (event.target instanceof Element && !event.target.closest("button, a, summary, [role=button]") && event.target.closest(".map-plane")) {
       state.selected = null;
       for (const node of cards.querySelectorAll("[data-element]")) node.setAttribute("aria-pressed", "false");
       focusMap(null);

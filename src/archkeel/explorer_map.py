@@ -162,28 +162,33 @@ def _projected(
         + " AS count,"
         "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) AS evidence "
         "FROM contributors" + where + " GROUP BY source,target,kind,resolution) "
-        "SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END FROM pairs "
+        "SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END,"
+        "json_extract(relation.body,'$.target_name') FROM pairs "
         "JOIN relation ON relation.id=pairs.evidence ORDER BY pairs.evidence",
         (*params, focus, focus) if focus else params,
     ).fetchall()
-    return [
-        _map_edge(body)
-        if body is not None
-        else {
-            "id": evidence,
-            "relation_id": evidence,
-            "aggregate_id": json.dumps(
-                [parent, view, focus, source, target, kind, resolution], separators=(",", ":")
-            ),
-            "source": source,
-            "target": target,
-            "count": count,
-            "kind": kind,
-            "resolution": resolution,
-            "aggregate": True,
-        }
-        for source, target, kind, resolution, _, count, evidence, body in rows
-    ]
+    result: list[_MapEdge] = []
+    for source, target, kind, resolution, _, count, evidence, body, target_name in rows:
+        if body is not None:
+            result.append(_map_edge(body))
+        else:
+            edge: _MapEdge = {
+                "id": evidence,
+                "relation_id": evidence,
+                "aggregate_id": json.dumps(
+                    [parent, view, focus, source, target, kind, resolution], separators=(",", ":")
+                ),
+                "source": source,
+                "target": target,
+                "count": count,
+                "kind": kind,
+                "resolution": resolution,
+                "aggregate": True,
+            }
+            if isinstance(target_name, str):
+                edge["target_name"] = target_name
+            result.append(edge)
+    return result
 
 
 def _call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:

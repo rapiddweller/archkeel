@@ -17,6 +17,11 @@ element have full strength and the others stay visible at low strength.
 One counter line states what is drawn, what lies inside one element, what is
 limited, what is in other facets, what is outside the scope, what has no linked
 target, and whether coverage is incomplete. The relation list opens from it.
+Outside scope lists the relationships of the selected facet. External resources list imports
+separately. An aggregate keeps the published target name for that list.
+The map gives tiles enough space for the arrow and the port badge.
+When folded bands give several relations the same direction and route, one line shows them.
+Selecting that line lists each relation. The counter reports the shared lines.
 
 Studio reads `artifact.kind` of the `overview` reply once at start. A reply
 without `artifact` is a Verification. For a Target, Studio shows the contract

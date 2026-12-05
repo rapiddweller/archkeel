@@ -71,6 +71,7 @@ class _MapEdge(TypedDict):
     aggregate_id: NotRequired[str]
     count: NotRequired[int]
     aggregate: NotRequired[bool]
+    target_name: NotRequired[str]
 
 
 class _RelationPresentation(TypedDict):

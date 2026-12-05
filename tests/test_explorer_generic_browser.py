@@ -119,3 +119,57 @@ def test_coordinates_are_the_same_in_two_runs(tmp_path: Path) -> None:
     second = measure(tmp_path / "b", "five-layers", "declared")
     assert first["edges"]
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
+
+
+def test_outside_scope_opens_with_a_mouse(tmp_path: Path) -> None:
+    data = topology(["Hazel"], 1)
+    data["system_parts"].append({"id": "other", "title": "other"})
+    data["components"].append({"id": "outside", "name": "outside", "part": "other", "parent": None})
+    data["requires"].append({"source": "hazel-0", "target": "outside", "through": []})
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        open_scope(page, "part:main", "main")
+        point = page.evaluate("""(() => {
+          const r = document.querySelector('.map-outside-panel summary').getBoundingClientRect();
+          return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+        })()""")
+        for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", type=kind, **point, button="left", clickCount=1)
+        assert page.evaluate("document.querySelector('.map-outside-panel details').open")
+
+
+def test_interface_route_clears_cards_and_port_badges(tmp_path: Path) -> None:
+    data = {
+        "version": 1,
+        "system_parts": [{"id": name, "title": name} for name in ("left", "middle", "right")],
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "interfaces": [{"id": "link", "source": "right", "target": "left"}],
+    }
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.querySelector('[data-facet=interfaces]').click()")
+        result = page.evaluate(GEOMETRY)
+        [edge] = result["edges"]
+        boxes = {tile["id"]: tile for tile in result["tiles"]}
+        assert distance_to_border(tip(edge["head"]), boxes[edge["to"]]) <= 1
+        assert distance_to_border(tip(edge["line"]), boxes[edge["from"]]) <= 1
+        points = edge["line"].split()
+        assert float(points[5]) >= max(box["bottom"] for box in boxes.values()) + 8
+
+
+def test_folded_layers_share_a_line_without_losing_relations(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology(["Hazel", "Cedar"], 6))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        open_scope(page, "part:main", "main")
+        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        assert page.evaluate("document.querySelectorAll('.map-edge').length") == 1
+        assert "5 share a line" in page.evaluate("document.querySelector('#notice').innerText")
+        page.evaluate(
+            "document.querySelector('.map-edge-hit').dispatchEvent(new MouseEvent('click'))"
+        )
+        assert page.evaluate("document.querySelector('#details').innerText").count("requires") == 6

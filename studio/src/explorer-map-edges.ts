@@ -6,7 +6,7 @@ import { facets, mapEdgeName, type FacetId } from "./explorer-map-view.js";
 
 type Point = { x: number; y: number };
 type Anchors = { boxes: ReadonlyMap<string, Bounds>; frames: ReadonlyMap<string, Bounds>; folded: ReadonlySet<string> };
-export type Routed = { edge: RoutedEdge; from: Bounds; to: Bounds };
+export type Routed = { edge: RoutedEdge; edges: RoutedEdge[]; from: Bounds; to: Bounds };
 export interface EdgeCounts {
   drawn: number;
   inside: number;
@@ -15,6 +15,7 @@ export interface EdgeCounts {
   otherFacet: number;
   outside: number;
   untargeted: number;
+  shared: number;
 }
 
 const headLength = 9;
@@ -63,7 +64,7 @@ function route(from: Bounds, to: Bounds, shift: number, boxes: readonly Bounds[]
   }
   const x1 = bottomX(from, shift);
   const x2 = bottomX(to, shift);
-  const y1 = from.bottom + 5 + Math.abs(shift);
+  const y1 = from.bottom + 12 + Math.abs(shift);
   if (Math.abs(from.bottom - to.bottom) < 4) {
     return [{ x: x1, y: from.bottom }, { x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: to.bottom }];
   }
@@ -78,7 +79,7 @@ function route(from: Bounds, to: Bounds, shift: number, boxes: readonly Bounds[]
   }
   // A folded band is entered from the side that faces the source, so the arrowhead points at it.
   const fromTop = folded && to.top > from.bottom;
-  const y2 = fromTop ? to.top - 5 - Math.abs(shift) : to.bottom + 5 + Math.abs(shift);
+  const y2 = fromTop ? to.top - 5 - Math.abs(shift) : to.bottom + 12 + Math.abs(shift);
   const laneX = (x1 + x2) / 2 < width / 2 ? 6 + bus * 3 : width - 6 - bus * 3;
   return [{ x: x1, y: from.bottom }, { x: x1, y: y1 }, { x: laneX, y: y1 }, { x: laneX, y: y2 },
     { x: x2, y: y2 }, { x: x2, y: fromTop ? to.top : to.bottom }];
@@ -86,22 +87,33 @@ function route(from: Bounds, to: Bounds, shift: number, boxes: readonly Bounds[]
 
 export function routeEdges(response: MapResponse, anchors: Anchors, facet: FacetId) {
   const kinds = facets.find((item) => item.id === facet)?.kinds ?? [];
-  const counts: EdgeCounts = { drawn: 0, inside: 0, atScope: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0 };
+  const counts: EdgeCounts = { drawn: 0, inside: 0, atScope: 0, notDrawn: 0, otherFacet: 0, outside: 0, untargeted: 0, shared: 0 };
   const routed: Routed[] = [];
+  const paths = new Map<string, Routed>();
   for (const edge of response.edges) {
     const from = anchor(edge.source, anchors);
     const to = anchor(edge.target, anchors);
-    if (edge.scope_class === "untargeted" || edge.target === null) counts.untargeted++;
+    if (!kinds.includes(edge.kind)) counts.otherFacet++;
+    else if (edge.scope_class === "untargeted" || edge.target === null) counts.untargeted++;
     else if (edge.scope_class !== "internal") counts.outside++;
-    else if (!kinds.includes(edge.kind)) counts.otherFacet++;
     else if (!edge.drawn) {
       if (edge.source === response.parent || edge.target === response.parent) counts.atScope++;
       else counts.notDrawn++;
     }
     else if (!from || !to || from === to) counts.inside++;
     else {
-      routed.push({ edge: { ...edge, target: edge.target }, from, to });
-      counts.drawn++;
+      const selected = { ...edge, target: edge.target };
+      const key = JSON.stringify([from, to, edge.kind]);
+      const path = paths.get(key);
+      if (path) {
+        path.edges.push(selected);
+        counts.shared++;
+      } else {
+        const path = { edge: selected, edges: [selected], from, to };
+        paths.set(key, path);
+        routed.push(path);
+        counts.drawn++;
+      }
     }
   }
   return { routed, counts };
@@ -110,10 +122,11 @@ export function routeEdges(response: MapResponse, anchors: Anchors, facet: Facet
 export function describeCounts(label: string, counts: EdgeCounts, incomplete: boolean) {
   const parts = [counts.drawn ? `${counts.drawn} drawn${counts.drawn > denseLimit ? " (faint: select an element)" : ""}` : "none drawn"];
   if (counts.inside) parts.push(`${counts.inside} inside one element`);
+  if (counts.shared) parts.push(`${counts.shared} share a line`);
   if (counts.atScope) parts.push(`${counts.atScope} to or from the open scope (not drawn)`);
   if (counts.notDrawn) parts.push(`${counts.notDrawn} not drawn (limit)`);
   if (counts.otherFacet) parts.push(`${counts.otherFacet} in other facets`);
-  if (counts.outside) parts.push(`${counts.outside} outside scope`);
+  if (counts.outside) parts.push(`${counts.outside} outside scope (open the outside panel)`);
   if (counts.untargeted) parts.push(`${counts.untargeted} with no linked target`);
   if (incomplete) parts.push("coverage incomplete");
   return `${label} · ${parts.join(" · ")}`;
@@ -137,7 +150,7 @@ function lanes(routed: readonly Routed[]) {
 
 export function paintEdges(
   plane: HTMLElement, routed: readonly Routed[], width: number, height: number,
-  boxes: readonly Bounds[], open: (edge: RoutedEdge) => void,
+  boxes: readonly Bounds[], open: (edges: RoutedEdge[]) => void,
 ) {
   const svg = svgElement("svg", { class: "map-edges" + (routed.length > denseLimit ? " dense" : ""), width, height, viewBox: `0 0 ${width} ${height}` }, plane);
   const offsets = lanes(routed);
@@ -158,14 +171,14 @@ export function paintEdges(
     }, svg);
     svgElement("path", { class: "map-edge-line", d: path([...way.slice(0, -1), base]) }, group);
     svgElement("path", { class: "map-edge-head", d: `M ${round(tip.x)} ${round(tip.y)} L ${wing(1)} L ${wing(-1)} Z` }, group);
-    const name = mapEdgeName(edge);
+    const name = mapEdgeName(edge) + (item.edges.length > 1 ? ` · ${item.edges.length} relations` : "");
     const hit = svgElement("path", {
       class: "map-edge-hit", d: path(way), tabindex: 0, role: "button", "aria-label": name,
     }, group);
     svgElement("title", {}, hit).textContent = name;
-    hit.addEventListener("click", () => open(edge));
+    hit.addEventListener("click", () => open(item.edges));
     hit.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") open(edge);
+      if (event.key === "Enter") open(item.edges);
     });
   }
 }

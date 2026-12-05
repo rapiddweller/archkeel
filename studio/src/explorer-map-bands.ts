@@ -5,6 +5,7 @@ export const tileWidth = 162;
 export const tileHeight = 62;
 const padding = 14;
 const gap = 12;
+const tileGap = 28;
 const header = 42;
 const defaultHeight = 800;
 
@@ -36,11 +37,11 @@ export function placeArchitectureBands(response: MapResponse, choices: ReadonlyM
         for (let start = 0; start < items.length; start += 5) {
           const row = items.slice(start, start + 5);
           for (const [index, item] of row.entries()) {
-            const x = left + padding + index * (tileWidth + gap);
+            const x = left + padding + index * (tileWidth + tileGap);
             boxes.set(item.id, { left: x, right: x + tileWidth, top: y, bottom: y + tileHeight });
           }
-          width = Math.max(width, 2 * padding + row.length * (tileWidth + gap) - gap);
-          y += tileHeight + gap;
+          width = Math.max(width, 2 * padding + row.length * (tileWidth + tileGap) - tileGap);
+          y += tileHeight + tileGap;
         }
       } else if (id === response.parent) {
         y += 33;

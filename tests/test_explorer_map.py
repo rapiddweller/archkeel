@@ -265,6 +265,26 @@ def test_static_imports_keep_both_origins_for_the_same_pair() -> None:
     assert {(row["kind"], row["count"]) for row in edges} == {("import", 1), ("import_site", 2)}
 
 
+def test_aggregated_external_import_retains_its_name() -> None:
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(
+            "CREATE TABLE element(id TEXT PRIMARY KEY, parent TEXT, kind TEXT, body TEXT);"
+            "CREATE TABLE relation(id TEXT PRIMARY KEY, source TEXT, target TEXT, "
+            "kind TEXT, body TEXT);"
+        )
+        db.execute("INSERT INTO element VALUES ('part:main', 'system', 'part', '{}')")
+        db.executemany(
+            "INSERT INTO relation VALUES (?, 'part:main', 'open_module:json', 'import', ?)",
+            [
+                (str(index), json.dumps({"resolution": "builtin", "target_name": "json"}))
+                for index in range(2)
+            ],
+        )
+        [edge] = _projected(db, "system", "components", ["part:main"], [])
+        assert edge["aggregate"] and edge["count"] == 2
+        assert edge["target_name"] == "json"
+
+
 def test_static_import_aggregate_pages_all_sites_and_evidence(tmp_path: Path) -> None:
     (tmp_path / "a.rs").write_text("use b;\n")
     (tmp_path / "b.rs").write_text("")
