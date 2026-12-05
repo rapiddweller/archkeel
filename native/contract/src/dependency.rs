@@ -9,7 +9,8 @@ use serde::de::DeserializeOwned;
 use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
 use crate::model::{
-    ExternalDependencyScope, ForbiddenDependency, Selector, SelectorMatch, TargetKind,
+    DependencyPresence, ExternalDependencyScope, ForbiddenDependency, Selector, SelectorMatch,
+    SourceListsPresence, TargetKind,
 };
 use crate::names::{has_text, package_identity, python_identifier};
 use crate::read::{listed_strings, named_sources, nonempty_field, present, rule_record};
@@ -63,6 +64,15 @@ pub(crate) fn forbidden_dependency(raw: &Json, label: &str) -> Parsed<ForbiddenD
         target_match: target_match.unwrap_or(SelectorMatch::Prefix),
         target_kind: target_kind.unwrap_or(TargetKind::Module),
         indirect,
+        presence: DependencyPresence {
+            target_symbol: crate::node_parse::field_presence(item, "target_symbol"),
+            source_symbol_only: crate::json::has(item, "source_symbol_only"),
+            allowed_sources: crate::json::has(item, "allowed_sources"),
+            source_match: crate::json::has(item, "source_match"),
+            target_match: crate::json::has(item, "target_match"),
+            target_kind: crate::json::has(item, "target_kind"),
+            indirect: crate::json::has(item, "indirect"),
+        },
     })
 }
 
@@ -125,5 +135,9 @@ pub(crate) fn external_dependency_scope(
         dependency: Selector(dependency),
         allowed_sources,
         exact_sources,
+        sources_presence: SourceListsPresence {
+            allowed: crate::json::has(item, "allowed_sources"),
+            exact: crate::json::has(item, "exact_sources"),
+        },
     })
 }

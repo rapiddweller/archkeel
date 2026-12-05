@@ -244,6 +244,9 @@ record!(
         /// True when a path of imports through other modules also breaks the rule.
         #[serde(skip_serializing_if = "is_false")]
         indirect: bool,
+        /// The presence of optional rule fields in the source.
+        #[serde(skip)]
+        presence: DependencyPresence,
     }
 );
 
@@ -259,6 +262,41 @@ record!(
         allowed_sources: Vec<Selector>,
         /// The sources that the rule excepts by exact name.
         exact_sources: Vec<Selector>,
+        /// Whether the optional source lists are present.
+        #[serde(skip)]
+        sources_presence: SourceListsPresence,
+    }
+);
+
+record!(
+    pub(crate),
+    /// Presence of the optional source lists.
+    SourceListsPresence {
+        /// The prefix source list was written.
+        allowed: bool,
+        /// The exact source list was written.
+        exact: bool,
+    }
+);
+
+record!(
+    pub(crate),
+    /// Presence of the optional dependency rule fields.
+    DependencyPresence {
+        /// The target symbol field presence.
+        target_symbol: crate::FieldPresence,
+        /// The source symbol flag was written.
+        source_symbol_only: bool,
+        /// The allowed source list was written.
+        allowed_sources: bool,
+        /// The source match was written.
+        source_match: bool,
+        /// The target match was written.
+        target_match: bool,
+        /// The target kind was written.
+        target_kind: bool,
+        /// The indirect flag was written.
+        indirect: bool,
     }
 );
 

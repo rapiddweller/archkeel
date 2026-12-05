@@ -8,7 +8,8 @@ use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
 use crate::model::{ComponentLabel, ItemId, Package};
 use crate::model_declarations::{
-    BudgetName, Compat, CouplingBudget, Declarations, FacadeBudget, MeasurementBudget,
+    BudgetName, Compat, CouplingBudget, DeclarationPresence, Declarations, FacadeBudget,
+    MeasurementBudget,
 };
 use crate::model_uml::{GraphSchemaVersion, Target};
 use crate::names::dotted_name;
@@ -153,6 +154,16 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         deprecated_spelling: deprecated,
         premises,
         window_patterns,
+        presence: DeclarationPresence {
+            public_api: has(object, "public_api"),
+            public_api_provenance: has(object, "public_api_provenance"),
+            compat: has(object, "compat"),
+            measurement_budgets: has(object, "measurement_budgets"),
+            premises: has(object, "premises"),
+            window_patterns: has(object, "window_patterns"),
+            trojan_horse_reach: has(object, "trojan_horse_reach"),
+            door_reach: has(object, "door_reach"),
+        },
     })
 }
 

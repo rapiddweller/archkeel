@@ -30,7 +30,7 @@ fn directory_node_roundtrip_keeps_presence_and_typed_data() {
 }
 
 #[test]
-fn directory_serialization_refuses_unimplemented_rules_and_declarations() {
+fn directory_serialization_refuses_declarations() {
     let mut node = json!({
         "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
         "forbidden_responsibilities": [],
@@ -40,11 +40,73 @@ fn directory_serialization_refuses_unimplemented_rules_and_declarations() {
         }]
     });
     let parsed = parse_node(node.to_string().as_bytes()).unwrap();
-    assert!(crate::serialize_node(&parsed).is_err());
+    assert!(crate::serialize_node(&parsed).is_ok());
     node["rules"] = json!([]);
-    node["declarations"] = json!({});
+    node["declarations"] = json!({"uml": {"schema_version": "1.0.0"}});
     let parsed = parse_node(node.to_string().as_bytes()).unwrap();
     assert!(crate::serialize_node(&parsed).is_err());
+}
+
+#[test]
+fn directory_roundtrip_preserves_declaration_lists() {
+    for declarations in [
+        json!({}),
+        json!({"public_api": [], "public_api_provenance": [], "compat": [],
+            "measurement_budgets": [], "facade_budgets": [], "coupling_budgets": [],
+            "premises": [], "window_patterns": [], "trojan_horse_reach": []}),
+        json!({"public_api": ["shop:run"], "public_api_provenance": ["design.md"],
+            "compat": [{"module": "shop.old", "target": "shop.new", "lifetime": "migration"}],
+            "premises": [{"id": "p", "name": "standard_library_unchanged",
+                "rationale": "No changes.", "provenance": ["design.md"]}]}),
+        json!({"door_reach": [{"id": "reach", "module": "shop", "door": "eval",
+            "line": 1, "loads": [], "covers": [], "changes": [], "user_code": false,
+            "rationale": "Bound the site.", "provenance": ["design.md"]}]}),
+    ] {
+        let node = json!({
+            "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+            "forbidden_responsibilities": [], "declarations": declarations
+        });
+        let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+        let bytes = crate::serialize_node(&parsed).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            node
+        );
+        assert_eq!(parse_node(&bytes).unwrap(), parsed);
+    }
+}
+
+#[test]
+fn directory_roundtrip_preserves_remaining_rule_fields() {
+    let head = json!({
+        "id": "rule", "rationale": "Keep direction.",
+        "provenance": ["design.md"], "decided_by": "architect"
+    });
+    for fields in [
+        json!({"kind": "file_size", "source": {"include": ["src/**"]}, "max_lines": 500}),
+        json!({"kind": "file_size", "source": {"include": ["src/**"], "exclude": []}, "max_lines": 500}),
+        json!({"kind": "unused_public", "source": "shop", "external_users": []}),
+        json!({"kind": "unused_public", "source": "shop", "item_kinds": ["function"]}),
+        json!({"kind": "external_dependency_scope", "dependency": "serde", "allowed_sources": ["shop"], "exact_sources": []}),
+        json!({"kind": "forbidden_dependency", "source": "shop", "target": "other", "include_type_checking": false, "target_symbol": null, "allowed_sources": [], "source_match": "prefix", "target_match": "prefix", "target_kind": "module", "indirect": false, "source_symbol_only": false}),
+        json!({"kind": "forbidden_construct", "source": "shop", "constructs": ["getattr"], "allowed_sources": [], "exact_sources": [], "allowed_type_ignores": [], "selector": {"receiver": "shop.obj", "role": "constructor", "member": null, "literal": null}}),
+    ] {
+        let mut rule = head.clone();
+        rule.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        let node = json!({
+            "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+            "forbidden_responsibilities": [], "rules": [rule]
+        });
+        let parsed = parse_node(node.to_string().as_bytes()).unwrap();
+        let bytes = crate::serialize_node(&parsed).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            node
+        );
+        assert_eq!(parse_node(&bytes).unwrap(), parsed);
+    }
 }
 
 #[test]

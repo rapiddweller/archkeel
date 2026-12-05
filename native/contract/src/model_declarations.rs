@@ -130,5 +130,31 @@ record!(
         /// The declared UML target.
         #[serde(skip_serializing_if = "Option::is_none")]
         uml: Option<Target>,
+        /// Presence of declaration lists that the parser normalizes to empty.
+        #[serde(skip)]
+        presence: DeclarationPresence,
+    }
+);
+
+record!(
+    pub(crate),
+    /// The presence of normalized declaration lists.
+    DeclarationPresence {
+        /// The public API list was written.
+        public_api: bool,
+        /// The public API provenance list was written.
+        public_api_provenance: bool,
+        /// The compatibility list was written.
+        compat: bool,
+        /// The measurement budget list was written.
+        measurement_budgets: bool,
+        /// The premises list was written.
+        premises: bool,
+        /// The window patterns list was written.
+        window_patterns: bool,
+        /// The current reach list was written.
+        trojan_horse_reach: bool,
+        /// The deprecated reach list was written.
+        door_reach: bool,
     }
 );

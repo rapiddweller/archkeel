@@ -69,6 +69,24 @@ record!(
         covers: Vec<Package>,
         /// Where the item comes from.
         provenance: Vec<String>,
+        /// Presence of normalized fields and the original site spelling.
+        #[serde(skip)]
+        presence: ReachPresence,
+    }
+);
+
+record!(
+    pub(crate),
+    /// The fields that cannot be recovered from normalized reach data.
+    ReachPresence {
+        /// The form used the deprecated spelling.
+        door: bool,
+        /// The changes list was written.
+        changes: bool,
+        /// The covers list was written.
+        covers: bool,
+        /// The user code flag was written.
+        user_code: bool,
     }
 );
 
@@ -207,6 +225,12 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<(TrojanHorse
         user_code,
         rationale: nonempty_field(item, "rationale", label)?,
         provenance,
+        presence: ReachPresence {
+            door: alias,
+            changes: field(item, "changes").is_some(),
+            covers: field(item, "covers").is_some(),
+            user_code: field(item, "user_code").is_some(),
+        },
     };
     Ok((record, alias))
 }
