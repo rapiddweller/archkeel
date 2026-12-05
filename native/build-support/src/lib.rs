@@ -6,9 +6,9 @@
 //!
 //! The `build.rs` of each collector crate calls `emit`, so that one script owns the digest (AD-335).
 //!
-//! `ARCHKEEL_CODE_DIGEST` is SHA-256 over each source input of the native workspace, as
-//! `analyzer/runtime.collector_provenance` digests the Python collector: the relative path, a NUL,
-//! the bytes, a NUL. It is the same on every platform.
+//! `ARCHKEEL_CODE_DIGEST` is SHA-256 over a version marker and sorted file records.
+//! Each record holds a marker, the relative path, a NUL, and the 32-byte SHA-256 of the file.
+//! Feature bytes follow the records. The digest is the same on every platform.
 //!
 //! The inputs are the native tree and the build inputs it embeds from outside `native/`.
 //! This includes report assets and lookup tables as well as code. Cargo watches files and
@@ -136,16 +136,17 @@ impl Tree {
 
     fn digest(&self, features: &[u8]) -> io::Result<String> {
         let mut digest = Sha256::new();
+        digest.update(b"archkeel-native-build-tree-v2\0");
         for path in &self.inputs {
             let relative = path.strip_prefix(&self.root).map_err(io::Error::other)?;
             let name: Vec<_> = relative
                 .components()
                 .map(|part| part.as_os_str().to_string_lossy())
                 .collect();
+            digest.update(b"file\0");
             digest.update(name.join("/").as_bytes());
             digest.update(b"\0");
-            digest.update(fs::read(path)?);
-            digest.update(b"\0");
+            digest.update(Sha256::digest(fs::read(path)?));
         }
         digest.update(features);
         Ok(format!("{:x}", digest.finalize()))
@@ -188,7 +189,8 @@ fn rustc_version() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::feature_bytes;
+    use super::{check_tree, feature_bytes, Tree};
+    use std::{fs, time::SystemTime};
 
     fn names(items: &[&str]) -> impl Iterator<Item = String> {
         items
@@ -214,5 +216,36 @@ mod tests {
         assert_eq!(one, b"features\0dump\0");
         let two = feature_bytes(names(&["CARGO_FEATURE_ZETA", "CARGO_FEATURE_ALPHA"]));
         assert_eq!(two, b"features\0alpha\0zeta\0");
+    }
+
+    #[test]
+    fn tree_records_distinguish_embedded_delimiters_and_remain_stable() {
+        let root = std::env::temp_dir().join(format!(
+            "archkeel-build-tree-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let native = root.join("native");
+        fs::create_dir_all(&native).unwrap();
+        fs::write(native.join("a.bin"), b"X\0native/b.bin\0Y").unwrap();
+        let one = Tree::read(&native).unwrap().digest(&[]).unwrap();
+        assert!(check_tree(&native, &one).is_ok());
+        fs::write(native.join("a.bin"), b"X").unwrap();
+        fs::write(native.join("b.bin"), b"Y").unwrap();
+        let two = Tree::read(&native).unwrap().digest(&[]).unwrap();
+        assert_ne!(one, two);
+        assert!(check_tree(&native, &one).is_err());
+        assert_eq!(two, Tree::read(&native).unwrap().digest(&[]).unwrap());
+        fs::rename(native.join("b.bin"), native.join("c.bin")).unwrap();
+        assert_ne!(two, Tree::read(&native).unwrap().digest(&[]).unwrap());
+        let mut reversed = Tree::read(&native).unwrap();
+        reversed.inputs.reverse();
+        assert_ne!(
+            reversed.digest(&[]).unwrap(),
+            Tree::read(&native).unwrap().digest(&[]).unwrap()
+        );
     }
 }
