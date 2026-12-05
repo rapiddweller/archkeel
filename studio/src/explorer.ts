@@ -1,4 +1,4 @@
-import { api, fetchEvidence, fetchRelations, fetchSource, type EvidencePage, type Page } from "./studio-api.js";
+import { fetchAggregate, fetchEvidence, fetchRelations, fetchRules, fetchSource, type EvidencePage } from "./studio-api.js";
 import type { MapResponse, ScopeClass, StudioCoverage, StudioEntryPoint, StudioItem, StudioEdge } from "./studio-model.js";
 import { state, label, known } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
@@ -7,10 +7,6 @@ import { declaredSignature, derivedMapGroup, mapDisplayCounts, mapEdgeName, mapV
 import { inspector } from "./explorer-map-layout.js";
 import { canOpenScope, itemKind } from "./explorer-uml.js";
 import { hasVerdicts, isTarget } from "./explorer-artifact.js";
-
-interface AggregatePage extends Page<StudioEdge> {
-  origin_counts: { part: string | null; kind: string; source_kind: string | null; total: number; count: number }[];
-}
 
 const entryKinds: Record<string, string> = {
   python_script: "Python script", python_gui_script: "Python GUI script", python_main_module: "Python __main__ module",
@@ -285,7 +281,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
       }
       let cursor: string | null = "";
       do {
-        const result: AggregatePage = await api<AggregatePage>("relations", { aggregate: edge.aggregate_id, limit: 200, cursor });
+        const result = await fetchAggregate(edge.aggregate_id, 200, cursor);
         if (request !== state.request) return;
         if (!cursor && result.total !== undefined && result.count !== undefined && result.total !== result.count) {
           details.append(element("p", result.total + " relations · " + result.count + (edge.kind === "import" ? " recorded imports" : " recorded sites"), "meta"));
@@ -432,17 +428,12 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
   return { drawArrows, open, select, showEvidence, showAggregates, showSource, showRelationList, showSymbol };
 }
 
-interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
-  verdict: { label: string; reason?: string };
-  freshness: "fresh" | "stale" | "unknown";
-}
-
 export async function showRules(cursor = "") {
   const panel = get("rule-verdicts");
   if (panel.hasAttribute("aria-busy")) return;
   panel.setAttribute("aria-busy", "true");
   try {
-    const result = await api<RulePage>("rules", { cursor });
+    const result = await fetchRules(cursor);
     const summary = get("rule-summary");
     summary.textContent = `Historical: ${result.verdict.label} · ${result.freshness}`;
     if (result.verdict.reason) summary.append(" · " + result.verdict.reason);

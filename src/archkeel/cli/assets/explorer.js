@@ -1,4 +1,4 @@
-import { api, fetchEvidence, fetchRelations, fetchSource } from "./studio-api.js";
+import { fetchAggregate, fetchEvidence, fetchRelations, fetchRules, fetchSource } from "./studio-api.js";
 import { state, label, known } from "./studio-state.js";
 import { breakPath, get, element, button, canvas, cards, details, notice, selectionHeading, showError } from "./studio-dom.js";
 import { focusMap, mapParents, appendSelectionNotes, unknownCalls } from "./explorer-map.js";
@@ -308,7 +308,7 @@ export function createExplorer({ showScope, stopStoryPlayback, reopenStory, show
             }
             let cursor = "";
             do {
-                const result = await api("relations", { aggregate: edge.aggregate_id, limit: 200, cursor });
+                const result = await fetchAggregate(edge.aggregate_id, 200, cursor);
                 if (request !== state.request)
                     return;
                 if (!cursor && result.total !== undefined && result.count !== undefined && result.total !== result.count) {
@@ -477,7 +477,7 @@ export async function showRules(cursor = "") {
         return;
     panel.setAttribute("aria-busy", "true");
     try {
-        const result = await api("rules", { cursor });
+        const result = await fetchRules(cursor);
         const summary = get("rule-summary");
         summary.textContent = `Historical: ${result.verdict.label} · ${result.freshness}`;
         if (result.verdict.reason)

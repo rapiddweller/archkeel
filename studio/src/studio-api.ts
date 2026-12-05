@@ -1,5 +1,5 @@
-import type { CheckedStory } from "./explorer-story-types.js";
-import type { StudioArtifact, StudioCoverage, StudioEdge } from "./studio-model.js";
+import type { MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem } from "./studio-model.js";
+import type { CallStoryHop, CheckedStory, StorySummary } from "./explorer-story-types.js";
 
 export interface Page<T> {
   items: T[];
@@ -9,9 +9,9 @@ export interface Page<T> {
   coverage?: StudioCoverage | null;
 }
 
-export async function api<T>(
+async function request(
   operation: string, args: Record<string, string | number | null | undefined> = {},
-): Promise<T> {
+): Promise<unknown> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(args)) {
     if (value != null) query.set(key, String(value));
@@ -22,7 +22,7 @@ export async function api<T>(
 }
 
 export async function fetchArtifact(): Promise<StudioArtifact> {
-  const value = await api<unknown>("overview", { limit: 1 });
+  const value = await request("overview", { limit: 1 });
   if (typeof value !== "object" || value === null) throw new Error("Invalid overview reply.");
   if (!("artifact" in value)) return { kind: "verification" };
   const artifact = value.artifact;
@@ -72,7 +72,7 @@ function decodeSource(value: unknown, limit: number, requestedStart?: number): S
 }
 
 export async function fetchSource(reference: string, limit: number, start?: number): Promise<SourceExcerpt> {
-  const value = await api<unknown>("source", { reference, limit, start });
+  const value = await request("source", { reference, limit, start });
   return decodeSource(value, limit, start);
 }
 
@@ -137,7 +137,7 @@ function isEvidenceSite(value: unknown): value is EvidencePage["items"][number] 
 export async function fetchRelations(args: {
   element: string; direction?: string; kind?: string; scope?: string; cursor?: string; limit: number;
 }): Promise<Page<StudioEdge>> {
-  const value = await api<unknown>("relations", args);
+  const value = await request("relations", args);
   if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
       value.items.length > args.limit ||
       !value.items.every(edge =>
@@ -164,7 +164,7 @@ export async function fetchRelations(args: {
 }
 
 export async function fetchEvidence(relation: string, limit: number, cursor?: string): Promise<EvidencePage> {
-  const value = await api<unknown>("evidence", { relation, limit, cursor });
+  const value = await request("evidence", { relation, limit, cursor });
   const offset = cursor ? Number(cursor) : 0;
   if (!isRecord(value) || !isEdge(value.relation) || value.relation.id !== relation ||
       !Array.isArray(value.items) || !value.items.every(isEvidenceSite) || value.items.length > limit ||
@@ -182,6 +182,152 @@ export async function fetchEvidence(relation: string, limit: number, cursor?: st
   };
 }
 
+function isItem(value: unknown): value is StudioItem {
+  return isRecord(value) && typeof value.id === "string" && value.id.length > 0 &&
+    typeof value.name === "string" && typeof value.kind === "string";
+}
+
+export async function fetchSearch(args: {
+  scope?: string; q?: string; query?: string; limit: number; cursor?: string;
+}): Promise<Page<StudioItem>> {
+  const value = await request("search", args);
+  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
+      value.items.length > args.limit ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      (value.total !== undefined && !isCount(value.total))) throw new Error("Invalid search reply.");
+  return { items: value.items, next_cursor: value.next_cursor,
+    ...(value.total !== undefined ? { total: value.total } : {}) };
+}
+
+export async function fetchChildren(parent: string, limit: number): Promise<Page<StudioItem>> {
+  const value = await request("children", { parent, limit });
+  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
+      value.items.length > limit ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor))) {
+    throw new Error("Invalid children reply.");
+  }
+  return { items: value.items, next_cursor: value.next_cursor };
+}
+
+function isMapPage(value: unknown, parent: string, view: string, limit: number): value is MapResponse {
+  if (!isRecord(value) || typeof value.snapshot !== "string" || !value.snapshot ||
+      value.parent !== parent || value.view !== view ||
+      !Array.isArray(value.items) || !value.items.every(isItem) ||
+      !Array.isArray(value.groups) || !value.groups.every(isItem) ||
+      !Array.isArray(value.scope_chain) || !value.scope_chain.every(isItem) ||
+      !Array.isArray(value.stubs) || !value.stubs.every(isItem) ||
+      !Array.isArray(value.edges) || !value.edges.every(isEdge) ||
+      value.items.length > limit || value.groups.length > limit || value.stubs.length > limit ||
+      value.edges.length > limit ||
+      !isCount(value.total) || !isCount(value.group_total) || !isCount(value.stub_total) || !isCount(value.edge_total) ||
+      typeof value.scope_complete !== "boolean" ||
+      value.scope_complete !== (value.next_cursor === null) ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      !isRecord(value.scope_counts)) {
+    return false;
+  }
+  const counts = value.scope_counts;
+  return ["internal", "boundary", "external", "untargeted"].every(key =>
+    isRecord(counts[key]) && isCount(counts[key].drawn) &&
+    isCount(counts[key].underlying) && isCount(counts[key].not_drawn));
+}
+
+export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
+  const value = await request("map", { parent, view, cursor, limit });
+  if (!isMapPage(value, parent, view, limit)) throw new Error("Invalid map reply.");
+  return value;
+}
+
+export interface AggregatePage extends Page<StudioEdge> {
+  origin_counts: { part: string | null; kind: string; source_kind: string | null; total: number; count: number }[];
+}
+
+export async function fetchAggregate(aggregate: string, limit: number, cursor?: string | null): Promise<AggregatePage> {
+  const value = await request("relations", { aggregate, limit, cursor });
+  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
+      value.items.length > limit || !Array.isArray(value.origin_counts) ||
+      !value.origin_counts.every(origin => isRecord(origin) &&
+        (origin.part === null || typeof origin.part === "string") && typeof origin.kind === "string" &&
+        (origin.source_kind === null || typeof origin.source_kind === "string") &&
+        isCount(origin.total) && isCount(origin.count)) ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      (value.total !== undefined && !isCount(value.total)) || (value.count !== undefined && !isCount(value.count))) {
+    throw new Error("Invalid aggregate reply.");
+  }
+  return {
+    items: value.items, next_cursor: value.next_cursor, origin_counts: value.origin_counts,
+    ...(value.total !== undefined ? { total: value.total } : {}),
+    ...(value.count !== undefined ? { count: value.count } : {}),
+  };
+}
+
+export interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
+  verdict: { label: string; reason?: string };
+  freshness: "fresh" | "stale" | "unknown";
+}
+
+export async function fetchRules(cursor?: string): Promise<RulePage> {
+  const value = await request("rules", { cursor });
+  if (!isRecord(value) || !Array.isArray(value.items) ||
+      !value.items.every(row => isRecord(row) && typeof row.rule === "string" && typeof row.label === "string" &&
+        optionalString(row.reason)) || !isRecord(value.verdict) || typeof value.verdict.label !== "string" ||
+      !optionalString(value.verdict.reason) ||
+      (value.freshness !== "fresh" && value.freshness !== "stale" && value.freshness !== "unknown") ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor))) {
+    throw new Error("Invalid rules reply.");
+  }
+  const verdict = value.verdict;
+  if (!isRecord(verdict) || typeof verdict.label !== "string" || !optionalString(verdict.reason)) {
+    throw new Error("Invalid rules reply.");
+  }
+  return {
+    items: value.items, next_cursor: value.next_cursor,
+    verdict: { label: verdict.label, ...(typeof verdict.reason === "string" ? { reason: verdict.reason } : {}) },
+    freshness: value.freshness,
+  };
+}
+
+export async function fetchStories(): Promise<StorySummary[]> {
+  const value = await request("stories");
+  if (!isRecord(value) || !Array.isArray(value.items) ||
+      !value.items.every(story => isRecord(story) && typeof story.id === "string" &&
+        (story.title === undefined || story.title === null || typeof story.title === "string"))) {
+    throw new Error("Invalid stories reply.");
+  }
+  return value.items;
+}
+
+export async function fetchStory(id: string): Promise<CheckedStory> {
+  const value = await request("stories", { id });
+  return decodeStory(value, id);
+}
+
+function decodeStory(value: unknown, id?: string): CheckedStory {
+  if (!isRecord(value) || (id !== undefined && value.id !== id) || typeof value.id !== "string" ||
+      typeof value.title !== "string" ||
+      !Array.isArray(value.chapters) || !value.chapters.every(chapter =>
+        isRecord(chapter) && typeof chapter.id === "string" && typeof chapter.title === "string") ||
+      !Array.isArray(value.steps) || !value.steps.every(step =>
+        isRecord(step) && typeof step.node === "string" && typeof step.status === "string") ||
+      !isRecord(value.coverage) ||
+      (value.coverage.observed_only !== undefined && typeof value.coverage.observed_only !== "boolean")) {
+    throw new Error("Invalid story reply.");
+  }
+  return {
+    id: value.id, title: value.title, chapters: value.chapters,
+    steps: value.steps, coverage: value.coverage,
+  };
+}
+
+export async function fetchCallStory(id: string): Promise<{ items: CallStoryHop[]; reason?: string }> {
+  const value = await request("story", { id });
+  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
+      (value.reason !== undefined && typeof value.reason !== "string")) {
+    throw new Error("Invalid story reply.");
+  }
+  return { items: value.items, ...(value.reason !== undefined ? { reason: value.reason } : {}) };
+}
+
 export async function draftStory(body: { prompt: string; element?: string; story?: string }): Promise<CheckedStory> {
   const reply = await fetch("/api/v1/story-chat", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -190,5 +336,5 @@ export async function draftStory(body: { prompt: string; element?: string; story
     const result: { error?: string } = await reply.json();
     throw new Error(result.error ?? "Story drafting failed.");
   }
-  return reply.json();
+  return decodeStory(await reply.json());
 }

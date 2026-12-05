@@ -1,4 +1,4 @@
-import { api } from "./studio-api.js";
+import { fetchSearch } from "./studio-api.js";
 import { state, pageTrails, system } from "./studio-state.js";
 import { get, details, element, viewport, notice, button, selectionHeading, showError } from "./studio-dom.js";
 import { breadcrumbs, entryPointNotes, readEdges, updateOverview } from "./explorer.js";
@@ -7,9 +7,6 @@ import { mapSearchArgs, prepareMap, prepareTargetFlow, setStoryLink, setMapContr
 import { mapView } from "./explorer-map-view.js";
 import { inspector, loadMapScope } from "./explorer-map-layout.js";
 import { itemKind, paintCards } from "./explorer-uml.js";
-function isMap(response) {
-    return "groups" in response && "edges" in response;
-}
 export function createNavigation(actions, stopStoryPlayback) {
     async function showScope(ancestors, query = null) {
         const request = ++state.request;
@@ -34,11 +31,11 @@ export function createNavigation(actions, stopStoryPlayback) {
         }
         try {
             response = await (query
-                ? api("search", { ...mapSearchArgs(current.id, query), limit: 12, cursor })
+                ? fetchSearch({ ...mapSearchArgs(current.id, query), limit: 12, cursor })
                 : loadMapScope(current, active));
             if (!response || !active())
                 return;
-            if (isMap(response)) {
+            if ("groups" in response) {
                 if (isTarget())
                     targetLayout = await prepareTargetFlow(response);
                 else
@@ -62,7 +59,7 @@ export function createNavigation(actions, stopStoryPlayback) {
                 pageTrails.delete(id);
         const sameScope = current.id === state.ancestors.at(-1)?.id;
         const selection = sameScope && query === state.search ? state.selected : null;
-        if (isMap(response)) {
+        if ("groups" in response) {
             const published = response.scope_chain.at(-1);
             const chain = response.scope_chain[0]?.id === system.id
                 ? response.scope_chain : [system, ...response.scope_chain];
@@ -86,7 +83,7 @@ export function createNavigation(actions, stopStoryPlayback) {
         setMapControls(true);
         if (!query && !sameScope)
             inspector(false);
-        breadcrumbs(showScope, isMap(response) ? ancestors
+        breadcrumbs(showScope, "groups" in response ? ancestors
             : mapView.response?.parent === current.id ? [system, ...mapView.response.scope_chain] : []);
         get("map").setAttribute("aria-pressed", "true");
         get("story").setAttribute("aria-pressed", "false");
@@ -111,7 +108,7 @@ export function createNavigation(actions, stopStoryPlayback) {
         get("previous").hidden = get("more").hidden = true;
         if (current.id === "system" && !query)
             updateOverview(response);
-        if (isMap(response)) {
+        if ("groups" in response) {
             try {
                 showMapResponse(response, actions, prepared, targetLayout);
                 notice.dataset.scopeState = "complete";
@@ -143,7 +140,7 @@ export function createNavigation(actions, stopStoryPlayback) {
         const request = ++state.request;
         const current = state.ancestors.at(-1);
         const cursor = next.at(-1) ?? "";
-        const result = await api("search", { ...mapSearchArgs(scope, state.search), cursor, limit: 12 });
+        const result = await fetchSearch({ ...mapSearchArgs(scope, state.search), cursor, limit: 12 });
         if (request !== state.request)
             return;
         pageTrails.set(scope, next);

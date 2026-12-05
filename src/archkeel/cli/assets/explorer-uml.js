@@ -1,5 +1,5 @@
 import { button, cards, element, get, showError } from "./studio-dom.js";
-import { api } from "./studio-api.js";
+import { fetchChildren } from "./studio-api.js";
 import { artifactNow, known, pageTrails, state, system } from "./studio-state.js";
 const umlOrder = { component: 0, module: 1, class: 2, property: 3, method: 4, interface: 5, function: 6 };
 const umlNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -61,7 +61,7 @@ function umlCompartment(title) {
 }
 async function loadClassCard(item, compartments, drawArrows) {
     try {
-        const { items, next_cursor: more } = await api("children", { parent: item.id, limit: 24 });
+        const { items, next_cursor: more } = await fetchChildren(item.id, 24);
         if (!compartments[0].isConnected)
             return;
         for (const [index, kind] of ["property", "method"].entries()) {

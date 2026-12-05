@@ -1,4 +1,4 @@
-import { api, draftStory, fetchRelations } from "./studio-api.js";
+import { draftStory, fetchCallStory, fetchRelations, fetchStories, fetchStory } from "./studio-api.js";
 import { breakPath, button, cards, details, element, get, notice, selectionHeading, showError, viewport } from "./studio-dom.js";
 import { state, known, label } from "./studio-state.js";
 import { setMapControls, setStoryLink } from "./explorer-map.js";
@@ -401,7 +401,7 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
         stopStoryPlayback();
         let result;
         try {
-            result = await api("stories");
+            result = await fetchStories();
         }
         catch (error) {
             if (request === state.request)
@@ -419,9 +419,9 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
         selectionHeading("Story library", "Story");
         details.append(storyChat());
         const list = element("section", "", "story-library");
-        if (!result.items.length)
+        if (!result.length)
             list.append(element("p", "No saved stories. Draft one with chat, or follow a call from Architecture."));
-        for (const item of result.items)
+        for (const item of result)
             list.append(button(item.title ?? item.id, () => loadStory(item.id), "detail-btn"));
         cards.replaceChildren(list);
     }
@@ -430,7 +430,7 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
         stopStoryPlayback();
         let story;
         try {
-            story = await api("stories", { id });
+            story = await fetchStory(id);
         }
         catch (error) {
             if (request === state.request)
@@ -445,7 +445,7 @@ export function createStory({ drawArrows, showEvidence, showSource }) {
         stopStoryPlayback();
         let result;
         try {
-            result = await api("story", { id });
+            result = await fetchCallStory(id);
         }
         catch (error) {
             if (request === state.request)

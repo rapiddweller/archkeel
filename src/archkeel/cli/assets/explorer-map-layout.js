@@ -1,6 +1,6 @@
 import { canvas, cards, details, get, viewport } from "./studio-dom.js";
 import { state } from "./studio-state.js";
-import { api } from "./studio-api.js";
+import { fetchMapPage } from "./studio-api.js";
 export function panMapTo(card) {
     if (!card)
         return;
@@ -40,7 +40,7 @@ export async function loadMapScope(current, active, tree = false) {
     let cursor = null;
     const cursors = new Set();
     do {
-        const page = await api("map", { parent: current.id, view, cursor, limit: 200 });
+        const page = await fetchMapPage(current.id, view, cursor, 200);
         if (!active())
             return null;
         if (!page.snapshot || page.parent !== current.id || page.view !== view
