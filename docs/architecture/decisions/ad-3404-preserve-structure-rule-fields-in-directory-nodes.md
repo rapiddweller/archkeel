@@ -1,4 +1,4 @@
-# AD-3212: Preserve structure rule fields in directory nodes
+# AD-3404: Preserve structure rule fields in directory nodes
 
 The directory node serializer writes the supported structure rules from the typed Contract model.
 It retains whether the optional type-checking flag was present.

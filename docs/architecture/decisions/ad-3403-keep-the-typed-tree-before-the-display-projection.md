@@ -1,4 +1,4 @@
-# AD-3011: Keep the typed tree before the display projection
+# AD-3403: Keep the typed tree before the display projection
 
 The Core contract operation reads the validated `ContractTree` before it builds the display
 result. Its response includes the normalized typed contract and the directory grammar marker.
