@@ -5,6 +5,7 @@
 Studio and MCP read the same indexed artifact. A target contains the declared contract tree.
 It does not contain a verification frame, findings or coverage. The Core validates the tree.
 The Publisher copies its rows and the contract revision into the artifact.
+The existing Core requests component owns the contract operation and its result.
 
 The overview answer includes `artifact.kind`: `target`, `discovery`, or `verification`.
 For a target, `artifact.contract_revision` is the contract tree digest.

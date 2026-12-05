@@ -2535,6 +2535,8 @@
       "packages": [
         "native.archkeel_core.base",
         "native.archkeel_core.check",
+        "native.archkeel_core.contract_operation",
+        "native.archkeel_core.contract_result",
         "native.archkeel_core.refusal",
         "native.archkeel_core.rule_catalog",
         "native.archkeel_core.scan",
@@ -2542,6 +2544,7 @@
       ],
       "responsibilities": [
         "Serve scan, check and refusal requests (AD-390, AD-399, AD-406, AD-420).",
+        "Read and publish the declared target without a source scan (AD-3210).",
         "Publish the rule catalog without starting a scan (AD-1830)."
       ],
       "forbidden_responsibilities": [
