@@ -164,6 +164,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     use std::ffi::OsStr;
     use std::fs;
+    use std::io::Write;
     #[cfg(target_os = "linux")]
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::symlink;
@@ -258,5 +259,29 @@ mod tests {
         File::from(fd).read_to_string(&mut contents).unwrap();
         assert_eq!(contents, "inside");
         assert_eq!(files.read("child/node"), Err(Escape));
+    }
+
+    #[test]
+    fn an_open_child_can_move_outside_the_repository_before_a_write() {
+        let holder = scratch("contract-write-move");
+        let root = holder.join("repo");
+        let outside = holder.join("outside");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::create_dir(root.join("child")).unwrap();
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        let child = files.directory("child").unwrap();
+        fs::rename(root.join("child"), outside.join("child")).unwrap();
+        let fd = openat(
+            &child,
+            "node",
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
+            Mode::RUSR | Mode::WUSR,
+        )
+        .unwrap();
+        File::from(fd).write_all(b"outside").unwrap();
+        assert_eq!(fs::read(outside.join("child/node")).unwrap(), b"outside");
+        assert_eq!(files.read("child/node"), Err(Unreadable));
     }
 }
