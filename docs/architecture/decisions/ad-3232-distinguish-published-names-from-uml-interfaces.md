@@ -8,13 +8,9 @@ with an open arrow. It does not become a realization or an observed call.
 **Reason.** A selector does not state the kind of its target. A dependency
 permission does not prove a call or a realization.
 
-**Limit.** The current Target publication omits UML entities and relationships.
-The map cannot show operations, signatures, class attributes or explicit UML
-relationships from the contract. The Core on this branch refuses a directory
-contract that carries the tested UML declaration. A separate Core read change
-addresses that boundary and still needs integration with Target publication.
-No missing type, error, constraint, multiplicity, interface role or relation
-is inferred by the frontend.
+**Limit at this decision.** The Target publication omitted UML entities and
+relationships. [AD-3233](ad-3233-publish-declared-uml-with-the-target-snapshot.md)
+adds a path for declared UML without inferring missing information.
 
 **Tests.** `tests/test_explorer_react_flow.py` exercises the real Target-Shop
 fixture through the Core and Shared Query in Chrome.

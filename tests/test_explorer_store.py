@@ -56,7 +56,7 @@ def test_previous_snapshot_is_refused_after_frame_upgrade(tmp_path: Path, versio
             pass
     publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path, identity) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 19
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 20
 
 
 def test_a_previous_snapshot_with_boundary_hints_is_not_served(tmp_path: Path) -> None:

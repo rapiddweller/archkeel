@@ -298,7 +298,7 @@ def query(
             stored = None
             if (parent, view, focus) == _SYSTEM_SCOPE:
                 stored = read_system_map(db)
-            return result | _map_view(
+            scene = _map_view(
                 db,
                 path.stem,
                 parent,
@@ -310,6 +310,16 @@ def query(
                 stored,
                 measured=artifact["kind"] != "target",
             )
+            if (
+                artifact["kind"] == "target"
+                and db.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_uml'"
+                ).fetchone()
+            ):
+                scene["declared_uml"] = json.loads(
+                    db.execute("SELECT body FROM declared_uml").fetchone()[0]
+                )
+            return result | scene
         if operation == "source":
             return {**result, **_source(db, root, args)}
         if operation == "evidence":

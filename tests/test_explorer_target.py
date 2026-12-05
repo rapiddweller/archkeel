@@ -483,6 +483,10 @@ def test_real_core_reads_uml_and_checks_its_provenance(tmp_path: Path, core_bina
     except core_target.TargetRefused as error:
         pytest.fail(str(error.issues))
     assert result.nodes == {".archkeel.json": node, "billing/.archkeel.json": child}
+    path = tmp_path / "target.sqlite"
+    core_target.publish_target(path, tmp_path, SnapshotIdentity("rev", "policy", "source"), result)
+    scene = query(path, tmp_path, "map", {})
+    assert scene["declared_uml"] == node["declarations"]["uml"]
     node["declarations"]["uml"]["entities"][0]["provenance"] = []
     (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
     with pytest.raises(core_target.TargetRefused) as refused:

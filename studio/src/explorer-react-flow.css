@@ -3,6 +3,7 @@
 .flow-component { background: var(--surface, #1d2733); color: var(--text, #e6edf3); border: 1px solid #6f899e; border-radius: 6px; padding: 10px 14px; min-width: 190px; }
 .flow-component.planned { border-style: dashed; }
 .flow-name, .flow-names-label { font-size: 11px; margin-top: 5px; }
+.flow-uml { box-sizing: border-box; width: 300px; overflow-wrap: anywhere; }
 .flow-component .react-flow__handle { opacity: 0; pointer-events: none; }
 .flow-group { height: 100%; box-sizing: border-box; border: 1px solid #50677b; border-radius: 8px; padding: 10px; background: #23334455; }
 .target-flow .react-flow__edge-text { fill: #202a35; }

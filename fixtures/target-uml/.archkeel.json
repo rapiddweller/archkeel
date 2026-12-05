@@ -1,0 +1,185 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "shop",
+  "responsibilities": [
+    "Sell orders."
+  ],
+  "forbidden_responsibilities": [],
+  "requires": [
+    {
+      "component": "billing",
+      "rationale": "Charge orders."
+    }
+  ],
+  "declarations": {
+    "uml": {
+      "schema_version": "1.3.0",
+      "entities": [
+        {
+          "id": "thing",
+          "kind": "class",
+          "qualified_name": "shop.Thing",
+          "language": "python",
+          "presence": "planned",
+          "responsibilities": [
+            "Represent a thing."
+          ],
+          "provenance": [
+            "design.md"
+          ]
+        },
+        {
+          "id": "submit",
+          "kind": "function",
+          "qualified_name": "shop.submit",
+          "language": "python",
+          "presence": "planned",
+          "responsibilities": [
+            "Submit an order."
+          ],
+          "visibility": {
+            "kind": "public",
+            "basis": "declared"
+          },
+          "signature": {
+            "parameters": [
+              {
+                "name": "order",
+                "annotation": "shop.Thing",
+                "kind": "positional"
+              },
+              {
+                "name": "attempts",
+                "annotation": "int",
+                "kind": "keyword_only",
+                "default": "1",
+                "default_known": true
+              }
+            ],
+            "returns": "shop.Receipt"
+          },
+          "provenance": [
+            "design.md"
+          ]
+        },
+        {
+          "id": "amount",
+          "kind": "attribute",
+          "qualified_name": "shop.Thing.amount",
+          "language": "python",
+          "parent_id": "thing",
+          "presence": "planned",
+          "annotation": "decimal.Decimal",
+          "visibility": {
+            "kind": "private"
+          },
+          "responsibilities": [
+            "Hold the amount."
+          ],
+          "provenance": [
+            "design.md"
+          ]
+        },
+        {
+          "id": "gateway",
+          "kind": "interface",
+          "qualified_name": "shop.Gateway",
+          "language": "python",
+          "presence": "planned",
+          "responsibilities": [
+            "Accept orders."
+          ],
+          "provenance": [
+            "design.md"
+          ]
+        },
+        {
+          "id": "accept",
+          "kind": "method",
+          "qualified_name": "shop.Gateway.accept",
+          "language": "python",
+          "parent_id": "gateway",
+          "presence": "planned",
+          "visibility": {
+            "kind": "public"
+          },
+          "signature": {
+            "parameters": [
+              {
+                "name": "item",
+                "annotation": "shop.Thing"
+              }
+            ],
+            "returns": "None"
+          },
+          "responsibilities": [
+            "Accept an order."
+          ],
+          "provenance": [
+            "design.md"
+          ]
+        },
+        {
+          "id": "missing",
+          "kind": "method",
+          "qualified_name": "shop.Gateway.pending",
+          "language": "python",
+          "parent_id": "gateway",
+          "presence": "planned",
+          "responsibilities": [
+            "Mark pending work."
+          ],
+          "provenance": [
+            "design.md"
+          ]
+        },
+        {
+          "id": "incomplete",
+          "kind": "method",
+          "qualified_name": "shop.Gateway.inspect",
+          "language": "python",
+          "parent_id": "gateway",
+          "presence": "planned",
+          "signature": {
+            "parameters": [{"name": "item"}]
+          },
+          "responsibilities": ["Inspect an order."],
+          "provenance": ["design.md"]
+        }
+      ],
+      "relationships": [
+        {
+          "id": "relation",
+          "kind": "references",
+          "source_id": "submit",
+          "target_id": "thing",
+          "provenance": [
+            "design.md"
+          ]
+        },
+        {
+          "id": "realization",
+          "kind": "realizes",
+          "source_id": "thing",
+          "target_id": "gateway",
+          "provenance": [
+            "design.md"
+          ]
+        }
+      ],
+      "scopes": [
+        {
+          "scope_id": "thing",
+          "mode": "open",
+          "rationale": "Open scope.",
+          "entity_kinds": [
+            "method"
+          ],
+          "provenance": [
+            "design.md"
+          ]
+        }
+      ]
+    }
+  }
+}

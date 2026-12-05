@@ -123,4 +123,33 @@ export interface MapResponse {
   module_overview?: boolean;
   module_total?: number | null;
   scope_truncated?: boolean;
+  declared_uml?: DeclaredUml | null;
+}
+
+export interface DeclaredUml {
+  schema_version: string;
+  entities: DeclaredEntity[];
+  relationships: DeclaredRelationship[];
+}
+
+export interface DeclaredEntity {
+  id: string;
+  kind: string;
+  qualified_name: string;
+  parent_id?: string | null;
+  annotation?: string | null;
+  visibility?: { kind?: string; basis?: string; spelling?: string | null };
+  signature?: {
+    parameters?: { name: string; annotation?: string | null; kind?: string; default?: string | null }[];
+    returns?: string | null;
+  } | null;
+  provenance?: string[];
+}
+
+export interface DeclaredRelationship {
+  id: string;
+  kind: string;
+  source_id: string;
+  target_id?: string | null;
+  provenance?: string[];
 }

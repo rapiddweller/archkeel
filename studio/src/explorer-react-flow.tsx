@@ -1,11 +1,12 @@
 import { createRoot, type Root } from "react-dom/client";
+import { useEffect, useState } from "react";
 import {
   Background, Controls, Handle, MarkerType, Position, ReactFlow,
   useEdgesState, useNodesState, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./explorer-react-flow.css";
-import type { MapEdge, MapResponse, StudioItem } from "./studio-model.js";
+import type { DeclaredEntity, DeclaredUml, MapEdge, MapResponse, StudioItem } from "./studio-model.js";
 import { element } from "./studio-dom.js";
 
 type ComponentNode = Node<{ item: StudioItem }, "component">;
@@ -113,6 +114,94 @@ function Diagram({ response, actions, initialNodes, initialEdges }: {
   </ReactFlow></div>;
 }
 
+type UmlNode = Node<{ entity: DeclaredEntity; members: DeclaredEntity[] }, "uml">;
+
+function UmlCard({ data }: NodeProps<UmlNode>) {
+  const { entity, members } = data;
+  return <div className="flow-component flow-uml">
+    <Handle type="target" position={Position.Left} />
+    <div>«{entity.kind}» · declared</div>
+    <strong>{entity.qualified_name}</strong>
+    <div className="flow-name">Visibility: {entity.visibility?.kind ?? "not declared"}</div>
+    {entity.kind === "type_alias" && <div className="flow-name">Type: {entity.annotation ?? "not declared"}</div>}
+    <div className="flow-name">Owner: {entity.parent_id ?? "not declared"}</div>
+    <div className="flow-name">Provenance: {entity.provenance?.join(", ") || "not declared"}</div>
+    {members.map((member) => <div key={member.id} className="flow-name">
+      {member.visibility?.kind ?? "visibility not declared"} {member.qualified_name}
+      {member.kind === "method" && (member.signature
+        ? `(${member.signature.parameters?.map((p) => `${p.name}: ${p.annotation ?? "type not declared"}${p.default != null ? ` = ${p.default}` : ""}`).join(", ") ?? "parameters not declared"}) → ${member.signature.returns ?? "return not declared"}`
+        : " · signature not declared")}
+      {member.kind === "attribute" && `: ${member.annotation ?? "type not declared"}`}
+    </div>)}
+    <div className="flow-names-label">Errors, constraints and multiplicity: not available</div>
+    <Handle type="source" position={Position.Right} />
+  </div>;
+}
+
+const umlNodeTypes = { uml: UmlCard };
+
+function UmlDiagram({ uml, view }: { uml: DeclaredUml; view: "interfaces" | "classes" }) {
+  const [nodes, setNodes, onNodesChange] = useNodesState<UmlNode>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    const kinds = view === "interfaces" ? ["interface"] : ["class", "enum", "type_alias"];
+    const selected = new Set(uml.entities.filter((item) => kinds.includes(item.kind)).map((item) => item.id));
+    const related = new Set(uml.relationships.flatMap((item) =>
+      item.target_id && (selected.has(item.source_id) || selected.has(item.target_id))
+        ? [item.source_id, item.target_id] : []));
+    const entities = uml.entities.filter((item) => selected.has(item.id) ||
+      (related.has(item.id) && ["class", "interface", "enum", "type_alias"].includes(item.kind)));
+    const ids = new Set(entities.map((item) => item.id));
+    const relations = uml.relationships.filter((item) =>
+      ids.has(item.source_id) && item.target_id != null && ids.has(item.target_id));
+    const members = (item: DeclaredEntity) => uml.entities.filter((member) => member.parent_id === item.id);
+    window.ArchkeelReportPlacement.layout({
+      id: "declared-uml",
+      layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT",
+        "elk.layered.spacing.nodeNodeBetweenLayers": "120" },
+      children: entities.map((item) => ({ id: item.id, width: 300, height: 190 + 38 * members(item).length })),
+      edges: relations.flatMap((item) => item.target_id
+        ? [{ id: item.id, sources: [item.source_id], targets: [item.target_id] }] : []),
+    }).then((graph) => {
+      if (!active) return;
+      setNodes(entities.map((entity) => {
+        const placed = graph.children?.find((item) => item.id === entity.id);
+        return { id: entity.id, type: "uml", position: { x: placed?.x ?? 0, y: placed?.y ?? 0 },
+          data: { entity, members: members(entity) } };
+      }));
+      setEdges(relations.flatMap((item) => item.target_id
+        ? [{ id: item.id, source: item.source_id, target: item.target_id, label: item.kind,
+          markerEnd: { type: MarkerType.Arrow }, style: { strokeDasharray: "6 4" } }] : []));
+    }).catch(() => { if (active) setError("The declared UML layout failed."); });
+    return () => { active = false; };
+  }, [uml, view, setNodes, setEdges]);
+  return error ? <p role="alert">{error}</p> : <div className="flow-stage">
+    {!nodes.length && <p>No declared {view} available</p>}
+    <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+      nodeTypes={umlNodeTypes} nodesConnectable={false} deleteKeyCode={null} fitView>
+      <Background /><Controls />
+    </ReactFlow>
+  </div>;
+}
+
+function TargetViews({ response, actions, nodes, edges }: {
+  response: MapResponse; actions: Actions; nodes: DiagramNode[]; edges: DiagramEdge[];
+}) {
+  const [view, setView] = useState<"components" | "interfaces" | "classes">("components");
+  return <>
+    {response.declared_uml && <nav aria-label="Declared UML views">
+      <span>Declared UML · whole contract </span>
+      {(["components", "interfaces", "classes"] as const).map((name) =>
+        <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}
+    </nav>}
+    {view === "components" || !response.declared_uml
+      ? <Diagram response={response} actions={actions} initialNodes={nodes} initialEdges={edges} />
+      : <UmlDiagram uml={response.declared_uml} view={view} />}
+  </>;
+}
+
 let root: Root | undefined;
 export function paintTargetFlow(host: HTMLElement, response: MapResponse, actions: Actions, kinds: readonly string[], layout: DiagramNode[]) {
   root?.unmount();
@@ -127,6 +216,6 @@ export function paintTargetFlow(host: HTMLElement, response: MapResponse, action
     relation.drawn && relation.target !== null && ids.has(relation.source) && ids.has(relation.target) && kinds.includes(relation.kind)
       ? [{ id: relation.id, source: relation.source, target: relation.target, label: relation.title ?? relation.kind,
         markerEnd: { type: MarkerType.Arrow }, style: { strokeDasharray: "6 4" }, data: { relation } }] : []);
-  root.render(<Diagram response={response} actions={actions} initialNodes={nodes} initialEdges={edges} />);
+  root.render(<TargetViews response={response} actions={actions} nodes={nodes} edges={edges} />);
   return new Set(edges.map((edge) => edge.id));
 }

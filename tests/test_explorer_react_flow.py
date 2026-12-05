@@ -311,3 +311,72 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
         if process.poll() is None:
             process.terminate()
         process.communicate(timeout=10)
+
+
+def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    project = Path(shutil.copytree(root / "fixtures" / "target-uml", tmp_path / "target-uml"))
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "archkeel.cli",
+            "studio",
+            "--target",
+            "--root",
+            str(project),
+            "--no-open",
+            "--json",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=os.environ | {"XDG_CACHE_HOME": str(tmp_path / "cache")},
+    )
+    try:
+        assert process.stdout is not None
+        lines: Queue[str] = Queue()
+        Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True).start()
+        result = json.loads(lines.get(timeout=30))
+        assert result["outcome"] == "completed", result
+        with browser(tmp_path / "chrome") as page:
+            page.send("Page.navigate", url=result["url"])
+            page.wait(
+                "document.querySelector('#notice')?.dataset.scopeState === 'complete'", timeout=10
+            )
+            scene = page.evaluate(
+                "fetch('/api/v1/map?parent=system&view=components').then(r => r.json())"
+            )
+            assert scene.get("declared_uml"), scene
+            page.wait("!!document.querySelector('[aria-label=\"Declared UML views\"]')", timeout=10)
+            page.evaluate(
+                "document.querySelector('.react-flow__node-component')"
+                ".dispatchEvent(new MouseEvent('dblclick', {bubbles:true}))"
+            )
+            page.wait("!!document.querySelector('[data-id=\"component:billing\"]')", timeout=10)
+            page.wait("!!document.querySelector('[data-id=\"component:orders\"]')", timeout=10)
+            page.wait("document.querySelectorAll('.react-flow__edge').length > 0", timeout=10)
+            page.screenshot(root / "test-artifacts" / "uml-components.png")
+            page.evaluate(
+                'document.querySelector(\'[aria-label="Declared UML views"] '
+                "button:nth-of-type(2)').click()"
+            )
+            page.wait("!!document.querySelector('[data-id=\"gateway\"]')", timeout=10)
+            text = page.evaluate("document.querySelector('.flow-stage').innerText")
+            assert "shop.Gateway.accept" in text and "item: shop.Thing" in text
+            assert "signature not declared" in text
+            assert "item: type not declared" in text and "return not declared" in text
+            assert "realizes" in text
+            page.screenshot(root / "test-artifacts" / "uml-interfaces.png")
+            page.evaluate(
+                'document.querySelector(\'[aria-label="Declared UML views"] '
+                "button:nth-of-type(3)').click()"
+            )
+            page.wait("!!document.querySelector('[data-id=\"thing\"]')", timeout=10)
+            text = page.evaluate("document.querySelector('.flow-stage').innerText")
+            assert "shop.Thing.amount" in text and "decimal.Decimal" in text
+            page.screenshot(root / "test-artifacts" / "uml-classes.png")
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.communicate(timeout=10)

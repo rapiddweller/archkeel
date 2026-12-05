@@ -340,6 +340,12 @@ def publish_target(
         "edges": [],
         "requires": [dict(row, origin="declared") for row in contract.requires],
     }
+    uml = None
+    if contract.nodes is not None:
+        root_node = as_object(contract.nodes[".archkeel.json"], "root node")
+        if root_node.get("declarations") is not None:
+            declarations = as_object(root_node["declarations"], "root declarations")
+            uml = declarations.get("uml")
 
     def build(connection: sqlite3.Connection) -> None:
         populate(
@@ -353,5 +359,7 @@ def publish_target(
                 dict(contract.declarations) if contract.declarations is not None else None
             ),
         )
+        connection.execute("CREATE TABLE declared_uml(body TEXT NOT NULL)")
+        connection.execute("INSERT INTO declared_uml VALUES (?)", (json.dumps(uml),))
 
     publish_snapshot(path, identity, build, "not collected")
