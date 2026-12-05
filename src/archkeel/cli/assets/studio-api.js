@@ -86,7 +86,8 @@ function isEdge(value) {
     return optionalString(value.fact_id) && optionalString(value.title) && optionalString(value.expression) &&
         optionalString(value.declaration) && optionalString(value.reason) && optionalString(value.rationale) &&
         optionalString(value.schema) && optionalString(value.aggregate_id) && optionalString(value.evidence_class) &&
-        (value.provenance === undefined || value.provenance === "observed" || (isRecord(value.provenance) &&
+        (value.provenance === undefined || value.provenance === "observed" || (value.kind === "interface" &&
+            value.resolution === "declared" && isRecord(value.provenance) &&
             value.provenance.kind === "declared" && typeof value.provenance.document === "string" &&
             typeof value.provenance.contract_digest === "string" &&
             typeof value.provenance.declaration_id === "string")) &&

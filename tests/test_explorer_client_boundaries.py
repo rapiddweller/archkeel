@@ -96,6 +96,13 @@ assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2),
 await rejects(() => fetchMapPage("system", "components", null, 2), {
   ...map, edges: [{ ...declared, provenance: { kind: "declared" } }], edge_total: 1,
 });
+// Only a declared interface edge may carry that record.
+await rejects(() => fetchMapPage("system", "components", null, 2), {
+  ...map, edges: [{ ...declared, kind: "call" }], edge_total: 1,
+});
+await rejects(() => fetchAggregate("a", 1), {
+  items: [{ ...edge, provenance: declared.provenance }], next_cursor: null, origin_counts: [],
+});
 assert.equal((await accepts(() => fetchMapPage("system", "hierarchy", null, 2), {
   ...map, view: "hierarchy", total: null, coverage: { total: null },
 })).total, null);
