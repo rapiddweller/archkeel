@@ -17,6 +17,7 @@ use crate::policy::revision::ContractRevision;
 use crate::policy::scope::{
     provenance_paths, record_ids, scope_key, scoped_contract, unsupported_fields,
 };
+use crate::Node;
 
 record!(
     pub(crate),
@@ -62,6 +63,9 @@ record!(
         /// The revision of the files read for a directory contract tree.
         #[serde(skip_serializing_if = "Option::is_none")]
         revision: Option<ContractRevision>,
+        /// The parsed directory nodes, keyed by their repository-relative file paths.
+        #[serde(skip)]
+        directory_nodes: Option<BTreeMap<String, Node>>,
     }
 );
 
@@ -264,6 +268,7 @@ pub(crate) fn finish(
         comparison_digest,
         comparison,
         revision,
+        directory_nodes: None,
     }
 }
 

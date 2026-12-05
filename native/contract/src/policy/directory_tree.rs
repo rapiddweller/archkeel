@@ -44,6 +44,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map_err(|failure| read_error(NODE_FILE, failure))?
         .ok_or(TreeError::MissingRoot)?;
     let root = parse_node(&bytes).map_err(|error| node_error(NODE_FILE, error))?;
+    let mut documents = BTreeMap::from([(NODE_FILE.to_owned(), root.clone())]);
     let digest = ContractDigest::of_bytes(&bytes);
     let located = locate(
         root.component,
@@ -53,7 +54,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         String::new(),
     );
     let mut nodes = vec![located];
-    walk(reader, &mut nodes)?;
+    walk(reader, &mut nodes, &mut documents)?;
     let root_ids = rule_declaration_ids(root.declarations.as_ref(), &root.rules);
     check_references(&nodes, &root_ids)?;
 
@@ -77,17 +78,22 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
     };
     let mut paths = provenance_paths(&root);
     paths.extend(files.keys().cloned());
-    let tree = finish(
+    let mut tree = finish(
         root,
         mounts,
         paths,
         Some(ContractRevision::from_digests(files)),
     );
     check_policy(tree.comparison()).map_err(|error| node_error(NODE_FILE, error))?;
+    tree.directory_nodes = Some(documents);
     Ok(tree)
 }
 
-fn walk(reader: &impl TreeReader, nodes: &mut Vec<LocatedComponent>) -> Result<(), TreeError> {
+fn walk(
+    reader: &impl TreeReader,
+    nodes: &mut Vec<LocatedComponent>,
+    documents: &mut BTreeMap<String, crate::Node>,
+) -> Result<(), TreeError> {
     let mut pending = Vec::new();
     if let Some(root) = nodes.first() {
         enqueue(reader, &mut pending, "", &root.key, 1)?;
@@ -103,6 +109,7 @@ fn walk(reader: &impl TreeReader, nodes: &mut Vec<LocatedComponent>) -> Result<(
             }
             let node = parse_node_at(&bytes, false).map_err(|error| node_error(&file, error))?;
             let digest = ContractDigest::of_bytes(&bytes);
+            documents.insert(file.clone(), node.clone());
             let located = locate(node.component, dir.path.clone(), file, digest, dir.owner);
             dir.owner = located.key.clone();
             nodes.push(located);

@@ -76,6 +76,54 @@ fn shop() -> MemoryTree {
 }
 
 #[test]
+fn assembled_tree_retains_original_nodes_and_presence() {
+    let mut repo = shop();
+    let mut root = node("shop");
+    root["rules"] = json!([]);
+    root["public"] = json!(null);
+    root["requires"] = json!([
+        {"component": "billing", "rationale": "Charge the order."},
+        {"component": "orders", "rationale": "Read orders.", "through": []}
+    ]);
+    repo.add("", root);
+    let tree = assemble_directory_tree(&repo).unwrap();
+    let documents = tree.directory_nodes().as_ref().unwrap();
+    assert_eq!(
+        documents.len(),
+        tree.revision().as_ref().unwrap().files().len()
+    );
+    let root = &documents[NODE_FILE];
+    assert_eq!(*root.presence().rules(), crate::FieldPresence::Value);
+    assert_eq!(*root.presence().public(), crate::FieldPresence::Null);
+    assert_eq!(
+        *root.presence().requirements()[0].through(),
+        crate::FieldPresence::Missing
+    );
+    assert_eq!(
+        *root.presence().requirements()[1].through(),
+        crate::FieldPresence::Value
+    );
+    assert_eq!(root.component().path(), &None);
+    assert_eq!(
+        documents["z-orders/subfolder/billing-ui/.archkeel.json"]
+            .component()
+            .id()
+            .as_text(),
+        "billing"
+    );
+}
+
+#[test]
+fn legacy_canonical_bytes_are_not_a_directory_node_serializer() {
+    let tree = assemble_directory_tree(&shop()).unwrap();
+    let bytes = crate::canonical_bytes(tree.root());
+    assert_eq!(
+        crate::parse_node(&bytes).unwrap_err().kind,
+        ErrorKind::Version
+    );
+}
+
+#[test]
 fn assembles_three_levels_without_a_component_for_the_gap() {
     let repo = shop();
     let tree = assemble_directory_tree(&repo).unwrap();
