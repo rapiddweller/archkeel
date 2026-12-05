@@ -16,6 +16,8 @@ use serde::Serialize;
 #[derive(Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ContractResult {
+    #[schemars(extend("const" = "archkeel-core-contract-2"))]
+    pub(crate) schema_version: &'static str,
     pub(crate) outcome: Outcome,
     pub(crate) contract_schema: Option<&'static str>,
     pub(crate) contract: Option<archkeel_contract::Contract>,
@@ -159,7 +161,7 @@ mod tests {
     #[test]
     fn committed_schema_matches_contract_projection() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../schema/archkeel-core-contract-1.schema.json");
+            .join("../../schema/archkeel-core-contract-2.schema.json");
         assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), text());
     }
 
@@ -167,7 +169,7 @@ mod tests {
     #[ignore = "writes the contract result schema"]
     fn write_contract_schema() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../schema/archkeel-core-contract-1.schema.json");
+            .join("../../schema/archkeel-core-contract-2.schema.json");
         std::fs::write(path, text()).unwrap();
     }
 }

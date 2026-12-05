@@ -229,7 +229,13 @@ fn check_policy(contract: &Contract) -> Parsed<()> {
     check_interface_budgets(components, rules, facades, pairs)?;
     if let Some(declarations) = declarations {
         if let Some(target) = &declarations.uml {
-            check_declared_graph(components, rules, declarations, target)?;
+            check_declared_graph(
+                components,
+                rules,
+                declarations,
+                target,
+                crate::graph::ComponentOrigin::Directory,
+            )?;
         }
     }
     Ok(())

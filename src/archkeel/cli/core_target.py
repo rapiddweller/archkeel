@@ -250,7 +250,7 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
     """Request the contract tree from the installed Core, without a collector."""
     request = {
         "protocol": SCAN_PROTOCOL,
-        "mode": "contract",
+        "mode": "contract_v2",
         "root": str(root),
         "config": "archkeel.toml",
         "discover_root": False,

@@ -39,7 +39,7 @@ fn put(dir: &Path, node: &Value) {
 
 fn read(root: &Path) -> Value {
     let mut request = request(root);
-    request["mode"] = json!("contract");
+    request["mode"] = json!("contract_v2");
     let before = COLLECTION_STARTS.get();
     let eval_before = archkeel_eval::rule_execution_count();
     let mut out = Vec::new();
@@ -51,6 +51,20 @@ fn read(root: &Path) -> Value {
     assert!(response.get("frame").is_none());
     assert!(response.get("verdict").is_none());
     response
+}
+
+#[test]
+fn legacy_contract_operation_is_refused() {
+    let root = folder("legacy-operation");
+    let mut request = request(&root.0);
+    request["mode"] = json!("contract");
+    let mut out = Vec::new();
+    let (code, error) = crate::write_scan(request.to_string().as_bytes(), &mut out);
+    assert_eq!(code, 2);
+    assert!(out.is_empty());
+    let refusal: Value = serde_json::from_str(&error.unwrap().to_string()).unwrap();
+    assert_eq!(refusal["protocol"], "archkeel-core-refusal-1");
+    assert!(refusal["reason"].as_str().unwrap().contains("contract_v2"));
 }
 
 #[test]

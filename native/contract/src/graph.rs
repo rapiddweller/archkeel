@@ -237,12 +237,22 @@ fn physical_ids(rules: &[Rule]) -> Vec<ItemId> {
     layouts.chain(externals).collect()
 }
 
+/// The grammar that owns the component declarations.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ComponentOrigin {
+    /// The component is declared in a versioned contract.
+    Contract,
+    /// The component is declared in a directory node.
+    Directory,
+}
+
 /// `declared_graph`: build the declared graph of a contract with a UML Target and check it.
 pub(crate) fn check_declared_graph(
     components: &[Component],
     rules: &[Rule],
     declarations: &Declarations,
     target: &Target,
+    origin: ComponentOrigin,
 ) -> Parsed<()> {
     intent_checks(target)?;
     let lifecycle = components
@@ -269,6 +279,12 @@ pub(crate) fn check_declared_graph(
             .collect(),
         relationships: target.relationships.clone(),
         scopes: target.scopes.clone(),
+        directory_owners: if origin == ComponentOrigin::Directory {
+            components.len()
+        } else {
+            0
+        },
+        directory_requirements: 0,
         physical_ids: physical_ids(rules),
         api_ids: api.iter().map(|selector| public_api_id(selector)).collect(),
         api_without_provenance: !api.is_empty() && declarations.public_api_provenance.is_empty(),
@@ -288,6 +304,9 @@ pub(crate) fn check_declared_graph(
         validate(&graph)?;
     }
     let mut edges = requirements(components);
+    if origin == ComponentOrigin::Directory {
+        graph.directory_requirements = edges.len();
+    }
     edges.append(&mut graph.relationships);
     graph.relationships = edges;
     validate(&graph)

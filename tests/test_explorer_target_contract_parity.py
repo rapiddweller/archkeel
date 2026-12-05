@@ -46,7 +46,7 @@ def _sample(schema, root, path):
 
 
 def test_behavioral_contract_decoder_preserves_every_schema_property(tmp_path, monkeypatch):
-    path = Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json"
+    path = Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json"
     schema = json.loads(path.read_text())
     document = _sample(schema, schema, "contract")
     issue = document["issues"][0]
@@ -60,7 +60,11 @@ def test_behavioral_contract_decoder_preserves_every_schema_property(tmp_path, m
     decoded = core_target.read_contract(tmp_path, Path("/core"))
     actual = json.loads(json.dumps(asdict(decoded)))
     # Outcome selects the result type. Issues are empty for a completed result.
-    consumed = {"outcome": "selects completed or refused", "issues": "empty on completion"}
+    consumed = {
+        "schema_version": "response version",
+        "outcome": "selects completed or refused",
+        "issues": "empty on completion",
+    }
     expected = {key: value for key, value in document.items() if key not in consumed}
     assert actual == expected
 

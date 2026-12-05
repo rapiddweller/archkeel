@@ -103,6 +103,7 @@ def test_scanned_artifacts_keep_measured_counts(tmp_path: Path, verified: bool) 
 def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatch) -> None:
     request_log = []
     result = {
+        "schema_version": "archkeel-core-contract-2",
         "outcome": "completed",
         "contract_schema": None,
         "contract": None,
@@ -173,7 +174,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
             "coupling_budgets": 4,
         },
     }
-    schema = Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json"
+    schema = Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json"
     validate(result, json.loads(schema.read_text()))
 
     def exchange(binary, command, payload, **kwargs):
@@ -214,7 +215,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
     path = tmp_path / "target.sqlite"
     identity = SnapshotIdentity("rev", "cache-policy", "source")
     core_target.publish_target(path, tmp_path, identity, contract)
-    assert [entry[1]["mode"] for entry in request_log] == ["contract"]
+    assert [entry[1]["mode"] for entry in request_log] == ["contract_v2"]
     assert all(entry[0] == "scan" for entry in request_log)
     overview = query(path, tmp_path, "overview", {})
     assert overview["artifact"]["contract_revision"] == "a" * 64
@@ -237,6 +238,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
 @pytest.mark.parametrize("violation", ["missing", "extra", "type", "nested_extra"])
 def test_contract_result_rejects_schema_violations(tmp_path: Path, monkeypatch, violation) -> None:
     document = {
+        "schema_version": "archkeel-core-contract-2",
         "outcome": "completed",
         "contract_schema": None,
         "contract": None,
@@ -366,14 +368,13 @@ def test_real_core_refuses_invalid_node(tmp_path: Path, core_binary: Path) -> No
     assert refused.value.issues[0]["kind"] == "invalid_node"
 
 
-def test_real_core_reports_missing_component_provenance_for_uml(
-    tmp_path: Path, core_binary: Path
-) -> None:
+def test_real_core_reads_uml_and_checks_its_provenance(tmp_path: Path, core_binary: Path) -> None:
     node = {
         "schema": "archkeel-contract-5",
         "id": "shop",
         "responsibilities": ["Sell orders."],
         "forbidden_responsibilities": [],
+        "requires": [{"component": "billing", "rationale": "Charge orders."}],
         "declarations": {
             "uml": {
                 "schema_version": "1.3.0",
@@ -386,16 +387,72 @@ def test_real_core_reports_missing_component_provenance_for_uml(
                         "presence": "planned",
                         "responsibilities": ["Represent a thing."],
                         "provenance": ["design.md"],
+                    },
+                    {
+                        "id": "submit",
+                        "kind": "function",
+                        "qualified_name": "shop.submit",
+                        "language": "python",
+                        "presence": "planned",
+                        "responsibilities": ["Submit an order."],
+                        "provenance": ["design.md"],
+                    },
+                ],
+                "relationships": [
+                    {
+                        "id": "relation",
+                        "kind": "references",
+                        "source_id": "submit",
+                        "target_id": "thing",
+                        "provenance": ["design.md"],
+                    }
+                ],
+                "scopes": [
+                    {
+                        "scope_id": "thing",
+                        "mode": "open",
+                        "rationale": "Open scope.",
+                        "entity_kinds": ["method"],
+                        "provenance": ["design.md"],
                     }
                 ],
             }
         },
     }
     (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    child = {
+        "schema": "archkeel-contract-5",
+        "id": "billing",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+    }
+    (tmp_path / "billing").mkdir()
+    (tmp_path / "billing" / ".archkeel.json").write_text(json.dumps(child), encoding="utf-8")
+    try:
+        result = core_target.read_contract(tmp_path.resolve(), core_binary)
+    except core_target.TargetRefused as error:
+        pytest.fail(str(error.issues))
+    assert result.nodes == {".archkeel.json": node, "billing/.archkeel.json": child}
+    node["declarations"]["uml"]["entities"][0]["provenance"] = []
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
     with pytest.raises(core_target.TargetRefused) as refused:
         core_target.read_contract(tmp_path.resolve(), core_binary)
     assert refused.value.issues[0]["kind"] == "invalid_node"
     assert "Target needs independent provenance" in refused.value.issues[0]["message"]
+    node["declarations"]["uml"]["entities"][0]["provenance"] = ["design.md"]
+    node["declarations"]["uml"]["relationships"][0]["provenance"] = []
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    with pytest.raises(core_target.TargetRefused) as refused:
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+    assert "Target needs independent provenance" in refused.value.issues[0]["message"]
+    node["declarations"]["uml"]["relationships"][0]["provenance"] = ["design.md"]
+    node["declarations"]["uml"]["scopes"][0]["provenance"] = []
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    with pytest.raises(core_target.TargetRefused) as refused:
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+    assert (
+        "Target completeness needs rationale and provenance" in refused.value.issues[0]["message"]
+    )
     node["provenance"] = ["design.md"]
     (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
     with pytest.raises(core_target.TargetRefused) as refused:
@@ -462,11 +519,199 @@ def test_node_schema_rejects_invalid_rule_from_core(
         core_target.read_contract(tmp_path.resolve(), core_binary)
 
 
+def test_new_reader_rejects_old_response_version(
+    tmp_path: Path, core_binary: Path, monkeypatch
+) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "shop",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    exchange = core_target.exchange
+
+    def old_response(*args, **kwargs):
+        raw, status = exchange(*args, **kwargs)
+        document = json.loads(raw)
+        document["schema_version"] = "archkeel-core-contract-1"
+        return json.dumps(document).encode(), status
+
+    monkeypatch.setattr(core_target, "exchange", old_response)
+    with pytest.raises(CoreError, match="schema"):
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+
+
+@pytest.mark.parametrize("components", [[], None, ["shop", "shop"]])
+def test_node_schema_rejects_invalid_layer_components(
+    tmp_path: Path, core_binary: Path, monkeypatch, components
+) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "shop",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "rules": [
+            {
+                "id": "layers",
+                "kind": "layer_order",
+                "rationale": "Order layers.",
+                "decided_by": "architect",
+                "provenance": ["design.md"],
+                "layers": ["app"],
+                "components": ["shop"],
+            }
+        ],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    exchange = core_target.exchange
+
+    def corrupt(*args, **kwargs):
+        raw, status = exchange(*args, **kwargs)
+        document = json.loads(raw)
+        document["nodes"][".archkeel.json"]["rules"][0]["components"] = components
+        return json.dumps(document).encode(), status
+
+    monkeypatch.setattr(core_target, "exchange", corrupt)
+    with pytest.raises(CoreError, match="schema"):
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+
+
+def test_node_schema_rejects_empty_layer_name(
+    tmp_path: Path, core_binary: Path, monkeypatch
+) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "shop",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "rules": [
+            {
+                "id": "layers",
+                "kind": "layer_order",
+                "rationale": "Order layers.",
+                "decided_by": "architect",
+                "provenance": ["design.md"],
+                "layers": ["app"],
+            }
+        ],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    exchange = core_target.exchange
+
+    def corrupt(*args, **kwargs):
+        raw, status = exchange(*args, **kwargs)
+        document = json.loads(raw)
+        document["nodes"][".archkeel.json"]["rules"][0]["layers"] = [""]
+        return json.dumps(document).encode(), status
+
+    monkeypatch.setattr(core_target, "exchange", corrupt)
+    with pytest.raises(CoreError, match="schema"):
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+
+
+@pytest.mark.parametrize("include", [[], ["../outside"], ["src/x**y"]])
+def test_node_schema_rejects_invalid_file_patterns(
+    tmp_path: Path, core_binary: Path, monkeypatch, include
+) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "shop",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "rules": [
+            {
+                "id": "size",
+                "kind": "file_size",
+                "rationale": "Limit size.",
+                "decided_by": "architect",
+                "provenance": ["design.md"],
+                "source": {"include": ["src/**"]},
+                "max_lines": 500,
+            }
+        ],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    exchange = core_target.exchange
+
+    def corrupt(*args, **kwargs):
+        raw, status = exchange(*args, **kwargs)
+        document = json.loads(raw)
+        document["nodes"][".archkeel.json"]["rules"][0]["source"]["include"] = include
+        return json.dumps(document).encode(), status
+
+    monkeypatch.setattr(core_target, "exchange", corrupt)
+    with pytest.raises(CoreError, match="schema"):
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+
+
+def test_node_schema_rejects_empty_budget_provenance(
+    tmp_path: Path, core_binary: Path, monkeypatch
+) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "shop",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "declarations": {
+            "measurement_budgets": [{"name": "cycle_edges", "provenance": ["design.md"]}]
+        },
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    exchange = core_target.exchange
+
+    def corrupt(*args, **kwargs):
+        raw, status = exchange(*args, **kwargs)
+        document = json.loads(raw)
+        document["nodes"][".archkeel.json"]["declarations"]["measurement_budgets"][0][
+            "provenance"
+        ] = []
+        return json.dumps(document).encode(), status
+
+    monkeypatch.setattr(core_target, "exchange", corrupt)
+    with pytest.raises(CoreError, match="schema"):
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("id", "invalid/name"),
+        ("responsibilities", ["same", "same"]),
+        ("responsibilities", ["  "]),
+        ("scan", {"language": "python", "roots": [], "namespace": "shop"}),
+        ("scan", {"language": "python", "roots": ["../outside"], "namespace": "shop"}),
+        ("scan", {"language": "python", "roots": ["src"], "namespace": "shop", "tsconfig": None}),
+    ],
+)
+def test_node_schema_rejects_invalid_node_fields(
+    tmp_path: Path, core_binary: Path, monkeypatch, field, value
+) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "shop",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    exchange = core_target.exchange
+
+    def corrupt(*args, **kwargs):
+        raw, status = exchange(*args, **kwargs)
+        document = json.loads(raw)
+        document["nodes"][".archkeel.json"][field] = value
+        return json.dumps(document).encode(), status
+
+    monkeypatch.setattr(core_target, "exchange", corrupt)
+    with pytest.raises(CoreError, match="schema"):
+        core_target.read_contract(tmp_path.resolve(), core_binary)
+
+
 def test_node_schema_accepts_nested_uml_presence() -> None:
     from archkeel.cli.core_schema import _problem
 
     schema = json.loads(
-        (Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json").read_text()
+        (Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json").read_text()
     )
     node = {
         "schema": "archkeel-contract-5",
@@ -511,11 +756,11 @@ def test_node_schema_accepts_nested_uml_presence() -> None:
 
 
 def test_contract_decoder_covers_schema_properties() -> None:
-    path = Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json"
+    path = Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json"
     schema = json.loads(path.read_text())
     assert set(schema["properties"]) == {
         field.name for field in fields(core_target.ContractResult)
-    } | {"outcome", "issues"}
+    } | {"schema_version", "outcome", "issues"}
     for name in (
         "Component",
         "Require",
@@ -553,6 +798,7 @@ def test_contract_result_rejects_repeated_json_keys(tmp_path: Path, monkeypatch)
 
 def test_contract_reader_rejects_a_32_mib_digest(tmp_path: Path, monkeypatch) -> None:
     document = {
+        "schema_version": "archkeel-core-contract-2",
         "outcome": "completed",
         "contract_schema": None,
         "contract": None,
@@ -577,6 +823,7 @@ def test_contract_reader_rejects_a_32_mib_digest(tmp_path: Path, monkeypatch) ->
 @pytest.mark.parametrize("digest", ["a" * 63, "g" * 64, "A" * 64])
 def test_contract_reader_rejects_invalid_digests(tmp_path: Path, monkeypatch, digest: str) -> None:
     document = {
+        "schema_version": "archkeel-core-contract-2",
         "outcome": "completed",
         "contract_schema": None,
         "contract": None,
@@ -608,7 +855,7 @@ def test_oversized_core_result_is_refused_without_artifact(tmp_path, monkeypatch
     binary = tmp_path / "core"
     if kind == "large_digest":
         body = (
-            "doc={'outcome':'completed','revision':{'digest':'a'*(32<<20),'files':{}},"
+            "doc={'schema_version':'archkeel-core-contract-2','outcome':'completed','revision':{'digest':'a'*(32<<20),'files':{}},"
             "'contract':None,'nodes':None,'contract_schema':None,'git_head':None,'dirty':None,"
             "'declarations':None,'issues':[],'components':[],'requires':[],'layers':[],'rules':[]}\n"
             "sys.stdout.write(json.dumps(doc))\n"
@@ -639,6 +886,7 @@ def test_refused_contract_never_publishes(tmp_path: Path, monkeypatch, capsys, k
     request_log = []
     issue = {"kind": kind, "path": ".archkeel.json", "component_id": None, "message": "bad"}
     response = {
+        "schema_version": "archkeel-core-contract-2",
         "outcome": "refused",
         "contract_schema": None,
         "contract": None,
@@ -666,7 +914,7 @@ def test_refused_contract_never_publishes(tmp_path: Path, monkeypatch, capsys, k
     result = json.loads(capsys.readouterr().out)
     assert result["issues"] == [issue]
     assert not list(cache.rglob("*.sqlite3"))
-    assert [request["mode"] for _, request in request_log] == ["contract"]
+    assert [request["mode"] for _, request in request_log] == ["contract_v2"]
 
 
 def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) -> None:
@@ -676,6 +924,7 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
     binary.write_bytes(b"core")
     requests = []
     response = {
+        "schema_version": "archkeel-core-contract-2",
         "outcome": "completed",
         "contract_schema": None,
         "contract": None,
@@ -714,7 +963,7 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(core_target, "exchange", exchange)
     explorer_mcp.main()
-    assert [request["mode"] for _, request in requests] == ["contract"]
+    assert [request["mode"] for _, request in requests] == ["contract_v2"]
 
 
 @pytest.mark.parametrize("command", ["studio", "explore"])
@@ -725,6 +974,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     binary.write_bytes(b"core")
     requests = []
     response = {
+        "schema_version": "archkeel-core-contract-2",
         "outcome": "completed",
         "contract_schema": None,
         "contract": None,
@@ -769,4 +1019,4 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["root"] == str(root)
-    assert [request["mode"] for _, request in requests] == ["contract"]
+    assert [request["mode"] for _, request in requests] == ["contract_v2"]
