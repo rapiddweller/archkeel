@@ -216,6 +216,9 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
             if name == "target-shop":
                 assert all(item in text for item in ("cli", "render", "store", "model"))
                 assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") > 0
+                store = page.evaluate(
+                    "document.querySelector('[data-id=\"component:store\"]').innerText"
+                )
                 edges = page.evaluate(
                     """[...document.querySelectorAll('.react-flow__edge')].map(e =>
                     [e.dataset.id, e.getAttribute('aria-label')])"""
@@ -229,6 +232,16 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                     edge = published[edge_id]
                     assert edge["drawn"] and edge["kind"] == "requires"
                     assert label == f"Edge from {edge['source']} to {edge['target']}"
+                assert page.evaluate(
+                    "[...document.querySelectorAll('.react-flow__edge-path')]"
+                    ".every(e => getComputedStyle(e).strokeDasharray !== 'none')"
+                )
+                assert page.evaluate("document.querySelectorAll('marker .arrow').length > 0")
+                assert page.evaluate(
+                    "document.querySelectorAll('marker .arrowclosed').length === 0"
+                )
+                assert "Published names" in store and "shop.store:save" in store
+                assert "○" not in store
                 page.evaluate(
                     "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
                 )

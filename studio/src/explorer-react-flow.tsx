@@ -25,8 +25,10 @@ function Component({ data }: NodeProps<ComponentNode>) {
     <Handle type="target" position={Position.Left} />
     <div className="uml-stereotype">«component»{item.is_planned ? " · planned" : ""}</div>
     <strong className="uml-name">{item.display_name ?? item.name}</strong>
-    {(item.public_names ?? []).map((name) => <div key={name.identity} className="flow-port">○ {name.display_name}</div>)}
-    {(Array.isArray(item.planned) ? item.planned : []).map((name) => <div key={name} className="flow-port">○ {name} · planned</div>)}
+    {!!item.public_names?.length && <div className="flow-names-label">Published names · kind not established</div>}
+    {(item.public_names ?? []).map((name) => <div key={name.identity} className="flow-name">{name.display_name}</div>)}
+    {Array.isArray(item.planned) && item.planned.length > 0 && <div className="flow-names-label">Planned names · kind not established</div>}
+    {(Array.isArray(item.planned) ? item.planned : []).map((name) => <div key={name} className="flow-name">{name}</div>)}
     <Handle type="source" position={Position.Right} />
   </div>;
 }
@@ -52,7 +54,7 @@ export async function prepareTargetFlow(response: MapResponse): Promise<DiagramN
     .filter((item) => (groups.has(item.parent ?? "") ? item.parent : response.parent) === parent)
     .map((item) => groups.has(item.id)
       ? { id: item.id, children: branch(item.id), layoutOptions: { "elk.padding": "[top=40,left=20,bottom=20,right=20]" } }
-      : { id: item.id, width: 220, height: 80 + 20 * ((item.public_names?.length ?? 0) + (Array.isArray(item.planned) ? item.planned.length : 0)) });
+      : { id: item.id, width: 220, height: 100 + 20 * ((item.public_names?.length ?? 0) + (Array.isArray(item.planned) ? item.planned.length : 0)) });
   const graph = await window.ArchkeelReportPlacement.layout({
     id: response.parent,
     layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.hierarchyHandling": "INCLUDE_CHILDREN" },
@@ -124,7 +126,7 @@ export function paintTargetFlow(host: HTMLElement, response: MapResponse, action
   const edges: DiagramEdge[] = response.edges.flatMap((relation) =>
     relation.drawn && relation.target !== null && ids.has(relation.source) && ids.has(relation.target) && kinds.includes(relation.kind)
       ? [{ id: relation.id, source: relation.source, target: relation.target, label: relation.title ?? relation.kind,
-        markerEnd: { type: MarkerType.ArrowClosed }, data: { relation } }] : []);
+        markerEnd: { type: MarkerType.Arrow }, style: { strokeDasharray: "6 4" }, data: { relation } }] : []);
   root.render(<Diagram response={response} actions={actions} initialNodes={nodes} initialEdges={edges} />);
   return new Set(edges.map((edge) => edge.id));
 }
