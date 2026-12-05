@@ -28,7 +28,7 @@ from .core_schema import check_contract
 from .native_scan import SCAN_PROTOCOL, exchange
 
 _CONTRACT_RESPONSE_BYTES = 64 << 20
-_CONTRACT_TEXT_CHARS = 1 << 20
+_CONTRACT_TEXT_CHARS = _CONTRACT_RESPONSE_BYTES
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 

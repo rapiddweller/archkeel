@@ -111,14 +111,17 @@ impl ContractDirectories {
         let mut children = Vec::new();
         while let Some(entry) = entries.read() {
             let entry = entry.map_err(|_| Unreadable)?;
-            let name = entry.file_name().to_str().map_err(|_| Unreadable)?;
-            if matches!(name, "." | "..") {
+            let name = entry.file_name();
+            if matches!(name.to_bytes(), b"." | b"..") {
                 continue;
             }
             let left = self.entries_left.get().checked_sub(1).ok_or(TooMany)?;
             self.entries_left.set(left);
             let stat = statat(&handle, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Unreadable)?;
-            if FileType::from_raw_mode(stat.st_mode) == FileType::Directory && name != ".git" {
+            if FileType::from_raw_mode(stat.st_mode) == FileType::Directory
+                && name.to_bytes() != b".git"
+            {
+                let name = name.to_str().map_err(|_| Unreadable)?;
                 children.push(if path.is_empty() {
                     name.to_owned()
                 } else {
@@ -158,8 +161,33 @@ fn relative(path: &str) -> bool {
 mod tests {
     use super::*;
     use crate::repository::tests::scratch;
+    #[cfg(target_os = "linux")]
+    use std::ffi::OsStr;
     use std::fs;
+    #[cfg(target_os = "linux")]
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn non_utf8_files_do_not_block_directory_discovery() {
+        let root = scratch("contract-non-utf8-file");
+        fs::write(root.join(OsStr::from_bytes(b"file-\xff")), b"data").unwrap();
+        fs::create_dir(root.join("child")).unwrap();
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        assert_eq!(files.child_dirs(""), Ok(vec!["child".to_owned()]));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn non_utf8_directories_are_not_silently_omitted() {
+        let root = scratch("contract-non-utf8-directory");
+        fs::create_dir(root.join(OsStr::from_bytes(b"dir-\xff"))).unwrap();
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        assert_eq!(files.child_dirs(""), Err(Unreadable));
+    }
 
     #[test]
     fn root_handle_does_not_follow_a_replacement() {

@@ -271,6 +271,25 @@ def test_target_accepts_full_contract_from_core(core_binary: Path) -> None:
     assert len(result.components) == 5
 
 
+def test_target_accepts_large_provenance_from_core(tmp_path: Path, core_binary: Path) -> None:
+    node = {
+        "schema": "archkeel-contract-5",
+        "id": "root",
+        "responsibilities": [],
+        "forbidden_responsibilities": [],
+        "rules": [{
+            "id": "cycles",
+            "kind": "no_component_cycles",
+            "rationale": "Avoid cycles.",
+            "decided_by": "architect",
+            "provenance": ["a" * ((1 << 20) + 1)],
+        }],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
+    result = core_target.read_contract(tmp_path.resolve(), core_binary)
+    assert result.rules[0]["id"] == "cycles"
+
+
 def test_contract_decoder_covers_schema_properties() -> None:
     path = Path(__file__).parents[1] / "schema/archkeel-core-contract-1.schema.json"
     schema = json.loads(path.read_text())
@@ -368,7 +387,8 @@ def test_oversized_core_result_is_refused_without_artifact(tmp_path, monkeypatch
     if kind == "large_digest":
         body = (
             "doc={'outcome':'completed','revision':{'digest':'a'*(32<<20),'files':{}},"
-            "'issues':[],'components':[],'requires':[],'layers':[],'rules':[]}\n"
+            "'contract':None,'contract_schema':None,'git_head':None,'dirty':None,"
+            "'declarations':None,'issues':[],'components':[],'requires':[],'layers':[],'rules':[]}\n"
             "sys.stdout.write(json.dumps(doc))\n"
         )
     else:
@@ -380,7 +400,8 @@ def test_oversized_core_result_is_refused_without_artifact(tmp_path, monkeypatch
     assert core_only.run(["studio", "--target", "--root", str(root), "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
     assert result["refusal"]["kind"] == "core_error"
-    assert "limit" in result["refusal"]["message"]
+    expected = "invalid revision digest" if kind == "large_digest" else "limit"
+    assert expected in result["refusal"]["message"]
     assert not list(cache.rglob("*.sqlite3"))
 
 

@@ -1,7 +1,7 @@
 # AD-3011: Keep the typed tree before the display projection
 
-The Core contract operation reads the complete validated `ContractTree` before it builds the
-display result. Its response includes the typed contract and the directory grammar marker.
+The Core contract operation reads the validated `ContractTree` before it builds the display
+result. Its response includes the normalized typed contract and the directory grammar marker.
 It retains the existing display projection for Target. The display projection is not an
 authoring input: it omits rule and declaration fields.
 
@@ -11,6 +11,8 @@ The operation does not authorize the contract.
 We reject a second parser and an authoring path that reconstructs a contract from the display.
 The typed result is the existing Contract model, not the original JSON document. Parsing can
 normalize defaults and presence. The result is not a serializer for the directory grammar.
+It is not a complete Node document for editing. In particular, absent and empty `rules`,
+absent and null `public`, and absent and empty `through` are not distinguished.
 The `version` in the typed model names the rule feature version, not the directory grammar.
 The separate `contract_schema` field identifies the directory grammar.
 This change adds no authoring operation or writer.
@@ -28,5 +30,5 @@ lock and ordinary rename do not provide compare-and-swap. A writer must state th
 refuse platforms where it cannot meet its stated guarantee. Multi-file crash atomicity is not
 provided.
 
-`typed_read_keeps_rules_and_declarations_without_collection` checks the complete read.
+`typed_read_keeps_rules_and_declarations_without_collection` checks the normalized read.
 `typed_read_refuses_duplicate_ids_without_a_partial_tree` checks a refusal.
