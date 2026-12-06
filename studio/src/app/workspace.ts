@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
-import type { StudioArtifact } from "../studio-model.js";
+import type { StudioArtifact, StudioItem } from "../studio-model.js";
 import type { FacetId, Workspace } from "./contracts.js";
+import { fetchSearch } from "../studio-api.js";
 import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope } from "./map-scope.js";
 import {
-  beginScope, canOpenScope, failScope, facetRefusal, finishScope, initialScope, system, visibleFacet,
+  beginScope, canOpenScope, choose, failScope, facetRefusal, finishScope, initialScope, system, visibleFacet,
 } from "./workspace-state.js";
+
+const searchLimit = 50;
+const definitionFailed = "Could not open the published type definition.";
 
 export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspace {
   const { kind, contract_revision: revision } = artifact;
@@ -17,7 +21,9 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const [tree, setTree] = useState<ArchitectureTree | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [treeRequest, setTreeRequest] = useState(0);
-  const { request, target, view, scope, response, status, error, selection, interfaceId, edge, bundle } = state;
+  const {
+    request, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, reveal, back, revealError,
+  } = state;
   const loading = status === "loading";
 
   useEffect(() => {
@@ -58,11 +64,39 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
     return () => { current = false; };
   }, [active, loading, mode, request, target]);
 
+  useEffect(() => {
+    if (!reveal) return;
+    let current = true;
+    const { id, from, text } = reveal;
+    async function find(): Promise<StudioItem | undefined> {
+      if (text === undefined) {
+        return (await fetchSearch({ id, limit: 1 })).items.find(row => row.id === id && !row.stub);
+      }
+      const known = [...(response?.items ?? []), ...(response?.groups ?? []), ...(response?.stubs ?? []), ...(response?.scope_chain ?? [])];
+      return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit })).items.find(entry => entry.id === id);
+    }
+    function fail(text: string) {
+      if (current) setState(state => ({ ...state, reveal: null, revealError: { item: from.id, text } }));
+    }
+    async function run() {
+      let found: StudioItem | undefined;
+      try { found = await find(); }
+      catch { return fail(text === undefined ? definitionFailed : "Could not load the related item."); }
+      if (!current) return;
+      if (found) setState(state => choose(state, found, { back: text === undefined ? { from, to: id } : null }));
+      else fail(text === undefined ? definitionFailed : "The related item is not in the search results.");
+    }
+    void run();
+    return () => { current = false; };
+  }, [reveal, response]);
+
   const design = useDesignData({ mode, response, scope, tree, treeError, view, revision });
 
   return {
     artifact: kind, revision, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle,
     design,
+    back: back && selection?.id === back.to ? back.from : null,
+    revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     facet: response ? visibleFacet(response, kind, chosenFacet) : "structure",
     open(item) {
       if (mode === "design" && tree) {
@@ -70,11 +104,11 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
         else if (tree.children.get(item.id)?.length) {
           setState(state => beginScope(state, item, view === "system" ? "components" : "internal"));
         } else if (item.public?.length) setState(state => beginScope(state, item, "interface"));
-        else setState(state => ({ ...state, selection: item, interfaceId: null, edge: null, bundle: null }));
+        else setState(state => choose(state, item));
         return;
       }
       if (canOpenScope(item)) setState(state => beginScope(state, item));
-      else setState(state => ({ ...state, selection: item, interfaceId: null, edge: null, bundle: null }));
+      else setState(state => choose(state, item));
     },
     up(index) {
       setState(state => {
@@ -99,16 +133,25 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
       if (!modeRefusal(next, kind)) setMode(next);
     },
     select(item) {
-      setState(state => ({ ...state, selection: item, interfaceId: null, edge: null, bundle: null }));
+      setState(state => choose(state, item));
+    },
+    openDefinition(id) {
+      if (selection) setState(state => ({ ...state, reveal: { id, from: selection }, revealError: null }));
+    },
+    openRelated(id, name) {
+      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, text: name }, revealError: null }));
+    },
+    goBack() {
+      if (back) setState(state => choose(state, back.from));
     },
     selectInterface(id) {
       setState(state => ({ ...state, interfaceId: id, edge: null, bundle: null }));
     },
     selectEdge(edge) {
-      setState(state => ({ ...state, edge, bundle: null, selection: null, interfaceId: null }));
+      setState(state => choose(state, null, { edge }));
     },
     selectBundle(bundle) {
-      setState(state => ({ ...state, bundle, edge: null, selection: null, interfaceId: null }));
+      setState(state => choose(state, null, { bundle }));
     },
     retry() {
       setState(state => beginScope(state, state.target));

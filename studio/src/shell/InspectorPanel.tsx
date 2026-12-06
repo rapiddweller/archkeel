@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 type Panel = "inspector" | "contract";
 
@@ -7,6 +7,7 @@ export function InspectorPanel({ design, inspector, contract, hiddenOnSmallScree
 }) {
   const [chosen, setChosen] = useState<Panel>("inspector");
   const panel = design ? chosen : "inspector";
+  const tabs = { inspector: useRef<HTMLButtonElement>(null), contract: useRef<HTMLButtonElement>(null) };
   return <aside id="selection-details" className={`studio-right${hiddenOnSmallScreen ? " studio-mobile-hidden" : ""}`}
     aria-label="Inspector">
     <div className="studio-panel-tabs" role="tablist" aria-label="Inspector tabs" onKeyDown={event => {
@@ -15,12 +16,12 @@ export function InspectorPanel({ design, inspector, contract, hiddenOnSmallScree
       const next = event.key === "Home" ? "inspector" : event.key === "End" ? "contract"
         : panel === "inspector" ? "contract" : "inspector";
       setChosen(next);
-      document.getElementById(`studio-tab-${next}`)?.focus();
+      tabs[next].current?.focus();
     }}>
-      <button type="button" role="tab" id="studio-tab-inspector" aria-selected={panel === "inspector"}
+      <button type="button" role="tab" id="studio-tab-inspector" ref={tabs.inspector} aria-selected={panel === "inspector"}
         aria-controls="studio-inspector-content" tabIndex={panel === "inspector" ? 0 : -1}
         onClick={() => setChosen("inspector")}>Inspector</button>
-      {design ? <button type="button" role="tab" id="studio-tab-contract" aria-selected={panel === "contract"}
+      {design ? <button type="button" role="tab" id="studio-tab-contract" ref={tabs.contract} aria-selected={panel === "contract"}
         aria-controls="studio-inspector-content" tabIndex={panel === "contract" ? 0 : -1}
         onClick={() => setChosen("contract")}>Contract JSON</button> : null}
     </div>

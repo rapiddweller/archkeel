@@ -1,8 +1,5 @@
 import "./inspector.css";
-import { useLayoutEffect, useRef, useState } from "react";
 import type { InspectorProps } from "../app/contracts.js";
-import { fetchSearch } from "../studio-api.js";
-import type { StudioItem } from "../studio-model.js";
 import { errorType } from "../type-shape.js";
 import { Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
@@ -14,31 +11,9 @@ import { Planned, Surface } from "./Surface.js";
 import { Source } from "./Source.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
-export function Inspector({ item, edge, bundle, artifact, response, onSelect }: InspectorProps) {
-  const [back, setBack] = useState<{ from: StudioItem; to: string; snapshot: string }>();
-  const [linkError, setLinkError] = useState<{ item: string; snapshot: string }>();
-  const request = useRef(0);
-  useLayoutEffect(() => {
-    setBack(entry => entry?.to === item?.id && entry?.snapshot === response.snapshot ? entry : undefined);
-    setLinkError(entry => entry?.item === item?.id && entry?.snapshot === response.snapshot ? entry : undefined);
-    return () => { request.current++; };
-  }, [item?.id, response.snapshot]);
-  async function openType(id: string) {
-    if (!item) return;
-    const token = ++request.current;
-    setLinkError(undefined);
-    try {
-      const { items } = await fetchSearch({ id, limit: 1 });
-      if (request.current !== token) return;
-      const target = items.find(row => row.id === id && !row.stub);
-      if (!target) throw new Error("The definition is not in the reply.");
-      setBack({ from: item, to: id, snapshot: response.snapshot });
-      onSelect(target);
-    } catch {
-      if (request.current === token) setLinkError({ item: item.id, snapshot: response.snapshot });
-    }
-  }
-
+export function Inspector({
+  item, edge, bundle, artifact, response, backTo, revealError, onSelect, onOpenDefinition, onOpenRelated, onBack,
+}: InspectorProps) {
   if (!item && !edge && !bundle) return <aside aria-label="Inspector">Select an item or relation.</aside>;
   const details = item ? identity(item) : null;
   const source = item?.source || item?.declaration_evidence?.[0]?.reference;
@@ -46,7 +21,7 @@ export function Inspector({ item, edge, bundle, artifact, response, onSelect }: 
   const typeDefinition = item ? isTypeDefinition(item) : false;
   const error = errorType(item?.returns_shape, item?.returns_error_index);
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
-  const relationProps = { known, onSelect, coverage: response.coverage, artifact };
+  const relationProps = { onOpenRelated, coverage: response.coverage, artifact };
   const scoped = item && (item.kind === "component" || item.kind === "part" ||
     response.groups.some(group => group.id === item.id));
   const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;
@@ -58,21 +33,17 @@ export function Inspector({ item, edge, bundle, artifact, response, onSelect }: 
     </header>
     {bundle ? <Bundle key={`${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> :
       edge ? <Edge key={edge.id} edge={edge} origin={edge.origin} /> : item && <div key={item.id}>
-      {back?.to === item.id && back.snapshot === response.snapshot ? <button type="button" onClick={() => {
-        setBack(undefined);
-        onSelect(back.from);
-      }}>Back to {back.from.display_name ?? back.from.name}</button> : null}
-      {linkError?.item === item.id && linkError.snapshot === response.snapshot ?
-        <p role="alert">Could not open the published type definition.</p> : null}
+      {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
+      {revealError ? <p role="alert">{revealError}</p> : null}
       {callable ? <details open><summary>Operation</summary>
         {item.parameters?.length ? <ul>{item.parameters.map((parameter, index) => <li key={`${parameter.name}:${index}`}>
           {parameter.name}: <code><SignatureType shape={parameter.shape} text={parameter.annotation}
-            language={item.language} onLink={openType} /></code>
+            language={item.language} onLink={onOpenDefinition} /></code>
         </li>)}</ul> : item.parameters ? <p>No parameters are published.</p> :
           <p className="inspector-muted">Unknown: Parameters are not published.</p>}
         <p>Return: <code><SignatureType shape={item.returns_shape} text={item.returns}
-          language={item.language} onLink={openType} /></code></p>
-        {error ? <p>Error type: <code><SignatureType shape={error} language={item.language} onLink={openType} /></code></p> :
+          language={item.language} onLink={onOpenDefinition} /></code></p>
+        {error ? <p>Error type: <code><SignatureType shape={error} language={item.language} onLink={onOpenDefinition} /></code></p> :
           <p className="inspector-muted">Error type is not published separately.</p>}
         <p>Signature complete: {item.signature_complete === undefined ? "not published" : item.signature_complete ? "yes" : "no"}</p>
       </details> : null}
@@ -93,7 +64,7 @@ export function Inspector({ item, edge, bundle, artifact, response, onSelect }: 
         {item.forbidden_responsibilities === undefined ? <p className="inspector-muted">Unknown: Forbidden responsibilities are not published.</p> :
           item.forbidden_responsibilities.length ? <ul>{item.forbidden_responsibilities.map(text => <li key={text}>{text}</li>)}</ul> : <p>None (confirmed)</p>}
       </details> : null}
-      <ObservedSurface item={item} artifact={artifact} response={response} onSelect={onSelect} onLink={openType} />
+      <ObservedSurface item={item} artifact={artifact} response={response} onSelect={onSelect} onLink={onOpenDefinition} />
       {(item.kind === "component" || item.kind === "part") && <section><h3>Provided interfaces</h3>
         <Surface item={item} />
         {Array.isArray(item.planned) && <Planned names={item.planned} />}

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { fetchAggregate, fetchRelations, fetchSearch } from "../studio-api.js";
+import { fetchAggregate, fetchRelations } from "../studio-api.js";
 import type { ArtifactKind, StudioCoverage, StudioEdge, StudioItem } from "../studio-model.js";
 import { Relation } from "./Edge.js";
 import { currentReply, groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 
 type Kind = "requires" | "import" | "call" | "interface";
-export function Relations({ item, kind, direction, title, known, onSelect, coverage, artifact, projected }: {
-  item: StudioItem; kind: Kind; direction: "in" | "out"; title: string; known: StudioItem[];
-  onSelect(item: StudioItem): void; coverage?: StudioCoverage | null; artifact: ArtifactKind;
+export function Relations({ item, kind, direction, title, onOpenRelated, coverage, artifact, projected }: {
+  item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
+  onOpenRelated(id: string, name: string): void; coverage?: StudioCoverage | null; artifact: ArtifactKind;
   projected?: StudioEdge[];
 }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
@@ -36,15 +36,6 @@ export function Relations({ item, kind, direction, title, known, onSelect, cover
     });
   };
   useEffect(() => () => { token.current++; }, [item.id, kind, direction]);
-  const open = async (id: string, name: string) => {
-    const request = token.current;
-    try {
-      const found = known.find(entry => entry.id === id) ??
-        (await fetchSearch({ text: name, limit: PAGE_SIZE })).items.find(entry => entry.id === id);
-      if (!currentReply(request, token.current)) return;
-      if (found) onSelect(found); else setError("The related item is not in the search results.");
-    } catch { if (currentReply(request, token.current)) setError("Could not load the related item."); }
-  };
   const listed = mapEdges?.length ? mapEdges : edges;
   const state = sectionState({ loaded: onMap || loaded, loading, failed: error !== null, count: listed.length,
     hasMore: cursor !== null, complete: coverage?.complete === true && coverage.truncated !== true,
@@ -56,7 +47,7 @@ export function Relations({ item, kind, direction, title, known, onSelect, cover
     const id = direction === "in" ? edge.source : edge.target;
     const name = (direction === "in" ? edge.source_name : edge.target_name) ?? id;
     return <>
-      {id && name && <button onClick={() => void open(id, name)}>Select {name}</button>}
+      {id && name && <button onClick={() => onOpenRelated(id, name)}>Select {name}</button>}
       {kind === "call" && direction === "in" && <>
         {edge.evidence?.length ? <div>{edge.evidence.filter((site, index, sites) => sites.findIndex(other => other.path === site.path && other.line === site.line) === index)
           .map(site => <div key={`${site.path}:${site.line}`}>{site.path}:{site.line}</div>)}</div> :

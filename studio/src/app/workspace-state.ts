@@ -59,6 +59,18 @@ interface ScopeState {
   interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  /** A request to select an item that the page does not hold. A new command cancels it. */
+  reveal: Reveal | null;
+  /** The item to return to after `reveal` opened a type definition. */
+  back: { from: StudioItem; to: string } | null;
+  revealError: { item: string; text: string } | null;
+}
+
+// `text` set: find the endpoint of a relation by name. `text` absent: open the definition with this id.
+export interface Reveal {
+  id: string;
+  from: StudioItem;
+  text?: string;
 }
 
 export function initialScope(): ScopeState {
@@ -66,6 +78,7 @@ export function initialScope(): ScopeState {
     request: 0, target: system, scope: [system], response: null,
     view: "system", requestedView: "system",
     status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null,
+    reveal: null, back: null, revealError: null,
   };
 }
 
@@ -91,7 +104,13 @@ export function finishScope(
   return {
     ...state, target, scope, response, view: state.requestedView, status: "ready",
     selection: null, interfaceId: null, edge: null, bundle: null, error: null,
+    reveal: null, back: null, revealError: null,
   };
+}
+
+// A new choice replaces the selection and drops everything that belonged to the previous one.
+export function choose(state: ScopeState, selection: StudioItem | null, patch: Partial<ScopeState> = {}): ScopeState {
+  return { ...state, selection, interfaceId: null, edge: null, bundle: null, reveal: null, revealError: null, ...patch };
 }
 
 export function failScope(state: ScopeState, request: number, error: string): ScopeState {

@@ -193,7 +193,9 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
             selectedDependency={designScope.dependencies.find(dependency => dependency.edge.id === edge?.id) ?? null}
             onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} /> : null
             : response ? <Inspector item={selection} edge={edge} bundle={bundle} artifact={artifact.kind}
-              response={response} onOpen={open} onSelect={workspace.select} /> : null}
+              response={response} onOpen={open} onSelect={workspace.select}
+              backTo={workspace.back} revealError={workspace.revealError}
+              onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null} />
       </div>
       <footer className="studio-footer">

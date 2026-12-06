@@ -53,12 +53,21 @@ export interface Workspace {
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
   design: DesignData;
+  /** The item to return to after a type definition opened, while that definition is selected. */
+  back: StudioItem | null;
+  /** Why the last request to open an item failed, for the selected item. */
+  revealError: string | null;
   open(item: StudioItem): void;
   up(index: number): void;
   setFacet(facet: FacetId): void;
   setView(view: UmlView): void;
   setMode(mode: StudioMode): void;
   select(item: StudioItem | null): void;
+  /** Select the published definition with this id. The Workspace offers `goBack` afterwards. */
+  openDefinition(id: string): void;
+  /** Select the endpoint of a relation of the selected item. */
+  openRelated(id: string, name: string): void;
+  goBack(): void;
   selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
   selectBundle(bundle: EdgeBundle | null): void;
@@ -85,6 +94,12 @@ export interface InspectorProps {
   bundle: EdgeBundle | null;
   artifact: ArtifactKind;
   response: MapResponse;
+  /** The item to return to after a type definition opened, or null. */
+  backTo: StudioItem | null;
+  revealError: string | null;
   onOpen(item: StudioItem): void;
   onSelect(item: StudioItem): void;
+  onOpenDefinition(id: string): void;
+  onOpenRelated(id: string, name: string): void;
+  onBack(): void;
 }
