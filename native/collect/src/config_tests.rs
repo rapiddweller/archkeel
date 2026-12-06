@@ -33,6 +33,7 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
             python: None,
             import_roots_ambiguous: false,
             rust_type_reach: false,
+            typescript_declarations: false,
         })
     );
     let set = typescript(

@@ -7,6 +7,7 @@
 use crate::config::Config;
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
+use crate::typescript_declarations::Ask;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
 use archkeel_facts::page_load::PageLoadTarget;
@@ -17,12 +18,15 @@ use archkeel_facts::{CallFact, CommonData, GapFact, IntoSection, Section};
 /// Producer-owned preparation, before a collector starts.
 pub(crate) struct Plan {
     rust: Option<RustPlan>,
+    typescript: Option<Ask>,
 }
 
 impl Plan {
     pub(crate) fn new(config: &Config) -> Self {
         Self {
             rust: (config.profile == Profile::Rust).then(|| RustPlan::new(config.rust_type_reach)),
+            typescript: (config.profile == Profile::TypeScript && config.typescript_declarations)
+                .then(|| Ask::new(&config.tsconfig)),
         }
     }
 
@@ -38,6 +42,7 @@ impl Plan {
             rust: self
                 .rust
                 .map(|plan| plan.prepare(root, &config.roots, config.exclude_test_sources)),
+            typescript: self.typescript,
         }
     }
 }
@@ -46,6 +51,7 @@ impl Plan {
 #[derive(Default)]
 pub(crate) struct Ready {
     rust: Option<RustInputs>,
+    typescript: Option<Ask>,
 }
 
 impl Ready {
@@ -90,6 +96,7 @@ impl Ready {
         explorer: bool,
     ) -> Result<(Reply, Option<CollectionState>, CollectionState), String> {
         request.validate()?;
+        let root = std::path::PathBuf::from(&request.snapshot.root);
         let version = reply_version(request.protocol_version);
         let no_navigation = if explorer {
             CollectionState::Unsupported
@@ -119,7 +126,12 @@ impl Ready {
                 archkeel_typescript_collector::provenance(),
                 version,
             )
-            .map(|reply| (reply, None, no_navigation)),
+            .map(|mut reply| {
+                if let Some(ask) = &self.typescript {
+                    crate::typescript_declarations::augment(&mut reply, &root, ask);
+                }
+                (reply, None, no_navigation)
+            }),
         }
     }
 }
