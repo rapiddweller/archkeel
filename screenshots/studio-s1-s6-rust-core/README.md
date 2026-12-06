@@ -12,4 +12,6 @@
 | 4-rules-panel | S5 | the verdict reason (`The snapshot identity is not available for comparison`) and a Violations list per rule; this scan has no FAIL rule, so a violation site cannot be shown from it |
 | 5-struct-fields-not-published | S4 | struct `SystemOutcome`: `Fields: not published`; scope follows the search result |
 
-Known limits: when the map is larger than the view at the readable zoom, the fit centres it and the top is cut (screenshot 1). The fit test that needs `ARCHKEEL_STUDIO_REFERENCE_SNAPSHOT` expects the whole scope in view; with a minimum zoom that no longer holds for large scopes.
+Correction (head `bf3ece46f`): screenshot 1 was taken before the fit was anchored; it shows the old centred fit that cut the top.
+`6-system-top-anchored-readable` is the corrected view of the same snapshot: the first layer (`core`) is at the top, the readable zoom is **0.8**, the smallest card name is 10.4 px, and the content starts inside the view (top and left). The rest of the map is reached with the zoom and pan controls. Measured in the page: zoom 0.8, top inside, left inside, 10 nodes.
+The header in this scan reads `source commit not published · contract digest not published`: the served snapshot comes from the Studio branch, which does not yet carry the Data owner's identity fields (#2485).
