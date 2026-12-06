@@ -7,7 +7,8 @@ import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope } from "./map-scope.js";
 import {
-  applyReveal, beginScope, canOpenScope, choose, failReveal, failScope, facetRefusal, finishScope, initialScope, system, visibleFacet,
+  applyReveal, beginScope, canOpenScope, choose, failReveal, failScope, facetRefusal, finishLookup, finishScope, initialScope,
+  startLookup, system, visibleFacet,
 } from "./workspace-state.js";
 
 const searchLimit = 50;
@@ -23,7 +24,8 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const [treeRequest, setTreeRequest] = useState(0);
   const [positions, setPositions] = useState<CardPositions>(new Map());
   const {
-    request, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, entity, reveal, back, revealError,
+    request, lookup, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, entity, reveal, back,
+    revealError,
   } = state;
   const loading = status === "loading";
 
@@ -114,16 +116,14 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
         this.open(item);
         return;
       }
-      const asked = request;
+      const asked = lookup + 1;
       const owner = item.parent;
-      // The reply applies only while no other scope has been asked for since.
+      setState(startLookup);
+      // The reply applies only while the person has chosen and opened nothing else since.
       void fetchSearch({ id: owner, limit: 1 }).then(
-        page => setState(state => {
-          const found = page.items.find(row => row.id === owner && !row.stub);
-          if (state.request !== asked) return state;
-          return found ? beginScope(state, found, undefined, item) : choose(state, item);
-        }),
-        () => setState(state => state.request === asked ? choose(state, item) : state),
+        page => setState(state => finishLookup(
+          state, asked, page.items.find(row => row.id === owner && !row.stub), item)),
+        () => setState(state => finishLookup(state, asked, undefined, item)),
       );
     },
     up(index) {

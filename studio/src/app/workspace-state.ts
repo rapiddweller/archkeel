@@ -63,6 +63,8 @@ interface ScopeState {
   entity: DeclaredEntity | null;
   /** The item to select when the requested scope has loaded: the owner of a search result opens first. */
   after: StudioItem | null;
+  /** The number of the last search-result lookup. A new choice or a new scope makes an older lookup stale. */
+  lookup: number;
   /** A request to select an item that the page does not hold. A new command cancels it. */
   reveal: Reveal | null;
   /** The item to return to after `reveal` opened a type definition. */
@@ -82,7 +84,7 @@ export function initialScope(): ScopeState {
     request: 0, target: system, scope: [system], response: null,
     view: "system", requestedView: "system",
     status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, entity: null,
-    after: null, reveal: null, back: null, revealError: null,
+    after: null, lookup: 0, reveal: null, back: null, revealError: null,
   };
 }
 
@@ -91,7 +93,7 @@ export function beginScope(
 ): ScopeState {
   // A pending reveal belongs to the context that this request leaves. Its reply must not select an item while the
   // scope loads, nor after the scope change failed.
-  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after, reveal: null, revealError: null };
+  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after, lookup: state.lookup + 1, reveal: null, revealError: null };
 }
 
 export function finishScope(
@@ -118,7 +120,23 @@ export function finishScope(
 
 // A new choice replaces the selection and drops everything that belonged to the previous one.
 export function choose(state: ScopeState, selection: StudioItem | null, patch: Partial<ScopeState> = {}): ScopeState {
-  return { ...state, selection, interfaceId: null, edge: null, bundle: null, entity: null, reveal: null, revealError: null, ...patch };
+  return {
+    ...state, selection, interfaceId: null, edge: null, bundle: null, entity: null,
+    lookup: state.lookup + 1, reveal: null, revealError: null, ...patch,
+  };
+}
+
+// A search result with no scope of its own needs the item of its owner. The lookup of that owner is stale when the
+// person has chosen or opened something else since it started.
+export function startLookup(state: ScopeState): ScopeState {
+  return { ...state, lookup: state.lookup + 1 };
+}
+
+export function finishLookup(
+  state: ScopeState, asked: number, owner: StudioItem | undefined, result: StudioItem,
+): ScopeState {
+  if (state.lookup !== asked) return state;
+  return owner ? beginScope(state, owner, undefined, result) : choose(state, result);
 }
 
 // A reply to a `reveal` request applies only while that same request is still the pending one. A new choice, a

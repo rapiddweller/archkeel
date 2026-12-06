@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  applyReveal, beginScope, choose, failReveal, failScope, finishScope, initialScope, system,
+  applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, startLookup, system,
 } from "../../studio/src/app/workspace-state.js";
 import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/studio-model.js";
 
@@ -149,4 +149,31 @@ test("a newer scope request drops the item that an older one wanted selected", (
   const second = beginScope(first, system);
   assert.equal(second.after, null);
   assert.equal(finishScope(second, first.request, reply("old")), second);
+});
+
+// A search result with no scope of its own needs the item of its owner. The lookup runs while the person goes on.
+test("a late owner reply does not override a newer choice", () => {
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const started = startLookup(ready);
+  const asked = started.lookup;
+  const chosen = choose(started, item("B"));
+  const late = finishLookup(chosen, asked, item("owner"), item("A"));
+  assert.equal(late, chosen);
+  assert.equal(late.selection?.id, "B");
+  assert.equal(late.status, "ready");
+});
+
+test("a late owner reply does not override a newer scope", () => {
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const started = startLookup(ready);
+  const moved = beginScope(started, item("elsewhere"));
+  assert.equal(finishLookup(moved, started.lookup, item("owner"), item("A")), moved);
+});
+
+test("an owner reply that is still current opens the owner and keeps the result for selection", () => {
+  const started = startLookup(finishScope(beginScope(initialScope(), system), 1, reply("s1")));
+  const opened = finishLookup(started, started.lookup, item("owner"), item("A"));
+  assert.equal(opened.target.id, "owner");
+  assert.equal(opened.after?.id, "A");
+  assert.equal(finishLookup(started, started.lookup, undefined, item("A")).selection?.id, "A");
 });
