@@ -1,0 +1,179 @@
+{
+ "Evaluated": [
+  {
+   "name": "into_parts",
+   "signature": {
+    "parameters": [],
+    "returns": {
+     "tuple": [
+      "RunRows",
+      "RunOutcome"
+     ]
+    }
+   }
+  }
+ ],
+ "Outcome": [
+  {
+   "name": "rule",
+   "signature": {
+    "parameters": [],
+    "returns": "text"
+   }
+  },
+  {
+   "name": "result",
+   "signature": {
+    "parameters": [],
+    "returns": "RuleResult"
+   }
+  },
+  {
+   "name": "gap",
+   "signature": {
+    "parameters": [],
+    "returns": {
+     "optional": "model.Reason"
+    }
+   }
+  },
+  {
+   "name": "decision",
+   "signature": {
+    "parameters": [],
+    "returns": "Decision"
+   }
+  },
+  {
+   "name": "violations",
+   "signature": {
+    "parameters": [],
+    "returns": {
+     "list": "Violation"
+    }
+   }
+  },
+  {
+   "name": "declared_reach",
+   "signature": {
+    "parameters": [],
+    "returns": {
+     "list": "text"
+    }
+   }
+  },
+  {
+   "name": "kind",
+   "signature": {
+    "parameters": [],
+    "returns": "contract.RuleKind"
+   }
+  },
+  {
+   "name": "unused_allowances"
+  }
+ ],
+ "Decision": [
+  {
+   "name": "reason",
+   "signature": {
+    "parameters": [],
+    "returns": {
+     "optional": "model.Reason"
+    }
+   }
+  }
+ ],
+ "RuleResult": [
+  {
+   "name": "conformity",
+   "signature": {
+    "parameters": [],
+    "returns": "Conformity"
+   }
+  }
+ ],
+ "RunOutcome": [
+  {
+   "name": "status",
+   "signature": {
+    "parameters": [],
+    "returns": "Conformity"
+   }
+  },
+  {
+   "name": "pass",
+   "signature": {
+    "parameters": [],
+    "returns": {
+     "optional": "RunPass"
+    }
+   }
+  },
+  {
+   "name": "scope",
+   "signature": {
+    "parameters": [],
+    "returns": "RunScope"
+   }
+  },
+  {
+   "name": "scope_holds",
+   "signature": {
+    "parameters": [],
+    "returns": {
+     "tuple": [
+      {
+       "list": "model.Reason"
+      },
+      "bool"
+     ]
+    }
+   }
+  }
+ ],
+ "WindowApprovals": [
+  {
+   "name": "get",
+   "signature": {
+    "parameters": [
+     {
+      "name": "window",
+      "type": "text"
+     }
+    ],
+    "returns": {
+     "optional": "WindowDecision"
+    }
+   }
+  },
+  {
+   "name": "rejected",
+   "signature": {
+    "parameters": [
+     {
+      "name": "window",
+      "type": "text"
+     }
+    ],
+    "returns": {
+     "list": "RejectedApproval"
+    }
+   }
+  }
+ ],
+ "Violation": [
+  {
+   "name": "id",
+   "signature": {
+    "parameters": [],
+    "returns": "text"
+   }
+  }
+ ],
+ "Inventory": [
+  {
+   "name": "violations"
+  }
+ ]
+}

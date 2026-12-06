@@ -68,7 +68,7 @@
       ]
     },
     {"kind": "opaque", "name": "Direction"},
-    {"kind": "opaque", "name": "Evaluated", "methods": ["into_parts"]},
+    {"kind": "opaque", "name": "Evaluated"},
     {"kind": "opaque", "name": "RunGap"}
   ]
 }

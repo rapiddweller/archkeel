@@ -14,7 +14,7 @@ Owner decision: the Rust grammar is the authority. The schema and every reader d
 | `declarations` (window approvals, premises, budgets, reach, public API, module grants) | same: `parse_node` | same | same |
 | semantic rules SM1 to SM17 | not expressible in JSON Schema; text in `x-semantic` | Core (proposal) | reference model `semantic_check.py` |
 
-The policy of the hints: **the schema must never reject what the reader accepts**. It can accept more (the reader is the judge). Measured: 0 disagreements between the schema and the reader on the 95-case corpus, on 55 real rule ids and on the 55 real rules of the four flat contracts (`evidence/parity-extra.json`).
+The policy of the hints: **the schema must never reject what the reader accepts**. It can accept more (the reader is the judge). Measured: 0 disagreements between the schema and the reader on the 96-case corpus, on 55 real rule ids and on the 55 real rules of the four flat contracts (`evidence/parity-extra.json`).
 The text hint lists the White_Space characters itself, not `\s`: Python and JavaScript disagree on U+FEFF and U+0085, and a first version with `\s` made `ajv` refuse a text that the reader accepts. A probe in `ajv_check.mjs` now checks five characters in the JavaScript engine.
 Known limit: a pattern is a hint for the engines I ran (python `jsonschema`, `ajv` 8). Another engine can read `$(?!\n)` or `\u` escapes differently. NOT VERIFIED on other engines.
 
@@ -27,7 +27,7 @@ Size: 110,447 bytes, because it now carries today's 51 rule and declaration defi
 
 ## 3. Parity with today's parser
 
-Method: `evidence/scripts/parity.py`. It changes **one field** of a small valid tree and gives the result to three judges: today's prebuilt Core (`contract_v2`, the tree translated to marker 5), the schema, and the Rust reader. 95 cases (`evidence/parity.json`, readable form `evidence/parity-table.md`). Result: **87 equal, 7 different, 0 unexplained; schema and reader never disagree.** (Revision 5 changed the grammar, not the corpus: the same 95 cases.)
+Method: `evidence/scripts/parity.py`. It changes **one field** of a small valid tree and gives the result to three judges: today's prebuilt Core (`contract_v2`, the tree translated to marker 5), the schema, and the Rust reader. 96 cases (`evidence/parity.json`, readable form `evidence/parity-table.md`). Result: **88 equal, 7 different, 0 unexplained; schema and reader never disagree.** (Revision 5 changed the grammar, not the corpus: the same 96 cases.)
 
 Every difference (the table of the complete list):
 

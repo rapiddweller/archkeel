@@ -321,7 +321,7 @@
         ]
       },
       "DataType": {
-        "description": "A non-callable export that is authorized by name. The kind decides which keys exist.",
+        "description": "A non-callable export that is authorized by name. `methods` reuse the operation model (name, signature, errors, async, lifecycle, binding): there is no second model for methods. The kind decides which keys exist.",
         "oneOf": [
           {
             "type": "object",
@@ -342,10 +342,9 @@
               "methods": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/Name"
+                  "$ref": "#/$defs/Operation"
                 },
-                "minItems": 1,
-                "uniqueItems": true
+                "minItems": 1
               },
               "fields": {
                 "type": "array",
@@ -381,10 +380,9 @@
               "methods": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/Name"
+                  "$ref": "#/$defs/Operation"
                 },
-                "minItems": 1,
-                "uniqueItems": true
+                "minItems": 1
               },
               "values": {
                 "type": "array",
@@ -420,10 +418,9 @@
               "methods": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/Name"
+                  "$ref": "#/$defs/Operation"
                 },
-                "minItems": 1,
-                "uniqueItems": true
+                "minItems": 1
               }
             },
             "additionalProperties": false,
@@ -528,12 +525,11 @@
             "$ref": "#/$defs/DecidedBy"
           },
           "through": {
-            "description": "Narrows operations only. When present, module ports stay closed unless `modules` lists them.",
+            "description": "Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.",
             "type": "array",
             "items": {
               "$ref": "#/$defs/OperationRef"
             },
-            "minItems": 1,
             "uniqueItems": true
           },
           "modules": {
@@ -978,7 +974,7 @@
         ]
       },
       "DataType": {
-        "description": "A non-callable export that is authorized by name. The kind decides which keys exist.",
+        "description": "A non-callable export that is authorized by name. `methods` reuse the operation model (name, signature, errors, async, lifecycle, binding): there is no second model for methods. The kind decides which keys exist.",
         "oneOf": [
           {
             "type": "object",
@@ -999,10 +995,9 @@
               "methods": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/Name"
+                  "$ref": "#/$defs/Operation"
                 },
-                "minItems": 1,
-                "uniqueItems": true
+                "minItems": 1
               },
               "fields": {
                 "type": "array",
@@ -1038,10 +1033,9 @@
               "methods": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/Name"
+                  "$ref": "#/$defs/Operation"
                 },
-                "minItems": 1,
-                "uniqueItems": true
+                "minItems": 1
               },
               "values": {
                 "type": "array",
@@ -1077,10 +1071,9 @@
               "methods": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/Name"
+                  "$ref": "#/$defs/Operation"
                 },
-                "minItems": 1,
-                "uniqueItems": true
+                "minItems": 1
               }
             },
             "additionalProperties": false,
@@ -1185,12 +1178,11 @@
             "$ref": "#/$defs/DecidedBy"
           },
           "through": {
-            "description": "Narrows operations only. When present, module ports stay closed unless `modules` lists them.",
+            "description": "Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.",
             "type": "array",
             "items": {
               "$ref": "#/$defs/OperationRef"
             },
-            "minItems": 1,
             "uniqueItems": true
           },
           "modules": {

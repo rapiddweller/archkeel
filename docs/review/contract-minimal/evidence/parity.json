@@ -200,6 +200,14 @@
   "reason": ""
  },
  {
+  "case": "requires[0].through = []",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
   "case": "requires[0].through = ['a']",
   "today": true,
   "schema": false,

@@ -27,9 +27,10 @@ def op(name, params=None, returns=None, **kw):
     return d
 def node(id, resp, **kw):
     d = {"schema": S, "id": id, "responsibilities": resp}; d.update(kw); return d
-def opq(name, *methods, **kw):
+MJ = json.load(open(OUT / "evidence" / "eval-methods.json"))   # methods from the real signatures: evidence/scripts/gen_methods.py
+def opq(name, *_methods, **kw):
     d = {"kind": "opaque", "name": name}
-    if methods: d["methods"] = list(methods)
+    if name in MJ and not kw.pop("plain", False): d["methods"] = copy.deepcopy(MJ[name])
     d.update(kw); return d
 def uses(**kw): return [{"type": t, "members": m} for t, m in kw.items()]
 def opaque(*names): return [{"kind": "opaque", "name": n} for n in names]
@@ -39,7 +40,7 @@ def enum(name, *values): return {"kind": "enumeration", "name": name, "values": 
 def val(name, *fields): return {"name": name, "fields": [P(*f) for f in fields]}
 def grant(c, why, through=None, uses=None, modules=None):
     d = {"component": c, "rationale": why}
-    if through: d["through"] = through
+    if through is not None: d["through"] = through
     if modules: d["modules"] = modules
     if uses: d["uses"] = uses
     return d
@@ -81,9 +82,9 @@ eval_types = (
        rec("UmlDiff", ("subject", "text"), ("fact", "text"), ("cause", "text"), ("evidence", L("text"))),
        rec("UmlResult", ("comparison", "UmlOutcome"), ("result", "RuleResult")),
        rec("RuntimeLoad", ("decision", "Decision"), ("result", "RuleResult"), ("loads", L("model.FixedRuntimeLoad"))),
-       rec("Inventory", ("decision", "Decision"), ("result", "RuleResult"), ("findings", O(L("model.Window"))), ("complete", "bool"), methods=["violations"]),
+       rec("Inventory", ("decision", "Decision"), ("result", "RuleResult"), ("findings", O(L("model.Window"))), ("complete", "bool"), methods=copy.deepcopy(MJ["Inventory"])),
        rec("WindowDecision", ("premise_id", "text"), ("pattern_id", "text")),
-       {"kind": "enumeration", "name": "Violation", "methods": ["id"], "values": [
+       {"kind": "enumeration", "name": "Violation", "methods": copy.deepcopy(MJ["Violation"]), "values": [
            val("FileSize", ("value", "OversizedFile")),
            val("Unassigned", ("id", "text"), ("rule", "text"), ("source", "text"), ("module", "model.ModuleId"), ("name", "text"), ("fact_id", "text"), ("evidence", "text")),
            val("NotAllowedChild", ("id", "text"), ("rule", "text"), ("root", "text"), ("child", "text"), ("allowed", L("text")), ("record", "model.ModuleId"), ("fact_id", "text"), ("evidence", "text")),
@@ -150,7 +151,7 @@ report = node("report", ["Render the ruling and the sections of a run."], layer=
                     RunScope=["Complete", "Open"], Shape=["kind", "direction", "source", "target"], Conformity=["Fail"], RunRows=["rules", "uml", "builtins"],
                     Outcome=["rule", "result", "gap", "decision", "violations", "declared_reach", "kind"], Decision=["reason"], RuleResult=["conformity"],
                     RunOutcome=["status", "pass", "scope", "scope_holds"], Evaluated=["into_parts"], WindowApprovals=["get", "rejected"])),
-    grant("model", "Read the model that the ruling describes (AD-363).")],
+    grant("model", "Name the model types that the ruling describes (AD-363). A type-only grant: no operation is reachable.", [])],
     required_interfaces=[need("eval", "rules", ["shape"], "The report draws the shape of a rule.")])
 model = node("model", ["Assign ownership and derive the observed topology."], layer="model", types=opaque(
     "ModelTree", "Model", "Reason", "UmlTarget", "UmlGap", "UsedPremise", "Settings", "TrojanHorses", "Window", "FixedRuntimeLoad", "ModuleId"))
@@ -229,10 +230,11 @@ sl_eval = node("eval", ["Decide the verdict of each rule and of the run."], requ
                                           op("verify", lifecycle="planned")]},
     {"id": "rules", "operations": [op("shape", [("contract", "contract.Contract"), ("rule", "contract.Rule")], "Shape")]}],
     types=[enum("Conformity", "Pass", "ConditionalPass", "Unknown", "Fail"), rec("SystemOutcome", ("status", "Conformity"), ("parts", L("Conformity")), ("scope", O(R("unit", "text")))),
-           rec("Shape", ("kind", "contract.RuleKind"), ("direction", "Direction"), ("source", L("text")), ("target", L("text")))] + [opq("Direction"), opq("Evaluated", "into_parts"), opq("RunGap")])
+           rec("Shape", ("kind", "contract.RuleKind"), ("direction", "Direction"), ("source", L("text")), ("target", L("text")))] + [opq("Direction"), opq("Evaluated", plain=True), opq("RunGap")])
 sl_core = node("core", ["Run one request."], requires=[grant("eval", "Fold the part verdicts into the system verdict.", ["verification.decide_system"], uses=uses(Conformity=["Unknown"], SystemOutcome=["status"]))],
     required_interfaces=[need("eval", "verification", ["decide_system"], "The run needs the system verdict.")])
-sl_report = node("report", ["Render the ruling."], requires=[grant("eval", "Draw the shape of a rule.", ["rules.shape"], uses=uses(Shape=["kind", "direction", "source", "target"]))],
+sl_report = node("report", ["Render the ruling."], requires=[grant("eval", "Draw the shape of a rule.", ["rules.shape"], uses=uses(Shape=["kind", "direction", "source", "target"])),
+                                                            grant("contract", "Name the rule kind of a shape. A type-only grant: no operation is reachable.", [])],
     required_interfaces=[need("eval", "rules", ["shape"], "The report draws the shape of a rule.")])
 sl_root = node("archkeel", ["Check the architecture of a repository."], scan={"language": "rust", "roots": ["native"], "namespace": "native"},
     rules=[HEAD("REQ-COMPLETE", "complete_requires", "A component uses another only where requires says so.")])
@@ -305,7 +307,7 @@ structural = [
  ("ST40-uses-with-empty-members", "members", "minItems", Rp, lambda d: d["requires"][0]["uses"][0].__setitem__("members", [])),
  ("ST41-async-not-a-boolean", "async", "type", E_, lambda d: opr(d, "rules", "shape").__setitem__("async", "yes")),
  ("ST42-unknown-lifecycle", "lifecycle", "enum", E_, lambda d: opr(d, "rules", "shape").__setitem__("lifecycle", "later")),
- ("ST43-duplicate-method", "methods", "uniqueItems", E_, lambda d: typ(d, "Outcome")["methods"].append("rule")),
+ ("ST45-methods-written-as-names", "methods", "type", E_, lambda d: typ(d, "Outcome").__setitem__("methods", ["rule"])),
  ("ST44-member-written-in-the-grant-uses-as-text", "uses", "type", Rp, lambda d: d["requires"][0].__setitem__("uses", ["Shape.kind"])),
  ("ST36-window-approval-field-not-in-declarations", "window_approvals", "additionalProperties", RT, lambda d: d["declarations"].__setitem__("window_approvals", [])),
 ]
@@ -330,6 +332,9 @@ semantic = [
  ("SV23-two-uses-entries-for-one-type", "SM15", Rp, lambda d: d["requires"][0]["uses"].append({"type": "Cited", "members": ["import"]})),
  ("SV24-planned-component-claims-a-built-item", "SM17", E_, lambda d: d.__setitem__("lifecycle", "planned")),
  ("SV25-need-names-neither-interface-nor-module", "SM4", C, lambda d: d["required_interfaces"][0].pop("interface")),
+ ("SV26-type-only-grant-reaches-an-operation", "SM5", Rp, lambda d: d["requires"][0].__setitem__("through", [])),
+ ("SV27-duplicate-method", "SM1", E_, lambda d: typ(d, "Decision")["methods"].append(copy.deepcopy(typ(d, "Decision")["methods"][0]))),
+ ("SV28-method-names-an-unknown-type", "SM6", E_, lambda d: typ(d, "Decision")["methods"][0]["signature"].__setitem__("returns", "Nowhere")),
  ("SV16-signature-not-declared", "SM10", E_, lambda d: opr(d, "rules", "shape").pop("signature")),
  ("SV17-layer-not-in-the-rule", "SM12", E_, lambda d: d.__setitem__("layer", "nowhere")),
  ("SV18-two-exports-one-binding", "SM13", E_, lambda d: (opr(d, "rules", "shape").__setitem__("binding", "native.archkeel_eval:decide_run"),

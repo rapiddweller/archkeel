@@ -8,6 +8,11 @@
       "rationale": "Draw the shape of a rule.",
       "through": ["rules.shape"],
       "uses": [{"type": "Shape", "members": ["kind", "direction", "source", "target"]}]
+    },
+    {
+      "component": "contract",
+      "rationale": "Name the rule kind of a shape. A type-only grant: no operation is reachable.",
+      "through": []
     }
   ],
   "required_interfaces": [

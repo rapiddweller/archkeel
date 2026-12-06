@@ -79,7 +79,11 @@
         {"type": "WindowApprovals", "members": ["get", "rejected"]}
       ]
     },
-    {"component": "model", "rationale": "Read the model that the ruling describes (AD-363)."}
+    {
+      "component": "model",
+      "rationale": "Name the model types that the ruling describes (AD-363). A type-only grant: no operation is reachable.",
+      "through": []
+    }
   ],
   "required_interfaces": [
     {

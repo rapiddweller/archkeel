@@ -1,21 +1,33 @@
-# PROPOSAL-FOR-APPROVAL: contract grammar `archkeel-contract-6` (revision 5)
+# PROPOSAL-FOR-APPROVAL: contract grammar `archkeel-contract-6` (revision 6)
 
-REVIEW ONLY. Not for merge. No production code, grammar, Studio or setting changes. Details: `CONTRACT-MINIMAL.md`, `RECONCILIATION.md`, `REMAINING-DECISIONS.md`.
-**Ask:** approve group A now. Groups B, C and D are separate and do not block A.
+REVIEW ONLY. Not for merge. No production code, grammar, Studio or setting changes; production implementation needs your explicit approval and stays on hold. Details: `CONTRACT-MINIMAL.md`, `ENFORCEMENT-MATRIX.md`, `REMAINING-DECISIONS.md`.
 
 ## 1. Final field inventory (marker 6, a breaking change)
 
-- **All files:** `schema` `id` `responsibilities`. Optional: `forbidden_responsibilities` `layer` `lifecycle` `decided_by` `provides` `types` `constants` `modules` `requires` `required_interfaces`.
-- **Root only:** `scan` (language, roots, `namespace` = any string), `rules` (13 kinds, typed), `declarations` (window approvals, premises, budgets).
-- **Operation:** `name`, optional `signature {parameters, returns}` (both or none), `errors`, `binding`, `lifecycle`, `async`. **Type:** `record` | `enumeration` (variants carry typed fields) | `opaque`, each with optional `binding`, `lifecycle`, `methods`.
-- **`lifecycle: planned`** on a declaration replaces the `planned` list: one declaration, one state. `layer` stays (`layer_order` reads it).
-- **`binding`:** derived when name and language give one public item, else explicit `module.path:Name`; never a module path.
-- **Grant** (one per provider): `through` narrows operations. `modules` opens module ports: **under `through` a port stays closed unless listed.** `uses` lists the members (method, field, variant) of a type: **default, no member.** A grant always lets the consumer name and pass the provider's types.
-- **Layout** `.archkeel.layout.json`: outside both identities. **Authorization identity** (Git review): content + relative paths + directory ownership. A moved node or a renamed folder changes it; a box position does not. **Document revision** (writer): every byte.
+Enforcement: S structural (Rust reader, schema generated from it) · M semantic (SM1 to SM17, reference model; product: Core) · C Core with collected facts · E Eval (not built). Core reads none of it today.
+
+| Field | Purpose | Owner | Consumer | Required | Enforcement |
+|---|---|---|---|---|---|
+| `schema` `id` `responsibilities` | marker, slug id (not tied to the folder), duties | author | Core, all references | required | S, M |
+| `forbidden_responsibilities` `decided_by` | free-text limits; role word (a record, not proof) | author | display | optional | S; not enforced |
+| `layer` | layer name | author | `layer_order` | optional | S, M |
+| `lifecycle: planned` | declared, not yet in code; one declaration, one state | author | `component.rs:57-65` | optional | S, M |
+| `provides[]` operation | `name`, `signature` (both keys or none), `errors`, `binding`, `lifecycle`, `async` | provider | consumers, Eval | `name` | S, M, C |
+| `types[]` | `record` / `enumeration` (values may carry typed fields) / `opaque`; `binding`, `lifecycle` | provider | consumers | optional | S, M |
+| `methods[]` of a type | **the operation model again** (same fields, `async` included) | provider | consumers named in `uses` | optional | S, M |
+| `constants[]` `modules[]` | authorized values; whole-module ports | provider | consumers | optional | S, M, C |
+| `requires[]` (one per provider) | `through` (operations; `[]` = type-only), `modules` (ports), `uses` (`{type, members}`), `rationale` | consumer | Eval, Studio | optional | S, M, E |
+| `required_interfaces[]` | a need; grants nothing | consumer | SM5, SM16 | optional | S, M |
+| `scan` | language, roots, namespace (any string), tsconfig. **Root only, one language** | author | collector | optional | S |
+| `rules[]` `declarations` | 13 kinds, typed; window approvals, premises, budgets | author | Eval | optional (root) | S |
+| `.archkeel.layout.json` | box positions | Studio | Studio | optional | S, M |
+
+- **Access.** A grant lets a consumer name and pass the provider's types and authorizes **no member** unless `uses` lists it. `through` narrows operations only. **A port never bypasses a restricted `through`**: under `through`, a module port is open only if the grant lists it in `modules`.
+- **Identities.** Authorization identity (Git review) = canonical content + relative paths + directory ownership; layout is **outside** it. Document revision (stale-edit check) = every byte, layout files **inside**. A moved node or a renamed folder changes the first; a box position changes only the second.
 
 ## 2. Minimal validated JSON: Root, Core, Eval, Report (slice of `examples/minimal`)
 
-Slice: one verdict flow and one shape flow. The full file has 8 current operations, 1 planned, 36 types, and a Report grant with 27 `uses` entries: the Eval-to-Report type list is **not** shortened, because the code still couples to it. All signatures here are **CURRENT** (checked against `a2deb2e0b`) except `verify`, which is **PROPOSED** (`planned`).
+Slice of one verdict flow and one shape flow. The full file keeps all 27 Report-facing Eval types and 27 `uses` entries; no declaration is dropped because the code still couples to them. **CURRENT** (checked against `a2deb2e0b`) except `verify`: **PROPOSED** (`planned`). `decide_system` is generic in Rust: the declared form is one instantiation, so the comparison reports a **GAP** (UNKNOWN from Eval), not a match.
 ```json
 {
  "schema": "archkeel-contract-6",
@@ -64,7 +76,7 @@ Slice: one verdict flow and one shape flow. The full file has 8 current operatio
    "name": "Shape",
    "fields": [{"name": "kind", "type": "contract.RuleKind"}, {"name": "direction", "type": "Direction"}, {"name": "source", "type": {"list": "text"}}, {"name": "target", "type": {"list": "text"}}]},
   {"kind": "opaque", "name": "Direction"},
-  {"kind": "opaque", "name": "Evaluated", "methods": ["into_parts"]},
+  {"kind": "opaque", "name": "Evaluated"},
   {"kind": "opaque", "name": "RunGap"}]}
 ```
 ```json
@@ -72,14 +84,16 @@ Slice: one verdict flow and one shape flow. The full file has 8 current operatio
  "schema": "archkeel-contract-6",
  "id": "report",
  "responsibilities": ["Render the ruling."],
- "requires": [{"component": "eval", "rationale": "Draw the shape of a rule.", "through": ["rules.shape"], "uses": [{"type": "Shape", "members": ["kind", "direction", "source", "target"]}]}],
+ "requires": [{"component": "eval", "rationale": "Draw the shape of a rule.", "through": ["rules.shape"], "uses": [{"type": "Shape", "members": ["kind", "direction", "source", "target"]}]},
+  {"component": "contract", "rationale": "Name the rule kind of a shape. A type-only grant: no operation is reachable.", "through": []}],
  "required_interfaces": [{"provider": "eval", "interface": "rules", "operations": ["shape"], "rationale": "The report draws the shape of a rule."}]}
 ```
-(`contract` owner: opaque `Contract`, `Rule`, `RuleKind`, in `examples/slice`.) `core` may read only `Conformity.Unknown` and `SystemOutcome.status`; `report` only the four `Shape` fields; neither may call `Evaluated.into_parts` (no `uses`).
+- **Type-only grant:** `report` holds `contract` with `"through": []`: it can name `contract` types and reach no operation. Valid here; negative SV26: `through: []` on the `eval` grant while the need names `shape` → SM5.
+- Neither consumer may call `Evaluated.into_parts` or any method not listed in `uses`.
 
 ## 3. Studio example: Studio over HTTP to the Python shell
 
-Three different things, named: **`studio-api`** = the browser client `studio/src/studio-api.ts`; **`shell-http`** = the Python server `src/archkeel/cli/core_explorer_http.py`; **`shared-query`** = `src/archkeel/explorer_queries.py`. The internal Studio folder `studio/src/shell` is a fourth: **`studio-shell`**. All **CURRENT**.
+Four named things: **`studio-api`** = browser client `studio/src/studio-api.ts`; **`shell-http`** = Python server `src/archkeel/cli/core_explorer_http.py`; **`shared-query`** = `src/archkeel/explorer_queries.py`; **`studio-shell`** = the internal Studio folder `studio/src/shell` (not the Python shell). In the composition, `studio` (TypeScript) and `shell` (Python) are two **parts** with their own `scan` (`architecture-system.json:5-75`); a node cannot mix languages. The edge is a system interface (`architecture-system.json:76-84`; Studio→shell is not declared today) and is **not measured as an import**: it stays a coverage gap. This tree is an illustrative union.
 ```json
 {
  "schema": "archkeel-contract-6",
@@ -166,24 +180,26 @@ Three different things, named: **`studio-api`** = the browser client `studio/src
      "signature": {"parameters": [{"name": "graph", "type": "ElkNode"}], "returns": "ElkNode"}}]}],
  "types": [{"kind": "opaque", "name": "ElkNode"}]}
 ```
-- **Async:** `async: true` = the reply arrives later. `returns` is the **reply value**, not the promise. `api_request` returns `result<Row, text>`: a 400 or 409 reply carries a text body (`core_explorer_http.py:262-299`), and the client throws `Error(text)` (`studio-api.ts:23`). `layout` returns `ElkNode` (`Promise<ElkNode>`, `whiteboard/layout.ts:9`).
-- **Module port:** `studio-shell` has `through` to `design-interface` and lists the port in `modules`. Remove that list and the need fails (SU04).
-- **Limits:** the HTTP route is no public Python item, so it has no binding (coverage gap, not PASS). `scan` has one language, so one run cannot measure both sides. The placement is reached through the global `window.ArchkeelReportPlacement` (`UmlBoard.tsx:241`): a window until approved or imported.
+- **Async:** `async: true` = the reply arrives later; `returns` is the reply value. `api_request` returns `result<Row, text>`: a 400 or 409 reply carries a text body (`core_explorer_http.py:262-299`) and the client throws `Error(text)` (`studio-api.ts:23`).
+- **Module port:** `studio-shell` has `through` to `design-interface` and lists the port in `modules`; without that list the need fails (SU04).
+- Source check: the client and the route return types are not verified by the source (`Promise<unknown>`, a route): **GAP**.
 
 ## 4. Validation (numbers)
 
 | Check | Result |
 |---|---|
-| Structural: Rust reader and schema | 31 valid files, 0 errors; **47 of 47** violations refused for the stated field and keyword; `ajv` agrees |
-| Semantic: reference model SM1 to SM17 | **31 of 31** violations found under the stated code (25 minimal, 6 studio); valid trees 0 errors, 1 coverage note |
-| Parity with today's Core | 95 cases: **87 equal, 7 deliberate, 0 unexplained**; 1,398 real `public` entries fit |
-| Example versus source (`evidence/sigcheck.md`) | 60 items: **43 match** the real source (16 operations, 27 types), 14 handles, 3 planned not compared; 3 mismatches found on the first run and fixed |
-| Identity (`evidence/layout-digest.json`) | 10 of 10 checks: box and reformat leave the authorization identity unchanged; content, rename, move and swap change it |
-| Not proved | Core refuses marker 6; Model and Eval read no tree: no verdict changes. SM14 needs Core. Members are not yet compared with observed use. |
+| Structural: Rust reader, schema, `ajv` | 31 valid files, 0 errors; **47 of 47** violations refused for the stated field and keyword |
+| Semantic: reference model SM1 to SM17 | **34 of 34** violations found under the stated code (28 minimal, 6 studio); valid trees 0 errors; 3 coverage notes in `examples/minimal` |
+| Parity with today's Core | **96 cases: 88 equal, 7 deliberate, 0 unexplained**; 1,398 real `public` entries fit |
+| Example versus source (qualified identities) | 79 items: **52 exact match, 10 GAP, 0 mismatch**, 14 handles, 3 planned not compared; 5 of 5 negative controls give the expected MISMATCH or GAP |
+| Identity | 10 of 10 checks (box, reformat: unchanged; content, rename, move, swap: changed) |
 
-## 5. Owner decisions left (each with my recommendation; full list in `REMAINING-DECISIONS.md`)
+**Not proved (production gaps):** Core refuses marker 6; Model and Eval read no tree; SM14 and the cross-part check do not exist; members and signatures are not compared with observed use; the Rust written-site route (D06, D07) and the D52 and R02 measurements were not run; the canonical identity and C1 to C7 are not built or established.
 
-**A. Grammar.** A1 field inventory · A2 the 7 parity differences · A3 variants with fields · A4 `async` · A5 members, default none · A6 module ports under `through` · A7 `lifecycle` replaces `planned` · A8 layout file · A9 one marker-6 reader, no marker-5 path · A10 identity with paths. **Recommend: approve all ten.**
-**B. Component.** `verify` (adopt stepwise) · Eval interfaces (2) · two unnamed items (re-export) · keep 18 read types declared (until a projection exists) · one scan language per root (defer a list of areas) · HTTP route has no binding (accept the gap) · module-path uses (published modules) · channels (declare) · Model owner query (before cutover) · `save_reply` (gate) · assembly owner (FACTS) · typed query · intra-crate checks (flat until CT1) · boundary order.
-**C. Implementation and migration.** Ownership O1 · type comparison (build first) · `unused_public` for types · removals (review) · loader, harness, CT1, SM14 · canonical identity. The 49 internal parts and 147 grants stay in the flat contract until CT1 shows equal verdicts, equal violation identities and the same owner for 599 modules.
+## 5. Owner decisions left
+
+**A. Grammar.** Recommended for approval (you recommended): **A3** variants carry typed fields · **A4** `async` · **A7** `lifecycle` replaces `planned` · **A8** layout file (outside the authorization identity, inside the document revision) · **A9** one marker-6 reader, no marker-5 path · **A10** identity with paths and ownership.
+Resolved here, **recommend approval**: **A1** inventory (methods reuse the operation model; type-only grant) · **A2** the 7 parity differences · **A5** members, default none · **A6** ports under `through`.
+**B. Component.** `verify` (adopt stepwise) · Eval interfaces (2) · two unnamed items (re-export) · keep 18 read types declared · cross-part edges (declare a system interface; no change to `scan`) · HTTP route without binding (accept the gap) · module-path uses · channels (declare) · Model owner query · `save_reply` (gate) · assembly owner · typed query · intra-crate checks (flat until CT1) · boundary order.
+**C. Implementation and migration.** Ownership O1 · type comparison first · `unused_public` for types · removals (review) · loader, harness, CT1, SM14, cross-part check · canonical identity. The 49 internal parts and 147 grants stay in the flat contract until CT1 shows equal verdicts, equal violation identities and the same owner for 599 modules.
 **D. Production authorization.** C1 to C7, repository settings, superseding AD-1810, AD-2405, AD-2665. **Recommend: decide after A.**

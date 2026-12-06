@@ -25,6 +25,7 @@
 | `requires[0].through = ['a.b', 'a.b']` | refuses | refuses | refuses | yes |  |
 | `requires[0].through = ['']` | refuses | refuses | refuses | yes |  |
 | `requires[0].through = [' ']` | refuses | refuses | refuses | yes |  |
+| `requires[0].through = []` | accepts | accepts | accepts | yes |  |
 | `requires[0].through = ['a']` | accepts | refuses | refuses | NO | today free text; the proposal needs interface.operation (SM3) |
 | `requires[0].rationale = '  '` | refuses | refuses | refuses | yes |  |
 | `requires[0].rationale = ''` | refuses | refuses | refuses | yes |  |
@@ -50,8 +51,8 @@
 | `scan.language = 'go'` | accepts | accepts | accepts | yes |  |
 | `scan.language = ' '` | refuses | refuses | refuses | yes |  |
 | `scan.language = ''` | refuses | refuses | refuses | yes |  |
-| `scan.namespace = ''` | accepts | refuses | refuses | NO | stricter on purpose: a blank namespace gives a blank identity prefix and no consumer needs it |
-| `scan.namespace = ' '` | accepts | refuses | refuses | NO | stricter on purpose: same reason |
+| `scan.namespace = ''` | accepts | accepts | accepts | yes |  |
+| `scan.namespace = ' '` | accepts | accepts | accepts | yes |  |
 | `scan.namespace = 'x'` | accepts | accepts | accepts | yes |  |
 | `scan.tsconfig = 'tsconfig.json'` | accepts | accepts | accepts | yes |  |
 | `scan.tsconfig = '../x'` | refuses | refuses | refuses | yes |  |
@@ -74,11 +75,11 @@
 | `decided_by = 'agent'` | accepts | accepts | accepts | yes |  |
 | `decided_by = 'intern'` | refuses | refuses | refuses | yes |  |
 | `decided_by = ''` | refuses | refuses | refuses | yes |  |
-| `planned = ['a.b:C']` | accepts | accepts | accepts | yes |  |
-| `planned = ['a.b']` | accepts | accepts | accepts | yes |  |
+| `planned = ['a.b:C']` | accepts | refuses | refuses | NO | the `planned` list is replaced by `lifecycle: planned` on the declaration itself (one declaration, one state) |
+| `planned = ['a.b']` | accepts | refuses | refuses | NO | the `planned` list is replaced by `lifecycle: planned` on the declaration itself (one declaration, one state) |
 | `planned = ['a b']` | refuses | refuses | refuses | yes |  |
 | `planned = ['a.b', 'a.b']` | refuses | refuses | refuses | yes |  |
-| `planned = []` | accepts | refuses | refuses | NO | an empty planned list names nothing; the proposal needs at least one entry |
+| `planned = []` | accepts | refuses | refuses | NO | the `planned` list is replaced by `lifecycle: planned` on the declaration itself (one declaration, one state) |
 | `requires[0].decided_by = 'intern'` | refuses | refuses | refuses | yes |  |
 | `rules[0] file_size max_lines = 'x' (typed)` | refuses | refuses | refuses | yes |  |
 | `rules[0] file_size max_lines = 0 (typed)` | refuses | refuses | refuses | yes |  |

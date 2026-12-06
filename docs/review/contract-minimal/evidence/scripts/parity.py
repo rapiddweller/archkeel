@@ -76,7 +76,7 @@ for v in ["eval", "Eval", "my dir", "", "-x", "ev al", "a_b-1", "eval\n", "é"]:
 for v in [[], ["a"], ["a", "a"], [" "], ["\u001c"], [""], ["a b", " a b"], ["\ufeff"], ["\u0085"], ["\u00a0"], ["\u3000"]]:
     C.append(case(f"responsibilities = {v!r}", E_, setk("responsibilities")(v)))
 C.append(case("forbidden_responsibilities absent", E_, lambda d: None, "today requires the key; the proposal makes it optional (breaking, marker 6)"))
-for v in [["a.b"], ["a.b", "a.b"], [""], [" "]]:
+for v in [["a.b"], ["a.b", "a.b"], [""], [" "], []]:
     C.append(case(f"requires[0].through = {v!r}", E_, lambda d, v=v: d["requires"][0].__setitem__("through", v),
                   "today `through` is free text; the proposal needs `interface.operation`" if v == [""] or v == [" "] else ""))
 C.append(case("requires[0].through = ['a']", E_, lambda d: d["requires"][0].__setitem__("through", ["a"]), "today free text; the proposal needs interface.operation (SM3)"))

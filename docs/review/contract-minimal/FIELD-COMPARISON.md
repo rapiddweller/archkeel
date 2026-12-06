@@ -68,7 +68,7 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 | `types[]` (`kind`, `name`, `values?`, `fields?`, `binding?`) | Explicit authorization of a non-callable export | owner | none | optional | schema (kind conditions generated from one Rust enum); SM1, SM6 | 36 Eval types in the example; sum types carry fields in their values | proposed |
 | `binding` (string) | The authorized public item of the code | owner | later: public-surface check | optional | schema (colon required), SM13; SM14 in Core | the only link to code; no path, no definition path | proposed, blocked |
 | `required_interfaces[]` | NEEDS BY DESIGN; grants nothing | consumer | none | optional | none | separate from MAY USE | approved (held), blocked |
-| layout file `positions[]` | Whiteboard positions, in `.archkeel.layout.json` | Studio | none | optional | none | layout; no verdict; outside the authorization identity | proposed (replaces the held in-node field) |
+| layout file `positions[]` | Whiteboard positions, in `.archkeel.layout.json` | Studio | none | optional | none | layout; no verdict; outside the authorization identity, inside the document revision | proposed (replaces the held in-node field) |
 | `errors[]` | A declared error when `returns` does not describe it | provider | none | optional | S7 | the owner's rule; no Eval operation uses it | proposed |
 | ~~`shape`, `text`, `definition_id`, evidence, gaps~~ | observed `TypeShape` data | – | – | – | no key exists (violations S13, S17) | observed data is not normative | dropped |
 | ~~`exposed`~~ | – | – | – | – | – | reach decides; `types[]` authorizes | dropped |

@@ -61,6 +61,12 @@ def check(nodes, layouts=None):
                     if isinstance(v, dict):
                         for d in dup([f["name"] for f in v["fields"]]):
                             err("SM1", path, f"field {d!r} repeats in value {v['name']!r} of {t['name']!r}")
+        for t in n.get("types", []):
+            for d in dup([x["name"] for x in t.get("methods", [])]):
+                err("SM1", path, f"method {d!r} repeats in type {t['name']!r}")
+            for x in t.get("methods", []):
+                for d in dup([q["name"] for q in x.get("signature", {}).get("parameters", [])]):
+                    err("SM1", path, f"parameter {d!r} repeats in method {t['name']}.{x['name']}")
         for d in dup([c["name"] for c in n.get("constants", [])]):
             err("SM1", path, f"constant {d!r} repeats in component {n['id']!r}")
         types[n["id"]] = set(tn)
@@ -95,7 +101,7 @@ def check(nodes, layouts=None):
     members = {}
     for n in nodes.values():
         for t in n.get("types", []):
-            m = set(t.get("methods", []))
+            m = {x["name"] for x in t.get("methods", [])}
             if t["kind"] == "record":
                 m |= {f["name"] for f in t["fields"]}
             if t["kind"] == "enumeration":
@@ -168,6 +174,14 @@ def check(nodes, layouts=None):
             if t["kind"] == "record":
                 uses += [(f"{t['name']}.{f['name']}", f["type"]) for f in t["fields"]]
         uses += [(f"constant {c['name']}", c["type"]) for c in n.get("constants", [])]
+        for t in n.get("types", []):
+            for x in t.get("methods", []):
+                sig = x.get("signature")
+                if sig is None:
+                    if x.get("lifecycle") != "planned":
+                        out.append(("COVERAGE", "SM10", path, f"method {t['name']}.{x['name']}: no signature declared"))
+                else:
+                    uses += [(f"{t['name']}.{x['name']}.{q['name']}", q["type"]) for q in sig["parameters"]] + [(f"{t['name']}.{x['name']}.returns", sig["returns"])]
         for t in n.get("types", []):
             if t["kind"] == "enumeration":
                 for v in t["values"]:

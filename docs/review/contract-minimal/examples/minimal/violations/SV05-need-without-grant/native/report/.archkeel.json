@@ -4,7 +4,13 @@
   "responsibilities": ["Render the ruling and the sections of a run."],
   "layer": "report",
   "provides": [{"id": "ruling", "operations": [{"name": "render_ruling"}]}],
-  "requires": [{"component": "model", "rationale": "Read the model that the ruling describes (AD-363)."}],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Name the model types that the ruling describes (AD-363). A type-only grant: no operation is reachable.",
+      "through": []
+    }
+  ],
   "required_interfaces": [
     {
       "provider": "eval",

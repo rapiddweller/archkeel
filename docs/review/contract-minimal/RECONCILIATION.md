@@ -37,7 +37,7 @@ Verdict words: **accepted**, **refuted** (with the command), **partial**. Eviden
 ## 3. The schema against today's parser
 
 1. Authority: one Rust definition per constraint; the schema derives from it (SCHEMA-AUTHORITY.md section 1).
-2. Parity: 95 cases against the prebuilt Core, 87 equal, 7 deliberate differences with a reason, 0 unexplained (SCHEMA-AUTHORITY.md section 3; `evidence/parity-table.md`).
+2. Parity: 96 cases against the prebuilt Core, 88 equal, 7 deliberate differences with a reason, 0 unexplained (SCHEMA-AUTHORITY.md section 3; `evidence/parity-table.md`).
 3. Scan roots (`native/`, `a//b`, `./native`, `native/./x`), `my dir`, `café`, duplicates, the 55 upper-case rule ids, the 34 names without a colon and U+001C text: all equal to today's parser. The 7 differences are listed in SCHEMA-AUTHORITY.md.
 
 ## 4. The doubted findings of `FINDINGS-RECONCILED.md`
@@ -79,7 +79,7 @@ Facts: 58 internal parts, 49 of them used only inside their crate; the flat `req
 | G5 | constants and modules outside v1 | **not accepted** (owner qualification 4): `constants[]` and `modules[]` are modeled | 1,398 real entries fit (`evidence/public-forms.json`) |
 | G6 | undeclared signature is UNKNOWN from Eval; half signature invalid; no generics | **accepted** | AD-3247; ST16 |
 | G7 | reuse the 13-kind catalog; type or remove `declarations` | **accepted and widened** (owner qualification 7): the complete catalog with typed parameters and `declarations` verbatim (window approvals, premises, budgets) | judged by today's reader |
-| G8 | layout outside the digest | **accepted**; two identities | CONTRACT-MINIMAL.md section 6 |
+| G8 | layout outside the digest | **accepted**: outside the authorization identity, inside the document revision | CONTRACT-MINIMAL.md section 6 |
 | G9 | cuts: `layer`, child `scan`, `forbidden_responsibilities`, interface `name`, lifecycle by absence | child `scan` and interface `name`: **accepted**. `layer`: **not accepted**: `layer_order` is in the catalog and reads it. `forbidden_responsibilities`: kept, now optional (no Eval reader; documentation). Lifecycle by absence: **not accepted**: no evidence for the derivation; `planned` stays as today | catalog reuse; YAGNI both ways |
 
 ## 7. Owner qualifications and where each is answered
@@ -114,3 +114,15 @@ Facts: 58 internal parts, 49 of them used only inside their crate; the flat `req
 | 9 | Asynchronous semantics | `async`; CONTRACT-MINIMAL.md section 4 |
 | 10 | No marker-5 reader in the production design | CONTRACT-MINIMAL.md section 7 |
 | 11 | Eval-to-Report type list not shortened | 27 Report-facing types declared, 27 `uses` entries; INTERFACE-INVENTORY.md 7.5 |
+
+## 9. Closing the grammar decisions (revision 6)
+
+| # | Correction | Where applied |
+|---|---|---|
+| 1 | Methods reuse the operation model | grammar `methods[]` = `Operation`; `examples/minimal` (methods from the real signatures, `evidence/scripts/gen_methods.py`); SV27, SV28, ST45 |
+| 2 | Type-only grant | `through: []`; valid in `native/report/.archkeel.json`; negative SV26 |
+| 3 | Module port cannot bypass `through` | stated once in CONTRACT-MINIMAL.md section 3; SU04 kept |
+| 4 | Several scan languages | CONTRACT-MINIMAL.md section 6b (`architecture-system.json:5-84`, `system.rs:58-90,397`); a node cannot mix languages |
+| 5 | Layout outside the authorization identity, inside the document revision | AUTHORIZATION.md 4b, proposal, matrix, remaining decisions, field comparison (old wording removed) |
+| 6 | Qualified identities; a generic or unverified type is a GAP | `evidence/scripts/sigcheck.py`, `rustsig.py`, `evidence/sigcheck.md`; matrix row; 5 negative controls |
+| 7 | Production gaps explicit | ENFORCEMENT-MATRIX.md section 7; proposal section 4 |

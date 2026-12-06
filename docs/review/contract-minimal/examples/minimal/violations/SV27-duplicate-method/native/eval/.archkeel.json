@@ -357,7 +357,7 @@
         {"name": "findings", "type": {"optional": {"list": "model.Window"}}},
         {"name": "complete", "type": "bool"}
       ],
-      "methods": ["violations"]
+      "methods": [{"name": "violations"}]
     },
     {
       "kind": "record",
@@ -367,7 +367,7 @@
     {
       "kind": "enumeration",
       "name": "Violation",
-      "methods": ["id"],
+      "methods": [{"name": "id", "signature": {"parameters": [], "returns": "text"}}],
       "values": [
         {"name": "FileSize", "fields": [{"name": "value", "type": "OversizedFile"}]},
         {
@@ -464,26 +464,76 @@
         {"name": "UnusedPublic", "fields": [{"name": "value", "type": "UnusedItem"}]}
       ]
     },
-    {"kind": "opaque", "name": "Evaluated", "methods": ["into_parts"]},
+    {
+      "kind": "opaque",
+      "name": "Evaluated",
+      "methods": [
+        {
+          "name": "into_parts",
+          "signature": {"parameters": [], "returns": {"tuple": ["RunRows", "RunOutcome"]}}
+        }
+      ]
+    },
     {
       "kind": "opaque",
       "name": "Outcome",
       "methods": [
-        "rule",
-        "result",
-        "gap",
-        "decision",
-        "violations",
-        "declared_reach",
-        "kind",
-        "unused_allowances",
-        "rule"
+        {"name": "rule", "signature": {"parameters": [], "returns": "text"}},
+        {"name": "result", "signature": {"parameters": [], "returns": "RuleResult"}},
+        {"name": "gap", "signature": {"parameters": [], "returns": {"optional": "model.Reason"}}},
+        {"name": "decision", "signature": {"parameters": [], "returns": "Decision"}},
+        {"name": "violations", "signature": {"parameters": [], "returns": {"list": "Violation"}}},
+        {"name": "declared_reach", "signature": {"parameters": [], "returns": {"list": "text"}}},
+        {"name": "kind", "signature": {"parameters": [], "returns": "contract.RuleKind"}},
+        {"name": "unused_allowances"}
       ]
     },
-    {"kind": "opaque", "name": "Decision", "methods": ["reason"]},
-    {"kind": "opaque", "name": "RuleResult", "methods": ["conformity"]},
-    {"kind": "opaque", "name": "RunOutcome", "methods": ["status", "pass", "scope", "scope_holds"]},
-    {"kind": "opaque", "name": "WindowApprovals", "methods": ["get", "rejected"]},
+    {
+      "kind": "opaque",
+      "name": "Decision",
+      "methods": [
+        {"name": "reason", "signature": {"parameters": [], "returns": {"optional": "model.Reason"}}},
+        {"name": "reason", "signature": {"parameters": [], "returns": {"optional": "model.Reason"}}}
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "RuleResult",
+      "methods": [{"name": "conformity", "signature": {"parameters": [], "returns": "Conformity"}}]
+    },
+    {
+      "kind": "opaque",
+      "name": "RunOutcome",
+      "methods": [
+        {"name": "status", "signature": {"parameters": [], "returns": "Conformity"}},
+        {"name": "pass", "signature": {"parameters": [], "returns": {"optional": "RunPass"}}},
+        {"name": "scope", "signature": {"parameters": [], "returns": "RunScope"}},
+        {
+          "name": "scope_holds",
+          "signature": {"parameters": [], "returns": {"tuple": [{"list": "model.Reason"}, "bool"]}}
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowApprovals",
+      "methods": [
+        {
+          "name": "get",
+          "signature": {
+            "parameters": [{"name": "window", "type": "text"}],
+            "returns": {"optional": "WindowDecision"}
+          }
+        },
+        {
+          "name": "rejected",
+          "signature": {
+            "parameters": [{"name": "window", "type": "text"}],
+            "returns": {"list": "RejectedApproval"}
+          }
+        }
+      ]
+    },
     {"kind": "opaque", "name": "RunPass"},
     {"kind": "opaque", "name": "RejectedApproval"},
     {"kind": "opaque", "name": "RunGap"},

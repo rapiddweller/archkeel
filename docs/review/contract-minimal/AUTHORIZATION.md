@@ -65,7 +65,7 @@ Today one digest does two jobs. They are separated.
 |---|---|---|
 | Question | which architecture did a person authorize? | is the file that I hold the current file? |
 | Covers | the **canonical content** of every `.archkeel.json` of the tree **plus the relative path of each file**, so also **which directory holds which node** (the directory ownership) | **every byte** of every file of the tree: the `.archkeel.json` files and the `.archkeel.layout.json` files |
-| Outside | layout files, presentation, formatting | nothing |
+| Outside | layout files, presentation, formatting. **Layout is outside this identity but INSIDE the document revision** | nothing: layout files are inside |
 | **Bound by** | **the Git review**: authorization = this content, at these paths, is on the protected base (rule 2 of section 5) | **the writer**: it sends the expected document revision and refuses to save over a stale one (AD-3207; `explorer_records.py:18-40`) |
 | Exists today | **no** | partly: Core's `revision.digest` hashes the raw bytes of the node files and excludes layout files |
 

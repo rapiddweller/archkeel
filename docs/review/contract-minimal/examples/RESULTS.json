@@ -289,8 +289,8 @@
     "first": "enum at lifecycle"
    },
    {
-    "id": "ST43-duplicate-method",
-    "expected": "uniqueItems at methods",
+    "id": "ST45-methods-written-as-names",
+    "expected": "type at methods",
     "structural_fails": true,
     "for_stated_reason": true,
     "first": "oneOf at types"
@@ -534,6 +534,39 @@
     "first": "need of 'eval' names neither an interface nor a module port"
    },
    {
+    "id": "SV26-type-only-grant-reaches-an-operation",
+    "expected": "SM5",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM5"
+    ],
+    "first": "need of rules.shape is not covered by the grant through"
+   },
+   {
+    "id": "SV27-duplicate-method",
+    "expected": "SM1",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM1"
+    ],
+    "first": "method 'reason' repeats in type 'Decision'"
+   },
+   {
+    "id": "SV28-method-names-an-unknown-type",
+    "expected": "SM6",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM6"
+    ],
+    "first": "Decision.reason.returns: 'Nowhere' names no declared type of 'eval'"
+   },
+   {
     "id": "SV16-signature-not-declared",
     "expected": "SM10",
     "structural_passes": true,
@@ -596,15 +629,27 @@
     [
      "COVERAGE",
      "SM10",
+     "native/eval/.archkeel.json",
+     "method Inventory.violations: no signature declared"
+    ],
+    [
+     "COVERAGE",
+     "SM10",
+     "native/eval/.archkeel.json",
+     "method Outcome.unused_allowances: no signature declared"
+    ],
+    [
+     "COVERAGE",
+     "SM10",
      "native/report/.archkeel.json",
      "ruling.render_ruling: no signature declared"
     ]
    ],
    "bytes": {
     ".archkeel.json": 1759,
-    "native/eval/.archkeel.json": 17088,
+    "native/eval/.archkeel.json": 18862,
     "native/core/.archkeel.json": 2269,
-    "native/report/.archkeel.json": 3898,
+    "native/report/.archkeel.json": 3989,
     "native/model/.archkeel.json": 662,
     "native/contract/.archkeel.json": 444,
     "native/facts/.archkeel.json": 225,
@@ -747,9 +792,9 @@
    "bytes": {
     ".archkeel.json": 498,
     "native/contract/.archkeel.json": 265,
-    "native/eval/.archkeel.json": 2019,
+    "native/eval/.archkeel.json": 1992,
     "native/core/.archkeel.json": 613,
-    "native/report/.archkeel.json": 520
+    "native/report/.archkeel.json": 683
    }
   },
   "rust_reader": {

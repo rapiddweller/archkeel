@@ -1,43 +1,43 @@
 {
  "tree only": {
-  "core_digest_today": "d487033e069fcb78",
-  "authorization": "20a7209ccdb4b281",
-  "document": "216f739ea8c61579"
+  "core_digest_today": "b43b6a944ba1db88",
+  "authorization": "bc398b6660671fd6",
+  "document": "abdffd5da39c7a62"
  },
  "tree + layout file": {
-  "core_digest_today": "d487033e069fcb78",
-  "authorization": "20a7209ccdb4b281",
-  "document": "c800c61e168b2355"
+  "core_digest_today": "b43b6a944ba1db88",
+  "authorization": "bc398b6660671fd6",
+  "document": "b3fcaddc6b54db77"
  },
  "box moved (layout file changed)": {
-  "core_digest_today": "d487033e069fcb78",
-  "authorization": "20a7209ccdb4b281",
-  "document": "ee88d2c26134f541"
+  "core_digest_today": "b43b6a944ba1db88",
+  "authorization": "bc398b6660671fd6",
+  "document": "5df9c8c9dbc54234"
  },
  "one node file reformatted (same content)": {
-  "core_digest_today": "b064b08697e0ec81",
-  "authorization": "20a7209ccdb4b281",
-  "document": "52dde67ee0c2822f"
+  "core_digest_today": "adb0f0359e41f76c",
+  "authorization": "bc398b6660671fd6",
+  "document": "bfb29fdd83675ca9"
  },
  "architecture changed (a responsibility added)": {
-  "core_digest_today": "4136fad821ab172b",
-  "authorization": "56faecce848fd1a5",
-  "document": "40835908b6f8c6fa"
+  "core_digest_today": "ccba83117fe9defb",
+  "authorization": "a5e94f46424bcd05",
+  "document": "37b738c904eb29da"
  },
  "folder renamed (native/eval -> native/evaluation, same content)": {
-  "core_digest_today": "6bf3119f200e0e0a",
-  "authorization": "c8757f25830ffa07",
-  "document": "b43d4390e2f4ae27"
+  "core_digest_today": "47b643d0f00f821a",
+  "authorization": "035f5d17077951f9",
+  "document": "15d7ab2cc5b130e3"
  },
  "node moved into a sub-folder (same content)": {
-  "core_digest_today": "115842aa022da67a",
-  "authorization": "3d603cc80899c4d5",
-  "document": "32f7858bbc1f1f1e"
+  "core_digest_today": "fe6dc59d3d3e2f70",
+  "authorization": "fd5aa17a36d9d53c",
+  "document": "7ac4a6a7bfb6787d"
  },
  "two nodes swap directories (same content, other owners)": {
-  "core_digest_today": "f53239ad4b7d0dc3",
-  "authorization": "40ca3f5937e1f058",
-  "document": "cc66050b63f64f46"
+  "core_digest_today": "484c2bc3dd3ea999",
+  "authorization": "ac4de7e779b45658",
+  "document": "7b7b7898f9c21b52"
  },
  "checks": {
   "authorization stable: layout file added": true,
