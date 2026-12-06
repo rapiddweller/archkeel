@@ -1,4 +1,4 @@
-# AD-3414: One JSON Schema is the authority for the Studio map reply
+# AD-3419: One JSON Schema is the authority for the Studio map reply
 
 **Status.** Proposed by the Data owner for the owner's decision. First instance: the reply of `GET /api/v1/map`.
 
@@ -30,7 +30,7 @@ no dependencies.
 - Published (a Python test or the Python type reads them): `relation_id`, `owner`, `part_ownership`, and in coverage
   `gaps` and `verdict`.
 - Removed from the map reply (the key stays in the stored body and in the `relations`, `evidence` and verdict
-  operations): edge keys `contract_digest` (47 copies of one value; the digest is in the overview `identity`, AD-3413), `edge_id`,
+  operations): edge keys `contract_digest` (47 copies of one value; the digest is in the overview `identity`, AD-3418), `edge_id`,
   `facts`, `facts_truncated`, `imports`, `rules`; node keys `component`, `contract_digest`, `evidence_id`,
   `exact_modules`, `ownership`, `packages`, `part_candidates`, `planned_public`, `provenance`.
 - Not removed: `fact_id` stays on symbol records (it is the symbol's own identity). It is removed from structural nodes.
