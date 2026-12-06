@@ -28,7 +28,7 @@ pub(crate) fn python_identifier(value: &str) -> bool {
 }
 
 /// `[A-Za-z_][A-Za-z0-9_]*`.
-fn ascii_identifier(value: &str) -> bool {
+pub(crate) fn ascii_identifier(value: &str) -> bool {
     let mut characters = value.chars();
     match characters.next() {
         Some(first) if first == '_' || first.is_ascii_alphabetic() => {

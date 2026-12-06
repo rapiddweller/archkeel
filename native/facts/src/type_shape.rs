@@ -69,6 +69,12 @@ closed! {
         MissingDefinition = "missing_definition",
         /// The collector does not admit a binding for this type form.
         UnsupportedForm = "unsupported_form",
+        /// A type parameter of the item (`T`): the caller chooses its type.
+        GenericParameter = "generic_parameter",
+        /// `Self` in a trait definition: the implementing type is not known there.
+        TraitSelf = "trait_self",
+        /// A projection such as `Self::Item` or `<T as Trait>::Output`: the compiler resolves it per use.
+        AssociatedType = "associated_type",
     }
 }
 

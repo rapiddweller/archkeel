@@ -43,6 +43,48 @@ mod model_declarations;
 mod model_uml;
 mod names;
 mod node;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "S2a and S3 of this change call the marker-6 reader"
+    )
+)]
+mod node6;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "S2a and S3 of this change call the marker-6 reader"
+    )
+)]
+mod node6_names;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "S2a and S3 of this change call the marker-6 reader"
+    )
+)]
+mod node6_parse;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "S2a and S3 of this change call the marker-6 reader"
+    )
+)]
+mod node6_rules;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "S2a and S3 of this change call the marker-6 reader"
+    )
+)]
+mod node6_schema;
+#[cfg(test)]
+mod node6_tests;
 mod node_parse;
 #[cfg(test)]
 mod node_read_tests;
