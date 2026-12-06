@@ -15,7 +15,7 @@ function Operations({ model }: { model: ComponentModel }) {
   if (model.operations.length === 0) return <Muted>No public operations declared.</Muted>;
   return <>
     <Chips names={model.operations.map(operation => operation.name)} label="Provided public operations" />
-    <Muted>Operation names as declared. No signatures or data types are published.</Muted>
+    <Muted>{`Declared by the public list of ${model.contractPath ?? "the component contract"}. No signatures or data types are published. This is not an interface.`}</Muted>
   </>;
 }
 

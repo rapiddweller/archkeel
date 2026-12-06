@@ -90,7 +90,7 @@ def test_provider_interface_shows_signature_types_and_consumers(
         )
 
 
-def test_derived_interface_is_labelled_and_has_no_invented_signature(
+def test_public_surface_shows_with_provenance_and_is_not_an_interface(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     snapshot = _publish(tmp_path, release_core)
@@ -100,14 +100,26 @@ def test_derived_interface_is_labelled_and_has_no_invented_signature(
         page.wait(SETTLED, 60)
         _select(page, "component:model")
         _show_interface(page)
-        page.evaluate("document.querySelector('[aria-label$=\", interface\"]').click()")
-        page.wait("document.querySelector('.di-label')?.innerText === 'UML INTERFACE'")
-        inspector = _text(page, "#selection-details")
-        assert "Derived from public operation names" in inspector
-        assert "No signature published" in inspector
-        assert "eval" in inspector
-        assert "Proposed" not in inspector
+        board = _text(page, ".ak-uml-stage")
+        # The published public names stay visible, named as a public surface and never as an interface.
+        assert "model public surface" in board
+        assert "assemble" in board and "owner_of" in board
+        assert "This is not an interface" in board
+        assert "API" not in board
+        assert page.evaluate("document.querySelectorAll('[aria-label$=\", interface\"]').length") == 0
+        assert page.evaluate("document.querySelectorAll('.ak-uml-classifier, .ak-uml-joint').length") == 0
         assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 0
+        page.evaluate("document.querySelector('[aria-label$=\", public names\"]').click()")
+        inspector = _text(page, "#selection-details")
+        # The Inspector keeps the public names with the contract file that declares them.
+        assert "Provided public operations" in inspector.title() or "PROVIDED PUBLIC OPERATIONS" in inspector.upper()
+        assert "assemble" in inspector and "owner_of" in inspector
+        assert "Declared by the public list of" in inspector
+        assert "not an interface" in inspector
+        assert "eval" in inspector
+        assert "UML INTERFACE" not in inspector.upper().replace("UML INTERFACE DETAIL", "")
+        assert "PROVIDED INTERFACES" not in inspector.upper()
+        assert "Proposed" not in inspector
 
 
 def test_component_without_a_published_interface_shows_none(
@@ -128,12 +140,12 @@ def test_component_without_a_published_interface_shows_none(
             True,
             "Select a component that declares public names.",
         ]
-        # `studio` has public names, no declared interface and no consumer: only the derived
-        # name list is drawn, without a type, a signature or a "provided interfaces" row.
+        # `studio` has public names, no declared interface and no consumer: only the public surface
+        # is drawn, without a type, a signature or a "provided interfaces" row.
         _select(page, "component:studio")
         _show_interface(page)
         board = _text(page, ".ak-uml-stage")
-        assert "Derived from public operation names. No signature is published." in board
+        assert "Public names declared in the contract. This is not an interface" in board
         assert "Proposed" not in board
         assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 0
         assert "PROVIDED INTERFACES" not in _text(page, "#selection-details")

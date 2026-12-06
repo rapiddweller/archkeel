@@ -75,7 +75,7 @@
 }
 .ak-uml-card:active { cursor: grabbing; }
 .ak-uml-card[data-context="true"] { border-color: #697585; background: #1a1e25; }
-.ak-uml-card[data-kind="interface"] { background: #202934; }
+.ak-uml-card[data-kind="surface"] { background: #202934; }
 .ak-uml-card[data-selected="true"] { outline: 1px solid var(--uml-amber); border-color: var(--uml-amber); }
 .ak-uml-card:focus-visible,
 .ak-uml-card button:focus-visible,

@@ -4,7 +4,7 @@ import test from "node:test";
 import { interfaceItems, type DesignDependency, type DesignInterface, type DesignOperation, type DesignScope } from "../studio/src/design/contracts.js";
 import type { StudioItem } from "../studio/src/studio-model.js";
 import * as vm from "../studio/src/inspector/design/view-model.js";
-import { CORE, MODEL, SYSTEM, evaluationScope, item, modelDerivedScope } from "./design_inspector_scope.js";
+import { CORE, MODEL, SYSTEM, evaluationScope, item, modelSurfaceScope } from "./design_inspector_scope.js";
 
 const names = (links: readonly vm.DependencyLink[]) => links.map(link => vm.itemName(link.item));
 const link = (links: readonly vm.DependencyLink[], name: string) =>
@@ -141,16 +141,23 @@ test("a missing list or reference stays missing", () => {
   assert.deepEqual(lost.requiredProviders, []);
 });
 
-test("the derived interface has names only", () => {
-  const scoped = modelDerivedScope();
-  const model = vm.interfaceModel(scoped, interfaceItems(scoped.interfaces)[0] ?? declared({}));
-  assert.equal(model.name, "model API");
-  assert.deepEqual(model.badges, ["Derived from public operation names"]);
-  assert.deepEqual(model.operations.map(entry => [entry.line, entry.signed]), [["+ assemble()", false], ["+ owner_of()", false]]);
-  assert.deepEqual(model.dataTypes, []);
-  assert.equal(model.footnote, "Operation names only. No signatures or data types are published.");
-  assert.deepEqual(new Set(model.consumers.map(row => row.ref.name)), new Set(["orchestration", "eval", "publisher"]));
-  assert.ok(model.consumers.every(row => row.basis === "requires-through"));
+test("a component without a declared interface keeps its public surface with provenance and gets no interface", () => {
+  const scoped = modelSurfaceScope();
+  const model = vm.componentModel(scoped, item("component:model"));
+  // The public names are the published ones, shown without a signature.
+  assert.deepEqual(model.operations.map(entry => entry.name), ["assemble", "owner_of"]);
+  // Provenance: the contract file that declares them.
+  assert.equal(model.contractPath, scoped.contracts.get("component:model")?.path);
+  assert.ok(model.contractPath !== null);
+  // Nothing is invented: no provided interface, no interface in the set, no selectable interface.
+  assert.deepEqual(model.providedInterfaces, []);
+  assert.deepEqual(interfaceItems(scoped.interfaces), []);
+  assert.equal(model.interfaceNotice, "No interface is declared.");
+  assert.deepEqual(vm.resolveSelection(scoped, null, null, "derived-interface:component:model"),
+    { kind: "missing", id: "derived-interface:component:model" });
+  // The consumers keep the published `through` text of each requires entry.
+  assert.deepEqual(new Set(model.consumers.map(link => vm.itemName(link.item))), new Set(["orchestration", "eval", "publisher"]));
+  assert.ok(model.consumers.every(link => link.dependency.edge.kind === "requires"));
 });
 
 test("selection and heads", () => {

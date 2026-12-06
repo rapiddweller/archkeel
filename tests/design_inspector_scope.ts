@@ -131,28 +131,11 @@ export function declaredInterface(interfaceId: string, deps: readonly DesignDepe
   return {
     id: entity.id,
     name: lastSegment(entity.qualified_name),
-    origin: "declared",
     providerId,
     consumers: [...requiresThrough(deps, providerId ?? ""), ...callers],
     operations: operations.map(operationOf),
     dataTypes,
     proposal: entity.presence === "planned",
-  };
-}
-
-// The interface that only has the provider's public operation names: no signature, no data type.
-export function derivedInterface(provider: StudioItem, deps: readonly DesignDependency[]): DesignInterface {
-  return {
-    id: `derived:${provider.id}`,
-    name: `${provider.display_name ?? provider.name} API`,
-    origin: "derived",
-    providerId: provider.id,
-    consumers: requiresThrough(deps, provider.id),
-    operations: (provider.public_names ?? []).map(entry => ({
-      id: entry.identity, name: entry.display_name, visibility: null, parameters: [], returns: null,
-    })),
-    dataTypes: [],
-    proposal: false,
   };
 }
 
@@ -168,8 +151,8 @@ export function evaluationScope(): DesignScope {
   return { ...base, interfaces: { state: "complete", items: [declaredInterface("evaluation", base.dependencies)] } };
 }
 
-// The Interface view of `model`, which declares no interface: only the derived one exists.
-export function modelDerivedScope(): DesignScope {
+// The Interface view of `model`, which declares no interface. It has public names and no interface.
+export function modelSurfaceScope(): DesignScope {
   const base = scope("interface", "component:model", { provider: "component:model", only: around("component:model") });
-  return { ...base, interfaces: { state: "complete", items: [derivedInterface(item("component:model"), base.dependencies)] } };
+  return { ...base, interfaces: { state: "empty" } };
 }

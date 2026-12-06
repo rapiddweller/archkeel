@@ -55,12 +55,11 @@ export interface DesignConsumer {
   operationIds: readonly string[];
 }
 
-// An interface drawn in the Interface view. `declared` comes from a UML entity of kind interface.
-// `derived` is only the provider's public operation names: it has no signature and no data type.
+// An interface drawn in the Interface view. It comes from a UML entity of kind interface in the contract.
+// A component with public names and no such entity has no interface: Studio draws no interface for it.
 export interface DesignInterface {
   id: string;
   name: string;
-  origin: "declared" | "derived";
   providerId: string | null;
   consumers: readonly DesignConsumer[];
   operations: readonly DesignOperation[];

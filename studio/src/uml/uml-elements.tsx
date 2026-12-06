@@ -14,7 +14,7 @@ export type BoardEdge = Edge<{
   marker: string;
 }, "umlLine">;
 
-const derivedCaption = "Derived from public operation names. No signature is published.";
+const surfaceCaption = "Public names declared in the contract. This is not an interface: the contract declares none. No signature is published.";
 
 function ComponentIcon() {
   return <svg className="ak-uml-component-icon" viewBox="0 0 25 22" fill="none" aria-hidden="true">
@@ -69,7 +69,6 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
         <span className="ak-uml-signatures">
           {card.operations.map((signature, index) =>
             <code key={card.definition.operations[index].id}>{signature}</code>)}
-          {card.definition.origin === "derived" && <small>{derivedCaption}</small>}
         </span>
       </button>
     </div>;
@@ -90,7 +89,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
   const drill = kind === "component" && item.has_children === true;
   return <div className="ak-uml-card" data-kind={kind}
     data-context={kind === "component" && card.context} data-selected={selected}
-    role="group" tabIndex={0} aria-label={`${name}, ${kind}`}
+    role="group" tabIndex={0} aria-label={`${name}, ${kind === "surface" ? "public names" : kind}`}
     onKeyDown={event => {
       if (event.key !== "Enter" || event.target !== event.currentTarget) return;
       event.preventDefault();
@@ -99,7 +98,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <Handle type="source" position={Position.Right} isConnectable={false} />
     <div className="ak-uml-card-head">
-      <span>«{kind}»</span>
+      <span>«{kind === "surface" ? "public surface" : kind}»</span>
       <strong title={name}>{name}</strong>
       {kind === "component" && <ComponentIcon />}
     </div>
@@ -107,16 +106,15 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     {drill && <button className="ak-uml-drill nodrag nopan" type="button" aria-label={`Open ${name}`}
       onClick={event => { event.stopPropagation(); actions?.onOpenComponent?.(item); }}
       onDoubleClick={event => event.stopPropagation()}>↗</button>}
-    {kind === "interface" && <div className="ak-uml-operations">
+    {kind === "surface" && <div className="ak-uml-operations">
       {card.operations.map(({ identity, name: operation }) => <button key={identity} className="nodrag nopan"
         type="button" onClick={event => { event.stopPropagation(); actions?.onSelect?.(item.id); }}>+ {operation}()</button>)}
-      <small>{derivedCaption}</small>
+      <small>{surfaceCaption}</small>
     </div>}
   </div>;
 }
 
 const arrowHead = "M1 1L11 6L1 11";
-const triangleHead = "M1 1L11 6L1 11Z";
 
 export function Markers({ id }: { id: string }) {
   return <svg className="ak-uml-definitions" width="0" height="0" aria-hidden="true">
@@ -125,8 +123,6 @@ export function Markers({ id }: { id: string }) {
         orient="auto" markerUnits="userSpaceOnUse"><path d={arrowHead} fill="none" stroke="#a8bcd7" /></marker>
       <marker id={`${id}-selected`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12"
         orient="auto" markerUnits="userSpaceOnUse"><path d={arrowHead} fill="none" stroke="#e4b47e" /></marker>
-      <marker id={`${id}-triangle`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15"
-        orient="auto" markerUnits="userSpaceOnUse"><path d={triangleHead} fill="#101216" stroke="#a8bcd7" /></marker>
       <marker id={`${id}-dependency`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12"
         orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6L1 11" fill="none" stroke="#a088d3" /></marker>
       <marker id={`${id}-realization`} viewBox="0 0 12 12" refX="12" refY="6" markerWidth="12" markerHeight="12"
@@ -141,8 +137,8 @@ function Line({ id, data, selected }: EdgeProps<BoardEdge>) {
   const solid = line.kind === "provided" || line.kind === "socket";
   const declared = line.kind === "declared-dependency" || line.kind === "declared-realization";
   const head = line.kind === "declared-realization" ? "realization" : declared ? "dependency"
-    : line.kind === "realization" ? "triangle" : selected ? "selected" : "arrow";
-  const markerEnd = solid || line.kind === "classifier-link" ? undefined : `url(#${marker}-${head})`;
+    : selected ? "selected" : "arrow";
+  const markerEnd = solid || line.kind === "classifier-link" || line.kind === "surface-link" ? undefined : `url(#${marker}-${head})`;
   const path = route.map(section => section.map(({ x, y }, index) =>
     `${index ? "L" : "M"}${x},${y}`).join(" ")).join(" ");
   return <>

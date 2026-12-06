@@ -21,7 +21,7 @@ test("test_named_interface_draws_only_the_published_signature_and_types", () => 
     referencedBy: index < 3 ? [operation.id] : [],
   }));
   const definition = {
-    id: "evaluation", name: "Evaluation", providerId: evalItem.id, origin: "declared",
+    id: "evaluation", name: "Evaluation", providerId: evalItem.id,
     proposal: true, operations: [operation], dataTypes: types,
     consumers: [{ componentId: caller.id, basis: "calls", operationIds: [operation.id] }],
   };
@@ -51,11 +51,10 @@ test("test_named_interface_draws_only_the_published_signature_and_types", () => 
   const missingCaller = buildInterfaceLayout({ ...scope, context: [] });
   assert.equal(missingCaller.dropped, 1);
   assert.equal(missingCaller.lines.some(line => line.kind === "socket"), false);
-  const derivedDefinition = { ...definition, origin: "derived" };
-  const derived = buildInterfaceLayout({ ...scope, interfaces: [derivedDefinition] });
-  assert.equal([...derived.cards.values()].find(card => card.kind === "classifier").operations[0],
-    "+ evaluate()");
-  assert.equal([...derived.cards.values()].some(card => card.kind === "type"), false);
+  // Guarantee kept: a definition with no declared data type draws names and signatures only, and no type card.
+  const bare = buildInterfaceLayout({ ...scope, interfaces: [{ ...definition, dataTypes: [], operations: [{ ...operation, parameters: [], returns: null }] }] });
+  assert.equal([...bare.cards.values()].find(card => card.kind === "classifier").operations[0], "+ evaluate()");
+  assert.equal([...bare.cards.values()].some(card => card.kind === "type"), false);
   const secondCaller = { id: "component:second", name: "second" };
   const secondConsumer = { componentId: secondCaller.id, basis: "calls", operationIds: [] };
   const duplicates = [...definition.consumers, secondConsumer, secondConsumer];

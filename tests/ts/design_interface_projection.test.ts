@@ -4,7 +4,7 @@ import published from "../design_interface_published.json";
 import type { DeclaredEntity, DeclaredRelationship, DeclaredUml, MapEdge, RelationOrigin, ScopeClass, StudioItem } from "../../studio/src/studio-model.js";
 import type { DesignDependency, DesignInterface } from "../../studio/src/design/contracts.js";
 import {
-  derivedInterfaceId, interfacesFromPublished,
+  interfacesFromPublished,
   type InterfaceProjection, type InterfaceProjectionInput,
 } from "../../studio/src/design/declared-interface.js";
 
@@ -75,7 +75,7 @@ function resolveByName(contractId: string): StudioItem | null {
 
 function project(overrides: Partial<InterfaceProjectionInput> = {}): InterfaceProjection {
   return interfacesFromPublished({
-    uml, resolveComponent: resolveByName, components: items, dependencies: publishedDependencies(), ...overrides,
+    uml, resolveComponent: resolveByName, dependencies: publishedDependencies(), ...overrides,
   });
 }
 
@@ -98,7 +98,6 @@ const evaluation = (projection: InterfaceProjection) => interfaceOf(projection, 
 test("the Evaluation interface carries provider, operation, signature and data types", () => {
   const evaluated = evaluation(project());
   assert.equal(evaluated.name, "Evaluation");
-  assert.equal(evaluated.origin, "declared");
   assert.equal(evaluated.proposal, true);
   assert.equal(evaluated.providerId, "component:eval");
   assert.deepEqual(evaluated.operations, [{
@@ -136,46 +135,45 @@ test("a requires entry of another provider or with no matching name adds no cons
   assert.deepEqual(consumers.map(consumer => consumer.componentId), ["component:orchestration", "component:publisher"]);
 });
 
-test("the derived interface of model lists the public names and its consumers with their through lists", () => {
-  const derived = interfaceOf(project(), derivedInterfaceId("component:model"));
-  assert.equal(derived.origin, "derived");
-  assert.equal(derived.name, "model API");
-  assert.equal(derived.proposal, false);
-  assert.equal(derived.providerId, "component:model");
-  assert.deepEqual(derived.dataTypes, []);
-  assert.deepEqual(derived.operations.map(operation => [operation.name, operation.parameters, operation.returns, operation.visibility]), [
-    ["assemble", [], null, null],
-    ["owner_of", [], null, null],
-  ]);
-  const [assemble, ownerOf] = derived.operations.map(operation => operation.id);
-  assert.deepEqual(derived.consumers, [
-    { componentId: "component:orchestration", basis: "requires-through", operationIds: [assemble] },
-    { componentId: "component:eval", basis: "requires-through", operationIds: [ownerOf] },
-    { componentId: "component:publisher", basis: "requires-through", operationIds: [ownerOf] },
-  ]);
+// Guarantee kept: a component with public names but no declared interface shows no interface. Its public names
+// stay visible through the component (see design_inspector_checks.ts), never as a projected interface.
+test("a provider with public names and consumers but no declared interface gets no interface", () => {
+  const declaredProviders = new Set(project().interfaces.map(candidate => candidate.providerId));
+  const dependencies = publishedDependencies();
+  const plain = items.filter(candidate => (candidate.public_names ?? []).length > 0 &&
+    dependencies.some(dependency => dependency.target.id === candidate.id) && !declaredProviders.has(candidate.id));
+  // The fixture holds such components (model, collect, publisher, facts, store, contract).
+  assert.ok(plain.length >= 6);
+  for (const component of plain) {
+    assert.ok(!project().interfaces.some(candidate => candidate.providerId === component.id), component.id);
+  }
 });
 
-test("an empty through list gives a consumer with no operation", () => {
-  const facts = interfaceOf(project(), derivedInterfaceId("component:facts"));
-  assert.deepEqual(facts.consumers, [
-    { componentId: "component:store", basis: "requires-through", operationIds: [] },
-  ]);
-  assert.deepEqual(facts.operations.map(operation => operation.name), ["Reply", "Fact", "Coverage"]);
+// Guarantee kept: an empty `through` list claims no operation. The consumer of such an edge is a requires edge
+// with an empty list, and no interface carries it.
+test("an empty through list claims no operation and no interface", () => {
+  const empty = publishedDependencies().filter(dependency => dependency.through.length === 0);
+  assert.ok(empty.length > 0);
+  const ids = project().interfaces.flatMap(candidate => candidate.consumers.flatMap(consumer => consumer.operationIds));
+  assert.ok(!ids.some(id => id.startsWith("derived-interface:")));
+  assert.deepEqual(project().interfaces.map(candidate => candidate.id).sort(), ["evaluation"]);
 });
 
-test("a through entry that names no public name is ignored by the derived interface", () => {
-  const consumers = interfaceOf(
-    project({ dependencies: [dependency("store", "model", ["no_such_name", "assemble"])] }),
-    derivedInterfaceId("component:model"),
-  ).consumers;
-  assert.deepEqual(consumers.map(consumer => consumer.operationIds.length), [1]);
+// Guarantee kept: a through name that matches no operation never becomes an operation.
+test("a through entry that names no operation is ignored by the declared interface", () => {
+  const consumers = evaluation(project({
+    dependencies: [...publishedDependencies(), dependency("store", "eval", ["no_such_operation"])],
+  })).consumers;
+  // The edge names no operation, so it adds neither an operation nor a consumer.
+  assert.equal(consumers.some(consumer => consumer.componentId === "component:store"), false);
+  assert.ok(evaluation(project()).operations.every(operation => operation.name !== "no_such_operation"));
 });
 
-test("only a provider with a consumer gets a derived interface, and a declared provider gets none", () => {
+// Guarantee kept: nothing is invented. Each interface of the projection is a declared UML interface.
+test("the projection holds exactly the declared interfaces", () => {
+  const declared = (uml.entities ?? []).filter(entity => entity.kind === "interface").map(entity => entity.id);
   const ids = project().interfaces.map(candidate => candidate.id);
-  assert.ok(!ids.includes(derivedInterfaceId("component:eval")));
-  assert.ok(!ids.includes(derivedInterfaceId("component:orchestration")));
-  assert.ok(ids.includes(derivedInterfaceId("component:collect")));
+  assert.deepEqual(ids.sort(), declared.sort());
   assert.equal(new Set(ids).size, ids.length);
 });
 
@@ -193,7 +191,6 @@ test("a component that does not resolve is reported, not drawn", () => {
 test("a provider that does not resolve gives a null provider and no requires consumer", () => {
   const without = project({
     resolveComponent: id => (id === "eval" ? null : resolveByName(id)),
-    components: items.filter(candidate => candidate.name !== "eval"),
   });
   assert.equal(evaluation(without).providerId, null);
   assert.deepEqual(evaluation(without).consumers.map(consumer => consumer.componentId), ["component:orchestration"]);
@@ -209,16 +206,13 @@ test("a relationship of an unknown kind is ignored", () => {
   assert.deepEqual(project({ uml: withUml([], unknown) }), project());
 });
 
-test("no declared UML gives only derived interfaces", () => {
-  for (const absent of [null, undefined]) {
+// Guarantee kept: without declared UML nothing is invented. There is no interface, and nothing is skipped.
+test("no declared UML gives no interface", () => {
+  for (const absent of [null, undefined, { schema_version: uml.schema_version }]) {
     const projection = project({ uml: absent });
-    assert.ok(projection.interfaces.length > 0);
-    assert.ok(projection.interfaces.every(candidate => candidate.origin === "derived"));
+    assert.deepEqual(projection.interfaces, []);
     assert.deepEqual(projection.skipped, { unresolvedComponents: [], unknownReferenceTargets: [] });
   }
-  const noEntities = project({ uml: { schema_version: uml.schema_version } });
-  assert.ok(noEntities.interfaces.every(candidate => candidate.origin === "derived"));
-  assert.ok(interfaceOf(noEntities, derivedInterfaceId("component:eval")).consumers.length > 0);
 });
 
 test("an operation without signature has no parameter, no return type and no visibility", () => {
@@ -291,34 +285,24 @@ test("the projection does not change its input", () => {
   assert.equal(JSON.stringify(uml), before);
 });
 
-// Studio builds no operation and no consumer of its own. Each derived interface holds exactly the public names of
-// its published provider and the sources of the published `requires` edges that reach it.
-test("every derived interface is closed over the published public names and requires edges", () => {
-  const dependencies = publishedDependencies();
-  const derived = project().interfaces.filter(candidate => candidate.origin === "derived");
-  assert.ok(derived.length > 0);
-  for (const entry of derived) {
-    const provider = items.find(candidate => candidate.id === entry.providerId);
-    assert.ok(provider !== undefined, `${entry.id} names a provider that the reply does not publish`);
-    const published = (provider.public_names ?? []).map(name => name.identity);
-    assert.deepEqual(entry.operations.map(operation => operation.name), published);
-    const sources = new Set(dependencies.filter(dependency => dependency.target.id === provider.id)
-      .map(dependency => dependency.source.id));
-    assert.deepEqual(entry.consumers.map(consumer => consumer.componentId).sort(), [...sources].sort());
-    for (const consumer of entry.consumers) {
-      const through = dependencies.filter(dependency => dependency.source.id === consumer.componentId &&
-        dependency.target.id === provider.id).flatMap(dependency => dependency.through);
-      const named = entry.operations.filter(operation => through.includes(operation.name)).map(operation => operation.id);
-      assert.deepEqual([...consumer.operationIds].sort(), named.sort());
-    }
-    assert.deepEqual(entry.dataTypes, []);
+// Guarantee kept: Studio builds no operation, no consumer and no type of its own. Each one traces to a published
+// UML entity or a published component.
+test("every interface, operation, consumer and type traces to a published record", () => {
+  const entityIds = new Set((uml.entities ?? []).map(entity => entity.id));
+  const componentIds = new Set(items.map(candidate => candidate.id));
+  const projected = project().interfaces;
+  assert.ok(projected.length > 0);
+  for (const entry of projected) {
+    assert.ok(entityIds.has(entry.id));
+    for (const operation of entry.operations) assert.ok(entityIds.has(operation.id), operation.id);
+    for (const type of entry.dataTypes) assert.ok(entityIds.has(type.id), type.id);
+    for (const consumer of entry.consumers) assert.ok(componentIds.has(consumer.componentId), consumer.componentId);
+    if (entry.providerId !== null) assert.ok(componentIds.has(entry.providerId));
   }
 });
 
-test("a provider without a published public name or without a consumer gets no derived interface", () => {
-  const bare = items.map(candidate => candidate.name === "model" ? { ...candidate, public_names: [] } : candidate);
-  const none = project({ components: bare }).interfaces.map(candidate => candidate.id);
-  assert.ok(!none.includes(derivedInterfaceId("component:model")));
-  const lonely = project({ dependencies: [] }).interfaces.filter(candidate => candidate.origin === "derived");
-  assert.deepEqual(lonely, []);
+// Negative control of the same guarantee: a consumer that no published edge or call names is absent.
+test("a consumer that no published edge or call names does not appear", () => {
+  const lonely = project({ dependencies: [] }).interfaces.flatMap(entry => entry.consumers);
+  assert.ok(lonely.every(consumer => consumer.basis === "calls"));
 });

@@ -63,11 +63,11 @@ test("a declared interface without a provider component is a gap, not a silent d
   assert.match(set.state === "partial" ? set.reason : "", /1 declared interface names no provider/);
 });
 
-test("without declared UML, derived interfaces are partial, not complete", () => {
-  const scope = { ...CORE() };
-  const set = interfacesOf(scope, undefined);
-  assert.equal(set.state, "partial");
-  assert.ok(interfaceItems(set).length > 0);
+// Guarantee kept: no declared UML never turns public names into interfaces. The set is unknown and has no item.
+test("without declared UML, no interface is invented from public names", () => {
+  const set = interfacesOf({ ...CORE() }, undefined);
+  assert.equal(set.state, "unknown");
+  assert.deepEqual(interfaceItems(set), []);
 });
 
 test("the full published UML gives a complete set with its items", () => {

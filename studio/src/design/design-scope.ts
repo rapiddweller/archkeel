@@ -117,7 +117,6 @@ export function interfacesForScope(
   const projection = interfacesFromPublished({
     uml,
     resolveComponent: contractId => byContractId.get(contractId) ?? null,
-    components: [...drawn.values()].filter(item => item.kind === "component"),
     dependencies: scope.dependencies,
   });
   const items = projection.interfaces.filter(entry => entry.providerId !== null &&

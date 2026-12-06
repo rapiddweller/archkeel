@@ -20,7 +20,7 @@ function relationDescription(line: UmlLine, source: string, target: string) {
     case "provided": return `${target} provides ${source}`;
     case "classifier-link": return `${target} interface detail`;
     case "type-reference": return `${source} references ${target}`;
-    case "realization": return `${source} realizes ${target}`;
+    case "surface-link": return `${source} declares the public names ${target}`;
     case "socket": return `${source} uses the ${target} interface`;
     case "declared-dependency":
     case "declared-realization": return undefined;
@@ -69,7 +69,7 @@ function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: Readonl
         continue;
       }
     }
-    const directed = line.kind === "realization" ? [...route].reverse().map(section => [...section].reverse()) : route;
+    const directed = line.kind === "surface-link" ? [...route].reverse().map(section => [...section].reverse()) : route;
     routes.set(line.id, shiftRoute(directed, moved.get(line.source) ?? zero, moved.get(line.target) ?? zero));
   }
   const occupied = nodes.flatMap(node => {
@@ -206,7 +206,7 @@ export function PlacedBoard({ drawing, layout, named, behavior, positions, onMov
         zIndexMode="manual" fitView fitViewOptions={fitOptions} minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
         onNodeClick={(_, node) => {
           const { card } = node.data;
-          if (card.kind === "component" || card.kind === "interface") actions.onSelect?.(card.item.id);
+          if (card.kind === "component" || card.kind === "surface") actions.onSelect?.(card.item.id);
         }}
         onNodeDoubleClick={(_, { data: { card } }) => {
           if (card.kind === "component" && card.item.has_children) actions.onOpenComponent?.(card.item);
@@ -246,8 +246,8 @@ function designBehavior(props: DesignBoardProps, named: boolean): BoardBehavior 
         case "classifier":
         case "joint": return card.definition.id === selectedInterfaceId;
         case "component":
-        case "interface": return card.item.id === selectedId && selectedInterfaceId == null &&
-          (named || scope.view !== "interface" || selectedId !== scope.provider?.id || card.kind === "interface");
+        case "surface": return card.item.id === selectedId && selectedInterfaceId == null &&
+          (named || scope.view !== "interface" || selectedId !== scope.provider?.id || card.kind === "surface");
         default: return false;
       }
     },

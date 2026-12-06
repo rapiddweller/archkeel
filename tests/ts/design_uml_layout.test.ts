@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixtureScope } from "../explorer_uml_scope.js";
-import { buildUmlLayout, interfaceModel } from "../../studio/src/uml/uml-layout.js";
+import { buildUmlLayout, publicSurface } from "../../studio/src/uml/uml-layout.js";
 
 test("test_design_layout_uses_published_records", () => {
 
@@ -34,7 +34,7 @@ test("test_design_layout_uses_published_records", () => {
     internal.cards.get(id).item.name).sort(), ["contract", "facts"]);
 
   const scope = fixtureScope("interface", "model");
-  const model = interfaceModel(scope);
+  const model = publicSurface(scope);
   const grouped = model.operations.map(({ name, consumers }) =>
     [name, consumers.map(d => d.source.name).sort()]);
   assert.deepEqual(grouped, [
@@ -47,7 +47,7 @@ test("test_design_layout_uses_published_records", () => {
   const changed = buildUmlLayout({
     ...scope, dependencies: [noOps, unlisted, wrongProvider, ...otherUses.slice(1)],
   });
-  const api = [...changed.cards.values()].find(card => card.kind === "interface");
+  const api = [...changed.cards.values()].find(card => card.kind === "surface");
   assert.equal(api.item.id, scope.provider.id);
   assert.deepEqual(api.operations.map(({ name }) => name), ["assemble", "owner_of"]);
   assert.ok(api.operations.every(operation =>
@@ -55,12 +55,15 @@ test("test_design_layout_uses_published_records", () => {
   assert.equal(changed.lines.find(line => line.dependency === noOps).label,
     "no operation list published");
   assert.equal(changed.lines.find(line => line.dependency === unlisted).label, "unpublished");
-  assert.equal(changed.lines.find(line => line.kind === "realization").target, api.id);
+  assert.equal(changed.lines.find(line => line.kind === "surface-link").target, api.id);
+  // The public names are no interface: no classifier, no joint and no realization are drawn for them.
+  assert.equal([...changed.cards.values()].some(card => card.kind === "classifier" || card.kind === "joint"), false);
+  assert.equal(changed.lines.some(line => line.kind === "realization"), false);
   assert.equal(changed.lines.some(line => line.dependency === wrongProvider), false);
   assert.equal(changed.note, undefined);
   const nonTarget = buildUmlLayout({ ...scope, contracts: new Map() });
   assert.equal(nonTarget.note, undefined);
-  const noPublicNames = interfaceModel({
+  const noPublicNames = publicSurface({
     ...scope,
     provider: { ...scope.provider, public_names: undefined, public: ["not published as a name"] },
   });

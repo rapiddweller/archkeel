@@ -5,7 +5,8 @@ import { edgeLabelSize } from "./uml-geometry.js";
 
 type Operation = { identity: string; name: string; consumers: readonly DesignDependency[] };
 
-export function interfaceModel({ provider, dependencies }: Pick<DesignScope, "provider" | "dependencies">) {
+// The public names that the contract declares for a provider. They are no interface: the contract declares none here.
+export function publicSurface({ provider, dependencies }: Pick<DesignScope, "provider" | "dependencies">) {
   if (!provider) return null;
   const consumers = dependencies.filter(dependency => dependency.target.id === provider.id);
   const operations: Operation[] = (provider.public_names ?? []).map(({ identity, display_name }) => ({
@@ -19,7 +20,7 @@ export function interfaceModel({ provider, dependencies }: Pick<DesignScope, "pr
 type ComponentCard = { item: StudioItem } & (
   | { kind: "component"; context: boolean }
   | { kind: "package" }
-  | { kind: "interface"; operations: readonly Operation[] }
+  | { kind: "surface"; operations: readonly Operation[] }
 );
 
 export type UmlCard = { id: string } & (ComponentCard
@@ -34,7 +35,7 @@ export type Socket = { id: string; radius: number; angle: number; x: number; y: 
 
 export type UmlLine = { id: string; source: string; target: string; label: string } & (
   | { kind: "dependency" | "usage"; dependency: DesignDependency }
-  | { kind: "realization" | "provided" | "socket" | "type-reference" | "declared-dependency" | "declared-realization";
+  | { kind: "surface-link" | "provided" | "socket" | "type-reference" | "declared-dependency" | "declared-realization";
       dependency?: never }
   | { kind: "classifier-link"; joint: string; dependency?: never }
 );
@@ -53,7 +54,7 @@ export function cardName(card: UmlCard) {
   if (kind === "entity") return card.entity.qualified_name.split(".").at(-1) ?? card.entity.qualified_name;
   const { item } = card;
   const name = item.display_name ?? item.name;
-  return kind === "interface" ? `${name} API` : name;
+  return kind === "surface" ? `${name} public surface` : name;
 }
 
 export function buildUmlLayout(
@@ -80,11 +81,11 @@ export function buildUmlLayout(
   }
 
   const children: ElkNode[] = [];
-  const model = scope.view === "interface" ? interfaceModel(scope) : null;
+  const model = scope.view === "interface" ? publicSurface(scope) : null;
   if (model) {
     const { provider, operations, consumers } = model;
-    const id = `interface-card:${provider.id}`;
-    cards.set(id, { id, kind: "interface", item: provider, operations });
+    const id = `surface-card:${provider.id}`;
+    cards.set(id, { id, kind: "surface", item: provider, operations });
     const providerCard = component(provider, false);
     const drawnConsumers = new Set([provider.id]);
     for (const dependency of consumers) {
@@ -104,7 +105,7 @@ export function buildUmlLayout(
       width: Math.max(cardWidth, ...operations.map(({ name }) => name.length * 8 + 44)),
       height: Math.max(cardHeight, 108 + 21 * operations.length),
     }, providerCard);
-    lines.push({ id: "realization", kind: "realization", source: providerCard.id, target: id, label: "" });
+    lines.push({ id: "surface-link", kind: "surface-link", source: providerCard.id, target: id, label: "" });
   } else if (scope.view !== "interface") {
     const inside = Array.from(members.values(), item => component(item, false));
     if (scope.view === "internal") {
@@ -144,8 +145,8 @@ export function buildUmlLayout(
   }
 
   const edges: ElkExtendedEdge[] = lines.map(({ id, source, target, kind, label }) => {
-    // The provider stays to the right of the interface. The renderer restores the realization arrow direction.
-    if (kind === "realization") return { id, sources: [target], targets: [source] };
+    // The provider stays to the right of its public surface. The renderer restores the direction of the line.
+    if (kind === "surface-link") return { id, sources: [target], targets: [source] };
     return {
       id, sources: [source], targets: [target],
       labels: label ? [{ id: `${id}:label`, text: label, ...edgeLabelSize(label) }] : undefined,
@@ -262,9 +263,8 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     cards.set(joint, { id: joint, kind: "joint", definition, ball: provided !== undefined, sockets });
     cards.set(row, { id: row, kind: "interface-row" });
 
-    const derived = definition.origin === "derived";
-    const operations = definition.operations.map(operation => derived ? `+ ${operation.name}()` : signatureLine(operation));
-    const typeCards = (derived ? [] : definition.dataTypes).map(dataType => {
+    const operations = definition.operations.map(signatureLine);
+    const typeCards = definition.dataTypes.map(dataType => {
       const key = id("type", dataType.id);
       cards.set(key, { id: key, kind: "type", dataType });
       return { id: key, width: Math.max(193, dataType.qualifiedName.length * 7 + 24), height: 76 };
@@ -287,7 +287,7 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
           id: row, children: rowCards, edges: rowEdges,
           layoutOptions: { ...interfaceLayering, "elk.direction": "RIGHT", "elk.padding": "[top=4,left=0,bottom=12,right=0]" },
         },
-        { id: classifier, width: classifierWidth, height: Math.max(116, 95 + operations.length * 24 + (derived ? 24 : 0)) },
+        { id: classifier, width: classifierWidth, height: Math.max(116, 95 + operations.length * 24) },
         ...typeCards,
       ],
     });

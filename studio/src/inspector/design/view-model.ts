@@ -186,7 +186,6 @@ function consumerRows(scope: DesignScope, declared: DesignInterface): readonly C
 function badgesOf(declared: DesignInterface): readonly string[] {
   return [
     ...(declared.proposal ? ["Proposed (planned)"] : []),
-    ...(declared.origin === "derived" ? ["Derived from public operation names"] : []),
   ];
 }
 
@@ -194,7 +193,7 @@ function footnoteOf(declared: DesignInterface): string | null {
   if (declared.proposal) {
     return "Proposed interface. Signature text as declared in the contract; not verified against the code.";
   }
-  return declared.origin === "derived" ? "Operation names only. No signatures or data types are published." : null;
+  return null;
 }
 
 export function interfaceModel(scope: DesignScope, declared: DesignInterface): InterfaceModel {

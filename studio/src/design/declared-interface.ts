@@ -14,8 +14,6 @@ export interface InterfaceProjectionInput {
    * The caller owns this lookup: the id convention belongs to the Shared Query.
    */
   resolveComponent(contractId: string): StudioItem | null;
-  /** The published components. Only they can provide a derived interface. */
-  components: readonly StudioItem[];
   /** The published `requires` edges with their `through` list. */
   dependencies: readonly DesignDependency[];
 }
@@ -31,13 +29,6 @@ export interface ProjectionSkipped {
 export interface InterfaceProjection {
   interfaces: readonly DesignInterface[];
   skipped: ProjectionSkipped;
-}
-
-export type DerivedInterfaceId = `derived-interface:${string}`;
-
-// The one place that builds the id of a derived interface from its provider id.
-export function derivedInterfaceId(providerId: string): DerivedInterfaceId {
-  return `derived-interface:${providerId}`;
 }
 
 type RelationKind = "publishes" | "calls" | "references";
@@ -163,7 +154,6 @@ function declaredInterface(entity: DeclaredEntity, context: DeclaredContext): De
   return {
     id: entity.id,
     name: shortName(entity.qualified_name),
-    origin: "declared",
     providerId: provider === null ? null : provider.id,
     consumers: [...calls, ...viaRequires],
     operations,
@@ -180,39 +170,11 @@ function declaredInterfaces(input: InterfaceProjectionInput, skips: Skips): Desi
   return entities.filter(entity => entity.kind === "interface").map(entity => declaredInterface(entity, context));
 }
 
-// Only a provider that has a consumer gets a derived interface: the Interface view needs it for nothing else.
-function derivedInterface(provider: StudioItem, dependencies: readonly DesignDependency[]): DesignInterface | null {
-  const names = provider.public_names ?? [];
-  if (names.length === 0 || !dependencies.some(dependency => dependency.target.id === provider.id)) return null;
-  const id = derivedInterfaceId(provider.id);
-  // `through` names the published identity of a public name, so the identity is the operation name.
-  const operations: DesignOperation[] = names.map(name => ({
-    id: `${id}/${name.identity}`, name: name.identity, visibility: null, parameters: [], returns: null,
-  }));
-  return {
-    id,
-    name: `${provider.display_name ?? provider.name} API`,
-    origin: "derived",
-    providerId: provider.id,
-    consumers: throughConsumers(operations, provider.id, dependencies),
-    operations,
-    dataTypes: [],
-    proposal: false,
-  };
-}
-
+// Only the interfaces that the contract declares. A component with public names and no declared interface gets none.
 export function interfacesFromPublished(input: InterfaceProjectionInput): InterfaceProjection {
   const skips: Skips = { components: new Set(), references: new Set() };
-  const declared = declaredInterfaces(input, skips);
-  const declaredProviders = new Set(declared.map(declaredOne => declaredOne.providerId));
-  const derived: DesignInterface[] = [];
-  for (const component of input.components) {
-    if (declaredProviders.has(component.id)) continue;
-    const projected = derivedInterface(component, input.dependencies);
-    if (projected !== null) derived.push(projected);
-  }
   return {
-    interfaces: [...declared, ...derived],
+    interfaces: declaredInterfaces(input, skips),
     skipped: { unresolvedComponents: [...skips.components], unknownReferenceTargets: [...skips.references] },
   };
 }
