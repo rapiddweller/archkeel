@@ -301,6 +301,10 @@ const identity = {
   parts: [{ part: "core", git_head: "a".repeat(40), dirty: false, source_digest: "b".repeat(64) }],
   contract_digest: "sha256:" + "c".repeat(64), contract_revision: null,
 };
+// An overview with no artifact and with an identity is still the old shape: AD-3418 adds the key.
+assert.deepEqual(await accepts(() => fetchArtifact(), { ...legacyOverview, identity }),
+  { kind: "verification", identity });
+await rejects(() => fetchArtifact(), { ...legacyOverview, identity: { ...identity, git_head: 7 } });
 const withIdentity = { ...legacyOverview, artifact: { kind: "verification" }, identity };
 const identityOf = async (reply) => (await accepts(() => fetchArtifact(), reply)).identity;
 assert.deepEqual(await identityOf(withIdentity), identity);
