@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_facts::door::{
     Binding, Configuration, PlatformGap, SourceTarget, UnresolvedCause, Use,
 };
+use archkeel_facts::type_shape::Unproven;
+use serde::Deserialize;
 use serde_json::Value;
 
 #[derive(Default)]
@@ -17,7 +19,42 @@ pub(crate) struct Written {
     sites: BTreeSet<WrittenSite>,
     unlocated: BTreeSet<(String, String, u64)>,
     gates: BTreeMap<GateKey, Gate>,
+    pub(crate) signature_types: Vec<TypeReceipt>,
     pub(crate) unrecognized_record: bool,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+pub(crate) struct TypeReceipt {
+    pub(crate) module: String,
+    pub(crate) at: TypeLocation,
+    #[serde(rename = "type")]
+    pub(crate) shape: CompilerShape,
+    pub(crate) error_index: Option<u8>,
+}
+
+pub(crate) type TypeLocation = (String, i64, i64);
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub(crate) enum CompilerShape {
+    Applied {
+        text: String,
+        head: Box<Self>,
+        args: Vec<Self>,
+    },
+    Named {
+        text: String,
+        binding: CompilerBinding,
+    },
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(tag = "binding", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum CompilerBinding {
+    Source { module: String, at: TypeLocation },
+    Imported { target: String },
+    Builtin { target: String },
+    Unproven { cause: Unproven },
 }
 
 /// Where a cfg-gated item is written: file, then the start and end as line and column.

@@ -1,0 +1,14 @@
+import { createContext } from "react";
+import type { DesignDependency } from "../design/contracts.js";
+import type { DeclaredEntity, StudioItem } from "../studio-model.js";
+
+// What a card or line can do. Each caller supplies the actions that its data source allows.
+export interface BoardActions {
+  onSelect?(id: string | null): void;
+  onSelectInterface?(id: string | null): void;
+  onOpenComponent?(item: StudioItem): void;
+  onSelectDependency?(dependency: DesignDependency): void;
+  onInspectEntity?(entity: DeclaredEntity): void;
+}
+
+export const CardActions = createContext<BoardActions | null>(null);

@@ -43,7 +43,10 @@ def test_the_shell_refusal_names_the_typed_gap_not_the_opaque_message(
 
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(core_only, "exchange", refused)
-    code, result = run("validate", "--root", str(tmp_path))
+    # The shell reads the project before it asks the core: give it one that it accepts.
+    root = tmp_path / "project"
+    project(root, 1, 0)
+    code, result = run("validate", "--root", str(root))
     assert code == 2 and result["status"] is None
     assert "frame" not in result
     assert result["outcome"] == "command_refused"
@@ -211,7 +214,7 @@ def test_release_scan_at_64_mib_keeps_a_full_frame_under_300_mib(
     assert input_measurement(root, manifest)["charged"] == 64 << 20
     done, peak = measured_scan(release_core, request)
     assert done.returncode in (0, 3), done.stderr
-    assert "request" in json.loads(done.stdout)["self_test"]["collect"]
+    assert "request" in json.loads(done.stdout)["frame"]["self_test"]["collect"]
     print(f"{language}: exactly 64 MiB input; peak {peak} bytes")
     assert peak is None or peak < 300 << 20
 

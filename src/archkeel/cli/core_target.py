@@ -333,9 +333,19 @@ def publish_target(
     path: Path, root: Path, identity: SnapshotIdentity, contract: ContractResult
 ) -> None:
     """Project the declared rows through the existing shared topology projection."""
+    nodes = contract.nodes or {}
+    paths = {
+        as_text(as_object(node, "node")["id"], "node.id"): name for name, node in nodes.items()
+    }
+    components: list[Row] = []
+    for row in contract.components:
+        component: Row = dict(row)
+        if row["id"] in paths:
+            component["contract_path"] = paths[row["id"]]
+        components.append(component)
     topology: Row = {
         "version": 1,
-        "components": [dict(row, parent=row.get("parent")) for row in contract.components],
+        "components": components,
         "modules": [],
         "edges": [],
         "requires": [dict(row, origin="declared") for row in contract.requires],
@@ -361,5 +371,13 @@ def publish_target(
         )
         connection.execute("CREATE TABLE declared_uml(body TEXT NOT NULL)")
         connection.execute("INSERT INTO declared_uml VALUES (?)", (json.dumps(uml),))
+        if nodes:
+            connection.execute(
+                "CREATE TABLE declared_node(path TEXT PRIMARY KEY,body TEXT NOT NULL)"
+            )
+            connection.executemany(
+                "INSERT INTO declared_node VALUES (?,?)",
+                ((name, json.dumps(node)) for name, node in nodes.items()),
+            )
 
     publish_snapshot(path, identity, build, "not collected")

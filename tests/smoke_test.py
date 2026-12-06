@@ -15,9 +15,13 @@ from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from archkeel.cli.core_explorer_http import _ExplorerServer
+
 
 def files_of_the_package() -> None:
     assert not files("archkeel").joinpath("_version.py").is_file()
+    notices = files("archkeel").joinpath("cli", "assets", "explorer-react-flow-licenses.txt")
+    assert notices.read_text(encoding="utf-8").strip()
     scripts = {
         entry.name: entry.value
         for entry in distribution("archkeel").entry_points
@@ -206,6 +210,9 @@ def commands() -> None:
     assert held == ["archkeel-core", "archkeel-core.sha256"], held
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
+        # Studio reads every static route at startup.
+        with _ExplorerServer(root / "unused.db", root, None, 0) as studio:
+            assert studio.assets["/"][0]
         clean_typescript_project(root)
         version = cli("--version")
         assert version.returncode == 0, version

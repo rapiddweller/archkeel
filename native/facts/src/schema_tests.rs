@@ -10,7 +10,10 @@ use super::{request_schema, request_text, schema, text, PATH, REQUEST_PATH};
 fn saved_reply_schema_comes_from_the_writer_type() {
     let schema = super::saved_reply_schema();
     let saved = &schema["$defs"]["SavedReply"];
-    assert_eq!(saved["properties"]["protocol_version"]["const"], "14.0.0");
+    assert_eq!(
+        saved["properties"]["protocol_version"]["enum"],
+        serde_json::json!(["14.0.0", "16.0.0"])
+    );
     let facts = &schema["$defs"]["SavedFacts"];
     assert!(facts.to_string().contains("written_sites"));
     assert!(facts.to_string().contains("scope_premise"));

@@ -2,120 +2,18 @@
   "schema_version": "3.26.0",
   "components": [
     {
-      "id": "STUDIO-NAVIGATION",
-      "label": "navigation",
-      "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2e_ts",
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-        "studio.studio.src.explorer_x2d_artifact_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.explorer_x2d_artifact_x2e_ts",
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-        "studio.studio.src.explorer_x2e_ts"
-      ],
-      "responsibilities": [
-        "Navigate scopes and inspect selections, evidence and source."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "api",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "map",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "STUDIO-MAP",
-      "label": "map",
-      "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2d_map_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_graph_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_bands_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_diagram_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_edges_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
-        "studio.studio.src.explorer_x2d_react_x2d_flow_x2e_tsx",
-        "studio.studio.src.explorer_x2d_tree_x2e_ts",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2e_ts",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts"
-      ],
-      "responsibilities": [
-        "Present the system map, structure tree and UML views."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "api",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "STUDIO-STORY",
       "label": "story",
       "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2d_story_x2e_ts",
-        "studio.studio.src.explorer_x2d_story_x2d_loading_x2e_ts",
-        "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts"
+      "packages": [
+        "studio.studio.src.story"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_story_x2e_ts"
+        "studio.studio.src.story.StoryScreen_x2e_tsx",
+        "studio.studio.src.story.use_x2d_story_x2e_ts"
       ],
       "responsibilities": [
-        "Load, present and play checked stories."
+        "Present checked stories: the library, the board with its steps, the source view and the draft chat. Own the Story state: the open screen, playback, the step selection, local evidence and its requests."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -129,48 +27,12 @@
           "rationale": "Use the declared Studio boundary."
         },
         {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "map",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
           "component": "model",
           "rationale": "Use the declared Studio boundary."
         },
         {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "STUDIO-STATE",
-      "label": "state",
-      "layer": "foundation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.studio_x2d_state_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.studio_x2d_state_x2e_ts"
-      ],
-      "responsibilities": [
-        "Hold the current navigation and selection state."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
+          "component": "inspector",
+          "rationale": "Show source with the one source excerpt of the Inspector."
         }
       ],
       "decided_by": "architect"
@@ -182,11 +44,13 @@
       "packages": [],
       "exact_modules": [
         "studio.studio.src.studio_x2d_model_x2e_ts",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts"
+        "studio.studio.src.story_x2d_model_x2e_ts",
+        "studio.studio.src.type_x2d_shape_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts",
-        "studio.studio.src.studio_x2d_model_x2e_ts"
+        "studio.studio.src.story_x2d_model_x2e_ts",
+        "studio.studio.src.studio_x2d_model_x2e_ts",
+        "studio.studio.src.type_x2d_shape_x2e_ts"
       ],
       "responsibilities": [
         "Define the Studio model and story data."
@@ -206,9 +70,12 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.studio_x2d_api_x2e_ts"
+        "studio.studio.src.app.contract_x2d_overview_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2d_source_x2e_ts"
       ],
       "public": [
+        "studio.studio.src.app.contract_x2d_overview_x2e_ts",
         "studio.studio.src.studio_x2d_api_x2e_ts"
       ],
       "responsibilities": [
@@ -222,6 +89,10 @@
       ],
       "requires": [
         {
+          "component": "design-model",
+          "rationale": "Check the parsed contract node at the query boundary."
+        },
+        {
           "component": "model",
           "rationale": "Use the declared Studio boundary."
         }
@@ -229,71 +100,368 @@
       "decided_by": "architect"
     },
     {
-      "id": "STUDIO-DOM",
-      "label": "dom",
-      "layer": "foundation",
+      "id": "STUDIO-APPLICATION",
+      "label": "application",
+      "layer": "startup",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.studio_x2d_dom_x2e_ts"
+        "studio.studio.src.app.App_x2e_tsx",
+        "studio.studio.src.app.RulesPanel_x2e_tsx",
+        "studio.studio.src.app.Search_x2e_tsx",
+        "studio.studio.src.app.main_x2e_tsx"
       ],
-      "public": [
-        "studio.studio.src.studio_x2d_dom_x2e_ts"
-      ],
+      "public": [],
       "responsibilities": [
-        "Create and access page elements. Begin a new inspector view when the heading changes."
+        "Mount Studio. Connect the Workspace, Whiteboard, Inspector and Story to page controls."
       ],
       "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
+        "Resolve relationships, calculate layout or decide a verdict."
       ],
       "provenance": [
         "studio/architecture.md"
       ],
       "requires": [
         {
-          "component": "state",
-          "rationale": "Advance the inspector view so its pending replies do not replace a new selection."
+          "component": "api",
+          "rationale": "Read the artifact and search published structure."
+        },
+        {
+          "component": "model",
+          "rationale": "Present typed artifact and search records."
+        },
+        {
+          "component": "workspace",
+          "rationale": "Send scope, facet and selection actions to the Workspace."
+        },
+        {
+          "component": "studio-shell",
+          "rationale": "Mount the panels and controls of the Studio shell."
+        },
+        {
+          "component": "design-inspector",
+          "rationale": "Present the selected Target component and its parsed contract node."
+        },
+        {
+          "component": "whiteboard",
+          "rationale": "Draw the active scope on the Whiteboard."
+        },
+        {
+          "component": "inspector",
+          "rationale": "Show the selection in the Inspector."
+        },
+        {
+          "component": "story",
+          "rationale": "Mount checked Story playback in the legacy host."
         }
       ],
       "decided_by": "architect"
     },
     {
-      "id": "STUDIO-STARTUP",
-      "label": "startup",
-      "layer": "startup",
+      "id": "STUDIO-WORKSPACE",
+      "label": "workspace",
+      "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.explorer_x2d_startup_x2e_ts"
+        "studio.studio.src.app.architecture_x2d_tree_x2e_ts",
+        "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.design_x2d_navigation_x2e_ts",
+        "studio.studio.src.app.map_x2d_scope_x2e_ts",
+        "studio.studio.src.app.workspace_x2d_state_x2e_ts",
+        "studio.studio.src.app.workspace_x2e_ts",
+        "studio.studio.src.app.design_x2d_data_x2e_ts"
       ],
-      "public": [],
+      "public": [
+        "studio.studio.src.app.architecture_x2d_tree_x2e_ts",
+        "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.design_x2d_navigation_x2e_ts",
+        "studio.studio.src.app.workspace_x2d_state_x2e_ts",
+        "studio.studio.src.app.workspace_x2e_ts"
+      ],
       "responsibilities": [
-        "Wire the Studio page and open its first view."
+        "Load the architecture tree, all map pages and the Target design data for a scope. Own the mode, navigation, selection, facet, revision, card positions and request order."
       ],
       "forbidden_responsibilities": [
-        "Implement navigation, map or story operations."
+        "Render a view, resolve a relationship or decide a verdict."
       ],
       "provenance": [
         "studio/architecture.md"
       ],
       "requires": [
         {
-          "component": "dom",
-          "rationale": "Bind page events and report startup errors."
+          "component": "api",
+          "rationale": "Read map pages through the typed Architecture Client."
         },
         {
-          "component": "map",
-          "rationale": "Bind the map and route search and zoom controls."
+          "component": "design-model",
+          "rationale": "Keep the selected UML view with its scope."
         },
         {
-          "component": "navigation",
-          "rationale": "Connect scope, selection, evidence, source and rule verdict operations."
+          "component": "model",
+          "rationale": "Keep published map records through navigation."
         },
         {
-          "component": "state",
-          "rationale": "Read the active scope and open the system map."
+          "component": "design-interface",
+          "rationale": "Project the published Target scope and its interface set. The Workspace calls scopeFromPublished, interfacesForScope and contractExport of design/design-scope.ts at app/design-data.ts:9. Authorized by the owner, decision D8, 2026-12-06."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-SHELL",
+      "label": "studio-shell",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.shell"
+      ],
+      "public": [
+        "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
+        "studio.studio.src.shell.DesignCanvas_x2e_tsx",
+        "studio.studio.src.shell.InspectorPanel_x2e_tsx",
+        "studio.studio.src.shell.ScopeBar_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Present the page chrome from the Workspace data (architecture tree, scope bar, Inspector tabs) and host the Design board. Own no request."
+      ],
+      "forbidden_responsibilities": [
+        "Author contracts, collect source facts or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Build the scope that the UML board and inspector read."
         },
         {
-          "component": "story",
-          "rationale": "Connect story controls and open a story from the page URL."
+          "component": "uml",
+          "rationale": "Draw the Target UML on the one shared board."
+        },
+        {
+          "component": "design-interface",
+          "rationale": "Project the declared UML and the requires edges into the interfaces of the scope."
+        },
+        {
+          "component": "model",
+          "rationale": "Project typed component and dependency records."
+        },
+        {
+          "component": "workspace",
+          "rationale": "Present the Workspace state and pass user actions back to the Workspace."
+        }
+      ],
+      "decided_by": "architect",
+      "exact_modules": []
+    },
+    {
+      "id": "STUDIO-DESIGN-MODEL",
+      "label": "design-model",
+      "layer": "foundation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.design.contracts_x2e_ts"
+      ],
+      "public": [
+        "studio.studio.src.design.contracts_x2e_ts"
+      ],
+      "responsibilities": [
+        "Define the data and interfaces of the Target design views."
+      ],
+      "forbidden_responsibilities": [
+        "Read source or own the selected scope."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "model",
+          "rationale": "Retain the published Studio node and relation records."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-INTERFACE",
+      "label": "design-interface",
+      "layer": "foundation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.design.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design.design_x2d_scope_x2e_ts"
+      ],
+      "public": [
+        "studio.studio.src.design.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design.design_x2d_scope_x2e_ts"
+      ],
+      "responsibilities": [
+        "Project published declared UML, components and requires edges into the typed interface model."
+      ],
+      "forbidden_responsibilities": [
+        "Request data, own the selected scope or add an interface that is not published."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Build the interface records that the design views read."
+        },
+        {
+          "component": "model",
+          "rationale": "Read the published UML and component records."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-UML",
+      "label": "uml",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.uml"
+      ],
+      "public": [
+        "studio.studio.src.uml.UmlBoard_x2e_tsx",
+        "studio.studio.src.uml.declared_x2d_drawing_x2e_ts",
+        "studio.studio.src.uml.placement_x2e_ts",
+        "studio.studio.src.uml.use_x2d_placement_x2e_ts"
+      ],
+      "responsibilities": [
+        "Draw every UML diagram of Studio on one shared board with one ELK layout: measured, declared and Target data. Place the cards with `window.ArchkeelReportPlacement.layout`, a technical dependency: a script that `explorer.html` loads, served by the Shell."
+      ],
+      "forbidden_responsibilities": [
+        "Request data, edit contracts or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md",
+        "native/report/assets/explorer/report-placement.js"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Read the Target scope and the interface set that the board draws."
+        },
+        {
+          "component": "model",
+          "rationale": "Use the declared Studio boundary."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-INSPECTOR",
+      "label": "design-inspector",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.inspector.design"
+      ],
+      "public": [
+        "studio.studio.src.inspector.design.DesignInspector_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Present the selected Target component or dependency and its parsed contract node."
+      ],
+      "forbidden_responsibilities": [
+        "Edit contracts or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Read the projected scope and selection through the design interface."
+        },
+        {
+          "component": "model",
+          "rationale": "Use the declared Studio boundary."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-WHITEBOARD",
+      "label": "whiteboard",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.whiteboard"
+      ],
+      "public": [
+        "studio.studio.src.whiteboard.index_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Lay out published map records and draw the selected facet."
+      ],
+      "forbidden_responsibilities": [
+        "Fetch evidence, own the active scope or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "workspace",
+          "rationale": "Accept the published Whiteboard props and actions."
+        },
+        {
+          "component": "model",
+          "rationale": "Draw the published map and UML records."
+        },
+        {
+          "component": "uml",
+          "rationale": "Draw the declared UML of the measured map on the one shared board."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-INSPECTOR",
+      "label": "inspector",
+      "layer": "presentation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.inspector.Bundle_x2e_tsx",
+        "studio.studio.src.inspector.BrokenPath_x2e_tsx",
+        "studio.studio.src.inspector.Edge_x2e_tsx",
+        "studio.studio.src.inspector.EvidenceSites_x2e_tsx",
+        "studio.studio.src.inspector.ObservedSurface_x2e_tsx",
+        "studio.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
+        "studio.studio.src.inspector.Relations_x2e_tsx",
+        "studio.studio.src.inspector.SignatureType_x2e_tsx",
+        "studio.studio.src.inspector.Source_x2e_tsx",
+        "studio.studio.src.inspector.SourceExcerpt_x2e_tsx",
+        "studio.studio.src.inspector.Surface_x2e_tsx",
+        "studio.studio.src.inspector.index_x2e_tsx",
+        "studio.studio.src.inspector.view_x2d_model_x2e_ts"
+      ],
+      "public": [
+        "studio.studio.src.inspector.index_x2e_tsx",
+        "studio.studio.src.inspector.BrokenPath_x2e_tsx",
+        "studio.studio.src.inspector.SourceExcerpt_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Present one selection and its published evidence, and emit the intent to open another item. Own the source excerpt and the path text that other views reuse."
+      ],
+      "forbidden_responsibilities": [
+        "Lay out the Whiteboard, own the active scope, request items to select or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "workspace",
+          "rationale": "Accept the published Inspector props and actions."
+        },
+        {
+          "component": "api",
+          "rationale": "Read published relations, source and evidence."
+        },
+        {
+          "component": "model",
+          "rationale": "Present typed selection and relation records."
         }
       ],
       "decided_by": "architect"

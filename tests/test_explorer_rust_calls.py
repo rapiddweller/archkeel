@@ -19,6 +19,7 @@ from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_checked_rust_call_path(
     tmp_path: Path, core_binary: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

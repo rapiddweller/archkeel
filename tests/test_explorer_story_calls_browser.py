@@ -6,9 +6,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
 from explorer_support import browser
 
 from archkeel.cli import core_explorer_http
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
 def test_saved_story_shows_original_call_facts_and_missing_evidence(
@@ -87,7 +90,7 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
 
     def query(_path, _root, operation, args):
         if operation == "overview":  # Studio reads the artifact kind once at start
-            return {"items": [], "next_cursor": None}
+            return {"artifact": {"kind": "verification"}}
         assert operation == "source" and args["reference"] == "call-site"
         return {
             "path": "app.py",

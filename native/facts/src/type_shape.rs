@@ -18,6 +18,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::ids::FactId;
+
 closed! {
     /// How a collection type reads its element types.
     pub enum Family {
@@ -61,6 +63,18 @@ closed! {
         /// (PEP 649), and that namespace can hold the name: a `__slots__` entry, an attribute
         /// write, or a `setattr` with a computed name (#1523).
         LazyClassNamespace = "lazy_class_namespace",
+        /// No verified compiler observation covers this written position.
+        MissingCompilerEvidence = "missing_compiler_evidence",
+        /// The compiler names a declaration that the scan cannot cite.
+        MissingDefinition = "missing_definition",
+        /// The collector does not admit a binding for this type form.
+        UnsupportedForm = "unsupported_form",
+        /// A type parameter of the item (`T`): the caller chooses its type.
+        GenericParameter = "generic_parameter",
+        /// `Self` in a trait definition: the implementing type is not known there.
+        TraitSelf = "trait_self",
+        /// A projection such as `Self::Item` or `<T as Trait>::Output`: the compiler resolves it per use.
+        AssociatedType = "associated_type",
     }
 }
 
@@ -79,6 +93,9 @@ pub enum Binding {
     Defined {
         /// The qualified name that the binding reads.
         target: String,
+        /// The cited definition when the collector proves its identity.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        definition_id: Option<FactId>,
     },
     /// One plain import binds the name. `target` is the qualified name that the import reads: a
     /// name of another module, or an attribute of one module object.

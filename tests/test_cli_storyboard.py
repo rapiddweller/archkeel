@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
 
+import pytest
 from corpus_support import commit_tree
 
 from archkeel.cli import core_explorer_http
@@ -30,6 +31,7 @@ def test_story_output_does_not_invalidate_its_source(tmp_path: Path) -> None:
     assert _fingerprint(project, binary)[0] != before[0]
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_story_routes_require_local_origin_for_creation(tmp_path: Path, monkeypatch) -> None:
     result = {"id": "example", "title": "Create order"}
     calls = []

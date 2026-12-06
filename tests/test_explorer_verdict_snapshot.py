@@ -25,6 +25,7 @@ from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity, cache_path, open_snapshot, publish_snapshot
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_mutated_snapshot_never_verifies_and_explore_scans_again(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

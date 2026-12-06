@@ -36,6 +36,7 @@ def test_real_explorer_frame_accepts_linked_source_call_trust(
             check_frame(frame)
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_real_call_candidate_count_and_original_fields_match_all_queries(
     release_core: Path, tmp_path: Path
 ) -> None:
@@ -88,6 +89,7 @@ def test_real_call_candidate_count_and_original_fields_match_all_queries(
                 running.result(timeout=3)
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_real_saved_story_keeps_published_call_across_adapters(
     release_core: Path, tmp_path: Path
 ) -> None:

@@ -1,0 +1,58 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Check the shape and definition references of Rust signature types.
+
+use std::collections::HashMap;
+
+use archkeel_facts::data::CallableData;
+use archkeel_facts::ids::FactId;
+use archkeel_facts::type_shape::{Binding, TypeShape};
+use archkeel_facts::{FactData, Record, SymbolFact};
+
+pub(super) type Symbols<'a> = HashMap<&'a FactId, &'a Record<SymbolFact>>;
+
+pub(super) fn check(call: &CallableData, symbols: &Symbols<'_>) -> bool {
+    let matches = |shape: &Option<TypeShape>, text: Option<&str>| {
+        shape
+            .as_ref()
+            .is_none_or(|shape| text == Some(shape.text()) && shape_links(shape, symbols))
+    };
+    call.parameters
+        .iter()
+        .all(|parameter| matches(&parameter.shape, parameter.annotation.as_deref()))
+        && matches(&call.returns_shape, call.returns.as_deref())
+        && match (call.returns_error_index, &call.returns_shape) {
+            (None, _) => true,
+            (Some(1), Some(TypeShape::Applied { args, .. })) => args.len() == 2,
+            _ => false,
+        }
+}
+
+fn shape_links(shape: &TypeShape, symbols: &Symbols<'_>) -> bool {
+    match shape {
+        TypeShape::Named {
+            binding:
+                Binding::Defined {
+                    target,
+                    definition_id,
+                },
+            ..
+        } => definition_id
+            .as_ref()
+            .and_then(|id| symbols.get(id))
+            .is_some_and(|row| {
+                matches!(row.data, SymbolFact::Class(_) | SymbolFact::TypeAlias(_))
+                    && row.data.fields().qualified_name == Some(target.as_str())
+                    && !row.evidence_ids.is_empty()
+            }),
+        TypeShape::Named { .. } => true,
+        TypeShape::Applied { head, args, .. } => {
+            matches!(head.as_ref(), TypeShape::Named { .. })
+                && shape_links(head, symbols)
+                && args.iter().all(|arg| shape_links(arg, symbols))
+        }
+        _ => false,
+    }
+}

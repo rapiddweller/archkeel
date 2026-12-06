@@ -5,9 +5,10 @@
 use std::fs;
 
 use archkeel_facts::data::CallableData;
-use archkeel_facts::envelope::{Evidence, Facts, Reply};
+use archkeel_facts::envelope::{Evidence, Facts, ProtocolVersion, Reply};
 use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::nested::Parameter;
+use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::{Section, SymbolFact};
 
 use super::repository;
@@ -36,6 +37,50 @@ fn callables(facts: &mut Facts) -> impl Iterator<Item = &mut CallableData> {
             SymbolFact::Function(call) | SymbolFact::Method(call) => Some(call),
             _ => None,
         })
+}
+
+#[test]
+fn admits_and_saves_signature_type_links_under_the_new_versions() {
+    let mut reply = collect("pub struct Model;\npub fn measured(model: &Model) {}\n");
+    let id = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| {
+            let Section::Symbols(rows) = section else {
+                return None;
+            };
+            rows.iter().find_map(|row| match &row.data {
+                SymbolFact::Class(class) if class.name == "Model" => {
+                    Some((row.id.clone(), class.qualified_name.clone()))
+                }
+                _ => None,
+            })
+        })
+        .unwrap();
+    let shape = TypeShape::Named {
+        text: "&Model".to_owned(),
+        binding: Binding::Defined {
+            definition_id: Some(id.0),
+            target: id.1,
+        },
+    };
+    let call = callables(&mut reply.facts).next().unwrap();
+    call.parameters[0].shape = Some(shape.clone());
+
+    crate::run::check(&reply.facts).unwrap();
+    assert!(archkeel_store::ingest_typed(reply.clone()).is_err());
+    reply.protocol_version = ProtocolVersion::V15;
+    let linked = archkeel_store::ingest_typed(reply).unwrap();
+    let bytes = archkeel_store::save_reply(&linked).unwrap();
+    let saved = archkeel_store::ingest_reply(&bytes, 1 << 26).unwrap();
+    assert!(!saved.linked());
+    let mut reply = saved.reply().clone();
+    assert_eq!(reply.protocol_version, ProtocolVersion::V16);
+    assert_eq!(
+        callables(&mut reply.facts).next().unwrap().parameters[0].shape,
+        Some(shape)
+    );
 }
 
 #[test]

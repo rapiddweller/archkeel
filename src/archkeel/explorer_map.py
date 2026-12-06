@@ -11,10 +11,11 @@ from hashlib import sha256
 from threading import Lock
 from typing import NamedTuple, TypeGuard
 
+from .explorer_elements import _signature_links
 from .explorer_hierarchy import _scoped_module_filter
 from .explorer_layers import _layer_orders
 from .explorer_map_layout import _focus_projection, _map_layout
-from .explorer_map_nodes import _display_group, _MapLayout, _MapNode
+from .explorer_map_nodes import _display_group, _MapLayout, _MapNode, _published
 from .explorer_map_relations import (
     _boundary_stubs,
     _classify,
@@ -246,7 +247,7 @@ def _count_modules(db: sqlite3.Connection, items: list[_MapNode]) -> None:
             item["module_count"] = counts.get(item["id"], 0)
 
 
-def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
+def _decorate_elements(db: sqlite3.Connection, items: list[_MapNode]) -> None:
     parents = {
         row[0]
         for row in db.execute(
@@ -258,6 +259,7 @@ def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
         _display_names(item)
         item["open_target"] = "map"
         item["has_children"] = item["id"] in parents or _display_group(item)
+    _signature_links(db, items)
 
 
 def _map_offset(cursor: str, scope: str) -> int:
@@ -293,7 +295,7 @@ def _map_project(
     _count_modules(db, [item for item in items if "module_count" not in item])
     if not focus:
         _count_calls(layout, edges)
-    _open_targets(db, [*items, *groups, *stubs])
+    _decorate_elements(db, [*items, *groups, *stubs])
     return _MapProjection(layout, stubs, scoped, counts)
 
 
@@ -324,15 +326,15 @@ def _map_view(
     layout, stubs, edges, counts = projection
     complete = end >= projection.length
     page: dict[str, object] = dict(layout) | {
-        "items": layout["items"][offset:end],
-        "groups": layout["groups"][offset:end],
-        "stubs": stubs[offset:end],
-        "edges": edges[offset:end],
+        "items": [_published(node, _MapNode) for node in layout["items"][offset:end]],
+        "groups": [_published(node, _MapNode) for node in layout["groups"][offset:end]],
+        "stubs": [_published(node, _MapNode) for node in stubs[offset:end]],
+        "edges": [_published(edge, _ScopedEdge) for edge in edges[offset:end]],
         "group_total": len(layout["groups"]),
         "stub_total": len(stubs),
         "edge_total": len(edges),
         "scope_counts": counts,
-        "scope_chain": _scope_chain(db, parent),
+        "scope_chain": [_published(node, _MapNode) for node in _scope_chain(db, parent)],
         "next_cursor": None if complete else f"{scope}:{end}",
         "scope_complete": complete,
     }
@@ -345,7 +347,7 @@ def _map_view(
             ("groups", layout["groups"]),
             ("stubs", stubs),
         ):
-            page[key] = copies = [dict(node) for node in nodes[offset:end]]
+            page[key] = copies = [_published(node, _MapNode) for node in nodes[offset:end]]
             _unmeasured_nodes(copies)
     return page
 

@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-install studio-ui-generate studio-ui-check studio-ui-assets typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
@@ -28,13 +28,20 @@ ci-pr-static: lint typecheck
 browser-runtime-generate:
 	$(UV) run --locked python tools/browser_runtime.py
 
-studio-ui-generate: browser-runtime-install
+studio-ui-install: browser-runtime-install
 	npm ci --prefix studio --no-audit --no-fund
+
+studio-ui-generate: studio-ui-install
 	$(UV) run --locked python tools/studio_ui.py
 
-studio-ui-check: browser-runtime-install
-	npm ci --prefix studio --no-audit --no-fund
+studio-ui-check: studio-ui-install
 	$(UV) run --locked python tools/studio_ui.py --check
+
+# Linux wheel jobs build the platform-independent assets before entering the wheel image.
+studio-ui-assets:
+	@$(UV) run --locked --no-sync python -c \
+		'from tools.studio_ui import assets_are_current; raise SystemExit(not assets_are_current())' \
+		|| $(MAKE) studio-ui-generate
 
 # AD-752: the index of the decision records is generated from the files, not committed.
 decision-index:

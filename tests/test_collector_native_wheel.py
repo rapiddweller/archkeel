@@ -313,7 +313,10 @@ def _build(output: Path, *arguments: str, **environment: str) -> subprocess.Comp
 
 def test_a_wheel_build_without_the_core_refuses_from_the_checkout_and_from_the_sdist(
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
+    if not os.environ.get("ARCHKEEL_NATIVE_WHEEL"):
+        request.getfixturevalue("studio_assets")
     refused = _build(tmp_path / "wheel", "--wheel", str(ROOT))
     assert refused.returncode != 0 and hook.NO_CORE in refused.stderr, refused.stderr
     # #1313: one actionable line, no traceback, and the line names the command of the README.
@@ -352,7 +355,11 @@ def _checksums() -> dict[tuple[str, str], str]:
 
 
 @pytest.mark.native_wheel
-def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(tmp_path: Path) -> None:
+def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    if not os.environ.get("ARCHKEEL_NATIVE_WHEEL"):
+        request.getfixturevalue("studio_assets")
     wheel = _bundled_wheel(tmp_path / "dist")
     version = wheel.name.split("-")[1]
 

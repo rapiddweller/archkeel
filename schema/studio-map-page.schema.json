@@ -1,0 +1,1245 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "archkeel-studio-map-page",
+  "title": "MapResponse",
+  "description": "The reply of GET /api/v1/map. The authority for Studio and for the Python Shared Query. A key in `required` is always present. A type with `null` may hold null. A key outside `required` may be absent. A key that no property names is refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "coverage",
+    "edge_total",
+    "edges",
+    "group_total",
+    "groups",
+    "items",
+    "module_overview",
+    "module_total",
+    "next_cursor",
+    "parent",
+    "scope_chain",
+    "scope_complete",
+    "scope_counts",
+    "snapshot",
+    "stub_total",
+    "stubs",
+    "total",
+    "view"
+  ],
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parent": {
+      "type": "string"
+    },
+    "view": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/MapNode"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/MapNode"
+      }
+    },
+    "scope_chain": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/MapNode"
+      }
+    },
+    "stubs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/MapNode"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/MapEdge"
+      }
+    },
+    "scope_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "boundary",
+        "external",
+        "internal",
+        "untargeted"
+      ],
+      "properties": {
+        "internal": {
+          "$ref": "#/definitions/ScopeCounts"
+        },
+        "boundary": {
+          "$ref": "#/definitions/ScopeCounts"
+        },
+        "external": {
+          "$ref": "#/definitions/ScopeCounts"
+        },
+        "untargeted": {
+          "$ref": "#/definitions/ScopeCounts"
+        }
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "total": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "group_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stub_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "edge_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scope_complete": {
+      "type": "boolean"
+    },
+    "coverage": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/MapCoverage"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "module_overview": {
+      "type": "boolean"
+    },
+    "module_total": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "scope_truncated": {
+      "type": "boolean"
+    },
+    "coarse": {
+      "type": "boolean"
+    },
+    "declared_uml": {
+      "$ref": "#/definitions/DeclaredUml"
+    }
+  },
+  "definitions": {
+    "MapNode": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/MapItem"
+        },
+        {
+          "$ref": "#/definitions/MapSymbol"
+        }
+      ]
+    },
+    "MapItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "parent"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "system",
+            "part",
+            "component",
+            "module",
+            "directory",
+            "layer",
+            "file_group"
+          ]
+        },
+        "parent": {
+          "type": "string"
+        },
+        "part_ownership": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "public": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "public_names": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "display_name",
+              "identity"
+            ],
+            "properties": {
+              "identity": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responsibilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "forbidden_responsibilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contract_path": {
+          "type": "string"
+        },
+        "layer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "layer_rank": {
+          "type": "integer"
+        },
+        "planned": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_planned": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "type": "string"
+        },
+        "module_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "recorded_calls": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unresolved_calls": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "collapsed": {
+          "type": "boolean"
+        },
+        "open_target": {
+          "enum": [
+            "map",
+            "source"
+          ]
+        },
+        "has_children": {
+          "type": "boolean"
+        },
+        "system_part": {
+          "type": "boolean"
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "language_unknown": {
+          "type": "boolean"
+        },
+        "stub": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MapItem"
+          }
+        }
+      }
+    },
+    "MapSymbol": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "parent"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "not": {
+            "enum": [
+              "system",
+              "part",
+              "component",
+              "module",
+              "directory",
+              "layer",
+              "file_group"
+            ]
+          }
+        },
+        "parent": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "qualified_name": {
+          "type": "string"
+        },
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fact_id": {
+          "type": "string"
+        },
+        "has_children": {
+          "type": "boolean"
+        },
+        "open_target": {
+          "enum": [
+            "map",
+            "source"
+          ]
+        },
+        "recorded_calls": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unresolved_calls": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "visibility_detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "basis",
+            "kind",
+            "spelling"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "basis": {
+              "type": "string"
+            },
+            "spelling": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "class_kind": {
+          "type": "string"
+        },
+        "enum_members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "property_names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "method_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decorators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "annotation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "returns": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "returns_shape": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": [
+            "shape"
+          ],
+          "properties": {
+            "shape": {
+              "type": "string"
+            }
+          }
+        },
+        "returns_error_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signature_complete": {
+          "type": "boolean"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "annotation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shape": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": [
+                  "shape"
+                ],
+                "properties": {
+                  "shape": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "member_inventories": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "declaration_evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "line",
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "evidence_id": {
+                "type": "string"
+              },
+              "reference": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "MapEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drawn",
+        "id",
+        "kind",
+        "origin",
+        "resolution",
+        "scope_class",
+        "source",
+        "target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "scope_class": {
+          "$ref": "#/definitions/ScopeClass"
+        },
+        "origin": {
+          "$ref": "#/definitions/RelationOrigin"
+        },
+        "drawn": {
+          "type": "boolean"
+        },
+        "relation_id": {
+          "type": "string"
+        },
+        "aggregate_id": {
+          "type": "string"
+        },
+        "aggregate": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "line",
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "role": {
+                "type": "string"
+              },
+              "reference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evidence_id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "evidence_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "through": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "expression": {
+          "type": "string"
+        },
+        "evidence_class": {
+          "type": "string"
+        },
+        "fact_id": {
+          "type": "string"
+        },
+        "declaration": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string"
+        },
+        "binding_import_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reexport_chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "route_complete": {
+          "type": "boolean"
+        },
+        "published_as": {
+          "type": "string"
+        },
+        "candidate_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "candidates_truncated": {
+          "type": "boolean"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "provenance": {
+          "oneOf": [
+            {
+              "enum": [
+                "observed"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "contract_digest",
+                "declaration_id",
+                "document",
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "declared"
+                  ]
+                },
+                "document": {
+                  "type": "string"
+                },
+                "contract_digest": {
+                  "type": "string"
+                },
+                "declaration_id": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "source_file": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "observed"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "not_observed",
+                    "ambiguous"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ScopeCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drawn",
+        "not_drawn",
+        "underlying"
+      ],
+      "properties": {
+        "drawn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "underlying": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_drawn": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MapCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "complete": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "observed_only": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "total": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "gaps": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "verdict": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "external_imports": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "packages",
+            "total"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [],
+            "properties": {
+              "part": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "language": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "files_indexed": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "files_with_symbols": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "files_with_calls": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "facts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "entry_points": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "entries",
+                      "unread"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "basis",
+                            "evidence",
+                            "kind",
+                            "name",
+                            "target"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string"
+                            },
+                            "basis": {
+                              "enum": [
+                                "declared",
+                                "observed"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "target": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "evidence": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "key",
+                                "path"
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "unread": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "DeclaredUml": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "qualified_name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "qualified_name": {
+                "type": "string"
+              },
+              "presence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parent_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "annotation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "visibility": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [],
+                    "properties": {
+                      "kind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "basis": {
+                        "type": "string"
+                      },
+                      "spelling": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "signature": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [],
+                    "properties": {
+                      "parameters": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "annotation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "default": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "default_known": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      },
+                      "returns": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "provenance": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "source_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "source_id": {
+                "type": "string"
+              },
+              "target_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "provenance": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ScopeClass": {
+      "enum": [
+        "internal",
+        "boundary",
+        "external",
+        "untargeted"
+      ]
+    },
+    "RelationOrigin": {
+      "enum": [
+        "declared",
+        "observed_static",
+        "runtime_observed",
+        "unknown"
+      ]
+    }
+  }
+}

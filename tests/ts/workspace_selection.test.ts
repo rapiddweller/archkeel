@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, startLookup, system,
+} from "../../studio/src/app/workspace-state.js";
+import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/studio-model.js";
+
+const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
+const relation: MapEdge = {
+  id: "e1", source: "a", target: "b", kind: "requires", resolution: "declared",
+  scope_class: "internal", origin: "declared", drawn: true,
+};
+const entity: DeclaredEntity = { id: "thing", kind: "class", qualified_name: "shop.Thing" };
+const bundle = { source: item("a"), target: item("b"), kind: "requires", origin: "declared" as const, relations: [relation] };
+const reply = (snapshot: string): MapResponse => ({
+  snapshot, parent: "system", view: "components", items: [], groups: [], scope_chain: [], stubs: [], edges: [],
+  scope_counts: {
+    internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+    external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+  },
+  next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+});
+
+// One selection: an item, an edge, a bundle or a declared entity. A new choice replaces the old one completely.
+test("a new choice replaces the previous selection in every slot", () => {
+  const first = choose(initialScope(), item("a"));
+  assert.equal(first.selection?.id, "a");
+  const edge = choose(first, null, { edge: relation });
+  assert.deepEqual([edge.selection, edge.edge?.id, edge.bundle, edge.entity], [null, "e1", null, null]);
+  const picked = choose(edge, null, { entity });
+  assert.deepEqual([picked.selection, picked.edge, picked.bundle, picked.entity?.id], [null, null, null, "thing"]);
+  const lines = choose(picked, null, { bundle });
+  assert.deepEqual([lines.selection, lines.edge, lines.entity, lines.bundle?.kind], [null, null, null, "requires"]);
+  const second = choose(lines, item("b"));
+  assert.deepEqual([second.selection?.id, second.edge, second.bundle, second.entity], ["b", null, null, null]);
+});
+
+test("clearing the selection clears every slot", () => {
+  const full = choose(initialScope(), null, { entity });
+  const cleared = choose(full, null);
+  assert.deepEqual([cleared.selection, cleared.edge, cleared.bundle, cleared.entity, cleared.interfaceId], [null, null, null, null, null]);
+});
+
+test("a choice keeps the scope and the loaded page", () => {
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const chosen = choose(ready, item("a"));
+  assert.equal(chosen.response?.snapshot, "s1");
+  assert.deepEqual(chosen.scope.map(entry => entry.id), [system.id]);
+});
+
+// Scope change: the selection is cleared when the new page arrives, and kept while it loads.
+test("a scope change clears the selection when the new page arrives, not before", () => {
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const chosen = choose(ready, item("a"), { back: { from: item("z"), to: "a" } });
+  const loading = beginScope(chosen, system);
+  assert.equal(loading.selection?.id, "a");
+  const arrived = finishScope(loading, loading.request, reply("s2"));
+  assert.deepEqual([arrived.selection, arrived.edge, arrived.bundle, arrived.entity, arrived.back, arrived.reveal], [null, null, null, null, null, null]);
+  assert.equal(arrived.response?.snapshot, "s2");
+});
+
+test("a map reply for an older request is dropped", () => {
+  const first = beginScope(initialScope(), system);
+  const second = beginScope(first, system);
+  const stale = finishScope(second, first.request, reply("old"));
+  assert.equal(stale, second);
+  assert.equal(stale.response, null);
+  assert.equal(finishScope(second, second.request, reply("new")).response?.snapshot, "new");
+});
+
+// A reply to a request to open an item applies only while that request is the pending one.
+const pending = (state = choose(finishScope(beginScope(initialScope(), system), 1, reply("s1")), item("from"))) => {
+  const reveal = { id: "target", from: item("from") };
+  return { reveal, state: { ...state, reveal } };
+};
+
+test("a reply to the pending request selects the found item and offers the way back", () => {
+  const { reveal, state } = pending();
+  const done = applyReveal(state, reveal, item("target"), { from: reveal.from, to: "target" });
+  assert.equal(done.selection?.id, "target");
+  assert.equal(done.back?.to, "target");
+  assert.equal(done.reveal, null);
+});
+
+test("a reply for an older selection is dropped", () => {
+  const { reveal, state } = pending();
+  const moved = choose(state, item("other"));
+  assert.equal(applyReveal(moved, reveal, item("target"), null), moved);
+  assert.equal(failReveal(moved, reveal, "late failure"), moved);
+  assert.equal(moved.selection?.id, "other");
+});
+
+test("a reply for an older snapshot is dropped", () => {
+  const { reveal, state } = pending();
+  const loading = beginScope(state, system);
+  const arrived = finishScope(loading, loading.request, reply("s2"));
+  assert.equal(applyReveal(arrived, reveal, item("target"), null), arrived);
+  assert.equal(arrived.selection, null);
+});
+
+test("a newer request replaces the older one, and only the newer reply applies", () => {
+  const { reveal: older, state } = pending();
+  const newer = { id: "newer", from: item("from") };
+  const replaced = { ...state, reveal: newer };
+  assert.equal(applyReveal(replaced, older, item("target"), null), replaced);
+  assert.equal(applyReveal(replaced, newer, item("newer"), null).selection?.id, "newer");
+});
+
+test("a failure of the pending request shows its error for the item it started from", () => {
+  const { reveal, state } = pending();
+  const failed = failReveal(state, reveal, "Could not load the related item.");
+  assert.deepEqual(failed.revealError, { item: "from", text: "Could not load the related item." });
+  assert.equal(failed.reveal, null);
+});
+
+test("a reply that arrives while the next scope loads is dropped", () => {
+  const { reveal, state } = pending();
+  const loading = beginScope(state, system);
+  assert.equal(loading.reveal, null);
+  assert.equal(applyReveal(loading, reveal, item("target"), null), loading);
+  assert.equal(failReveal(loading, reveal, "late failure"), loading);
+  assert.equal(loading.selection?.id, "from");
+});
+
+test("a reply that arrives after the scope change failed is dropped", () => {
+  const { reveal, state } = pending();
+  const loading = beginScope(state, system);
+  const failed = failScope(loading, loading.request, "no scope");
+  assert.equal(failed.status, "error");
+  assert.equal(applyReveal(failed, reveal, item("target"), null), failed);
+  assert.equal(failed.selection?.id, "from");
+  assert.equal(failed.revealError, null);
+});
+
+// A search result with no scope of its own opens its owner first and is selected when that scope has loaded.
+test("the item to select waits for the scope that was asked for", () => {
+  const owner = item("owner");
+  const loading = beginScope(initialScope(), owner, undefined, item("result"));
+  assert.equal(loading.selection, null);
+  assert.equal(loading.after?.id, "result");
+  const done = finishScope(loading, loading.request, { ...reply("s1"), scope_chain: [owner] }, owner);
+  assert.equal(done.selection?.id, "result");
+  assert.equal(done.after, null);
+});
+
+test("a newer scope request drops the item that an older one wanted selected", () => {
+  const owner = item("owner");
+  const first = beginScope(initialScope(), owner, undefined, item("result"));
+  const second = beginScope(first, system);
+  assert.equal(second.after, null);
+  assert.equal(finishScope(second, first.request, reply("old")), second);
+});
+
+// A search result with no scope of its own needs the item of its owner. The lookup runs while the person goes on.
+test("a late owner reply does not override a newer choice", () => {
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const started = startLookup(ready);
+  const asked = started.lookup;
+  const chosen = choose(started, item("B"));
+  const late = finishLookup(chosen, asked, item("owner"), item("A"));
+  assert.equal(late, chosen);
+  assert.equal(late.selection?.id, "B");
+  assert.equal(late.status, "ready");
+});
+
+test("a late owner reply does not override a newer scope", () => {
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const started = startLookup(ready);
+  const moved = beginScope(started, item("elsewhere"));
+  assert.equal(finishLookup(moved, started.lookup, item("owner"), item("A")), moved);
+});
+
+test("an owner reply that is still current opens the owner and keeps the result for selection", () => {
+  const started = startLookup(finishScope(beginScope(initialScope(), system), 1, reply("s1")));
+  const opened = finishLookup(started, started.lookup, item("owner"), item("A"));
+  assert.equal(opened.target.id, "owner");
+  assert.equal(opened.after?.id, "A");
+  assert.equal(finishLookup(started, started.lookup, undefined, item("A")).selection?.id, "A");
+});
