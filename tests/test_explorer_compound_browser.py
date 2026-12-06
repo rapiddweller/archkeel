@@ -54,6 +54,13 @@ def test_compound_diagram_follows_published_layers(tmp_path: Path, layers: list[
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 courier = "document.querySelector('.react-flow__edge[aria-label*=Courier]')"
                 page.wait(courier + " !== null")
+                # The old tile drew two port groups, one at each end of the interface. Studio draws one edge that
+                # names both ends.
+                labels = page.evaluate(
+                    "[...document.querySelectorAll('.react-flow__edge[aria-label*=Courier]')]"
+                    ".map(edge => edge.getAttribute('aria-label'))"
+                )
+                assert len(labels) == 1 and "tower" in labels[0] and "annex" in labels[0], labels
                 open_scope(page, "part:annex", "annex")
                 bell = """document.querySelector('.react-flow__node[data-id="component:Bell"]')"""
                 page.wait(bell + " !== null")
