@@ -15,7 +15,7 @@ from .explorer_elements import _signature_links
 from .explorer_hierarchy import _scoped_module_filter
 from .explorer_layers import _layer_orders
 from .explorer_map_layout import _focus_projection, _map_layout
-from .explorer_map_nodes import _display_group, _MapLayout, _MapNode
+from .explorer_map_nodes import _display_group, _MapLayout, _MapNode, _published
 from .explorer_map_relations import (
     _boundary_stubs,
     _classify,
@@ -326,15 +326,15 @@ def _map_view(
     layout, stubs, edges, counts = projection
     complete = end >= projection.length
     page: dict[str, object] = dict(layout) | {
-        "items": layout["items"][offset:end],
-        "groups": layout["groups"][offset:end],
-        "stubs": stubs[offset:end],
-        "edges": edges[offset:end],
+        "items": [_published(node, _MapNode) for node in layout["items"][offset:end]],
+        "groups": [_published(node, _MapNode) for node in layout["groups"][offset:end]],
+        "stubs": [_published(node, _MapNode) for node in stubs[offset:end]],
+        "edges": [_published(edge, _ScopedEdge) for edge in edges[offset:end]],
         "group_total": len(layout["groups"]),
         "stub_total": len(stubs),
         "edge_total": len(edges),
         "scope_counts": counts,
-        "scope_chain": _scope_chain(db, parent),
+        "scope_chain": [_published(node, _MapNode) for node in _scope_chain(db, parent)],
         "next_cursor": None if complete else f"{scope}:{end}",
         "scope_complete": complete,
     }
@@ -347,7 +347,7 @@ def _map_view(
             ("groups", layout["groups"]),
             ("stubs", stubs),
         ):
-            page[key] = copies = [dict(node) for node in nodes[offset:end]]
+            page[key] = copies = [_published(node, _MapNode) for node in nodes[offset:end]]
             _unmeasured_nodes(copies)
     return page
 
