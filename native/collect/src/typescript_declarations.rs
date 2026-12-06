@@ -318,7 +318,18 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         });
     }
     records.sort_by(|left, right| left.id.cmp(&right.id));
-    reply.facts.evidence.extend(evidence);
+    // The same place can already be cited by an import record: one evidence id, one record.
+    let known: std::collections::HashSet<String> = reply
+        .facts
+        .evidence
+        .iter()
+        .map(|row| row.id.as_str().to_owned())
+        .collect();
+    reply.facts.evidence.extend(
+        evidence
+            .into_iter()
+            .filter(|row| !known.contains(row.id.as_str())),
+    );
     match reply
         .facts
         .sections
