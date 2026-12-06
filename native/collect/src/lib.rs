@@ -43,6 +43,8 @@ mod rustc_facts_records;
 mod rustc_facts_release_cache;
 mod rustc_facts_windowed;
 mod system;
+mod typescript_declarations;
+mod typescript_declarations_facts;
 
 pub use system::{System, SystemPart};
 

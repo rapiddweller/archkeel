@@ -17,6 +17,9 @@ from .core_binding import ProjectRoot
 from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
 
+# The name of the switch in `native/collect/src/typescript_declarations.rs` (AD-3420).
+ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
+
 
 def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
     expected = info or file.lstat()
@@ -78,10 +81,21 @@ def _fingerprint(
         else:
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
+    # The operator switch of the TypeScript provider changes the facts of the same inputs (AD-3420).
+    typescript = os.environ.get(ALLOW_TYPESCRIPT) == "1" and _compiler_version(project.path)
     contract = hashlib.sha256(
-        json.dumps([project.config, _file_digest(binary), discovery]).encode()
+        json.dumps([project.config, _file_digest(binary), discovery, typescript]).encode()
     ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
+
+
+def _compiler_version(root: Path) -> str:
+    """The digest of the `typescript` package that the provider finds, or "none" (AD-3420)."""
+    for folder in (root, *root.parents):
+        manifest = folder / "node_modules" / "typescript" / "package.json"
+        if manifest.is_file():
+            return hashlib.sha256(manifest.read_bytes()).hexdigest()
+    return "none"
 
 
 def current_identity(

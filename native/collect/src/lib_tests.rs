@@ -51,6 +51,7 @@ fn request_version_and_test_scope_match_the_profile() {
                 python: None,
                 import_roots_ambiguous: false,
                 rust_type_reach: false,
+                typescript_declarations: false,
             };
             let request = serde_json::to_value(request(snapshot.clone(), &config)).unwrap();
             if profile == Profile::Python {

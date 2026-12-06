@@ -172,3 +172,11 @@ def test_null_and_absent_are_different_things(tmp_path: Path) -> None:
     reply["module_total"] = None
     reply.pop("declared_uml", None)
     assert _errors(reply) == []
+
+
+def test_a_symbol_reply_with_a_non_string_kind_is_rejected(tmp_path: Path) -> None:
+    reply = copy.deepcopy(_replies(tmp_path)["symbols"])
+    symbols = [item for item in reply["items"] if item["kind"] not in _STRUCTURAL_KINDS]
+    assert symbols and _errors(reply) == []
+    symbols[0]["kind"] = 5  # `not: enum` alone accepts it, and the generated type is an object
+    assert _errors(reply)
