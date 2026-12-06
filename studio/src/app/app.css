@@ -17,7 +17,7 @@
   font: 13px/1.45 system-ui, sans-serif;
 }
 
-[data-theme="dark"] .studio-shell {
+.studio-shell[data-theme="dark"] {
   --studio-bg: #101318;
   --studio-panel: #171a1f;
   --studio-sub: #14171c;

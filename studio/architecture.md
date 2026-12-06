@@ -90,7 +90,8 @@ them.
 | Decision | Where it is written | Effect today |
 | --- | --- | --- |
 | The grant `workspace -> design-interface` is authorized. | `STUDIO-WORKSPACE` `requires` in `architecture-contract.json`, with the consumers (`app/design-data.ts:9`) | in force |
-| The theme write `document.documentElement.dataset.theme = "light" or "dark"` is authorized, this one operation only. | `declarations.window_patterns` entry `STUDIO-THEME-ATTRIBUTE`, bound to the operation witness (anchor and digest) | **not yet in force**: the core matches the entry (witness and digest agree) and then rejects it with `human_authorization_missing`; it has no way to accept a human authorization yet |
+
+The theme write was removed, not approved: the theme is React state and a `data-theme` attribute of `.studio-shell`, and nothing writes to the document.
 
 ## Technical dependency: the shared placement library
 

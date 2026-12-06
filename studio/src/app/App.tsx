@@ -73,7 +73,8 @@ function ExportButton({ text, refusal }: { text: string | null; refusal: string 
 
 function Studio({ artifact }: { artifact: StudioArtifact }) {
   const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
-  const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
+  // The theme is state of this component and an attribute of the shell. Nothing writes to the document.
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [showTree, setShowTree] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -118,7 +119,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
     setRulesOpen(false);
   }
 
-  return <div className="studio-shell">
+  return <div className="studio-shell" data-theme={theme}>
     <header className="studio-top">
       <strong className="studio-brand"><span aria-hidden="true">◈</span> ArchKeel <b>/</b> Studio</strong>
       <div className="studio-mode" role="group" aria-label="Studio mode">
@@ -148,10 +149,10 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
           <a id="native-report" href="/report" hidden={!verified}>Native report</a>
           <RulesPanel key={response?.snapshot} available={verified} open={rulesOpen} onToggle={setRulesOpen} />
-          <button type="button" id="theme" onClick={() => {
-            document.documentElement.dataset.theme = dark ? "light" : "dark";
-            setDark(!dark);
-          }} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>{dark ? "Light theme" : "Dark theme"}</button>
+          <button type="button" id="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
+            {theme === "dark" ? "Light theme" : "Dark theme"}
+          </button>
         </div>
       </details>
     </header>

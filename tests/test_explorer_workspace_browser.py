@@ -15,6 +15,13 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
 CURRENT = "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent"
 
 
+SHELL = "document.querySelector('.studio-shell')"
+SHELL_THEME = SHELL + ".getAttribute('data-theme')"
+# The shell sets its own background from its palette; a child reads the inherited tokens.
+BACKGROUND = "getComputedStyle(document.querySelector('.studio-shell')).backgroundColor"
+PANEL = "getComputedStyle(document.querySelector('#architecture-tree')).backgroundColor"
+
+
 def test_theme_toggle_keeps_the_selection(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology([], 2, part=False))
     with studio(tmp_path, snapshot) as (page, url):
@@ -24,14 +31,34 @@ def test_theme_toggle_keeps_the_selection(tmp_path: Path) -> None:
         page.evaluate(card + ".click()")
         heading = "document.querySelector('#selection-details h2')?.textContent"
         page.wait(f"{heading} === 'flat-0'")
-        theme = "document.documentElement.dataset.theme"
-        before = page.evaluate(theme)
+        # The first load is dark, and the theme is an attribute of the shell, not of the document.
+        assert page.evaluate(SHELL_THEME) == "dark"
+        dark = (page.evaluate(BACKGROUND), page.evaluate(PANEL))
         page.evaluate("document.querySelector('#studio-more summary').click()")
         page.wait("document.getElementById('theme').checkVisibility()")
         page.evaluate("document.getElementById('theme').click()")
-        assert page.evaluate(theme) == ("light" if before == "dark" else "dark")
+        assert page.evaluate(SHELL_THEME) == "light"
+        light = (page.evaluate(BACKGROUND), page.evaluate(PANEL))
+        # The palette follows the attribute: the shell and a child both change.
+        assert light[0] != dark[0] and light[1] != dark[1], (dark, light)
         assert page.evaluate(card + ".getAttribute('aria-pressed')") == "true"
         assert page.evaluate(heading) == "flat-0"
+        page.evaluate("document.getElementById('theme').click()")
+        assert page.evaluate(SHELL_THEME) == "dark"
+        assert (page.evaluate(BACKGROUND), page.evaluate(PANEL)) == dark
+
+
+def test_the_theme_is_never_written_to_the_document(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology([], 2, part=False))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        html = "document.documentElement.getAttribute('data-theme')"
+        before = page.evaluate(html)
+        page.evaluate("document.querySelector('#studio-more summary').click()")
+        page.wait("document.getElementById('theme').checkVisibility()")
+        page.evaluate("document.getElementById('theme').click()")
+        assert page.evaluate(SHELL_THEME) == "light"
+        assert page.evaluate(html) == before
 
 
 @pytest.mark.parametrize(("complete", "truncated"), [(False, False), (True, True), (True, False)])

@@ -541,29 +541,5 @@
       ],
       "decided_by": "architect"
     }
-  ],
-  "declarations": {
-    "window_patterns": [
-      {
-        "id": "STUDIO-THEME-ATTRIBUTE",
-        "premise_id": "PREMISE-STUDIO-THEME-ATTRIBUTE",
-        "window_kind": "typescript_runtime",
-        "site": {
-          "path": "studio/src/app/App.tsx",
-          "caller": "studio.studio.src.app.App_x2e_tsx",
-          "witness": {
-            "exact_operation": {
-              "anchor": "13c3db88964c3293b30059ebc0a4a7d436b962fe03f9040de75161d7c4a0bd20",
-              "digest": "91f13fec6409d3e1c74eb5bdc3223a89fbae9605996e7281c59e9af49e67c9b1"
-            }
-          }
-        },
-        "decided_by": "architect",
-        "approved_by": "Alexander Kell (owner, decision D8, 2026-12-06)",
-        "authored_by": "agent",
-        "rationale": "The click handler of the theme button writes document.documentElement.dataset.theme with the value light or dark, chosen from a boolean. It carries no user data and is not stored or sent. Readers: the Report token CSS, the .studio-shell dark rule and the Studio browser tests. This approval covers this one operation. Review it when a second writer of data-theme appears, when another value is written, when the value is stored or sent, or when the Report CSS stops reading the html element.",
-        "entry_digest": "845b682cb3435b1908f3fa6bd88d61206c7403b77004f4a7c3bd524cdeef58e1"
-      }
-    ]
-  }
+  ]
 }
