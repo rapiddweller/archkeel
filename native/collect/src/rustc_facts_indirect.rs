@@ -7,7 +7,7 @@
 use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
-use crate::rustc_facts_members::{configs, flags, set_driver_vars};
+use crate::rustc_facts_members::{analysis_vars, configs, flags, set_driver_vars};
 use crate::rustc_facts_records::{check_header, load, sources_match, ReceiptIdentity};
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
@@ -105,7 +105,7 @@ fn build_receipt(
         &mut cmd,
         &base,
         job.members,
-        &driver_vars(job, config, &raw, keep_written),
+        &analysis_vars(job, config, &raw, keep_written),
     )?;
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
@@ -153,28 +153,6 @@ fn build_receipt(
         }
     }
     Some((published, units, complete))
-}
-
-/// The variables that tell the driver where to write and what the analysis pass records.
-fn driver_vars(
-    job: &Job<'_>,
-    config: &Config,
-    raw: &Path,
-    keep_written: bool,
-) -> Vec<(&'static str, String)> {
-    vec![
-        ("AK_FACTS_DIR", raw.display().to_string()),
-        ("AK_FACTS_CFG", config.cfg_name()),
-        ("AK_FACTS_ROOT", job.root.to_owned()),
-        ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_owned()),
-        ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
-        ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
-        ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
-        (
-            "AK_FACTS_ANALYSIS_WRITTEN",
-            u8::from(keep_written).to_string(),
-        ),
-    ]
 }
 
 /// Cargo reports target roots even when the final artifact name has no metadata suffix.
