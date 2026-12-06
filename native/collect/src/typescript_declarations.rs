@@ -16,15 +16,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use archkeel_facts::data::{Declared, GapEffect, ValueData};
+use archkeel_facts::data::{Declared, ValueData};
 use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::ids::FactId;
-use archkeel_facts::ids::ModuleName;
 use archkeel_facts::nested::VisibilityDetail;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass};
-use archkeel_facts::{GapFact, Record, Section, SymbolFact};
+use archkeel_facts::{Record, Section, SymbolFact};
 
 use crate::typescript_declarations_facts::{fact, field_identity, identity, Declaration, Document};
 
@@ -70,57 +69,13 @@ pub(crate) fn augment(reply: &mut Reply, root: &Path, ask: &Ask) {
                 reply,
                 &format!("TypeScript declarations are not provided: {reason}"),
             );
-            let modules = every_module(reply);
-            symbol_gap(reply, &reason, modules);
         }
     }
 }
 
-/// A gap that withholds the symbols of the named modules and nothing else (AD-564). It reaches the
-/// queryable gaps, holds only the rules that read symbols, and leaves the import verdicts alone:
-/// a gap that states no effect would leave the whole scope unknown.
-fn symbol_gap(reply: &mut Reply, reason: &str, modules: Vec<ModuleName>) {
-    let first = modules.first().map_or("", ModuleName::as_str).to_owned();
-    let mut fact = GapFact::collection(reason, &first);
-    if let GapFact::CollectionGap(data) = &mut fact {
-        data.effect = Some(GapEffect::Symbols { modules });
-    }
-    let (_, record) = Record::unknown_gap(reason, None, &first, fact);
-    for section in &mut reply.facts.sections {
-        if let Section::Unknowns(rows) = section {
-            if !rows.iter().any(|row| row.id == record.id) {
-                rows.push(record.clone());
-            }
-        }
-    }
-    // The store keeps `full_scope` for a gap that states the effect `Symbols`: the imports stay complete.
-    if !reply
-        .facts
-        .coverage
-        .gaps
-        .iter()
-        .any(|row| row.id == record.id)
-    {
-        reply.facts.coverage.gaps.push(record);
-    }
-}
-
-/// Every module of the scan, in order, for a cause that leaves all symbols unknown.
-fn every_module(reply: &Reply) -> Vec<ModuleName> {
-    let mut modules: Vec<ModuleName> = reply
-        .facts
-        .files
-        .iter()
-        .map(|file| file.module.clone())
-        .collect();
-    modules.sort();
-    modules.dedup();
-    modules
-}
-
-/// State what the provider could not give, as part of the premise of the scan. A row in the
-/// coverage gaps would make the import scope incomplete and could change a verdict that does not
-/// depend on declarations (AD-3420); the symbols that it could not state say so themselves.
+/// State what the provider could not give, as part of the premise of the scan. A coverage gap is a
+/// window and would change import verdicts that do not read declarations (AD-3420). The `unknowns`
+/// reply of the Shared Query carries the premise.
 fn note(reply: &mut Reply, text: &str) {
     let premise = reply.facts.scope_premise.take().unwrap_or_default();
     reply.facts.scope_premise = Some(if premise.is_empty() {
@@ -237,10 +192,6 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
                 causes.join("; ")
             ),
         );
-        let modules = every_module(reply);
-        for cause in causes {
-            symbol_gap(reply, &cause, modules.clone());
-        }
         return;
     };
     // The facts of the provider hold only when it measured the same bytes that the core selected.
@@ -262,8 +213,6 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
             reply,
             &format!("TypeScript declarations are not provided: {reason}"),
         );
-        let modules = every_module(reply);
-        symbol_gap(reply, &reason, modules);
         return;
     }
     let files: HashMap<String, FileFact> = reply
@@ -273,6 +222,7 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         .map(|file| (file.rel_path.clone(), file.clone()))
         .collect();
     let mut ids: HashMap<(String, i64, String), FactId> = HashMap::new();
+    let mut unread = 0usize;
     let mut named: Vec<(&Declaration, FactId, FileFact)> = Vec::new();
     for declaration in &document.symbols {
         let Some(file) = files.get(&declaration.module) else {
@@ -336,7 +286,7 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
                 spelling: "export".to_owned(),
             },
         };
-        let Some(data) = fact(declaration, header, &evidence_id, &ids) else {
+        let Some(data) = fact(declaration, header, &evidence_id, &ids, &mut unread) else {
             continue;
         };
         for field in declaration.fields.iter().flatten() {
@@ -434,23 +384,17 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
     {
         reply.facts.capabilities.sections.push(SectionName::Symbols);
     }
+    if unread > 0 {
+        note(
+            reply,
+            &format!(
+                "typescript_shape_unread: {unread} written types could not be read as a shape"
+            ),
+        );
+    }
     let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for found in &document.gaps {
         *counts.entry(found.cause.as_str()).or_default() += 1;
-        let modules = found
-            .at
-            .as_ref()
-            .and_then(|at| files.get(&at.file))
-            .map_or_else(|| every_module(reply), |file| vec![file.module.clone()]);
-        let at = found
-            .at
-            .as_ref()
-            .map_or(String::new(), |at| format!(" at {}:{}", at.file, at.line));
-        symbol_gap(
-            reply,
-            &format!("{}: {}{at}", found.cause, found.reason),
-            modules,
-        );
     }
     if let Some(diagnostics) = provider
         .diagnostics
@@ -469,8 +413,7 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
             "typescript_diagnostics: the project does not type-check: {total} diagnostics ({})",
             top.join(", ")
         );
-        let modules = every_module(reply);
-        symbol_gap(reply, &reason, modules);
+        note(reply, &reason);
     }
     let gaps: Vec<String> = counts
         .iter()

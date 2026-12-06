@@ -122,7 +122,7 @@ function parameterOf(parameter) {
   const written = parameter.type ? parameter.type.getText() : null;
   const record = {
     name: parameter.name.getText(), written, optional: !!parameter.questionToken, rest: !!parameter.dotDotDotToken,
-    has_default: !!parameter.initializer, shape: parameter.type ? shapeOf(parameter.type) : null,
+    default: parameter.initializer ? parameter.initializer.getText() : null, shape: parameter.type ? shapeOf(parameter.type) : null,
   };
   if (!written) gap("parameter_type_not_written", `parameter ${record.name} has no written type`, lineOf(parameter));
   return record;

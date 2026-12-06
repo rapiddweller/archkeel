@@ -57,3 +57,8 @@ structures: `external_imports.packages` and `parts[].facts` of the coverage, `de
 schema (the `TypedDict` is the one code-level list, and a test ties it to the schema).
 
 **Check.** `tests/test_explorer_transport_schema.py`.
+
+**Correction (found by the Studio adoption).** The schema typed `MapSymbol.kind` only as `{not: {enum: [...]}}`. A
+generator reads that as an object type, and a validator accepts a number. The schema now states `"type": "string"` for
+it. `tests/test_explorer_transport_schema.py` holds a control: a symbol reply with a non-string `kind` is refused. It
+fails without the line.

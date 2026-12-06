@@ -165,9 +165,8 @@ def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchan
     )
     asked, asked_root = _snapshot(_project(tmp_path, toolchain=False, name="asked"), release_core)
     # The cause is a queryable row of the gaps, named by its code, and it is not in the plain scan.
-    gaps = query(asked, asked_root, "unknowns", {})
-    assert "typescript_not_found" in json.dumps(gaps)
-    assert "typescript_not_found" not in json.dumps(query(plain, plain_root, "unknowns", {}))
+    assert "typescript_not_found" in query(asked, asked_root, "unknowns", {})["scope_premise"]
+    assert "typescript_" not in query(plain, plain_root, "unknowns", {})["scope_premise"]
 
     # A gap that states its effect withholds symbols only: the import verdicts do not change.
     def verdict(path: Path, root: Path) -> dict:
@@ -175,12 +174,6 @@ def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchan
         return {key: reply[key] for key in ("status", "exit_code", "rules_violated")}
 
     assert verdict(asked, asked_root) == verdict(plain, plain_root)
-    with sqlite3.connect(asked) as db:
-        rows = db.execute(
-            "SELECT kind, body FROM gap WHERE body LIKE '%typescript_not_found%'"
-        ).fetchall()
-    assert rows and rows[0][0] == "collection_gap"
-    assert json.loads(rows[0][1])["reason"].startswith("typescript_not_found:")
 
 
 def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
@@ -195,13 +188,13 @@ def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
     prepare = project.path / "archkeel.toml"
     assert prepare.is_file()
     path, root = _snapshot(project, release_core)
-    gaps = json.dumps(query(path, root, "unknowns", {}))
-    assert "typescript_diagnostics" in gaps and "TS2322" in gaps
+    premise = query(path, root, "unknowns", {})["scope_premise"]
+    assert "typescript_diagnostics" in premise and "TS2322" in premise
     # The declarations that the compiler could read are still published.
     assert [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
 
 
-_IMPORT_SCOPE = ("status", "violations", "rules", "scope_holds")
+_IMPORT_SCOPE = ("status", "violations", "rules", "scope_holds", "coverage")
 
 
 @pytest.mark.parametrize("case", ["no_toolchain", "type_error", "success"])
@@ -237,18 +230,11 @@ def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
     assert asked[1] == plain[1]
     for key in _IMPORT_SCOPE:
         assert asked[0][key] == plain[0][key], key
-    # The report may name the symbol records that a gap withholds. It names nothing else.
-    open_plain, open_asked = plain[0]["coverage"], asked[0]["coverage"]
-    for key in open_plain.keys() - {"complete", "gaps"}:
-        assert open_asked[key] == open_plain[key], key
-    extra = set(open_asked["gaps"]) - set(open_plain["gaps"])
-    assert all("the symbol records of" in gap for gap in extra), extra
-    assert open_plain["gaps"] == [g for g in open_asked["gaps"] if g not in extra]
     cause = {"no_toolchain": "typescript_not_found", "type_error": "typescript_diagnostics"}.get(
         case
     )
-    assert (cause in json.dumps(asked[2])) == (cause is not None)
-    assert "typescript_" not in json.dumps(plain[2])
+    assert (cause in asked[2]["scope_premise"]) == (cause is not None)
+    assert "typescript_" not in plain[2]["scope_premise"]
 
 
 def test_a_planted_provider_script_is_never_run(

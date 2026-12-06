@@ -25,7 +25,7 @@ real interface of the Studio itself (`fetchMapPage` and `MapResponse`).
    `typescript`, default off); the operator allows with one process-environment switch,
    `ARCHKEEL_ALLOW_TYPESCRIPT=1` (the constant `ALLOW_TYPESCRIPT` in `native/collect`; any other value does not
    allow it); the switch is not passed to the child; the child runs with a cleared environment, a timeout of 120
-   seconds and an output limit of 64 MiB. The Explorer snapshot key includes the state of the switch. Without the
+   seconds and an output limit of 64 MiB. The Explorer snapshot key includes the state of the switch and, when it is on, the digest of the `package.json` of the `typescript` package that Node finds from the project folder (the compiler version). Without the
    switch the scan states the cause in its premise ("TypeScript declarations are not provided: ... not allowed by
    the operator") and publishes no symbol.
 5. Toolchain discovery: `node` on the `PATH` of the core process; the `typescript` package resolved from the directory
@@ -43,7 +43,19 @@ real interface of the Studio itself (`fetchMapPage` and `MapResponse`).
    "states calls".
 9. A cause that the provider cannot state is not a coverage gap row: a row would make the import scope incomplete and
    could change a verdict that does not depend on declarations. The cause is a part of the premise of the scan, and
-   each symbol that is incomplete says so itself (`signature_complete` is false when a type is not written).
+   each symbol that is incomplete says so itself (`signature_complete` is false when a type is not written). The
+   `unknowns` operation of the Shared Query returns the premise as `scope_premise`. A coverage gap is a window: the
+   rule `WINDOWS-ACCEPTED` counts it, and a gap that states the effect `Symbols` also holds each rule that reads module
+   code. Both would change a verdict that does not read declarations. The tests compare the verdict, the rule rows,
+   the scope holds and the coverage of a plain scan with those of a scan with the switch on, for no toolchain, a type
+   error and success: they must be equal.
+10. Trust. With the switch on, the scan runs the `node` of the `PATH` and the `typescript` package of the project, and
+    through it the project's own code of the toolchain. The operator takes that trust with the switch. The provider
+    script is written for each run into a new directory that only this user can open (mode 0700, exclusive create,
+    removed after the run). The runner never executes a file that it did not just write.
+11. Limits of the parameter facts. The Facts `Parameter` has no field for an optional parameter (`x?: T`): the written
+    type text does not show the question mark. A rest parameter has the kind `varargs`; a default is stored as written.
+    A written type that the Facts `TypeShape` does not accept is counted in the premise (`typescript_shape_unread`).
 
 **What this supersedes.**
 - AD-2390: the clause "TypeScript: Import level only", for declarations behind the switch.
@@ -59,7 +71,7 @@ no own declaration reader is written).
 **Measured (Studio `studio/src`, 66 files, TypeScript 5.9.3, Node 26).** The provider returns 277 exported symbols
 (171 functions, 58 interfaces, 30 type aliases, 15 constants, 3 enums) in 0.45 s without a full type check, with 66
 input digests, and 15 gaps (9 unresolved modules, 6 unwritten parameter types). `fetchMapPage`
-(`studio/src/studio-api.ts:381`) has four written parameters and the return `Promise<MapResponse>`, where
+(`studio/src/studio-api.ts:402`) has four written parameters and the return `Promise<MapResponse>`, where
 `MapResponse` links `studio/src/studio-model.ts:120`. With the Studio project as it is (no `typescript` reachable from
 `studio/`) the provider returns the gap `typescript_not_found` and no symbol.
 

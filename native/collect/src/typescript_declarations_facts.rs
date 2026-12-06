@@ -53,7 +53,6 @@ pub(crate) struct Place {
 pub(crate) struct ProviderGap {
     pub(crate) cause: String,
     pub(crate) reason: String,
-    pub(crate) at: Option<Place>,
 }
 
 #[derive(Deserialize)]
@@ -61,6 +60,9 @@ pub(crate) struct Param {
     pub(crate) name: String,
     pub(crate) written: Option<String>,
     pub(crate) shape: Option<Value>,
+    #[serde(default)]
+    pub(crate) rest: bool,
+    pub(crate) default: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -156,13 +158,17 @@ pub(crate) fn linked(shape: &Value, ids: &HashMap<(String, i64, String), FactId>
     }
 }
 
+/// The shape tree of a written type. A tree that the Facts type does not accept is counted in
+/// `unread`, never dropped without a trace.
 pub(crate) fn shape_of(
     value: &Option<Value>,
     ids: &HashMap<(String, i64, String), FactId>,
+    unread: &mut usize,
 ) -> Option<TypeShape> {
-    value
-        .as_ref()
-        .and_then(|shape| serde_json::from_value(linked(shape, ids)).ok())
+    let shape = value.as_ref()?;
+    serde_json::from_value(linked(shape, ids))
+        .map_err(|_| *unread += 1)
+        .ok()
 }
 
 pub(crate) fn fact(
@@ -170,6 +176,7 @@ pub(crate) fn fact(
     header: Declared,
     evidence: &archkeel_facts::ids::EvidenceId,
     ids: &HashMap<(String, i64, String), FactId>,
+    unread: &mut usize,
 ) -> Option<SymbolFact> {
     if declaration.alias {
         let mut value = ValueData::declared(header, None);
@@ -196,17 +203,22 @@ pub(crate) fn fact(
                 .iter()
                 .map(|parameter| Parameter {
                     name: parameter.name.clone(),
-                    kind: "positional".to_owned(),
+                    kind: if parameter.rest {
+                        "varargs"
+                    } else {
+                        "positional"
+                    }
+                    .to_owned(),
                     annotation: parameter.written.clone(),
                     annotation_evidence_id: None,
                     position_evidence_id: None,
-                    default: None,
+                    default: parameter.default.clone(),
                     default_known: true,
-                    shape: shape_of(&parameter.shape, ids),
+                    shape: shape_of(&parameter.shape, ids, unread),
                 })
                 .collect();
             call.returns = returns.and_then(|found| found.written.clone());
-            call.returns_shape = returns.and_then(|found| shape_of(&found.shape, ids));
+            call.returns_shape = returns.and_then(|found| shape_of(&found.shape, ids, unread));
             Some(SymbolFact::Function(call))
         }
         "interface" | "class" | "enum" => {

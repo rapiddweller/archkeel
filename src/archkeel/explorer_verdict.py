@@ -420,8 +420,14 @@ def _unknowns(
     if kind := _text(args, "kind", ""):
         condition, params = condition + " AND kind=?", (kind,)
 
+    frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+    premise = _untrusted(str(frame.get("premise") or ""))
+
     def shape(items: list[Row]) -> Row:
-        return {"items": [item | {"reason": _untrusted(str(item["reason"]))} for item in items]}
+        return {
+            "items": [item | {"reason": _untrusted(str(item["reason"]))} for item in items],
+            "scope_premise": premise,
+        }
 
     return _page(db, root, args, snapshot, "gap", (condition, params), shape, current)
 
