@@ -1,0 +1,123 @@
+import type { DesignDependency } from "../../design/contracts.js";
+import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
+import { itemName } from "./view-model.js";
+import type { ComponentModel, InterfaceModel } from "./view-model.js";
+
+interface SelectProps {
+  onSelect(id: string): void;
+}
+
+interface InterfaceSelectProps extends SelectProps {
+  onSelectInterface?(id: string | null): void;
+}
+
+function Operations({ model }: { model: ComponentModel }) {
+  if (model.operations.length === 0) return <Muted>No public operations declared.</Muted>;
+  return <>
+    <Chips names={model.operations.map(operation => operation.name)} label="Provided public operations" />
+    <Muted>Operation names as declared. No signatures or data types are published.</Muted>
+  </>;
+}
+
+function Declared({ title, lines, none }: { title: string; lines: readonly string[] | null; none: string }) {
+  return <Section title={title}>
+    {lines === null ? <Muted>Not published.</Muted> : lines.length ? <TextList lines={lines} /> : <Muted>{none}</Muted>}
+  </Section>;
+}
+
+// The published node declares more requires than this view lists. Say so instead of implying a full list.
+function OutsideView({ count }: { count: number }) {
+  if (count === 0) return null;
+  return <Muted>{`${count} more declared ${count === 1 ? "dependency is" : "dependencies are"} not listed in this view.`}</Muted>;
+}
+
+export function ComponentPanel({ model, onSelect, onSelectInterface }: InterfaceSelectProps & { model: ComponentModel }) {
+  return <>
+    <Declared title="Responsibility" lines={model.responsibilities} none="None declared" />
+    <Declared title="Forbidden responsibilities" lines={model.forbiddenResponsibilities} none="None declared" />
+    <Section title="Component ID">
+      <p className="di-mono">{model.componentId}</p>
+      <p className="di-mono di-path">{model.contractPath ?? "No contract path published"}</p>
+    </Section>
+    <Section title="Provided public operations"><Operations model={model} /></Section>
+    {model.providedInterfaces.length ? <Section title="Provided interfaces">
+      <InterfaceRows rows={model.providedInterfaces} onSelectInterface={onSelectInterface} />
+    </Section> : null}
+    {model.requiredInterfaces.length ? <Section title="Required interfaces">
+      <InterfaceRows rows={model.requiredInterfaces} onSelectInterface={onSelectInterface} />
+    </Section> : null}
+    <Section title="Required providers">
+      <LinkRows links={model.providers} onSelect={onSelect} empty="No declared dependencies." />
+      <OutsideView count={model.providersOutsideView} />
+    </Section>
+    <Section title="Consumers">
+      <LinkRows links={model.consumers} onSelect={onSelect} empty="No declared consumers." />
+    </Section>
+    <Muted>Observed usage: not measured. A Target has no source verification.</Muted>
+  </>;
+}
+
+export function ScopePanel({ model }: { model: ComponentModel }) {
+  return <>
+    <Declared title="Responsibility" lines={model.responsibilities} none="None declared" />
+    <Section title="Provided public operations"><Operations model={model} /></Section>
+    <Muted>Select a component, an interface or a dependency to see its published details.</Muted>
+  </>;
+}
+
+export function InterfacePanel({ model, onSelect }: SelectProps & { model: InterfaceModel }) {
+  return <>
+    <Section title="Provider">
+      {model.provider ? <ComponentButton component={model.provider} onSelect={onSelect} /> : <Muted>No provider published.</Muted>}
+    </Section>
+    <Section title="Operations">
+      {model.operations.length === 0 ? <Muted>No operations published.</Muted> : <ul className="di-rows">
+        {model.operations.map(entry => <li key={entry.operation.id} className="di-row">
+          <code className="di-signature">{entry.line}</code>
+          {entry.signed ? null : <span className="di-muted">No signature published.</span>}
+        </li>)}
+      </ul>}
+    </Section>
+    <Section title="Data types">
+      {model.dataTypes.length === 0 ? <Muted>No data types published.</Muted> : <ul className="di-rows">
+        {model.dataTypes.map(row => <li key={row.type.id} className="di-row">
+          <span className="di-chip">{row.type.name}</span> <span className="di-note">{row.type.kind}</span>
+          <code className="di-mono di-path">{row.type.qualifiedName}</code>
+          <small className="di-note">
+            {row.referencedBy.length ? `referenced by ${row.referencedBy.join(", ")}` : "referenced by: none published"}
+          </small>
+        </li>)}
+      </ul>}
+    </Section>
+    <Section title="Consumers">
+      {model.consumers.length === 0 ? <Muted>No consumers published.</Muted> : <ul className="di-rows">
+        {model.consumers.map(row => <li key={`${row.ref.id}:${row.basis}`} className="di-row">
+          <ComponentButton component={row.ref} onSelect={onSelect} />
+          <span className="di-chip di-basis">{row.basisLabel}</span>
+          {row.used.length ? <Chips names={row.used} label={`Operations used by ${row.ref.name}`} /> :
+            <span className="di-muted">{NO_OPERATION_LIST}</span>}
+        </li>)}
+      </ul>}
+    </Section>
+    {model.provider?.item ? <Section title={`Required providers of ${itemName(model.provider.item)}`}>
+      <LinkRows links={model.requiredProviders} onSelect={onSelect} empty="No declared dependencies." />
+    </Section> : null}
+    {model.footnote ? <Muted>{model.footnote}</Muted> : null}
+  </>;
+}
+
+export function DependencyPanel({ dependency, onSelect }: SelectProps & { dependency: DesignDependency }) {
+  return <>
+    <Section title="Consumer → provider">
+      <ul className="di-rows">
+        <li className="di-row"><span className="di-sublabel">Consumer</span><ItemButton item={dependency.source} onSelect={onSelect} /></li>
+        <li className="di-row"><span className="di-sublabel">Provider</span><ItemButton item={dependency.target} onSelect={onSelect} /></li>
+      </ul>
+    </Section>
+    <Section title="Through"><Through names={dependency.through} label="Operations used" /></Section>
+    <Section title="Rationale">
+      {dependency.rationale ? <p className="di-text">{dependency.rationale}</p> : <Muted>No rationale published.</Muted>}
+    </Section>
+    <Muted>Declared design intent. No measured caller, runtime behavior or approval is claimed.</Muted>
+  </>;
+}

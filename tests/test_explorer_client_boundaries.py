@@ -6,6 +6,10 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 
 def test_studio_client_operation_boundaries() -> None:
     root = Path(__file__).resolve().parents[1]
@@ -76,9 +80,12 @@ await rejects(() => fetchChildren("x", 1, item.id), children);
 // A published parameter shape is checked like a return shape; an unknown shape is refused.
 const shaped = { ...item, parameters: [{ name: "a", annotation: "str",
   shape: { shape: "primitive", text: "str", name: "str" } }] };
-assert.equal((await accepts(() => fetchChildren("x", 1), { ...children, items: [shaped] })).items.length, 1);
-await rejects(() => fetchChildren("x", 1), { ...children, items: [{ ...item, parameters: [{ name: "a",
-  shape: { shape: "invented", text: "str" } }] }] });
+const acceptedShape = await accepts(() => fetchChildren("x", 1), { ...children, items: [shaped] });
+assert.equal(acceptedShape.items.length, 1);
+await rejects(() => fetchChildren("x", 1), {
+  ...children,
+  items: [{ ...item, parameters: [{ name: "a", shape: { shape: "invented", text: "str" } }] }],
+});
 
 const mapPage = () => fetchMapPage("system", "components", null, 2);
 assert.equal((await accepts(mapPage, map)).snapshot, "snapshot");
@@ -111,6 +118,21 @@ assert.deepEqual((await accepts(() => fetchChildren("x", 1), {
   ...children, items: [callable],
 })).items, [callable]);
 const searchPage = () => fetchSearch({ text: "x", limit: 1 });
+const defined = { ...named, binding: { binding: "defined", target: "test.Box",
+  definition_id: "RSDEF-box", definition_element: item.id } };
+const applied = {
+  shape: "applied", text: "Result[Box, int]", head: named, args: [defined, integer],
+};
+const indexed = { ...callable, returns_shape: applied, returns_error_index: 1 };
+assert.deepEqual((await accepts(searchPage, { ...search, items: [indexed] })).items, [indexed]);
+const exactSearch = globalThis.fetch;
+globalThis.fetch = async url => {
+  assert.equal(new URL(url, "http://localhost").searchParams.get("id"), item.id);
+  return exactSearch();
+};
+const exactPage = () => fetchSearch({ id: item.id, limit: 1 });
+assert.deepEqual((await accepts(exactPage, search)).items, [item]);
+globalThis.fetch = exactSearch;
 assert.deepEqual((await accepts(searchPage, {
   ...search, items: [{ ...classifier, visibility_detail: { ...visibility, spelling: null } }],
 })).items[0].visibility_detail, { ...visibility, spelling: null });
@@ -123,6 +145,9 @@ for (const returns_shape of [
   { shape: "forward", text: "'Box'" },
   { shape: "unreadable", text: "1", cause: "not_a_type_form" },
   { ...named, binding: { binding: "unproven", cause: "unbound" } },
+  { ...named, binding: { binding: "unproven", cause: "missing_compiler_evidence" } },
+  { ...named, binding: { binding: "unproven", cause: "missing_definition" } },
+  { ...named, binding: { binding: "unproven", cause: "unsupported_form" } },
 ]) {
   const result = await accepts(searchPage, { ...search, items: [{ ...callable, returns_shape }] });
   assert.deepEqual(result.items[0].returns_shape, returns_shape);
@@ -137,8 +162,18 @@ for (const fields of [
   { returns_shape: { ...shape, arms: [{ shape: "unknown" }] } },
   { returns_shape: { shape: "literal", text: "Literal[1]", plain: "true" } },
   { returns_shape: { ...named, binding: { binding: "imported" } } },
+  { returns_shape: { ...defined, binding: { ...defined.binding, definition_id: 3 } } },
+  { returns_shape: { ...defined, binding: { ...defined.binding, definition_element: 3 } } },
+  { returns_shape: { ...named, binding: {
+    binding: "defined", target: "test.Box", definition_element: item.id,
+  } } },
   { returns_shape: { ...named, binding: { binding: "unproven", cause: "unknown" } } },
   { returns_shape: { shape: "unannotated", text: "int" } },
+  { returns_shape: applied, returns_error_index: 2 },
+  { returns_shape: applied, returns_error_index: -1 },
+  { returns_shape: applied, returns_error_index: 0.5 },
+  { returns_shape: applied, returns_error_index: null },
+  { returns_shape: named, returns_error_index: 0 },
 ]) {
   await rejects(searchPage, { ...search, items: [{ ...item, ...fields }] });
 }

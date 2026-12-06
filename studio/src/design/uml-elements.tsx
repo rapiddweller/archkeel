@@ -1,0 +1,168 @@
+import { BaseEdge, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
+import { createContext, useContext } from "react";
+import type { Route } from "../whiteboard/layout.js";
+import type { DesignBoardProps } from "./contracts.js";
+import type { Rectangle } from "./uml-geometry.js";
+import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
+
+export type BoardNode = Node<{ card: UmlCard }, "umlCard">;
+export type BoardEdge = Edge<{
+  line: UmlLine;
+  route: Route;
+  labelBox: Rectangle | undefined;
+  marker: string;
+}, "umlLine">;
+
+export const CardActions = createContext<
+  Pick<DesignBoardProps, "onSelect" | "onOpenComponent" | "onSelectInterface"> | null
+>(null);
+
+const derivedCaption = "Derived from public operation names. No signature is published.";
+
+function ComponentIcon() {
+  return <svg className="ak-uml-component-icon" viewBox="0 0 25 22" fill="none" aria-hidden="true">
+    <path d="M8 3H23V20H8V17M8 12V10M8 6V3" />
+    <rect x="3" y="6" width="9" height="4" />
+    <rect x="3" y="12" width="9" height="5" />
+  </svg>;
+}
+
+function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
+  const { card } = data;
+  const { kind } = card;
+  const actions = useContext(CardActions);
+  const name = cardName(card);
+  if (kind === "interface-row") return <Handle type="source" position={Position.Bottom} isConnectable={false} />;
+  if (kind === "joint") {
+    const cx = width / 2;
+    const cy = height / 2;
+    return <>
+      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <button className="ak-uml-joint nodrag nopan" type="button" aria-label={`${name}, interface joint`}
+        data-selected={selected} onClick={event => {
+          event.stopPropagation();
+          actions?.onSelectInterface?.(card.definition.id);
+        }}>
+        <strong>{name}</strong>
+        <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+          {card.sockets.map(({ id, radius, angle, x, y }) => <g key={id} className="ak-uml-socket">
+            <path d={`M0 ${y}H${x}`} />
+            <path d={`M${cx} ${cy - radius}a${radius} ${radius} 0 0 0 0 ${radius * 2}`}
+              transform={`rotate(${angle} ${cx} ${cy})`} />
+          </g>)}
+          {card.ball && <g className="ak-uml-ball">
+            <path d={`M${cx + 11} ${cy}H${width}`} />
+            <circle cx={cx} cy={cy} r="11" />
+          </g>}
+        </svg>
+      </button>
+    </>;
+  }
+  if (kind === "classifier") {
+    return <div className="ak-uml-classifier" data-selected={selected}>
+      <Handle type="target" position={Position.Top} isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} isConnectable={false} />
+      <button className="nodrag nopan" type="button" aria-label={`${name}, interface`} onClick={event => {
+        event.stopPropagation();
+        actions?.onSelectInterface?.(card.definition.id);
+      }}>
+        <span className="ak-uml-classifier-head"><span>«interface»</span><strong>{name}</strong></span>
+        <span className="ak-uml-signatures">
+          {card.operations.map((signature, index) =>
+            <code key={card.definition.operations[index].id}>{signature}</code>)}
+          {card.definition.origin === "derived" && <small>{derivedCaption}</small>}
+        </span>
+      </button>
+    </div>;
+  }
+  if (kind === "type") {
+    return <div className="ak-uml-data-type" role="group" aria-label={`${name}, ${card.dataType.kind}`}>
+      <Handle type="target" position={Position.Top} isConnectable={false} />
+      <span>«{card.dataType.kind}»</span><strong>{name}</strong><small>{card.dataType.qualifiedName}</small>
+    </div>;
+  }
+  const { item } = card;
+  if (kind === "package") {
+    return <div className="ak-uml-package" role="group" aria-label={`${name}, package`}>
+      <span>{name}</span>
+    </div>;
+  }
+  const responsibility = kind === "component" ? item.responsibilities?.[0] : undefined;
+  const drill = kind === "component" && item.has_children === true;
+  return <div className="ak-uml-card" data-kind={kind}
+    data-context={kind === "component" && card.context} data-selected={selected}
+    role="group" tabIndex={0} aria-label={`${name}, ${kind}`}
+    onKeyDown={event => {
+      if (event.key !== "Enter" || event.target !== event.currentTarget) return;
+      event.preventDefault();
+      actions?.onSelect(item.id);
+    }}>
+    <Handle type="target" position={Position.Left} isConnectable={false} />
+    <Handle type="source" position={Position.Right} isConnectable={false} />
+    <div className="ak-uml-card-head">
+      <span>«{kind}»</span>
+      <strong title={name}>{name}</strong>
+      {kind === "component" && <ComponentIcon />}
+    </div>
+    {responsibility && <p title={responsibility}>{responsibility}</p>}
+    {drill && <button className="ak-uml-drill nodrag nopan" type="button" aria-label={`Open ${name}`}
+      onClick={event => { event.stopPropagation(); actions?.onOpenComponent(item); }}
+      onDoubleClick={event => event.stopPropagation()}>↗</button>}
+    {kind === "interface" && <div className="ak-uml-operations">
+      {card.operations.map(({ identity, name: operation }) => <button key={identity} className="nodrag nopan"
+        type="button" onClick={event => { event.stopPropagation(); actions?.onSelect(item.id); }}>+ {operation}()</button>)}
+      <small>{derivedCaption}</small>
+    </div>}
+  </div>;
+}
+
+const arrowHead = "M1 1L11 6L1 11";
+const triangleHead = "M1 1L11 6L1 11Z";
+
+export function Markers({ id }: { id: string }) {
+  return <svg className="ak-uml-definitions" width="0" height="0" aria-hidden="true">
+    <defs>
+      <marker id={`${id}-arrow`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12"
+        orient="auto" markerUnits="userSpaceOnUse"><path d={arrowHead} fill="none" stroke="#a8bcd7" /></marker>
+      <marker id={`${id}-selected`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12"
+        orient="auto" markerUnits="userSpaceOnUse"><path d={arrowHead} fill="none" stroke="#e4b47e" /></marker>
+      <marker id={`${id}-triangle`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15"
+        orient="auto" markerUnits="userSpaceOnUse"><path d={triangleHead} fill="#101216" stroke="#a8bcd7" /></marker>
+    </defs>
+  </svg>;
+}
+
+function Line({ id, data, selected }: EdgeProps<BoardEdge>) {
+  if (!data) return null;
+  const { line, route, labelBox, marker } = data;
+  const solid = line.kind === "provided" || line.kind === "socket";
+  const head = line.kind === "realization" ? "triangle" : selected ? "selected" : "arrow";
+  const markerEnd = solid || line.kind === "classifier-link" ? undefined : `url(#${marker}-${head})`;
+  const path = route.map(section => section.map(({ x, y }, index) =>
+    `${index ? "L" : "M"}${x},${y}`).join(" ")).join(" ");
+  return <>
+    <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={16}
+      className={solid ? "ak-uml-connector" : undefined} />
+    {labelBox && <g className="ak-uml-edge-label" aria-hidden="true">
+      <rect {...labelBox} rx="3" />
+      <text x={labelBox.x + labelBox.width / 2} y={labelBox.y + labelBox.height / 2}
+        textAnchor="middle" dominantBaseline="central">{line.label}</text>
+    </g>}
+  </>;
+}
+
+export const boardNodeTypes = { umlCard: Card };
+export const boardEdgeTypes = { umlLine: Line };
+
+export function Legend() {
+  return <ul className="ak-uml-legend" aria-label="UML legend">
+    <li><svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true">
+      <path d="M1 6H25" strokeDasharray="4 3" /><path d="M19 2L25 6L19 10" />
+    </svg>Dependency → supplier</li>
+    <li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2L11 11H1Z" /></svg>
+      Realization</li>
+    <li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="10" height="8" /></svg>
+      Context = outside scope</li>
+  </ul>;
+}

@@ -1,7 +1,10 @@
+import type { UmlView } from "../design/contracts.js";
 import type { ArtifactKind, MapEdge, MapResponse, RelationOrigin, StudioItem } from "../studio-model.js";
+import type { ArchitectureTree } from "./architecture-tree.js";
 
 // One facet selects published relation kinds. It never computes a relation.
 export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces" | "diff";
+export type StudioMode = "explore" | "design";
 
 // A bundle draws many published relations as one line between two groups. It never replaces them:
 // `relations` holds the published edges unchanged, so the Inspector can show each one with its evidence.
@@ -16,6 +19,11 @@ export interface EdgeBundle {
 // The Workspace owns navigation state and the request order. It has no DOM and no layout.
 export interface Workspace {
   artifact: ArtifactKind;
+  revision: string | undefined;
+  mode: StudioMode;
+  view: UmlView;
+  tree: ArchitectureTree | null;
+  treeError: string | null;
   /** Scope chain from the system down to the current scope. */
   scope: readonly StudioItem[];
   response: MapResponse | null;
@@ -23,15 +31,21 @@ export interface Workspace {
   error: string | null;
   facet: FacetId;
   selection: StudioItem | null;
+  /** The selected interface, apart from `selection`. Only the Design mode sets it. */
+  interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
   open(item: StudioItem): void;
   up(index: number): void;
   setFacet(facet: FacetId): void;
+  setView(view: UmlView): void;
+  setMode(mode: StudioMode): void;
   select(item: StudioItem | null): void;
+  selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
   selectBundle(bundle: EdgeBundle | null): void;
   retry(): void;
+  retryTree(): void;
 }
 
 // The Whiteboard draws one published map page. It never fetches and never decides a verdict.

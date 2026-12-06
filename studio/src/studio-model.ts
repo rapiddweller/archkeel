@@ -6,6 +6,7 @@ export interface StudioItem {
   name: string;
   kind: string;
   parent?: string | null;
+  module?: string | null;
   path?: string;
   source?: string | null;
   display_name?: string;
@@ -40,6 +41,7 @@ export interface StudioItem {
   signature_complete?: boolean;
   returns?: string | null;
   returns_shape?: TypeShape;
+  returns_error_index?: number;
   evidence_ids?: string[];
   declaration_evidence?: { path: string; line: number; evidence_id: string; reference: string }[];
   open_target?: "map" | "source";
@@ -148,6 +150,8 @@ export interface DeclaredEntity {
   id: string;
   kind: string;
   qualified_name: string;
+  // `planned` marks a declared entity that the source does not hold yet.
+  presence?: string | null;
   parent_id?: string | null;
   annotation?: string | null;
   visibility?: { kind?: string | null; basis?: string; spelling?: string | null } | null;

@@ -14,6 +14,8 @@ from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 
 def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
     tmp_path: Path,
@@ -90,21 +92,18 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                 )
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 ready = "document.getElementById('architecture-notice').dataset.scopeState"
-                open_a = """(() => {
-                    document.querySelector('.scope-children').open = true;
-                    [...document.querySelectorAll('.scope-children button')]
-                        .find(button => button.textContent === 'A').click();
-                })()"""
+                row = """document.querySelector('[data-component-id="component:A"]')"""
+                open_a = row + ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))"
                 page.wait(ready + " === 'complete'")
+                page.wait(row + " !== null")
                 page.evaluate("window.holdPage = true")
                 page.evaluate(open_a)
                 page.wait("typeof window.releasePage === 'function'")
                 assert page.evaluate(ready) == "loading"
                 assert page.evaluate(
-                    "![...document.querySelectorAll('.scope-children button')]"
-                    ".some(button => button.textContent === 'a')"
+                    """!document.querySelector('.react-flow__node[data-id="module:a"]')"""
                 )
-                page.evaluate("document.getElementById('map').click()")
+                page.evaluate("document.getElementById('mode-explore').click()")
                 page.wait(ready + " === 'complete'")
                 page.evaluate(
                     "window.releasePage(); window.holdPage = false; window.failPage = true"
@@ -125,16 +124,19 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
                     "document.querySelector('#architecture-notice button').click()"
                 )
                 page.wait(ready + " === 'complete'")
-                assert page.evaluate("""[...document.querySelectorAll('.scope-children button')]
-                    .map(button => button.textContent).sort()""") == ["a", "b"]
+                modules = """[...document.querySelectorAll('.react-flow__node[data-id^="module:"]')]
+                    .map(node => node.dataset.id).sort()"""
+                page.wait(f"({modules}).length === 2")
+                assert page.evaluate(modules) == ["module:a", "module:b"]
                 assert projected.count("component:A") == 1
-                page.evaluate("document.getElementById('map').click()")
+                page.evaluate("document.getElementById('mode-explore').click()")
                 page.wait(ready + " === 'complete'")
                 page.evaluate(open_a)
                 page.wait(ready + " === 'complete'")
                 assert projected.count("component:A") == 2
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 page.wait(ready + " === 'complete'")
+                page.wait(row + " !== null")
                 page.evaluate("window.changeSnapshot = true")
                 page.evaluate(open_a)
                 page.wait(ready + " === 'partial'")

@@ -64,6 +64,7 @@ def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
     assert verified["verdict"] == answer
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> None:
     rows = replace(
         _rows(tmp_path),
@@ -100,6 +101,7 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
                 running.result(timeout=3)
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None:
     rows = replace(
         _rows(tmp_path),
@@ -117,6 +119,8 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     (tmp_path / "scanned.txt").write_text("changed")
                     page.wait("document.querySelector('#rule-verdicts summary') !== null")
+                    page.evaluate("document.querySelector('#studio-more summary').click()")
+                    page.wait("document.querySelector('#rule-verdicts summary').checkVisibility()")
                     page.evaluate("document.querySelector('#rule-verdicts summary').click()")
                     page.wait(
                         "document.getElementById('rule-summary').textContent.includes('stale')"
@@ -126,7 +130,7 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
                     )
                     visible = "document.getElementById('rule-summary').checkVisibility()"
                     assert page.evaluate(visible)
-                    page.evaluate("document.getElementById('map').click()")
+                    page.evaluate("document.getElementById('mode-explore').click()")
                     page.wait(READY)
                     assert not page.evaluate("document.getElementById('rule-verdicts').open")
                     assert not page.evaluate(visible)

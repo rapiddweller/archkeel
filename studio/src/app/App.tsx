@@ -1,9 +1,17 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
 import { fetchArtifact } from "../studio-api.js";
-import type { StudioArtifact, StudioItem } from "../studio-model.js";
+import type { ArtifactKind, StudioArtifact, StudioItem } from "../studio-model.js";
+import { ArchitectureTree } from "../shell/ArchitectureTree.js";
+import { DesignCanvas } from "../shell/DesignCanvas.js";
+import { InspectorPanel } from "../shell/InspectorPanel.js";
+import { ScopeBar } from "../shell/ScopeBar.js";
+import { useDesignScope } from "../shell/use-design-scope.js";
+import type { Workspace } from "./contracts.js";
+import { modeRefusal, modes } from "./design-navigation.js";
 import { RulesHost, StoryHost, useLegacyStory } from "./LegacyViews.js";
 import { Search } from "./Search.js";
 import { canOpenScope, facetRefusal, facets } from "./workspace-state.js";
@@ -33,140 +41,187 @@ export function App() {
 
   if (request.status === "ready") return <Studio artifact={request.artifact} />;
   return <main>
-    <h1>ArchKeel Explorer</h1>
+    <h1>ArchKeel Studio</h1>
     {request.status === "loading" ? <p role="status">Loading artifact…</p>
       : <p role="alert">{request.message} <button type="button" onClick={() => setRequest({ status: "loading" })}>Retry</button></p>}
   </main>;
 }
 
+const kindLabel: Record<ArtifactKind, string> = {
+  target: "Target", discovery: "Discovery", verification: "Verification",
+};
+
+function exportTree(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "archkeel-contract-tree.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function Studio({ artifact }: { artifact: StudioArtifact }) {
-  const target = artifact.kind === "target";
-  const [initialStory] = useState(() => target ? null : new URLSearchParams(location.search).get("story"));
-  const [showArchitecture, setShowArchitecture] = useState(initialStory === null);
+  const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
   const [storyActive, setStoryActive] = useState(false);
   const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const details = useRef<HTMLElement>(null);
+  const [showTree, setShowTree] = useState(false);
+  const [showInspector, setShowInspector] = useState(false);
+  const more = useRef<HTMLDetailsElement>(null);
   const rules = useRef<HTMLDetailsElement>(null);
-  const workspace = useWorkspace(artifact.kind, showArchitecture && !storyActive);
+  const workspace = useWorkspace(artifact, !storyActive);
+  const design = useDesignScope(workspace);
   const story = useLegacyStory(
     () => {
+      if (more.current) more.current.open = false;
       if (rules.current) rules.current.open = false;
       flushSync(() => setStoryActive(true));
     },
-    () => {
-      setStoryActive(false);
-      setShowArchitecture(true);
-    },
+    () => setStoryActive(false),
     initialStory,
   );
-  const { response, scope, status, error, facet, selection, edge, bundle } = workspace;
-  const current = scope.at(-1);
+  const { mode, response, scope, status, error, facet, selection, edge, bundle } = workspace;
+  const target = mode === "design";
+  const kind = kindLabel[artifact.kind];
   const coverage = response?.coverage;
   const observedOnly = coverage?.observed_only === true;
   const verified = artifact.kind === "verification" && !observedOnly;
-  const revision = artifact.contract_revision?.replace(/^[a-z0-9]+:/, "").slice(0, 8);
+  const revision = artifact.contract_revision?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
   const incomplete = !target && response && (coverage?.complete !== true || coverage.truncated === true);
-  const scopeState = status === "ready" ? "complete" : status === "error" ? "partial" : "loading";
-  const children = [...(response?.groups ?? []), ...(response?.items ?? [])]
-    .filter(item => item.parent === current?.id && canOpenScope(item));
+  const activeError = target ? error ?? workspace.treeError ?? design.error : error;
+  const loading = status === "loading" || (target && design.loading);
+  const scopeState = activeError ? "partial" : loading ? "loading" : "complete";
+  const designScope = design.scope;
+  const selectedId = selection?.id ?? (edge ? null : designScope?.owner.id ?? null);
+  const targetLabel = `Target · ${revision ? `contract revision ${revision} · ` : ""}not verified`;
 
   function open(item: StudioItem) {
     workspace.open(item);
-    if (!canOpenScope(item)) setDetailsOpen(true);
+    if (!canOpenScope(item)) setShowInspector(true);
   }
 
-  function changeTheme() {
-    document.documentElement.dataset.theme = dark ? "light" : "dark";
-    setDark(!dark);
+  function showMode(next: Workspace["mode"]) {
+    workspace.setMode(next);
+    story.close();
+    if (next === "explore") {
+      workspace.up(0);
+      setShowInspector(false);
+    }
+    if (more.current) more.current.open = false;
+    if (rules.current) rules.current.open = false;
   }
 
-  return <>
-    <header className="bar">
-      <strong>ArchKeel <span>/</span> Explorer</strong>
-      <nav aria-label="Views">
-        <button type="button" id="map" aria-pressed={!storyActive} onClick={() => {
-          story.close();
-          if (rules.current) rules.current.open = false;
-          workspace.up(0);
-        }}>Architecture</button>
-        <button type="button" id="story" hidden={target} aria-pressed={storyActive}
-          onClick={() => void story.open(null, storyActive ? undefined : selection?.id ?? null)}>Story</button>
-        <a id="native-report" href="/report" hidden={!verified}>Native report</a>
-        <RulesHost available={verified} panel={rules} />
-        <button type="button" id="theme" onClick={changeTheme}
-          aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>{dark ? "☼" : "☾"}</button>
-      </nav>
+  return <div className="studio-shell">
+    <header className="studio-top">
+      <strong className="studio-brand"><span aria-hidden="true">◈</span> ArchKeel <b>/</b> Studio</strong>
+      <div className="studio-mode" role="group" aria-label="Studio mode">
+        {modes.map(({ id, label }) => {
+          const refusal = modeRefusal(id, artifact.kind);
+          return <span key={id} className="studio-mode-option" tabIndex={refusal ? 0 : undefined}
+            aria-describedby={refusal ? `mode-${id}-reason` : undefined}>
+            <button id={`mode-${id}`} type="button" aria-pressed={!storyActive && mode === id}
+              className="studio-control" disabled={refusal !== null} title={refusal ?? undefined}
+              onClick={() => showMode(id)}>{label}</button>
+            {refusal ? <span id={`mode-${id}-reason`} className="studio-mode-reason" role="tooltip">{refusal}</span> : null}
+          </span>;
+        })}
+      </div>
+      <span className="studio-artifact" id="artifact-banner" hidden={!target}>{targetLabel}</span>
+      <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
+        {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
+      </span>
+      <button type="button" className="studio-export" disabled={design.exported === null}
+        title={design.exported === null ? design.exportRefusal : undefined}
+        onClick={() => { if (design.exported !== null) exportTree(design.exported); }}>Export contract tree</button>
+      <details className="studio-more" id="studio-more" ref={more} onToggle={event => {
+        if (!event.currentTarget.open && rules.current) rules.current.open = false;
+      }}>
+        <summary>More</summary>
+        <div className="studio-more-items">
+          <button type="button" id="story" hidden={target} aria-pressed={storyActive}
+            onClick={() => void story.open(null, storyActive ? undefined : selection?.id ?? null)}>Story</button>
+          <a id="native-report" href="/report" hidden={!verified}>Native report</a>
+          <RulesHost available={verified} panel={rules} />
+          <button type="button" id="theme" onClick={() => {
+            document.documentElement.dataset.theme = dark ? "light" : "dark";
+            setDark(!dark);
+          }} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>{dark ? "Light theme" : "Dark theme"}</button>
+        </div>
+      </details>
     </header>
     <main className="studio-main" hidden={storyActive}>
-      <header className="heading">
-        <h1>Architecture whiteboard</h1>
-        <p id="overview">{artifact.kind === "discovery" ? "Discovery · Observed structure"
-          : verified ? "Verification" : null}</p>
-        <span className="arrow-key">Importer → imported module · Caller → callee</span>
-      </header>
-      <p id="artifact-banner" role="note" hidden={!target}>Target architecture - {revision ? `contract revision ${revision} - ` : ""}no source verification</p>
+      <ScopeBar workspace={workspace} designScope={designScope}>
+        {target ? null : <>
+          <ExploreControls workspace={workspace} observedOnly={observedOnly} />
+          <Search key={response?.parent} parent={response?.scope_truncated ? response.parent : undefined}
+            onOpen={open} onSelect={item => { workspace.select(item); setShowInspector(true); }} />
+        </>}
+        <button type="button" id="tree-toggle" className="studio-mobile-toggle" aria-pressed={showTree}
+          aria-controls="architecture-tree" onClick={() => { setShowTree(!showTree); setShowInspector(false); }}>Tree</button>
+        <button type="button" id="inspector-toggle" className="studio-mobile-toggle" aria-pressed={showInspector}
+          aria-controls="selection-details" onClick={() => { setShowInspector(!showInspector); setShowTree(false); }}>Inspector</button>
+      </ScopeBar>
       <p id="architecture-notice" role="status" data-scope-state={scopeState}>
-        {showArchitecture && status === "loading" ? "Loading scope…" : null}
+        {!activeError && loading ? "Loading scope…" : null}
         {error ? <>{error} <button type="button" onClick={workspace.retry}>Retry</button></> : null}
+        {design.error || design.contractError ? <>
+          {design.error} {design.contractError} <button type="button" onClick={design.retry}>Retry design data</button>
+        </> : null}
         {incomplete ? " Snapshot coverage incomplete or unknown; connections may be missing." : null}
         {response?.scope_truncated && response.module_total != null
           ? ` ${response.module_total.toLocaleString()} indexed modules · Search this scope to find any module.` : null}
       </p>
-      {story.error ? <p id="story-startup-error" role="alert">{story.error.text} {story.error.retry ?
-        <button type="button" onClick={() => void story.error?.retry?.()}>Retry Story</button> : null}</p> : null}
-      <div className="workspace studio-workspace">
-        <nav id="scope-breadcrumbs" aria-label="Current scope">
-          {scope.map((item, index) => <Fragment key={item.id}>
-            {index ? <span className="muted" aria-hidden="true">/</span> : null}
-            {index === scope.length - 1
-              ? <strong aria-current="page">{item.display_name ?? item.name}</strong>
-              : <button type="button" onClick={() => workspace.up(index)}>{item.display_name ?? item.name}</button>}
-          </Fragment>)}
-        </nav>
-        <div className="studio-toolbar">
-          <div id="map-facets" role="group" aria-label="Relations shown on the map">
-            {facets.map(({ id, label }) => {
-              const refusal = facetRefusal(id, artifact.kind, observedOnly);
-              return <button type="button" key={id} data-facet={id} aria-pressed={facet === id}
-                title={refusal ?? (id === "diff" ? "Diff is shown in the Native report" : `Show ${label.toLowerCase()} relations`)}
-                disabled={refusal !== null} onClick={() => {
-                  if (id === "diff") location.assign("/report");
-                  else workspace.setFacet(id);
-                }}>{label}</button>;
-            })}
-          </div>
-          <Search key={response?.parent} parent={response?.scope_truncated ? response.parent : undefined}
-            onOpen={open} onSelect={item => { workspace.select(item); setDetailsOpen(true); }} />
-          {children.length ? <details className="scope-children">
-            <summary>Open scope</summary>
-            <ul>{children.map(item => <li key={item.id}>
-              <button type="button" onClick={() => workspace.open(item)}>{item.display_name ?? item.name}</button>
-            </li>)}</ul>
-          </details> : null}
-          <button type="button" id="inspector-toggle" aria-controls="selection-details" aria-pressed={detailsOpen}
-            onClick={() => {
-              flushSync(() => setDetailsOpen(!detailsOpen));
-              if (!detailsOpen) details.current?.focus({ preventScroll: true });
-            }}>Details</button>
-        </div>
-        <div className="studio-work-area" onKeyDown={event => {
+      <div className="studio-work-area" onKeyDown={event => {
           if (event.key === "Escape" && scope.length > 1) workspace.up(scope.length - 2);
-        }}>
-          <section aria-label="Architecture diagram" className="studio-whiteboard" aria-busy={status === "loading"}>
-            {response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
+      }}>
+        <ArchitectureTree workspace={workspace} context={designScope?.context ?? []} kind={kind}
+          revision={revision} hiddenOnSmallScreen={!showTree} />
+        <section aria-label="Architecture diagram" className="studio-whiteboard" aria-busy={loading}>
+          {target ? <DesignCanvas key={designScope ? `${designScope.owner.id}:${designScope.view}` : undefined}
+            dropped={design.dropped} skipped={design.skipped} board={designScope && {
+              scope: designScope, selectedId, selectedInterfaceId: workspace.interfaceId,
+              onSelectInterface: workspace.selectInterface,
+              onSelect: id => workspace.select(id ? workspace.tree?.items.get(id) ?? null : null),
+              onOpenComponent: open,
+              onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
+            }} />
+            : response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               onSelect={workspace.select} onOpen={open}
-              onSelectEdge={edge => { workspace.selectEdge(edge); setDetailsOpen(true); }}
-              onSelectBundle={next => { workspace.selectBundle(next); setDetailsOpen(true); }} /> : null}
-          </section>
-          <aside id="selection-details" aria-label="Selection details" tabIndex={-1} ref={details} hidden={!detailsOpen}>
-            {response && detailsOpen ? <Inspector item={selection} edge={edge} bundle={bundle} artifact={artifact.kind}
+              onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
+              onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }} /> : null}
+        </section>
+        <InspectorPanel design={target} hiddenOnSmallScreen={!showInspector}
+          inspector={target ? designScope ? <DesignInspector scope={designScope} selectedId={selectedId}
+            selectedInterfaceId={workspace.interfaceId} onSelectInterface={workspace.selectInterface}
+            selectedDependency={designScope.dependencies.find(dependency => dependency.edge.id === edge?.id) ?? null}
+            onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} /> : null
+            : response ? <Inspector item={selection} edge={edge} bundle={bundle} artifact={artifact.kind}
               response={response} onOpen={open} onSelect={workspace.select} /> : null}
-          </aside>
-        </div>
+          contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null} />
       </div>
+      <footer className="studio-footer">
+        <span className="studio-status-kind">● {kind}</span>
+        {revision ? <span>Contract revision {revision}</span> : null}
+        {target ? <span>No verification</span> : null}
+        <span className="studio-status-hint">Select a component · double-click to drill down</span>
+      </footer>
     </main>
+    {story.error ? <p id="story-startup-error" role="alert">{story.error.text} {story.error.retry ?
+      <button type="button" onClick={() => void story.error?.retry?.()}>Retry Story</button> : null}</p> : null}
     <StoryHost active={storyActive} />
-  </>;
+  </div>;
+}
+
+function ExploreControls({ workspace, observedOnly }: { workspace: Workspace; observedOnly: boolean }) {
+  return <div id="map-facets" role="group" aria-label="Relations shown on the map">
+    {facets.map(({ id, label }) => {
+      const refusal = facetRefusal(id, workspace.artifact, observedOnly);
+      return <button type="button" key={id} data-facet={id} aria-pressed={workspace.facet === id}
+        title={refusal ?? (id === "diff" ? "Diff is shown in the Native report" : `Show ${label.toLowerCase()} relations`)}
+        disabled={refusal !== null} onClick={() => {
+          if (id === "diff") location.assign("/report");
+          else workspace.setFacet(id);
+        }}>{label}</button>;
+    })}
+  </div>;
 }

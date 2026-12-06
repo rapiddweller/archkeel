@@ -35,6 +35,44 @@ def no_machine_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ARCHKEEL_HEAVY_LOCK", raising=False)
 
 
+STUDIO_TEST_PREFIXES = ("test_explorer_", "test_design_")
+
+
+@pytest.fixture(autouse=True)
+def studio_tests_need_assets(request: pytest.FixtureRequest) -> None:
+    """A Studio test serves or reads the built bundle, so it depends on the asset build.
+
+    A marker added after collection cannot add a fixture, so an autouse fixture asks for it.
+    """
+    if request.path.name.startswith(STUDIO_TEST_PREFIXES):
+        request.getfixturevalue("studio_assets")
+
+
+@pytest.fixture(scope="session")
+def studio_assets() -> None:
+    """Build the Studio assets once, even when pytest starts several workers."""
+    from tools.studio_ui import assets_are_current, toolchain
+
+    try:
+        toolchain()
+    except FileNotFoundError as error:
+        if os.environ.get("CI"):
+            pytest.fail(str(error), pytrace=False)
+        pytest.skip(str(error))
+    artifacts = ROOT / "test-artifacts"
+    artifacts.mkdir(exist_ok=True)
+    with FileLock(str(artifacts / ".pytest-studio-assets.lock")):
+        if assets_are_current():
+            return
+        done = subprocess.run(
+            ["uv", "run", "--locked", "python", "tools/studio_ui.py"],
+            cwd=ROOT,
+            check=False,
+        )
+        if done.returncode:
+            pytest.fail("The Studio asset build failed. See the compiler output.", pytrace=False)
+
+
 def install_rust_toolchain(cargo: str) -> None:
     """Install the toolchain that native/rust-toolchain.toml pins, under the build lock.
 

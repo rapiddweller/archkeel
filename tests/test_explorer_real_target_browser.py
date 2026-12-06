@@ -1,4 +1,4 @@
-"""Check the real Target diagram and pointer interaction in Chrome."""
+"""Check real Target records in Design and the retained diagram renderer."""
 
 import json
 import os
@@ -11,7 +11,9 @@ from threading import Thread
 
 import pytest
 from explorer_support import browser
-from studio_dataset import READY
+from studio_dataset import READY, show_measured_fixture
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
 @pytest.mark.parametrize("name", ["target-shop", "target-empty"])
@@ -44,6 +46,15 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
         with browser(tmp_path / "chrome") as page:
             page.send("Page.navigate", url=result["url"])
             page.wait(READY, timeout=10)
+            assert page.evaluate("document.getElementById('mode-design').ariaPressed") == "true"
+            assert page.evaluate("document.getElementById('mode-explore').disabled")
+            footer = page.evaluate("document.querySelector('.studio-footer').innerText")
+            assert "No verification" in footer
+            assert not page.evaluate("document.querySelector('.studio-whiteboard .ak-wb')")
+            page.wait("!document.querySelector('.studio-export').disabled")
+            show_measured_fixture(page)
+            page.send("Page.reload")
+            page.wait(READY, timeout=10)
             page.wait("!!document.querySelector('.ak-wb-card')", timeout=10)
             page.evaluate(
                 "document.querySelector('.react-flow__node-card')"
@@ -51,7 +62,7 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
             )
             page.wait("document.querySelectorAll('.ak-wb-card').length >= 2")
             text = page.evaluate("document.body.innerText")
-            assert "no source verification" in text
+            assert "Verification · snapshot " in text
             assert "PASS" not in text and "FAIL" not in text
             if name == "target-shop":
                 assert all(item in text for item in ("cli", "render", "store", "model"))
@@ -86,14 +97,12 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                 page.evaluate(
                     "document.querySelector('[data-id=\"component:store\"] button').click()"
                 )
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.wait(
                     "document.querySelector('#selection-details').innerText"
                     ".includes('shop.store:save')"
                 )
                 store = page.evaluate("document.querySelector('#selection-details').innerText")
                 assert "Declared public surface" in store and "○" not in store
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.evaluate(
                     "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
                 )

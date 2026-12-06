@@ -6,15 +6,20 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 
 def test_observed_surface_presentation() -> None:
     root = Path(__file__).resolve().parents[1]
     script = r"""
 import assert from "node:assert/strict";
 import {
-  enumMembers, moduleState, publishedDefinition, signatureParts, signatureText, surfaceRows,
-  typeParts, visibilityLabel,
+  classifierLabel, enumMembers, moduleState, signatureParts, signatureText, surfaceRows,
+  visibilityLabel,
 } from "./src/archkeel/cli/assets/inspector/ObservedSurfaceModel.js";
+import { errorType, shapeLinks } from "./src/archkeel/cli/assets/type-shape.js";
 
 const row = (name, kind, extra) => ({ id: name, name, kind, ...extra });
 const written = { kind: "public", basis: "declared", spelling: "pub" };
@@ -55,6 +60,8 @@ assert.equal(visibilityLabel(fn.visibility_detail), "written pub");
 assert.equal(visibilityLabel(pkg.visibility_detail), "written pub(crate)");
 assert.equal(visibilityLabel(hidden.visibility_detail), "naming convention: _hidden");
 assert.equal(visibilityLabel(undefined), "Visibility not published");
+assert.equal(classifierLabel({ ...pkg, language: "rust" }), "struct");
+assert.equal(classifierLabel({ ...pkg, language: "rust", class_kind: undefined }), "class");
 assert.deepEqual(enumMembers(en), ["Ok", "Err"]);
 assert.deepEqual(enumMembers({ ...en, enum_members: undefined }), []);
 assert.deepEqual(enumMembers({ ...fn, enum_members: ["Never shown"] }), []);
@@ -65,34 +72,35 @@ assert.equal(signatureText(en), "Result");
 assert.deepEqual(signatureParts(fn).filter(part => part.kind === "type").map(part => part.text),
   ["&Input", "Result<Output, Error>"]);
 
-const published = row("definition-1", "class", { name: "example.Input" });
 const defined = {
-  shape: "named", text: "Input", binding: { binding: "defined", target: published.id },
+  shape: "named", text: "Input",
+  binding: { binding: "defined", target: "example.Input", definition_id: "RSDEF-input",
+    definition_element: "definition-1" },
 };
-const union = { shape: "union", text: "Input | None", arms: [defined, { shape: "nothing" }] };
-const known = new Map([[published.id, published]]);
-assert.deepEqual(typeParts("Input | None", union), [
-  { kind: "type", text: "Input", target: published.id },
-  { kind: "syntax", text: " | " },
-  { kind: "type", text: "None" },
+const external = { ...defined, text: "String",
+  binding: { binding: "imported", target: "alloc::string::String" } };
+const hiddenType = { ...defined, text: "F", binding: { binding: "unproven", cause: "hidden" } };
+const applied = {
+  shape: "applied", text: "Written spelling is opaque", head: defined, args: [external, hiddenType],
+};
+assert.deepEqual(shapeLinks(applied), [
+  { text: "Input", kind: "defined", target: "definition-1" },
+  { text: "String", kind: "imported" },
+  { text: "F", kind: "unproven", cause: "hidden" },
 ]);
-assert.equal(publishedDefinition(typeParts("Input", defined)[0], known), published);
-assert.equal(publishedDefinition(typeParts("Input", { ...defined, binding: {
-  binding: "defined", target: published.name,
-} })[0], known), undefined);
-assert.equal(publishedDefinition(typeParts("Input", defined)[0], new Map()), undefined);
+const onlyName = { ...defined, binding: { binding: "defined", target: "example.Input" } };
+assert.deepEqual(shapeLinks(onlyName),
+  [{ text: "Input", kind: "defined", target: undefined }]);
+assert.deepEqual(shapeLinks({ shape: "forward", text: "Input" }), []);
+assert.equal(errorType(applied, 1), hiddenType);
+assert.equal(errorType(applied, undefined), undefined);
+assert.equal(errorType(applied, 2), undefined);
+assert.equal(errorType(external, 0), undefined);
 const parameterWithShape = {
   ...fn, parameters: [{ name: "input", annotation: "Input", shape: defined }],
 };
 assert.deepEqual(signatureParts(parameterWithShape).find(part => part.kind === "type"),
-  { kind: "type", text: "Input", target: published.id });
-const invalidShape = { ...defined, binding: { binding: "other", target: published.id } };
-assert.deepEqual(typeParts("As written", invalidShape), [{ kind: "type", text: "As written" }]);
-assert.deepEqual(typeParts("str | None", { shape: "union", text: "str | None", arms: [
-  { shape: "primitive", text: "str", name: "str" }, { shape: "nothing" },
-] }).map(part => part.text), ["str", " | ", "None"]);
-assert.equal(typeParts("Optional[Input]", union).map(part => part.text).join(""),
-  "Optional[Input] (arms: Input | None)");
+  { kind: "type", text: "Input", shape: defined });
 
 const page = { items: [], next_cursor: null, coverage: { complete: true, truncated: false } };
 assert.equal(moduleState({ status: "notLoaded" }).label, "Not loaded");

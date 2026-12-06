@@ -158,6 +158,10 @@ jobs:
           echo "ARCHKEEL_FETCH_SOURCES=1" >> "$GITHUB_ENV"
           echo "ARCHKEEL_SOURCE_CACHE=$GITHUB_WORKSPACE/test-artifacts/source-cache" >> "$GITHUB_ENV"
 
+      - name: Build the Studio assets
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'native collectors')
+        run: make studio-ui-generate
+
       - name: Run the fast tests of this area
         if: steps.select.outputs.selected == 'run'
         env:

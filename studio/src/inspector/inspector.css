@@ -6,6 +6,8 @@
 .inspector-identity dd { margin: 0; }
 .inspector-id { font-family: monospace; overflow-wrap: anywhere; }
 .inspector-muted { color: var(--ink-muted); font-size: 0.85em; }
+.inspector-type-bindings > span::before { content: " · "; color: var(--ink-muted); }
+.inspector code small { color: var(--ink-muted); }
 .inspector pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inspector-connections, .inspector-relation { margin-inline-start: 0.75rem; }
 .inspector summary { cursor: pointer; }

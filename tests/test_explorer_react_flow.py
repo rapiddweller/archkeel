@@ -1,4 +1,4 @@
-"""Check the Target diagram in Chrome."""
+"""Check the measured diagram and its published declarations in Chrome."""
 
 import json
 import os
@@ -11,19 +11,18 @@ from threading import Thread
 
 import pytest
 from explorer_support import browser
-from studio_dataset import READY, as_target, open_studio, publish, studio, topology
+from studio_dataset import READY, open_studio, publish, show_measured_fixture, studio, topology
 
 from archkeel.cli import core_explorer_http
 
 
-def test_target_keyboard_opens_component(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.usefixtures("studio_assets")
+def test_whiteboard_keyboard_opens_component(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
-    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelectorAll('.ak-wb-card').length === 4")
         page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-        page.evaluate("document.getElementById('inspector-toggle').click()")
         name = page.evaluate(
             """(() => { const node = document.querySelector('.ak-wb-card-button');
             node.focus(); return node.querySelector('.ak-wb-name').textContent; })()"""
@@ -41,9 +40,9 @@ def test_target_keyboard_opens_component(tmp_path: Path, monkeypatch: pytest.Mon
         )
 
 
-def test_target_scope_waits_for_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.usefixtures("studio_assets")
+def test_whiteboard_scope_waits_for_layout(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
-    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",
@@ -68,14 +67,15 @@ def test_target_scope_waits_for_layout(tmp_path: Path, monkeypatch: pytest.Monke
         page.wait("document.querySelectorAll('.ak-wb-card').length === 4", timeout=5)
 
 
-def test_target_relation_list_marks_not_drawn(
+@pytest.mark.usefixtures("studio_assets")
+def test_whiteboard_relation_list_marks_not_drawn(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
-    target_query = as_target("sha256:12345678")
+    query = core_explorer_http.query
 
     def boundary(*args, **kwargs):
-        response = target_query(*args, **kwargs)
+        response = query(*args, **kwargs)
         if args[2] == "map" and response["edges"]:
             edge = response["edges"][0]
             edge["scope_class"] = "boundary"
@@ -96,9 +96,9 @@ def test_target_relation_list_marks_not_drawn(
         assert "1 drawn" in page.evaluate("document.querySelector('.ak-wb-page-count').innerText")
 
 
-def test_target_layout_failure_can_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.usefixtures("studio_assets")
+def test_whiteboard_layout_failure_can_retry(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
-    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",
@@ -120,11 +120,12 @@ def test_target_layout_failure_can_retry(tmp_path: Path, monkeypatch: pytest.Mon
         page.wait("!!document.querySelector('.studio-whiteboard [role=alert]')", timeout=5)
         notice = page.evaluate("document.querySelector('.studio-whiteboard').innerText")
         assert "layout failed" in notice
-        page.evaluate("document.getElementById('map').click()")
+        page.evaluate("document.getElementById('mode-explore').click()")
         page.wait(READY, timeout=5)
         page.wait("document.querySelectorAll('.ak-wb-card').length === 4", timeout=5)
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_target_bundle_does_not_duplicate_elk() -> None:
     root = Path(__file__).resolve().parents[1]
     elk = root / "native/report/assets/explorer/elkjs-0.12.0.bundled.js"
@@ -163,23 +164,19 @@ def test_offline_report_still_opens(tmp_path: Path, release_core: Path) -> None:
         page.wait("document.querySelector('#flow')?.dataset.layoutState === 'ready'", timeout=10)
 
 
-def test_target_diagram_uses_published_components(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.mark.usefixtures("studio_assets")
+def test_whiteboard_diagram_uses_published_components(tmp_path: Path) -> None:
     data = topology(["Edge", "Core"], 2, part=False, planned=True)
     snapshot = publish(tmp_path, data)
-    monkeypatch.setattr(core_explorer_http, "query", as_target("sha256:12345678"))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelectorAll('.ak-wb-card').length === 4")
         assert page.evaluate("document.querySelectorAll('.ak-wb-planned').length") == 4
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2")
-        assert page.evaluate(
-            "document.querySelector('#artifact-banner').innerText"
-            ".includes('no source verification')"
-        )
+        assert page.evaluate("document.getElementById('mode-explore').ariaPressed") == "true"
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     project = Path(shutil.copytree(root / "fixtures" / "target-uml", tmp_path / "target-uml"))
@@ -207,6 +204,7 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
         result = json.loads(lines.get(timeout=30))
         assert result["outcome"] == "completed", result
         with browser(tmp_path / "chrome") as page:
+            show_measured_fixture(page)
             page.send(
                 "Emulation.setDeviceMetricsOverride",
                 width=1440,
@@ -362,6 +360,7 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
         {"schema_version": "1.3.0", "entities": [], "relationships": []},
     ],
 )
+@pytest.mark.usefixtures("studio_assets")
 def test_missing_uml_information_in_chrome(
     tmp_path: Path, release_core: Path, uml: dict | None
 ) -> None:
@@ -395,10 +394,18 @@ def test_missing_uml_information_in_chrome(
         result = json.loads(lines.get(timeout=30))
         assert result["outcome"] == "completed", result
         with browser(tmp_path / "chrome") as page:
+            show_measured_fixture(page)
             page.send("Page.navigate", url=result["url"])
             page.wait(READY, timeout=10)
             if uml is None:
-                page.wait("document.body.innerText.includes('UML not declared')", timeout=10)
+                page.wait("document.querySelector('.ak-wb-card') !== null", timeout=10)
+                assert page.evaluate(
+                    """!document.querySelector('[aria-label="Declared UML views"]')"""
+                )
+                assert page.evaluate(
+                    """fetch('/api/v1/map?parent=system&view=components')
+                    .then(r => r.json()).then(r => r.declared_uml == null)"""
+                )
             else:
                 page.wait(
                     "!!document.querySelector('[aria-label=\"Declared UML views\"]')", timeout=10
@@ -423,6 +430,7 @@ def test_missing_uml_information_in_chrome(
         process.communicate(timeout=10)
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_layout_failure_keeps_uml_declarations(tmp_path: Path, release_core: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     project = Path(shutil.copytree(root / "fixtures" / "target-uml", tmp_path / "project"))
@@ -450,6 +458,7 @@ def test_layout_failure_keeps_uml_declarations(tmp_path: Path, release_core: Pat
         result = json.loads(lines.get(timeout=30))
         assert result["outcome"] == "completed", result
         with browser(tmp_path / "chrome") as page:
+            show_measured_fixture(page)
             page.send(
                 "Page.addScriptToEvaluateOnNewDocument",
                 source="""Object.defineProperty(window, 'ArchkeelReportPlacement', {

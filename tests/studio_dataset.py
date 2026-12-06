@@ -131,6 +131,31 @@ def open_studio(page: Browser, url: str) -> None:
     page.wait(READY, 60)
 
 
+def open_story(page: Browser) -> None:
+    page.evaluate("document.querySelector('#studio-more summary').click()")
+    page.wait("document.getElementById('story')?.checkVisibility()")
+    page.evaluate("document.getElementById('story').click()")
+
+
+def show_measured_fixture(page: Browser) -> None:
+    """Exercise the retained measured renderer with published declaration records."""
+    page.send(
+        "Page.addScriptToEvaluateOnNewDocument",
+        source="""{
+          const fetchArtifact = window.fetch;
+          window.fetch = async (...args) => {
+            const response = await fetchArtifact(...args);
+            const url = new URL(args[0], location.href);
+            if (url.pathname !== '/api/v1/overview' || url.searchParams.has('parent')) {
+              return response;
+            }
+            const data = await response.json();
+            return Response.json({...data, artifact: {kind: 'verification'}});
+          };
+        }""",
+    )
+
+
 def open_scope(page: Browser, element: str, title: str) -> None:
     node = (
         "[...document.querySelectorAll('.react-flow__node')]"

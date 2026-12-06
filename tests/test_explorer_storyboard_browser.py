@@ -6,12 +6,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
 from explorer_support import browser
-from studio_dataset import READY
+from studio_dataset import READY, open_story
 
 from archkeel.cli import core_explorer_http
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
 def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
@@ -95,7 +98,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
                     )
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     page.wait("document.querySelector('#story:enabled') !== null")
-                    page.evaluate("document.getElementById('story').click()")
+                    open_story(page)
                     page.wait("document.querySelector('.story-library button') !== null")
                     page.evaluate("document.querySelector('.story-library button').click()")
                     page.wait("document.querySelectorAll('.story-node').length === 2")
@@ -338,7 +341,7 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     page.wait(READY)
-                    page.evaluate("document.getElementById('story').click()")
+                    open_story(page)
                     page.wait("document.querySelector('#story-startup-error button') !== null")
                     assert "story storage unavailable" in page.evaluate(
                         "document.getElementById('story-startup-error').innerText"
@@ -347,7 +350,7 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
                         "document.querySelector('.studio-whiteboard').checkVisibility()"
                     )
                     assert (
-                        page.evaluate("document.getElementById('map').getAttribute('aria-pressed')")
+                        page.evaluate("document.getElementById('mode-explore').ariaPressed")
                         == "true"
                     )
                     page.evaluate("document.querySelector('#story-startup-error button').click()")
@@ -391,17 +394,15 @@ def test_late_story_response_does_not_replace_newer_architecture(
             try:
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait(
-                        "document.getElementById('map').getAttribute('aria-pressed') === 'true'"
-                    )
-                    page.evaluate("document.getElementById('story').click()")
+                    page.wait("document.getElementById('mode-explore').ariaPressed === 'true'")
+                    open_story(page)
                     assert entered.wait(3)
-                    page.evaluate("document.getElementById('map').click()")
+                    page.evaluate("document.getElementById('mode-explore').click()")
                     release.set()
                     assert finished.wait(3)
                     page.evaluate("new Promise(resolve => setTimeout(resolve, 100))")
                     assert (
-                        page.evaluate("document.getElementById('map').getAttribute('aria-pressed')")
+                        page.evaluate("document.getElementById('mode-explore').ariaPressed")
                         == "true"
                     )
                     assert page.evaluate("document.querySelector('.story-library') === null")
@@ -448,12 +449,11 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     node = "document.querySelector('.react-flow__node[data-id=part]')"
                     page.wait(node + " !== null")
-                    page.evaluate("document.getElementById('inspector-toggle').click()")
                     page.evaluate(node + ".click()")
                     page.wait(
                         "document.querySelector('#selection-details h2')?.textContent === 'Part'"
                     )
-                    page.evaluate("document.getElementById('story').click()")
+                    open_story(page)
                     page.wait("document.querySelector('.story-library button') !== null")
                     page.evaluate("document.querySelector('.story-library button').click()")
                     page.wait("document.querySelector('.story-node') !== null")
@@ -469,10 +469,10 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
                         "document.querySelector('#details [role=status]').textContent"
                         " === 'captured'"
                     )
-                    page.evaluate("document.getElementById('map').click()")
+                    page.evaluate("document.getElementById('mode-explore').click()")
                     page.wait(node + " !== null && " + READY)
                     assert page.evaluate("!" + node + ".classList.contains('selected')")
-                    page.evaluate("document.getElementById('story').click()")
+                    open_story(page)
                     page.wait("document.querySelector('.story-library button')?.checkVisibility()")
                     assert "Draft a story" in page.evaluate(
                         "document.querySelector('#details summary').textContent"

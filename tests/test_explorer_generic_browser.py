@@ -11,6 +11,8 @@ import pytest
 from explorer_support import Browser
 from studio_dataset import open_scope, open_studio, publish, studio, topology
 
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 DATASETS = {
     "two-layers": dict(layers=["Hazel", "Cedar"], per_layer=3),
     "five-layers": dict(layers=["Workroom", "Workshop", "Depot", "Street", "Garden"], per_layer=2),

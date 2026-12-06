@@ -1,5 +1,6 @@
 import type { ArtifactKind, MapEdge, MapResponse, StudioItem } from "../studio-model.js";
 import type { EdgeBundle, FacetId, Workspace } from "./contracts.js";
+import type { UmlView } from "../design/contracts.js";
 
 export const system: StudioItem = { id: "system", name: "System", kind: "system" };
 
@@ -48,11 +49,14 @@ export function mapScope(item: StudioItem, tree = false): "components" | "hierar
 interface ScopeState {
   request: number;
   target: StudioItem;
+  requestedView: UmlView;
+  view: UmlView;
   scope: readonly StudioItem[];
   response: MapResponse | null;
   status: Workspace["status"];
   error: string | null;
   selection: StudioItem | null;
+  interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
 }
@@ -60,19 +64,21 @@ interface ScopeState {
 export function initialScope(): ScopeState {
   return {
     request: 0, target: system, scope: [system], response: null,
-    status: "loading", error: null, selection: null, edge: null, bundle: null,
+    view: "system", requestedView: "system",
+    status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null,
   };
 }
 
-export function beginScope(state: ScopeState, target: StudioItem): ScopeState {
-  return { ...state, request: state.request + 1, target, status: "loading", error: null };
+export function beginScope(state: ScopeState, target: StudioItem, requestedView = state.requestedView): ScopeState {
+  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null };
 }
 
-export function finishScope(state: ScopeState, request: number, response: MapResponse): ScopeState {
+export function finishScope(
+  state: ScopeState, request: number, response: MapResponse, target = state.target,
+): ScopeState {
   if (request !== state.request) return state;
   const published = response.scope_chain;
   const chain = published[0]?.id === system.id ? published : [system, ...published];
-  const target = state.target;
   const owner = chain.at(-1)?.id;
   const publishedGroup = state.response?.groups.some(item => item.id === target.id) ||
     state.scope.some(item => item.id === target.id);
@@ -82,7 +88,10 @@ export function finishScope(state: ScopeState, request: number, response: MapRes
   if (!scope) {
     return failScope(state, request, "The map does not publish the requested scope chain.");
   }
-  return { ...state, scope, response, status: "ready", selection: null, edge: null, bundle: null, error: null };
+  return {
+    ...state, target, scope, response, view: state.requestedView, status: "ready",
+    selection: null, interfaceId: null, edge: null, bundle: null, error: null,
+  };
 }
 
 export function failScope(state: ScopeState, request: number, error: string): ScopeState {

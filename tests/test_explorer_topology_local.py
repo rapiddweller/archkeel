@@ -25,6 +25,7 @@ from archkeel.cli.core_topology import frame_topology
 from archkeel.explorer_queries import query
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_real_local_asset_and_unowned_import_survive_shared_queries(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -157,6 +158,7 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
 
 
 @pytest.mark.parametrize("mounted", [False, True])
+@pytest.mark.usefixtures("studio_assets")
 def test_real_rust_compiler_site_survives_shared_relations(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounted: bool
 ) -> None:

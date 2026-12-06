@@ -2,12 +2,14 @@
 
 Studio presents the system model and checked stories. The core decides architecture rules and verdicts.
 
-`src/app/main.tsx` is the Studio entry. The Application connects the Workspace, Whiteboard and
-Inspector for every artifact kind. These components replace the former map and startup modules.
+`src/app/main.tsx` is the Studio entry. The Application connects the Workspace and the Studio
+shell. Explore connects the measured Whiteboard and Inspector. Design connects the Target UML
+board and Inspector.
 
-The Workspace owns the scope, facet and selection. It reads all pages through the Architecture
-Client before it commits a new scope. The Whiteboard draws the active facet from published
-records. The Inspector reads evidence for the selection through the Architecture Client.
+The Workspace owns the mode, UML view, scope, facet and selection. It reads all map pages through
+the Architecture Client before it commits a scope. The Studio shell projects the published Target
+records for the design views. The measured Whiteboard draws the active facet. The measured
+Inspector reads selection evidence through the Architecture Client.
 
 The Application reads the artifact kind once before it opens the first view. One bridge mounts
 the legacy Story and Rules views on demand. The bridge connects Story to its source and evidence
@@ -32,9 +34,12 @@ flowchart LR
     state --> model
     state --> workspace
     api --> model
+    api --> design-model
     application --> api
     application --> model
     application --> workspace
+    application --> studio-shell
+    application --> design-inspector
     application --> whiteboard
     application --> inspector
     application --> story
@@ -43,6 +48,18 @@ flowchart LR
     application --> state
     workspace --> api
     workspace --> model
+    workspace --> design-model
+    studio-shell --> api
+    studio-shell --> model
+    studio-shell --> workspace
+    studio-shell --> design-model
+    studio-shell --> design-board
+    studio-shell --> design-interface
+    design-interface --> design-model
+    design-interface --> model
+    design-board --> design-model
+    design-inspector --> design-model
+    design-model --> model
     whiteboard --> workspace
     whiteboard --> model
     inspector --> workspace

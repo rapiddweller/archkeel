@@ -28,6 +28,7 @@ from archkeel.explorer_store import (
 )
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
     release_core: Path, tmp_path: Path, monkeypatch
 ) -> None:
@@ -129,7 +130,6 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                             page.evaluate(
                                 "document.querySelector('.react-flow__node button').click()"
                             )
-                            page.evaluate("document.getElementById('inspector-toggle').click()")
                             page.wait("document.querySelector('#selection-details h2') !== null")
                         still_live = await client.call_tool("overview", {"limit": 1})
                         assert not still_live.is_error

@@ -71,6 +71,16 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   Keep one source of truth for each piece of knowledge (SPOT). Build nothing for a need that has no evidence (YAGNI).
   Fix a type at its source. Do not cast it at the call site. Do not drive control flow with strings or `getattr`.
   Write no wrapper that only renames another structure. A comment says why, never what.
+- Build or reuse ([AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md)).
+  Before you write a generic technical capability (parsing, module resolution, graph algorithms, schema
+  validation, layout, a test runner), evaluate established deterministic tools, also those not installed yet.
+  Answer four questions in the PR text. Does an established deterministic implementation exist? Can it remove
+  our own code completely? Does it keep at least the same guarantees (determinism, evidence, UNKNOWN instead of
+  a guess)? Is the total cost lower, with dependencies, packaging and maintenance? If one answer is no, keep the
+  existing implementation and say why. Own code needs a documented technical reason and executable evidence.
+  Reuse can keep a thin adapter. A new capability without an existing implementation still needs the decision.
+  ArchKeel owns the architecture semantics: FACTS, Model, Contract, Eval, Store. It does not own commodity
+  algorithms. An independent tool can serve as a test oracle. It is never a second source of truth.
 - Measure first, guess never. The core decides with evidence. A guess is an UNKNOWN, never a PASS.
   The agent explains and asks. It does not decide a verdict.
 - Doors and windows ([AD-1720](docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md)).

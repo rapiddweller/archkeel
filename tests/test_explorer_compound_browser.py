@@ -15,6 +15,8 @@ from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import open_snapshot
 
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 
 @pytest.mark.parametrize(
     "layers",
@@ -77,7 +79,6 @@ def test_compound_diagram_follows_published_layers(tmp_path: Path, layers: list[
                 page.evaluate(
                     "document.querySelector('[data-id=\"component:Bell\"] button').click()"
                 )
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.wait(
                     "document.querySelector('#selection-details').innerText.includes('Door:open')"
                 )
@@ -113,7 +114,7 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                     if key in zooms:
                         return
                     if path:
-                        page.evaluate("document.getElementById('map').click()")
+                        page.evaluate("document.getElementById('mode-explore').click()")
                         page.wait(
                             f"{READY} && document.querySelector('#scope-breadcrumbs "
                             "[aria-current]')?.textContent === 'System'"

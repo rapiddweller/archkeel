@@ -1,0 +1,22 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "studio",
+  "responsibilities": [
+    "Explore and author architecture."
+  ],
+  "forbidden_responsibilities": [
+    "Decide conformance."
+  ],
+  "public": [
+    "studio"
+  ],
+  "requires": [
+    {
+      "component": "shell",
+      "rationale": "Shared Target and authoring query API.",
+      "through": [
+        "http"
+      ]
+    }
+  ]
+}

@@ -1,80 +1,169 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Compile Studio TypeScript or verify the JavaScript shipped with the package."""
+"""Build the Studio assets, or type-check and verify a clean build with --check."""
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import re
+import shutil
 import subprocess
+import tomllib
+from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
+from unittest.mock import patch
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src/archkeel/cli/assets"
+STUDIO = ROOT / "studio"
+MODULES = STUDIO / "node_modules"
 COMPILER = ROOT / "tools/browser-runtime/node_modules/typescript/bin/tsc"
+BUNDLE = Path("explorer-app.js")
+BUNDLE_CSS = BUNDLE.with_suffix(".css")
+LICENSES = Path("explorer-react-flow-licenses.txt")
+
+
+def toolchain() -> tuple[str, list[str]]:
+    node = shutil.which("node")
+    # On Windows, call the Node entry directly to preserve quotes in the esbuild define.
+    esbuild = MODULES / ("esbuild/bin/esbuild" if os.name == "nt" else ".bin/esbuild")
+    if node is None or not COMPILER.is_file() or not esbuild.is_file():
+        raise FileNotFoundError("Install Node.js 22, then run `make studio-ui-generate`.")
+    return node, [node, str(esbuild)] if os.name == "nt" else [str(esbuild)]
+
+
+def assets_are_current() -> bool:
+    source = STUDIO / "src"
+    inputs = [file for file in source.rglob("*") if file.is_file()]
+    outputs = [ASSETS / file for file in (BUNDLE, BUNDLE_CSS, LICENSES)]
+    outputs.extend(
+        ASSETS / file.relative_to(source).with_suffix(".js")
+        for file in inputs
+        if file.suffix in {".ts", ".tsx"} and not file.name.endswith(".d.ts")
+    )
+    inputs.extend(
+        (
+            STUDIO / "tsconfig.json",
+            STUDIO / "package-lock.json",
+            Path(__file__),
+            ROOT / "tools/browser-runtime/package-lock.json",
+        )
+    )
+    latest = max(file.stat().st_mtime_ns for file in inputs)
+    return all(file.is_file() and file.stat().st_mtime_ns >= latest for file in outputs)
+
+
+def _write_licenses(output: Path, metafile: Path) -> None:
+    inputs: list[str] = list(json.loads(metafile.read_text(encoding="utf-8"))["inputs"])
+    packages = {
+        match[1]
+        for path in inputs
+        if (match := re.search(r"node_modules/((?:@[^/]+/)?[^/]+)/", path.replace("\\", "/")))
+    }
+    notices = []
+    for package in sorted(packages):
+        license_file = MODULES / package / "LICENSE"
+        try:
+            license_text = license_file.read_bytes().decode("utf-8")
+        except FileNotFoundError:
+            license_text = license_file.with_suffix(".md").read_bytes().decode("utf-8")
+        notices.append(f"{package}\n{license_text.strip()}")
+    (output / LICENSES).write_text("\n\n".join(notices) + "\n", encoding="utf-8", newline="\n")
 
 
 def compile_into(output: Path) -> None:
-    """Use the pinned compiler and the Studio project settings."""
+    node, esbuild = toolchain()
     subprocess.run(
-        ["node", str(COMPILER), "--project", str(ROOT / "studio"), "--outDir", str(output)],
+        [node, str(COMPILER), "--project", str(STUDIO), "--outDir", str(output)],
         check=True,
     )
-    subprocess.run(
-        [
-            "node",
-            str(ROOT / "studio/build.mjs"),
-            str(output / "explorer-app.js"),
-        ],
-        check=True,
-    )
+    with TemporaryDirectory() as directory:
+        metafile = Path(directory) / "esbuild.json"
+        subprocess.run(
+            [
+                *esbuild,
+                "src/app/main.tsx",
+                "--bundle",
+                "--format=esm",
+                "--target=es2022",
+                "--minify",
+                '--define:process.env.NODE_ENV="production"',
+                "--external:*/studio-api.js",
+                f"--metafile={metafile}",
+                f"--outfile={output / BUNDLE}",
+            ],
+            cwd=STUDIO,
+            check=True,
+        )
+        _write_licenses(output, metafile)
+
+
+class _PageAssets(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.urls: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"link", "script"}:
+            self.urls.update(value for key, value in attrs if key in {"href", "src"} and value)
+
+
+def _check_routes(output: Path) -> None:
+    from archkeel.cli import core_explorer_http
+
+    # Use the package files and the real routes. The checkout can contain stale output.
+    for source in ASSETS.iterdir():
+        if (
+            source.is_file()
+            and source.suffix != ".js"
+            and source.name not in {BUNDLE_CSS.name, LICENSES.name}
+        ):
+            shutil.copyfile(source, output / source.name)
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    mapped: dict[str, str] = project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    for original, filename in mapped.items():
+        if Path(filename).parent == Path("archkeel/cli/assets"):
+            shutil.copyfile(ROOT / original, output / Path(filename).name)
+    with patch.object(core_explorer_http, "_ASSETS", output):
+        server = core_explorer_http._ExplorerServer(output / "unused.db", ROOT, None, 0)
+    with server:
+        page = _PageAssets()
+        page.feed(server.assets["/"][0].decode("utf-8"))
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            for url in sorted(page.urls):
+                if not url.startswith("/") or url.startswith("//"):
+                    raise ValueError(f"Studio HTML references an asset outside the server: {url}")
+                with urlopen(f"http://127.0.0.1:{server.server_port}{url}", timeout=5) as reply:
+                    reply.read()
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Check a build in a temporary folder.")
+    mode.add_argument("--output", type=Path, default=ASSETS, help="Set the asset output folder.")
     args = parser.parse_args()
-    if not COMPILER.is_file():
-        raise SystemExit("Install the pinned compiler with make browser-runtime-install.")
-    if not args.check:
-        compile_into(ASSETS)
-        return
-
-    with TemporaryDirectory() as directory:
-        output = Path(directory)
-        compile_into(output)
-        generated = {file.relative_to(output) for file in output.rglob("*.js")}
-        # A folder of studio/src ships as a folder of assets, so the check must read it too.
-        folders = {entry.name for entry in (ROOT / "studio/src").iterdir() if entry.is_dir()}
-        shipped = {
-            file.relative_to(ASSETS)
-            for file in ASSETS.rglob("*.js")
-            if file.relative_to(ASSETS).parts[0] in folders
-            or file.name.startswith(("explorer", "studio"))
-            or file.name == "type-shape.js"
-        }
-        stale = generated ^ shipped
-        stale.update(
-            file
-            for file in generated & shipped
-            if (output / file).read_bytes() != (ASSETS / file).read_bytes()
-        )
-        for name in (
-            "explorer-app.css",
-            "explorer-react-flow-licenses.txt",
-        ):
-            if (
-                not (ASSETS / name).is_file()
-                or (output / name).read_bytes() != (ASSETS / name).read_bytes()
-            ):
-                stale.add(Path(name))
-        if stale:
-            names = ", ".join(str(file) for file in sorted(stale))
-            raise SystemExit(
-                f"Studio JavaScript is missing, stale or extra: {names}. "
-                "Run make studio-ui-generate and review the files."
-            )
+    try:
+        if args.check:
+            with TemporaryDirectory() as directory:
+                output = Path(directory)
+                compile_into(output)
+                _check_routes(output)
+        else:
+            compile_into(args.output.resolve())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Studio assets: {error}") from None
 
 
 if __name__ == "__main__":

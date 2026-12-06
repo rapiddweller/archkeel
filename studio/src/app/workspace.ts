@@ -1,58 +1,117 @@
 import { useEffect, useState } from "react";
-import type { ArtifactKind } from "../studio-model.js";
+import type { StudioArtifact } from "../studio-model.js";
 import type { FacetId, Workspace } from "./contracts.js";
+import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
+import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { loadMapScope } from "./map-scope.js";
 import {
-  beginScope, canOpenScope, failScope, facetRefusal, finishScope, initialScope, visibleFacet,
+  beginScope, canOpenScope, failScope, facetRefusal, finishScope, initialScope, system, visibleFacet,
 } from "./workspace-state.js";
 
-export function useWorkspace(artifact: ArtifactKind, active: boolean): Workspace {
+export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspace {
+  const { kind, contract_revision: revision } = artifact;
   const [state, setState] = useState(initialScope);
   const [chosenFacet, setChosenFacet] = useState<FacetId | null>(null);
-  const { request, target, scope, response, status, error, selection, edge, bundle } = state;
+  const [mode, setMode] = useState(() => modeFor(kind));
+  const [tree, setTree] = useState<ArchitectureTree | null>(null);
+  const [treeError, setTreeError] = useState<string | null>(null);
+  const [treeRequest, setTreeRequest] = useState(0);
+  const { request, target, view, scope, response, status, error, selection, interfaceId, edge, bundle } = state;
   const loading = status === "loading";
+
+  useEffect(() => {
+    if (!active || tree) return;
+    let current = true;
+    void loadArchitectureTree(() => current).then(
+      tree => { if (tree && current) setTree(tree); },
+      (error: unknown) => {
+        if (current) setTreeError(error instanceof Error ? error.message : "The architecture tree request failed.");
+        current = false;
+      },
+    );
+    return () => { current = false; };
+  }, [active, tree, treeRequest]);
 
   useEffect(() => {
     if (!active || !loading) return;
     let current = true;
-    void loadMapScope(target, () => current).then(
-      page => { if (page && current) setState(state => finishScope(state, request, page)); },
-      (error: unknown) => {
+    async function readScope() {
+      try {
+        let page = await loadMapScope(target, () => current);
+        let owner = target;
+        if (page && mode === "design" && target.id === system.id) {
+          owner = publishedRoot(page.items);
+          if (owner.id !== system.id) page = await loadMapScope(owner, () => current);
+        }
+        if (page && current) {
+          const completed = page;
+          setState(state => finishScope(state, request, completed, owner));
+        }
+      } catch (error) {
         if (current) setState(state => failScope(
           state, request, error instanceof Error ? error.message : "The map request failed.",
         ));
-      },
-    );
+      }
+    }
+    void readScope();
     return () => { current = false; };
-  }, [active, loading, request, target]);
+  }, [active, loading, mode, request, target]);
 
   return {
-    artifact, scope, response, status, error, selection, edge, bundle,
-    facet: response ? visibleFacet(response, artifact, chosenFacet) : "structure",
+    artifact: kind, revision, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle,
+    facet: response ? visibleFacet(response, kind, chosenFacet) : "structure",
     open(item) {
+      if (mode === "design" && tree) {
+        if (item.id === tree.root.id) setState(state => beginScope(state, item, "system"));
+        else if (tree.children.get(item.id)?.length) {
+          setState(state => beginScope(state, item, view === "system" ? "components" : "internal"));
+        } else if (item.public?.length) setState(state => beginScope(state, item, "interface"));
+        else setState(state => ({ ...state, selection: item, interfaceId: null, edge: null, bundle: null }));
+        return;
+      }
       if (canOpenScope(item)) setState(state => beginScope(state, item));
-      else setState(state => ({ ...state, selection: item, edge: null, bundle: null }));
+      else setState(state => ({ ...state, selection: item, interfaceId: null, edge: null, bundle: null }));
     },
     up(index) {
       setState(state => {
         const ancestor = state.scope[index];
-        return ancestor ? beginScope(state, ancestor) : state;
+        if (!ancestor) return state;
+        if (mode === "explore") return beginScope(state, ancestor);
+        const view = ancestor.id === tree?.root.id || ancestor.id === system.id ? "system" : "components";
+        return beginScope(state, ancestor, view);
       });
     },
     setFacet(facet) {
-      if (!facetRefusal(facet, artifact, response?.coverage?.observed_only === true)) setChosenFacet(facet);
+      if (!facetRefusal(facet, kind, response?.coverage?.observed_only === true)) setChosenFacet(facet);
+    },
+    setView(view) {
+      if (mode !== "design" || !tree) return;
+      setState(state => {
+        const owner = viewOwner(view, tree, state.scope.at(-1) ?? tree.root, state.selection);
+        return owner ? beginScope(state, owner, view) : state;
+      });
+    },
+    setMode(next) {
+      if (!modeRefusal(next, kind)) setMode(next);
     },
     select(item) {
-      setState(state => ({ ...state, selection: item, edge: null, bundle: null }));
+      setState(state => ({ ...state, selection: item, interfaceId: null, edge: null, bundle: null }));
+    },
+    selectInterface(id) {
+      setState(state => ({ ...state, interfaceId: id, edge: null, bundle: null }));
     },
     selectEdge(edge) {
-      setState(state => ({ ...state, edge, bundle: null, selection: null }));
+      setState(state => ({ ...state, edge, bundle: null, selection: null, interfaceId: null }));
     },
     selectBundle(bundle) {
-      setState(state => ({ ...state, bundle, edge: null, selection: null }));
+      setState(state => ({ ...state, bundle, edge: null, selection: null, interfaceId: null }));
     },
     retry() {
       setState(state => beginScope(state, state.target));
+    },
+    retryTree() {
+      setTreeError(null);
+      setTreeRequest(request => request + 1);
     },
   };
 }

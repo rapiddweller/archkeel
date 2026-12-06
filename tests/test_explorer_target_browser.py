@@ -19,6 +19,8 @@ from studio_dataset import (
 
 from archkeel.cli import core_explorer_http
 
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 REVISION = "sha256:21c9d1b186e4bbff358e0742da65f83498d5aecf764f60cdb2977fe29a8a010f"
 FACETS = (
     "[...document.querySelectorAll('#map-facets button')]"
@@ -36,51 +38,56 @@ def test_target_shows_its_revision_and_no_source_checks(
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         assert page.evaluate("document.getElementById('artifact-banner').textContent") == (
-            "Target architecture - contract revision 21c9d1b1 - no source verification"
+            "Target · contract revision 21c9d1b1 · not verified"
         )
         assert page.evaluate(
             "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
         ) == [True, True]
-        facets = {name: (disabled, title) for name, disabled, title in page.evaluate(FACETS)}
-        for name in ("imports", "calls", "diff"):
-            assert facets[name][0] and facets[name][1].startswith("Not offered"), name
-        assert not facets["declared"][0] and not facets["structure"][0]
+        assert page.evaluate(FACETS) == []
         text = page.evaluate("document.body.innerText")
         assert not re.search(r"\b(?:PASS|FAIL|UNKNOWN)\b|coverage|findings|windows", text, re.I)
-        page.wait("document.querySelectorAll('.ak-wb-card').length === 4")
+        page.wait("document.querySelectorAll('[data-component-id^=\"component:\"]').length === 4")
         assert page.evaluate(
-            "[...document.querySelectorAll('.ak-wb-planned .ak-wb-name')].map(n => n.textContent)"
-        ) == ["edge-0"]
-        assert page.evaluate(
-            "[...document.querySelectorAll('.ak-wb-planned .ak-wb-stereotype')]"
-            ".every(n => n.textContent.endsWith('planned'))"
+            """fetch('/api/v1/map?parent=system&view=components').then(r => r.json())
+                .then(r => r.items.filter(n => n.is_planned).map(n => n.id))"""
+        ) == ["component:edge-0"]
+        page.evaluate("document.querySelector('[data-component-id=\"component:edge-0\"]').click()")
+        assert (
+            page.evaluate(
+                "document.querySelector('[data-component-id=\"component:edge-0\"]').ariaSelected"
+            )
+            == "true"
         )
-        assert page.evaluate(
-            "!document.querySelector('.ak-wb-card .ak-wb-stereotype')"
-            ".textContent.includes('unknown')"
-        )
-        page.evaluate("document.querySelector('.ak-wb-planned button').click()")
-        page.evaluate("document.getElementById('inspector-toggle').click()")
-        page.wait(
+        assert "Authoring and MCP editing: not available in this build." in page.evaluate(
             "document.getElementById('selection-details').innerText"
-            ".includes('Planned public surface')"
         )
         assert not re.search(r"Explain flow", page.evaluate("document.body.innerText"))
         assert page.evaluate("document.getElementById('story').hidden")
 
 
-def test_target_facet_buttons_give_the_reason_for_refusal(
+def test_target_mode_and_views_give_the_reason_for_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     snapshot = publish(tmp_path, topology([], 2, part=False))
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
-        facets = {name: (disabled, title) for name, disabled, title in page.evaluate(FACETS)}
-        for name in ("imports", "calls"):
-            assert facets[name] == (True, "Not offered: a target has no source scan.")
-        assert facets["diff"] == (True, "Not offered: a Diff needs a contract and a source scan.")
-        assert not any(facets[name][0] for name in ("declared", "interfaces", "structure"))
+        explore = "document.getElementById('mode-explore')"
+        assert page.evaluate(f"[{explore}.disabled, {explore}.title]") == [
+            True,
+            "No measured scan is loaded. Start Studio on a project to measure it.",
+        ]
+        assert page.evaluate("document.getElementById('mode-design').ariaPressed") == "true"
+        views = page.evaluate(
+            """[...document.querySelectorAll('[aria-label="UML diagrams"] button')].map(b =>
+                [b.textContent, b.disabled, b.title, b.ariaPressed])"""
+        )
+        assert views == [
+            ["System", False, "", "true"],
+            ["Components", True, "This Target has no component with children.", "false"],
+            ["Internal", True, "Select a component with children.", "false"],
+            ["Interface", True, "Select a component that declares public names.", "false"],
+        ]
 
 
 def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(
@@ -90,16 +97,14 @@ def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
-        page.wait("document.querySelectorAll('.ak-wb-card').length === 4")
-        page.evaluate(
-            "document.querySelector('.react-flow__node[data-id=\"component:edge-0\"]').click()"
-        )
-        page.evaluate("document.getElementById('inspector-toggle').click()")
-        page.wait("document.querySelector('#selection-details h2')?.textContent === 'edge-0'")
+        page.evaluate("document.querySelector('[data-component-id=\"component:edge-0\"]').click()")
         details = page.evaluate("document.getElementById('selection-details').innerText")
-        assert "not measured: Target has no source verification" in details
+        footer = page.evaluate("document.querySelector('.studio-footer').innerText")
+        assert "No verification" in footer
         assert not re.search(r"No call sites|calls have a resolved|indexed files|coverage", details)
-        assert page.evaluate("!document.querySelector('.ak-wb-card').innerText.includes('0 calls')")
+        whiteboard = page.evaluate("document.querySelector('.studio-whiteboard').innerText")
+        assert "0 calls" not in whiteboard
+        assert page.evaluate("!document.querySelector('.studio-whiteboard .ak-wb')")
 
 
 def test_an_empty_target_says_that_no_component_is_declared(
@@ -112,9 +117,10 @@ def test_an_empty_target_says_that_no_component_is_declared(
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait(
-            "document.querySelector('.ak-wb-state')?.textContent === 'No items in this scope.'"
+            "document.querySelector('.studio-canvas-note')?.textContent"
+            " === 'No components in this scope.'"
         )
-        assert page.evaluate("document.querySelectorAll('.ak-wb-card').length") == 0
+        assert not page.evaluate("""document.querySelector('[data-component-id^="component:"]')""")
         assert page.evaluate("document.getElementById('artifact-banner').hidden") is False
 
 
@@ -127,6 +133,13 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
         open_studio(page, url)
         page.wait("!!document.querySelector('.ak-wb[data-artifact=discovery] .react-flow')")
         assert page.evaluate("document.getElementById('artifact-banner').hidden")
+        assert page.evaluate("document.getElementById('mode-explore').ariaPressed") == "true"
+        design = "document.getElementById('mode-design')"
+        assert page.evaluate(f"[{design}.disabled, {design}.title]") == [
+            True,
+            "Design edits a Target contract tree. Start Studio with --target.",
+        ]
+        assert page.evaluate("document.getElementById('studio-tab-contract') === null")
         assert page.evaluate(
             "['native-report', 'rule-verdicts'].map(id => document.getElementById(id).hidden)"
         ) == [True, True]
@@ -139,7 +152,7 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
 
 def test_search_opens_a_scope_and_details_toggle_changes_visibility(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
-    with studio(tmp_path, snapshot) as (page, url):
+    with studio(tmp_path, snapshot, width=700) as (page, url):
         open_studio(page, url)
         page.evaluate(
             "document.querySelector('#search').value = 'edge-0'; "
@@ -154,9 +167,10 @@ def test_search_opens_a_scope_and_details_toggle_changes_visibility(tmp_path: Pa
         page.wait(
             "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'edge-0'"
         )
-        assert page.evaluate("document.querySelector('#selection-details').hidden")
+        visible = "document.querySelector('#selection-details').checkVisibility()"
+        assert not page.evaluate(visible)
         page.evaluate("document.querySelector('#inspector-toggle').click()")
-        page.wait("!document.querySelector('#selection-details').hidden")
+        page.wait(visible)
         assert (
             page.evaluate(
                 "document.querySelector('#inspector-toggle').getAttribute('aria-pressed')"
@@ -164,7 +178,7 @@ def test_search_opens_a_scope_and_details_toggle_changes_visibility(tmp_path: Pa
             == "true"
         )
         page.evaluate("document.querySelector('#inspector-toggle').click()")
-        page.wait("document.querySelector('#selection-details').hidden")
+        page.wait("!" + visible)
         page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
         page.wait(
             "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'"

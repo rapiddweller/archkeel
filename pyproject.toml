@@ -65,14 +65,17 @@ replacement = '](https://github.com/rapiddweller/archkeel/blob/main/\1)'
 # The TypeScript compiler also emits modules for checkout tests. Studio loads the bundle and client.
 exclude = [
     "/src/archkeel/cli/assets/SKILL.md",
-    "/src/archkeel/cli/assets/app",
-    "/src/archkeel/cli/assets/inspector",
-    "/src/archkeel/cli/assets/whiteboard",
-    "/src/archkeel/cli/assets/*.js",
-    "!/src/archkeel/cli/assets/explorer-app.js",
-    "!/src/archkeel/cli/assets/studio-api.js",
-    "!/src/archkeel/cli/assets/studio-api-source.js",
-    "!/src/archkeel/cli/assets/type-shape.js",
+    "/src/archkeel/cli/assets/**/*.js",
+    "/studio/node_modules",
+]
+# Hatch includes artifacts even when Git or the exclude list ignores them.
+artifacts = [
+    "/src/archkeel/cli/assets/explorer-app.js",
+    "/src/archkeel/cli/assets/explorer-app.css",
+    "/src/archkeel/cli/assets/explorer-react-flow-licenses.txt",
+    "/src/archkeel/cli/assets/studio-api.js",
+    "/src/archkeel/cli/assets/studio-api-source.js",
+    "/src/archkeel/cli/assets/type-shape.js",
 ]
 
 [tool.hatch.build.targets.wheel]

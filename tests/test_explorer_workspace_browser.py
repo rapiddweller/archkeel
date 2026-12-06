@@ -6,9 +6,11 @@
 from pathlib import Path
 
 import pytest
-from studio_dataset import READY, open_studio, publish, studio, topology
+from studio_dataset import READY, open_story, open_studio, publish, studio, topology
 
 from archkeel.cli import core_explorer_http
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
 
 CURRENT = "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent"
 
@@ -20,11 +22,12 @@ def test_theme_toggle_keeps_the_selection(tmp_path: Path) -> None:
         card = "document.querySelector('[data-id=\"component:flat-0\"] .ak-wb-card-button')"
         page.wait(card + " !== null")
         page.evaluate(card + ".click()")
-        page.evaluate("document.getElementById('inspector-toggle').click()")
         heading = "document.querySelector('#selection-details h2')?.textContent"
         page.wait(f"{heading} === 'flat-0'")
         theme = "document.documentElement.dataset.theme"
         before = page.evaluate(theme)
+        page.evaluate("document.querySelector('#studio-more summary').click()")
+        page.wait("document.getElementById('theme').checkVisibility()")
         page.evaluate("document.getElementById('theme').click()")
         assert page.evaluate(theme) == ("light" if before == "dark" else "dark")
         assert page.evaluate(card + ".getAttribute('aria-pressed')") == "true"
@@ -40,7 +43,9 @@ def test_verification_warns_when_coverage_is_incomplete(
     snapshot = publish(tmp_path, data)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
-        assert page.evaluate("document.getElementById('overview').textContent") == "Verification"
+        assert page.evaluate("document.getElementById('overview').textContent") == (
+            "Verification · snapshot snapshot"
+        )
         notice = page.evaluate("document.getElementById('architecture-notice').innerText")
         expected = "Snapshot coverage incomplete or unknown; connections may be missing."
         assert notice == (expected if not complete or truncated else "")
@@ -64,7 +69,7 @@ def test_story_releases_its_controls_on_return_to_architecture(
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *_: story)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
-        page.evaluate("document.getElementById('story').click()")
+        open_story(page)
         page.wait("document.querySelector('.story-library button')?.checkVisibility()")
         assert page.evaluate("!document.querySelector('.studio-main').checkVisibility()")
         page.evaluate("document.querySelector('.story-library button').click()")
@@ -72,7 +77,7 @@ def test_story_releases_its_controls_on_return_to_architecture(
         assert page.evaluate("document.getElementById('story-controls').checkVisibility()")
         assert page.evaluate("new URLSearchParams(location.search).get('story')") == "example"
 
-        page.evaluate("document.getElementById('map').click()")
+        page.evaluate("document.getElementById('mode-explore').click()")
         page.wait(f"{READY} && document.querySelector('.studio-main').checkVisibility()")
         assert page.evaluate("document.querySelector('.story-node') === null")
         assert page.evaluate("!document.getElementById('story-controls').checkVisibility()")
@@ -80,7 +85,7 @@ def test_story_releases_its_controls_on_return_to_architecture(
         assert page.evaluate("""document.querySelector('.studio-whiteboard').dispatchEvent(
             new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true})
         )""")
-        page.evaluate("document.getElementById('story').click()")
+        open_story(page)
         page.wait("document.querySelector('.story-library button')?.checkVisibility()")
 
 
@@ -112,9 +117,10 @@ def test_late_map_reply_does_not_replace_a_newer_scope(tmp_path: Path) -> None:
               };""",
         )
         open_studio(page, url)
-        open_scope = """name => [...document.querySelectorAll('.scope-children button')]
-            .find(button => button.textContent === name).click()"""
-        page.evaluate("document.querySelector('.scope-children summary').click()")
+        open_scope = """name => [...document.querySelectorAll('[role=treeitem]')]
+            .find(button => button.textContent === name)
+            .dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))"""
+        page.wait("document.querySelectorAll('[role=treeitem]').length === 3")
         page.evaluate(f"({open_scope})('flat-0')")
         page.wait("typeof window.releaseOldMap === 'function'")
         page.evaluate(f"({open_scope})('flat-1')")

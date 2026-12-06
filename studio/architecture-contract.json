@@ -108,10 +108,12 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
+        "studio.studio.src.app.contract_x2d_overview_x2e_ts",
         "studio.studio.src.studio_x2d_api_x2e_ts",
         "studio.studio.src.studio_x2d_api_x2d_source_x2e_ts"
       ],
       "public": [
+        "studio.studio.src.app.contract_x2d_overview_x2e_ts",
         "studio.studio.src.studio_x2d_api_x2e_ts"
       ],
       "responsibilities": [
@@ -124,6 +126,10 @@
         "studio/architecture.md"
       ],
       "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Check the parsed contract node at the query boundary."
+        },
         {
           "component": "model",
           "rationale": "Use the declared Studio boundary."
@@ -178,6 +184,8 @@
         {"component": "api", "rationale": "Read the artifact and search published structure."},
         {"component": "model", "rationale": "Present typed artifact and search records."},
         {"component": "workspace", "rationale": "Send scope, facet and selection actions to the Workspace."},
+        {"component": "studio-shell", "rationale": "Mount the panels and controls of the Studio shell."},
+        {"component": "design-inspector", "rationale": "Present the selected Target component and its parsed contract node."},
         {"component": "whiteboard", "rationale": "Draw the active scope on the Whiteboard."},
         {"component": "inspector", "rationale": "Show the selection in the Inspector."},
         {"component": "story", "rationale": "Mount checked Story playback in the legacy host."},
@@ -193,19 +201,23 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
+        "studio.studio.src.app.architecture_x2d_tree_x2e_ts",
         "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.design_x2d_navigation_x2e_ts",
         "studio.studio.src.app.map_x2d_scope_x2e_ts",
         "studio.studio.src.app.workspace_x2d_state_x2e_ts",
         "studio.studio.src.app.workspace_x2e_ts"
       ],
       "public": [
+        "studio.studio.src.app.architecture_x2d_tree_x2e_ts",
         "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.design_x2d_navigation_x2e_ts",
         "studio.studio.src.app.map_x2d_scope_x2e_ts",
         "studio.studio.src.app.workspace_x2d_state_x2e_ts",
         "studio.studio.src.app.workspace_x2e_ts"
       ],
       "responsibilities": [
-        "Load all map pages for a scope. Own navigation, selection, facet and request order."
+        "Load the architecture tree and all map pages for a scope. Own the mode, navigation, selection, facet and request order."
       ],
       "forbidden_responsibilities": [
         "Render a view, resolve a relationship or decide a verdict."
@@ -213,8 +225,93 @@
       "provenance": ["studio/architecture.md"],
       "requires": [
         {"component": "api", "rationale": "Read map pages through the typed Architecture Client."},
+        {"component": "design-model", "rationale": "Keep the selected UML view with its scope."},
         {"component": "model", "rationale": "Keep published map records through navigation."}
       ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-SHELL",
+      "label": "studio-shell",
+      "layer": "presentation",
+      "packages": ["studio.studio.src.shell"],
+      "public": [
+        "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
+        "studio.studio.src.shell.DesignCanvas_x2e_tsx",
+        "studio.studio.src.shell.InspectorPanel_x2e_tsx",
+        "studio.studio.src.shell.ScopeBar_x2e_tsx",
+        "studio.studio.src.shell.use_x2d_design_x2d_scope_x2e_ts"
+      ],
+      "responsibilities": ["Present Studio panels and project the published Target scope for the UML view."],
+      "forbidden_responsibilities": ["Author contracts, collect source facts or decide a verdict."],
+      "provenance": ["studio/architecture.md"],
+      "requires": [
+        {"component": "api", "rationale": "Read published dependency pages and parsed contract nodes."},
+        {"component": "design-model", "rationale": "Build the scope that the UML board and inspector read."},
+        {"component": "design-board", "rationale": "Mount the UML board in the design canvas."},
+        {"component": "design-interface", "rationale": "Project the declared UML and the requires edges into the interfaces of the scope."},
+        {"component": "model", "rationale": "Project typed component and dependency records."},
+        {"component": "workspace", "rationale": "Present the Workspace state and pass user actions back to the Workspace."}
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-MODEL",
+      "label": "design-model",
+      "layer": "foundation",
+      "packages": [],
+      "exact_modules": ["studio.studio.src.design.contracts_x2e_ts"],
+      "public": ["studio.studio.src.design.contracts_x2e_ts"],
+      "responsibilities": ["Define the data and interfaces of the Target design views."],
+      "forbidden_responsibilities": ["Read source or own the selected scope."],
+      "provenance": ["studio/architecture.md"],
+      "requires": [{"component": "model", "rationale": "Retain the published Studio node and relation records."}],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-INTERFACE",
+      "label": "design-interface",
+      "layer": "foundation",
+      "packages": [],
+      "exact_modules": ["studio.studio.src.design.declared_x2d_interface_x2e_ts"],
+      "public": ["studio.studio.src.design.declared_x2d_interface_x2e_ts"],
+      "responsibilities": ["Project published declared UML, components and requires edges into the typed interface model."],
+      "forbidden_responsibilities": ["Request data, own the selected scope or add an interface that is not published."],
+      "provenance": ["studio/architecture.md"],
+      "requires": [
+        {"component": "design-model", "rationale": "Build the interface records that the design views read."},
+        {"component": "model", "rationale": "Read the published UML and component records."}
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-BOARD",
+      "label": "design-board",
+      "layer": "presentation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.design.UmlBoard_x2e_tsx",
+        "studio.studio.src.design.uml_x2d_elements_x2e_tsx",
+        "studio.studio.src.design.uml_x2d_geometry_x2e_ts",
+        "studio.studio.src.design.uml_x2d_layout_x2e_ts"
+      ],
+      "public": ["studio.studio.src.design.UmlBoard_x2e_tsx"],
+      "responsibilities": ["Draw the selected Target UML diagram."],
+      "forbidden_responsibilities": ["Request data, edit contracts or decide a verdict."],
+      "provenance": ["studio/architecture.md"],
+      "requires": [{"component": "design-model", "rationale": "Draw the projected scope through the design interface."}],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-INSPECTOR",
+      "label": "design-inspector",
+      "layer": "presentation",
+      "packages": ["studio.studio.src.inspector.design"],
+      "public": ["studio.studio.src.inspector.design.DesignInspector_x2e_tsx"],
+      "responsibilities": ["Present the selected Target component or dependency and its parsed contract node."],
+      "forbidden_responsibilities": ["Edit contracts or decide a verdict."],
+      "provenance": ["studio/architecture.md"],
+      "requires": [{"component": "design-model", "rationale": "Read the projected scope and selection through the design interface."}],
       "decided_by": "architect"
     },
     {
@@ -240,7 +337,19 @@
       "id": "STUDIO-INSPECTOR",
       "label": "inspector",
       "layer": "presentation",
-      "packages": ["studio.studio.src.inspector"],
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.inspector.Bundle_x2e_tsx",
+        "studio.studio.src.inspector.Edge_x2e_tsx",
+        "studio.studio.src.inspector.EvidenceSites_x2e_tsx",
+        "studio.studio.src.inspector.ObservedSurface_x2e_tsx",
+        "studio.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
+        "studio.studio.src.inspector.Relations_x2e_tsx",
+        "studio.studio.src.inspector.Source_x2e_tsx",
+        "studio.studio.src.inspector.Surface_x2e_tsx",
+        "studio.studio.src.inspector.index_x2e_tsx",
+        "studio.studio.src.inspector.view_x2d_model_x2e_ts"
+      ],
       "public": ["studio.studio.src.inspector.index_x2e_tsx"],
       "responsibilities": [
         "Present one selection and its published evidence."

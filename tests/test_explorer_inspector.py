@@ -6,6 +6,10 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 
 def test_inspector_presentation_rules() -> None:
     root = Path(__file__).resolve().parents[1]

@@ -66,6 +66,9 @@ jobs:
           restore-keys: |
             rustc-facts-main-${{ runner.os }}-
 
+      - name: Build the Studio assets
+        run: make studio-ui-generate
+
       - name: Check lint, types, build, installed CLI, generated assets and architecture
         env:
           NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
@@ -144,6 +147,10 @@ jobs:
       - name: Show the runner CPU
         run: lscpu | grep -E '^(Model name|CPU\(s\)):'
 
+      - name: Build the Studio assets
+        if: matrix.area == 'CLI and core' || matrix.area == 'native collectors'
+        run: make studio-ui-generate
+
       - name: Run every test of this area
         env:
           AREA: ${{ matrix.area }}
@@ -203,6 +210,11 @@ jobs:
           python-version: "3.12.10"
           version: "0.12.13"
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
       - name: Install locked package
         run: uv sync --locked --python 3.12.10
 
@@ -213,6 +225,9 @@ jobs:
       - name: Verify the shell of the core on this Python
         shell: bash
         run: make shell-compat TEST_WORKERS=4 SHELL=bash
+
+      - name: Build the Studio assets
+        run: make studio-ui-generate
 
       - name: Verify package build and installed CLI
         shell: bash

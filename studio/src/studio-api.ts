@@ -1,7 +1,7 @@
 import type { MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem } from "./studio-model.js";
 import type { CallStoryHop, CheckedStory, StorySummary } from "./explorer-story-types.js";
 import { decodeSource, isLineNumber } from "./studio-api-source.js";
-import { isTypeShape } from "./type-shape.js";
+import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
   items: T[];
@@ -23,6 +23,7 @@ async function request(
   return response.json();
 }
 
+export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 export async function fetchArtifact(): Promise<StudioArtifact> {
   const value = await request("overview", { limit: 1 });
   if (!isRecord(value)) throw new Error("Invalid overview reply.");
@@ -215,7 +216,7 @@ function isItem(value: unknown): value is StudioItem {
   for (const key of ["path", "display_name", "annotation", "class_kind"]) {
     if (value[key] !== undefined && typeof value[key] !== "string") return false;
   }
-  for (const key of ["parent", "language", "layer", "returns", "source"]) {
+  for (const key of ["parent", "module", "language", "layer", "returns", "source"]) {
     if (value[key] !== undefined && value[key] !== null && typeof value[key] !== "string") return false;
   }
   for (const key of ["system_part", "language_unknown", "is_planned", "stub", "has_children",
@@ -248,6 +249,7 @@ function isItem(value: unknown): value is StudioItem {
       typeof visibility.basis !== "string" ||
       (visibility.spelling !== null && typeof visibility.spelling !== "string"))) return false;
   if (value.returns_shape !== undefined && !isTypeShape(value.returns_shape)) return false;
+  if (value.returns_error_index !== undefined && !errorType(value.returns_shape, value.returns_error_index)) return false;
   if (value.declaration_evidence !== undefined && (!Array.isArray(value.declaration_evidence) ||
       !value.declaration_evidence.every(item => isRecord(item) && typeof item.path === "string" &&
         isLineNumber(item.line) && typeof item.evidence_id === "string" && typeof item.reference === "string"))) return false;
@@ -297,9 +299,8 @@ function isEntryPoint(value: unknown): boolean {
     (value.evidence.key === null || typeof value.evidence.key === "string");
 }
 
-export async function fetchSearch(args: {
-  text: string; parent?: string; limit: number; cursor?: string;
-}): Promise<Page<StudioItem>> {
+export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string } |
+  { id: string; limit: number }): Promise<Page<StudioItem>> {
   const value = await request("search", args);
   if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
       value.items.length > args.limit ||

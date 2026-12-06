@@ -14,6 +14,8 @@ from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 
 def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
     (tmp_path / "a.rs").write_text("use b;\n")
@@ -63,7 +65,6 @@ def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
                 tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
                 page.wait(tile + " !== null")
                 page.evaluate(tile + ".click()")
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.wait(
                     "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import · observed, static × 1')"
@@ -146,7 +147,6 @@ def test_overlapping_import_origins_keep_separate_evidence(tmp_path: Path) -> No
                 tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
                 page.wait(tile + " !== null")
                 page.evaluate(tile + ".click()")
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.wait(
                     "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import · observed, static × 2')"
@@ -224,7 +224,6 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                 assert "1 public" in page.evaluate(entry + ".textContent")
                 assert "app.entry.start" not in page.evaluate(entry + ".textContent")
                 page.evaluate(entry + ".click()")
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.wait(
                     "document.querySelector('#selection-details').textContent"
                     ".includes('app.entry.start')"
@@ -317,7 +316,6 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
                 tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
                 page.wait(tile + " !== null")
                 page.evaluate(tile + ".click()")
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.wait(
                     "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import × 2')"
@@ -436,7 +434,6 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                     "document.querySelector('.react-flow__node-scopeGroup') === null"
                 )
                 page.evaluate(module + ".click()")
-                page.evaluate("document.getElementById('inspector-toggle').click()")
                 page.wait(
                     "document.querySelector('#selection-details h2')?.textContent === 'a.first.one'"
                 )

@@ -1,6 +1,6 @@
 import type { Page } from "../studio-api.js";
 import type { StudioItem } from "../studio-model.js";
-import { isTypeShape, type TypeShape } from "../type-shape.js";
+import type { TypeShape } from "../type-shape.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 
 enum Visibility {
@@ -38,7 +38,7 @@ enum Group {
 type SurfaceGroup = { label: Group; total: number; items: StudioItem[] };
 export type SignaturePart =
   | { kind: "syntax"; text: string }
-  | { kind: "type"; text: string; target?: string };
+  | { kind: "type"; text: string; shape?: TypeShape };
 
 export type SurfacePage =
   | { status: "notLoaded" }
@@ -70,8 +70,8 @@ export function visibilityLabel(detail: StudioItem["visibility_detail"]): string
 
 export function classifierLabel(item: StudioItem): string {
   const kind = item.class_kind ?? item.kind;
-  if (item.language === "rust" && kind === Classifier.Protocol) return "trait";
-  if (item.language === "rust" && kind === Classifier.Class) return "struct";
+  if (item.language === "rust" && item.class_kind === Classifier.Protocol) return "trait";
+  if (item.language === "rust" && item.class_kind === Classifier.Class) return "struct";
   if (kind === Classifier.TypeAlias) return "type alias";
   return kind;
 }
@@ -98,80 +98,34 @@ export function isCallable(item: StudioItem): boolean {
   return item.kind === Classifier.Function || item.kind === Classifier.Method;
 }
 
-function shapeParts(shape: TypeShape, text?: string): SignaturePart[] {
-  switch (shape.shape) {
-    case "union": {
-      const parts: SignaturePart[] = [];
-      for (const [index, arm] of shape.arms.entries()) {
-        if (index) parts.push({ kind: "syntax", text: " | " });
-        parts.push(...shapeParts(arm));
-      }
-      return parts;
-    }
-    case "named": {
-      const binding = shape.binding;
-      return binding.binding === "defined"
-        ? [{ kind: "type", text: text ?? shape.text, target: binding.target }]
-        : [{ kind: "type", text: text ?? shape.text }];
-    }
-    case "nothing": return [{ kind: "type", text: text ?? "None" }];
-    default: {
-      const written = text ?? ("text" in shape ? shape.text : undefined);
-      return written ? [{ kind: "type", text: written }] : [];
-    }
-  }
+export function isTypeDefinition(item: StudioItem): boolean {
+  const kind = item.class_kind ?? item.kind;
+  return kind === Classifier.Class || kind === Classifier.Enum ||
+    kind === Classifier.Protocol || kind === Classifier.TypeAlias;
 }
 
-export function typeParts(text: string, shape: unknown): SignaturePart[] {
-  const written: SignaturePart = { kind: "type", text };
-  if (!isTypeShape(shape)) return [written];
-  const parts = shapeParts(shape, text);
-  if (parts.length === 0) return [written];
-  if (shape.shape !== "union" || parts.map(part => part.text).join("") === text) return parts;
-  return [written, { kind: "syntax", text: " (arms: " }, ...parts, { kind: "syntax", text: ")" }];
-}
-
-type Parameter = { name: string; annotation?: string | null; shape?: unknown };
-
-export function signatureParts(item: StudioItem, withShapes = true): SignaturePart[] {
+export function signatureParts(item: StudioItem): SignaturePart[] {
   if (!isCallable(item)) return [];
   const parts: SignaturePart[] = [{ kind: "syntax", text: item.parameters ? "(" : "(…" }];
-  const parameters: readonly Parameter[] = item.parameters ?? [];
-  for (const [index, parameter] of parameters.entries()) {
+  for (const [index, parameter] of (item.parameters ?? []).entries()) {
     if (index) parts.push({ kind: "syntax", text: ", " });
     parts.push({ kind: "syntax", text: parameter.name });
     if (parameter.annotation) {
       parts.push({ kind: "syntax", text: ": " },
-        ...typeParts(parameter.annotation, withShapes ? parameter.shape : undefined));
+        { kind: "type", text: parameter.annotation, shape: parameter.shape });
     }
   }
   parts.push({ kind: "syntax", text: ")" });
   if (item.returns) {
     parts.push({ kind: "syntax", text: " -> " },
-      ...typeParts(item.returns, withShapes ? item.returns_shape : undefined));
+      { kind: "type", text: item.returns, shape: item.returns_shape });
   }
   return parts;
 }
 
 export function signatureText(item: StudioItem): string {
   const name = item.display_name ?? item.name;
-  return name + signatureParts(item, false).map(part => part.text).join("");
-}
-
-export function publishedDefinition(part: SignaturePart, known: ReadonlyMap<string, StudioItem>) {
-  if (part.kind !== "type" || !part.target) return undefined;
-  const item = known.get(part.target);
-  if (!item || item.stub) return undefined;
-  switch (item.class_kind ?? item.kind) {
-    case Classifier.Function:
-    case Classifier.Method:
-    case Classifier.Class:
-    case Classifier.Enum:
-    case Classifier.Protocol:
-    case Classifier.TypeAlias:
-    case Classifier.Constant: return item;
-    default: return undefined;
-  }
+  return name + signatureParts(item).map(part => part.text).join("");
 }
 
 export function surfaceRows(items: StudioItem[], query: string, includePackage: boolean, page: number) {

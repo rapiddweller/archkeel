@@ -1,0 +1,35 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "model",
+  "responsibilities": [
+    "Assign ownership and derive observed topology."
+  ],
+  "forbidden_responsibilities": [
+    "Decide grant or rule conformance."
+  ],
+  "public": [
+    "assemble",
+    "owner_of"
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Read admitted observations."
+    },
+    {
+      "component": "contract",
+      "rationale": "Read validated intent.",
+      "through": [
+        "read"
+      ]
+    },
+    {
+      "component": "assembly",
+      "rationale": "Delegate internal model assembly.",
+      "through": [
+        "assemble",
+        "owner_of"
+      ]
+    }
+  ]
+}
