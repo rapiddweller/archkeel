@@ -1,0 +1,142 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""TypeScript declaration facts reach the Shared Query through the real core (AD-3420)."""
+
+import json
+import shutil
+import sqlite3
+from pathlib import Path
+
+import pytest
+from core_support import ROOT, release_core  # noqa: F401
+
+from archkeel.cli import core_explorer, core_only
+from archkeel.cli.core_arguments import Options
+from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.native_scan import prepare_disposable_git
+from archkeel.explorer_queries import query
+
+COMPILER = ROOT / "tools" / "browser-runtime" / "node_modules" / "typescript"
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("node") is None or not COMPILER.is_dir(),
+    reason="Install Node.js 22 and run `make browser-runtime-install`.",
+)
+
+MODEL = """\
+export interface Item { id: string; parent?: string | null; }
+export interface Page { items: Item[]; next: string | null; total?: number; }
+"""
+API = """\
+import type { Page, Item } from "./model.js";
+import type { Thing } from "missing-package";
+export async function fetchPage(parent: string, cursor: string | null): Promise<Page> {
+  return { items: [], next: cursor };
+}
+function hidden(value: number): number { return value; }
+export function inferred(value: number) { return { total: value }; }
+export function shadow<Item>(value: Item): Item { return value; }
+export function open(value: Thing): Thing { return value; }
+"""
+INDEX = 'export { fetchPage as load } from "./api.js";\n'
+
+
+def _project(tmp_path: Path, *, toolchain: bool, asked: bool = True) -> ProjectRoot:
+    root = tmp_path / "project"
+    shutil.copytree(ROOT / "fixtures" / "H-typescript-checkout", root)
+    for name, text in {"model.ts": MODEL, "api.ts": API, "index.ts": INDEX}.items():
+        (root / "src" / "domain" / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / "src" / "domain" / name).write_text(text, encoding="utf-8")
+    if asked:
+        config = (root / "archkeel.toml").read_text(encoding="utf-8")
+        (root / "archkeel.toml").write_text(config + "typescript_declarations = true\n")
+    if toolchain:
+        (root / "node_modules").mkdir()
+        (root / "node_modules" / "typescript").symlink_to(COMPILER)
+    prepare_disposable_git(root)
+    return ProjectRoot.of(root, None)
+
+
+def _snapshot(project: ProjectRoot, core: Path) -> tuple[Path, Path]:
+    def scan(target: ProjectRoot):
+        options = Options(config=target.config, topology=True, explorer=True)
+        return core_only._exchange_scan(options, target, core, [])
+
+    path, _ = core_explorer._prepare_snapshot(project, core, scan, observed=False)
+    return path, project.path
+
+
+def _frame(path: Path) -> dict:
+    with sqlite3.connect(path) as db:
+        return json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+
+
+def test_the_declarations_reach_the_shared_query_with_every_control(
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,  # noqa: F811
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    path, root = _snapshot(_project(tmp_path, toolchain=True), release_core)
+
+    def items(text: str) -> list[dict]:
+        return query(path, root, "search", {"text": text})["items"]
+
+    fetch = next(i for i in items("fetchPage") if i["kind"] == "function")
+    assert [p["name"] for p in fetch["parameters"]] == ["parent", "cursor"]
+    assert fetch["parameters"][1]["shape"]["shape"] == "union" and fetch["signature_complete"]
+    page = next(i for i in items("Page") if i["kind"] == "class")
+    target = fetch["returns_shape"]["args"][0]["binding"]
+    assert target["binding"] == "defined" and target["definition_element"] == page["id"]
+    fields = {
+        f["display_name"]: f for f in query(path, root, "children", {"parent": page["id"]})["items"]
+    }
+    assert fields["next"]["annotation"] == "string | null"  # nullable: never optional
+    assert fields["total"]["annotation"] == "number"
+    # A declaration that is not exported has no record.
+    assert not [i for i in items("hidden") if i["kind"] == "function"]
+    # A type parameter that shadows an exported type is not linked to it.
+    shadow = next(i for i in items("shadow") if i["kind"] == "function")
+    assert shadow["parameters"][0]["shape"]["binding"] == {
+        "binding": "unproven", "cause": "generic_parameter",
+    }  # fmt: skip
+    # A re-export keeps both names: the alias stands at the re-exporting module.
+    load = next(i for i in items("load") if i["kind"] == "alias")
+    assert "api.ts#fetchPage" in load["alias"]
+    # An inferred return type is never shown as written: no text, no shape, an incomplete signature.
+    inferred = next(i for i in items("inferred") if i["kind"] == "function")
+    assert inferred.get("returns") is None and "returns_shape" not in inferred
+    assert inferred["signature_complete"] is False
+    # A type that the compiler cannot give stays unproven: nothing is invented.
+    opened = next(i for i in items("open") if i["kind"] == "function")
+    assert opened["parameters"][0]["shape"]["binding"]["binding"] == "unproven"
+    assert "TypeScript" in _frame(path)["premise"]
+
+
+@pytest.mark.parametrize(
+    ("toolchain", "allowed", "cause"),
+    [
+        (False, True, "typescript_not_found"),
+        (True, False, "not allowed by the operator"),
+    ],
+)
+def test_a_missing_toolchain_or_switch_states_the_cause_and_no_symbol(
+    release_core: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    toolchain: bool,
+    allowed: bool,
+    cause: str,
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    if allowed:
+        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    else:
+        monkeypatch.delenv("ARCHKEEL_ALLOW_TYPESCRIPT", raising=False)
+    path, root = _snapshot(_project(tmp_path, toolchain=toolchain), release_core)
+    assert not [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
+    frame = _frame(path)
+    assert cause in frame["premise"], frame["premise"]
+    assert frame["status"] in {"FAIL", "UNKNOWN", "PASS"}  # a verdict, not a refusal

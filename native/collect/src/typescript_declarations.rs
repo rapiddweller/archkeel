@@ -23,7 +23,7 @@ use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::VisibilityDetail;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass};
-use archkeel_facts::{GapFact, Record, Section, SymbolFact};
+use archkeel_facts::{Record, Section, SymbolFact};
 
 use crate::typescript_declarations_facts::{fact, field_identity, identity, Declaration, Document};
 
@@ -64,24 +64,23 @@ pub(crate) fn augment(reply: &mut Reply, root: &Path, ask: &Ask) {
     };
     match document {
         Ok(document) => admit(reply, root, document),
-        Err(reason) => gap(reply, &reason),
+        Err(reason) => note(
+            reply,
+            &format!("TypeScript declarations are not provided: {reason}"),
+        ),
     }
 }
 
-fn gap(reply: &mut Reply, reason: &str) {
-    let (_, record) = Record::unknown_gap(reason, None, "", GapFact::collection(reason, ""));
-    push_gap(reply, record);
-}
-
-fn push_gap(reply: &mut Reply, record: Record<GapFact>) {
-    for section in &mut reply.facts.sections {
-        if let Section::Unknowns(rows) = section {
-            if !rows.iter().any(|row| row.id == record.id) {
-                rows.push(record);
-            }
-            return;
-        }
-    }
+/// State what the provider could not give, as part of the premise of the scan. A row in the
+/// coverage gaps would make the import scope incomplete and could change a verdict that does not
+/// depend on declarations (AD-3420); the symbols that it could not state say so themselves.
+fn note(reply: &mut Reply, text: &str) {
+    let premise = reply.facts.scope_premise.take().unwrap_or_default();
+    reply.facts.scope_premise = Some(if premise.is_empty() {
+        text.to_owned()
+    } else {
+        format!("{premise}; {text}")
+    });
 }
 
 /// The first `node` of the `PATH` of this process, as an absolute path.
@@ -146,9 +145,18 @@ fn run(root: &Path, ask: &Ask) -> Result<Document, String> {
 
 fn admit(reply: &mut Reply, root: &Path, document: Document) {
     let Some(provider) = &document.provider else {
-        for found in &document.gaps {
-            gap(reply, &format!("{}: {}", found.cause, found.reason));
-        }
+        let causes: Vec<_> = document
+            .gaps
+            .iter()
+            .map(|found| found.cause.as_str())
+            .collect();
+        note(
+            reply,
+            &format!(
+                "TypeScript declarations are not provided: {}",
+                causes.join(", ")
+            ),
+        );
         return;
     };
     // The facts of the provider hold only when it measured the same bytes that the core selected.
@@ -162,10 +170,10 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         .map(|input| input.path.as_str())
         .collect();
     if !moved.is_empty() {
-        gap(
+        note(
             reply,
             &format!(
-                "a file changed while the TypeScript provider ran: {}",
+                "TypeScript declarations are not provided: a file changed while the provider ran: {}",
                 moved.join(", ")
             ),
         );
@@ -328,30 +336,25 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
     {
         reply.facts.capabilities.sections.push(SectionName::Symbols);
     }
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for found in &document.gaps {
-        let reason = format!(
-            "{} ({}) by TypeScript {}",
-            found.reason, found.cause, provider.typescript
-        );
-        let at = found.at.as_ref().map(|place| place.file.as_str());
-        let module = at
-            .and_then(|path| files.get(path))
-            .map_or(String::new(), |file| file.module.as_str().to_owned());
-        let (_, record) = Record::unknown_gap(
-            &reason,
-            None,
-            &module,
-            GapFact::collection(&reason, &module),
-        );
-        push_gap(reply, record);
+        *counts.entry(found.cause.as_str()).or_default() += 1;
     }
-    reply.facts.scope_premise = Some(format!(
-        "the TypeScript declarations are those of TypeScript {} on Node {} (script {}, tsconfig {})",
-        provider.typescript,
-        provider.node,
-        &provider.script_sha256[..12],
-        &provider.tsconfig_sha256[..12]
-    ));
+    let gaps: Vec<String> = counts
+        .iter()
+        .map(|(cause, n)| format!("{n} {cause}"))
+        .collect();
+    note(
+        reply,
+        &format!(
+            "the TypeScript declarations are those of TypeScript {} on Node {} (script {}, tsconfig {}){}",
+            provider.typescript,
+            provider.node,
+            &provider.script_sha256[..12],
+            &provider.tsconfig_sha256[..12],
+            if gaps.is_empty() { String::new() } else { format!("; not stated: {}", gaps.join(", ")) }
+        ),
+    );
 }
 
 #[cfg(test)]

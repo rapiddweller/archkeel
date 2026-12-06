@@ -51,8 +51,6 @@ pub(crate) struct Place {
 #[derive(Deserialize)]
 pub(crate) struct ProviderGap {
     pub(crate) cause: String,
-    pub(crate) reason: String,
-    pub(crate) at: Option<Place>,
 }
 
 #[derive(Deserialize)]
