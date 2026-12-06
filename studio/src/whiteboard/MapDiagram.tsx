@@ -14,7 +14,9 @@ import { bundleId, bundleRelations, selectRelations } from "./relations.js";
 
 type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean };
 type Layout = Placement;
-const fitViewOptions = { padding: 0.13, maxZoom: 1.15 };
+// A fit never shrinks a card name below about 10 px (13 px at zoom 0.8): a large system is panned, not squeezed.
+// The person can still zoom out to 0.06.
+const fitViewOptions = { padding: 0.13, minZoom: 0.8, maxZoom: 1.15 };
 
 function Diagram({
   layout, response, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
