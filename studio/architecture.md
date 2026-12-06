@@ -74,6 +74,80 @@ The Architecture Client checks replies before a view uses them. The Studio serve
 publish a schema for its query endpoints. The system contract does not declare an interface for
 them.
 
+## Studio and Shell HTTP contract
+
+The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1` only. A request needs the exact
+`Host`, no foreign `Origin` and `Sec-Fetch-Site` of `none` or `same-origin`; any other request gets 403.
+`tests/test_studio_http_contract.py` compares the lists below with the Shell, `tools/studio_ui.py` and the client.
+
+### Static files (GET)
+
+<!-- studio-routes -->
+| Route | Served from | Loaded by |
+| --- | --- | --- |
+| `/` | `explorer.html` | the browser |
+| `/explorer-app.js` | the bundle (built, not committed) | `explorer.html` |
+| `/explorer-app.css` | the bundle styles (built) | `explorer.html` |
+| `/studio-api.js` | `studio-api.ts` compiled | the bundle (external import `*/studio-api.js`) |
+| `/studio-api-source.js` | `studio-api-source.ts` compiled | `studio-api.js` |
+| `/type-shape.js` | `type-shape.ts` compiled | `studio-api.js` |
+| `/explorer-story.css` | `explorer-story.css` | `explorer.html` |
+| `/report-placement.js` | `native/report/assets/explorer/report-placement.js` | `explorer.html` (sets `window.ArchkeelReportPlacement`) |
+| `/elkjs-0.12.0.bundled.js` | `native/report/assets/explorer/elkjs-0.12.0.bundled.js` | `explorer.html` |
+| `/explorer.css` | `explorer.css` | `explorer.html` |
+<!-- /studio-routes -->
+
+Also served, not by Studio code: `/report.css`, `/report` (native report page), `/archkeel-gaps-*.json`.
+Any other path gives 404. A new runtime module that `studio-api.js` imports needs a row here and a Shell route.
+
+### Query operations (GET `/api/v1/<operation>?<query>`)
+
+Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4096 characters gives 400.
+
+<!-- studio-operations -->
+| Operation | Query arguments Studio sends | Reply type in `studio-api.ts` | Producer |
+| --- | --- | --- | --- |
+| `overview` | `limit`, `parent?` | `StudioArtifact` (artifact kind, contract revision) | `explorer_queries.query` |
+| `children` | `parent`, `limit`, `cursor?` | `Page<StudioItem>` | `explorer_queries.query` |
+| `search` | `text` or `id`, `parent?`, `limit`, `cursor?` | `Page<StudioItem>` | `explorer_queries.query` |
+| `relations` | `element`, `kind?`, `direction?`, `limit`, `cursor?`; or `aggregate`, `limit`, `cursor?` | `Page<StudioEdge>`, `AggregatePage` | `explorer_queries.query` |
+| `evidence` | `relation`, `limit`, `cursor?` | `EvidencePage` | `explorer_records` |
+| `source` | `reference`, `limit`, `start?` | source excerpt | `explorer_source` |
+| `story` | `id` | `{ items: CallStoryHop[]; reason? }` (no Studio view uses it) | `explorer_records` |
+| `map` | `parent`, `view`, `cursor?`, `limit` | `MapResponse` | `explorer_map` |
+| `rules` | `cursor?` | `RulePage` | `explorer_verdict` |
+| `findings` | none (not used by Studio) | | `explorer_verdict` |
+| `verdict` | none (not used by Studio) | | `explorer_verdict` |
+| `verify` | none (not used by Studio) | | `explorer_verdict` |
+| `unknowns` | none (not used by Studio) | | `explorer_verdict` |
+| `windows` | none (not used by Studio) | | `explorer_verdict` |
+<!-- /studio-operations -->
+
+`GET /api/v1/stories` lists the stories; `?id=<story>` reads one (`StorySummary[]`, `CheckedStory`).
+`POST /api/v1/story-chat` takes JSON `{ prompt, element?, story? }` (at most 32 KiB, one at a time) and replies 201 with a
+`CheckedStory`.
+
+### Error replies
+
+| Status | When | Body |
+| --- | --- | --- |
+| 400 | a bad argument, a repeated argument, an unknown story id | text `Explorer <operation>: <reason>.`; `Story: <reason>.` |
+| 403 | a request that is not local | text; JSON `{ error }` for the chat |
+| 404 | an unknown path | text `Page not found.` |
+| 405 / 415 | a POST to another path / a body that is not JSON | text; JSON `{ error }` |
+| 409 | the snapshot or the source cannot be read; the chat is busy; the project changed | text; JSON `{ error }` for the chat |
+| 503 | the chat model is unavailable | JSON `{ error }` |
+
+The client throws `Error(<body text>)` on a non-200 reply (`request` in `studio-api.ts`), and `draftStory` reads `{ error }`.
+Every 200 reply is checked by the client before a view uses it.
+
+### What is enforced
+
+The test checks that the routes and the operations here equal the Shell, that every runtime module of `studio-api.ts`
+and every `--external` of `tools/studio_ui.py` has a route, and that every operation the client sends is declared.
+It does **not** check request arguments, reply shapes or error codes: the client decoders and
+`tests/test_explorer_client_boundaries.py` check the shapes, and nothing checks the arguments against the Shell.
+
 <!-- archkeel-component-graph -->
 ```mermaid
 flowchart LR
