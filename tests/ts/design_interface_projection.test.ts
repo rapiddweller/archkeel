@@ -290,3 +290,35 @@ test("the projection does not change its input", () => {
   project();
   assert.equal(JSON.stringify(uml), before);
 });
+
+// Studio builds no operation and no consumer of its own. Each derived interface holds exactly the public names of
+// its published provider and the sources of the published `requires` edges that reach it.
+test("every derived interface is closed over the published public names and requires edges", () => {
+  const dependencies = publishedDependencies();
+  const derived = project().interfaces.filter(candidate => candidate.origin === "derived");
+  assert.ok(derived.length > 0);
+  for (const entry of derived) {
+    const provider = items.find(candidate => candidate.id === entry.providerId);
+    assert.ok(provider !== undefined, `${entry.id} names a provider that the reply does not publish`);
+    const published = (provider.public_names ?? []).map(name => name.identity);
+    assert.deepEqual(entry.operations.map(operation => operation.name), published);
+    const sources = new Set(dependencies.filter(dependency => dependency.target.id === provider.id)
+      .map(dependency => dependency.source.id));
+    assert.deepEqual(entry.consumers.map(consumer => consumer.componentId).sort(), [...sources].sort());
+    for (const consumer of entry.consumers) {
+      const through = dependencies.filter(dependency => dependency.source.id === consumer.componentId &&
+        dependency.target.id === provider.id).flatMap(dependency => dependency.through);
+      const named = entry.operations.filter(operation => through.includes(operation.name)).map(operation => operation.id);
+      assert.deepEqual([...consumer.operationIds].sort(), named.sort());
+    }
+    assert.deepEqual(entry.dataTypes, []);
+  }
+});
+
+test("a provider without a published public name or without a consumer gets no derived interface", () => {
+  const bare = items.map(candidate => candidate.name === "model" ? { ...candidate, public_names: [] } : candidate);
+  const none = project({ components: bare }).interfaces.map(candidate => candidate.id);
+  assert.ok(!none.includes(derivedInterfaceId("component:model")));
+  const lonely = project({ dependencies: [] }).interfaces.filter(candidate => candidate.origin === "derived");
+  assert.deepEqual(lonely, []);
+});
