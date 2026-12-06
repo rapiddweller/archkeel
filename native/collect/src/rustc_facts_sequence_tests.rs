@@ -267,7 +267,6 @@ fn cache_sequence_source_change() {
 #[test]
 #[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
 fn cache_sequence_interrupted_run() {
-    use std::process::Command;
     let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
     let workspace = Workspace::new("kill");
     step("kill step 1", &workspace, Mode::Verification, "none");
@@ -275,33 +274,7 @@ fn cache_sequence_interrupted_run() {
     std::fs::write(workspace.dir.join("slow"), "").unwrap();
     workspace.edit(2);
     let cache = workspace.cache.display().to_string();
-    let killer = std::thread::spawn(move || {
-        let deadline = Instant::now() + std::time::Duration::from_secs(120);
-        let mut killed = Vec::new();
-        while Instant::now() < deadline && killed.is_empty() {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            let list = Command::new("ps")
-                .args(["-axo", "pid=,ppid=,command="])
-                .output()
-                .unwrap();
-            for line in String::from_utf8_lossy(&list.stdout).lines() {
-                let mut fields = line.split_whitespace();
-                let (Some(pid), Some(parent)) = (fields.next(), fields.next()) else {
-                    continue;
-                };
-                if line.contains(&cache)
-                    && line.contains("indirect-analysis/default/target")
-                    && line.contains("build-script-build")
-                {
-                    // The compiler run is stopped by PID: its Cargo parent first, then the script.
-                    let _ = Command::new("kill").args(["-9", parent]).status();
-                    let _ = Command::new("kill").args(["-9", pid]).status();
-                    killed.push((parent.to_owned(), pid.to_owned()));
-                }
-            }
-        }
-        killed
-    });
+    let killer = std::thread::spawn(move || stop_run(&cache));
     step(
         "kill step 2 (run stopped)",
         &workspace,
@@ -427,4 +400,38 @@ fn other_root(mode: Mode) {
                 .join("identity.sha256")
         ),
     );
+}
+
+/// Stop the compiler run of the build script by PID: its Cargo parent first, then the script itself.
+fn stop_run(cache: &str) -> Vec<(String, String)> {
+    let deadline = Instant::now() + std::time::Duration::from_secs(120);
+    while Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let list = std::process::Command::new("ps")
+            .args(["-axo", "pid=,ppid=,command="])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&list.stdout).into_owned();
+        if let Some(found) = text.lines().find_map(|line| stop_script(line, cache)) {
+            return vec![found];
+        }
+    }
+    Vec::new()
+}
+
+fn stop_script(line: &str, cache: &str) -> Option<(String, String)> {
+    let mut fields = line.split_whitespace();
+    let (pid, parent) = (fields.next()?, fields.next()?);
+    let ours = line.contains(cache)
+        && line.contains("indirect-analysis/default/target")
+        && line.contains("build-script-build");
+    ours.then(|| {
+        let _ = std::process::Command::new("kill")
+            .args(["-9", parent])
+            .status();
+        let _ = std::process::Command::new("kill")
+            .args(["-9", pid])
+            .status();
+        (parent.to_owned(), pid.to_owned())
+    })
 }

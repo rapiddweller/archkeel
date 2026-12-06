@@ -75,6 +75,36 @@ fn write(dir: &Path, name: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+fn write_fixture(dir: &Path, external: &Path) {
+    write(
+        dir,
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"toy\"]\nresolver = \"2\"\n",
+    );
+    write(
+        dir,
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"extlib\"\nversion = \"0.0.0\"\n\n\
+         [[package]]\nname = \"toy\"\nversion = \"0.0.0\"\ndependencies = [\n \"extlib\",\n]\n",
+    );
+    write(
+        dir,
+        "toy/Cargo.toml",
+        &format!(
+            "[package]\nname = \"toy\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\nextlib = {{ path = \"{}\" }}\n",
+            external.display()
+        ),
+    );
+    write(dir, "toy/src/lib.rs", TOY);
+    write(
+        external,
+        "Cargo.toml",
+        "[package]\nname = \"extlib\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    );
+    write(external, "src/lib.rs", EXT);
+}
+
 #[test]
 #[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
 fn the_controls_of_the_compiler_analysis() {
@@ -89,33 +119,7 @@ fn the_controls_of_the_compiler_analysis() {
         root.canonicalize().unwrap(),
         outside.canonicalize().unwrap(),
     );
-    write(
-        &dir,
-        "Cargo.toml",
-        "[workspace]\nmembers = [\"toy\"]\nresolver = \"2\"\n",
-    );
-    write(
-        &dir,
-        "Cargo.lock",
-        "version = 4\n\n[[package]]\nname = \"extlib\"\nversion = \"0.0.0\"\n\n\
-         [[package]]\nname = \"toy\"\nversion = \"0.0.0\"\ndependencies = [\n \"extlib\",\n]\n",
-    );
-    write(
-        &dir,
-        "toy/Cargo.toml",
-        &format!(
-            "[package]\nname = \"toy\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
-             [dependencies]\nextlib = {{ path = \"{}\" }}\n",
-            external.display()
-        ),
-    );
-    write(&dir, "toy/src/lib.rs", TOY);
-    write(
-        &external,
-        "Cargo.toml",
-        "[package]\nname = \"extlib\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
-    );
-    write(&external, "src/lib.rs", EXT);
+    write_fixture(&dir, &external);
     let manifest = dir.join("Cargo.toml");
     let mut made = tools
         .produce(&dir, &manifest, &store.canonicalize().unwrap())

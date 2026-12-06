@@ -68,11 +68,9 @@ fn build_receipt(
     };
     // Valid receipts that cover the request stay: a request for fewer facts than they hold is met by
     // them. The run then keeps their written property, so the index still describes the files.
-    let held_written = if force {
-        None
-    } else {
-        analysis_cache::valid(&raw, job, &config.cfg_name(), wants_written)
-    };
+    let held_written = (!force)
+        .then(|| analysis_cache::valid(&raw, job, &config.cfg_name(), wants_written))
+        .flatten();
     let hit = held_written.is_some();
     let keep_written = held_written.unwrap_or(wants_written);
     match std::fs::remove_file(raw.with_extension("index")) {
@@ -107,19 +105,7 @@ fn build_receipt(
         &mut cmd,
         &base,
         job.members,
-        &[
-            ("AK_FACTS_DIR", raw.display().to_string()),
-            ("AK_FACTS_CFG", config.cfg_name()),
-            ("AK_FACTS_ROOT", job.root.to_owned()),
-            ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_owned()),
-            ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
-            ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
-            ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
-            (
-                "AK_FACTS_ANALYSIS_WRITTEN",
-                u8::from(keep_written).to_string(),
-            ),
-        ],
+        &driver_vars(job, config, &raw, keep_written),
     )?;
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
@@ -167,6 +153,28 @@ fn build_receipt(
         }
     }
     Some((published, units, complete))
+}
+
+/// The variables that tell the driver where to write and what the analysis pass records.
+fn driver_vars(
+    job: &Job<'_>,
+    config: &Config,
+    raw: &Path,
+    keep_written: bool,
+) -> Vec<(&'static str, String)> {
+    vec![
+        ("AK_FACTS_DIR", raw.display().to_string()),
+        ("AK_FACTS_CFG", config.cfg_name()),
+        ("AK_FACTS_ROOT", job.root.to_owned()),
+        ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_owned()),
+        ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
+        ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
+        ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
+        (
+            "AK_FACTS_ANALYSIS_WRITTEN",
+            u8::from(keep_written).to_string(),
+        ),
+    ]
 }
 
 /// Cargo reports target roots even when the final artifact name has no metadata suffix.
