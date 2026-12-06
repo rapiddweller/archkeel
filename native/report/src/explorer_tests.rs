@@ -114,6 +114,49 @@ fn publishes_the_producers_error_index() {
 }
 
 #[test]
+fn separates_signature_text_from_type_resolution() {
+    let named = |text: &str, binding: Value| {
+        serde_json::from_value::<TypeShape>(json!({"shape": "named", "text": text, "binding": binding}))
+            .unwrap()
+    };
+    let parameter = |name: &str, annotation: Option<&str>, shape: Option<TypeShape>| {
+        serde_json::from_value(json!({
+            "annotation": annotation, "default": null, "default_known": true,
+            "kind": "positional", "name": name,
+            "shape": shape.map(|shape| serde_json::to_value(shape).unwrap()),
+        }))
+        .unwrap()
+    };
+    let mut callable = CallableData::declared(declaration("public", "item"), None);
+    // Text complete, but the shape of a written type is missing.
+    callable.signature_complete = Some(true);
+    callable.parameters = vec![parameter("value", Some("Model"), None)];
+    let published = published_symbol(SymbolFact::Function(callable.clone()));
+    assert_eq!(published["signature_complete"], true);
+    assert_eq!(published["type_resolution"], "unpublished");
+
+    // A generic parameter is unproven by design: the cause is published, not "hidden".
+    let generic = json!({"binding": "unproven", "cause": "generic_parameter"});
+    callable.parameters = vec![parameter("value", Some("T"), Some(named("T", generic)))];
+    let published = published_symbol(SymbolFact::Function(callable.clone()));
+    assert_eq!(published["type_resolution"], "partial");
+    assert_eq!(
+        published["parameters"][0]["shape"]["binding"]["cause"],
+        "generic_parameter"
+    );
+
+    let defined = json!({"binding": "imported", "target": "alloc::string::String"});
+    callable.parameters = vec![parameter("value", Some("String"), Some(named("String", defined)))];
+    let published = published_symbol(SymbolFact::Function(callable.clone()));
+    assert_eq!(published["type_resolution"], "complete");
+
+    // The text is incomplete: nothing is said about resolution.
+    callable.signature_complete = Some(false);
+    let published = published_symbol(SymbolFact::Function(callable));
+    assert_eq!(published["type_resolution"], "unpublished");
+}
+
+#[test]
 fn publishes_only_supplied_import_route_fields() {
     let mut data = ImportData::statement();
     let empty = import(

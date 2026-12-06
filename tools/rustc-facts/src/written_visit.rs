@@ -11,12 +11,12 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{
-    AmbigArg, Body, Expr, FnDecl, FnRetTy, ForeignItem, ForeignItemKind, GenericArg,
-    GenericArgsParentheses, HirId, ImplItem, ImplItemKind, Item, ItemKind, Node, Path, QPath,
-    TraitItem, TraitItemKind, Ty, TyKind, UseKind,
+    AmbigArg, AssocItemConstraintKind, Body, Expr, FnDecl, FnRetTy, ForeignItem, ForeignItemKind,
+    GenericArg, GenericArgsParentheses, GenericBound, HirId, ImplItem, ImplItemKind, Item,
+    ItemKind, Node, OpaqueTy, Path, QPath, Term, TraitItem, TraitItemKind, Ty, TyKind, UseKind,
 };
 use rustc_middle::hir::nested_filter::OnlyBodies;
-use rustc_middle::ty::TyCtxt;
+use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, sym, FileName, Span};
 
 use super::{module_of, Cause, Written};
@@ -104,6 +104,11 @@ impl Written<'_, '_> {
                 self.signature_path(path, ty.span, &text, depth)
             }
             TyKind::Never => Some(named(&text, r#"{"binding":"builtin","target":"!"}"#)),
+            TyKind::OpaqueDef(opaque) => self.signature_opaque(opaque, &text, depth),
+            // `Self::Item`, `T::Output` and `<T as Trait>::Output`: the compiler resolves them per use.
+            TyKind::Path(QPath::Resolved(Some(_), _) | QPath::TypeRelative(..)) => {
+                Some(unproven(&text, "associated_type"))
+            }
             _ => Some(unproven(&text, "unsupported_form")),
         }
     }
@@ -149,15 +154,76 @@ impl Written<'_, '_> {
         ))
     }
 
+    /// `impl Trait<A, Assoc = B>` in an argument or return position: the trait is the head, and the
+    /// written type arguments and the types of the equality constraints are the children, so that
+    /// each linked type inside stays reachable. A bound list with more than one trait is not read.
+    fn signature_opaque(&mut self, opaque: &OpaqueTy<'_>, text: &str, depth: usize) -> Option<String> {
+        let mut traits = opaque.bounds.iter().filter_map(|bound| match bound {
+            GenericBound::Trait(poly) => Some(poly),
+            _ => None,
+        });
+        let (Some(poly), None) = (traits.next(), traits.next()) else {
+            return Some(unproven(text, "unsupported_form"));
+        };
+        let path = poly.trait_ref.path;
+        let last = path.segments.last()?;
+        let sm = self.tcx.sess.source_map();
+        let head = sm
+            .span_to_snippet(path.span.with_hi(last.ident.span.hi()))
+            .ok()?;
+        let binding = self.signature_binding(path.res);
+        let head = named(&json::text(&head), &binding);
+        let mut children: Vec<&Ty<'_>> = Vec::new();
+        if let Some(args) = last.args {
+            children.extend(args.args.iter().filter_map(|arg| match arg {
+                GenericArg::Type(ty) => Some(ty.as_unambig_ty()),
+                _ => None,
+            }));
+            children.extend(args.constraints.iter().filter_map(|constraint| {
+                match constraint.kind {
+                    AssocItemConstraintKind::Equality { term: Term::Ty(ty) } => Some(ty),
+                    _ => None,
+                }
+            }));
+        }
+        let children = children
+            .into_iter()
+            .map(|child| {
+                self.signature_shape(child, child.span, depth + 1).or_else(|| {
+                    let text = sm.span_to_snippet(child.span.source_callsite()).ok()?;
+                    Some(unproven(&json::text(&text), "unsupported_form"))
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(format!(
+            r#"{{"text":{text},"head":{head},"args":[{}]}}"#,
+            children.join(",")
+        ))
+    }
+
+    /// `Self` inside an impl names the implementing type: link it like a written name.
+    fn signature_self_binding(&mut self, implementation: DefId) -> String {
+        let target = self.tcx.type_of(implementation).instantiate_identity();
+        match target.kind() {
+            ty::Adt(adt, _) => {
+                let def = adt.did();
+                self.signature_binding(Res::Def(self.tcx.def_kind(def), def))
+            }
+            _ => r#"{"binding":"unproven","cause":"unsupported_form"}"#.to_owned(),
+        }
+    }
+
     fn signature_binding(&mut self, res: Res) -> String {
         match res {
             Res::PrimTy(ty) => format!(
                 r#"{{"binding":"builtin","target":{}}}"#,
                 json::text(ty.name_str())
             ),
-            Res::Def(DefKind::TyParam, _) | Res::SelfTyParam { .. } | Res::SelfTyAlias { .. } => {
-                r#"{"binding":"unproven","cause":"hidden"}"#.to_owned()
+            Res::Def(DefKind::TyParam, _) => {
+                r#"{"binding":"unproven","cause":"generic_parameter"}"#.to_owned()
             }
+            Res::SelfTyParam { .. } => r#"{"binding":"unproven","cause":"trait_self"}"#.to_owned(),
+            Res::SelfTyAlias { alias_to, .. } => self.signature_self_binding(alias_to),
             Res::Def(
                 DefKind::Struct
                 | DefKind::Enum

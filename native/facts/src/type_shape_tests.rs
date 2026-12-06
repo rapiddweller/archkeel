@@ -68,3 +68,18 @@ fn a_form_or_a_cause_outside_the_vocabulary_is_an_error() {
             .is_err()
     );
 }
+
+#[test]
+fn the_unproven_causes_of_generics_self_and_projections_have_their_own_words() {
+    for (word, cause) in [
+        ("generic_parameter", Unproven::GenericParameter),
+        ("trait_self", Unproven::TraitSelf),
+        ("associated_type", Unproven::AssociatedType),
+    ] {
+        let binding: Binding =
+            serde_json::from_value(json!({"binding": "unproven", "cause": word})).unwrap();
+        assert_eq!(binding, Binding::Unproven { cause });
+        assert_eq!(cause.as_str(), word);
+        assert_ne!(cause, Unproven::Hidden);
+    }
+}

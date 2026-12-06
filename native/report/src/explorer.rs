@@ -7,13 +7,14 @@
 use std::collections::HashMap;
 
 use archkeel_facts::data::entry_points::EntryPoints;
+use archkeel_facts::data::CallableData;
 use archkeel_facts::envelope::{Facts, FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{
     CallOperation, DirectCall, MemberInventory, Parameter, VisibilityDetail,
 };
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::type_shape::TypeShape;
+use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::vocab::{
     ClassKind, EvidenceClass, InventoryStatus, MemberKind, MethodKind, Status,
 };
@@ -90,6 +91,10 @@ struct Symbol {
     parameters: Option<Vec<Parameter>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     signature_complete: Option<bool>,
+    /// Whether the compiler named the definition of each written type of the signature. It says
+    /// nothing about the text of the signature (`signature_complete`) and nothing about a contract.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    type_resolution: Option<TypeResolution>,
     #[serde(skip_serializing_if = "Option::is_none")]
     signature_evidence_id: Option<EvidenceId>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -112,6 +117,53 @@ struct Symbol {
     property_names: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     member_inventories: Option<Vec<Inventory>>,
+}
+
+/// How far the producer resolved the written types of one signature.
+#[derive(Clone, Copy, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum TypeResolution {
+    /// Each written type has a shape and no name in it is unproven.
+    Complete,
+    /// Each written type has a shape, and at least one name in it is unproven.
+    Partial,
+    /// The signature text is not complete, or a written type has no shape.
+    Unpublished,
+}
+
+fn unproven_name(shape: &TypeShape) -> bool {
+    match shape {
+        TypeShape::Named { binding, .. } => matches!(binding, Binding::Unproven { .. }),
+        TypeShape::Applied { head, args, .. } => {
+            unproven_name(head) || args.iter().any(unproven_name)
+        }
+        TypeShape::Collection { args, .. } => args.iter().any(unproven_name),
+        TypeShape::Union { arms, .. } => arms.iter().any(unproven_name),
+        TypeShape::Annotated { inner, .. } => unproven_name(inner),
+        TypeShape::Forward { .. } | TypeShape::Unreadable { .. } => true,
+        _ => false,
+    }
+}
+
+fn type_resolution(call: &CallableData) -> TypeResolution {
+    let written = |text: &Option<String>, shape: &Option<TypeShape>| text.is_none() || shape.is_some();
+    let shaped = call.signature_complete == Some(true)
+        && call.parameters.iter().all(|p| written(&p.annotation, &p.shape))
+        && written(&call.returns, &call.returns_shape);
+    if !shaped {
+        return TypeResolution::Unpublished;
+    }
+    let unproven = call
+        .parameters
+        .iter()
+        .filter_map(|p| p.shape.as_ref())
+        .chain(call.returns_shape.as_ref())
+        .any(unproven_name);
+    if unproven {
+        TypeResolution::Partial
+    } else {
+        TypeResolution::Complete
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -171,6 +223,7 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
         method_kind: method.and_then(|m| m.method_kind),
         parameters: method.map(|m| m.parameters.clone()),
         signature_complete: method.and_then(|m| m.signature_complete),
+        type_resolution: method.map(type_resolution),
         signature_evidence_id: method.and_then(|m| m.signature_evidence_id.clone()),
         parameter_list_evidence_id: method.and_then(|m| m.parameter_list_evidence_id.clone()),
         returns: method.map_or(Nullable::Absent, |m| {
