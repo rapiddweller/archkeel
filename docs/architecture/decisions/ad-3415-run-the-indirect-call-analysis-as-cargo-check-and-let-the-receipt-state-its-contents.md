@@ -21,9 +21,9 @@
    Receipts that are written for every unit also serve a request for fewer facts.
    Discovery (written facts requested) and Verification (not requested) then share one analysis.
    Receipts without the written facts do not serve Discovery. The analysis runs again and then serves both.
-7. The frame field `external_sites` stays in this change. Its count now shows only the library sites that `check`
-   still sees in workspace units (`check` inlines no library code, so the count is smaller). Its removal is a
-   separate change that needs an owner decision on the protocol. See "Frame and archive rules".
+7. The frame field `external_sites` is removed (`IndirectCalls`, `IndirectReport`, schema
+   `archkeel-core-frame-2`, in place: the protocol is not published). No compatibility field stays in the live
+   model. Facts 11 and old archives still read (test). This item needs the owner's approval.
 
 ## Reason
 

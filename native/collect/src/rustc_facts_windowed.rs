@@ -141,7 +141,6 @@ mod tests {
             complete: true,
             milliseconds: None,
             sites: vec![window("a.rs", 3, 4)],
-            external_sites: 0,
         };
         let configured = BTreeMap::from([(
             "default".to_owned(),
@@ -190,7 +189,6 @@ mod tests {
             complete: true,
             milliseconds: None,
             sites: vec![window("a.rs", 3, 4)],
-            external_sites: 0,
         };
         let configured = BTreeMap::from([(
             Config::Default.analysis_name(),
@@ -239,7 +237,6 @@ mod tests {
                 complete: true,
                 milliseconds: None,
                 sites: vec![call],
-                external_sites: 0,
             };
             drop_windowed(
                 &mut written,
