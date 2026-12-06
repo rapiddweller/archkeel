@@ -76,8 +76,15 @@
   font-size: 11px;
   white-space: nowrap;
 }
-/* The provenance sits next to the artifact label: one auto margin pushes both to the right. */
-#provenance { margin-inline-start: 0; }
+/* The artifact label and the provenance are two lines of one block, so the top bar keeps one row. */
+.studio-provenance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-inline-start: auto;
+}
+.studio-provenance .studio-artifact { margin: 0; }
+.studio-provenance[hidden] { display: none; }
 .studio-export {
   border-color: #d7ac7d;
   background: #d7ac7d;

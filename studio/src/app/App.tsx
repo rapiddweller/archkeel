@@ -136,12 +136,14 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
         })}
       </div>
       <span className="studio-artifact" id="artifact-banner" hidden={!target}>{targetLabel}</span>
-      <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
-        {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
-      </span>
-      <span className="studio-artifact" id="provenance" hidden={target}>
-        source commit {sourceCommit ?? "not published"} · contract revision {revision ?? "not published"}
-      </span>
+      <div className="studio-provenance" hidden={target}>
+        <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
+          {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
+        </span>
+        <span className="studio-artifact" id="provenance" hidden={target}>
+          source commit {sourceCommit ?? "not published"} · contract revision {revision ?? "not published"}
+        </span>
+      </div>
       <ExportButton text={design.exported} refusal={design.exportRefusal} />
       <details className="studio-more" id="studio-more" open={moreOpen} onToggle={event => {
         setMoreOpen(event.currentTarget.open);
