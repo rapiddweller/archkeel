@@ -1,0 +1,4745 @@
+{
+ "crates": {
+  "archkeel-build-support": {
+   "authorized_entries": 2,
+   "authorized_distinct_names": 2,
+   "public_symbols": 2,
+   "public_modules": 0,
+   "by_kind": {
+    "function": 2
+   },
+   "redundant_at": {},
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 2,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-collect": {
+   "authorized_entries": 15,
+   "authorized_distinct_names": 15,
+   "public_symbols": 16,
+   "public_modules": 0,
+   "by_kind": {
+    "struct": 9,
+    "function": 4,
+    "enum": 3
+   },
+   "redundant_at": {},
+   "test_only_at": {
+    "check": "native/collect/src/producer.rs:128"
+   },
+   "A_used_in_production_by_other_crates": 15,
+   "B_used_only_in_tests": 1,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [
+    "check"
+   ],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-contract": {
+   "authorized_entries": 108,
+   "authorized_distinct_names": 107,
+   "public_symbols": 115,
+   "public_modules": 3,
+   "by_kind": {
+    "enum": 36,
+    "constant": 5,
+    "function": 26,
+    "struct": 47,
+    "trait": 1
+   },
+   "redundant_at": {
+    "declared_budgets": "native/contract/src/policy/scope.rs:49",
+    "canonical_bytes": "native/contract/src/canonical.rs:21",
+    "declared_premises": "native/contract/src/document.rs:103",
+    "NodeField": "native/contract/src/node.rs:140",
+    "parse_node": "native/contract/src/node_parse.rs:22",
+    "serialize_node": "native/contract/src/node_write.rs:16"
+   },
+   "test_only_at": {
+    "ProjectionStatus": "native/contract/src/node.rs:125",
+    "assemble_tree": "native/contract/src/policy/tree.rs:132",
+    "NodeObject": "native/contract/src/node.rs:114",
+    "NODE_FIELDS": "native/contract/src/node.rs:171"
+   },
+   "A_used_in_production_by_other_crates": 89,
+   "B_used_only_in_tests": 4,
+   "C_unused_but_needed_through_other_types": 16,
+   "D_redundant_exports": 6,
+   "redundant_names": [
+    "NodeField",
+    "canonical_bytes",
+    "declared_budgets",
+    "declared_premises",
+    "parse_node",
+    "serialize_node"
+   ],
+   "redundant_functions": [
+    "canonical_bytes",
+    "declared_budgets",
+    "declared_premises",
+    "parse_node",
+    "serialize_node"
+   ],
+   "test_only": [
+    "NODE_FIELDS",
+    "NodeObject",
+    "ProjectionStatus",
+    "assemble_tree"
+   ],
+   "needed_never_used": [
+    "BaselineError",
+    "BaselineFingerprint",
+    "Clipped",
+    "ContractRevision",
+    "ErrorKind",
+    "FieldPresence",
+    "FileSource",
+    "IssueKind",
+    "NameBudgetKind",
+    "NodePresence",
+    "ParseError",
+    "RequirementPresence",
+    "ReviewedSite",
+    "ScanScope",
+    "SourceProblem",
+    "TreeIssue"
+   ],
+   "methods_public_inherent": null
+  },
+  "archkeel-core": {
+   "authorized_entries": 71,
+   "authorized_distinct_names": 68,
+   "note": "no library target"
+  },
+  "archkeel-dart-collector": {
+   "authorized_entries": 59,
+   "authorized_distinct_names": 55,
+   "public_symbols": 5,
+   "public_modules": 0,
+   "by_kind": {
+    "function": 4,
+    "constant": 1
+   },
+   "redundant_at": {
+    "decode": "native/dart/src/import_survey/reply.rs:39"
+   },
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 4,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 1,
+   "redundant_names": [
+    "decode"
+   ],
+   "redundant_functions": [
+    "decode"
+   ],
+   "test_only": [],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-dart-grammar": {
+   "authorized_entries": 1,
+   "authorized_distinct_names": 1,
+   "public_symbols": 1,
+   "public_modules": 0,
+   "by_kind": {
+    "constant": 1
+   },
+   "redundant_at": {},
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 1,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-eval": {
+   "authorized_entries": 133,
+   "authorized_distinct_names": 86,
+   "public_symbols": 45,
+   "public_modules": 0,
+   "by_kind": {
+    "struct": 24,
+    "enum": 11,
+    "function": 10
+   },
+   "redundant_at": {
+    "evaluate_tree": "native/eval/src/lib.rs:251"
+   },
+   "test_only_at": {
+    "evaluate": "native/eval/src/lib.rs:162"
+   },
+   "A_used_in_production_by_other_crates": 37,
+   "B_used_only_in_tests": 1,
+   "C_unused_but_needed_through_other_types": 6,
+   "D_redundant_exports": 1,
+   "redundant_names": [
+    "evaluate_tree"
+   ],
+   "redundant_functions": [
+    "evaluate_tree"
+   ],
+   "test_only": [
+    "evaluate"
+   ],
+   "needed_never_used": [
+    "ApprovalRejection",
+    "Direction",
+    "OversizedFile",
+    "RunGap",
+    "ScopeComplete",
+    "SystemOutcome"
+   ],
+   "methods_public_inherent": null
+  },
+  "archkeel-facts": {
+   "authorized_entries": 211,
+   "authorized_distinct_names": 206,
+   "public_symbols": 229,
+   "public_modules": 27,
+   "by_kind": {
+    "enum": 86,
+    "struct": 109,
+    "type_alias": 7,
+    "function": 19,
+    "trait": 3,
+    "constant": 4,
+    "macro": 1
+   },
+   "redundant_at": {
+    "SavedFacts": "native/facts/src/envelope.rs:62"
+   },
+   "test_only_at": {
+    "UnknownDirty": "native/facts/src/envelope/source.rs:88",
+    "ConstructCapability": "native/facts/src/envelope.rs:265"
+   },
+   "A_used_in_production_by_other_crates": 195,
+   "B_used_only_in_tests": 2,
+   "C_unused_but_needed_through_other_types": 31,
+   "D_redundant_exports": 1,
+   "redundant_names": [
+    "SavedFacts"
+   ],
+   "redundant_functions": [],
+   "test_only": [
+    "ConstructCapability",
+    "UnknownDirty"
+   ],
+   "needed_never_used": [
+    "BindingData",
+    "BindingFact",
+    "BindingScope",
+    "CallArgument",
+    "CallBinding",
+    "CallBindingProof",
+    "Condition",
+    "ContextmanagerAbc",
+    "ContextmanagerPartial",
+    "ContextmanagerSignature",
+    "EffectiveReturn",
+    "EntityFact",
+    "EntityKind",
+    "ExpressionKind",
+    "GenericBase",
+    "GuardBooleanMember",
+    "GuardedEffect",
+    "Literal",
+    "NumericOperandData",
+    "Proof",
+    "PropertyBinding",
+    "PythonVersion",
+    "ReasonCode",
+    "ReceiverBinding",
+    "RegisteredConstruct",
+    "SourceFileFact",
+    "SourceRoleData",
+    "StoredFieldWrite",
+    "TransferKind",
+    "UnusedBindingData",
+    "Visibility"
+   ],
+   "methods_public_inherent": null
+  },
+  "archkeel-model": {
+   "authorized_entries": 204,
+   "authorized_distinct_names": 123,
+   "public_symbols": 87,
+   "public_modules": 1,
+   "by_kind": {
+    "struct": 45,
+    "function": 19,
+    "enum": 22,
+    "type_alias": 1
+   },
+   "redundant_at": {},
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 84,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 3,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [],
+   "needed_never_used": [
+    "Dynamic",
+    "Observed",
+    "WindowOrigin"
+   ],
+   "methods_public_inherent": null
+  },
+  "archkeel-pytext": {
+   "authorized_entries": 3,
+   "authorized_distinct_names": 3,
+   "public_symbols": 3,
+   "public_modules": 0,
+   "by_kind": {
+    "function": 3
+   },
+   "redundant_at": {},
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 3,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-python-collector": {
+   "authorized_entries": 77,
+   "authorized_distinct_names": 73,
+   "public_symbols": 8,
+   "public_modules": 0,
+   "by_kind": {
+    "function": 4,
+    "struct": 1,
+    "enum": 1,
+    "constant": 2
+   },
+   "redundant_at": {
+    "compressed_reply": "native/python/src/lib.rs:69"
+   },
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 7,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 1,
+   "redundant_names": [
+    "compressed_reply"
+   ],
+   "redundant_functions": [
+    "compressed_reply"
+   ],
+   "test_only": [],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-report": {
+   "authorized_entries": 56,
+   "authorized_distinct_names": 33,
+   "public_symbols": 21,
+   "public_modules": 0,
+   "by_kind": {
+    "function": 7,
+    "struct": 11,
+    "enum": 2,
+    "type_alias": 1
+   },
+   "redundant_at": {
+    "construct_row": "native/report/src/construct.rs:11"
+   },
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 19,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 1,
+   "D_redundant_exports": 1,
+   "redundant_names": [
+    "construct_row"
+   ],
+   "redundant_functions": [
+    "construct_row"
+   ],
+   "test_only": [],
+   "needed_never_used": [
+    "EngineFrame"
+   ],
+   "methods_public_inherent": null
+  },
+  "archkeel-rust-collector": {
+   "authorized_entries": 128,
+   "authorized_distinct_names": 113,
+   "public_symbols": 9,
+   "public_modules": 2,
+   "by_kind": {
+    "struct": 3,
+    "type_alias": 1,
+    "function": 4,
+    "constant": 1
+   },
+   "redundant_at": {
+    "Expected": "native/rust/src/type_reach.rs:28",
+    "Announced": "native/rust/src/type_reach.rs:212",
+    "Facts": "native/rust/src/type_reach_facts.rs:15"
+   },
+   "test_only_at": {
+    "encoded_reply": "native/rust/src/lib.rs:73"
+   },
+   "A_used_in_production_by_other_crates": 5,
+   "B_used_only_in_tests": 1,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 3,
+   "redundant_names": [
+    "Announced",
+    "Expected",
+    "Facts"
+   ],
+   "redundant_functions": [],
+   "test_only": [
+    "encoded_reply"
+   ],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-snapshot": {
+   "authorized_entries": 17,
+   "authorized_distinct_names": 17,
+   "public_symbols": 19,
+   "public_modules": 2,
+   "by_kind": {
+    "function": 10,
+    "constant": 3,
+    "enum": 4,
+    "struct": 2
+   },
+   "redundant_at": {},
+   "test_only_at": {},
+   "A_used_in_production_by_other_crates": 17,
+   "B_used_only_in_tests": 0,
+   "C_unused_but_needed_through_other_types": 2,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [],
+   "needed_never_used": [
+    "WorkLimit",
+    "WorkScope"
+   ],
+   "methods_public_inherent": null
+  },
+  "archkeel-store": {
+   "authorized_entries": 8,
+   "authorized_distinct_names": 8,
+   "public_symbols": 9,
+   "public_modules": 0,
+   "by_kind": {
+    "function": 7,
+    "struct": 1,
+    "trait": 1
+   },
+   "redundant_at": {},
+   "test_only_at": {
+    "save_reply": "native/store/src/lib.rs:93",
+    "ingest_reply": "native/store/src/lib.rs:71"
+   },
+   "A_used_in_production_by_other_crates": 7,
+   "B_used_only_in_tests": 2,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [
+    "ingest_reply",
+    "save_reply"
+   ],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-typescript-collector": {
+   "authorized_entries": 101,
+   "authorized_distinct_names": 98,
+   "public_symbols": 4,
+   "public_modules": 0,
+   "by_kind": {
+    "function": 3,
+    "constant": 1
+   },
+   "redundant_at": {},
+   "test_only_at": {
+    "reply": "native/typescript/src/collect.rs:51"
+   },
+   "A_used_in_production_by_other_crates": 3,
+   "B_used_only_in_tests": 1,
+   "C_unused_but_needed_through_other_types": 0,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [
+    "reply"
+   ],
+   "needed_never_used": [],
+   "methods_public_inherent": null
+  },
+  "archkeel-wire": {
+   "authorized_entries": 13,
+   "authorized_distinct_names": 13,
+   "public_symbols": 12,
+   "public_modules": 4,
+   "by_kind": {
+    "function": 6,
+    "struct": 5,
+    "trait": 1
+   },
+   "redundant_at": {},
+   "test_only_at": {
+    "decode": "native/wire/src/request.rs:13",
+    "decode_rust": "native/wire/src/request.rs:18"
+   },
+   "A_used_in_production_by_other_crates": 7,
+   "B_used_only_in_tests": 2,
+   "C_unused_but_needed_through_other_types": 3,
+   "D_redundant_exports": 0,
+   "redundant_names": [],
+   "redundant_functions": [],
+   "test_only": [
+    "decode",
+    "decode_rust"
+   ],
+   "needed_never_used": [
+    "RecordWriter",
+    "Sections",
+    "TypedSections"
+   ],
+   "methods_public_inherent": null
+  }
+ },
+ "edges": {
+  "archkeel-collect -> archkeel-dart-collector": {
+   "cargo": "normal",
+   "prod_symbols": 4,
+   "test_symbols": 1,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-collect -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 65,
+   "test_symbols": 84,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 50,
+   "example_deep_path": [
+    "native/collect/src/dart.rs:7",
+    "envelope::source_digest::Reply"
+   ]
+  },
+  "archkeel-collect -> archkeel-pytext": {
+   "cargo": "normal",
+   "prod_symbols": 1,
+   "test_symbols": 0,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-collect -> archkeel-python-collector": {
+   "cargo": "normal",
+   "prod_symbols": 7,
+   "test_symbols": 2,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-collect -> archkeel-rust-collector": {
+   "cargo": "normal",
+   "prod_symbols": 6,
+   "test_symbols": 3,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-collect -> archkeel-snapshot": {
+   "cargo": "normal",
+   "prod_symbols": 6,
+   "test_symbols": 2,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 5,
+   "example_deep_path": [
+    "native/collect/src/run.rs:139",
+    "paths::within"
+   ]
+  },
+  "archkeel-collect -> archkeel-store": {
+   "cargo": "normal",
+   "prod_symbols": 3,
+   "test_symbols": 4,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-collect -> archkeel-typescript-collector": {
+   "cargo": "normal",
+   "prod_symbols": 3,
+   "test_symbols": 2,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-core -> archkeel-build-support": {
+   "cargo": "normal",
+   "prod_symbols": 2,
+   "test_symbols": 0,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-core -> archkeel-collect": {
+   "cargo": "normal",
+   "prod_symbols": 19,
+   "test_symbols": 4,
+   "grants": 5,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-core -> archkeel-contract": {
+   "cargo": "normal",
+   "prod_symbols": 48,
+   "test_symbols": 13,
+   "grants": 7,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 11,
+   "example_deep_path": [
+    "native/core/src/baseline.rs:19",
+    "policy::budget_word::BaselineBudget::BaselineRole::ValidationBaseline"
+   ]
+  },
+  "archkeel-core -> archkeel-eval": {
+   "cargo": "normal",
+   "prod_symbols": 10,
+   "test_symbols": 5,
+   "grants": 5,
+   "grants_into_non_root_parts": 1,
+   "non_root_grant_targets": [
+    "COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-core -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 25,
+   "test_symbols": 31,
+   "grants": 8,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 29,
+   "example_deep_path": [
+    "native/core/src/rules.rs:10",
+    "reason::GapKind"
+   ]
+  },
+  "archkeel-core -> archkeel-model": {
+   "cargo": "normal",
+   "prod_symbols": 22,
+   "test_symbols": 14,
+   "grants": 17,
+   "grants_into_non_root_parts": 10,
+   "non_root_grant_targets": [
+    "COMP-NATIVE-MODEL-GRAPH",
+    "COMP-NATIVE-MODEL-PROOF",
+    "COMP-NATIVE-MODEL-RUN",
+    "COMP-NATIVE-MODEL-TERMS"
+   ],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-core -> archkeel-report": {
+   "cargo": "normal",
+   "prod_symbols": 22,
+   "test_symbols": 4,
+   "grants": 8,
+   "grants_into_non_root_parts": 3,
+   "non_root_grant_targets": [
+    "COMP-NATIVE-REPORT-CHECK",
+    "COMP-NATIVE-REPORT-RULING"
+   ],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-core -> archkeel-rust-collector": {
+   "cargo": "dev",
+   "prod_symbols": 0,
+   "test_symbols": 2,
+   "grants": 0,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-core -> archkeel-store": {
+   "cargo": "normal",
+   "prod_symbols": 5,
+   "test_symbols": 5,
+   "grants": 5,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-dart-collector -> archkeel-build-support": {
+   "cargo": "build",
+   "prod_symbols": 1,
+   "test_symbols": 0,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-dart-collector -> archkeel-dart-grammar": {
+   "cargo": "normal",
+   "prod_symbols": 1,
+   "test_symbols": 1,
+   "grants": 2,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-dart-collector -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 46,
+   "test_symbols": 15,
+   "grants": 5,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 37,
+   "example_deep_path": [
+    "native/dart/src/records.rs:16",
+    "data::GapData"
+   ]
+  },
+  "archkeel-dart-collector -> archkeel-pytext": {
+   "cargo": "normal",
+   "prod_symbols": 1,
+   "test_symbols": 1,
+   "grants": 3,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-dart-collector -> archkeel-snapshot": {
+   "cargo": "normal",
+   "prod_symbols": 9,
+   "test_symbols": 4,
+   "grants": 4,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 4,
+   "example_deep_path": [
+    "native/dart/src/discover.rs:12",
+    "paths::normpath"
+   ]
+  },
+  "archkeel-dart-collector -> archkeel-wire": {
+   "cargo": "normal",
+   "prod_symbols": 6,
+   "test_symbols": 1,
+   "grants": 2,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 4,
+   "example_deep_path": [
+    "native/dart/src/import_survey/reply.rs:14",
+    "protocol::Version"
+   ]
+  },
+  "archkeel-eval -> archkeel-contract": {
+   "cargo": "normal",
+   "prod_symbols": 57,
+   "test_symbols": 17,
+   "grants": 4,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 3,
+   "example_deep_path": [
+    "native/eval/src/window_approval.rs:9",
+    "window_patterns::OperationWitness::WindowKind::WindowPattern"
+   ]
+  },
+  "archkeel-eval -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 28,
+   "test_symbols": 33,
+   "grants": 4,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 40,
+   "example_deep_path": [
+    "native/eval/src/requires_written.rs:10",
+    "door::Binding"
+   ]
+  },
+  "archkeel-eval -> archkeel-model": {
+   "cargo": "normal",
+   "prod_symbols": 70,
+   "test_symbols": 28,
+   "grants": 18,
+   "grants_into_non_root_parts": 14,
+   "non_root_grant_targets": [
+    "COMP-NATIVE-MODEL-GRAPH",
+    "COMP-NATIVE-MODEL-MATCH",
+    "COMP-NATIVE-MODEL-PROOF",
+    "COMP-NATIVE-MODEL-RUN",
+    "COMP-NATIVE-MODEL-SELECTION",
+    "COMP-NATIVE-MODEL-TERMS"
+   ],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-eval -> archkeel-store": {
+   "cargo": "dev",
+   "prod_symbols": 0,
+   "test_symbols": 3,
+   "grants": 0,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-model -> archkeel-contract": {
+   "cargo": "normal",
+   "prod_symbols": 26,
+   "test_symbols": 15,
+   "grants": 7,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 2,
+   "example_deep_path": [
+    "native/model/src/tree.rs:16",
+    "policy::clip_inside"
+   ]
+  },
+  "archkeel-model -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 85,
+   "test_symbols": 49,
+   "grants": 7,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 98,
+   "example_deep_path": [
+    "native/model/src/coverage.rs:20",
+    "data::GapData"
+   ]
+  },
+  "archkeel-model -> archkeel-store": {
+   "cargo": "normal",
+   "prod_symbols": 2,
+   "test_symbols": 1,
+   "grants": 3,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-python-collector -> archkeel-build-support": {
+   "cargo": "build",
+   "prod_symbols": 1,
+   "test_symbols": 0,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-python-collector -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 115,
+   "test_symbols": 41,
+   "grants": 10,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 171,
+   "example_deep_path": [
+    "native/python/src/claims.rs:14",
+    "data::CallData"
+   ]
+  },
+  "archkeel-python-collector -> archkeel-pytext": {
+   "cargo": "normal",
+   "prod_symbols": 1,
+   "test_symbols": 0,
+   "grants": 2,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-python-collector -> archkeel-snapshot": {
+   "cargo": "normal",
+   "prod_symbols": 6,
+   "test_symbols": 3,
+   "grants": 6,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 3,
+   "example_deep_path": [
+    "native/python/src/discover.rs:17",
+    "paths::join"
+   ]
+  },
+  "archkeel-python-collector -> archkeel-wire": {
+   "cargo": "normal",
+   "prod_symbols": 7,
+   "test_symbols": 1,
+   "grants": 2,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 4,
+   "example_deep_path": [
+    "native/python/src/reply.rs:23",
+    "protocol::reply_version"
+   ]
+  },
+  "archkeel-report -> archkeel-contract": {
+   "cargo": "normal",
+   "prod_symbols": 5,
+   "test_symbols": 6,
+   "grants": 3,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 2,
+   "example_deep_path": [
+    "native/report/src/ruling_rows.rs:9",
+    "fixed_runtime_load::FixedRuntimeLoadRule"
+   ]
+  },
+  "archkeel-report -> archkeel-eval": {
+   "cargo": "normal",
+   "prod_symbols": 29,
+   "test_symbols": 10,
+   "grants": 9,
+   "grants_into_non_root_parts": 4,
+   "non_root_grant_targets": [
+    "COMP-NATIVE-EVAL-DECIDE",
+    "COMP-NATIVE-EVAL-VIOLATION"
+   ],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-report -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 39,
+   "test_symbols": 6,
+   "grants": 6,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 22,
+   "example_deep_path": [
+    "native/report/src/html_atlas_levels.rs:121",
+    "identity::readable"
+   ]
+  },
+  "archkeel-report -> archkeel-model": {
+   "cargo": "normal",
+   "prod_symbols": 35,
+   "test_symbols": 9,
+   "grants": 12,
+   "grants_into_non_root_parts": 7,
+   "non_root_grant_targets": [
+    "COMP-NATIVE-MODEL-GRAPH",
+    "COMP-NATIVE-MODEL-PROOF",
+    "COMP-NATIVE-MODEL-RUN",
+    "COMP-NATIVE-MODEL-TERMS"
+   ],
+   "paths_with_a_module_segment": 1,
+   "example_deep_path": [
+    "native/report/src/topology_projection.rs:13",
+    "tree::ComponentRelationship"
+   ]
+  },
+  "archkeel-report -> archkeel-store": {
+   "cargo": "dev",
+   "prod_symbols": 0,
+   "test_symbols": 2,
+   "grants": 0,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-rust-collector -> archkeel-build-support": {
+   "cargo": "build",
+   "prod_symbols": 1,
+   "test_symbols": 0,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-rust-collector -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 80,
+   "test_symbols": 33,
+   "grants": 6,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 76,
+   "example_deep_path": [
+    "native/rust/src/edges.rs:10",
+    "data::ImportData"
+   ]
+  },
+  "archkeel-rust-collector -> archkeel-snapshot": {
+   "cargo": "normal",
+   "prod_symbols": 8,
+   "test_symbols": 4,
+   "grants": 6,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 10,
+   "example_deep_path": [
+    "native/rust/src/crates.rs:18",
+    "paths::dirname::join"
+   ]
+  },
+  "archkeel-rust-collector -> archkeel-wire": {
+   "cargo": "normal",
+   "prod_symbols": 6,
+   "test_symbols": 4,
+   "grants": 2,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 4,
+   "example_deep_path": [
+    "native/rust/src/lib.rs:59",
+    "protocol::Version"
+   ]
+  },
+  "archkeel-store -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 58,
+   "test_symbols": 30,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 32,
+   "example_deep_path": [
+    "native/store/src/call_witnesses.rs:9",
+    "envelope::DirectCall::Facts::ProtocolVersion::Target"
+   ]
+  },
+  "archkeel-typescript-collector -> archkeel-build-support": {
+   "cargo": "build",
+   "prod_symbols": 1,
+   "test_symbols": 0,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-typescript-collector -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 47,
+   "test_symbols": 12,
+   "grants": 5,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 40,
+   "example_deep_path": [
+    "native/typescript/src/page_loads.rs:9",
+    "data::RuntimeSite"
+   ]
+  },
+  "archkeel-typescript-collector -> archkeel-pytext": {
+   "cargo": "normal",
+   "prod_symbols": 0,
+   "test_symbols": 0,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 0,
+   "example_deep_path": null
+  },
+  "archkeel-typescript-collector -> archkeel-snapshot": {
+   "cargo": "normal",
+   "prod_symbols": 10,
+   "test_symbols": 3,
+   "grants": 4,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 19,
+   "example_deep_path": [
+    "native/typescript/src/page_loads.rs:12",
+    "paths::dirname::is_outside::join::within"
+   ]
+  },
+  "archkeel-typescript-collector -> archkeel-wire": {
+   "cargo": "normal",
+   "prod_symbols": 6,
+   "test_symbols": 4,
+   "grants": 3,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 5,
+   "example_deep_path": [
+    "native/typescript/src/records.rs:14",
+    "protocol::Version"
+   ]
+  },
+  "archkeel-wire -> archkeel-facts": {
+   "cargo": "normal",
+   "prod_symbols": 28,
+   "test_symbols": 25,
+   "grants": 1,
+   "grants_into_non_root_parts": 0,
+   "non_root_grant_targets": [],
+   "paths_with_a_module_segment": 5,
+   "example_deep_path": [
+    "native/wire/src/request.rs:8",
+    "request::DartRequest::PythonRequest::Request::RustRequest::TypeScriptRequest"
+   ]
+  }
+ },
+ "root_part": {
+  "archkeel-facts": "COMP-NATIVE-FACTS",
+  "archkeel-snapshot": "COMP-NATIVE-SNAPSHOT",
+  "archkeel-wire": "COMP-NATIVE-WIRE",
+  "archkeel-store": "COMP-NATIVE-STORE",
+  "archkeel-contract": "COMP-NATIVE-CONTRACT",
+  "archkeel-model": "COMP-NATIVE-MODEL",
+  "archkeel-eval": "COMP-NATIVE-EVAL",
+  "archkeel-report": "COMP-NATIVE-REPORT",
+  "archkeel-core": "COMP-NATIVE-CORE",
+  "archkeel-collect": "COMP-NATIVE-COLLECT",
+  "archkeel-build-support": "COMP-NATIVE-BUILD",
+  "archkeel-pytext": "COMP-NATIVE-PYTEXT",
+  "archkeel-dart-grammar": "COMP-NATIVE-DART-GRAMMAR",
+  "archkeel-dart-collector": "COMP-NATIVE-DART-ENTRY",
+  "archkeel-typescript-collector": "COMP-NATIVE-TS-ENTRY",
+  "archkeel-rust-collector": "COMP-NATIVE-RS-ENTRY",
+  "archkeel-python-collector": "COMP-NATIVE-PY-ENTRY"
+ },
+ "grants_detail": [
+  {
+   "source": "COMP-NATIVE-WIRE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Capabilities",
+    "Coverage",
+    "DartRequest",
+    "Evidence",
+    "Facts",
+    "FileFact",
+    "FileMeasures",
+    "GapFact",
+    "Input",
+    "IntoSection",
+    "NoEntries",
+    "ProtocolVersion",
+    "Provenance",
+    "PythonRequest",
+    "Record",
+    "Reply",
+    "Request",
+    "RustRequest",
+    "Section",
+    "Source",
+    "State",
+    "Target",
+    "TypeScriptRequest",
+    "Validation",
+    "Version",
+    "reply_version"
+   ],
+   "observed_other_parts": [
+    "protocol->None",
+    "request->None"
+   ],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-STORE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "AnalysisCapabilities",
+    "Area",
+    "CallFact",
+    "CommonData",
+    "ConstructFact",
+    "ConstructForm",
+    "ConstructSupport",
+    "Coverage",
+    "DirectCall",
+    "Evidence",
+    "EvidenceClass",
+    "EvidenceFacts",
+    "EvidenceId",
+    "FactData",
+    "FactId",
+    "Facts",
+    "Fields",
+    "FileFact",
+    "GapFact",
+    "ImportFact",
+    "InterfaceNeed",
+    "IntoSection",
+    "InventoryStatus",
+    "LimitSupport",
+    "MemberKind",
+    "ModuleName",
+    "Named",
+    "Nullable",
+    "Operation",
+    "OwnedFile",
+    "Profile",
+    "ProtocolVersion",
+    "Record",
+    "ReferenceFact",
+    "Registered",
+    "Reply",
+    "ResolutionDimension",
+    "Role",
+    "SDK_LIBRARIES",
+    "STANDARD_LIBRARY",
+    "SavedReply",
+    "Section",
+    "SelectorData",
+    "SelectorRole",
+    "Status",
+    "SymbolFact",
+    "Target",
+    "Use",
+    "Validation",
+    "inside",
+    "library_family",
+    "versioned_owner"
+   ],
+   "observed_other_parts": [
+    "Complete->None",
+    "Fact->None",
+    "Local->None",
+    "Partial->None",
+    "Unverified->None",
+    "fields->None"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-MODEL",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-TERMS",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "RuleKind"
+   ],
+   "observed_other_parts": [],
+   "source_files": 8
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-GRAPH",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "BudgetName",
+    "Component",
+    "EntityKind",
+    "ModifierKind",
+    "ParameterKind",
+    "PublicItemKind",
+    "RelationshipKind",
+    "ResolutionKind",
+    "TrojanHorseReach",
+    "VisibilityBasis",
+    "VisibilityKind"
+   ],
+   "observed_other_parts": [],
+   "source_files": 27
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-RUN",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Component",
+    "Contract",
+    "ContractTree",
+    "InsideMount",
+    "Package",
+    "clip_inside"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-MATCH",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Component"
+   ],
+   "observed_other_parts": [],
+   "source_files": 5
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-PROOF",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "PREMISE_NAMES",
+    "PremiseName",
+    "assumption_words",
+    "premise_word"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-UML",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Entity",
+    "EntityKind",
+    "PresenceKind",
+    "Target",
+    "bare_reference",
+    "merge_targets"
+   ],
+   "observed_other_parts": [],
+   "source_files": 5
+  },
+  {
+   "source": "COMP-NATIVE-MODEL",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-GRAPH",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Ingested",
+    "standard_library"
+   ],
+   "observed_other_parts": [],
+   "source_files": 27
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-RUN",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Ingested"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-MODEL",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-TERMS",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Coverage",
+    "GapData",
+    "GapEffect",
+    "GapFact",
+    "GapKind",
+    "Record",
+    "RefusalCause",
+    "ResolutionDimension",
+    "RouteWithheld",
+    "UnresolvedCause"
+   ],
+   "observed_other_parts": [],
+   "source_files": 8
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-GRAPH",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "AnalysisCapabilities",
+    "Binding",
+    "CallData",
+    "CallFact",
+    "CallableData",
+    "ClassData",
+    "ClassKind",
+    "CommonData",
+    "ConstructFact",
+    "ConstructSupport",
+    "Construction",
+    "Coverage",
+    "DefinitionContext",
+    "Dirty",
+    "EvidenceId",
+    "ExcludedSource",
+    "FactData",
+    "FactId",
+    "Facts",
+    "FileFact",
+    "FileSizeInventory",
+    "GapEffect",
+    "GapFact",
+    "GapKind",
+    "ImportFact",
+    "IndirectCalls",
+    "IndirectSite",
+    "InventoryStatus",
+    "Kind",
+    "MemberInventory",
+    "MemberKind",
+    "MethodKind",
+    "ModuleName",
+    "Nullable",
+    "PageLoad",
+    "Parameter",
+    "Part",
+    "PlatformGap",
+    "ProfileLimits",
+    "Record",
+    "ReferenceData",
+    "ReferenceFact",
+    "RequirementState",
+    "ResolutionDimension",
+    "ResultBinding",
+    "Role",
+    "RouteWithheld",
+    "Runtime",
+    "RuntimeSite",
+    "RuntimeSiteKind",
+    "ScopeStates",
+    "Section",
+    "SelectorData",
+    "SignalData",
+    "Site",
+    "SiteNamespace",
+    "Status",
+    "SymbolCategory",
+    "SymbolFact",
+    "Target",
+    "TargetMarks",
+    "TargetSource",
+    "TrojanHorseForm",
+    "Unavailability",
+    "Use",
+    "ValueData",
+    "VisibilityDetail",
+    "WrittenSites",
+    "evidence_id",
+    "sha256_hex",
+    "stable_id"
+   ],
+   "observed_other_parts": [
+    "CallbackHandover->None",
+    "Imports->None",
+    "matches_labels->None"
+   ],
+   "source_files": 27
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-RUN",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ExcludedSource",
+    "Facts",
+    "FileSizes",
+    "IndirectCalls",
+    "PageLoad",
+    "PageLoadTarget",
+    "PageWrite",
+    "PlatformGap",
+    "RuntimeSiteKind",
+    "Target",
+    "sha256_hex"
+   ],
+   "observed_other_parts": [
+    "CollectionGap->None"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-MATCH",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Binding",
+    "RouteWithheld",
+    "UnresolvedCause",
+    "Use"
+   ],
+   "observed_other_parts": [
+    "AmbiguousReexport->None",
+    "TypeCheckingReexport->None",
+    "UncertainHop->None"
+   ],
+   "source_files": 5
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-PROOF",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CollectionState",
+    "GapEffect"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-MODEL-UML",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "UnresolvedCause"
+   ],
+   "observed_other_parts": [],
+   "source_files": 5
+  },
+  {
+   "source": "COMP-NATIVE-EVAL",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "Model->COMP-NATIVE-MODEL-RUN",
+    "ModelTree->COMP-NATIVE-MODEL-RUN",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "UmlTarget->COMP-NATIVE-MODEL-UML"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-EVAL",
+   "target": "COMP-NATIVE-MODEL-RUN",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Model",
+    "ModelTree"
+   ],
+   "observed_other_parts": [
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "UmlTarget->COMP-NATIVE-MODEL-UML"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-EVAL",
+   "target": "COMP-NATIVE-MODEL-PROOF",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "Model->COMP-NATIVE-MODEL-RUN",
+    "ModelTree->COMP-NATIVE-MODEL-RUN",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "UmlTarget->COMP-NATIVE-MODEL-UML"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-VIOLATION",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Import->COMP-NATIVE-MODEL-GRAPH",
+    "Module->COMP-NATIVE-MODEL-GRAPH",
+    "ModuleId->COMP-NATIVE-MODEL-TERMS",
+    "Reason->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-VIOLATION",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Import",
+    "Module"
+   ],
+   "observed_other_parts": [
+    "ModuleId->COMP-NATIVE-MODEL-TERMS",
+    "Reason->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "ConstructSite->COMP-NATIVE-MODEL-GRAPH",
+    "Constructs->COMP-NATIVE-MODEL-GRAPH",
+    "DoorInventory->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ConstructSite",
+    "Constructs",
+    "DoorInventory",
+    "Graph",
+    "Import",
+    "Level",
+    "OwnedImport",
+    "PairGap",
+    "Producer",
+    "PublicItem",
+    "Resolved",
+    "TrojanHorseProblem",
+    "claims",
+    "in_scope",
+    "owner_of"
+   ],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "HeldImport->COMP-NATIVE-MODEL-TERMS",
+    "Hygiene->COMP-NATIVE-MODEL-TERMS",
+    "Input->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-MODEL-RUN",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Model",
+    "ModelTree"
+   ],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "ConstructSite->COMP-NATIVE-MODEL-GRAPH",
+    "Constructs->COMP-NATIVE-MODEL-GRAPH",
+    "DoorInventory->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-MODEL-MATCH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ComponentCycle",
+    "Link",
+    "WrittenCrossing",
+    "WrittenRoute",
+    "cycle_path",
+    "cycles_of_components",
+    "shortest_import_chains",
+    "withheld_cause",
+    "withheld_hops"
+   ],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "ConstructSite->COMP-NATIVE-MODEL-GRAPH",
+    "Constructs->COMP-NATIVE-MODEL-GRAPH",
+    "DoorInventory->COMP-NATIVE-MODEL-GRAPH",
+    "Graph->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-MODEL-PROOF",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "ConstructSite->COMP-NATIVE-MODEL-GRAPH",
+    "Constructs->COMP-NATIVE-MODEL-GRAPH",
+    "DoorInventory->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-MODEL-TERMS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Cause",
+    "ComponentId",
+    "HeldImport",
+    "Hygiene",
+    "Input",
+    "InterfaceGap",
+    "Part",
+    "Reason"
+   ],
+   "observed_other_parts": [
+    "ComponentCycle->COMP-NATIVE-MODEL-MATCH",
+    "ConstructSite->COMP-NATIVE-MODEL-GRAPH",
+    "Constructs->COMP-NATIVE-MODEL-GRAPH",
+    "DoorInventory->COMP-NATIVE-MODEL-GRAPH",
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Import->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "Doubt->COMP-NATIVE-MODEL-TERMS",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-MODEL-PROOF",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "PremiseKind",
+    "UsedPremise"
+   ],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "Doubt->COMP-NATIVE-MODEL-TERMS",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-MODEL-RUN",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Model",
+    "ModelTree"
+   ],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "Doubt->COMP-NATIVE-MODEL-TERMS",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Applied",
+    "FixedRuntimeLoad",
+    "Graph",
+    "Import",
+    "PairGap",
+    "Producer",
+    "PublicItem",
+    "ReachEvidence",
+    "Resolved",
+    "RuntimeObservation",
+    "Settings",
+    "SymbolEntity",
+    "SymbolSignature",
+    "Symbols",
+    "TrojanHorse",
+    "TrojanHorseProblem",
+    "TrojanHorses",
+    "Window",
+    "claims",
+    "in_scope",
+    "nearby_reach_sites",
+    "owner_of",
+    "reach_sites",
+    "symbol_module_id"
+   ],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "Doubt->COMP-NATIVE-MODEL-TERMS",
+    "Held->COMP-NATIVE-MODEL-TERMS",
+    "Incomplete->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-MODEL-MATCH",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "Doubt->COMP-NATIVE-MODEL-TERMS",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-MODEL-SELECTION",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Roots"
+   ],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentId->COMP-NATIVE-MODEL-TERMS",
+    "Doubt->COMP-NATIVE-MODEL-TERMS",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-MODEL-TERMS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "AbsentSymbol",
+    "Cause",
+    "ComponentId",
+    "Doubt",
+    "Held",
+    "Incomplete",
+    "InterfaceGap",
+    "InterfaceHold",
+    "PairOrigin",
+    "Part",
+    "Reason",
+    "Scoped",
+    "UmlGap",
+    "Unsupported"
+   ],
+   "observed_other_parts": [
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH",
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Import->COMP-NATIVE-MODEL-GRAPH",
+    "Model->COMP-NATIVE-MODEL-RUN",
+    "ModelTree->COMP-NATIVE-MODEL-RUN"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Contract",
+    "FileSize",
+    "FixedRuntimeLoadRule",
+    "Rule",
+    "head_of"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-VIOLATION",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ConstructSelector"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CompleteRequires",
+    "Component",
+    "ComponentLabel",
+    "ConstructSelector",
+    "Contract",
+    "CycleLevel",
+    "DecidedBy",
+    "ExternalDependencyScope",
+    "ForbiddenConstruct",
+    "ForbiddenDependency",
+    "InsideMount",
+    "InterfaceBoundary",
+    "LayerOrder",
+    "NoComponentCycles",
+    "PresenceKind",
+    "PublicItemKind",
+    "RootLayout",
+    "Rule",
+    "RuleKind",
+    "Selector",
+    "SelectorMatch",
+    "SiblingIsolation",
+    "SourceRule",
+    "TargetKind",
+    "UnusedPublic",
+    "head_of",
+    "kind_of"
+   ],
+   "observed_other_parts": [
+    "word->None"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "BudgetName",
+    "CompletenessMode",
+    "Component",
+    "ComponentLabel",
+    "ConstructKind",
+    "Contract",
+    "CycleLevel",
+    "DecidedBy",
+    "Entity",
+    "EntityKind",
+    "FileSize",
+    "FixedRuntimeLoadRule",
+    "ForbiddenDependency",
+    "ItemId",
+    "LayerOrder",
+    "Lifecycle",
+    "ModifierKind",
+    "NoComponentCycles",
+    "OperationWitness",
+    "ParameterKind",
+    "PremiseName",
+    "PresenceKind",
+    "Relationship",
+    "RelationshipKind",
+    "ResolutionKind",
+    "Rule",
+    "RuleKind",
+    "Selector",
+    "Signature",
+    "Target",
+    "TargetKind",
+    "TargetScope",
+    "TrojanHorseReach",
+    "VisibilityBasis",
+    "VisibilityKind",
+    "WindowKind",
+    "WindowPattern",
+    "declared_premise_id",
+    "head_of",
+    "kind_of"
+   ],
+   "observed_other_parts": [
+    "RustTypeReach->None",
+    "StandardLibraryUnchanged->None",
+    "StaticPagesServedFromTheirDirectory->None",
+    "UserCodeOutsideProduct->None"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-EVAL",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Part",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-VIOLATION",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Part",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-RULES",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Binding",
+    "ConstructSupport",
+    "GapKind",
+    "LimitSupport",
+    "PairGapDrop",
+    "Part",
+    "SelectorData",
+    "Status",
+    "UnresolvedCause",
+    "stable_id"
+   ],
+   "observed_other_parts": [
+    "ALL->None",
+    "ClosedWorldDuplicate->None",
+    "ClosedWorldObservedForbidden->None",
+    "InterfacePlannedBuilt->None",
+    "InterfaceUndeclared->None",
+    "InterfaceUsageUnknown->None"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-EVAL-DECIDE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CollectionState",
+    "Facts",
+    "GapEffect",
+    "Layout",
+    "LimitSupport",
+    "ProfileLimits",
+    "RuntimeSite",
+    "RuntimeSiteKind",
+    "RuntimeWitness",
+    "SiteNamespace",
+    "TrojanHorseForm",
+    "Unavailability",
+    "UnresolvedCause"
+   ],
+   "observed_other_parts": [],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-REPORT",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "ModelTree->COMP-NATIVE-MODEL-RUN"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-CHECK",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentRelationship->COMP-NATIVE-MODEL-RUN",
+    "Cycle->COMP-NATIVE-MODEL-GRAPH",
+    "Edge->COMP-NATIVE-MODEL-GRAPH",
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Import->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-MODEL-RUN",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ComponentRelationship",
+    "Model",
+    "ModelTree"
+   ],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "Cycle->COMP-NATIVE-MODEL-GRAPH",
+    "Edge->COMP-NATIVE-MODEL-GRAPH",
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Import->COMP-NATIVE-MODEL-GRAPH",
+    "Level->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Cycle",
+    "Edge",
+    "Graph",
+    "Import",
+    "Level",
+    "Resolved",
+    "claims"
+   ],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentRelationship->COMP-NATIVE-MODEL-RUN",
+    "Model->COMP-NATIVE-MODEL-RUN",
+    "ModelTree->COMP-NATIVE-MODEL-RUN",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "Unsupported->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-MODEL-PROOF",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "ComponentRelationship->COMP-NATIVE-MODEL-RUN",
+    "Cycle->COMP-NATIVE-MODEL-GRAPH",
+    "Edge->COMP-NATIVE-MODEL-GRAPH",
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Import->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-PAGE",
+   "target": "COMP-NATIVE-MODEL",
+   "through": [
+    "native.archkeel_model:of_kind_word",
+    "native.archkeel_model:premise_words"
+   ],
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "of_kind_word->COMP-NATIVE-MODEL-PROOF",
+    "premise_words->COMP-NATIVE-MODEL-PROOF"
+   ],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "CoverageGap->COMP-NATIVE-MODEL-GRAPH",
+    "DynamicImport->None",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-MODEL-RUN",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Model",
+    "ModelTree"
+   ],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "CoverageGap->COMP-NATIVE-MODEL-GRAPH",
+    "DynamicImport->None",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-MODEL-PROOF",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "PremiseKind",
+    "kind_word"
+   ],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "CoverageGap->COMP-NATIVE-MODEL-GRAPH",
+    "DynamicImport->None",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Applied",
+    "CoverageGap",
+    "FixedRuntimeLoad",
+    "UnresolvedImport",
+    "Window",
+    "WindowComponent",
+    "indirect_anchor"
+   ],
+   "observed_other_parts": [
+    "AbsentSymbol->COMP-NATIVE-MODEL-TERMS",
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "DynamicImport->None",
+    "Gap->None",
+    "Incomplete->COMP-NATIVE-MODEL-TERMS",
+    "IndirectCall->None"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-MODEL-TERMS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "AbsentSymbol",
+    "Cause",
+    "Incomplete",
+    "InterfaceHold",
+    "PairOrigin",
+    "Reason",
+    "UmlGap",
+    "gap_kind"
+   ],
+   "observed_other_parts": [
+    "Applied->COMP-NATIVE-MODEL-GRAPH",
+    "CoverageGap->COMP-NATIVE-MODEL-GRAPH",
+    "DynamicImport->None",
+    "FixedRuntimeLoad->COMP-NATIVE-MODEL-GRAPH",
+    "Gap->None",
+    "IndirectCall->None"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT",
+   "target": "COMP-NATIVE-EVAL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Evaluated->COMP-NATIVE-EVAL-DECIDE",
+    "RunOutcome->COMP-NATIVE-EVAL-DECIDE",
+    "Verdict->COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-PAYLOAD",
+   "target": "COMP-NATIVE-EVAL",
+   "through": [
+    "native.archkeel_eval:Conformity"
+   ],
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Conformity->COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-CHECK",
+   "target": "COMP-NATIVE-EVAL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Decision->COMP-NATIVE-EVAL-DECIDE",
+    "RunOutcome->COMP-NATIVE-EVAL-DECIDE",
+    "RunPass->COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-EVAL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Cited->COMP-NATIVE-EVAL-VIOLATION",
+    "ConstructViolation->COMP-NATIVE-EVAL-VIOLATION",
+    "Cyclic->COMP-NATIVE-EVAL-VIOLATION",
+    "Layered->COMP-NATIVE-EVAL-VIOLATION",
+    "Outcome->COMP-NATIVE-EVAL-DECIDE",
+    "Published->COMP-NATIVE-EVAL-VIOLATION"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-EVAL-DECIDE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Outcome",
+    "RunScope"
+   ],
+   "observed_other_parts": [
+    "Cited->COMP-NATIVE-EVAL-VIOLATION",
+    "ConstructViolation->COMP-NATIVE-EVAL-VIOLATION",
+    "Cyclic->COMP-NATIVE-EVAL-VIOLATION",
+    "Layered->COMP-NATIVE-EVAL-VIOLATION",
+    "Published->COMP-NATIVE-EVAL-VIOLATION",
+    "Violation->COMP-NATIVE-EVAL-VIOLATION"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-EVAL-VIOLATION",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Cited",
+    "ConstructViolation",
+    "Cyclic",
+    "Layered",
+    "Published",
+    "Violation"
+   ],
+   "observed_other_parts": [
+    "Outcome->COMP-NATIVE-EVAL-DECIDE",
+    "RunScope->COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-EVAL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Cited->COMP-NATIVE-EVAL-VIOLATION",
+    "CycleStep->COMP-NATIVE-EVAL-VIOLATION",
+    "Cyclic->COMP-NATIVE-EVAL-VIOLATION",
+    "Decision->COMP-NATIVE-EVAL-DECIDE",
+    "Evaluated->COMP-NATIVE-EVAL-DECIDE",
+    "EvidenceOrigin->COMP-NATIVE-EVAL-VIOLATION"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-EVAL-DECIDE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Decision",
+    "Evaluated",
+    "Inventory",
+    "Outcome",
+    "RejectedApproval",
+    "RulePremise",
+    "RuleResult",
+    "RunScope",
+    "RuntimeLoad",
+    "Shape",
+    "UmlDiff",
+    "UmlOutcome",
+    "UmlResult",
+    "WindowApprovals",
+    "WindowDecision",
+    "shape"
+   ],
+   "observed_other_parts": [
+    "Cited->COMP-NATIVE-EVAL-VIOLATION",
+    "CycleStep->COMP-NATIVE-EVAL-VIOLATION",
+    "Cyclic->COMP-NATIVE-EVAL-VIOLATION",
+    "EvidenceOrigin->COMP-NATIVE-EVAL-VIOLATION",
+    "Fail->None",
+    "Layered->COMP-NATIVE-EVAL-VIOLATION"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-EVAL-VIOLATION",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Cited",
+    "CycleStep",
+    "Cyclic",
+    "EvidenceOrigin",
+    "Layered",
+    "Violation"
+   ],
+   "observed_other_parts": [
+    "Decision->COMP-NATIVE-EVAL-DECIDE",
+    "Evaluated->COMP-NATIVE-EVAL-DECIDE",
+    "Fail->None",
+    "Inventory->COMP-NATIVE-EVAL-DECIDE",
+    "Outcome->COMP-NATIVE-EVAL-DECIDE",
+    "RejectedApproval->COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Lifecycle",
+    "Rule",
+    "RuleKind",
+    "head_of"
+   ],
+   "observed_other_parts": [],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "FixedRuntimeLoadRule",
+    "Rule",
+    "head_of"
+   ],
+   "observed_other_parts": [],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-REPORT",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-CHECK",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-BUILD",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CallFact",
+    "CallOperation",
+    "ClassKind",
+    "CommonData",
+    "DirectCall",
+    "EntryPoints",
+    "EvidenceClass",
+    "EvidenceId",
+    "FactData",
+    "FactId",
+    "Facts",
+    "FileFact",
+    "ImportFact",
+    "InventoryStatus",
+    "MemberInventory",
+    "MemberKind",
+    "MethodKind",
+    "ModuleName",
+    "Nullable",
+    "PackageName",
+    "Parameter",
+    "Part",
+    "Record",
+    "Section",
+    "SourceCallCandidate",
+    "Status",
+    "SymbolFact",
+    "Target",
+    "TypeShape",
+    "VisibilityDetail",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-PAGE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "readable"
+   ],
+   "observed_other_parts": [],
+   "source_files": 22
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-FRAME",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-REPORT-RULING",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CompilerProvenance",
+    "GapKind",
+    "IndirectCall",
+    "IndirectCalls",
+    "PlatformGap",
+    "RouteWithheld",
+    "UnresolvedCause"
+   ],
+   "observed_other_parts": [],
+   "source_files": 14
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-CONTRACT",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Need->COMP-NATIVE-MODEL-TERMS",
+    "Needs->COMP-NATIVE-MODEL-TERMS",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "UmlDeclared->COMP-NATIVE-MODEL-UML",
+    "UmlGap->COMP-NATIVE-MODEL-TERMS",
+    "UmlPart->COMP-NATIVE-MODEL-UML"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-CONTRACT",
+   "target": "COMP-NATIVE-MODEL-TERMS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Need",
+    "Needs",
+    "Reason",
+    "UmlGap",
+    "Unsupported"
+   ],
+   "observed_other_parts": [
+    "UmlDeclared->COMP-NATIVE-MODEL-UML",
+    "UmlPart->COMP-NATIVE-MODEL-UML",
+    "UmlTarget->COMP-NATIVE-MODEL-UML"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "Contract->None",
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Input->COMP-NATIVE-MODEL-TERMS",
+    "ModelTree->COMP-NATIVE-MODEL-RUN",
+    "Needs->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-MODEL-RUN",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ModelTree"
+   ],
+   "observed_other_parts": [
+    "Cause->COMP-NATIVE-MODEL-TERMS",
+    "Contract->None",
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Input->COMP-NATIVE-MODEL-TERMS",
+    "Needs->COMP-NATIVE-MODEL-TERMS",
+    "Reason->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Hygiene->COMP-NATIVE-MODEL-TERMS",
+    "Measures->COMP-NATIVE-MODEL-GRAPH",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "gap_kind->COMP-NATIVE-MODEL-TERMS",
+    "stable->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-MODEL-PROOF",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Hygiene->COMP-NATIVE-MODEL-TERMS",
+    "Measures->COMP-NATIVE-MODEL-GRAPH",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "gap_kind->COMP-NATIVE-MODEL-TERMS",
+    "stable->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Graph",
+    "Measures"
+   ],
+   "observed_other_parts": [
+    "Hygiene->COMP-NATIVE-MODEL-TERMS",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "gap_kind->COMP-NATIVE-MODEL-TERMS",
+    "stable->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-MODEL-TERMS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Hygiene",
+    "Reason",
+    "gap_kind",
+    "stable"
+   ],
+   "observed_other_parts": [
+    "Graph->COMP-NATIVE-MODEL-GRAPH",
+    "Measures->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Hygiene->COMP-NATIVE-MODEL-TERMS",
+    "ModelTree->COMP-NATIVE-MODEL-RUN",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "Unsupported->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Hygiene->COMP-NATIVE-MODEL-TERMS",
+    "ModelTree->COMP-NATIVE-MODEL-RUN",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "Unsupported->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-MODEL-RUN",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ModelTree"
+   ],
+   "observed_other_parts": [
+    "Hygiene->COMP-NATIVE-MODEL-TERMS",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "Unsupported->COMP-NATIVE-MODEL-TERMS"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-MODEL-TERMS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Hygiene",
+    "Reason",
+    "Unsupported"
+   ],
+   "observed_other_parts": [
+    "ModelTree->COMP-NATIVE-MODEL-RUN"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Measures->COMP-NATIVE-MODEL-GRAPH",
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "Settings->COMP-NATIVE-MODEL-GRAPH",
+    "Unsupported->COMP-NATIVE-MODEL-TERMS",
+    "measure_facts->COMP-NATIVE-MODEL-GRAPH",
+    "module_rows->None"
+   ],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Measures",
+    "Settings",
+    "measure_facts"
+   ],
+   "observed_other_parts": [
+    "Reason->COMP-NATIVE-MODEL-TERMS",
+    "Unsupported->COMP-NATIVE-MODEL-TERMS",
+    "module_rows->None"
+   ],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE-REQUESTS",
+   "target": "COMP-NATIVE-MODEL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Producer->COMP-NATIVE-MODEL-GRAPH",
+    "Settings->COMP-NATIVE-MODEL-GRAPH"
+   ],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-CORE-REQUESTS",
+   "target": "COMP-NATIVE-MODEL-GRAPH",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Producer",
+    "Settings"
+   ],
+   "observed_other_parts": [],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-EVAL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-EVAL",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "evaluate_verification"
+   ],
+   "observed_other_parts": [
+    "WindowKind->COMP-NATIVE-EVAL-DECIDE",
+    "decide_reach->COMP-NATIVE-EVAL-DECIDE",
+    "decide_run->COMP-NATIVE-EVAL-DECIDE",
+    "rule_window_kinds->COMP-NATIVE-EVAL-DECIDE",
+    "static_serving->COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-EVAL",
+   "through": [
+    "native.archkeel_eval:contract_hygiene",
+    "native.archkeel_eval:RunRows"
+   ],
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "RunRows->COMP-NATIVE-EVAL-DECIDE",
+    "contract_hygiene->COMP-NATIVE-EVAL-RULES"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-EVAL-DECIDE",
+   "through": [
+    "native.archkeel_eval.decide:Outcome",
+    "native.archkeel_eval.run:RunRows"
+   ],
+   "observed_symbols_defined_in_target": [
+    "RunRows"
+   ],
+   "observed_other_parts": [
+    "contract_hygiene->COMP-NATIVE-EVAL-RULES"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-EVAL",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Conformity->COMP-NATIVE-EVAL-DECIDE",
+    "decide_system->COMP-NATIVE-EVAL-DECIDE"
+   ],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-REPORT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "HtmlPage->COMP-NATIVE-REPORT-PAGE"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-REPORT",
+   "through": [
+    "native.archkeel_report:Explain",
+    "native.archkeel_report:Named",
+    "native.archkeel_report:Ruling",
+    "native.archkeel_report:RunScope",
+    "native.archkeel_report:Section",
+    "native.archkeel_report:SectionAnswer",
+    "native.archkeel_report:answer_sections",
+    "native.archkeel_report:render_ruling"
+   ],
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Explain->COMP-NATIVE-REPORT-RULING",
+    "Named->COMP-NATIVE-REPORT-RULING",
+    "Ruling->COMP-NATIVE-REPORT-RULING",
+    "Section->COMP-NATIVE-REPORT-BUILD",
+    "SectionAnswer->COMP-NATIVE-REPORT-BUILD",
+    "answer_sections->COMP-NATIVE-REPORT-BUILD"
+   ],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-REPORT-RULING",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Explain",
+    "Named",
+    "Ruling",
+    "render_ruling"
+   ],
+   "observed_other_parts": [
+    "Section->COMP-NATIVE-REPORT-BUILD",
+    "SectionAnswer->COMP-NATIVE-REPORT-BUILD",
+    "answer_sections->COMP-NATIVE-REPORT-BUILD"
+   ],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-REPORT",
+   "through": [
+    "native.archkeel_report:RuleReasons",
+    "native.archkeel_report:Ruling",
+    "native.archkeel_report:Status"
+   ],
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "RuleReasons->COMP-NATIVE-REPORT-RULING",
+    "Ruling->COMP-NATIVE-REPORT-RULING",
+    "Status->None"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-REPORT-RULING",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "RuleReasons",
+    "Ruling"
+   ],
+   "observed_other_parts": [
+    "Status->None"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-REPORT-CHECK",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "RuleReasons->COMP-NATIVE-REPORT-RULING",
+    "Ruling->COMP-NATIVE-REPORT-RULING",
+    "Status->None"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-REPORT",
+   "through": [
+    "native.archkeel_report:EngineFrame",
+    "native.archkeel_report:ExplorerPart",
+    "native.archkeel_report:HtmlPage",
+    "native.archkeel_report:page",
+    "native.archkeel_report:IndirectReport",
+    "native.archkeel_report:PartRuling",
+    "native.archkeel_report:RulePublication",
+    "native.archkeel_report:RuleReasons",
+    "native.archkeel_report:Ruling",
+    "native.archkeel_report:RunScope",
+    "native.archkeel_report:Explain",
+    "native.archkeel_report:Named",
+    "native.archkeel_report:ObservedFile",
+    "native.archkeel_report:Section",
+    "native.archkeel_report:Status",
+    "native.archkeel_report:Topology",
+    "native.archkeel_report:explorer_parts",
+    "native.archkeel_report:project_topology",
+    "native.archkeel_report:split_sections"
+   ],
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Complete->None",
+    "Explain->COMP-NATIVE-REPORT-RULING",
+    "ExplorerPart->COMP-NATIVE-REPORT-BUILD",
+    "HtmlPage->COMP-NATIVE-REPORT-PAGE",
+    "IndirectReport->COMP-NATIVE-REPORT-RULING",
+    "Named->COMP-NATIVE-REPORT-RULING"
+   ],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE-REQUESTS",
+   "target": "COMP-NATIVE-REPORT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "page->COMP-NATIVE-REPORT-FRAME"
+   ],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-CONTRACT",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Contract",
+    "ContractTree",
+    "ParsedContract",
+    "RuleKind",
+    "TreeError",
+    "assemble_tree_from",
+    "head_of",
+    "kind_of",
+    "parse",
+    "uml_target_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Contract",
+    "ContractTree",
+    "ContractVersion",
+    "DeclarationForm",
+    "EntityKind",
+    "FieldVersion",
+    "FixedRuntimeLoadRule",
+    "RelationshipKind",
+    "Rule",
+    "RuleForm",
+    "RuleKind",
+    "Target",
+    "declaration_forms",
+    "head_of",
+    "kind_of",
+    "rule_field_versions",
+    "rule_forms"
+   ],
+   "observed_other_parts": [],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "AcceptedUnknown",
+    "BaselineBudget",
+    "BaselineRole",
+    "BaselineViolation",
+    "BudgetName",
+    "ValidationBaseline",
+    "baseline_bytes",
+    "budget_word"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "BudgetName",
+    "Contract",
+    "head_of",
+    "provenance_paths"
+   ],
+   "observed_other_parts": [
+    "policy->None"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "FixedRuntimeLoadRule",
+    "RuleKind"
+   ],
+   "observed_other_parts": [],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE-REQUESTS",
+   "target": "COMP-NATIVE-CONTRACT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Component",
+    "Contract",
+    "ContractTree",
+    "DecidedBy",
+    "FixedRuntimeLoadRule",
+    "Lifecycle",
+    "MAX_BASELINE_BYTES",
+    "NODE_FILE",
+    "NODE_SCHEMA",
+    "Node",
+    "PremiseName",
+    "ReadFailure",
+    "Rule",
+    "RuleKind",
+    "Selector",
+    "TreeError",
+    "TreeReader",
+    "assemble_directory_tree",
+    "declared_premise_id",
+    "head_of",
+    "kind_of",
+    "parse_baseline",
+    "rule_components"
+   ],
+   "observed_other_parts": [],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Ingested"
+   ],
+   "observed_other_parts": [],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Ingested"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Ingested"
+   ],
+   "observed_other_parts": [],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE-REQUESTS",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Ingested",
+    "sdk_libraries",
+    "standard_library",
+    "standard_library_at",
+    "standard_library_everywhere"
+   ],
+   "observed_other_parts": [],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-CONTRACT",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "GapKind",
+    "Language"
+   ],
+   "observed_other_parts": [],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-BASELINE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "FactData",
+    "GapFact",
+    "GapKind",
+    "Record"
+   ],
+   "observed_other_parts": [
+    "Other->None"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "GapKind",
+    "sha256_hex"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Adapter",
+    "EntryPoints",
+    "FactId",
+    "FileSizeInventory",
+    "GapFact",
+    "IndirectCalls",
+    "Input",
+    "PageLoad",
+    "PlatformGap",
+    "Record",
+    "Request",
+    "ScopeStates",
+    "Section",
+    "Snapshot",
+    "evidence_id",
+    "sha256_hex"
+   ],
+   "observed_other_parts": [
+    "Baseline->None",
+    "ContractRefused->None",
+    "InsideContractMissing->None"
+   ],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE-DECODE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-REQUESTS",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "FileSizeInventory",
+    "library_family"
+   ],
+   "observed_other_parts": [],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-BUILD",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "check_tree"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE",
+   "target": "COMP-NATIVE-COLLECT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "prepare_rustc_facts",
+    "steps"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-CORE-ENGINE",
+   "target": "COMP-NATIVE-COLLECT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-CORE-HYGIENE",
+   "target": "COMP-NATIVE-COLLECT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Over",
+    "Scanned"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-CORE-FRAME",
+   "target": "COMP-NATIVE-COLLECT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "RefusalKind",
+    "Scanned",
+    "System",
+    "SystemPart"
+   ],
+   "observed_other_parts": [],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-CORE-REQUESTS",
+   "target": "COMP-NATIVE-COLLECT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ContractFiles",
+    "Identity",
+    "LanguagePrepared",
+    "Over",
+    "PrepareError",
+    "Refusal",
+    "RefusalKind",
+    "Scanned",
+    "System",
+    "read_system"
+   ],
+   "observed_other_parts": [
+    "Configuration->None",
+    "ContractDirectories->None",
+    "DirectoryReadError->None",
+    "Input->None",
+    "contract->None",
+    "prepare->None"
+   ],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CallFact",
+    "CollectionState",
+    "CommonData",
+    "CompilerOperation",
+    "CompilerProvenance",
+    "CompilerReceipts",
+    "CompilerRun",
+    "Config",
+    "DartSettings",
+    "Dirty",
+    "EntryBasis",
+    "EntryEvidence",
+    "EntryKind",
+    "EntryPoint",
+    "EntryPoints",
+    "Evidence",
+    "EvidenceFacts",
+    "Facts",
+    "FactsRefusal",
+    "Field",
+    "FileSizes",
+    "GapFact",
+    "IndirectCall",
+    "IndirectCalls",
+    "IndirectKind",
+    "IndirectSite",
+    "Input",
+    "IntoSection",
+    "Language",
+    "MAX_FEATURES",
+    "OperationAnchor",
+    "PREMISE",
+    "PageLoadTarget",
+    "Profile",
+    "PythonPhase",
+    "PythonSettings",
+    "RefusalCause",
+    "ReleaseReceipts",
+    "ReleaseRun",
+    "Reply",
+    "Request",
+    "Resolver",
+    "RuntimeSite",
+    "RuntimeSiteKind",
+    "RustRequest",
+    "RustSettings",
+    "Scope",
+    "ScopeStates",
+    "Section",
+    "Snapshot",
+    "Source",
+    "SourceKind",
+    "SourceScope",
+    "TypeScriptAssembly",
+    "TypeScriptSettings",
+    "Unavailable",
+    "UnresolvedCause",
+    "Use",
+    "Version",
+    "WrittenSites",
+    "inside",
+    "matrix",
+    "reply_version",
+    "sha256_hex",
+    "source_digest"
+   ],
+   "observed_other_parts": [],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-STORE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Ingested",
+    "StoreFacts",
+    "ingest_typed"
+   ],
+   "observed_other_parts": [],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CACHE_SIGNATURE",
+    "CACHE_TAG",
+    "bounded",
+    "is_cache_tag",
+    "normpath",
+    "within"
+   ],
+   "observed_other_parts": [],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-RS-ENTRY",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "TEST_FEATURES",
+    "provenance",
+    "typed_reply"
+   ],
+   "observed_other_parts": [
+    "WorkspaceMembers->COMP-NATIVE-RS-FLOW",
+    "check->COMP-NATIVE-RS-REPLY",
+    "type_reach->None"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-TS-ENTRY",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "TEST_FEATURES",
+    "provenance",
+    "typed_reply"
+   ],
+   "observed_other_parts": [],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-PY-ENTRY",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "BUILD->None",
+    "Script->COMP-NATIVE-PY-INPUTS",
+    "ScriptTable->COMP-NATIVE-PY-INPUTS",
+    "TEST_FEATURES->None",
+    "check->COMP-NATIVE-PY-REPLY",
+    "scripts->COMP-NATIVE-PY-INPUTS"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-DART-ENTRY",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "TEST_FEATURES->None",
+    "check->COMP-NATIVE-DART-SURVEY",
+    "provenance->None",
+    "typed_reply->COMP-NATIVE-DART-SURVEY"
+   ],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-COLLECT",
+   "target": "COMP-NATIVE-PYTEXT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "line_count"
+   ],
+   "observed_other_parts": [],
+   "source_files": 26
+  },
+  {
+   "source": "COMP-NATIVE-DART-TEXT",
+   "target": "COMP-NATIVE-PYTEXT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "splitlines"
+   ],
+   "observed_other_parts": [],
+   "source_files": 5
+  },
+  {
+   "source": "COMP-NATIVE-DART-RECORDS",
+   "target": "COMP-NATIVE-PYTEXT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "splitlines"
+   ],
+   "observed_other_parts": [],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-DART-ENTRY",
+   "target": "COMP-NATIVE-PYTEXT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-DISCOVER",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Entry",
+    "MAX_FILE_BYTES",
+    "RootCheck",
+    "Snapshot",
+    "normpath"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-SURVEY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot",
+    "dirname",
+    "is_outside",
+    "join",
+    "normpath",
+    "within"
+   ],
+   "observed_other_parts": [],
+   "source_files": 15
+  },
+  {
+   "source": "COMP-NATIVE-DART-DUMP",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-ENTRY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-DISCOVER",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ExceptionName",
+    "sha256_hex"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-RECORDS",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Area",
+    "Evidence",
+    "EvidenceClass",
+    "EvidenceId",
+    "ExceptionName",
+    "FactId",
+    "GapData",
+    "GapFact",
+    "Input",
+    "Part",
+    "Record",
+    "Role",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 6
+  },
+  {
+   "source": "COMP-NATIVE-DART-SURVEY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Area",
+    "Coverage",
+    "DartRequest",
+    "Evidence",
+    "EvidenceClass",
+    "EvidenceId",
+    "ExceptionName",
+    "ExcludedSource",
+    "FactId",
+    "Facts",
+    "FileFact",
+    "GapEffect",
+    "GapFact",
+    "ImportData",
+    "ImportFact",
+    "Input",
+    "InterfaceNeed",
+    "LimitSupport",
+    "ModuleName",
+    "OwnedFile",
+    "PackageName",
+    "Part",
+    "Profile",
+    "ProfileLimits",
+    "Provenance",
+    "Record",
+    "Registered",
+    "Reply",
+    "Role",
+    "RuntimeSite",
+    "RuntimeSiteKind",
+    "Section",
+    "SectionName",
+    "Target",
+    "Validation",
+    "gaps_are_unknowns",
+    "package_of",
+    "sha256_hex",
+    "stable_id"
+   ],
+   "observed_other_parts": [
+    "DartModuleCollision->None",
+    "DirectiveError->None",
+    "SelectedRootError->None",
+    "of->None"
+   ],
+   "source_files": 15
+  },
+  {
+   "source": "COMP-NATIVE-DART-DUMP",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-ENTRY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-PARSE",
+   "target": "COMP-NATIVE-DART-GRAMMAR",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "LANGUAGE"
+   ],
+   "observed_other_parts": [],
+   "source_files": 5
+  },
+  {
+   "source": "COMP-NATIVE-DART-ENTRY",
+   "target": "COMP-NATIVE-DART-GRAMMAR",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-SURVEY",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Head",
+    "SectionSink",
+    "Tail",
+    "assemble",
+    "decode_dart"
+   ],
+   "observed_other_parts": [
+    "Version->None"
+   ],
+   "source_files": 15
+  },
+  {
+   "source": "COMP-NATIVE-DART-ENTRY",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-DART-ENTRY",
+   "target": "COMP-NATIVE-BUILD",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-TS-WALK",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Kind"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-TS-PARSE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "OperationAnchor",
+    "RuntimeSite"
+   ],
+   "observed_other_parts": [],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-TS-RECORDS",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Evidence",
+    "ExcludedSource",
+    "FactId",
+    "FileFact",
+    "GapFact",
+    "ImportFact",
+    "Input",
+    "InterfaceNeed",
+    "IntoSection",
+    "LimitSupport",
+    "PageLoad",
+    "Part",
+    "Profile",
+    "ProfileLimits",
+    "Provenance",
+    "Record",
+    "Registered",
+    "Reply",
+    "Section",
+    "SectionName",
+    "Target",
+    "Validation",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 4
+  },
+  {
+   "source": "COMP-NATIVE-TS-FLOW",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Area",
+    "Evidence",
+    "EvidenceClass",
+    "EvidenceId",
+    "ExcludedSource",
+    "FactId",
+    "FileFact",
+    "GapEffect",
+    "GapFact",
+    "ImportData",
+    "ImportFact",
+    "Input",
+    "ModuleName",
+    "PackageName",
+    "PageLoad",
+    "PageLoadTarget",
+    "PageWrite",
+    "Part",
+    "Provenance",
+    "Record",
+    "Role",
+    "RuntimeSite",
+    "RuntimeSiteKind",
+    "Section",
+    "Target",
+    "TrojanHorseForm",
+    "TrojanHorseSite",
+    "TypeScriptAssembly",
+    "TypeScriptRequest",
+    "inside",
+    "module_identity",
+    "outside_script_id",
+    "package_of",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-TS-ENTRY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Provenance",
+    "Reply",
+    "TypeScriptRequest",
+    "native_provenance",
+    "test_features"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-TS-DISCOVER",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot",
+    "basename",
+    "dirname",
+    "is_outside",
+    "join",
+    "normpath",
+    "within"
+   ],
+   "observed_other_parts": [],
+   "source_files": 10
+  },
+  {
+   "source": "COMP-NATIVE-TS-RESOLVE",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot",
+    "basename",
+    "dirname",
+    "join"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-TS-FLOW",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "MAX_FILE_BYTES",
+    "Snapshot",
+    "depth_limit",
+    "dirname",
+    "is_outside",
+    "join",
+    "normpath",
+    "refuse_depth",
+    "within"
+   ],
+   "observed_other_parts": [],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-TS-ENTRY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-TS-RECORDS",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Head",
+    "SectionSink",
+    "Tail",
+    "assemble",
+    "encode_stream"
+   ],
+   "observed_other_parts": [
+    "Version->None"
+   ],
+   "source_files": 4
+  },
+  {
+   "source": "COMP-NATIVE-TS-FLOW",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Version->None"
+   ],
+   "source_files": 9
+  },
+  {
+   "source": "COMP-NATIVE-TS-ENTRY",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Version->None"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-TS-ENTRY",
+   "target": "COMP-NATIVE-BUILD",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-TS-ENTRY",
+   "target": "COMP-NATIVE-PYTEXT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-RS-WORKSPACE",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Entry",
+    "Snapshot",
+    "basename",
+    "dirname",
+    "is_outside",
+    "join",
+    "normpath",
+    "within"
+   ],
+   "observed_other_parts": [],
+   "source_files": 10
+  },
+  {
+   "source": "COMP-NATIVE-RS-MODULES",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot",
+    "dirname",
+    "join"
+   ],
+   "observed_other_parts": [],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-RS-EDGES",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot",
+    "join"
+   ],
+   "observed_other_parts": [],
+   "source_files": 8
+  },
+  {
+   "source": "COMP-NATIVE-RS-REPLY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-RS-FLOW",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot",
+    "dirname",
+    "join",
+    "within"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-RS-ENTRY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-RS-BUILDER",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Area",
+    "Binding",
+    "CallFact",
+    "CallOperation",
+    "Evidence",
+    "EvidenceClass",
+    "EvidenceId",
+    "FactData",
+    "FactId",
+    "FileFact",
+    "GapData",
+    "GapEffect",
+    "GapFact",
+    "ImportFact",
+    "ModuleName",
+    "PackageName",
+    "Part",
+    "Record",
+    "ResolutionDimension",
+    "Site",
+    "SourceTarget",
+    "SymbolFact",
+    "Target",
+    "TypeShape",
+    "Unavailability",
+    "Unproven",
+    "UnresolvedCause",
+    "Use",
+    "WrittenSites",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-RS-EDGES",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Area",
+    "CallData",
+    "CallFact",
+    "CallOperation",
+    "CallableData",
+    "ClassData",
+    "ClassKind",
+    "Declared",
+    "Evidence",
+    "EvidenceClass",
+    "EvidenceId",
+    "FactId",
+    "ImportData",
+    "ImportFact",
+    "InventoryStatus",
+    "MemberInventory",
+    "MemberKind",
+    "MethodKind",
+    "ModuleName",
+    "Nullable",
+    "PackageName",
+    "Parameter",
+    "Part",
+    "Record",
+    "RouteWithheld",
+    "Status",
+    "SymbolCategory",
+    "SymbolFact",
+    "Target",
+    "Use",
+    "ValueData",
+    "VisibilityDetail",
+    "WrittenCallTarget",
+    "WrittenSites",
+    "package_of",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 8
+  },
+  {
+   "source": "COMP-NATIVE-RS-REPLY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Binding",
+    "CallFact",
+    "CallOperation",
+    "CallableData",
+    "CommonData",
+    "Evidence",
+    "EvidenceId",
+    "FactData",
+    "FactId",
+    "Facts",
+    "GapFact",
+    "ImportFact",
+    "Input",
+    "InterfaceNeed",
+    "LimitSupport",
+    "MethodKind",
+    "Nullable",
+    "Parameter",
+    "Profile",
+    "ProfileLimits",
+    "ProtocolVersion",
+    "Provenance",
+    "Record",
+    "Registered",
+    "Reply",
+    "Role",
+    "RustRequest",
+    "Section",
+    "SectionName",
+    "Status",
+    "SymbolFact",
+    "TypeShape",
+    "Validation",
+    "WrittenCallTarget",
+    "WrittenSites"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-RS-TYPE-REACH",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Binding",
+    "CompilerReceipts",
+    "Config",
+    "Configuration",
+    "FactsRefusal",
+    "Field",
+    "PlatformGap",
+    "RefusalCause",
+    "ReleaseReceipts",
+    "Site",
+    "SourceTarget",
+    "Unavailable",
+    "Unproven",
+    "UnresolvedCause",
+    "Use",
+    "matrix"
+   ],
+   "observed_other_parts": [],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-RS-FLOW",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CompilerReceipts",
+    "Config",
+    "FactsRefusal",
+    "Provenance",
+    "Record",
+    "RustRequest",
+    "Unavailability",
+    "sha256_hex"
+   ],
+   "observed_other_parts": [
+    "NotConfigured->None",
+    "of->None"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-RS-ENTRY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CompilerReceipts",
+    "Config",
+    "FactsRefusal",
+    "Provenance",
+    "Reply",
+    "RustRequest",
+    "native_provenance",
+    "test_features"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-RS-REPLY",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Head",
+    "SectionSink",
+    "Tail",
+    "assemble",
+    "encode_stream"
+   ],
+   "observed_other_parts": [
+    "Version->None"
+   ],
+   "source_files": 3
+  },
+  {
+   "source": "COMP-NATIVE-RS-ENTRY",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [
+    "Version->None"
+   ],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-RS-ENTRY",
+   "target": "COMP-NATIVE-BUILD",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-PY-MODULE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Evidence",
+    "evidence_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 4
+  },
+  {
+   "source": "COMP-NATIVE-PY-PARSE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "ExceptionName",
+    "PyMinor"
+   ],
+   "observed_other_parts": [],
+   "source_files": 12
+  },
+  {
+   "source": "COMP-NATIVE-PY-SCOPE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Part",
+    "PyMinor",
+    "is_identifier",
+    "stable_id",
+    "string"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-INPUTS",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Input",
+    "Interpreter",
+    "PythonRequest",
+    "PythonSettings",
+    "RequirementState",
+    "Role",
+    "STANDARD_LIBRARY",
+    "TargetSource",
+    "sha256_hex"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-SURVEY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Area",
+    "AttributeDeclaration",
+    "BaseDeclaration",
+    "Binding",
+    "CallData",
+    "CallFact",
+    "CallableData",
+    "ClassData",
+    "ClassKind",
+    "CollectionState",
+    "ConstructData",
+    "ConstructFact",
+    "ConstructForm",
+    "Construction",
+    "Coverage",
+    "Declared",
+    "DirectCall",
+    "Evidence",
+    "EvidenceClass",
+    "EvidenceId",
+    "ExceptionName",
+    "ExcludedSource",
+    "FactData",
+    "FactId",
+    "Family",
+    "FileFact",
+    "FileMeasures",
+    "GapData",
+    "GapEffect",
+    "GapFact",
+    "ImportData",
+    "ImportFact",
+    "Input",
+    "MemberInventory",
+    "MemberKind",
+    "MethodKind",
+    "ModuleName",
+    "NavigationBinding",
+    "NavigationTrust",
+    "Nullable",
+    "OperationAnchor",
+    "PackageName",
+    "Parameter",
+    "Part",
+    "PlaceholderData",
+    "PlaceholderForm",
+    "PlainConstructData",
+    "PyMinor",
+    "PythonRequest",
+    "Record",
+    "ReferenceContext",
+    "ReferenceData",
+    "ReferenceFact",
+    "RelationshipKind",
+    "ResolutionDimension",
+    "ResultBinding",
+    "Role",
+    "RouteWithheld",
+    "RuntimeSite",
+    "RuntimeSiteKind",
+    "RuntimeWitness",
+    "Signal",
+    "SignalData",
+    "SignalFact",
+    "SiteNamespace",
+    "SourceCallCandidate",
+    "Status",
+    "SymbolCategory",
+    "SymbolFact",
+    "Target",
+    "TrojanHorseForm",
+    "TrojanHorseSite",
+    "TypeShape",
+    "Unproven",
+    "Unreadable",
+    "Use",
+    "ValueData",
+    "VisibilityDetail",
+    "evidence_id",
+    "is_identifier",
+    "sha256_hex",
+    "stable_id"
+   ],
+   "observed_other_parts": [
+    "Absent->None",
+    "EveryModule->None",
+    "Partial->None",
+    "Py311->None",
+    "Py312->None",
+    "Py313->None"
+   ],
+   "source_files": 69
+  },
+  {
+   "source": "COMP-NATIVE-PY-REPLY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Adapter",
+    "CallData",
+    "CallFact",
+    "ConstructFact",
+    "ConstructSupport",
+    "Coverage",
+    "Evidence",
+    "EvidenceId",
+    "FactId",
+    "Facts",
+    "GapFact",
+    "ImportFact",
+    "Input",
+    "InterfaceNeed",
+    "NavigationBinding",
+    "Nullable",
+    "Profile",
+    "Provenance",
+    "Record",
+    "ReferenceFact",
+    "Registered",
+    "Reply",
+    "Runtime",
+    "STANDARD_LIBRARY",
+    "Section",
+    "SectionName",
+    "SignalFact",
+    "SourceCallCandidate",
+    "SymbolFact",
+    "Target",
+    "TargetSource",
+    "Validation",
+    "gaps_are_unknowns",
+    "versioned_owner"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-UNPARSE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "PyMinor",
+    "printable",
+    "string_with"
+   ],
+   "observed_other_parts": [],
+   "source_files": 7
+  },
+  {
+   "source": "COMP-NATIVE-PY-DUMP",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "PyMinor"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-PY-ENTRY",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-PY-DECLARE",
+   "target": "COMP-NATIVE-FACTS",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Part",
+    "stable_id"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-MODULE",
+   "target": "COMP-NATIVE-PYTEXT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "rstrip"
+   ],
+   "observed_other_parts": [],
+   "source_files": 4
+  },
+  {
+   "source": "COMP-NATIVE-PY-ENTRY",
+   "target": "COMP-NATIVE-PYTEXT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-PY-SCOPE",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Hidden",
+    "Snapshot",
+    "join"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-INPUTS",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-SURVEY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "CACHE_TAG",
+    "Entry",
+    "Hidden",
+    "Snapshot",
+    "is_cache_tag",
+    "join"
+   ],
+   "observed_other_parts": [],
+   "source_files": 69
+  },
+  {
+   "source": "COMP-NATIVE-PY-REPLY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot"
+   ],
+   "observed_other_parts": [],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-DUMP",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Snapshot"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-PY-ENTRY",
+   "target": "COMP-NATIVE-SNAPSHOT",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-PY-REPLY",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "Head",
+    "SectionSink",
+    "Tail",
+    "assemble",
+    "encode_stream"
+   ],
+   "observed_other_parts": [
+    "reply_version->None"
+   ],
+   "source_files": 2
+  },
+  {
+   "source": "COMP-NATIVE-PY-ENTRY",
+   "target": "COMP-NATIVE-WIRE",
+   "through": null,
+   "observed_symbols_defined_in_target": [
+    "decode_python"
+   ],
+   "observed_other_parts": [],
+   "source_files": 1
+  },
+  {
+   "source": "COMP-NATIVE-PY-ENTRY",
+   "target": "COMP-NATIVE-BUILD",
+   "through": null,
+   "observed_symbols_defined_in_target": [],
+   "observed_other_parts": [],
+   "source_files": 1
+  }
+ ],
+ "grants_summary": {
+  "cross_crate_grants": 206,
+  "without_observed_use_of_the_target_part": 70,
+  "of_those_with_any_use_of_the_target_crate": 38,
+  "into_non_root_parts": 39
+ },
+ "crate_pairs_with_identical_dependents": [
+  [
+   "archkeel-dart-collector",
+   "archkeel-python-collector",
+   "archkeel-rust-collector",
+   "archkeel-typescript-collector"
+  ],
+  [
+   "archkeel-build-support",
+   "archkeel-collect",
+   "archkeel-report"
+  ]
+ ],
+ "internal_part_groups_with_identical_in_crate_consumers": [
+  {
+   "crate": "model",
+   "parts": [
+    "COMP-NATIVE-MODEL-MATCH",
+    "COMP-NATIVE-MODEL-PROOF"
+   ],
+   "consumers": [
+    "COMP-NATIVE-MODEL",
+    "COMP-NATIVE-MODEL-UML"
+   ]
+  },
+  {
+   "crate": "report",
+   "parts": [
+    "COMP-NATIVE-REPORT-BUILD",
+    "COMP-NATIVE-REPORT-FRAME"
+   ],
+   "consumers": [
+    "COMP-NATIVE-REPORT",
+    "COMP-NATIVE-REPORT-RULING"
+   ]
+  },
+  {
+   "crate": "core",
+   "parts": [
+    "COMP-NATIVE-CORE-BASELINE",
+    "COMP-NATIVE-CORE-DECODE",
+    "COMP-NATIVE-CORE-ENGINE"
+   ],
+   "consumers": [
+    "COMP-NATIVE-CORE-FRAME",
+    "COMP-NATIVE-CORE-REQUESTS"
+   ]
+  },
+  {
+   "crate": "dart",
+   "parts": [
+    "COMP-NATIVE-DART-DISCOVER",
+    "COMP-NATIVE-DART-PARSE"
+   ],
+   "consumers": [
+    "COMP-NATIVE-DART-DUMP",
+    "COMP-NATIVE-DART-RECORDS",
+    "COMP-NATIVE-DART-SURVEY"
+   ]
+  },
+  {
+   "crate": "typescript",
+   "parts": [
+    "COMP-NATIVE-TS-RESOLVE",
+    "COMP-NATIVE-TS-SCRIPT-DEPS"
+   ],
+   "consumers": [
+    "COMP-NATIVE-TS-FLOW"
+   ]
+  },
+  {
+   "crate": "python",
+   "parts": [
+    "COMP-NATIVE-PY-DECLARE",
+    "COMP-NATIVE-PY-UNPARSE"
+   ],
+   "consumers": [
+    "COMP-NATIVE-PY-SURVEY"
+   ]
+  },
+  {
+   "crate": "python",
+   "parts": [
+    "COMP-NATIVE-PY-DUMP",
+    "COMP-NATIVE-PY-REPLY"
+   ],
+   "consumers": [
+    "COMP-NATIVE-PY-ENTRY"
+   ]
+  }
+ ],
+ "internal_parts": 58,
+ "crate_root_parts": 17,
+ "flat_public_entries_root_form": 297,
+ "flat_public_entries_total": 1207,
+ "flat_requires_total": 353
+}

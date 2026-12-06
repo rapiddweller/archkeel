@@ -18,7 +18,8 @@ Status words in every file: implemented / verified / proposed / blocked.
 
 | File | Content |
 |---|---|
-| `REMAINING-DECISIONS.md` | Resolved decisions and 13 open ones |
+| `SYSTEM-REVIEW.md` | The Rust core from the outside in, four levels apart; authorized vs public vs observed counts per crate; redundant exports, grants and boundaries with file:line; actual and proposed; reproducible commands |
+| `REMAINING-DECISIONS.md` | Resolved decisions and 17 open ones |
 | `INTERFACE-INVENTORY.md` | Eval reference case: real API, consumers, the `core -> evaluate_verification -> decide_run -> report` sequence, duties, current and proposed Mermaid diagrams, operations, what becomes private or goes |
 | `CONTRACT-MINIMAL.md` | The compact declared type form, the nodes for Root, Eval, Core and Report, field table (purpose, owner, consumer, status), three tests |
 | `contract.schema.json` | Input schema, **generated** by schemars from the Rust grammar types in `evidence/grammar-experiment/` |
@@ -29,7 +30,7 @@ Status words in every file: implemented / verified / proposed / blocked.
 | `AUTHORIZATION.md` | Required trust conditions C1 to C7; revision binding; writer checklist; conflicting ADs |
 | `examples/minimal/` | `valid/` (7 nodes), `violations/` (24 structural, 14 semantic), `RESULTS.json`, `CORE-PROOF.json` |
 | `examples/today-accepted`, `ext-*`, `bad-*`, `PROOF.json` | Core runs from revision 1 (unchanged) |
-| `evidence/` | batteries, `interface-inventory.json`, `eval-deps.json`, `ownership-example.json`, `schema-diff.txt`, `generated-schema.json`, `grammar-experiment/`, `scripts/` |
+| `evidence/` | `system-inventory.json`, `system-tables.md`, batteries, `interface-inventory.json`, `eval-deps.json`, `ownership-example.json`, `schema-diff.txt`, `generated-schema.json`, `grammar-experiment/`, `scripts/` |
 
 ## Warning for the example folders
 
@@ -44,6 +45,9 @@ cd docs/review/contract-minimal/evidence/grammar-experiment && CARGO_TARGET_DIR=
 python3 evidence/scripts/build_schema.py evidence/generated-schema.json contract.schema.json
 # three readers and the example set
 GRAMMAR_CHECK=<scratch dir>/release/grammar-experiment uv run --locked python evidence/scripts/make_minimal.py <repo root> docs/review/contract-minimal
+# system review (per-crate counts): rustdoc JSON per crate, then
+python3 evidence/scripts/system_inventory.py <repo root> <scratch dir> > evidence/system-inventory.json
+python3 evidence/scripts/system_tables.py evidence/system-inventory.json
 node evidence/scripts/ajv_check.mjs docs/review/contract-minimal      # needs ajv 8 beside it (scratch)
 uv run --locked python evidence/scripts/core_run.py docs/review/contract-minimal   # prebuilt Core
 ```
