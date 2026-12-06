@@ -1,4 +1,4 @@
-# AD-3243: Show Target and measured artifacts in the Studio shell
+# AD-3413: Show Target and measured artifacts in the Studio shell
 
 Studio uses the owner's shell for every artifact. Design reads the Target. Explore reads the
 measured snapshot. The Workspace owns the mode and the UML view with the scope and selection.
