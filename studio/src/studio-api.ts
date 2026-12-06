@@ -76,6 +76,10 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
 function optionalString(value: unknown): boolean {
   return value === undefined || typeof value === "string";
 }
@@ -413,6 +417,11 @@ export async function fetchAggregate(aggregate: string, limit: number, cursor?: 
 export interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
   verdict: { label: string; reason?: string };
   freshness: "fresh" | "stale" | "unknown";
+  /** Why the verdict is not fresh: the inputs that changed, and what to do. The scan publishes them. */
+  changed_inputs?: string[];
+  changed_inputs_cut?: boolean;
+  freshness_reason?: string;
+  action?: string;
 }
 
 export async function fetchRules(cursor?: string): Promise<RulePage> {
@@ -424,6 +433,8 @@ export async function fetchRules(cursor?: string): Promise<RulePage> {
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       (value.total !== undefined && !isCount(value.total)) ||
       (value.count !== undefined && !isCount(value.count)) ||
+      !optionalStrings(value.changed_inputs) || !optionalString(value.freshness_reason) || !optionalString(value.action) ||
+      (value.changed_inputs_cut !== undefined && typeof value.changed_inputs_cut !== "boolean") ||
       (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
     throw new Error("Invalid rules reply.");
   }
@@ -435,10 +446,28 @@ export async function fetchRules(cursor?: string): Promise<RulePage> {
     items: value.items, next_cursor: value.next_cursor,
     verdict: { label: verdict.label, ...(typeof verdict.reason === "string" ? { reason: verdict.reason } : {}) },
     freshness: value.freshness,
+    ...(isStringList(value.changed_inputs) ? { changed_inputs: value.changed_inputs } : {}),
+    ...(typeof value.changed_inputs_cut === "boolean" ? { changed_inputs_cut: value.changed_inputs_cut } : {}),
+    ...(typeof value.freshness_reason === "string" ? { freshness_reason: value.freshness_reason } : {}),
+    ...(typeof value.action === "string" ? { action: value.action } : {}),
     ...(value.total !== undefined ? { total: value.total } : {}),
     ...(value.count !== undefined ? { count: value.count } : {}),
     ...(value.coverage !== undefined ? { coverage: value.coverage } : {}),
   };
+}
+
+export interface FindingPage extends Page<{ rule: string; subject: string; at?: string }> {}
+
+// The violations of one rule, each with the place where the core found it, when the scan published one.
+export async function fetchFindings(rule: string, cursor?: string): Promise<FindingPage> {
+  const value = await request("findings", { rule, cursor });
+  if (!isRecord(value) || !Array.isArray(value.items) ||
+      !value.items.every(row => isRecord(row) && typeof row.rule === "string" && typeof row.subject === "string" &&
+        optionalString(row.at)) ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor))) {
+    throw new Error("Invalid findings reply.");
+  }
+  return { items: value.items, next_cursor: value.next_cursor };
 }
 
 export async function fetchStories(): Promise<StorySummary[]> {

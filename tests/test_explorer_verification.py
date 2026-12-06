@@ -19,6 +19,7 @@ from archkeel import explorer_mcp
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity
+from archkeel.explorer_verdict import Basis, Finding
 
 
 @pytest.mark.parametrize("conditional", [False, True])
@@ -125,9 +126,11 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
                     page.wait(
                         "document.getElementById('rule-summary').textContent.includes('stale')"
                     )
-                    assert page.evaluate("document.getElementById('rule-summary').textContent") == (
-                        "Historical: PASS · stale"
-                    )
+                    summary = page.evaluate("document.getElementById('rule-summary').textContent")
+                    # The panel keeps the history mark and now says why the verdict is stale.
+                    assert summary.startswith("Historical: PASS · stale")
+                    assert "changed: scanned.txt" in summary, summary
+                    assert "run a new scan" in summary, summary
                     visible = "document.getElementById('rule-summary').checkVisibility()"
                     assert page.evaluate(visible)
                     page.evaluate("document.getElementById('mode-explore').click()")
@@ -137,3 +140,47 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
             finally:
                 server.shutdown()
                 running.result(timeout=3)
+
+
+def _violations_text(tmp_path: Path, at: str | None) -> str:
+    finding = Finding("R1", "a.main", at, Basis.PROVEN, ())
+    rule = {"rule": "R1", "status": "FAIL", "label": "FAIL", "premise_ids": []}
+    presentation = {"status": "FAIL", "label": "FAIL", "premise_ids": []}
+    rows = replace(
+        _rows(tmp_path, findings=(finding,)),
+        status="FAIL",
+        exit_code=1,
+        rules_violated=1,
+        presentation=presentation,
+        rules=(rule,),
+    )
+    scan = _synthetic(tmp_path, rows)
+    with _ExplorerServer(scan.snapshot, tmp_path, None, 0, fingerprint=scan.fingerprint) as server:
+        with ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+                with browser(tmp_path / "chrome") as page:
+                    page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
+                    page.wait("document.querySelector('#rule-verdicts summary') !== null")
+                    page.evaluate("document.querySelector('#studio-more summary').click()")
+                    page.wait("document.querySelector('#rule-verdicts summary').checkVisibility()")
+                    page.evaluate("document.querySelector('#rule-verdicts summary').click()")
+                    page.wait("document.querySelector('#rule-rows .rule-violations') !== null")
+                    page.evaluate(
+                        "document.querySelector('#rule-rows .rule-violations summary').click()"
+                    )
+                    page.wait("document.querySelector('#rule-rows .rule-violations li') !== null")
+                    return str(page.evaluate("document.getElementById('rule-rows').innerText"))
+            finally:
+                server.shutdown()
+                running.result(timeout=3)
+
+
+def test_studio_rules_show_the_site_of_each_violation(tmp_path: Path) -> None:
+    text = _violations_text(tmp_path, "src/a/main.py:3")
+    assert "a.main · src/a/main.py:3" in text, text
+
+
+def test_studio_rules_say_when_a_violation_has_no_published_site(tmp_path: Path) -> None:
+    text = _violations_text(tmp_path, None)
+    assert "a.main · site not published" in text, text
