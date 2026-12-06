@@ -1,6 +1,6 @@
 # Studio S1-S6 on the real Rust core scan (read-only)
 
-- Studio code: PR #2470 branch `studio/react-studio`, commit `2aa72e90f` plus the header block change after it (see the PR head).
+- Studio code: PR #2470 branch `studio/react-studio`, head `3eb56b16f`.
 - Data: the real scan of `native/` (`archkeel studio --config native/archkeel.toml`, contract `native/architecture-contract.json`), snapshot `1babe686`, scanned tree revision `f206cf497` (stored in the snapshot, table `snapshot.revision`).
 - Data path: the snapshot file served by `_ExplorerServer` of the Studio branch. The HTTP replies are unmodified. The server had no freshness callable, so the Rules panel reads `unknown` for freshness; `archkeel studio` would pass one.
 
