@@ -19,23 +19,32 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
 @pytest.mark.parametrize(
-    "layers",
-    [[], ["Hazel", "Cedar"], ["Workroom", "Workshop", "Depot", "Street", "Garden"]],
+    ("declared", "labels"),
+    [
+        ([], None),
+        ([], ["Hazel", "Cedar"]),
+        (["Hazel", "Cedar"], ["Hazel", "Cedar"]),
+        (["Workroom", "Workshop", "Depot", "Street", "Garden"], None),
+    ],
+    ids=["absent", "named-unranked", "ranked-two", "ranked-five"],
 )
-def test_compound_diagram_follows_published_layers(tmp_path: Path, layers: list[str]) -> None:
-    """Render two, five, and zero layer underlays without fixture-specific layout."""
-    names = ["Bell", "Latch", "Handle", "Door", "Hinge"][: max(2, len(layers))]
+def test_compound_diagram_follows_published_layers(
+    tmp_path: Path, declared: list[str], labels: list[str] | None
+) -> None:
+    """Draw a published layer name as a group. Invent no group for an absent layer and no rank."""
+    published = labels or declared
+    names = ["Bell", "Latch", "Handle", "Door", "Hinge"][: max(2, len(published))]
     topology = {
         "version": 1,
         "system_parts": [{"id": name, "title": name} for name in ("annex", "tower")],
-        "layers": [{"part": "annex", "layers": layers}] if layers else [],
+        "layers": [{"part": "annex", "layers": declared}] if declared else [],
         "components": [
             {
                 "id": name,
                 "name": name,
                 "part": "annex",
                 "parent": None,
-                "layer": layers[i] if layers else "unpublished",
+                "layer": published[i] if published else None,
                 "public": ["Door:open"] if i == 0 else [],
             }
             for i, name in enumerate(names)
@@ -77,7 +86,11 @@ def test_compound_diagram_follows_published_layers(tmp_path: Path, layers: list[
                     };
                 })()""")
                 assert layout["components"] == sorted(names)
-                assert layout["layers"] == list(reversed(layers))
+                if declared:
+                    assert layout["layers"] == list(reversed(declared))
+                else:
+                    # No declared order: the published names are drawn without a rank.
+                    assert sorted(layout["layers"]) == sorted(set(published))
                 assert layout["ranks"] == sorted(layout["ranks"])
                 assert layout["port"] == "1 public · 0 modules"
                 assert page.evaluate(
