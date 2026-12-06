@@ -12,9 +12,9 @@ import { Source } from "./Source.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
 export function Inspector({
-  item, edge, bundle, artifact, response, backTo, revealError, onSelect, onOpenDefinition, onOpenRelated, onBack,
+  item, edge, bundle, entity, artifact, response, backTo, revealError, onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
 }: InspectorProps) {
-  if (!item && !edge && !bundle) return <aside aria-label="Inspector">Select an item or relation.</aside>;
+  if (!item && !edge && !bundle && !entity) return <aside aria-label="Inspector">Select an item or relation.</aside>;
   const details = item ? identity(item) : null;
   const source = item?.source || item?.declaration_evidence?.[0]?.reference;
   const callable = item ? isCallable(item) : false;
@@ -27,12 +27,16 @@ export function Inspector({
   const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;
   return <aside aria-label="Inspector" className="inspector">
     <header>
-      <strong>{bundle ? bundle.kind : edge ? edge.kind : item && classifierLabel(item)}</strong>
-      <h2>{bundle ? `${bundle.source.display_name ?? bundle.source.name} → ${bundle.target.display_name ?? bundle.target.name}` :
+      <strong>{entity ? `«${entity.kind}»` : bundle ? bundle.kind : edge ? edge.kind : item && classifierLabel(item)}</strong>
+      <h2>{entity ? entity.qualified_name : bundle ? `${bundle.source.display_name ?? bundle.source.name} → ${bundle.target.display_name ?? bundle.target.name}` :
         edge ? `${edge.source_name ?? edge.source} → ${edge.target_name ?? edge.target ?? "unresolved"}` : item?.display_name ?? item?.name}</h2>
     </header>
-    {bundle ? <Bundle key={`${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> :
-      edge ? <Edge key={edge.id} edge={edge} origin={edge.origin} /> : item && <div key={item.id}>
+    {entity ? <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
+      <button type="button" onClick={() => onSelectEntity(null)}>Close</button>
+      <strong>{entity.qualified_name}</strong>
+      <pre>{JSON.stringify(entity, null, 2)}</pre>
+    </aside> : bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> :
+      edge ? <Edge key={`${response.snapshot}:${edge.id}`} edge={edge} origin={edge.origin} /> : item && <div key={`${response.snapshot}:${item.id}`}>
       {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
       {revealError ? <p role="alert">{revealError}</p> : null}
       {callable ? <details open><summary>Operation</summary>

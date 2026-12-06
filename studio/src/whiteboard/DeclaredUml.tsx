@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { CardPositions, DeclaredEntity, DeclaredUml, Point } from "../studio-model.js";
 import { declaredDrawing, type DeclaredView } from "../uml/declared-drawing.js";
 import { usePlacement } from "../uml/use-placement.js";
@@ -7,12 +7,13 @@ import { PlacedBoard } from "../uml/UmlBoard.js";
 // The measured Explore view of the declared UML. It uses the one shared board, as Design does.
 const noPositions: ReadonlyMap<string, Point> = new Map();
 
-export function DeclaredUmlDiagram({ uml, view, page, positions, onMove }: {
+export function DeclaredUmlDiagram({ uml, view, page, positions, onMove, entity, onSelectEntity }: {
   uml: DeclaredUml; view: DeclaredView;
   /** The key of this page in the Workspace position memory. */
   page: string; positions: CardPositions; onMove(page: string, card: string, point: Point): void;
+  /** The Workspace owns the selected entity. The Inspector shows it. */
+  entity: DeclaredEntity | null; onSelectEntity(entity: DeclaredEntity | null): void;
 }) {
-  const [selection, select] = useState<DeclaredEntity | null>(null);
   const { drawing, notDrawn } = useMemo(() => declaredDrawing(uml, view), [uml, view]);
   const empty = drawing.cards.size === 0;
   const layout = usePlacement(empty ? null : drawing.graph);
@@ -38,14 +39,11 @@ export function DeclaredUmlDiagram({ uml, view, page, positions, onMove }: {
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
         : <PlacedBoard drawing={drawing} layout={layout} named={false} positions={positions.get(page) ?? noPositions}
           onMove={(card, point) => onMove(page, card, point)} behavior={{
-          title: `Declared UML · ${view}`, actions: { onInspectEntity: select },
-          isSelected: () => false, lineMayShow: false, clear: () => select(null), legend: false,
+          title: `Declared UML · ${view}`, actions: { onInspectEntity: onSelectEntity },
+          isSelected: card => card.kind === "entity" && entity !== null &&
+            (card.entity.id === entity.id || card.entity.id === entity.parent_id),
+          lineMayShow: false, clear: () => onSelectEntity(null), legend: false,
         }} />}
-      {selection && <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
-        <button type="button" onClick={() => select(null)}>Close</button>
-        <strong>{selection.qualified_name}</strong>
-        <pre>{JSON.stringify(selection, null, 2)}</pre>
-      </aside>}
     </div>
   </>;
 }

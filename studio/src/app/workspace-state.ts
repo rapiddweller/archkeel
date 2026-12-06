@@ -1,4 +1,4 @@
-import type { ArtifactKind, MapEdge, MapResponse, RelationKind, StudioItem } from "../studio-model.js";
+import type { ArtifactKind, DeclaredEntity, MapEdge, MapResponse, RelationKind, StudioItem } from "../studio-model.js";
 import type { EdgeBundle, FacetId, Workspace } from "./contracts.js";
 import type { UmlView } from "../design/contracts.js";
 
@@ -59,6 +59,8 @@ interface ScopeState {
   interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  /** A declared UML entity of the contract. It is no published map element, so it has its own slot in the one selection. */
+  entity: DeclaredEntity | null;
   /** A request to select an item that the page does not hold. A new command cancels it. */
   reveal: Reveal | null;
   /** The item to return to after `reveal` opened a type definition. */
@@ -77,7 +79,7 @@ export function initialScope(): ScopeState {
   return {
     request: 0, target: system, scope: [system], response: null,
     view: "system", requestedView: "system",
-    status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null,
+    status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, entity: null,
     reveal: null, back: null, revealError: null,
   };
 }
@@ -103,14 +105,26 @@ export function finishScope(
   }
   return {
     ...state, target, scope, response, view: state.requestedView, status: "ready",
-    selection: null, interfaceId: null, edge: null, bundle: null, error: null,
+    selection: null, interfaceId: null, edge: null, bundle: null, entity: null, error: null,
     reveal: null, back: null, revealError: null,
   };
 }
 
 // A new choice replaces the selection and drops everything that belonged to the previous one.
 export function choose(state: ScopeState, selection: StudioItem | null, patch: Partial<ScopeState> = {}): ScopeState {
-  return { ...state, selection, interfaceId: null, edge: null, bundle: null, reveal: null, revealError: null, ...patch };
+  return { ...state, selection, interfaceId: null, edge: null, bundle: null, entity: null, reveal: null, revealError: null, ...patch };
+}
+
+// A reply to a `reveal` request applies only while that same request is still the pending one. A new choice, a
+// newer request, a new scope or a new snapshot has replaced or cleared it, and the reply is dropped.
+export function applyReveal(
+  state: ScopeState, reveal: Reveal, found: StudioItem, back: ScopeState["back"],
+): ScopeState {
+  return state.reveal === reveal ? choose(state, found, { back }) : state;
+}
+
+export function failReveal(state: ScopeState, reveal: Reveal, text: string): ScopeState {
+  return state.reveal === reveal ? { ...state, reveal: null, revealError: { item: reveal.from.id, text } } : state;
 }
 
 export function failScope(state: ScopeState, request: number, error: string): ScopeState {

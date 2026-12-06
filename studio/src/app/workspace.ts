@@ -7,7 +7,7 @@ import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope } from "./map-scope.js";
 import {
-  beginScope, canOpenScope, choose, failScope, facetRefusal, finishScope, initialScope, system, visibleFacet,
+  applyReveal, beginScope, canOpenScope, choose, failReveal, failScope, facetRefusal, finishScope, initialScope, system, visibleFacet,
 } from "./workspace-state.js";
 
 const searchLimit = 50;
@@ -23,7 +23,7 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const [treeRequest, setTreeRequest] = useState(0);
   const [positions, setPositions] = useState<CardPositions>(new Map());
   const {
-    request, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, reveal, back, revealError,
+    request, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, entity, reveal, back, revealError,
   } = state;
   const loading = status === "loading";
 
@@ -67,7 +67,6 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
 
   useEffect(() => {
     if (!reveal) return;
-    let current = true;
     const { id, from, text } = reveal;
     async function find(): Promise<StudioItem | undefined> {
       if (text === undefined) {
@@ -76,25 +75,20 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
       const known = [...(response?.items ?? []), ...(response?.groups ?? []), ...(response?.stubs ?? []), ...(response?.scope_chain ?? [])];
       return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit })).items.find(entry => entry.id === id);
     }
-    function fail(text: string) {
-      if (current) setState(state => ({ ...state, reveal: null, revealError: { item: from.id, text } }));
-    }
     async function run() {
       let found: StudioItem | undefined;
       try { found = await find(); }
-      catch { return fail(text === undefined ? definitionFailed : "Could not load the related item."); }
-      if (!current) return;
-      if (found) setState(state => choose(state, found, { back: text === undefined ? { from, to: id } : null }));
-      else fail(text === undefined ? definitionFailed : "The related item is not in the search results.");
+      catch { return setState(state => failReveal(state, reveal!, text === undefined ? definitionFailed : "Could not load the related item.")); }
+      if (found) setState(state => applyReveal(state, reveal!, found, text === undefined ? { from, to: id } : null));
+      else setState(state => failReveal(state, reveal!, text === undefined ? definitionFailed : "The related item is not in the search results."));
     }
     void run();
-    return () => { current = false; };
-  }, [reveal, response]);
+  }, [reveal]);
 
   const design = useDesignData({ mode, response, scope, tree, treeError, view, revision });
 
   return {
-    artifact: kind, revision, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle,
+    artifact: kind, revision, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle, entity,
     design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
@@ -156,6 +150,9 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
     },
     selectBundle(bundle) {
       setState(state => choose(state, null, { bundle }));
+    },
+    selectEntity(entity) {
+      setState(state => choose(state, null, { entity }));
     },
     retry() {
       setState(state => beginScope(state, state.target));

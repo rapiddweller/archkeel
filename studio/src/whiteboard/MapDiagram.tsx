@@ -18,7 +18,7 @@ const fitViewOptions = { padding: 0.13, maxZoom: 1.15 };
 
 function Diagram({
   layout, response, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
-  positions, onMove,
+  positions, onMove, edge, bundle,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
@@ -65,14 +65,14 @@ function Diagram({
   }, [internal, items, key, layers, layout, observed, packed, positions, response.groups, response.items, response.stubs, vertical]);
   const [nodes, , onNodesChange] = useNodesState<MapNode>(initial);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
+  // The Workspace owns the selected relation. A single-relation line has the id of its relation.
+  const selectedEdge = bundle ? bundleId(bundle) : edge?.id ?? null;
   const [fitView, setFitView] = useState<ReactFlowInstance<MapNode>["fitView"]>();
   const actions = useMemo(() => ({ onOpen, onSelect, onSelectBundle }), [onOpen, onSelect, onSelectBundle]);
   const shownNodes = useMemo<MapNode[]>(() =>
     nodes.map(node => ({ ...node, selected: node.id === selectedId })), [nodes, selectedId]);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const inspect = useCallback((bundle: EdgeBundle) => {
-    setSelectedEdge(bundleId(bundle));
     if (bundle.relations.length === 1) onSelectEdge(bundle.relations[0]);
     else onSelectBundle(bundle);
   }, [onSelectBundle, onSelectEdge]);
@@ -114,12 +114,12 @@ function Diagram({
       nodesConnectable={false} nodesFocusable={false} disableKeyboardA11y deleteKeyCode={null}
       zIndexMode="manual"
       fitView fitViewOptions={fitViewOptions} minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
-      onNodeClick={(_, node) => { setSelectedEdge(null); onSelect(node.data.item); }}
+      onNodeClick={(_, node) => onSelect(node.data.item)}
       onNodeDoubleClick={(_, node) => onOpen(node.data.item)}
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
       onNodeDragStop={(_, node) => onMove(key, node.id, node.position)}
-      onPaneClick={() => { setSelectedEdge(null); onSelect(null); }}
+      onPaneClick={() => onSelect(null)}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
       <Background gap={20} color="#344557" />
       {(layers || relations.length > denseRelationLimit) && groups.length > 1 && <Panel position={layers ? "top-right" : "top-left"}>

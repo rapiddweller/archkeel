@@ -1,6 +1,8 @@
 import type { DesignScope, UmlView } from "../design/contracts.js";
 import type { ProjectionSkipped } from "../design/declared-interface.js";
-import type { ArtifactKind, CardPositions, MapEdge, MapResponse, Point, RelationOrigin, StudioItem } from "../studio-model.js";
+import type {
+  ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationOrigin, StudioItem,
+} from "../studio-model.js";
 import type { ArchitectureTree } from "./architecture-tree.js";
 
 // One facet selects published relation kinds. It never computes a relation.
@@ -52,6 +54,8 @@ export interface Workspace {
   interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  /** A declared UML entity. It shares the one selection slot with `selection`, `edge` and `bundle`. */
+  entity: DeclaredEntity | null;
   design: DesignData;
   positions: CardPositions;
   /** The item to return to after a type definition opened, while that definition is selected. */
@@ -73,6 +77,7 @@ export interface Workspace {
   selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
   selectBundle(bundle: EdgeBundle | null): void;
+  selectEntity(entity: DeclaredEntity | null): void;
   retry(): void;
   retryTree(): void;
 }
@@ -83,7 +88,12 @@ export interface WhiteboardProps {
   artifact: ArtifactKind;
   facet: FacetId;
   selectedId: string | null;
+  /** The selected relation. The Whiteboard marks its line and holds no copy of it. */
+  edge: MapEdge | null;
+  bundle: EdgeBundle | null;
+  entity: DeclaredEntity | null;
   onSelect(item: StudioItem | null): void;
+  onSelectEntity(entity: DeclaredEntity | null): void;
   onOpen(item: StudioItem): void;
   onSelectEdge(edge: MapEdge): void;
   onSelectBundle(bundle: EdgeBundle): void;
@@ -96,6 +106,7 @@ export interface InspectorProps {
   item: StudioItem | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  entity: DeclaredEntity | null;
   artifact: ArtifactKind;
   response: MapResponse;
   /** The item to return to after a type definition opened, or null. */
@@ -103,6 +114,7 @@ export interface InspectorProps {
   revealError: string | null;
   onOpen(item: StudioItem): void;
   onSelect(item: StudioItem): void;
+  onSelectEntity(entity: DeclaredEntity | null): void;
   onOpenDefinition(id: string): void;
   onOpenRelated(id: string, name: string): void;
   onBack(): void;

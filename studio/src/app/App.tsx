@@ -147,7 +147,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
           <a id="native-report" href="/report" hidden={!verified}>Native report</a>
-          <RulesPanel available={verified} open={rulesOpen} onToggle={setRulesOpen} />
+          <RulesPanel key={response?.snapshot} available={verified} open={rulesOpen} onToggle={setRulesOpen} />
           <button type="button" id="theme" onClick={() => {
             document.documentElement.dataset.theme = dark ? "light" : "dark";
             setDark(!dark);
@@ -159,7 +159,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
       <ScopeBar workspace={workspace} designScope={designScope}>
         {target ? null : <>
           <ExploreControls workspace={workspace} observedOnly={observedOnly} />
-          <Search key={response?.parent} parent={response?.scope_truncated ? response.parent : undefined}
+          <Search key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
             onOpen={open} onSelect={item => { workspace.select(item); setShowInspector(true); }} />
         </>}
         <button type="button" id="tree-toggle" className="studio-mobile-toggle" aria-pressed={showTree}
@@ -194,6 +194,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
             }} />
             : response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
+              edge={edge} bundle={bundle} entity={workspace.entity} onSelectEntity={workspace.selectEntity}
               onSelect={workspace.select} onOpen={open}
               onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
@@ -204,8 +205,8 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
             selectedInterfaceId={workspace.interfaceId} onSelectInterface={workspace.selectInterface}
             selectedDependency={designScope.dependencies.find(dependency => dependency.edge.id === edge?.id) ?? null}
             onSelect={id => workspace.select(workspace.tree?.items.get(id) ?? null)} /> : null
-            : response ? <Inspector item={selection} edge={edge} bundle={bundle} artifact={artifact.kind}
-              response={response} onOpen={open} onSelect={workspace.select}
+            : response ? <Inspector item={selection} edge={edge} bundle={bundle} entity={workspace.entity} artifact={artifact.kind}
+              response={response} onOpen={open} onSelect={workspace.select} onSelectEntity={workspace.selectEntity}
               backTo={workspace.back} revealError={workspace.revealError}
               onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null} />

@@ -48,6 +48,7 @@ export function Whiteboard(props: WhiteboardProps) {
       </header>
       <MapDiagram {...props} observed={artifact === "discovery" || response.coverage?.observed_only === true} />
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}
-      page={`declared:${response.snapshot}:${active}`} positions={props.positions} onMove={props.onMove} />}
+      page={`declared:${response.snapshot}:${active}`} positions={props.positions} onMove={props.onMove}
+      entity={props.entity} onSelectEntity={props.onSelectEntity} />}
   </section>;
 }
