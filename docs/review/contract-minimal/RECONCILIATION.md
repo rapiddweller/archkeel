@@ -37,7 +37,7 @@ Verdict words: **accepted**, **refuted** (with the command), **partial**. Eviden
 ## 3. The schema against today's parser
 
 1. Authority: one Rust definition per constraint; the schema derives from it (SCHEMA-AUTHORITY.md section 1).
-2. Parity: 96 cases against the prebuilt Core, 88 equal, 7 deliberate differences with a reason, 0 unexplained (SCHEMA-AUTHORITY.md section 3; `evidence/parity-table.md`).
+2. Parity: 97 cases against the prebuilt Core, 88 equal, 8 deliberate differences with a reason, 0 unexplained (SCHEMA-AUTHORITY.md section 3; `evidence/parity-table.md`).
 3. Scan roots (`native/`, `a//b`, `./native`, `native/./x`), `my dir`, `café`, duplicates, the 55 upper-case rule ids, the 34 names without a colon and U+001C text: all equal to today's parser. The 7 differences are listed in SCHEMA-AUTHORITY.md.
 
 ## 4. The doubted findings of `FINDINGS-RECONCILED.md`
@@ -126,3 +126,13 @@ Facts: 58 internal parts, 49 of them used only inside their crate; the flat `req
 | 5 | Layout outside the authorization identity, inside the document revision | AUTHORIZATION.md 4b, proposal, matrix, remaining decisions, field comparison (old wording removed) |
 | 6 | Qualified identities; a generic or unverified type is a GAP | `evidence/scripts/sigcheck.py`, `rustsig.py`, `evidence/sigcheck.md`; matrix row; 5 negative controls |
 | 7 | Production gaps explicit | ENFORCEMENT-MATRIX.md section 7; proposal section 4 |
+
+## 10. Closing the grammar (revision 8)
+
+| Owner decision | Where applied |
+|---|---|
+| A11, A13, A14, A15 approved | `omittable`; `errors` versus `result` (`Error` for the TypeScript rejection, `HttpError` for the route, `ValueError` for `query`); `MapView` planned and unreferenced (GAP, SM19); no marker 7 |
+| A16 accepted with named coverage gaps | `ENFORCEMENT-MATRIX.md` section 8 and `PROPOSAL-FOR-APPROVAL.md` section 6 (CG1 to CG4) |
+| A12 corrected | allowed, required and observed are separate; `obligation: required` (A17); "a need is observed use" withdrawn (`CONTRACT-MINIMAL.md` section 3b) |
+| Narrow grants | `through` required, no default (A18); `evidence/reachability.json`; parity difference 8; migration of the flat grants (B16, X10) |
+| Example corrections | `view` keeps `string`; `Error` instead of a bare `text`; the other examples checked against their `throw`, `raise` and `reject` sites (`MAP-PAGE.md` section 4) |

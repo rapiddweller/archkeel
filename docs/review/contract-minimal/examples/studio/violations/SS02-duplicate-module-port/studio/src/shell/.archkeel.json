@@ -31,7 +31,11 @@
       "through": ["interface.derivedInterfaceId"],
       "modules": ["studio.studio.src.design.declared_x2d_interface_x2e_ts"]
     },
-    {"component": "workspace", "rationale": "Read the workspace that the scope is built from."},
+    {
+      "component": "workspace",
+      "rationale": "Read the workspace that the scope is built from.",
+      "through": []
+    },
     {
       "component": "report-placement",
       "rationale": "Lay out the graph with the Report placement library.",

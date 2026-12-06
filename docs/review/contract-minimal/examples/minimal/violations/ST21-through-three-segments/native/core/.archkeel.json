@@ -8,6 +8,7 @@
       "component": "eval",
       "rationale": "Ask Eval to decide the run (AD-370).",
       "through": ["eval.verification.decide_run"],
+      "obligation": "required",
       "uses": [
         {"type": "Conformity", "members": ["Unknown"]},
         {"type": "WindowKind", "members": ["RuntimeLoad", "All"]},
@@ -17,9 +18,9 @@
         {"type": "Outcome", "members": ["unused_allowances"]}
       ]
     },
-    {"component": "model", "rationale": "Derive the model of the run (AD-363)."},
-    {"component": "contract", "rationale": "Parse the contract bytes (AD-359)."},
-    {"component": "facts", "rationale": "Link frame locations to evidence (AD-422)."},
+    {"component": "model", "rationale": "Derive the model of the run (AD-363).", "through": []},
+    {"component": "contract", "rationale": "Parse the contract bytes (AD-359).", "through": []},
+    {"component": "facts", "rationale": "Link frame locations to evidence (AD-422).", "through": []},
     {
       "component": "report",
       "rationale": "Write the ruling only through the report (AD-388).",

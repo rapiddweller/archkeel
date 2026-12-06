@@ -4,7 +4,7 @@ import hashlib, pathlib, sys
 D = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "--check" else pathlib.Path(".")
 FILES = ["contract.schema.json", "evidence/grammar-v6/src/main.rs", "evidence/grammar-v6/Cargo.toml", "evidence/generated-v6.json", "evidence/node-existing.json",
          "evidence/parity.json", "evidence/parity-table.md", "evidence/parity-extra.json", "evidence/public-forms.json", "evidence/sigcheck.json", "evidence/layout-digest.json",
-         "evidence/eval-methods.json", "evidence/compat-check.json", "evidence/spot-check.json", "evidence/map-page-fields.json", "examples/map-page/RESULTS.json", "examples/RESULTS.json", "examples/CORE-PROOF.json", "CONTRACT-MINIMAL.md", "SCHEMA-AUTHORITY.md"]
+         "evidence/eval-methods.json", "evidence/compat-check.json", "evidence/spot-check.json", "evidence/reachability.json", "evidence/map-page-fields.json", "examples/map-page/RESULTS.json", "examples/RESULTS.json", "examples/CORE-PROOF.json", "CONTRACT-MINIMAL.md", "SCHEMA-AUTHORITY.md"]
 TREES = ["examples/minimal", "examples/studio", "examples/slice", "examples/slice-studio", "examples/map-page"]
 def tree_hash(p):
     h = hashlib.sha256()

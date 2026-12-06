@@ -527,16 +527,20 @@
             "$ref": "#/$defs/DecidedBy"
           },
           "lifecycle": {
-            "description": "`planned`: an intended use that is not yet in code (this replaces a separate list of needs; observed use is measured).",
+            "description": "`planned`: the grant (or the obligation) exists in the contract but not yet in code.",
             "$ref": "#/$defs/Lifecycle"
           },
           "through": {
-            "description": "Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.",
+            "description": "REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` is a type-only grant.",
             "type": "array",
             "items": {
               "$ref": "#/$defs/OperationRef"
             },
             "uniqueItems": true
+          },
+          "obligation": {
+            "description": "`required`: the consumer must use this provider by design. Absent: the grant only allows. Observed use is a fact, not an obligation.",
+            "$ref": "#/$defs/Obligation"
           },
           "modules": {
             "type": "array",
@@ -557,12 +561,20 @@
         "additionalProperties": false,
         "required": [
           "component",
-          "rationale"
+          "rationale",
+          "through"
         ]
       },
       "OperationRef": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Obligation": {
+        "description": "A positive architectural obligation on a grant: the consumer MUST use the provider by design. Absent: the grant only ALLOWS access.",
+        "type": "string",
+        "enum": [
+          "required"
+        ]
       },
       "Use": {
         "description": "The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.",
@@ -1151,16 +1163,20 @@
             "$ref": "#/$defs/DecidedBy"
           },
           "lifecycle": {
-            "description": "`planned`: an intended use that is not yet in code (this replaces a separate list of needs; observed use is measured).",
+            "description": "`planned`: the grant (or the obligation) exists in the contract but not yet in code.",
             "$ref": "#/$defs/Lifecycle"
           },
           "through": {
-            "description": "Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.",
+            "description": "REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` is a type-only grant.",
             "type": "array",
             "items": {
               "$ref": "#/$defs/OperationRef"
             },
             "uniqueItems": true
+          },
+          "obligation": {
+            "description": "`required`: the consumer must use this provider by design. Absent: the grant only allows. Observed use is a fact, not an obligation.",
+            "$ref": "#/$defs/Obligation"
           },
           "modules": {
             "type": "array",
@@ -1181,12 +1197,20 @@
         "additionalProperties": false,
         "required": [
           "component",
-          "rationale"
+          "rationale",
+          "through"
         ]
       },
       "OperationRef": {
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Obligation": {
+        "description": "A positive architectural obligation on a grant: the consumer MUST use the provider by design. Absent: the grant only ALLOWS access.",
+        "type": "string",
+        "enum": [
+          "required"
+        ]
       },
       "Use": {
         "description": "The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.",

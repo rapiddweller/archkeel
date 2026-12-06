@@ -4,7 +4,12 @@
   "responsibilities": ["Hold the workspace state; load a whole map scope page by page (studio/src/app/map-scope.ts)."],
   "layer": "foundation",
   "requires": [
-    {"component": "studio-api", "rationale": "Fetch one page of the map.", "through": ["map.fetchMapPage"]},
+    {
+      "component": "studio-api",
+      "rationale": "Fetch one page of the map.",
+      "through": ["map.fetchMapPage"],
+      "obligation": "required"
+    },
     {
       "component": "studio-model",
       "rationale": "Name the map records; read the counters, the cursor and the ids of a page (map-scope.ts:14-34).",

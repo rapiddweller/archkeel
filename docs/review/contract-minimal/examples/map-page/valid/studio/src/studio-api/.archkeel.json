@@ -14,16 +14,17 @@
           "signature": {
             "parameters": [
               {"name": "parent", "type": "text"},
-              {"name": "view", "type": "studio-model.MapView"},
+              {"name": "view", "type": "text"},
               {"name": "cursor", "type": {"optional": "text"}},
               {"name": "limit", "type": "number"}
             ],
             "returns": "studio-model.MapResponse"
           },
-          "errors": ["text"]
+          "errors": ["Error"]
         }
       ]
     }
   ],
+  "types": [{"kind": "record", "name": "Error", "fields": [{"name": "message", "type": "text"}]}],
   "requires": [{"component": "studio-model", "rationale": "Name the map records that the reply carries.", "through": []}]
 }

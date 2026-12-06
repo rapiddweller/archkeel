@@ -3,6 +3,13 @@
   "id": "shell-http",
   "responsibilities": ["Serve the published snapshot to Studio over HTTP (src/archkeel/cli/core_explorer_http.py)."],
   "layer": "presentation",
+  "types": [
+    {
+      "kind": "record",
+      "name": "HttpError",
+      "fields": [{"name": "status", "type": "integer"}, {"name": "body", "type": "text"}]
+    }
+  ],
   "provides": [
     {
       "id": "http",
@@ -10,7 +17,7 @@
         {
           "name": "api_request",
           "async": 1,
-          "errors": ["text"],
+          "errors": ["HttpError"],
           "signature": {
             "parameters": [
               {"name": "operation", "type": "text"},
@@ -28,6 +35,6 @@
       "rationale": "Answer one bounded query.",
       "through": ["query.query"]
     },
-    {"component": "explorer-store", "rationale": "Name the snapshot identity."}
+    {"component": "explorer-store", "rationale": "Name the snapshot identity.", "through": []}
   ]
 }

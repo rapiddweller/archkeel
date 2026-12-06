@@ -22,11 +22,11 @@ T.interface(src, "StudioEdge", extra=[F("scope_class", "ScopeClass"), F("origin"
 T.REGISTRY["ScopeClass"] = {"kind": "enumeration", "name": "ScopeClass", "values": ["internal", "boundary", "external", "untargeted"]}
 T.REGISTRY["RelationOrigin"] = {"kind": "enumeration", "name": "RelationOrigin", "values": ["declared", "observed_static", "runtime_observed", "unknown"]}
 T.REGISTRY["ScopeCountsByClass"] = {"kind": "record", "name": "ScopeCountsByClass", "fields": [F(k, "ScopeCounts") for k in ("internal", "boundary", "external", "untargeted")]}
-# PROPOSED refinement: the source type of `view` is `string`; the four values are what the server accepts (explorer_map_layout.py:36). `lifecycle: planned` = not in the source types.
+# PROPOSED refinement, a SEPARATE declaration: the source type of `view` is `string` (the parameter and the field keep `text`); the four values are what the server accepts
+# (explorer_map_layout.py:36). `lifecycle: planned` = not in the source types; nothing references it, so the reader reports it as a GAP (SM19).
 T.REGISTRY["MapView"] = {"kind": "enumeration", "name": "MapView", "lifecycle": "planned", "values": ["components", "modules", "hierarchy", "contents"]}
 mr = T.REGISTRY["MapResponse"]
 for f in mr["fields"]:
-    if f["name"] == "view": f["type"] = "MapView"
     if f["name"] == "scope_counts": f["type"] = "ScopeCountsByClass"
 order = ["MapResponse", "MapView", "ScopeCountsByClass", "ScopeCounts", "ScopeClass", "RelationOrigin"] + [n for n in T.REGISTRY if n not in ("MapResponse", "MapView", "ScopeCountsByClass", "ScopeCounts", "ScopeClass", "RelationOrigin")]
 types = [T.REGISTRY[n] for n in order]
@@ -41,11 +41,12 @@ facts = node("facts", ["Define the typed facts once."], layer="foundation", type
 api = node("studio-api", ["Call the Python shell over HTTP and check the reply (studio/src/studio-api.ts)."], layer="foundation",
     provides=[{"id": "map", "operations": [{
         "name": "fetchMapPage", "binding": "studio.studio.src.studio_x2d_api_x2e_ts:fetchMapPage", "async": True,
-        "signature": {"parameters": [F("parent", "text"), F("view", "studio-model.MapView"), F("cursor", O("text")), F("limit", "number")], "returns": "studio-model.MapResponse"},
-        "errors": ["text"]}]}],
+        "signature": {"parameters": [F("parent", "text"), F("view", "text"), F("cursor", O("text")), F("limit", "number")], "returns": "studio-model.MapResponse"},
+        "errors": ["Error"]}]}],
+    types=[{"kind": "record", "name": "Error", "fields": [F("message", "text")]}],   # the JavaScript global `Error`; the client throws it with the reply text as message (studio-api.ts:22,383)
     requires=[{"component": "studio-model", "rationale": "Name the map records that the reply carries.", "through": []}])
 workspace = node("workspace", ["Hold the workspace state; load a whole map scope page by page (studio/src/app/map-scope.ts)."], layer="foundation",
-    requires=[{"component": "studio-api", "rationale": "Fetch one page of the map.", "through": ["map.fetchMapPage"]},
+    requires=[{"component": "studio-api", "rationale": "Fetch one page of the map.", "through": ["map.fetchMapPage"], "obligation": "required"},
               {"component": "studio-model", "rationale": "Name the map records; read the counters, the cursor and the ids of a page (map-scope.ts:14-34).", "through": [], "uses": [
                   {"type": "MapResponse", "members": ["snapshot", "total", "group_total", "stub_total", "edge_total", "items", "groups", "stubs", "edges", "next_cursor", "scope_complete"]},
                   {"type": "StudioItem", "members": ["id"]}, {"type": "MapEdge", "members": ["id"]}]}])
@@ -87,6 +88,7 @@ def mut(id, path, fn):
 neg = [mut("MP01-uses-a-member-that-is-not-declared", "studio/src/app/.archkeel.json", lambda d: d["requires"][1]["uses"][0]["members"].append("coarse")),
        mut("MP02-rejection-written-as-a-returned-result", "studio/src/studio-api/.archkeel.json", lambda d: d["provides"][0]["operations"][0]["signature"].__setitem__("returns", {"result": ["studio-model.MapResponse", "text"]})),
        mut("MP03-omittable-is-not-a-boolean", "studio/src/studio-model/.archkeel.json", lambda d: next(t for t in d["types"] if t["name"] == "MapResponse")["fields"][-1].__setitem__("omittable", "yes")),
+       mut("MP05-grant-without-through", "studio/src/app/.archkeel.json", lambda d: d["requires"][0].pop("through")),
        mut("MP04-parent-declared-as-number", "studio/src/studio-api/.archkeel.json", lambda d: d["provides"][0]["operations"][0]["signature"]["parameters"][0].__setitem__("type", "numbr"))]
 negres = []
 for id, path, f in neg:

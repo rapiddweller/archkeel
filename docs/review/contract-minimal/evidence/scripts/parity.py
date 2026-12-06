@@ -82,6 +82,7 @@ for v in [["a.b"], ["a.b", "a.b"], [""], [" "], []]:
 C.append(case("requires[0].through = ['a']", E_, lambda d: d["requires"][0].__setitem__("through", ["a"]), "today free text; the proposal needs interface.operation (SM3)"))
 for v in ["  ", ""]:
     C.append(case(f"requires[0].rationale = {v!r}", E_, lambda d, v=v: d["requires"][0].__setitem__("rationale", v)))
+C.append(case("requires[0].through absent", E_, lambda d: d["requires"][0].pop("through"), "today an absent `through` means every operation (flat: every port); the proposal refuses it: a provider that gains an operation must not widen a grant"))
 C.append(case("requires: two grants for one provider", E_, lambda d: d["requires"].append(dict(d["requires"][0])), "structural in neither; SM2 in the semantic test"))
 C.append(case("requires[0].component = ''", E_, lambda d: d["requires"][0].__setitem__("component", "")))
 for v in [["native"], ["native/"], ["a//b"], ["./native"], ["native/./x"], ["my dir"], ["café"], ["."], [".."], ["a..b"], ["/etc"], ["a\\b"], ["a:b"], [], ["a", "a"], [""]]:

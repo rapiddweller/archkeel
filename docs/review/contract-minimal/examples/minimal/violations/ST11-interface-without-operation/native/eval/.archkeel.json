@@ -4,9 +4,17 @@
   "responsibilities": ["Decide the verdict of each rule and of the run."],
   "layer": "evaluation",
   "requires": [
-    {"component": "model", "rationale": "Read the model, the scope proof and the reasons (AD-363)."},
-    {"component": "contract", "rationale": "Read the typed rules of the contract (AD-359)."},
-    {"component": "facts", "rationale": "Read typed facts (AD-370)."}
+    {
+      "component": "model",
+      "rationale": "Read the model, the scope proof and the reasons (AD-363).",
+      "through": []
+    },
+    {
+      "component": "contract",
+      "rationale": "Read the typed rules of the contract (AD-359).",
+      "through": []
+    },
+    {"component": "facts", "rationale": "Read typed facts (AD-370).", "through": []}
   ],
   "provides": [
     {"id": "verification", "operations": []},

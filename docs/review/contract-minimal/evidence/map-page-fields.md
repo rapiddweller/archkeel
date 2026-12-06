@@ -2,7 +2,7 @@
 |---|---|---|---|---|---|
 | `snapshot` | `studio/src/studio-model.ts:121` `snapshot: string;` | `src/archkeel/explorer_queries.py:248` `result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}` | required | always set | "text" |
 | `parent` | `studio/src/studio-model.ts:122` `parent: string;` | `src/archkeel/explorer_map_layout.py:93` `"parent": parent,` | required | always set | "text" |
-| `view` | `studio/src/studio-model.ts:123` `view: string;` | `src/archkeel/explorer_map_layout.py:94` `"view": view,` | required | always set | "MapView" |
+| `view` | `studio/src/studio-model.ts:123` `view: string;` | `src/archkeel/explorer_map_layout.py:94` `"view": view,` | required | always set | "text" |
 | `items` | `studio/src/studio-model.ts:124` `items: StudioItem[];` | `src/archkeel/explorer_map.py:329` `"items": layout["items"][offset:end],` | required | always set | {"list": "StudioItem"} |
 | `groups` | `studio/src/studio-model.ts:125` `groups: StudioItem[];` | `src/archkeel/explorer_map.py:330` `"groups": layout["groups"][offset:end],` | required | always set | {"list": "StudioItem"} |
 | `scope_chain` | `studio/src/studio-model.ts:126` `scope_chain: StudioItem[];` | `src/archkeel/explorer_map.py:337` `"scope_chain": _scope_chain(db, parent),` | required | always set | {"list": "StudioItem"} |
@@ -27,7 +27,7 @@ State kept by the contract for each of the 20 fields: 20 of 20 (type form `optio
 
 
 
-Signature found in source: yes (`studio/src/studio-api.ts:381`). Declared: `async=True`, `errors=['text']`, parameters ['parent', 'view', 'cursor', 'limit'].
+Signature found in source: yes (`studio/src/studio-api.ts:381`). Declared: `async=True`, `errors=['Error']`, parameters ['parent', 'view', 'cursor', 'limit'].
 
 | Item | Source | Contract | Comparison |
 |---|---|---|---|

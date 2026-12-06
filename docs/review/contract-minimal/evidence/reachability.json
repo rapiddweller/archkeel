@@ -1,0 +1,32 @@
+{
+ "eval_operations_before": 8,
+ "eval_operations_after": 9,
+ "narrow_grants": {
+  "core": {
+   "before": 7,
+   "after": 7,
+   "unchanged": true,
+   "new_operation_reachable": false
+  },
+  "report": {
+   "before": 1,
+   "after": 1,
+   "unchanged": true,
+   "new_operation_reachable": false
+  }
+ },
+ "old_default": {
+  "core": {
+   "before": 8,
+   "after": 9,
+   "widened_silently": true,
+   "new_operation_reachable": true
+  },
+  "report": {
+   "before": 8,
+   "after": 9,
+   "widened_silently": true,
+   "new_operation_reachable": true
+  }
+ }
+}

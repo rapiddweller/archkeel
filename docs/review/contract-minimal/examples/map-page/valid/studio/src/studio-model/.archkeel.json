@@ -10,7 +10,7 @@
       "fields": [
         {"name": "snapshot", "type": "text"},
         {"name": "parent", "type": "text"},
-        {"name": "view", "type": "MapView"},
+        {"name": "view", "type": "text"},
         {"name": "items", "type": {"list": "StudioItem"}},
         {"name": "groups", "type": {"list": "StudioItem"}},
         {"name": "scope_chain", "type": {"list": "StudioItem"}},

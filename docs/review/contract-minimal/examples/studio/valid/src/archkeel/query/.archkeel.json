@@ -20,14 +20,16 @@
               {"name": "map_pages", "type": {"optional": "MapScopePages"}}
             ],
             "returns": "Row"
-          }
+          },
+          "errors": ["ValueError"]
         }
       ]
     }
   ],
   "types": [
+    {"kind": "opaque", "name": "ValueError"},
     {"kind": "opaque", "name": "Row", "binding": "archkeel.explorer_queries:Row"},
     {"kind": "opaque", "name": "MapScopePages", "binding": "archkeel.explorer_map:MapScopePages"}
   ],
-  "requires": [{"component": "explorer-store", "rationale": "Name the snapshot identity."}]
+  "requires": [{"component": "explorer-store", "rationale": "Name the snapshot identity.", "through": []}]
 }

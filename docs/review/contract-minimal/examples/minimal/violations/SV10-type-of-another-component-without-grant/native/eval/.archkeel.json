@@ -4,8 +4,12 @@
   "responsibilities": ["Decide the verdict of each rule and of the run."],
   "layer": "evaluation",
   "requires": [
-    {"component": "contract", "rationale": "Read the typed rules of the contract (AD-359)."},
-    {"component": "facts", "rationale": "Read typed facts (AD-370)."}
+    {
+      "component": "contract",
+      "rationale": "Read the typed rules of the contract (AD-359).",
+      "through": []
+    },
+    {"component": "facts", "rationale": "Read typed facts (AD-370).", "through": []}
   ],
   "provides": [
     {

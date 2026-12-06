@@ -18,7 +18,7 @@ def today(tree):
         for k in NEW: d.pop(k, None)
         d.setdefault("forbidden_responsibilities", [])
         for r in d.get("requires", []):
-            for k in ("modules", "uses"): r.pop(k, None)
+            for k in ("modules", "uses", "obligation", "lifecycle"): r.pop(k, None)
     return t
 def text(files): return {k: (v if isinstance(v, str) else json.dumps(v, indent=2) + "\n") for k, v in files.items()}
 def core_digest(files):

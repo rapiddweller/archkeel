@@ -224,6 +224,11 @@ pub struct Constant {
 #[serde(rename_all = "lowercase")]
 pub enum Lifecycle { Planned }
 
+/// A positive architectural obligation on a grant: the consumer MUST use the provider by design. Absent: the grant only ALLOWS access.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Obligation { Required }
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DecidedBy { Architect, Agent }
@@ -238,12 +243,14 @@ pub struct Grant {
     pub rationale: Text,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "DecidedBy")]
     pub decided_by: Option<DecidedBy>,
-    /// `planned`: an intended use that is not yet in code (this replaces a separate list of needs; observed use is measured).
+    /// `planned`: the grant (or the obligation) exists in the contract but not yet in code.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")]
     pub lifecycle: Option<Lifecycle>,
-    /// Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<OperationRef, 0, true>")]
-    pub through: Option<Seq<OperationRef, 0, true>>,
+    /// REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` is a type-only grant.
+    pub through: Seq<OperationRef, 0, true>,
+    /// `required`: the consumer must use this provider by design. Absent: the grant only allows. Observed use is a fact, not an obligation.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Obligation")]
+    pub obligation: Option<Obligation>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<ModulePath, 1, true>")]
     pub modules: Option<Seq<ModulePath, 1, true>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Use, 1, false>")]

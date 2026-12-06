@@ -1,6 +1,6 @@
 # Review: minimal architecture contract (decisions A to D)
 
-**REVIEW ONLY. Not for merge.** This folder is a review artifact. AD-282 keeps working specs out of `main`. The draft PR exists so the owner can read, comment and link. Close it after the review.
+**REVIEW ONLY. Not for merge.** PR #2473 is closed by the owner; the review evidence stays on this branch (`review/contract-minimal`). This folder is a review artifact. AD-282 keeps working specs out of `main`. The draft PR exists so the owner can read, comment and link. Close it after the review.
 
 Labels used in every file:
 

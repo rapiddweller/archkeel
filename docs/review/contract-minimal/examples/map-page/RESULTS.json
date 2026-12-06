@@ -1,7 +1,13 @@
 {
  "files": 7,
  "schema_errors": [],
- "semantic": [],
+ "semantic": [
+  [
+   "COVERAGE",
+   "SM19",
+   "type MapView: a proposed declaration (planned) that no declaration references yet"
+  ]
+ ],
  "rust_reader": {
   ".archkeel.json": "ok",
   "studio/src/studio-model/.archkeel.json": "ok",
@@ -38,6 +44,16 @@
     [
      "oneOf",
      "{'kind': 'record', 'name': 'MapResponse', 'fields': [{'name': 'snapsho"
+    ]
+   ],
+   "semantic_new": []
+  },
+  {
+   "id": "MP05-grant-without-through",
+   "structural": [
+    [
+     "required",
+     "'through' is a required property"
     ]
    ],
    "semantic_new": []

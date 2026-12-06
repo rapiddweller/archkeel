@@ -79,7 +79,7 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 |---|---|---|
 | `lifecycle` (`planned`) on a declaration | not yet in code; replaces `planned` | proposed |
 | `async` on an operation | the reply comes later | proposed |
-| `methods[]` on a type, `uses[]` and `modules[]` on a grant, `modules[]` on a need | explicit access to type members and module ports | proposed |
+| `methods[]` on a type, `uses[]` and `modules[]` on a grant, `modules[]` on a grant | explicit access to type members and module ports | proposed |
 | `constants[]` (`name`, `type`, `binding?`) | an authorized value (46 in the flat contracts) | proposed |
 | `modules[]` (module paths) | a whole-module port (34; Studio and browser TypeScript) | proposed |
 | enumeration value with `fields` | a sum type that a consumer matches (`Violation`, `RunScope`, …) | proposed |
@@ -96,4 +96,4 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 
 ## 5. Revision 6
 
-`required_interfaces` is removed (derivable from observed use, `MAP-PAGE.md` section 6); `omittable` is added on fields and parameters; `lifecycle` is added on a grant; the types of the real `MapResponse` are declared in full.
+`required_interfaces` is removed because it restated the grant (`MAP-PAGE.md` section 6; allowed access = the grant, required use = `obligation`, observed use = a fact); `through` is required with no default; `obligation` is added; `omittable` is added on fields and parameters; `lifecycle` is added on a grant; the types of the real `MapResponse` are declared in full.

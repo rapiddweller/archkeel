@@ -15,7 +15,7 @@ Owner decision: the Rust grammar is the authority. The schema and every reader d
 | `omittable` (field, parameter) | the key or argument may be absent; `optional<T>` stays nullable | `Option<bool>` on `Field` and `Parameter` | generated |
 | semantic rules SM1 to SM17 (SM4, SM5 retired with the need list) | not expressible in JSON Schema; text in `x-semantic` | Core (proposal) | reference model `semantic_check.py` |
 
-The policy of the hints: **the schema must never reject what the reader accepts**. It can accept more (the reader is the judge). Measured: 0 disagreements between the schema and the reader on the 96-case corpus, on 55 real rule ids and on the 55 real rules of the four flat contracts (`evidence/parity-extra.json`).
+The policy of the hints: **the schema must never reject what the reader accepts**. It can accept more (the reader is the judge). Measured: 0 disagreements between the schema and the reader on the 97-case corpus, on 55 real rule ids and on the 55 real rules of the four flat contracts (`evidence/parity-extra.json`).
 The text hint lists the White_Space characters itself, not `\s`: Python and JavaScript disagree on U+FEFF and U+0085, and a first version with `\s` made `ajv` refuse a text that the reader accepts. A probe in `ajv_check.mjs` now checks five characters in the JavaScript engine.
 Known limit: a pattern is a hint for the engines I ran (python `jsonschema`, `ajv` 8). Another engine can read `$(?!\n)` or `\u` escapes differently. NOT VERIFIED on other engines.
 
@@ -24,7 +24,7 @@ Size: 110,447 bytes, because it now carries today's 51 rule and declaration defi
 
 ## 1b. Revision 6: the corrected grammar
 
-`omittable` is added (additive). `required_interfaces` is removed and `lifecycle` is added on a grant (`MAP-PAGE.md` sections 3 and 6). Compatibility: the 36 valid files of the frozen commit `e62b5e7`, minus the removed key, are accepted by the new schema and the new Rust reader (`evidence/compat-check.json`). Parity with today's parser is unchanged for the old forms: 96 cases, 88 equal, 7 deliberate differences, 0 unexplained.
+`omittable` is added (additive). Revision 7: `through` is required and `obligation` is added. `required_interfaces` is removed and `lifecycle` is added on a grant (`MAP-PAGE.md` sections 3 and 6). Compatibility: the 36 valid files of the frozen commit `e62b5e7`, minus the removed key, are accepted by the new schema and the new Rust reader (`evidence/compat-check.json`). Parity with today's parser is unchanged for the old forms: 97 cases, 88 equal, 8 deliberate differences, 0 unexplained.
 
 ## 2. What changed from revision 3 (schema diff)
 
@@ -32,7 +32,7 @@ Size: 110,447 bytes, because it now carries today's 51 rule and declaration defi
 
 ## 3. Parity with today's parser
 
-Method: `evidence/scripts/parity.py`. It changes **one field** of a small valid tree and gives the result to three judges: today's prebuilt Core (`contract_v2`, the tree translated to marker 5), the schema, and the Rust reader. 96 cases (`evidence/parity.json`, readable form `evidence/parity-table.md`). Result: **88 equal, 7 different, 0 unexplained; schema and reader never disagree.** (Revision 5 changed the grammar, not the corpus: the same 96 cases.)
+Method: `evidence/scripts/parity.py`. It changes **one field** of a small valid tree and gives the result to three judges: today's prebuilt Core (`contract_v2`, the tree translated to marker 5), the schema, and the Rust reader. 97 cases (`evidence/parity.json`, readable form `evidence/parity-table.md`). Result: **88 equal, 8 different, 0 unexplained; schema and reader never disagree.** (Revision 5 changed the grammar, not the corpus: the same 97 cases.)
 
 Every difference (the table of the complete list):
 
@@ -42,6 +42,7 @@ Every difference (the table of the complete list):
 | `planned = […]` (3 cases) | accepts | refuses | the `planned` list is replaced by `lifecycle: planned` on the declaration itself: one declaration, one state (CONTRACT-MINIMAL.md section 1) |
 | `declarations = null`, `layer = null` | accept (null equals absent: presence tracking) | refuse | leave the key out; one way to say "absent" |
 | `scan` in a child node | accepts | refuses | the measuring area is one per repository (root only) |
+| `requires[].through` absent | accepts (means every operation; in the flat contract every port) | refuses: `through` is required | a provider that gains an operation must not widen a grant (`evidence/reachability.json`: 8 → 9 operations widened both old-default consumers silently; the narrow grants stayed at 7 and 1). Migration: each of the 353 flat grants needs an explicit list (345 have none); a human decision for each, not a default |
 | marker | `archkeel-contract-5` | `archkeel-contract-6` | breaking change |
 
 Cases of the review list that are **equal** to today's parser (no difference): scan roots `native/`, `a//b`, `./native`, `native/./x` (all refused by Core and by the proposal); `my dir` and `café` as scan roots (accepted by both); `my dir` as an id (refused by both); duplicate responsibilities and duplicate `through` (refused by both); blank texts and U+001C, U+FEFF, U+0085, U+00A0, U+3000 (same answer); the 55 upper-case rule ids (accepted by both); module ports without a colon: all 1,398 real `public` entries of the four flat contracts fit the new forms, 1,364 as item bindings and the 34 whole-module names as `modules[]` entries (`evidence/public-forms.json`, `evidence/scripts/public_forms.py`; the schema and the reader accept the probe node); a rule without `provenance` or `decided_by`, an unknown rule kind, a missing rule field, a wrongly typed rule parameter (refused by both, because the same reader judges them).

@@ -184,6 +184,37 @@ def check(nodes, layouts=None):
                     err("SM17", path, f"component {n['id']!r} is planned and cannot claim a built {what}")
             if n.get("modules"):
                 err("SM17", path, f"component {n['id']!r} is planned and cannot claim a module port")
+    # SM18: an obligation needs something to use
+    tcount = {n["id"]: len(n.get("types", [])) for n in nodes.values()}
+    for path, n in nodes.items():
+        for g in n.get("requires", []):
+            if g.get("obligation") == "required" and g["component"] in comp:
+                if not g.get("through") and not g.get("modules") and not tcount.get(g["component"]):
+                    err("SM18", path, f"obligation on the grant to {g['component']!r}: the grant reaches no operation, port or type")
+    # SM19: a planned type that nothing references is a proposed declaration that is not applied (coverage, not an error)
+    refd = set()
+    for path, n in nodes.items():
+        decl = []
+        for i in n.get("provides", []):
+            for o in i["operations"]:
+                sig = o.get("signature")
+                if sig: decl += [p_["type"] for p_ in sig["parameters"]] + [sig["returns"]]
+                decl += o.get("errors", [])
+        for t in n.get("types", []):
+            if t["kind"] == "record": decl += [f["type"] for f in t["fields"]]
+            if t["kind"] == "enumeration": decl += [f["type"] for v in t["values"] if isinstance(v, dict) for f in v["fields"]]
+            for x in t.get("methods", []):
+                sig = x.get("signature")
+                if sig: decl += [p_["type"] for p_ in sig["parameters"]] + [sig["returns"]]
+        decl += [c["type"] for c in n.get("constants", [])]
+        for te in decl:
+            found = []; names(te, found)
+            for nm in found:
+                refd.add(tuple(nm.split(".")) if "." in nm else (n["id"], nm))
+    for path, n in nodes.items():
+        for t in n.get("types", []):
+            if t.get("lifecycle") == "planned" and (n["id"], t["name"]) not in refd:
+                out.append(("COVERAGE", "SM19", path, f"type {t['name']}: a proposed declaration (planned) that no declaration references yet"))
     for path, lay in (layouts or {}).items():
         for pos in lay["positions"]:
             if pos["id"] not in comp:

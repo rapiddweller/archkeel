@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "eval",
   "responsibilities": ["Decide the verdict of each rule and of the run."],
-  "requires": [{"component": "contract", "rationale": "Read the typed rules."}],
+  "requires": [{"component": "contract", "rationale": "Read the typed rules.", "through": []}],
   "provides": [
     {
       "id": "verification",

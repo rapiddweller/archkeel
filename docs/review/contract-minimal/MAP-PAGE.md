@@ -1,4 +1,4 @@
-# MAP-PAGE: the real `fetchMapPage` interface in Contract v6 (revision 2, corrected grammar)
+# MAP-PAGE: the real `fetchMapPage` interface in Contract v6 (revision 3)
 
 REVIEW ONLY. Not for merge. This revision applies the owner's corrections: nullable versus absent is resolved (`omittable`), the error model is separated from `result`, source types are separated from proposed refinements, and the field inventory is derived where it can be. **The grammar change is presented for approval; after approval it is frozen again** (`GRAMMAR-FREEZE.md`).
 Interface: `fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse>` at `studio/src/studio-api.ts:381`. Only caller: `studio/src/app/map-scope.ts:10`. Types: `studio/src/studio-model.ts`. Python producer: `explorer_queries.py:305-330` (`query`, operation `map`), `explorer_map.py:302-352`, `explorer_map_layout.py:93-99`, `explorer_hierarchy.py:312-323`. Base: `a2deb2e0b`.
@@ -23,21 +23,22 @@ Provider `studio-api`: `async: true`; `returns` is the value of the fulfilled pr
           "signature": {
             "parameters": [
               {"name": "parent", "type": "text"},
-              {"name": "view", "type": "studio-model.MapView"},
+              {"name": "view", "type": "text"},
               {"name": "cursor", "type": {"optional": "text"}},
               {"name": "limit", "type": "number"}
             ],
             "returns": "studio-model.MapResponse"
           },
-          "errors": ["text"]
+          "errors": ["Error"]
         }
       ]
     }
   ],
+  "types": [{"kind": "record", "name": "Error", "fields": [{"name": "message", "type": "text"}]}],
   "requires": [{"component": "studio-model", "rationale": "Name the map records that the reply carries.", "through": []}]
 }
 ```
-Consumer `workspace`: a grant for the operation and a type-only grant for the records, with the members that `map-scope.ts` reads (it also reads `id` of items and edges, `map-scope.ts:31-34`; the earlier "pass-through" reading was wrong):
+Consumer `workspace`: a grant for the operation with `obligation: required` (the workspace must reach the API through it) and a type-only grant for the records, with the members that `map-scope.ts` reads (it also reads `id` of items and edges, `map-scope.ts:31-34`; the earlier "pass-through" reading was wrong):
 ```json
 {
   "schema": "archkeel-contract-6",
@@ -45,7 +46,12 @@ Consumer `workspace`: a grant for the operation and a type-only grant for the re
   "responsibilities": ["Hold the workspace state; load a whole map scope page by page (studio/src/app/map-scope.ts)."],
   "layer": "foundation",
   "requires": [
-    {"component": "studio-api", "rationale": "Fetch one page of the map.", "through": ["map.fetchMapPage"]},
+    {
+      "component": "studio-api",
+      "rationale": "Fetch one page of the map.",
+      "through": ["map.fetchMapPage"],
+      "obligation": "required"
+    },
     {
       "component": "studio-model",
       "rationale": "Name the map records; read the counters, the cursor and the ids of a page (map-scope.ts:14-34).",
@@ -79,7 +85,7 @@ Consumer `workspace`: a grant for the operation and a type-only grant for the re
 {"kind": "record", "name": "MapResponse", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse", "fields": [
     {"name": "snapshot", "type": "text"},
     {"name": "parent", "type": "text"},
-    {"name": "view", "type": "MapView"},
+    {"name": "view", "type": "text"},
     {"name": "items", "type": {"list": "StudioItem"}},
     {"name": "groups", "type": {"list": "StudioItem"}},
     {"name": "scope_chain", "type": {"list": "StudioItem"}},
@@ -155,21 +161,31 @@ Before: `optional<T>` was the only form, so 7 of the 20 fields collapsed 3 sourc
 | omittable, nullable | `a?: T \| null` | `NotRequired[T \| None]` | `optional<T>` + `omittable` | `coverage`, `module_total`, `declared_uml` |
 
 Parameter: `cursor: string | null` is a **required, nullable** parameter, `optional<text>`, exact. An omittable parameter such as `cursor?: string` (`fetchEvidence`, `studio-api.ts:194`) would be `text` + `omittable`.
-**Corrected grammar, compatibility:** `evidence/scripts/compat_check.py` takes the 36 valid files of the frozen commit `e62b5e7`, removes `required_interfaces` (the one removal, section 6), and reads them with the new schema and the new Rust reader: **36 of 36** accepted. `omittable` and `lifecycle` on a grant are additive: no file that was valid is invalid because of them. Parity with today's reader for the old forms is unchanged: 96 cases, 88 equal, the same 7 deliberate differences, 0 unexplained.
+**Corrected grammar, compatibility:** see `CONTRACT-MINIMAL.md` section 8: of the 36 valid files of the earlier freeze, 26 are accepted after removing the need list, 36 after also giving every grant an explicit `through`. `omittable`, `lifecycle` on a grant and `obligation` are additive; the removal and the required `through` are breaking and are made before any production use. Parity with today's reader for the old forms: 97 cases, 88 equal, 8 deliberate differences (the new one: an absent `through`), 0 unexplained.
 **Marker:** marker 7 is **not needed if the owner approves before production use**. Reason: no file with marker 6 exists outside review artifacts (`git ls-files` finds `.archkeel.json` only under `fixtures/`, marker 5, and `docs/review/`), Core refuses marker 6, and no reader or writer of marker 6 is built. If any production reader or any committed contract carried marker 6 first, the removal of `required_interfaces` would be a breaking change inside one marker and marker 7 would be required.
 
-## 4. The error model (`errors` versus `result`)
+## 4. The error model (`errors` versus `result`) and the declared error types
 
-The existing model has two different things and the example no longer mixes them:
-- **`returns: result<T, E>`** means the function **returns** a value that is a Rust-style result (`Result<T, E>`). It is a value; the caller inspects it. Example: Eval `decide_run` returns `Result<Evaluated, Option<RunGap>>`.
-- **`errors: [E, …]`** means the operation **raises or rejects**: a thrown exception, a Python raise, a rejected promise. It is allowed only when `returns` is not a `result` (SM7). With `async: true` it means the promise **rejects** with a value of that type.
-`fetchMapPage` does not return a result. The client rejects: on a bad HTTP reply, `throw new Error(await response.text())` (`studio-api.ts:22`; Python `ValueError` → 400 `Explorer map: invalid map view.`, `core_explorer_http.py:288`), and on a reply that fails `isMapPage`, `throw new Error("Invalid map reply.")` (`studio-api.ts:383`). So: `returns: MapResponse`, `errors: ["text"]`, `async: true`. MP02 shows the confusion refused (both forms together: SM7).
-I checked the other examples: Eval's `result` returns and `result` parameters are real Rust results (`decide_run`, `evaluate_verification(models: Result<…>)`, `verify`): correct. The Studio example `shell-http.api_request` wrongly returned `result<Row, text>` (the client throws on a non-ok reply): fixed to `returns: Row`, `errors: [text]`. No other example confused the two.
-The grammar has no "kind" of error: the difference between raising and rejecting is `async`; the difference between rejecting and returning is `errors` versus `result`.
+- **`returns: result<T, E>`**: the function **returns** a Rust-style result. A value; the caller inspects it. Example: Eval `decide_run`.
+- **`errors: [E, …]`**: the operation **raises or rejects** (allowed only when `returns` is not a `result`, SM7). With `async: true` the promise **rejects** with a value of that type.
+`fetchMapPage` does not return a result. The client **rejects with a TypeScript `Error`** whose message is the reply text: on a bad HTTP reply `throw new Error(await response.text())` (`studio-api.ts:22`) and on a reply that fails `isMapPage` `throw new Error("Invalid map reply.")` (`studio-api.ts:383`). The declared rejection type is therefore `Error` (a record with `message: text`, the JavaScript global), **not a bare `text`**. MP02 shows the confusion refused (SM7).
+Checked against the real `throw`, `raise` and `reject` sites:
+
+| Operation | Real site | Declared | Before |
+|---|---|---|---|
+| `studio-api.fetchMapPage` | `throw new Error(…)`, `studio-api.ts:22,383` | `errors: [Error]`, `Error {message: text}` | `text` (imprecise): fixed |
+| `shell-http.api_request` (the route) | `self._reply(400, …)`, `self._reply(409, …)`, `core_explorer_http.py:288-293`: a status and a text body, not an exception | `errors: [HttpError]`, `HttpError {status: integer, body: text}` | `text`: fixed |
+| `shared-query.query` | `raise ValueError(f"invalid {name}")`, `explorer_source.py:35-41,99-103`; `ValueError("invalid map view")`, `explorer_map_layout.py:36`; `sqlite3.Error` and `OSError` propagate and are caught by the route (`core_explorer_http.py:285-293`) | `errors: [ValueError]` (the raise sites in the source); `sqlite3.Error` and `OSError` are **not** declared: they are not raised by the function's own code | none: added |
+| `report-placement.layout.layout` | no `throw` or `reject` in the source of the declaration (`whiteboard/layout.ts:9`); the library's own failures are not stated | none declared: **a coverage gap**, not "no error" | none |
+| Eval operations | real `Result` returns (`decide_run`, `verify`) and parameters; no `throw` | `result<…>`; correct | none |
+| `useDesignScope`, `derivedInterfaceId` | no `throw` | none | none |
+The grammar has no "kind" of error: raising versus rejecting is `async`; rejecting versus returning is `errors` versus `result`.
 
 ## 5. Source type versus proposed refinement
 
-`view` is `string` in the source (`studio-model.ts:123`, `studio-api.ts:381`). The four values (`components`, `modules`, `hierarchy`, `contents`) are what the server accepts (`explorer_map_layout.py:36`). The example declares `MapView` with **`lifecycle: planned`**: it is a **proposed refinement**, not a source type. A conformance check that meets a declared type with `lifecycle: planned` where the source has `string` reports a **refinement (GAP or a deliberate difference)**, never a match. Real source types in the example: `parent: string` → `text`, `cursor: string | null` → `optional<text>`, `limit: number` → `number`, return `MapResponse`. Count fields are `number` as in the source (Python proves `int`; the contract does not claim more than the source type). The comparison table is at the end of section 2.
+`view` is `string` in the source (`studio-model.ts:123`, `studio-api.ts:381`). **The parameter and the field keep the source type `text`.** The four values (`components`, `modules`, `hierarchy`, `contents`) are what the server accepts (`explorer_map_layout.py:36`). They are declared **separately** as the enumeration `MapView` with `lifecycle: planned`: a **proposed refinement**, not applied. Nothing references it, so the reader reports it as a **GAP** (SM19, coverage note: "a proposed declaration that no declaration references yet"); a conformance check never treats it as a match. The same holds for any refinement: the real source type stays in the signature; the refinement is a separate planned declaration.
+**Defect candidate, not applied:** the grammar cannot say *which* declaration a planned refinement refines (the link is prose in this document). Smallest change if the owner wants the link in the contract: an optional `refines` key on a planned type naming the source type and the place (`parameter` or `field`). I do not recommend it before a second case shows the need.
+Real source types in the example: `parent: string` → `text`, `view: string` → `text`, `cursor: string | null` → `optional<text>`, `limit: number` → `number`, return `MapResponse`. Count fields are `number` as in the source.
 
 ## 6. SPOT: what is derived and what is declared (field inventory)
 
@@ -177,7 +193,7 @@ Rule applied: a value that the code, the directories or the measurements already
 
 | Field | Derivable? | Decision | Consumer today | Replacement source |
 |---|---|---|---|---|
-| `required_interfaces[]` (a need) | **yes**: observed use | **REMOVED** | none in product code; read only by the reference model (SM4, SM5, SM16) | observed imports and calls (collector facts) against the grants (`complete_requires`, S6); a grant that nothing uses is measurable; an intended use not yet in code is a grant with `lifecycle: planned` |
+| `required_interfaces[]` | it **restated the grant** (provider, interface, operations) | **REMOVED** | none in product code; read only by the reference model | allowed access = the grant; required use = `obligation: required` on the grant; observed use = a fact derived from collector facts (never stored) |
 | `path`, `parent`, `public`, `packages` | yes | derived, never written (already) | Model ownership (flat), Eval `public` readers | directory tree (containment, ownership) and the derived public set |
 | `binding` | yes where unique | derived; written only when not unique | SM14 | collector facts (declared name + language) |
 | `decided_by` | yes after O1/O2 | kept as a record until the Git review carries authorization; remove then | flat hygiene (`hygiene_refs.rs:305`), Studio badge; rule heads need it (typed, parity) | protected-branch review record |
@@ -211,6 +227,10 @@ Rules named are those of the real flat Studio contract: `STUDIO-COMPLETE-REQUIRE
 | **TYPE MISMATCH (a)** | a consumer passes a `number` for `parent` | the TypeScript compiler rejects it (`tsc`). **Stays unsupported by the contract**: no rule kind of the 13 checks call arguments, and AD-3247 refuses a rule that cannot be decided; the contract states the type, `tsc` enforces it | unsupported |
 | **TYPE MISMATCH (b)** | a consumer reads `page.coarse`, a member that is not declared | `tsc` rejects it too. In the contract: a `uses` entry that names an undeclared member is refused (SM15, MP01, today, reference model). The observed read of a member that `uses` does not list is a violation of the new rule X6 (**needs the owner's approval**) | contract level: reference model only; observed read: **no** (S8) |
 | **MISSING EVIDENCE** | the TypeScript collector publishes no signature for `fetchMapPage` | the signature conformity item is **UNKNOWN** with reason "signature not collected" (a coverage gap), **never PASS**. The grant rules still decide the import edge | **no** (S8 and the collector); the generic gap mechanism (`Reason`, UNKNOWN) exists in Eval |
+| **GRANT, no obligation, no use** | `inspector` holds an allowed-only grant to `studio-api` and never calls `fetchMapPage` | fine: allowed, unused; at most an `unused` finding, never a violation | S6 (`unused` finding); unsupported today |
+| **OBLIGATION unmet** | `workspace` (`obligation: required` for `studio-api`) stops calling `fetchMapPage` | **FAIL**, a violation of intent; **UNKNOWN** if the collector has a gap for `workspace`; **never PASS** | S6, new clause of `complete_requires` (X9, needs approval); unsupported today |
+| **OBSERVED use, no grant** | `dom` imports `fetchMapPage` | **FAIL** `Unrequired` (see UNAUTHORIZED) | component level today; operation level S6 |
+| **PROVIDER GAINS AN OPERATION** | `studio-api` adds `fetchOverviewPage`; `workspace`'s `through` lists only `map.fetchMapPage` | the new operation is **not reachable**: a call to it is **FAIL** `Unrequired` until the grant lists it; the existing access stays narrow (`evidence/reachability.json` shows the same on Eval: 8 → 9 operations, grants unchanged at 7 and 1) | measured case: S6; the contract-only part (the grant list unchanged) holds today |
 
 ## 9. What the contract says that no reader checks yet
 

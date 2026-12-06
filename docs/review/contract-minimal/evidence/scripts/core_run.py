@@ -13,7 +13,7 @@ def today(tree):
         for k in NEW: d.pop(k, None)
         d.setdefault("forbidden_responsibilities", [])
         for r in d.get("requires", []):
-            for k in ("modules", "uses"): r.pop(k, None)
+            for k in ("modules", "uses", "obligation", "lifecycle"): r.pop(k, None)
     return sub
 fmt = lambda d: "completed" if d["outcome"] == "completed" else "refused: " + "; ".join(f"[{i['kind']}] {i['message']}" for i in d["issues"][:2])
 a, _ = harness.run(tree); b, _ = harness.run(today(tree))

@@ -29,6 +29,7 @@
 | `requires[0].through = ['a']` | accepts | refuses | refuses | NO | today free text; the proposal needs interface.operation (SM3) |
 | `requires[0].rationale = '  '` | refuses | refuses | refuses | yes |  |
 | `requires[0].rationale = ''` | refuses | refuses | refuses | yes |  |
+| `requires[0].through absent` | accepts | refuses | refuses | NO | today an absent `through` means every operation (flat: every port); the proposal refuses it: a provider that gains an operation must not widen a grant |
 | `requires: two grants for one provider` | accepts | accepts | accepts | yes |  |
 | `requires[0].component = ''` | refuses | refuses | refuses | yes |  |
 | `scan.roots = ['native']` | accepts | accepts | accepts | yes |  |

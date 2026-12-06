@@ -232,6 +232,14 @@
   "reason": ""
  },
  {
+  "case": "requires[0].through absent",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "today an absent `through` means every operation (flat: every port); the proposal refuses it: a provider that gains an operation must not widen a grant"
+ },
+ {
   "case": "requires: two grants for one provider",
   "today": true,
   "schema": true,

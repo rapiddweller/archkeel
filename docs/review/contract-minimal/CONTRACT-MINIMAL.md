@@ -1,8 +1,7 @@
-# CONTRACT-MINIMAL: the grammar of marker `archkeel-contract-6` (revision 6, corrected grammar for approval)
+# CONTRACT-MINIMAL: the grammar of marker `archkeel-contract-6` (revision 7, corrected grammar for approval)
 
 REVIEW ONLY. Review artifact, not for merge. Proposal only: no production grammar, Rust, Studio or setting is changed.
-Revision 6 (contract closure): `omittable` on a record field and a parameter (nullable versus absent); the need list `required_interfaces` is **removed** (derivable from observed use; SPOT); the error model separates `errors` (raise or reject) from `result` (a returned value); `lifecycle` on a grant. See `MAP-PAGE.md`. Revision 5 applied the owner's final corrections (HTTP interface from Studio to the Python shell, one lifecycle state, typed variants, members, module ports, identity with paths, example-versus-source check). Revision 4 followed the independent review (comment 7453576593) and the owner qualifications. Marker 6 is a **breaking** change: Core refuses marker 6 today (`examples/CORE-PROOF.json`). The statement "additive" of revision 3 (REMAINING-DECISIONS item 12) is withdrawn.
-Authority: the Rust types in `evidence/grammar-v6/src/main.rs` read the files and generate `contract.schema.json`. Rules and declarations come from today's `archkeel_contract` crate (SCHEMA-AUTHORITY.md).
+Revision 7: **allowed access, required use and observed use are three different things** (section 3b). The grant carries the first (`through`, `modules`, `uses`, now with no default) and the second (`obligation: required`); the third is a fact that the reader derives. `through` is **required** (no default): a provider that gains an operation never widens a grant (`evidence/reachability.json`). `required_interfaces` stays removed, because it restated the provider, not because "a need is observed use" (that sentence is withdrawn). Revision 6: `omittable`, the error model (`errors` raise or reject, `result` returned, the rejected type is `Error` with the message as text), `lifecycle` on a grant. Revision 5 appliedAuthority: the Rust types in `evidence/grammar-v6/src/main.rs` read the files and generate `contract.schema.json`. Rules and declarations come from today's `archkeel_contract` crate (SCHEMA-AUTHORITY.md).
 
 ## 1. Final field inventory
 
@@ -23,8 +22,8 @@ Owner = who writes the field. Consumer = the code that reads it **in the proposa
 | `methods[]` | **the operation model again**: `name`, `signature`, `errors`, `async`, `lifecycle`, `binding`. No second model for methods | provider | consumers named in `uses` | optional | S, M |
 | `constants[]` | authorized values: `name`, `type`, `binding`, `lifecycle` | provider | consumers | optional | S, M, C |
 | `modules[]` | whole-module ports (module path, no colon) | provider | consumers (TypeScript, browser) | optional | S, M (SM16), C |
-| `requires[]` | **one grant per provider**: `component`, `rationale`, `through` (operations; `[]` = type-only grant), `modules` (ports), `uses` (`{type, members[]}`), `lifecycle` (`planned` = an intended use), `decided_by` | consumer | Eval (`complete_requires`), Studio | optional | S, M (SM2, SM3, SM15, SM16), E (observed use against the grant) |
-| ~~`required_interfaces[]`~~ | **removed**: a need is derivable from observed use (`complete_requires`, S6); an intended use not yet in code is a grant with `lifecycle: planned` | – | – | – | – |
+| `requires[]` | **one grant per provider**: `component`, `rationale`, `through` (**required**: the operations; `[]` = type-only grant), `modules` (ports), `uses` (`{type, members[]}`), `obligation` (`required`: the consumer must use this provider by design; absent: allowed only), `lifecycle` (`planned`), `decided_by` | consumer | Eval (`complete_requires`), Studio | optional | S, M (SM2, SM3, SM15, SM16), E (observed use against the grant) |
+| ~~`required_interfaces[]`~~ | **removed**: it restated what the grant already says (provider, interface, operations). Allowed access = the grant; required use = `obligation`; observed use = a fact, derived | – | – | – | – |
 | `scan` | measuring area: `language`, `roots[]`, `namespace` (any string), `tsconfig`. **Root only; one language** | author | collector | optional | S; vocabulary: collector |
 | `rules[]` | the 13 existing kinds, typed; head `id, kind, rationale, provenance, decided_by` | author | Eval | optional (root) | S (the typed definitions of `archkeel_contract`) |
 | `declarations` | window approvals, premises, budgets, reach, public API, module object grants: as today | author | Eval, Core | optional (root) | S |
@@ -49,8 +48,8 @@ One grant per provider (SM2). The provider decides what it publishes; the consum
 
 | Part | Written as | Default when absent | Rule |
 |---|---|---|---|
-| operations | `through: ["interface.operation", …]`; **`through: []` = a type-only grant** | every operation of every interface of the provider | `through` narrows operations only; `[]` reaches none |
-| module ports | `modules: ["module.path", …]` | **all** ports, but only when the grant has **no** `through` | **a restricted grant keeps ports closed**: with `through` present, a port is open only if the grant lists it (SM16). A port is never a way around `through` |
+| operations | `through: ["interface.operation", …]`; **`through: []` = a type-only grant** | **no default: `through` is required**; an absent `through` is refused (structural) | the list is the whole access; `[]` reaches none. A provider that gains an operation does not widen any grant |
+| module ports | `modules: ["module.path", …]` | **none** (closed); there is no "all ports" default | a port is open only if the grant lists it (SM16). A port is never a way around `through` |
 | type members | `uses: [{"type": "T", "members": ["m", …]}, …]` | **no member** | a grant lets the consumer **name and pass** each type of the provider. It authorizes **no method, field or variant** unless `uses` lists it (SM15) |
 
 Members: a **method** is listed in the type's `methods`; a **field** is a field of a `record`; a **variant** is a value of an `enumeration`. `uses` lists only members that the provider type declares, and each type once. Constants are authorized by the provider's `constants[]` and read through the grant; they have no members.
@@ -65,6 +64,25 @@ Examples (`examples/minimal`, files `native/report/.archkeel.json` and `native/c
 - Module port (`examples/studio`): `studio-shell` has `through: ["interface.derivedInterfaceId"]` to `design-interface` and lists the module port in `modules`. Without that list an observed import of the port is a violation measured by Eval (S6); the contract-only check SU04 existed only because of the removed need list.
 Negative cases: SV21 member not declared; SV22 type not in the provider; SV23 type listed twice; SU05 a port the provider does not declare; ST39 to ST44 malformed `uses`.
 The use is **measured**, not declared: `uses` states what the consumer may use. Eval compares it with the observed use (not built; ENFORCEMENT-MATRIX.md). A member listed in `uses` was taken from the cited read lines (INTERFACE-INVENTORY.md section 7); where I could not see the exact members (for example the fields of `UnusedItem`), the entry lists all declared members and says so there.
+
+## 3b. Allowed, required and observed (owner correction of A12)
+
+Three different statements; none equals another:
+- **Allowed access** is a **grant** (`requires[]` with `through`, `modules`, `uses`). It is written by a person.
+- **Required use** is a positive architectural obligation: `obligation: required` on the grant entry. The consumer must use this provider by design. Absent: the grant only allows. It adds no second list: the grant already names the provider, the interfaces and the operations. `obligation` is satisfied by at least one observed use through the grant.
+- **Observed use** is a fact that the collector reports and the reader derives. It is stored nowhere in the contract.
+
+| Combination | Meaning | Expected result | Check |
+|---|---|---|---|
+| grant, no obligation, **no observed use** | allowed, unused | **fine**; at most a finding of kind `unused` (not a violation) | S6 (`unused` finding); unsupported today |
+| grant with `obligation: required`, **no observed use** | the intent is not met | **FAIL** (violation of intent); **UNKNOWN** when the evidence is missing (collector gap); **never PASS** | S6 as a **new clause of `complete_requires`** (X9, needs approval: no rule kind of the 13 checks an obligation today) |
+| **observed use, no grant** | unauthorized access | **FAIL** (`Unrequired`, `has_grant = false`) | `complete_requires`: **exists today at component level** (flat contracts); with `through` and ports: S6 |
+| grant with obligation and observed use | allowed and required | PASS | S6 |
+
+Valid examples: `examples/minimal` `native/core/.archkeel.json` has `obligation: required` for `eval` (Core must use Eval; Core calls `decide_system` at `system.rs:58`); `native/report/.archkeel.json` holds an allowed-only grant to `model` (type-only, nothing observed or required). `examples/map-page` `workspace` has `obligation: required` for `studio-api` (the workspace must reach the API through `fetchMapPage`, not over HTTP directly).
+Negative examples: contract-only: SV32 an obligation on a grant that reaches nothing (SM18); ST49 an unknown obligation value. Measured (acceptance cases, S6, `MAP-PAGE.md` section 8): `core` loses its call to `eval` → `obligation` unmet → FAIL (UNKNOWN if the collector has a gap); `dom` imports `fetchMapPage` with no grant → FAIL. **Unsupported:** a rule that says "use X more than N times"; an obligation on a member (`uses`); anything not decidable from the collected facts.
+
+**A provider gains an operation.** The consumer's access stays as its `through` says. `evidence/reachability.json`: `eval` goes from 8 to 9 operations by adding `verification.new_operation`; the narrow grants of `core` (7) and `report` (1) are unchanged and neither reaches the new operation. Under the old default (an absent `through` meant every operation) the same change widened both from 8 to 9 silently. Negative case: a consumer that calls `new_operation` is **unauthorized** (`Unrequired`) until its grant lists it; this is a measured case (S6), because only observed use can contradict a grant.
 
 ## 4. Types: the minimum (owner qualifications 6 and 10)
 
@@ -86,7 +104,7 @@ An operation without a `signature` is **undeclared**. That is a coverage gap. Th
 A signature is both keys or none: `signature {parameters, returns}`. A half signature cannot be written (violation ST16).
 Enumeration variants carry **typed** fields: each field is `{name, type}`; the type is a reference in the same closed form. A variant field without `type` is refused (ST37); a type that does not resolve is refused by SM6 (SV20). `Violation` (14 variants) is the real case.
 
-**Asynchronous operations (owner correction 9).** `async: true` on an operation says the caller gets the reply later (a `Promise`, a future, an HTTP reply). `returns` is the type of the **reply value**, not of the promise. A failure is **not** a returned `result`: the promise **rejects**, stated as `errors` (HTTP: the body text of a 400 or 409 reply, `core_explorer_http.py:262-299`; the client throws `Error(text)`, `studio-api.ts:22`). `result<T, E>` is only for a function that **returns** a Rust-style result. Example: `report-placement.layout.layout` (`Promise<ElkNode>`, `studio/src/whiteboard/layout.ts:9`) is `async` and returns `ElkNode`; `shell-http.http.api_request` is `async`, returns `Row` and has `errors: [text]`. No promise type exists; none is needed.
+**Asynchronous operations (owner correction 9).** `async: true` on an operation says the caller gets the reply later (a `Promise`, a future, an HTTP reply). `returns` is the type of the **reply value**, not of the promise. A failure is **not** a returned `result`: the promise **rejects**, stated as `errors`. The rejected value is a TypeScript `Error` whose message is the reply text, so the declared type is `Error` (a record with `message: text`), not a bare `text` (`studio-api.ts:22,383`). The server side of the HTTP route replies with a status (400 or 409) and a text body (`core_explorer_http.py:262-299`): `HttpError {status, body}`. `result<T, E>` is only for a function that **returns** a Rust-style result. Example: `report-placement.layout.layout` (`Promise<ElkNode>`, `studio/src/whiteboard/layout.ts:9`) is `async` and returns `ElkNode`; `shell-http.http.api_request` is `async`, returns `Row` and has `errors: [HttpError]`; `shared-query.query` raises `ValueError` (`explorer_source.py:35-41,99-103`). No promise type exists; none is needed.
 
 ## 5. Structural and semantic checks stay apart
 
@@ -140,12 +158,12 @@ Trees: `examples/minimal` (Root, Core, Eval, Report, owners; current Eval API pl
 | 1 structural, jsonschema | 38 valid files in 5 trees (minimal, studio, two slices, map-page): 0 errors |
 | 2 semantic reference model | 0 errors; 3 coverage notes in `examples/minimal` (`report.ruling.render_ruling`, `Outcome.unused_allowances`, `Inventory.violations`: no signature) |
 | 3 Rust reader | all 38 valid files read |
-| structural violations | 45 minimal + 3 studio + 1 map-page: each fails for the stated field and keyword; the Rust reader refuses all 49 |
-| semantic violations | 23 minimal + 2 studio + 3 map-page: the schema accepts all 28 (it cannot state them); the reference model reports each under the stated SM code |
+| structural violations | 47 minimal + 3 studio + 2 map-page: each fails for the stated field and keyword; the Rust reader refuses all 52 (ST48 grant without `through`, ST49 unknown obligation, MP05 grant without `through` are new) |
+| semantic violations | 24 minimal + 2 studio + 3 map-page: the schema accepts all 29 (it cannot state them); the reference model reports each under the stated SM code (SV32 is new: SM18) |
 | second validator `ajv` 8 | same results, and the same answer on 5 text probes |
-| compatibility with the frozen grammar (`compat_check.py`) | the 36 valid files of the frozen commit, minus the removed `required_interfaces`: 36 of 36 accepted by the new schema and the new Rust reader |
+| compatibility with the frozen grammar (`compat_check.py`) | the 36 valid files of the earlier freeze `e62b5e7`: after removing `required_interfaces` only, **26 of 36** are accepted (10 files hold a grant without `through`, which is now refused); after also adding an explicit `through: []` to those grants, **36 of 36** (schema and Rust reader). The edit is mechanical only for the check: an absent `through` meant every operation, so each real grant needs a human decision on its operation list |
 | prebuilt Core | marker 6 refused (breaking); the part that exists today (marker 5, new keys removed) completes |
-| parity with today's parser | SCHEMA-AUTHORITY.md section 3: 96 cases, 88 equal, 7 deliberate differences, 0 unexplained |
+| parity with today's parser | SCHEMA-AUTHORITY.md section 3: 97 cases, 88 equal, **8** deliberate differences (the new one: an absent `through` is refused), 0 unexplained |
 | example versus source (`evidence/sigcheck.md`, qualified identities) | 79 items at `a2deb2e0b`: **52 match** exactly (operations, methods, records, enumerations), **10 GAP**, 14 opaque handles, 3 planned not compared, **0 mismatch**. A GAP is never a pass: a generic (`decide_system`, `SystemOutcome<T>`), an `impl Iterator` result (`unused_allowances`, `Inventory.violations`), an inferred or unverifiable type (`useDesignScope`, `derivedInterfaceId`, the HTTP route) or an undeclared signature gives a coverage gap, and Eval would report UNKNOWN. 5 of 5 negative controls give the expected MISMATCH or GAP (wrong component, unqualified name, `shape` with `RuleKind`, generic, missing signature). Earlier runs found and fixed 3 mismatches (`rule_execution_counts` is test-only; `contract_hygiene` takes destructured tuples; `HygieneRows.findings` holds a 4-tuple alias) |
 
 Current versus proposed: an item is **CURRENT** when it exists in code at `a2deb2e0b` and the check compared it with the source; **PROPOSED** when it carries `lifecycle: planned` (`verify`, `VerifyRequest`). Python and TypeScript items are checked with `ast` and a regex on the named line (`useDesignScope` has an inferred return type that cannot be compared).

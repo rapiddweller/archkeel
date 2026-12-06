@@ -38,9 +38,10 @@ def rec(name, *fields, **kw):
     d = {"kind": "record", "name": name, "fields": [P(*f) for f in fields]}; d.update(kw); return d
 def enum(name, *values): return {"kind": "enumeration", "name": name, "values": list(values)}
 def val(name, *fields): return {"name": name, "fields": [P(*f) for f in fields]}
-def grant(c, why, through=None, uses=None, modules=None):
-    d = {"component": c, "rationale": why}
-    if through is not None: d["through"] = through
+def grant(c, why, through=None, uses=None, modules=None, obligation=None):
+    # `through` is REQUIRED in the grammar. A grant written with no operation list is a type-only grant (`[]`); a provider that has operations must be listed explicitly.
+    d = {"component": c, "rationale": why, "through": [] if through is None else through}
+    if obligation: d["obligation"] = obligation
     if modules: d["modules"] = modules
     if uses: d["uses"] = uses
     return d
@@ -124,7 +125,7 @@ eval_ = node("eval", ["Decide the verdict of each rule and of the run."], layer=
         op("rule_window_kinds", [("kind", "contract.RuleKind")], L("WindowKind"))]}], types=eval_types)
 core = node("core", ["Run one request: scan, model, evaluate, report."], layer="core", requires=[
     grant("eval", "Ask Eval to decide the run (AD-370).", ["verification.evaluate_verification", "verification.decide_run", "verification.decide_system",
-                                                          "premises.decide_reach", "premises.static_serving", "rules.contract_hygiene", "rules.rule_window_kinds"],
+                                                          "premises.decide_reach", "premises.static_serving", "rules.contract_hygiene", "rules.rule_window_kinds"], obligation="required",
           uses=uses(Conformity=["Unknown"], WindowKind=["RuntimeLoad", "All"], RunRows=["rules", "uml"], HygieneRows=["findings", "unread", "open"],
                     SystemOutcome=["status", "parts", "scope"], Outcome=["unused_allowances"])),
     grant("model", "Derive the model of the run (AD-363)."), grant("contract", "Parse the contract bytes (AD-359)."),
@@ -196,14 +197,15 @@ placement = node("report-placement", ["Lay out a graph. Studio and the offline R
         {"name": "layout", "binding": PL + ":layout", "async": True, "signature": {"parameters": [P("graph", "ElkNode")], "returns": "ElkNode"}}]}],
     types=opaque("ElkNode"))
 shell_http = node("shell-http", ["Serve the published snapshot to Studio over HTTP (src/archkeel/cli/core_explorer_http.py)."], layer="presentation",
+    types=[{"kind": "record", "name": "HttpError", "fields": [P("status", "integer"), P("body", "text")]}],
     provides=[{"id": "http", "operations": [
-        {"name": "api_request", "async": True, "errors": ["text"], "signature": {"parameters": [P("operation", "text"), P("args", M("text", O("text")))], "returns": "shared-query.Row"}}]}],
+        {"name": "api_request", "async": True, "errors": ["HttpError"], "signature": {"parameters": [P("operation", "text"), P("args", M("text", O("text")))], "returns": "shared-query.Row"}}]}],
     requires=[grant("shared-query", "Answer one bounded query.", ["query.query"]), grant("explorer-store", "Name the snapshot identity.")])
 shared_query = node("shared-query", ["Serve one bounded operation against a published database (src/archkeel/explorer_queries.py)."], layer="foundation",
     provides=[{"id": "query", "operations": [
         {"name": "query", "binding": AQ + ":query", "signature": {"parameters": [P("path", "text"), P("root", "text"), P("operation", "text"), P("args", "Row"),
-            P("current", O("explorer-store.SnapshotIdentity")), P("map_pages", O("MapScopePages"))], "returns": "Row"}}]}],
-    types=[{"kind": "opaque", "name": "Row", "binding": AQ + ":Row"}, {"kind": "opaque", "name": "MapScopePages", "binding": "archkeel.explorer_map:MapScopePages"}],
+            P("current", O("explorer-store.SnapshotIdentity")), P("map_pages", O("MapScopePages"))], "returns": "Row"}, "errors": ["ValueError"]}]}],
+    types=[{"kind": "opaque", "name": "ValueError"}, {"kind": "opaque", "name": "Row", "binding": AQ + ":Row"}, {"kind": "opaque", "name": "MapScopePages", "binding": "archkeel.explorer_map:MapScopePages"}],
     requires=[grant("explorer-store", "Name the snapshot identity.")])
 explorer_store = node("explorer-store", ["Hold the published snapshot."], layer="foundation",
     types=[{"kind": "opaque", "name": "SnapshotIdentity", "binding": "archkeel.explorer_store:SnapshotIdentity"}])
@@ -220,7 +222,7 @@ sl_eval = node("eval", ["Decide the verdict of each rule and of the run."], requ
     {"id": "rules", "operations": [op("shape", [("contract", "contract.Contract"), ("rule", "contract.Rule")], "Shape")]}],
     types=[enum("Conformity", "Pass", "ConditionalPass", "Unknown", "Fail"), rec("SystemOutcome", ("status", "Conformity"), ("parts", L("Conformity")), ("scope", O(R("unit", "text")))),
            rec("Shape", ("kind", "contract.RuleKind"), ("direction", "Direction"), ("source", L("text")), ("target", L("text")))] + [opq("Direction"), opq("Evaluated", plain=True), opq("RunGap")])
-sl_core = node("core", ["Run one request."], requires=[grant("eval", "Fold the part verdicts into the system verdict.", ["verification.decide_system"], uses=uses(Conformity=["Unknown"], SystemOutcome=["status"]))])
+sl_core = node("core", ["Run one request."], requires=[grant("eval", "Fold the part verdicts into the system verdict.", ["verification.decide_system"], obligation="required", uses=uses(Conformity=["Unknown"], SystemOutcome=["status"]))])
 sl_report = node("report", ["Render the ruling."], requires=[grant("eval", "Draw the shape of a rule.", ["rules.shape"], uses=uses(Shape=["kind", "direction", "source", "target"])),
                                                             grant("contract", "Name the rule kind of a shape. A type-only grant: no operation is reachable.", [])])
 sl_root = node("archkeel", ["Check the architecture of a repository."], scan={"language": "rust", "roots": ["native"], "namespace": "native"},
@@ -297,6 +299,8 @@ structural = [
  ("ST44-member-written-in-the-grant-uses-as-text", "uses", "type", Rp, lambda d: d["requires"][0].__setitem__("uses", ["Shape.kind"])),
  ("ST46-omittable-not-a-boolean", "omittable", "type", E_, lambda d: typ(d, "Shape")["fields"][0].__setitem__("omittable", "yes")),
  ("ST47-need-list-is-gone", "required_interfaces", "additionalProperties", C, lambda d: d.__setitem__("required_interfaces", [])),
+ ("ST48-grant-without-through", "through", "required", C, lambda d: d["requires"][0].pop("through")),
+ ("ST49-obligation-value-unknown", "obligation", "enum", C, lambda d: d["requires"][0].__setitem__("obligation", "always")),
  ("ST36-window-approval-field-not-in-declarations", "window_approvals", "additionalProperties", RT, lambda d: d["declarations"].__setitem__("window_approvals", [])),
 ]
 semantic = [
@@ -307,9 +311,9 @@ semantic = [
  ("SV08-type-name-not-declared", "SM6", M_, lambda d: d.__setitem__("types", [t for t in d["types"] if t["name"] != "Reason"])),
  ("SV09-error-repeats-the-result", "SM7", E_, lambda d: opr(d, "verification", "decide_run").__setitem__("errors", ["RunGap"])),
  ("SV10-type-of-another-component-without-grant", "SM8", E_, lambda d: d.__setitem__("requires", [r for r in d["requires"] if r["component"] != "model"])),
- ("SV11-two-grants-for-one-provider", "SM2", C, lambda d: d["requires"].append({"component": "model", "rationale": "again"})),
- ("SV12-requires-unknown-component", "SM2", C, lambda d: d["requires"].append({"component": "nosuch", "rationale": "x"})),
- ("SV13-self-require", "SM2", E_, lambda d: d["requires"].append({"component": "eval", "rationale": "x"})),
+ ("SV11-two-grants-for-one-provider", "SM2", C, lambda d: d["requires"].append({"component": "model", "rationale": "again", "through": []})),
+ ("SV12-requires-unknown-component", "SM2", C, lambda d: d["requires"].append({"component": "nosuch", "rationale": "x", "through": []})),
+ ("SV13-self-require", "SM2", E_, lambda d: d["requires"].append({"component": "eval", "rationale": "x", "through": []})),
  ("SV14-position-of-unknown-component", "SM9", LY, lambda d: d["positions"].append({"id": "ghost", "x": 1, "y": 1})),
  ("SV15-builtin-name-as-type-name", "SM11", M_, lambda d: d.__setitem__("types", d["types"] + [{"kind": "opaque", "name": "text"}])),
  ("SV21-uses-member-not-declared", "SM15", Rp, lambda d: d["requires"][0]["uses"][4]["members"].append("nope")),
@@ -318,6 +322,7 @@ semantic = [
  ("SV24-planned-component-claims-a-built-item", "SM17", E_, lambda d: d.__setitem__("lifecycle", "planned")),
  ("SV27-duplicate-method", "SM1", E_, lambda d: typ(d, "Decision")["methods"].append(copy.deepcopy(typ(d, "Decision")["methods"][0]))),
  ("SV28-method-names-an-unknown-type", "SM6", E_, lambda d: typ(d, "Decision")["methods"][0]["signature"].__setitem__("returns", "Nowhere")),
+ ("SV32-obligation-on-a-grant-that-reaches-nothing", "SM18", C, lambda d: next(r for r in d["requires"] if r["component"] == "report").update({"through": [], "obligation": "required"})),
  ("SV16-signature-not-declared", "SM10", E_, lambda d: opr(d, "rules", "shape").pop("signature")),
  ("SV17-layer-not-in-the-rule", "SM12", E_, lambda d: d.__setitem__("layer", "nowhere")),
  ("SV18-two-exports-one-binding", "SM13", E_, lambda d: (opr(d, "rules", "shape").__setitem__("binding", "native.archkeel_eval:decide_run"),
