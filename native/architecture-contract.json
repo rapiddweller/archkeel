@@ -3715,10 +3715,6 @@
           "rationale": "Run one collection."
         },
         {
-          "component": "pytext",
-          "rationale": "The manifest declares the shared Python text rules."
-        },
-        {
           "component": "ts-records",
           "rationale": "Give the typed reply from the one producer of the records (AD-406)."
         }
