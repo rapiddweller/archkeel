@@ -1080,3 +1080,63 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     result = json.loads(capsys.readouterr().out)
     assert result["root"] == str(root)
     assert [request["mode"] for _, request in requests] == ["contract_v2"]
+
+
+def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    """The v6 documents travel whole, from the Core result to the queries."""
+    api = {
+        "schema": "archkeel-contract-6",
+        "id": "api",
+        "responsibilities": ["Serve one call."],
+        "provides": [
+            {
+                "id": "calls",
+                "operations": [
+                    {
+                        "name": "fetch",
+                        "binding": "pkg.api:fetch",
+                        "async": True,
+                        "signature": {
+                            "parameters": [{"name": "cursor", "type": {"optional": "text"}}],
+                            "returns": "bool",
+                        },
+                        "errors": ["Failure"],
+                    }
+                ],
+            }
+        ],
+        "types": [
+            {"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]}
+        ],
+    }
+    root = {
+        "schema": "archkeel-contract-6",
+        "id": "app",
+        "responsibilities": ["Use the api."],
+        "requires": [
+            {
+                "component": "api",
+                "rationale": "Fetch.",
+                "through": ["calls.fetch"],
+                "obligation": "required",
+            }
+        ],
+    }
+    (tmp_path / ".archkeel.json").write_text(json.dumps(root), encoding="utf-8")
+    (tmp_path / "api").mkdir()
+    (tmp_path / "api" / ".archkeel.json").write_text(json.dumps(api), encoding="utf-8")
+    result = core_target.read_contract(tmp_path.resolve(), core_binary)
+    assert result.contract_schema == "archkeel-contract-6"
+    assert result.nodes is None
+    assert result.documents == {".archkeel.json": root, "api/.archkeel.json": api}
+    path = tmp_path / "target.sqlite"
+    core_target.publish_target(path, tmp_path, SnapshotIdentity("rev", "policy", "source"), result)
+    scene = query(path, tmp_path, "map", {})
+    overview = query(path, tmp_path, "overview", {"parent": "component:api"})
+    assert overview["contract_node"] == api
+    assert overview["contract_path"] == "api/.archkeel.json"
+    held = {(hold["capability"], hold["item"]) for hold in scene["declared_hold"]}
+    assert ("X9 obligation", "requires api") in held
+    assert ("S8 signature conformity", "calls.fetch") in held

@@ -66,6 +66,12 @@ record!(
         /// The parsed directory nodes, keyed by their repository-relative file paths.
         #[serde(skip)]
         directory_nodes: Option<BTreeMap<String, Node>>,
+        /// The validated marker-6 documents, as read, keyed by file. This is the one export of a marker-6 contract (AD-3405).
+        #[serde(skip)]
+        documents: Option<BTreeMap<String, serde_json::Value>>,
+        /// What a marker-6 contract declares and this build cannot check, so a verdict must not rest on it.
+        #[serde(skip)]
+        holds: Vec<crate::node6_semantic::Hold>,
     }
 );
 
@@ -269,6 +275,8 @@ pub(crate) fn finish(
         comparison,
         revision,
         directory_nodes: None,
+        documents: None,
+        holds: Vec::new(),
     }
 }
 

@@ -332,6 +332,15 @@ def query(
                 scene["declared_uml"] = json.loads(
                     db.execute("SELECT body FROM declared_uml").fetchone()[0]
                 )
+            if (
+                artifact["kind"] == "target"
+                and db.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_hold'"
+                ).fetchone()
+            ):
+                scene["declared_hold"] = [
+                    json.loads(body) for (body,) in db.execute("SELECT body FROM declared_hold")
+                ]
             return result | scene
         if operation == "source":
             return {**result, **_source(db, root, args)}

@@ -167,6 +167,8 @@ class ContractResult:
     dirty: bool | None
     rules: tuple[RuleSummary, ...]
     declarations: DeclarationSummary | None
+    documents: Row | None = None
+    holds: tuple[Row, ...] = ()
 
 
 def _rows(value: object, field: str) -> tuple[Row, ...]:
@@ -324,6 +326,10 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
             dirty,
             tuple(_rule(row) for row in _rows(document["rules"], "rules")),
             _declarations(document.get("declarations")),
+            as_object(document["documents"], "documents")
+            if document.get("documents") is not None
+            else None,
+            _rows(document.get("holds", []), "holds"),
         )
     except (KeyError, ValueError, UnicodeDecodeError, RecursionError) as error:
         raise CoreError("the Core gave an invalid contract result") from error
@@ -333,7 +339,8 @@ def publish_target(
     path: Path, root: Path, identity: SnapshotIdentity, contract: ContractResult
 ) -> None:
     """Project the declared rows through the existing shared topology projection."""
-    nodes = contract.nodes or {}
+    # A marker-6 contract exports documents, a marker-5 contract nodes; one table holds either.
+    nodes = contract.documents if contract.documents is not None else (contract.nodes or {})
     paths = {
         as_text(as_object(node, "node")["id"], "node.id"): name for name, node in nodes.items()
     }
@@ -351,7 +358,11 @@ def publish_target(
         "requires": [dict(row, origin="declared") for row in contract.requires],
     }
     uml = None
-    if contract.nodes is not None:
+    if contract.documents is not None:
+        root_document = as_object(contract.documents[".archkeel.json"], "root document")
+        if root_document.get("declarations") is not None:
+            uml = as_object(root_document["declarations"], "root declarations").get("uml")
+    elif contract.nodes is not None:
         root_node = as_object(contract.nodes[".archkeel.json"], "root node")
         if root_node.get("declarations") is not None:
             declarations = as_object(root_node["declarations"], "root declarations")
@@ -378,6 +389,12 @@ def publish_target(
             connection.executemany(
                 "INSERT INTO declared_node VALUES (?,?)",
                 ((name, json.dumps(node)) for name, node in nodes.items()),
+            )
+        if contract.holds:
+            connection.execute("CREATE TABLE declared_hold(body TEXT NOT NULL)")
+            connection.executemany(
+                "INSERT INTO declared_hold VALUES (?)",
+                [(json.dumps(hold),) for hold in contract.holds],
             )
 
     publish_snapshot(path, identity, build, "not collected")
