@@ -74,6 +74,22 @@ The Architecture Client checks replies before a view uses them. The Studio serve
 publish a schema for its query endpoints. The system contract does not declare an interface for
 them.
 
+## Technical dependency: the shared placement library
+
+| Item | Fact |
+| --- | --- |
+| Library | the pinned ELK engine (`elkjs-0.12.0.bundled.js`) and `report-placement.js`, owned by the offline Report (`native/report/assets/explorer/`) |
+| Declared in | the `uml` component of `studio/architecture-contract.json` (responsibilities and provenance) |
+| Loaded by | `explorer.html`, as two scripts; the Shell serves them as `/elkjs-0.12.0.bundled.js` and `/report-placement.js` |
+| API Studio reads | `window.ArchkeelReportPlacement.layout(graph: ElkNode): Promise<ElkNode>`, typed in `uml/placement.ts`; the result is read by `readLayout` |
+| Used by | `uml/use-placement.ts` for every board and every map page (the one ELK call) |
+| Proof that the scripts are served | `tools/studio_ui.py --check` fetches every URL that `explorer.html` names from the real routes |
+| Proof of the API at run time | `tests/ts/placement_api.test.ts` loads both real files, places a drawing that Studio builds and reads it with `readLayout`; a relation to a missing node is refused |
+| Not proven | that the other functions of `ArchkeelReportPlacement` stay stable (Studio reads none); that the browser build of ELK behaves as the Node build |
+
+The Contract grammar has no technical-dependency entry. The declaration is text in the component and this table, not an
+enforced rule.
+
 ## Studio and Shell HTTP contract
 
 The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1` only. A request needs the exact

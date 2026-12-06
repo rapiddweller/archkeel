@@ -329,13 +329,14 @@
         "studio.studio.src.uml.use_x2d_placement_x2e_ts"
       ],
       "responsibilities": [
-        "Draw every UML diagram of Studio on one shared board with one ELK layout: measured, declared and Target data."
+        "Draw every UML diagram of Studio on one shared board with one ELK layout: measured, declared and Target data. Place the cards with `window.ArchkeelReportPlacement.layout`, a technical dependency: a script that `explorer.html` loads, served by the Shell."
       ],
       "forbidden_responsibilities": [
         "Request data, edit contracts or decide a verdict."
       ],
       "provenance": [
-        "studio/architecture.md"
+        "studio/architecture.md",
+        "native/report/assets/explorer/report-placement.js"
       ],
       "requires": [
         {
