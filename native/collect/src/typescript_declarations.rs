@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
-use archkeel_facts::envelope::{Evidence, FileFact, Reply};
+use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
 use archkeel_facts::identity::{sha256_hex, stable_id, Part};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{AttributeDeclaration, Parameter, VisibilityDetail};
@@ -347,6 +347,9 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
     {
         Some(Section::Symbols(rows)) => rows.extend(records),
         _ => reply.facts.sections.push(Section::Symbols(records)),
+    }
+    if !reply.facts.capabilities.sections.contains(&SectionName::Symbols) {
+        reply.facts.capabilities.sections.push(SectionName::Symbols);
     }
     for found in &document.gaps {
         let reason = format!(

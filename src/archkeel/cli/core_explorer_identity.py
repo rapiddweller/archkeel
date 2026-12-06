@@ -17,7 +17,6 @@ from .core_binding import ProjectRoot
 from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
 
-
 # The name of the switch in `native/collect/src/typescript_declarations.rs` (AD-3420).
 ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
 

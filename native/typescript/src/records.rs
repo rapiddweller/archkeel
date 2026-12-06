@@ -39,9 +39,11 @@ fn premise(pending: &Pending) -> &'static str {
 /// four native import features, and optionally `bundler-mode-v1`. An interface statement needs
 /// no feature; the standard library is empty.
 pub(crate) fn validation() -> Validation {
-    use SectionName::{Imports, Unknowns};
+    use SectionName::{Imports, Symbols, Unknowns};
     Validation {
+        // AD-3420: the declarations of the project compiler are an optional section of the reply.
         registered: vec![Registered::of(&[Imports, Unknowns], &NATIVE_IMPORTS)
+            .with_optional_sections(&[Symbols])
             .with_optional_features(&["bundler-mode-v1"])],
         interface: InterfaceNeed::Nothing,
         standard_library: Profile::TypeScript.as_str().to_owned(),
