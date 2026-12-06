@@ -27,7 +27,19 @@ PROBE = """(() => {
     const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     if (w > 2 && h > 2) overlaps.push([a.id, b.id]);
   }
+  // Nothing is cut off from the start: the content begins inside the view. What lies beyond the
+  // right or the bottom edge is reached by pan, zoom or the minimap.
+  const flow = document.querySelector('.studio-whiteboard .react-flow').getBoundingClientRect();
+  const nodes = [...document.querySelectorAll('.studio-whiteboard .react-flow__node')]
+    .map(node => node.getBoundingClientRect());
+  const startsInside = nodes.length > 0
+    && Math.min(...nodes.map(r => r.left)) >= flow.left - 1
+    && Math.min(...nodes.map(r => r.top)) >= flow.top - 1;
+  const fitsWhole = nodes.length > 0
+    && Math.max(...nodes.map(r => r.right)) <= flow.right + 1
+    && Math.max(...nodes.map(r => r.bottom)) <= flow.bottom + 1;
   return {
+    startsInside, fitsWhole,
     scale, cards: names.length, frames: frames.length, overlaps,
     smallest: Math.min(...names.map(n => parseFloat(getComputedStyle(n).fontSize) * scale)),
   };
@@ -49,3 +61,6 @@ def test_a_large_system_map_keeps_card_text_readable_and_frames_apart(tmp_path: 
         assert view["frames"] >= 3 and view["cards"] >= 3, view
         assert view["overlaps"] == [], view
         assert view["smallest"] >= READABLE_PX, view
+        # The scope is larger than the view at the readable zoom. The view starts at its top-left.
+        assert not view["fitsWhole"], view
+        assert view["startsInside"], view

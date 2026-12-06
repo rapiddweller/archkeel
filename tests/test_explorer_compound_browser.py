@@ -16,11 +16,15 @@ from studio_dataset import (
     open_studio,
     publish,
     record_map_replies,
+    topology,
 )
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import open_snapshot
+
+# The readable zoom of the map fit (`MapDiagram.tsx`): names stay near 10 px.
+READABLE_ZOOM = 0.79
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -149,11 +153,17 @@ def test_compound_diagram_follows_published_layers(
 
 
 def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
-    """Set ARCHKEEL_STUDIO_REFERENCE_SNAPSHOT to test a real published snapshot."""
+    """Every scope shows from its start. A real snapshot can replace the generated one.
+
+    Set ARCHKEEL_STUDIO_REFERENCE_SNAPSHOT for it. Without it the test builds a three-layer system
+    that is larger than the view, so the test never skips.
+    """
     reference = os.getenv("ARCHKEEL_STUDIO_REFERENCE_SNAPSHOT")
-    if reference is None:
-        pytest.skip("Set ARCHKEEL_STUDIO_REFERENCE_SNAPSHOT to the reference snapshot")
-    snapshot = Path(reference)
+    snapshot = (
+        Path(reference)
+        if reference is not None
+        else publish(tmp_path, topology(["Top", "Mid", "Low"], 12), "generated")
+    )
     with open_snapshot(snapshot) as db:
         root = Path(db.execute("SELECT root FROM analysis").fetchone()[0])
         elements = {
@@ -190,7 +200,9 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                     result = page.evaluate("""new Promise(resolve => requestAnimationFrame(() =>
                       requestAnimationFrame(() => {
                         const flow = document.querySelector('.studio-whiteboard .react-flow');
-                        if (!flow) return resolve({zoom: 1, within: true, bounded: true});
+                        if (!flow) {
+                          return resolve({zoom: 1, starts: true, within: true, controls: true});
+                        }
                         const room = flow.getBoundingClientRect();
                         const viewport = flow.querySelector('.react-flow__viewport');
                         const zoom = new DOMMatrix(getComputedStyle(viewport).transform).a;
@@ -202,10 +214,12 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                         const top = Math.min(...boxes.map(r => r.top));
                         const bottom = Math.max(...boxes.map(r => r.bottom));
                         resolve({zoom,
+                          // The content begins inside the view. It is whole in the view, or the
+                          // zoom is the readable one and the rest is reached by pan and zoom.
+                          starts: left >= room.left - 1 && top >= room.top - 1,
                           within: left >= room.left - 1 && right <= room.right + 1 &&
                             top >= room.top - 1 && bottom <= room.bottom + 1,
-                          bounded: right - left <= 2 * room.width * zoom &&
-                            bottom - top <= 2 * room.height * zoom});
+                          controls: flow.querySelector('.react-flow__controls') !== null});
                       })))""")
                     assert_scope_shows_reply_for(page, key)
                     # The old test read `complete` and the parent of the reply. Studio shows both:
@@ -215,10 +229,10 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                         "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent"
                     )
                     assert current == (path[-1][1] if path else "System"), (key, current)
-                    assert result["within"] and result["bounded"] and result["zoom"] >= 0.70, (
-                        key,
-                        result,
-                    )
+                    assert result["starts"], (key, result)
+                    assert result["within"] or result["zoom"] >= READABLE_ZOOM, (key, result)
+                    # What lies outside the view is reached with the zoom and pan controls.
+                    assert result["controls"], (key, result)
                     zooms[key] = result["zoom"]
                     args = {
                         "parent": key,

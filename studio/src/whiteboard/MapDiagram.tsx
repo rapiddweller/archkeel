@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Background, Controls, MiniMap, Panel, ReactFlow, useNodesState, type ReactFlowInstance,
+  Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, Panel, ReactFlow, useNodesInitialized,
+  useNodesState, useReactFlow, useStore, type ReactFlowInstance,
 } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../app/contracts.js";
 import { itemName, moduleLabels } from "./card-details.js";
@@ -16,7 +17,32 @@ type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean };
 type Layout = Placement;
 // A fit never shrinks a card name below about 10 px (13 px at zoom 0.8): a large system is panned, not squeezed.
 // The person can still zoom out to 0.06.
-const fitViewOptions = { padding: 0.13, minZoom: 0.8, maxZoom: 1.15 };
+const READABLE_ZOOM = 0.8;
+const fitViewOptions = { padding: 0.13, minZoom: READABLE_ZOOM, maxZoom: 1.15 };
+const VIEW_MARGIN = 24;
+
+// The first view of a page. A scope that fits at the readable zoom is centred at the largest zoom that shows it.
+// A larger scope keeps the readable zoom and starts at its top-left corner, the root of the layout, so that nothing
+// is cut off from the start: the rest is reached by pan, zoom or the minimap.
+function InitialView() {
+  const initialized = useNodesInitialized();
+  const { getNodes, setViewport } = useReactFlow();
+  const width = useStore(state => state.width);
+  const height = useStore(state => state.height);
+  const done = useRef(false);
+  useEffect(() => {
+    if (!initialized || done.current || width === 0 || height === 0) return;
+    const top = getNodes().filter(node => !node.parentId);
+    if (!top.length) return;
+    done.current = true;
+    const bounds = getNodesBounds(top);
+    const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, fitViewOptions.padding);
+    void setViewport(fitted.zoom >= READABLE_ZOOM ? fitted : {
+      x: VIEW_MARGIN - bounds.x * READABLE_ZOOM, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM,
+    });
+  }, [getNodes, height, initialized, setViewport, width]);
+  return null;
+}
 
 function Diagram({
   layout, response, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
@@ -115,7 +141,7 @@ function Diagram({
       onInit={(flow) => setFitView(() => flow.fitView)}
       nodesConnectable={false} nodesFocusable={false} disableKeyboardA11y deleteKeyCode={null}
       zIndexMode="manual"
-      fitView fitViewOptions={fitViewOptions} minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
+      minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
       onNodeClick={(_, node) => onSelect(node.data.item)}
       onNodeDoubleClick={(_, node) => onOpen(node.data.item)}
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
@@ -123,6 +149,7 @@ function Diagram({
       onNodeDragStop={(_, node) => onMove(key, node.id, node.position)}
       onPaneClick={() => onSelect(null)}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
+      <InitialView key={key} />
       <Background gap={20} color="#344557" />
       {(layers || relations.length > denseRelationLimit) && groups.length > 1 && <Panel position={layers ? "top-right" : "top-left"}>
         <select className="ak-wb-fit-group" aria-label="Fit group" value={selected?.type === "scopeGroup" ? selected.id : ""}
