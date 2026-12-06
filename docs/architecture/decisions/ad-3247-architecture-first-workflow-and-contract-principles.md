@@ -41,5 +41,23 @@ that decision. Directory nodes must be read by Model and Eval before a rule on t
 **Delivery.** Close running work before new work. Do not open parallel implementations of one Studio. A draft can
 carry known open problems. State each result for the commit that produced it.
 
+**Acceptance conditions.** One React application. One UML renderer. One authority for shared application state. No
+legacy implementation that a new one replaces. No generated JavaScript in Git. No duplicate contract definition. No
+claim of enforcement that the code does not support. Evidence is actual code and deterministic checks. The owner
+approves the contract design before its implementation continues. Do not report an architecture acceptance before
+the evidence exists.
+
+**Current milestone.** Finish the active work packages. Start no new package. Deliver in this order: (1) the Studio
+pull request, (2) the Studio architecture with diagrams, typed interfaces and browser screenshots from the same
+implementation, (3) the minimal JSON Schema and JSON examples from the real ArchKeel architecture, with the list of
+properties that ArchKeel can enforce. Each result names its commit and gives direct links. Stop contract
+implementation at the approval boundary.
+
+**Progress control.** The lead reviews this record every 20 minutes when the execution environment supports it.
+The review compares the active work with this goal, names deviations and their causes, corrects them inside the
+approved scope, stops work outside it, and asks the owner when a correction changes the architecture. It does not
+repeat finished checks and starts no new package. It reports only new results, confirmed deviations, blockers and
+needed owner decisions.
+
 **Consequences.** Review checks a contract change against these rules. This record is the single source for them.
 `AGENTS.md` only points to it.
