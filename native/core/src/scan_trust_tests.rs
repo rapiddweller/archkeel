@@ -102,7 +102,7 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() -> Result<(), &'
     use archkeel_facts::envelope::Dirty;
     use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
     use archkeel_facts::type_reach::{
-        CompilerReceipts, CompilerRun, Config, ReleaseReceipts, ReleaseRun,
+        AnalysisReceipts, AnalysisRun, CompilerReceipts, CompilerRun, Config,
     };
 
     let fixture = std::path::PathBuf::from(std::env::var("ARCHKEEL_REAL_RECEIPTS").unwrap());
@@ -155,14 +155,14 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() -> Result<(), &'
             run(Config::NoDefaultFeatures, false),
             run(Config::AllFeatures, false),
         ],
-        release: ReleaseReceipts {
+        analysis: AnalysisReceipts {
             runs: vec![
                 Config::Default,
                 Config::NoDefaultFeatures,
                 Config::AllFeatures,
             ]
             .into_iter()
-            .map(|config| ReleaseRun {
+            .map(|config| AnalysisRun {
                 run: run(config, true),
                 complete: true,
             })
@@ -193,7 +193,7 @@ fn check_saved_compiler_inventory(
     receipts: &archkeel_facts::type_reach::CompilerReceipts,
 ) -> Result<(), &'static str> {
     let release: Vec<_> = receipts
-        .release
+        .analysis
         .runs
         .iter()
         .map(|entry| {

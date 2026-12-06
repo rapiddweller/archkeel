@@ -426,7 +426,7 @@ pub(crate) struct PartRow<Status> {
     pub(crate) status: Status,
     /// The ids of the rules of the part.
     pub(crate) rules: Vec<String>,
-    /// The comparison inventory, when the part requests a Rust production build.
+    /// The comparison inventory, when the part requests the Rust compiler analysis.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rust_indirect_calls: Option<archkeel_report::IndirectReport>,
     /// The items that only another platform builds, listed and holding no rule (AD-2406).

@@ -29,7 +29,7 @@ const TEST_SCOPE_SCHEMA: u32 = 2;
 /// What the driver knows about its unit before it compiles.
 pub(crate) struct Unit {
     pub(crate) indirect_calls: bool,
-    pub(crate) linked_written: bool,
+    pub(crate) analysis_written: bool,
     pub(crate) root: String,
     target_source: Option<String>,
     target_role: TargetRole,
@@ -164,14 +164,19 @@ impl Unit {
             .unwrap_or("")
             .to_string();
         Some(Unit {
-            linked_written: env("AK_FACTS_LINKED_WRITTEN").as_deref() != Some("0"),
+            analysis_written: env("AK_FACTS_ANALYSIS_WRITTEN").as_deref() != Some("0"),
             indirect_calls: env("AK_FACTS_INDIRECT_CALLS").as_deref() == Some("1")
                 && !test
                 && args.iter().any(|arg| {
+                    // `cargo check` compiles a workspace library with `--emit=metadata`, and a
+                    // build script with `--emit=link`: each has one analysis run.
                     arg.starts_with("--emit=")
-                        && arg
-                            .split(',')
-                            .any(|part| part == "link" || part == "--emit=link")
+                        && arg.split(',').any(|part| {
+                            matches!(
+                                part,
+                                "link" | "metadata" | "--emit=link" | "--emit=metadata"
+                            )
+                        })
                 }),
             root: canonical_root(&env("AK_FACTS_ROOT")?),
             target_source: None,

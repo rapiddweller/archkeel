@@ -224,7 +224,7 @@ fn receipts(runs: Vec<archkeel_facts::type_reach::CompilerRun>) -> CompilerRecei
         cargo_lock_sha256: "c".repeat(64),
         members: vec!["a/".to_owned()],
         runs,
-        release: ReleaseReceipts {
+        analysis: AnalysisReceipts {
             runs: Vec::new(),
             complete: false,
             milliseconds: None,
