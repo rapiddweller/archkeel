@@ -27,12 +27,28 @@
       ]
     },
     "nodes": {
+      "description": "The marker-5 nodes. Absent for a marker-6 contract: its document is `documents`.",
       "type": [
         "object",
         "null"
       ],
       "additionalProperties": {
         "$ref": "#/$defs/Node"
+      }
+    },
+    "documents": {
+      "description": "The marker-6 documents as read and validated, keyed by file. The one export of a marker-6 contract.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
+    "holds": {
+      "description": "What the contract declares and this build cannot check. A verdict must not rest on it.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HoldRow"
       }
     },
     "revision": {
@@ -6048,6 +6064,29 @@
           "type": "string",
           "const": "typescript_outside_script"
         }
+      ]
+    },
+    "HoldRow": {
+      "type": "object",
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "component": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "capability",
+        "field",
+        "component",
+        "item"
       ]
     },
     "Revision": {
