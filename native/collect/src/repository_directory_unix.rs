@@ -121,12 +121,7 @@ impl ContractDirectories {
             if FileType::from_raw_mode(stat.st_mode) == FileType::Directory
                 && name.to_bytes() != b".git"
             {
-                let name = name.to_str().map_err(|_| Unreadable)?;
-                children.push(if path.is_empty() {
-                    name.to_owned()
-                } else {
-                    format!("{path}/{name}")
-                });
+                children.push(child_path(path, name.to_str().map_err(|_| Unreadable)?));
             }
         }
         Ok(children)
@@ -155,6 +150,14 @@ fn directory_error(error: Errno) -> DirectoryReadError {
 fn relative(path: &str) -> bool {
     !path.contains(['\0', '\\', ':'])
         && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
+fn child_path(path: &str, name: &str) -> String {
+    if path.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{path}/{name}")
+    }
 }
 
 #[cfg(test)]

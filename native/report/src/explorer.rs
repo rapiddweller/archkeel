@@ -9,9 +9,14 @@ use std::collections::HashMap;
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, FileFact, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{CallOperation, DirectCall, MemberInventory, Parameter};
+use archkeel_facts::nested::{
+    CallOperation, DirectCall, MemberInventory, Parameter, VisibilityDetail,
+};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::vocab::{EvidenceClass, InventoryStatus, MemberKind, MethodKind, Status};
+use archkeel_facts::type_shape::TypeShape;
+use archkeel_facts::vocab::{
+    ClassKind, EvidenceClass, InventoryStatus, MemberKind, MethodKind, Status,
+};
 use archkeel_facts::{CallFact, CommonData, FactData, ImportFact, Record, Section, SymbolFact};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -70,6 +75,15 @@ struct Symbol {
     qualified_name: Option<String>,
     lexical_parent_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "VisibilityDetail")]
+    visibility_detail: Option<VisibilityDetail>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "ClassKind")]
+    class_kind: Option<ClassKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<String>")]
+    enum_members: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     attributes: Option<Vec<Attribute>>,
     method_kind: Option<MethodKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,6 +96,12 @@ struct Symbol {
     parameter_list_evidence_id: Option<EvidenceId>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     returns: Nullable<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "TypeShape")]
+    returns_shape: Option<TypeShape>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "u8")]
+    returns_error_index: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     returns_evidence_id: Option<EvidenceId>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
@@ -121,13 +141,19 @@ fn inventory(data: &MemberInventory) -> Inventory {
 
 fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
     let fields = FactData::fields(&row.data);
-    let method = match &row.data {
-        SymbolFact::Method(method) | SymbolFact::Function(method) => Some(method),
-        _ => None,
-    };
-    let class = match &row.data {
-        SymbolFact::Class(class) => Some(class),
-        _ => None,
+    let (method, class, visibility_detail) = match &row.data {
+        SymbolFact::Method(method) | SymbolFact::Function(method) => {
+            (Some(method), None, &method.visibility_detail)
+        }
+        SymbolFact::Class(class) => (None, Some(class), &class.visibility_detail),
+        SymbolFact::Constant(value)
+        | SymbolFact::TypeAlias(value)
+        | SymbolFact::Binding(value)
+        | SymbolFact::Alias(value)
+        | SymbolFact::DynamicBinding(value)
+        | SymbolFact::StaticConstant(value)
+        | SymbolFact::Macro(value)
+        | SymbolFact::Attribute(value) => (None, None, &value.visibility_detail),
     };
     Symbol {
         id: row.id.clone(),
@@ -139,6 +165,9 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
             .map(|name| file_reference(files, name, None)),
         qualified_name: fields.qualified_name.map(str::to_owned),
         lexical_parent_id: fields.lexical_parent_id.map(str::to_owned),
+        visibility_detail: Some(visibility_detail.clone()),
+        class_kind: class.and_then(|c| c.class_kind),
+        enum_members: class.and_then(|c| c.enum_members.clone()),
         method_kind: method.and_then(|m| m.method_kind),
         parameters: method.map(|m| m.parameters.clone()),
         signature_complete: method.and_then(|m| m.signature_complete),
@@ -147,6 +176,8 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
         returns: method.map_or(Nullable::Absent, |m| {
             m.returns.clone().map_or(Nullable::Null, Nullable::Value)
         }),
+        returns_shape: method.and_then(|m| m.returns_shape.clone()),
+        returns_error_index: method.and_then(|m| m.returns_error_index),
         returns_evidence_id: method.and_then(|m| m.returns_evidence_id.clone()),
         annotation: method.map_or(Nullable::Absent, |m| m.annotation.clone()),
         accessor_kind: method.and_then(|m| m.accessor_kind.clone()),
@@ -215,6 +246,18 @@ struct Import {
     target_file: Option<FileReference>,
     symbol: Option<String>,
     specifier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<String>")]
+    reexport_chain: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    route_complete: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    published_as: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    binding: Option<String>,
     inferred_receiver: bool,
     resolution: &'static str,
     reason: Option<String>,
@@ -312,6 +355,10 @@ fn import(row: &Record<ImportFact>, target: Option<&Target>, files: &Files<'_>) 
         target_file,
         symbol: d.symbol.clone(),
         specifier: d.specifier.clone(),
+        reexport_chain: d.reexport_chain.clone(),
+        route_complete: d.route_complete,
+        published_as: d.published_as.clone(),
+        binding: d.binding.clone(),
         inferred_receiver: d.inferred_receiver,
         resolution,
         reason,
@@ -378,3 +425,7 @@ fn project(facts: &Facts, linked: bool, entry_points: Option<EntryPoints>) -> Ex
     }
     part
 }
+
+#[cfg(test)]
+#[path = "explorer_tests.rs"]
+mod tests;

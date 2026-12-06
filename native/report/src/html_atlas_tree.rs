@@ -57,6 +57,15 @@ fn parent(component: &Component, parts: &[SystemPart]) -> Option<String> {
     })
 }
 
+/// A layer order of a system part names the part's scope; any other name is a component scope.
+fn part_scope(part: &str, parts: &[SystemPart]) -> String {
+    if parts.iter().any(|row| row.id == part) {
+        format!("PART:{part}")
+    } else {
+        part.to_owned()
+    }
+}
+
 fn layer_id(scope: Option<&str>, layer: &str) -> String {
     match scope {
         None => format!("LAYER:{layer}"),
@@ -83,13 +92,7 @@ fn grouped_scopes(topology: &Topology, parts: &[SystemPart]) -> Vec<Group> {
             .filter(|c| parent(c, parts) == scope)
             .collect();
         let order = topology.layers.iter().find(|o| {
-            o.part.as_ref().map(|part| {
-                if parts.iter().any(|row| row.id == *part) {
-                    format!("PART:{part}")
-                } else {
-                    part.clone()
-                }
-            }) == scope
+            o.part.as_deref().map(|part| part_scope(part, parts)) == scope
                 && !children.is_empty()
                 && children
                     .iter()

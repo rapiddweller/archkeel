@@ -210,6 +210,45 @@ fn contract_preserves_all_projected_node_fields() {
     assert_eq!(result["outcome"], "completed", "{result}");
     check_grammar_projection(&shop, &result).unwrap();
     assert_eq!(result["contract_schema"], shop["schema"]);
+    check_full_contract(&shop, &result);
+    assert_eq!(
+        result["components"][0],
+        json!({
+            "id": "shop", "path": "", "parent": null, "name": root.0.file_name().unwrap().to_str(),
+            "responsibilities": shop["responsibilities"],
+            "forbidden_responsibilities": shop["forbidden_responsibilities"],
+            "layer": "entry", "is_planned": false, "planned": ["shop.api:Future"],
+            "decided_by": "architect", "public": ["shop.api:Order"], "scan": shop["scan"]
+        })
+    );
+    assert_eq!(
+        result["requires"],
+        json!([{
+            "source": "shop", "target": "payments", "rationale": "Charge the order.",
+            "through": ["shop.pay:charge"], "decided_by": "agent"
+        }])
+    );
+    assert_eq!(
+        result["rules"],
+        json!([{
+            "id": "cycles", "kind": "no_component_cycles", "rationale": "Keep direction.",
+            "decided_by": "architect", "components": ["payments"]
+        }, {
+            "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the public API.",
+            "decided_by": "architect"
+        }])
+    );
+    assert_eq!(
+        result["declarations"],
+        json!({
+            "premises": [{"id": "stdlib", "name": "standard_library_unchanged"}],
+            "window_patterns": 1, "measurement_budgets": 1, "facade_budgets": 1, "coupling_budgets": 1
+        })
+    );
+}
+
+// The full contract keeps every node, rule and declaration field unchanged.
+fn check_full_contract(shop: &Value, result: &Value) {
     let full = &result["contract"];
     let component = &full["components"][0];
     for name in [
@@ -245,40 +284,6 @@ fn contract_preserves_all_projected_node_fields() {
     for (name, value) in shop["declarations"].as_object().unwrap() {
         assert_eq!(&full["declarations"][name], value, "declaration {name}");
     }
-    assert_eq!(
-        result["components"][0],
-        json!({
-            "id": "shop", "path": "", "parent": null, "name": root.0.file_name().unwrap().to_str(),
-            "responsibilities": shop["responsibilities"],
-            "forbidden_responsibilities": shop["forbidden_responsibilities"],
-            "layer": "entry", "is_planned": false, "planned": ["shop.api:Future"],
-            "decided_by": "architect", "public": ["shop.api:Order"], "scan": shop["scan"]
-        })
-    );
-    assert_eq!(
-        result["requires"],
-        json!([{
-            "source": "shop", "target": "payments", "rationale": "Charge the order.",
-            "through": ["shop.pay:charge"], "decided_by": "agent"
-        }])
-    );
-    assert_eq!(
-        result["rules"],
-        json!([{
-            "id": "cycles", "kind": "no_component_cycles", "rationale": "Keep direction.",
-            "decided_by": "architect", "components": ["payments"]
-        }, {
-            "id": "boundary", "kind": "interface_boundary", "rationale": "Keep the public API.",
-            "decided_by": "architect"
-        }])
-    );
-    assert_eq!(
-        result["declarations"],
-        json!({
-            "premises": [{"id": "stdlib", "name": "standard_library_unchanged"}],
-            "window_patterns": 1, "measurement_budgets": 1, "facade_budgets": 1, "coupling_budgets": 1
-        })
-    );
 }
 
 fn check_grammar_projection(node: &Value, result: &Value) -> Result<(), String> {

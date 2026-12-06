@@ -147,6 +147,7 @@ impl<'a> Names<'a> {
             Some(
                 Kind::Callable | Kind::Value | Kind::BuiltinGeneric(_) | Kind::Call | Kind::Other,
             ) => Binding::Defined {
+                definition_id: None,
                 target: format!("{}.{name}", self.module),
             },
             Some(Kind::Import) => match self.imports.get(name) {

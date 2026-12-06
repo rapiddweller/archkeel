@@ -93,6 +93,12 @@ pub(crate) fn forbidden(
     (sorted(direct), holds, unused)
 }
 
+fn push_once(holds: &mut Vec<Reason>, hold: Reason) {
+    if !holds.contains(&hold) {
+        holds.push(hold);
+    }
+}
+
 pub(crate) fn forbidden_holds(
     model: &Model,
     rule: &ForbiddenDependency,
@@ -104,10 +110,7 @@ pub(crate) fn forbidden_holds(
         let mut undecided = 0;
         for (import, _) in pairs.iter().filter(|(_, named)| named.is_none()) {
             if import.incomplete_item_route() {
-                let hold = item_route_hold(import);
-                if !holds.contains(&hold) {
-                    holds.push(hold);
-                }
+                push_once(&mut holds, item_route_hold(import));
             } else {
                 undecided += 1;
             }

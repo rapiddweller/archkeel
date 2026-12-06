@@ -23,20 +23,11 @@ fn a_part_of_a_system_holds_its_own_layers() {
             {"id": "b", "title": "Part B", "status": "UNKNOWN", "rules": []}]}});
     let data = payload(&document(&frame));
     let parent = |id: &str| {
-        let of = |id: &str| {
-            data["atlas"]["components"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .chain(data["atlas"]["parts"].as_array().unwrap())
-                .find(|c| c["id"] == id)
-                .unwrap()
-                .clone()
-        };
+        let row = atlas_row(&data, id);
         (
-            of(id)["parent_id"].clone(),
-            of(id)["status"].clone(),
-            of(id)["language"].clone(),
+            row["parent_id"].clone(),
+            row["status"].clone(),
+            row["language"].clone(),
         )
     };
     assert_eq!(parent("LAYER:PART:a:L1").0, json!("PART:a"));
@@ -48,6 +39,12 @@ fn a_part_of_a_system_holds_its_own_layers() {
     assert_eq!(parent("PART:b").2, json!("rust"));
     assert!(parent("PART:a").1.is_null());
     assert!(parent("PART:b").1.is_null());
+    assert_part_rows(&data);
+    assert_eq!(frame["topology"]["components"].as_array().unwrap().len(), 3);
+}
+
+// A part is a part row, never a component node; layers and components keep their flags.
+fn assert_part_rows(data: &Value) {
     let nodes = data["atlas"]["components"].as_array().unwrap();
     assert!(!nodes.iter().any(|row| row["id"] == "PART:a"));
     assert_eq!(data["atlas"]["parts"][0]["id"], "PART:a");
@@ -68,7 +65,18 @@ fn a_part_of_a_system_holds_its_own_layers() {
         nodes.iter().find(|row| row["id"] == "A1").unwrap()["system_part"],
         false
     );
-    assert_eq!(frame["topology"]["components"].as_array().unwrap().len(), 3);
+}
+
+// One atlas row, component or part, by its id.
+fn atlas_row(data: &Value, id: &str) -> Value {
+    data["atlas"]["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(data["atlas"]["parts"].as_array().unwrap())
+        .find(|c| c["id"] == id)
+        .unwrap()
+        .clone()
 }
 
 // AD-620: an interface between two parts is an edge with no import site, named by its title; it is

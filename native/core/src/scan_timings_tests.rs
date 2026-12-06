@@ -45,7 +45,7 @@ fn a_scan_without_timings_does_not_read_the_clock() {
         Duration::from_millis(calls.get())
     };
     let answer = match operation(input.as_bytes(), &now).unwrap() {
-        ScanResult::Measured(answer) => Some(answer),
+        ScanResult::Measured(answer) => Some(*answer),
         ScanResult::Contract(_) => None,
     }
     .expect("expected a measurement result");

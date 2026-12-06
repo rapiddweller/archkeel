@@ -16,10 +16,10 @@ from .explorer_map import (
     MapScopePages,
     _aggregate_relations,
     _call_scope,
+    _decorate_elements,
     _map_project,
     _map_search,
     _map_view,
-    _open_targets,
 )
 from .explorer_records import (
     _OPEN_MODULE,
@@ -258,6 +258,17 @@ def query(
                 result.update(
                     declared_rules=json.loads(rules), declarations=json.loads(declarations)
                 )
+                if db.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_node'"
+                ).fetchone():
+                    node = db.execute(
+                        "SELECT declared_node.path,declared_node.body FROM element "
+                        "JOIN declared_node ON declared_node.path=json_extract(element.body,"
+                        "'$.contract_path') WHERE element.id=?",
+                        (_text(args, "parent", "system"),),
+                    ).fetchone()
+                    if node is not None:
+                        result.update(contract_path=node[0], contract_node=json.loads(node[1]))
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
@@ -340,7 +351,10 @@ def query(
         if operation in {"overview", "children"}:
             where, params = "parent=?", [_text(args, "parent", "system")]
         elif operation == "search":
-            where, params = _map_search(db, _text(args, "text"), _text(args, "parent", ""))
+            if "id" in args:
+                where, params = "id=?", [_text(args, "id")]
+            else:
+                where, params = _map_search(db, _text(args, "text"), _text(args, "parent", ""))
         elif operation == "relations":
             table = "relation"
             direction = _text(args, "direction", "both")
@@ -370,7 +384,7 @@ def query(
         ).fetchall()
         items = [json.loads(r[1]) for r in rows[:limit]]
         if table == "element":
-            _open_targets(db, items)
+            _decorate_elements(db, items)
             if artifact["kind"] == "target":
                 _unmeasured_nodes(items)
         return result | {

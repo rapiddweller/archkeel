@@ -118,6 +118,7 @@ impl StoreFacts for Facts {
         let index = validate::index(self);
         records::records(self, &index)?;
         records::written_sites(self, &index)?;
+        records::signature_type_version(self, version)?;
         call_witnesses::check(self, &index, version)
     }
 }

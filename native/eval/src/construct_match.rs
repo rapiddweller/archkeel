@@ -76,27 +76,29 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
                 .exact_sources()
                 .iter()
                 .any(|a| a.as_text() == owner(site));
-        if selected || tracks_allowances {
-            let (matched, subject) = match (rule.selector(), &site.selector) {
-                (Some(selector), Some(data)) => selector_match(selector, data),
-                (None, None) => (
-                    rule.constructs()
-                        .iter()
-                        .any(|c| c.word() == site.construct)
-                        .then_some(true),
-                    false,
-                ),
-                _ => (None, false),
-            };
-            selected_subject |= selected && subject;
-            if let Some(known) = matched {
-                if tracks_allowances {
-                    subjects.push(site);
-                }
-                if selected && (rule.selector().is_some() || !allowed_ignore(rule, site)) {
-                    found.push(ConstructMatch { site, known });
-                }
-            }
+        if !selected && !tracks_allowances {
+            continue;
+        }
+        let (matched, subject) = match (rule.selector(), &site.selector) {
+            (Some(selector), Some(data)) => selector_match(selector, data),
+            (None, None) => (
+                rule.constructs()
+                    .iter()
+                    .any(|c| c.word() == site.construct)
+                    .then_some(true),
+                false,
+            ),
+            _ => (None, false),
+        };
+        selected_subject |= selected && subject;
+        let Some(known) = matched else {
+            continue;
+        };
+        if tracks_allowances {
+            subjects.push(site);
+        }
+        if selected && (rule.selector().is_some() || !allowed_ignore(rule, site)) {
+            found.push(ConstructMatch { site, known });
         }
     }
     let mut holds = Vec::new();
