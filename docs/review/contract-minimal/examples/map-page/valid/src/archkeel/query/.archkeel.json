@@ -1,0 +1,25 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shared-query",
+  "responsibilities": ["Serve one bounded operation against a published database (src/archkeel/explorer_queries.py)."],
+  "layer": "foundation",
+  "types": [
+    {
+      "kind": "record",
+      "name": "MapLayout",
+      "fields": [
+        {"name": "parent", "type": "text"},
+        {"name": "view", "type": "text"},
+        {"name": "module_overview", "type": "bool"},
+        {"name": "module_total", "type": {"optional": "integer"}},
+        {"name": "items", "type": {"list": "MapNode"}},
+        {"name": "groups", "type": {"list": "MapNode"}},
+        {"name": "total", "type": "integer"},
+        {"name": "coarse", "type": {"optional": "bool"}},
+        {"name": "scope_truncated", "type": {"optional": "bool"}}
+      ],
+      "binding": "archkeel.explorer_map_nodes:MapLayout"
+    },
+    {"kind": "opaque", "name": "MapNode", "binding": "archkeel.explorer_map_nodes:MapNode"}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+ "files": 5,
+ "schema_errors": [],
+ "semantic": [],
+ "rust_reader": {
+  ".archkeel.json": "ok",
+  "studio/src/studio-model/.archkeel.json": "ok",
+  "studio/src/studio-api/.archkeel.json": "ok",
+  "studio/src/app/.archkeel.json": "ok",
+  "src/archkeel/query/.archkeel.json": "ok"
+ },
+ "bytes": {
+  ".archkeel.json": 522,
+  "studio/src/studio-model/.archkeel.json": 4879,
+  "studio/src/studio-api/.archkeel.json": 919,
+  "studio/src/app/.archkeel.json": 1092,
+  "src/archkeel/query/.archkeel.json": 954
+ }
+}

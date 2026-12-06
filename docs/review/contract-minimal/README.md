@@ -21,6 +21,7 @@ Status words in every file: implemented / verified / proposed / blocked. **Read 
 | `PROPOSAL-FOR-APPROVAL.md` | The ask: final field inventory, validated JSON for Root, Core, Eval, Report, the Studio example, guarantees and limits, the decision lists A to D |
 | `GRAMMAR-FREEZE.md`, `FREEZE-HASHES.txt` | The grammar freeze statement for explicit owner approval: marker, hashed files, what changes only by a recorded decision |
 | `IMPLEMENTATION-PLAN.md` | Nine bounded code slices (S1 to S9) and five owner-authorization slices (O1 to O5); the production gaps in one list |
+| `MAP-PAGE.md` | The first real Studio interface (`fetchMapPage`) in v6: example in `examples/map-page/`, field-by-field source quotes, the distinctions kept and the one lost (absent versus nullable), what no reader checks yet |
 | `RECONCILIATION.md` | The independent review (nine points, G1 to G9), the 13 stale statements, the doubted findings, the migration rule, the owner qualifications and where each is answered |
 | `CONTRACT-MINIMAL.md` | The grammar of marker 6: field inventory, bindings, access semantics of a grant, the minimum for a type, two identities, tests |
 | `SCHEMA-AUTHORITY.md` | One Rust definition per constraint; parity table against today's parser |

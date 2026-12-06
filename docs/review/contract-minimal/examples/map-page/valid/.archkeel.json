@@ -1,0 +1,15 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio",
+  "responsibilities": ["Show the system map and the design of an architecture in the browser."],
+  "scan": {"language": "typescript", "roots": ["studio/src"], "namespace": "studio", "tsconfig": "studio/tsconfig.json"},
+  "rules": [
+    {
+      "id": "STUDIO-REQ",
+      "kind": "complete_requires",
+      "rationale": "A component uses another only where requires says so.",
+      "provenance": ["studio/architecture.md"],
+      "decided_by": "architect"
+    }
+  ]
+}

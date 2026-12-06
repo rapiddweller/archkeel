@@ -1,0 +1,110 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio-model",
+  "responsibilities": ["Hold the typed records that the Studio server sends (studio/src/studio-model.ts)."],
+  "layer": "foundation",
+  "types": [
+    {
+      "kind": "record",
+      "name": "MapResponse",
+      "fields": [
+        {"name": "snapshot", "type": "text"},
+        {"name": "parent", "type": "text"},
+        {"name": "view", "type": "MapView"},
+        {"name": "items", "type": {"list": "StudioItem"}},
+        {"name": "groups", "type": {"list": "StudioItem"}},
+        {"name": "scope_chain", "type": {"list": "StudioItem"}},
+        {"name": "stubs", "type": {"list": "StudioItem"}},
+        {"name": "edges", "type": {"list": "MapEdge"}},
+        {"name": "scope_counts", "type": "ScopeCountsByClass"},
+        {"name": "next_cursor", "type": {"optional": "text"}},
+        {"name": "total", "type": {"optional": "integer"}},
+        {"name": "group_total", "type": "integer"},
+        {"name": "stub_total", "type": "integer"},
+        {"name": "edge_total", "type": "integer"},
+        {"name": "scope_complete", "type": "bool"},
+        {"name": "coverage", "type": {"optional": "StudioCoverage"}},
+        {"name": "module_overview", "type": {"optional": "bool"}},
+        {"name": "module_total", "type": {"optional": "integer"}},
+        {"name": "scope_truncated", "type": {"optional": "bool"}},
+        {"name": "declared_uml", "type": {"optional": "DeclaredUml"}}
+      ],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse"
+    },
+    {"kind": "enumeration", "name": "MapView", "values": ["components", "modules", "hierarchy", "contents"]},
+    {
+      "kind": "record",
+      "name": "ScopeCounts",
+      "fields": [{"name": "drawn", "type": "integer"}, {"name": "underlying", "type": "integer"}, {"name": "not_drawn", "type": "integer"}],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:ScopeCounts"
+    },
+    {
+      "kind": "record",
+      "name": "ScopeCountsByClass",
+      "fields": [
+        {"name": "internal", "type": "ScopeCounts"},
+        {"name": "boundary", "type": "ScopeCounts"},
+        {"name": "external", "type": "ScopeCounts"},
+        {"name": "untargeted", "type": "ScopeCounts"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "StudioCoverage",
+      "fields": [
+        {"name": "parts", "type": {"optional": {"list": "CoveragePart"}}},
+        {"name": "total", "type": {"optional": {"map": ["text", "integer"]}}},
+        {"name": "observed_only", "type": {"optional": "bool"}},
+        {"name": "truncated", "type": {"optional": "bool"}},
+        {"name": "complete", "type": {"optional": "bool"}},
+        {"name": "external_imports", "type": {"optional": "ExternalImports"}}
+      ],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:StudioCoverage"
+    },
+    {
+      "kind": "record",
+      "name": "CoveragePart",
+      "fields": [
+        {"name": "part", "type": {"optional": "text"}},
+        {"name": "language", "type": {"optional": "text"}},
+        {"name": "files_indexed", "type": {"optional": "integer"}},
+        {"name": "files_with_symbols", "type": {"optional": "integer"}},
+        {"name": "facts", "type": {"optional": "CoverageFacts"}},
+        {"name": "files_with_calls", "type": {"optional": "integer"}},
+        {"name": "entry_points", "type": {"optional": "EntryPoints"}}
+      ]
+    },
+    {"kind": "record", "name": "CoverageFacts", "fields": [{"name": "calls", "type": {"optional": "integer"}}]},
+    {
+      "kind": "record",
+      "name": "EntryPoints",
+      "fields": [{"name": "entries", "type": {"list": "StudioEntryPoint"}}, {"name": "unread", "type": {"list": "text"}}]
+    },
+    {
+      "kind": "record",
+      "name": "StudioEntryPoint",
+      "fields": [
+        {"name": "kind", "type": "text"},
+        {"name": "basis", "type": "EntryBasis"},
+        {"name": "name", "type": "text"},
+        {"name": "target", "type": {"optional": "text"}},
+        {"name": "evidence", "type": "EntryEvidence"}
+      ],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:StudioEntryPoint"
+    },
+    {"kind": "enumeration", "name": "EntryBasis", "values": ["declared", "observed"]},
+    {
+      "kind": "record",
+      "name": "EntryEvidence",
+      "fields": [{"name": "path", "type": "text"}, {"name": "key", "type": {"optional": "text"}}]
+    },
+    {
+      "kind": "record",
+      "name": "ExternalImports",
+      "fields": [{"name": "total", "type": "integer"}, {"name": "packages", "type": {"list": "text"}}]
+    },
+    {"kind": "opaque", "name": "StudioItem", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:StudioItem"},
+    {"kind": "opaque", "name": "MapEdge", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:MapEdge"},
+    {"kind": "opaque", "name": "DeclaredUml", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:DeclaredUml"}
+  ]
+}
