@@ -1,23 +1,15 @@
 import type { EdgeBundle, FacetId } from "../app/contracts.js";
+import { facets } from "../app/workspace-state.js";
 import type { MapEdge, MapResponse, StudioItem } from "../studio-model.js";
 
 export type DrawnRelation = MapEdge & { target: string };
-
-const facets = new Map<FacetId, readonly string[]>([
-  ["structure", []],
-  ["declared", ["requires"]],
-  ["imports", ["import", "import_site"]],
-  ["calls", ["call", "source_call"]],
-  ["interfaces", ["interface"]],
-  ["diff", []],
-]);
 
 function hasTarget(edge: MapEdge): edge is DrawnRelation {
   return edge.target !== null;
 }
 
 export function selectRelations(edges: readonly MapEdge[], facet: FacetId, ids: ReadonlySet<string>) {
-  const kinds = facets.get(facet) ?? [];
+  const kinds = facets.find(({ id }) => id === facet)?.kinds ?? [];
   const drawn: DrawnRelation[] = [];
   const notDrawn = { otherFacet: 0, publisher: 0, missingEndpoint: 0 };
   const undrawnReasons = new Map<string, number>();

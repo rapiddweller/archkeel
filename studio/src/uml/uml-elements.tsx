@@ -1,7 +1,8 @@
 import { BaseEdge, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { createContext, useContext } from "react";
-import type { Route } from "../whiteboard/layout.js";
-import type { DesignBoardProps } from "./contracts.js";
+import { useContext } from "react";
+import type { Route } from "./placement.js";
+import { CardActions } from "./board-actions.js";
+import { EntityCard } from "./EntityCard.js";
 import type { Rectangle } from "./uml-geometry.js";
 import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
 
@@ -12,10 +13,6 @@ export type BoardEdge = Edge<{
   labelBox: Rectangle | undefined;
   marker: string;
 }, "umlLine">;
-
-export const CardActions = createContext<
-  Pick<DesignBoardProps, "onSelect" | "onOpenComponent" | "onSelectInterface"> | null
->(null);
 
 const derivedCaption = "Derived from public operation names. No signature is published.";
 
@@ -33,6 +30,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
   const actions = useContext(CardActions);
   const name = cardName(card);
   if (kind === "interface-row") return <Handle type="source" position={Position.Bottom} isConnectable={false} />;
+  if (kind === "entity") return <EntityCard entity={card.entity} members={card.members} />;
   if (kind === "joint") {
     const cx = width / 2;
     const cy = height / 2;
@@ -96,7 +94,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     onKeyDown={event => {
       if (event.key !== "Enter" || event.target !== event.currentTarget) return;
       event.preventDefault();
-      actions?.onSelect(item.id);
+      actions?.onSelect?.(item.id);
     }}>
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <Handle type="source" position={Position.Right} isConnectable={false} />
@@ -107,11 +105,11 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     </div>
     {responsibility && <p title={responsibility}>{responsibility}</p>}
     {drill && <button className="ak-uml-drill nodrag nopan" type="button" aria-label={`Open ${name}`}
-      onClick={event => { event.stopPropagation(); actions?.onOpenComponent(item); }}
+      onClick={event => { event.stopPropagation(); actions?.onOpenComponent?.(item); }}
       onDoubleClick={event => event.stopPropagation()}>↗</button>}
     {kind === "interface" && <div className="ak-uml-operations">
       {card.operations.map(({ identity, name: operation }) => <button key={identity} className="nodrag nopan"
-        type="button" onClick={event => { event.stopPropagation(); actions?.onSelect(item.id); }}>+ {operation}()</button>)}
+        type="button" onClick={event => { event.stopPropagation(); actions?.onSelect?.(item.id); }}>+ {operation}()</button>)}
       <small>{derivedCaption}</small>
     </div>}
   </div>;
@@ -129,6 +127,10 @@ export function Markers({ id }: { id: string }) {
         orient="auto" markerUnits="userSpaceOnUse"><path d={arrowHead} fill="none" stroke="#e4b47e" /></marker>
       <marker id={`${id}-triangle`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15"
         orient="auto" markerUnits="userSpaceOnUse"><path d={triangleHead} fill="#101216" stroke="#a8bcd7" /></marker>
+      <marker id={`${id}-dependency`} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12"
+        orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6L1 11" fill="none" stroke="#a088d3" /></marker>
+      <marker id={`${id}-realization`} viewBox="0 0 12 12" refX="12" refY="6" markerWidth="12" markerHeight="12"
+        orient="auto" markerUnits="strokeWidth"><path d="M0 0L12 6L0 12Z" fill="#192735" stroke="#a088d3" /></marker>
     </defs>
   </svg>;
 }
@@ -137,12 +139,15 @@ function Line({ id, data, selected }: EdgeProps<BoardEdge>) {
   if (!data) return null;
   const { line, route, labelBox, marker } = data;
   const solid = line.kind === "provided" || line.kind === "socket";
-  const head = line.kind === "realization" ? "triangle" : selected ? "selected" : "arrow";
+  const declared = line.kind === "declared-dependency" || line.kind === "declared-realization";
+  const head = line.kind === "declared-realization" ? "realization" : declared ? "dependency"
+    : line.kind === "realization" ? "triangle" : selected ? "selected" : "arrow";
   const markerEnd = solid || line.kind === "classifier-link" ? undefined : `url(#${marker}-${head})`;
   const path = route.map(section => section.map(({ x, y }, index) =>
     `${index ? "L" : "M"}${x},${y}`).join(" ")).join(" ");
   return <>
     <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={16}
+      style={declared ? { stroke: "#a088d3", strokeDasharray: "6 4" } : undefined}
       className={solid ? "ak-uml-connector" : undefined} />
     {labelBox && <g className="ak-uml-edge-label" aria-hidden="true">
       <rect {...labelBox} rx="3" />

@@ -1,5 +1,5 @@
 import type { ElkPoint } from "elkjs";
-import type { Route } from "../whiteboard/layout.js";
+import type { Route } from "./placement.js";
 
 export type Rectangle = ElkPoint & { width: number; height: number };
 

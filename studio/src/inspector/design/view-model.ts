@@ -1,3 +1,4 @@
+import { interfaceItems, interfaceNotice } from "../../design/contracts.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope,
   JsonValue,
@@ -32,6 +33,9 @@ export interface ComponentModel {
   consumers: readonly DependencyLink[];
   providedInterfaces: readonly InterfaceRef[];
   requiredInterfaces: readonly InterfaceRef[];
+  /** Why the interface list is not a full answer, or null. An empty list never hides it. */
+  interfaceNotice: string | null;
+  interfaceState: DesignScope["interfaces"]["state"];
   /** Declared `requires` entries of the published node that this view does not list. */
   providersOutsideView: number;
 }
@@ -147,7 +151,7 @@ const BASIS_LABEL: Record<DesignConsumer["basis"], string> = {
   "requires-through": "requires, through (text)",
 };
 
-const interfacesOf = (scope: DesignScope): readonly DesignInterface[] => scope.interfaces ?? [];
+const interfacesOf = (scope: DesignScope): readonly DesignInterface[] => interfaceItems(scope.interfaces);
 
 export function signatureLine(operation: DesignOperation): string {
   const parameters = operation.parameters
@@ -254,6 +258,8 @@ export function componentModel(scope: DesignScope, item: StudioItem): ComponentM
     consumers: consumersOf(scope, item.id),
     providedInterfaces: providedInterfaces(scope, item.id),
     requiredInterfaces: requiredInterfaces(scope, item.id),
+    interfaceNotice: interfaceNotice(scope.interfaces),
+    interfaceState: scope.interfaces.state,
     providersOutsideView: Math.max(0, (Array.isArray(requires) ? requires.length : 0) - providers.length),
   };
 }

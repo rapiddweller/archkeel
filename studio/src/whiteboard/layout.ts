@@ -1,17 +1,11 @@
-import type { ElkNode, ElkPoint } from "elkjs";
+import type { ElkNode } from "elkjs";
 import type { EdgeBundle } from "../app/contracts.js";
 import type { MapResponse, StudioItem } from "../studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
 import { bundleId } from "./relations.js";
-
-declare global {
-  interface Window {
-    ArchkeelReportPlacement: { layout(graph: ElkNode): Promise<ElkNode> };
-  }
-}
+import type { PlacedNode, Route } from "../uml/placement.js";
 
 type MapPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
-export type Route = ElkPoint[][];
 
 const packingGap = 18;
 const packing = {
@@ -150,8 +144,6 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
   return { graph, vertical };
 }
 
-type PlacedNode = { id: string; position: ElkPoint; width: number; height: number; parentId?: string };
-
 export function packedRoute(source: PlacedNode, target: PlacedNode, index: number): Route {
   const start = { x: source.position.x + source.width, y: source.position.y + source.height / 2 };
   const end = { x: target.position.x, y: target.position.y + target.height / 2 };
@@ -162,40 +154,4 @@ export function packedRoute(source: PlacedNode, target: PlacedNode, index: numbe
   const row = source.position.y - lane;
   return [[start, { x: exit, y: start.y }, { x: exit, y: row }, { x: entry, y: row },
     { x: entry, y: end.y }, end]];
-}
-
-export function readLayout(graph: ElkNode) {
-  const nodes: PlacedNode[] = [];
-  const offsets = new Map<string, ElkPoint>();
-  const edges: { edge: NonNullable<ElkNode["edges"]>[number]; owner: string }[] = [];
-  function visit(entry: ElkNode, parent: ElkPoint, parentId?: string) {
-    const position = { x: entry.x ?? 0, y: entry.y ?? 0 };
-    const offset = { x: parent.x + position.x, y: parent.y + position.y };
-    offsets.set(entry.id, offset);
-    if (entry !== graph) {
-      nodes.push({ id: entry.id, position, width: entry.width ?? 0, height: entry.height ?? 0, parentId });
-    }
-    for (const edge of entry.edges ?? []) edges.push({ edge, owner: entry.id });
-    for (const child of entry.children ?? []) visit(child, offset, entry === graph ? undefined : entry.id);
-  }
-  visit(graph, { x: 0, y: 0 });
-  const routes = new Map<string, Route>();
-  for (const { edge, owner } of edges) {
-    const offset = offsets.get(edge.container ?? owner);
-    if (!offset) continue;
-    const route = (edge.sections ?? []).map((section) =>
-      [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]
-        .map(({ x, y }) => ({ x: x + offset.x, y: y + offset.y })));
-    if (route.length) routes.set(edge.id, route);
-  }
-  return { nodes, routes };
-}
-
-export function declaredLayout(umlNodes: ElkNode[], edges: NonNullable<ElkNode["edges"]>): ElkNode {
-  return {
-    id: "declared-uml",
-    layoutOptions: { ...orthogonal, "elk.layered.spacing.nodeNodeBetweenLayers": "120" },
-    children: umlNodes,
-    edges,
-  };
 }

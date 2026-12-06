@@ -1,6 +1,6 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import type { StudioItem } from "../studio-model.js";
-import type { DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope } from "./contracts.js";
+import type { DeclaredEntity, StudioItem } from "../studio-model.js";
+import type { DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope } from "../design/contracts.js";
 import { edgeLabelSize } from "./uml-geometry.js";
 
 type Operation = { identity: string; name: string; consumers: readonly DesignDependency[] };
@@ -27,13 +27,15 @@ export type UmlCard = { id: string } & (ComponentCard
   | { kind: "joint"; definition: DesignInterface; ball: boolean; sockets: readonly Socket[] }
   | { kind: "type"; dataType: DesignDataType }
   | { kind: "interface-row" }
+  | { kind: "entity"; entity: DeclaredEntity; members: readonly DeclaredEntity[] }
 );
 
 export type Socket = { id: string; radius: number; angle: number; x: number; y: number };
 
 export type UmlLine = { id: string; source: string; target: string; label: string } & (
   | { kind: "dependency" | "usage"; dependency: DesignDependency }
-  | { kind: "realization" | "provided" | "socket" | "type-reference"; dependency?: never }
+  | { kind: "realization" | "provided" | "socket" | "type-reference" | "declared-dependency" | "declared-realization";
+      dependency?: never }
   | { kind: "classifier-link"; joint: string; dependency?: never }
 );
 
@@ -48,12 +50,15 @@ export function cardName(card: UmlCard) {
   if (kind === "joint" || kind === "classifier") return card.definition.name;
   if (kind === "interface-row") return "Interface connection";
   if (kind === "type") return card.dataType.name;
+  if (kind === "entity") return card.entity.qualified_name.split(".").at(-1) ?? card.entity.qualified_name;
   const { item } = card;
   const name = item.display_name ?? item.name;
   return kind === "interface" ? `${name} API` : name;
 }
 
-export function buildUmlLayout(scope: Omit<DesignScope, "contracts">): UmlDrawing {
+export function buildUmlLayout(
+  scope: Pick<DesignScope, "view" | "owner" | "members" | "context" | "dependencies" | "provider">,
+): UmlDrawing {
   const cards = new Map<string, UmlCard>();
   const members = new Map(scope.members.map(item => [item.id, item]));
   const context = new Map(scope.context.map(item => [item.id, item]));
@@ -167,7 +172,9 @@ export function buildUmlLayout(scope: Omit<DesignScope, "contracts">): UmlDrawin
   return { cards, lines, graph, dropped };
 }
 
-type InterfaceScope = Pick<DesignScope, "owner" | "members" | "context" | "provider" | "interfaces">;
+type InterfaceScope = Pick<DesignScope, "owner" | "members" | "context" | "provider"> & {
+  interfaces: readonly DesignInterface[];
+};
 
 const interfaceLayering = {
   "elk.algorithm": "layered",
@@ -192,7 +199,7 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
   const context = new Set(scope.context.map(item => item.id));
   if (scope.provider) items.set(scope.provider.id, scope.provider);
   let dropped = 0;
-  for (const definition of scope.interfaces ?? []) {
+  for (const definition of scope.interfaces) {
     const id = (kind: string, value?: string) => JSON.stringify([definition.id, kind, value]);
     const row = id("row");
     const joint = id("joint");

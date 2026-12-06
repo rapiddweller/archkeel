@@ -32,8 +32,9 @@ import {
   bundleRelations, selectRelations, relationSummary,
 } from "./src/archkeel/cli/assets/whiteboard/relations.js";
 import {
-  buildLayoutGraph, packedRoute, pageItems, readLayout,
+  buildLayoutGraph, packedRoute, pageItems,
 } from "./src/archkeel/cli/assets/whiteboard/layout.js";
+import { readLayout } from "./src/archkeel/cli/assets/uml/placement.js";
 
 const group = { id: "layer", name: "Layer", kind: "layer" };
 const a = { id: "a", name: "A", kind: "component", parent: "layer",

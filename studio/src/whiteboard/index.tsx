@@ -5,9 +5,10 @@ import type { WhiteboardProps } from "../app/contracts.js";
 import { MapDiagram } from "./MapDiagram.js";
 import { RelationLegend } from "./edges.js";
 import { relationSummary } from "./relations.js";
-import { UmlDiagram, type UmlView } from "./uml.js";
+import { DeclaredUmlDiagram } from "./DeclaredUml.js";
+import type { DeclaredView } from "../uml/declared-drawing.js";
 
-type View = "map" | UmlView;
+type View = "map" | DeclaredView;
 const views: { id: View; text: string }[] = [
   { id: "map", text: "Scope map" },
   { id: "interfaces", text: "UML interfaces" },
@@ -46,6 +47,6 @@ export function Whiteboard(props: WhiteboardProps) {
           <strong className="ak-wb-incomplete">Incomplete scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </header>
       <MapDiagram {...props} observed={artifact === "discovery" || response.coverage?.observed_only === true} />
-    </> : <UmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active} />}
+    </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active} />}
   </section>;
 }

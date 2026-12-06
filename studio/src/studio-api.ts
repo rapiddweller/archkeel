@@ -1,5 +1,5 @@
 import type { MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem } from "./studio-model.js";
-import type { CallStoryHop, CheckedStory, StorySummary } from "./explorer-story-types.js";
+import type { CallStoryHop, CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber } from "./studio-api-source.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 

@@ -1,4 +1,6 @@
-import type { ContractNodeView, DesignDependency, DesignScope, JsonValue, UmlView } from "../design/contracts.js";
+import type {
+  ContractNodeView, DesignDependency, DesignInterface, DesignScope, InterfaceSet, JsonValue, UmlView,
+} from "../design/contracts.js";
 import { interfacesFromPublished, type ProjectionSkipped } from "../design/declared-interface.js";
 import type { DeclaredUml, StudioEdge, StudioItem } from "../studio-model.js";
 
@@ -38,7 +40,8 @@ export function scopeFromPublished(
   }
   return {
     scope: { view, owner, members, context: [...context.values()], dependencies,
-      provider: view === "interface" ? owner : null, contracts },
+      provider: view === "interface" ? owner : null, contracts,
+      interfaces: { state: "not-loaded" } },
     dropped,
   };
 }
@@ -69,8 +72,35 @@ function contractIdOf(node: JsonValue | null): string | null {
 }
 
 export interface ScopedInterfaces {
-  interfaces: NonNullable<DesignScope["interfaces"]>;
+  interfaces: InterfaceSet;
   skipped: ProjectionSkipped;
+}
+
+function plural(count: number, one: string, many: string) {
+  return count === 1 ? one : many;
+}
+
+// Decides the state from published facts only. A reason names what the records leave out, so an empty
+// list is `empty` only when the records are complete.
+function interfaceSetOf(
+  uml: DeclaredUml | null | undefined, items: readonly DesignInterface[], unattributed: number, skipped: ProjectionSkipped,
+): InterfaceSet {
+  const gaps: string[] = [];
+  const declaredGap = uml === undefined ? "The artifact publishes no declared UML."
+    : uml !== null && uml.entities === undefined ? "The declared UML publishes no entity list." : null;
+  if (declaredGap !== null) gaps.push(declaredGap);
+  if (skipped.unresolvedComponents.length) {
+    gaps.push(`Declared records name an unpublished component: ${skipped.unresolvedComponents.join(", ")}.`);
+  }
+  if (skipped.unknownReferenceTargets.length) {
+    gaps.push(`Declared records name a type that the declared UML does not define: ${skipped.unknownReferenceTargets.join(", ")}.`);
+  }
+  if (unattributed > 0) {
+    gaps.push(`${unattributed} declared ${plural(unattributed, "interface names", "interfaces name")} no provider component.`);
+  }
+  if (declaredGap !== null && items.length === 0) return { state: "unknown", reason: declaredGap };
+  if (gaps.length) return { state: "partial", items, reason: gaps.join(" ") };
+  return items.length ? { state: "complete", items } : { state: "empty" };
 }
 
 // The interfaces of one scope. `components` are all published components: a declared call can name one
@@ -90,7 +120,8 @@ export function interfacesForScope(
     components: [...drawn.values()].filter(item => item.kind === "component"),
     dependencies: scope.dependencies,
   });
-  const interfaces = projection.interfaces.filter(entry => entry.providerId !== null &&
+  const items = projection.interfaces.filter(entry => entry.providerId !== null &&
     (scope.view === "interface" ? entry.providerId === scope.owner.id : drawn.has(entry.providerId)));
-  return { interfaces, skipped: projection.skipped };
+  const unattributed = projection.interfaces.filter(entry => entry.providerId === null).length;
+  return { interfaces: interfaceSetOf(uml, items, unattributed, projection.skipped), skipped: projection.skipped };
 }

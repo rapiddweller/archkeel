@@ -1,7 +1,7 @@
 // Checks of the design Inspector derivations on real Target replies. Run by test_design_inspector.py.
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DesignDependency, DesignInterface, DesignOperation } from "../studio/src/design/contracts.js";
+import { interfaceItems, type DesignDependency, type DesignInterface, type DesignOperation, type DesignScope } from "../studio/src/design/contracts.js";
 import type { StudioItem } from "../studio/src/studio-model.js";
 import * as vm from "../studio/src/inspector/design/view-model.js";
 import { CORE, MODEL, SYSTEM, evaluationScope, item, modelDerivedScope } from "./design_inspector_scope.js";
@@ -83,7 +83,7 @@ test("a component shows operation names only", () => {
 });
 
 test("a signature line uses published text only", () => {
-  const evaluate = evaluationScope().interfaces?.[0].operations[0];
+  const evaluate = interfaceItems(evaluationScope().interfaces)[0].operations[0];
   assert.ok(evaluate);
   assert.equal(vm.signatureLine(evaluate), "+ evaluate(model: &Model, hold: Option<&Reason>): Vec<Outcome>");
   assert.equal(vm.signatureLine(operation("ping")), "+ ping()");
@@ -94,7 +94,7 @@ test("a signature line uses published text only", () => {
 
 test("the declared interface keeps its published signature, types and consumers", () => {
   const scoped = evaluationScope();
-  const model = vm.interfaceModel(scoped, scoped.interfaces?.[0] ?? declared({}));
+  const model = vm.interfaceModel(scoped, interfaceItems(scoped.interfaces)[0] ?? declared({}));
   assert.equal(model.name, "Evaluation");
   assert.deepEqual(model.badges, ["Proposed (planned)"]);
   assert.equal(model.provider?.item?.id, "component:eval");
@@ -143,7 +143,7 @@ test("a missing list or reference stays missing", () => {
 
 test("the derived interface has names only", () => {
   const scoped = modelDerivedScope();
-  const model = vm.interfaceModel(scoped, scoped.interfaces?.[0] ?? declared({}));
+  const model = vm.interfaceModel(scoped, interfaceItems(scoped.interfaces)[0] ?? declared({}));
   assert.equal(model.name, "model API");
   assert.deepEqual(model.badges, ["Derived from public operation names"]);
   assert.deepEqual(model.operations.map(entry => [entry.line, entry.signed]), [["+ assemble()", false], ["+ owner_of()", false]]);
@@ -169,7 +169,7 @@ test("selection and heads", () => {
   assert.equal(resolve(evaluation, null, null, "evaluation").kind, "interface");
   assert.deepEqual(resolve(evaluation, null, null, "nope"), { kind: "missing", id: "nope" });
   assert.equal(resolve(evaluation, null, evaluation.dependencies[0], "evaluation").kind, "dependency");
-  const bare = { ...evaluation, interfaces: undefined };
+  const bare: DesignScope = { ...evaluation, interfaces: { state: "not-loaded" } };
   assert.equal(resolve(bare, null, null, "evaluation").kind, "missing");
   const head = vm.panelHead;
   assert.deepEqual(head(resolve(core, "component:model", null)),
@@ -226,4 +226,22 @@ test("contract text is the published node", () => {
   assert.equal(vm.contractText(model, null)?.path, "core/model/.archkeel.json");
   const empty = { ...model, contracts: new Map([["component:model", { path: "p.json", node: null }]]) };
   assert.equal(vm.contractText(empty, "component:model"), null);
+});
+
+test("the Inspector says what each interface state means, and an empty list never reads as complete", () => {
+  const owner = item("component:model");
+  const withState = (interfaces: DesignScope["interfaces"]) => vm.componentModel({ ...MODEL(), interfaces }, owner);
+  assert.equal(withState({ state: "complete", items: [] }).interfaceNotice, null);
+  assert.equal(withState({ state: "not-loaded" }).interfaceState, "not-loaded");
+  const notes = [
+    withState({ state: "not-loaded" }),
+    withState({ state: "unknown", reason: "r1" }),
+    withState({ state: "empty" }),
+    withState({ state: "partial", items: [], reason: "r2" }),
+  ].map(model => model.interfaceNotice);
+  assert.deepEqual(notes, [
+    "Interfaces are not loaded yet.", "Interfaces not published: r1", "No interface is declared.", "Interfaces incomplete: r2",
+  ]);
+  assert.equal(new Set(notes).size, notes.length);
+  assert.deepEqual(withState({ state: "partial", items: [], reason: "r2" }).providedInterfaces, []);
 });

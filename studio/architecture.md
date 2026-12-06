@@ -2,19 +2,55 @@
 
 Studio presents the system model and checked stories. The core decides architecture rules and verdicts.
 
-`src/app/main.tsx` is the Studio entry. The Application connects the Workspace and the Studio
-shell. Explore connects the measured Whiteboard and Inspector. Design connects the Target UML
-board and Inspector.
+`src/app/main.tsx` is the Studio entry. Studio is one React application. It has five responsibilities.
 
-The Workspace owns the mode, UML view, scope, facet and selection. It reads all map pages through
-the Architecture Client before it commits a scope. The Studio shell projects the published Target
-records for the design views. The measured Whiteboard draws the active facet. The measured
-Inspector reads selection evidence through the Architecture Client.
+```text
+Discovery / Contract / Verification
+              |
+     Architecture Client            checks each reply of the Studio server
+              |
+          Workspace                 mode, scope, selection, revision, commands
+              |
+    typed view model                elements, relations, provenance, coverage
+        /            \
+  Whiteboard        Inspector       one shared presentation
+  React Flow +      evidence, source, Target design panels
+  ELK + UML
+```
 
-The Application reads the artifact kind once before it opens the first view. One bridge mounts
-the legacy Story and Rules views on demand. The bridge connects Story to its source and evidence
-views. Story evidence owns its relation labels and reads published records through the
-Architecture Client.
+| Responsibility | Modules | What it does |
+| --- | --- | --- |
+| Application | `app/App.tsx`, `main.tsx`, `Search.tsx`, `RulesPanel.tsx` | Mounts Studio and connects the other four to page controls. |
+| Architecture Client | `studio-api.ts`, `studio-api-source.ts`, `app/contract-overview.ts` | Requests and checks every reply. |
+| Workspace | `app/workspace*.ts`, `architecture-tree.ts`, `design-navigation.ts`, `map-scope.ts`, `contracts.ts` | Owns the mode, UML view, scope, facet, selection and request order. |
+| Whiteboard | `whiteboard/`, `uml/`, `shell/` | Draws the published map and every UML diagram. |
+| Inspector | `inspector/`, `inspector/design/` | Explains one selection with its published evidence. |
+
+The Story is a view of the Application. It shows checked stories, their evidence and source.
+The Rules panel shows the historical rule rows.
+
+## One UML board
+
+Discovery, Design and Verification draw UML on one board in `uml/`. The board takes a drawing:
+cards, lines and one ELK graph. Each data source builds its own drawing.
+
+- Explore builds a drawing of the declared UML of the measured map (`uml/declared-drawing.ts`).
+- Design builds a drawing of the published Target scope (`uml/uml-layout.ts`).
+
+The board, the cards, the markers and the ELK placement exist once. A data source can change which
+actions a card offers. It cannot add a second renderer.
+
+## Interface set
+
+A Target scope holds an interface set with five states: not loaded, unknown, empty, partial and
+complete. An empty list alone never means that no interface exists. The Board and the Inspector show
+each state in different words. `design/contracts.ts` owns the type.
+
+## Data and layout
+
+The Workspace reads all map pages through the Architecture Client before it commits a scope. The
+Application reads the artifact kind once before it opens the first view. Story evidence reads
+published records through the Architecture Client.
 
 The Studio uses the Report placement library for layout. The offline Report owns its page and
 loads the same library independently.
@@ -26,47 +62,43 @@ them.
 <!-- archkeel-component-graph -->
 ```mermaid
 flowchart LR
-    evidence["legacy-evidence"]
-    story --> state
-    story --> model
+    studio_shell["studio-shell"]
+    design_model["design-model"]
+    design_interface["design-interface"]
+    design_inspector["design-inspector"]
     story --> api
-    story --> dom
-    state --> model
-    state --> workspace
+    story --> model
+    story --> inspector
+    api --> design_model
     api --> model
-    api --> design-model
     application --> api
     application --> model
     application --> workspace
-    application --> studio-shell
-    application --> design-inspector
+    application --> studio_shell
+    application --> design_inspector
     application --> whiteboard
     application --> inspector
     application --> story
-    application --> evidence
-    application --> dom
-    application --> state
     workspace --> api
+    workspace --> design_model
     workspace --> model
-    workspace --> design-model
-    studio-shell --> api
-    studio-shell --> model
-    studio-shell --> workspace
-    studio-shell --> design-model
-    studio-shell --> design-board
-    studio-shell --> design-interface
-    design-interface --> design-model
-    design-interface --> model
-    design-board --> design-model
-    design-inspector --> design-model
-    design-model --> model
+    studio_shell --> api
+    studio_shell --> design_model
+    studio_shell --> uml
+    studio_shell --> design_interface
+    studio_shell --> model
+    studio_shell --> workspace
+    design_model --> model
+    design_interface --> design_model
+    design_interface --> model
+    uml --> design_model
+    uml --> model
+    design_inspector --> design_model
+    design_inspector --> model
     whiteboard --> workspace
     whiteboard --> model
+    whiteboard --> uml
     inspector --> workspace
     inspector --> api
     inspector --> model
-    evidence --> api
-    evidence --> dom
-    evidence --> model
-    evidence --> state
 ```

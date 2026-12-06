@@ -69,6 +69,30 @@ export interface DesignInterface {
   proposal: boolean;
 }
 
+// What the published records say about the interfaces of a scope. An empty list alone cannot tell
+// "none exist" from "not loaded", "not published" or "some records were skipped", so each case has a state.
+export type InterfaceSet =
+  | { state: "not-loaded" }
+  | { state: "unknown"; reason: string }
+  | { state: "empty" }
+  | { state: "partial"; items: readonly DesignInterface[]; reason: string }
+  | { state: "complete"; items: readonly DesignInterface[] };
+
+export function interfaceItems(set: InterfaceSet): readonly DesignInterface[] {
+  return set.state === "partial" || set.state === "complete" ? set.items : [];
+}
+
+// One text for the Board and the Inspector. Null when the list is complete and has items to show.
+export function interfaceNotice(set: InterfaceSet): string | null {
+  switch (set.state) {
+    case "not-loaded": return "Interfaces are not loaded yet.";
+    case "unknown": return `Interfaces not published: ${set.reason}`;
+    case "empty": return "No interface is declared.";
+    case "partial": return `Interfaces incomplete: ${set.reason}`;
+    case "complete": return null;
+  }
+}
+
 // A projection of published records. It holds no fact that the server did not publish.
 export interface DesignScope {
   view: UmlView;
@@ -81,8 +105,7 @@ export interface DesignScope {
   /** Interface view only: the provider whose `public` operations form the drawn interface. */
   provider: StudioItem | null;
   contracts: ReadonlyMap<string, ContractNodeView>;
-  /** Interface view: the interfaces to draw. Absent in older scopes. */
-  interfaces?: readonly DesignInterface[];
+  interfaces: InterfaceSet;
 }
 
 export interface DesignBoardProps {

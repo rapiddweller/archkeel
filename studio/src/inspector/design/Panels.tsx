@@ -31,6 +31,11 @@ function OutsideView({ count }: { count: number }) {
   return <Muted>{`${count} more declared ${count === 1 ? "dependency is" : "dependencies are"} not listed in this view.`}</Muted>;
 }
 
+function InterfaceNotice({ model }: { model: ComponentModel }) {
+  if (model.interfaceNotice === null) return null;
+  return <p className="di-muted" role="status" data-interface-state={model.interfaceState}>{model.interfaceNotice}</p>;
+}
+
 export function ComponentPanel({ model, onSelect, onSelectInterface }: InterfaceSelectProps & { model: ComponentModel }) {
   return <>
     <Declared title="Responsibility" lines={model.responsibilities} none="None declared" />
@@ -40,6 +45,7 @@ export function ComponentPanel({ model, onSelect, onSelectInterface }: Interface
       <p className="di-mono di-path">{model.contractPath ?? "No contract path published"}</p>
     </Section>
     <Section title="Provided public operations"><Operations model={model} /></Section>
+    {model.interfaceNotice !== null ? <Section title="Interfaces"><InterfaceNotice model={model} /></Section> : null}
     {model.providedInterfaces.length ? <Section title="Provided interfaces">
       <InterfaceRows rows={model.providedInterfaces} onSelectInterface={onSelectInterface} />
     </Section> : null}
@@ -61,6 +67,7 @@ export function ScopePanel({ model }: { model: ComponentModel }) {
   return <>
     <Declared title="Responsibility" lines={model.responsibilities} none="None declared" />
     <Section title="Provided public operations"><Operations model={model} /></Section>
+    <InterfaceNotice model={model} />
     <Muted>Select a component, an interface or a dependency to see its published details.</Muted>
   </>;
 }

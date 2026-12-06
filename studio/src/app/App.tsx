@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
@@ -9,11 +8,13 @@ import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
 import { ScopeBar } from "../shell/ScopeBar.js";
+import { StoryScreen } from "../story/StoryScreen.js";
+import { useStory } from "../story/use-story.js";
 import { useDesignScope } from "../shell/use-design-scope.js";
 import type { Workspace } from "./contracts.js";
 import { modeRefusal, modes } from "./design-navigation.js";
-import { RulesHost, StoryHost, useLegacyStory } from "./LegacyViews.js";
 import { Search } from "./Search.js";
+import { RulesPanel } from "./RulesPanel.js";
 import { canOpenScope, facetRefusal, facets } from "./workspace-state.js";
 import { useWorkspace } from "./workspace.js";
 
@@ -62,23 +63,15 @@ function exportTree(text: string) {
 
 function Studio({ artifact }: { artifact: StudioArtifact }) {
   const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
-  const [storyActive, setStoryActive] = useState(false);
   const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
   const [showTree, setShowTree] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
   const more = useRef<HTMLDetailsElement>(null);
   const rules = useRef<HTMLDetailsElement>(null);
+  const story = useStory(initialStory);
+  const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
   const design = useDesignScope(workspace);
-  const story = useLegacyStory(
-    () => {
-      if (more.current) more.current.open = false;
-      if (rules.current) rules.current.open = false;
-      flushSync(() => setStoryActive(true));
-    },
-    () => setStoryActive(false),
-    initialStory,
-  );
   const { mode, response, scope, status, error, facet, selection, edge, bundle } = workspace;
   const target = mode === "design";
   const kind = kindLabel[artifact.kind];
@@ -98,6 +91,12 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
     workspace.open(item);
     if (!canOpenScope(item)) setShowInspector(true);
   }
+
+  useEffect(() => {
+    if (!storyActive) return;
+    if (more.current) more.current.open = false;
+    if (rules.current) rules.current.open = false;
+  }, [storyActive]);
 
   function showMode(next: Workspace["mode"]) {
     workspace.setMode(next);
@@ -138,9 +137,9 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
         <summary>More</summary>
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
-            onClick={() => void story.open(null, storyActive ? undefined : selection?.id ?? null)}>Story</button>
+            onClick={() => void story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
           <a id="native-report" href="/report" hidden={!verified}>Native report</a>
-          <RulesHost available={verified} panel={rules} />
+          <RulesPanel available={verified} panel={rules} />
           <button type="button" id="theme" onClick={() => {
             document.documentElement.dataset.theme = dark ? "light" : "dark";
             setDark(!dark);
@@ -206,9 +205,9 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
         <span className="studio-status-hint">Select a component · double-click to drill down</span>
       </footer>
     </main>
-    {story.error ? <p id="story-startup-error" role="alert">{story.error.text} {story.error.retry ?
-      <button type="button" onClick={() => void story.error?.retry?.()}>Retry Story</button> : null}</p> : null}
-    <StoryHost active={storyActive} />
+    {story.error && !storyActive ? <p id="story-startup-error" role="alert">{story.error.text} {story.error.retry ?
+      <button type="button" onClick={story.error.retry}>Retry Story</button> : null}</p> : null}
+    <StoryScreen story={story} />
   </div>;
 }
 

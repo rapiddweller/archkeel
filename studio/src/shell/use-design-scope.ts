@@ -71,7 +71,7 @@ export function useDesignScope(workspace: Workspace) {
   // Contract nodes name the components in the declared UML, so interfaces wait for them.
   const published = useMemo(() => {
     if (!projection || !result) return null;
-    if (!contracts) return { scope: { ...projection.scope, contracts: noContracts }, skipped: noSkipped };
+    if (!contracts) return { scope: projection.scope, skipped: noSkipped };
     const scope = { ...projection.scope, contracts };
     const { interfaces, skipped } = interfacesForScope(scope, result.response.declared_uml, components);
     return { scope: { ...scope, interfaces }, skipped };

@@ -67,6 +67,8 @@ def test_provider_interface_shows_signature_types_and_consumers(
         for name in ("Model", "Reason", "Outcome", "orchestration", "publisher"):
             assert name in board
         assert "Proposed interface (planned in the contract)" in board
+        # A complete set carries no state note.
+        assert page.evaluate("document.querySelector('[data-interface-state]') === null")
 
         page.evaluate("document.querySelector('[aria-label=\"Evaluation, interface\"]').click()")
         page.wait("document.querySelector('.di-label')?.innerText === 'UML INTERFACE'")
@@ -135,3 +137,8 @@ def test_component_without_a_published_interface_shows_none(
         assert "Proposed" not in board
         assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 0
         assert "PROVIDED INTERFACES" not in _text(page, "#selection-details")
+        # The contract publishes its UML and lists no interface here: the set is empty, and the board says so.
+        assert page.evaluate(
+            "document.querySelector('.ak-uml-board [data-interface-state]')?.dataset.interfaceState"
+        ) == "empty"
+        assert "No interface is declared." in _text(page, ".ak-uml-board")

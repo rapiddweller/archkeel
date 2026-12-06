@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope,
 } from "../studio/src/design/contracts.js";
-import type { MapEdge, StudioItem } from "../studio/src/studio-model.js";
+import type { DeclaredUml, MapEdge, StudioItem } from "../studio/src/studio-model.js";
 
 interface Reply {
   items: StudioItem[];
@@ -45,6 +45,9 @@ for (const map of Object.values(data.maps)) {
   for (const entry of [...map.items, ...map.stubs]) pool.set(entry.id, entry);
 }
 
+export const declaredUml: DeclaredUml = { schema_version: "test", ...data.declared_uml };
+export const components: readonly StudioItem[] = [...pool.values()].filter(entry => entry.kind === "component");
+
 export function item(id: string): StudioItem {
   const found = pool.get(id);
   if (!found) throw new Error(`no published item ${id}`);
@@ -80,6 +83,7 @@ export function scope(view: DesignScope["view"], owner: string, options: ScopeOp
   return {
     view, owner: item(owner), members, context, dependencies: deps,
     provider: provider === null ? null : item(provider), contracts,
+    interfaces: { state: "not-loaded" },
   };
 }
 
@@ -161,11 +165,11 @@ const around = (id: string) => (edge: MapEdge): boolean => edge.source === id ||
 // The Interface view of the declared `Evaluation` interface, provided by `eval`.
 export function evaluationScope(): DesignScope {
   const base = scope("interface", "component:core", { provider: "component:eval", only: around("component:eval") });
-  return { ...base, interfaces: [declaredInterface("evaluation", base.dependencies)] };
+  return { ...base, interfaces: { state: "complete", items: [declaredInterface("evaluation", base.dependencies)] } };
 }
 
 // The Interface view of `model`, which declares no interface: only the derived one exists.
 export function modelDerivedScope(): DesignScope {
   const base = scope("interface", "component:model", { provider: "component:model", only: around("component:model") });
-  return { ...base, interfaces: [derivedInterface(item("component:model"), base.dependencies)] };
+  return { ...base, interfaces: { state: "complete", items: [derivedInterface(item("component:model"), base.dependencies)] } };
 }

@@ -1,14 +1,16 @@
 import { Background, Controls, Panel, ReactFlow, type NodeChange, type XYPosition } from "@xyflow/react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import "@xyflow/react/dist/style.css";
 import "./uml.css";
-import { readLayout, type Route } from "../whiteboard/layout.js";
-import type { DesignBoardProps } from "./contracts.js";
-import { boardEdgeTypes, boardNodeTypes, CardActions, Legend, Markers, type BoardEdge, type BoardNode } from "./uml-elements.js";
+import type { Placement, Route } from "./placement.js";
+import { usePlacement } from "./use-placement.js";
+import { interfaceItems, interfaceNotice, type DesignBoardProps } from "../design/contracts.js";
+import { CardActions, type BoardActions } from "./board-actions.js";
+import { boardEdgeTypes, boardNodeTypes, Legend, Markers, type BoardEdge, type BoardNode } from "./uml-elements.js";
 import { placeEdgeLabel, rectanglesOverlap, routeHitsCard, routesShareSegment, shiftRoute, type Rectangle } from "./uml-geometry.js";
-import { buildInterfaceLayout, buildUmlLayout, cardName, type UmlDrawing, type UmlLine } from "./uml-layout.js";
+import { buildInterfaceLayout, buildUmlLayout, cardName, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
 
-type Layout = ReturnType<typeof readLayout>;
+type Layout = Placement;
 const savedPositions = new Map<string, ReadonlyMap<string, XYPosition>>();
 const fitOptions = { padding: 0.18, maxZoom: 1.15 };
 const zero = { x: 0, y: 0 };
@@ -20,6 +22,8 @@ function relationDescription(line: UmlLine, source: string, target: string) {
     case "type-reference": return `${source} references ${target}`;
     case "realization": return `${source} realizes ${target}`;
     case "socket": return `${source} uses the ${target} interface`;
+    case "declared-dependency":
+    case "declared-realization": return undefined;
     case "dependency":
     case "usage": return `${source} uses ${target}${line.label ? `: ${line.label}` : ""}`;
   }
@@ -114,30 +118,40 @@ function moveKeepsClear(id: string, geometry: ReturnType<typeof drawingGeometry>
   return true;
 }
 
-type PlacedProps = DesignBoardProps & { drawing: UmlDrawing; layout: Layout; storageKey: string; named: boolean };
+// What a caller decides about a board: the title, which card holds the selection and the actions.
+export interface BoardBehavior {
+  title: string;
+  actions: BoardActions;
+  isSelected(card: UmlCard): boolean;
+  /** A selected dependency line shows only while no card or interface holds the selection. */
+  lineMayShow: boolean;
+  clear(): void;
+  legend: boolean;
+  /** Notes drawn inside the board, for example the proposal banner. */
+  notes?: ReactNode;
+}
 
-function PlacedBoard({
-  drawing, layout, storageKey, scope, selectedId, selectedInterfaceId, onSelect, onSelectInterface,
-  onOpenComponent, onSelectDependency, named,
-}: PlacedProps) {
+type PlacedProps = { drawing: UmlDrawing; layout: Layout; storageKey: string; named: boolean; behavior: BoardBehavior };
+
+export function PlacedBoard({ drawing, layout, storageKey, named, behavior }: PlacedProps) {
+  const { title, isSelected, lineMayShow, clear, legend, notes } = behavior;
   const [positions, setPositions] = useState(() => savedPositions.get(storageKey) ?? new Map<string, XYPosition>());
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const marker = useId();
   const geometry = useMemo(() => drawingGeometry(drawing, layout, positions, named),
     [drawing, layout, positions, named]);
   const { nodes, routes, labels } = geometry;
-  const actions = {
-    onOpenComponent,
-    onSelectInterface,
-    onSelect(id: string | null) {
+  const actions: BoardActions = {
+    ...behavior.actions,
+    onSelect(id) {
       setSelectedLine(null);
-      onSelect(id);
+      behavior.actions.onSelect?.(id);
     },
   };
   function selectLine(line: UmlLine) {
     if (!line.dependency) return;
     setSelectedLine(line.id);
-    onSelectDependency(line.dependency);
+    actions.onSelectDependency?.(line.dependency);
   }
   function updatePositions(changes: NodeChange<BoardNode>[]) {
     for (const change of changes) {
@@ -149,15 +163,11 @@ function PlacedBoard({
       savedPositions.set(storageKey, next);
     }
   }
-  const shownNodes = nodes.map(node => {
-    const { card } = node.data;
-    const selected = card.kind === "classifier" || card.kind === "joint"
-      ? card.definition.id === selectedInterfaceId
-      : (card.kind === "component" || card.kind === "interface") && card.item.id === selectedId &&
-        selectedInterfaceId == null &&
-        (named || scope.view !== "interface" || selectedId !== scope.provider?.id || card.kind === "interface");
-    return { ...node, selected };
-  });
+  // A new node object makes React Flow drop its edges until it measures the nodes again.
+  const flags = nodes.map(node => isSelected(node.data.card));
+  const flagKey = flags.join();
+  const shownNodes = useMemo(() => nodes.map((node, index) => ({ ...node, selected: flags[index] })),
+    [nodes, flagKey]); // `flagKey` stands for `flags`.
   const edges = drawing.lines.flatMap((line): BoardEdge[] => {
     const { id, source, target } = line;
     const route = routes.get(id);
@@ -166,7 +176,7 @@ function PlacedBoard({
     if (!route || !from || !to) return [];
     return [{
       id, source, target, type: "umlLine", selectable: false, focusable: Boolean(line.dependency),
-      selected: selectedId === null && selectedInterfaceId == null && selectedLine === id, zIndex: 2,
+      selected: lineMayShow && selectedLine === id, zIndex: 2,
       ariaRole: line.dependency ? "button" : "img",
       ariaLabel: relationDescription(line, cardName(from), cardName(to)),
       domAttributes: { onKeyDown: event => {
@@ -178,10 +188,9 @@ function PlacedBoard({
     }];
   });
   function clearSelection() {
-    if (selectedInterfaceId != null) onSelectInterface?.(null);
-    actions.onSelect(null);
+    clear();
+    actions.onSelect?.(null);
   }
-  const proposals = named ? scope.interfaces?.filter(definition => definition.proposal) ?? [] : [];
   return <div className="ak-uml-stage" onKeyDown={event => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
@@ -194,21 +203,18 @@ function PlacedBoard({
         zIndexMode="manual" fitView fitViewOptions={fitOptions} minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
         onNodeClick={(_, node) => {
           const { card } = node.data;
-          if (card.kind === "component" || card.kind === "interface") actions.onSelect(card.item.id);
+          if (card.kind === "component" || card.kind === "interface") actions.onSelect?.(card.item.id);
         }}
         onNodeDoubleClick={(_, { data: { card } }) => {
-          if (card.kind === "component" && card.item.has_children) onOpenComponent(card.item);
+          if (card.kind === "component" && card.item.has_children) actions.onOpenComponent?.(card.item);
         }}
         onEdgeClick={(_, edge) => { if (edge.data) selectLine(edge.data.line); }}
         onPaneClick={clearSelection}>
         <Background gap={19} color="#30343b" />
-        <Panel position="top-left"><span className="ak-uml-title">{boardTitle(scope)}</span></Panel>
+        <Panel position="top-left"><span className="ak-uml-title">{title}</span></Panel>
         <Controls showInteractive={false} fitViewOptions={fitOptions} />
-        {!named && <Panel position="bottom-right"><Legend /></Panel>}
-        {proposals.length > 0 && <Panel position="bottom-center" className="ak-uml-proposal">
-          {(scope.interfaces?.length ?? 0) > 1 && `${proposals.map(definition => definition.name).join(", ")}: `}
-          Proposed interface (planned in the contract). Signature text as declared; it is not verified against the code.
-        </Panel>}
+        {legend && <Panel position="bottom-right"><Legend /></Panel>}
+        {notes}
       </ReactFlow>
     </CardActions.Provider>
   </div>;
@@ -216,46 +222,62 @@ function PlacedBoard({
 
 function boardTitle({ view, owner, provider, interfaces }: DesignBoardProps["scope"]) {
   const name = owner.display_name ?? owner.name;
+  const first = interfaceItems(interfaces)[0];
   switch (view) {
     case "system": return "System · UML component diagram";
     case "components": return `${name} · UML component diagram`;
     case "internal": return `${name} · UML package diagram`;
-    case "interface": return `${interfaces?.[0]?.name ?? provider?.display_name ?? provider?.name ?? name} · UML interface detail`;
+    case "interface": return `${first?.name ?? provider?.display_name ?? provider?.name ?? name} · UML interface detail`;
   }
+}
+
+function designBehavior(props: DesignBoardProps, named: boolean): BoardBehavior {
+  const { scope, selectedId, selectedInterfaceId, onSelect, onSelectInterface, onOpenComponent, onSelectDependency } = props;
+  const items = interfaceItems(scope.interfaces);
+  const proposals = named ? items.filter(definition => definition.proposal) : [];
+  return {
+    title: boardTitle(scope),
+    actions: { onSelect, onSelectInterface, onOpenComponent, onSelectDependency },
+    isSelected(card) {
+      switch (card.kind) {
+        case "classifier":
+        case "joint": return card.definition.id === selectedInterfaceId;
+        case "component":
+        case "interface": return card.item.id === selectedId && selectedInterfaceId == null &&
+          (named || scope.view !== "interface" || selectedId !== scope.provider?.id || card.kind === "interface");
+        default: return false;
+      }
+    },
+    lineMayShow: selectedId === null && selectedInterfaceId == null,
+    clear() { if (selectedInterfaceId != null) onSelectInterface?.(null); },
+    legend: !named,
+    notes: proposals.length > 0 ? <Panel position="bottom-center" className="ak-uml-proposal">
+      {items.length > 1 && `${proposals.map(definition => definition.name).join(", ")}: `}
+      Proposed interface (planned in the contract). Signature text as declared; it is not verified against the code.
+    </Panel> : undefined,
+  };
 }
 
 export function UmlBoard(props: DesignBoardProps) {
   const { view, owner, members, context, dependencies, provider, interfaces } = props.scope;
-  const named = view === "interface" && Boolean(interfaces?.length);
+  const items = interfaceItems(interfaces);
+  const named = view === "interface" && items.length > 0;
   const drawing = useMemo(() => named
-    ? buildInterfaceLayout({ owner, members, context, provider, interfaces })
+    ? buildInterfaceLayout({ owner, members, context, provider, interfaces: items })
     : buildUmlLayout({ view, owner, members, context, dependencies, provider }),
   [named, view, owner, members, context, dependencies, provider, interfaces]);
-  const [result, setResult] = useState<{ drawing: UmlDrawing; layout: Layout | null }>();
   const empty = drawing.cards.size === 0;
-  useEffect(() => {
-    if (empty) return;
-    let active = true;
-    async function place() {
-      try {
-        const graph = await window.ArchkeelReportPlacement.layout(drawing.graph);
-        if (active) setResult({ drawing, layout: readLayout(graph) });
-      } catch {
-        if (active) setResult({ drawing, layout: null });
-      }
-    }
-    void place();
-    return () => { active = false; };
-  }, [drawing, empty]);
-  const layout = result?.drawing === drawing ? result.layout : undefined;
+  const layout = usePlacement(empty ? null : drawing.graph);
   const storageKey = `${owner.id}:${view}`;
   const noRoute = layout ? drawing.lines.filter(line => !layout.routes.has(line.id)).length : 0;
   return <section className="ak-uml-board" aria-label={boardTitle(props.scope)}>
     {empty ? <p role="status">No components in this diagram.</p>
       : layout === undefined ? <p role="status">Arranging the diagram…</p>
-      : layout ? <PlacedBoard key={storageKey} {...props} drawing={drawing} layout={layout}
-        storageKey={storageKey} named={named} />
+      : layout ? <PlacedBoard key={storageKey} drawing={drawing} layout={layout}
+        storageKey={storageKey} named={named} behavior={designBehavior(props, named)} />
       : <p role="alert">The diagram layout failed.</p>}
+    {view === "interface" && interfaceNotice(interfaces) !== null &&
+      <p className="ak-uml-count" role="status" data-interface-state={interfaces.state}>{interfaceNotice(interfaces)}</p>}
     {drawing.dropped > 0 && <p className="ak-uml-count" role="status">
       {named
         ? `${drawing.dropped} interface ${drawing.dropped === 1 ? "participant has" : "participants have"} no component card.`

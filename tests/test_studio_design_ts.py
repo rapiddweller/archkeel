@@ -13,3 +13,9 @@ from ts_runner import TS_TESTS, run_ts_tests, toolchain_missing
 def test_design_interface_projection(tmp_path: Path) -> None:
     result = run_ts_tests(TS_TESTS / "design_interface_projection.test.ts", tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
+def test_interface_set_states(tmp_path: Path) -> None:
+    result = run_ts_tests(TS_TESTS / "interface_set.test.ts", tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr

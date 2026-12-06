@@ -117,6 +117,12 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
             page.wait(result + " !== null")
             page.evaluate(result + ".click()")
             page.wait("document.getElementById('selection-details').checkVisibility()")
+            # Relations load after the button appears and move it. A click at a stale
+            # position hits the Evidence summary and closes the section that holds the button.
+            page.wait(
+                "/Observed imports \\(\\d+ loaded\\)/.test("
+                "document.getElementById('selection-details').innerText)"
+            )
             point = page.evaluate("""(() => {
               const button = [...document.querySelectorAll('#selection-details button')]
                 .find(item => item.textContent === 'Open source');

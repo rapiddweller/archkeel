@@ -6,7 +6,8 @@ import type { EdgeBundle, WhiteboardProps } from "../app/contracts.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
-import { buildLayoutGraph, denseRelationLimit, packMap, packedRoute, pageItems, readLayout } from "./layout.js";
+import { buildLayoutGraph, denseRelationLimit, packMap, packedRoute, pageItems } from "./layout.js";
+import { readLayout } from "../uml/placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
 import { bundleId, bundleRelations, selectRelations } from "./relations.js";
 

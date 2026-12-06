@@ -19,7 +19,9 @@ export interface StoryExternal {
   direction_reason?: string;
 }
 
-interface StoryDetails {
+export interface StoryStep {
+  node: string;
+  status: string;
   chapter?: string | null;
   title?: string | null;
   lane?: string | null;
@@ -35,19 +37,6 @@ interface StoryDetails {
   external?: StoryExternal[];
 }
 
-interface CheckedStep extends StoryDetails {
-  node: string;
-  status: string;
-}
-
-export interface CallStoryHop extends StudioEdge {
-  source_owner?: string | null;
-  target_owner?: string | null;
-}
-
-export type StoryHop = CallStoryHop | CheckedStep;
-export type StoryDisplayStep = StoryDetails & { name?: string; status: string };
-
 export interface StorySummary {
   id: string;
   title?: string;
@@ -57,5 +46,11 @@ export interface CheckedStory extends StorySummary {
   title: string;
   chapters: { id: string; title: string }[];
   coverage: { observed_only?: boolean };
-  steps: CheckedStep[];
+  steps: StoryStep[];
+}
+
+// A call that the call-sequence reply publishes. No Studio view shows it; the client boundary still decodes it.
+export interface CallStoryHop extends StudioEdge {
+  source_owner?: string | null;
+  target_owner?: string | null;
 }
