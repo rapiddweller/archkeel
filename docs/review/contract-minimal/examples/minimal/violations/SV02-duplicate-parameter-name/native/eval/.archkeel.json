@@ -1,0 +1,470 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "eval",
+  "responsibilities": ["Decide the verdict of each rule and of the run."],
+  "layer": "evaluation",
+  "requires": [
+    {"component": "model", "rationale": "Read the model, the scope proof and the reasons (AD-363)."},
+    {"component": "contract", "rationale": "Read the typed rules of the contract (AD-359)."},
+    {"component": "facts", "rationale": "Read typed facts (AD-370)."}
+  ],
+  "provides": [
+    {
+      "id": "verification",
+      "operations": [
+        {
+          "name": "evaluate_verification",
+          "signature": {
+            "parameters": [
+              {"name": "models", "type": {"result": ["model.ModelTree", "model.Reason"]}},
+              {"name": "tree_hold", "type": {"optional": "model.Reason"}},
+              {"name": "test_scope", "type": {"optional": "model.Reason"}},
+              {"name": "uml", "type": {"optional": {"tuple": ["text", "model.UmlTarget"]}}},
+              {"name": "fixed", "type": {"optional": "contract.FixedRuntimeLoadRule"}}
+            ],
+            "returns": "RunRows"
+          }
+        },
+        {
+          "name": "decide_run",
+          "signature": {
+            "parameters": [
+              {"name": "rows", "type": "RunRows"},
+              {"name": "models", "type": {"result": ["model.ModelTree", "model.Reason"]}},
+              {"name": "contract_gap", "type": "bool"},
+              {"name": "named_checks", "type": {"map": ["text", "model.Reason"]}},
+              {"name": "test_scope", "type": {"optional": "model.Reason"}}
+            ],
+            "returns": {"result": ["Evaluated", {"optional": "RunGap"}]}
+          }
+        },
+        {
+          "name": "decide_system",
+          "signature": {
+            "parameters": [
+              {
+                "name": "parts",
+                "type": {
+                  "list": {
+                    "tuple": [{"optional": "Conformity"}, {"optional": {"result": ["unit", "text"]}}]
+                  }
+                }
+              }
+            ],
+            "returns": "SystemOutcome"
+          }
+        }
+      ]
+    },
+    {
+      "id": "premises",
+      "operations": [
+        {
+          "name": "decide_reach",
+          "signature": {
+            "parameters": [
+              {"name": "contract", "type": "contract.Contract"},
+              {"name": "facts", "type": "facts.Facts"},
+              {"name": "settings", "type": "model.Settings"},
+              {"name": "facts", "type": "bool"}
+            ],
+            "returns": "model.TrojanHorses"
+          }
+        },
+        {
+          "name": "static_serving",
+          "signature": {
+            "parameters": [{"name": "contract", "type": "contract.Contract"}],
+            "returns": {"optional": "text"}
+          }
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "operations": [
+        {
+          "name": "contract_hygiene",
+          "signature": {
+            "parameters": [
+              {"name": "contract", "type": "contract.Contract"},
+              {"name": "namespace_and_sdk", "type": {"tuple": ["text", {"list": "text"}]}},
+              {"name": "tree", "type": {"optional": "model.ModelTree"}},
+              {
+                "name": "mounts_and_index",
+                "type": {"tuple": [{"list": "contract.InsideMount"}, {"optional": "integer"}]}
+              },
+              {"name": "documents", "type": {"optional": {"list": {"tuple": ["text", "text"]}}}},
+              {"name": "compares_baseline", "type": "bool"}
+            ],
+            "returns": "HygieneRows"
+          }
+        },
+        {
+          "name": "shape",
+          "signature": {
+            "parameters": [
+              {"name": "contract", "type": "contract.Contract"},
+              {"name": "rule", "type": "contract.Rule"}
+            ],
+            "returns": "Shape"
+          }
+        },
+        {
+          "name": "rule_window_kinds",
+          "signature": {
+            "parameters": [{"name": "kind", "type": "contract.RuleKind"}],
+            "returns": {"list": "WindowKind"}
+          }
+        },
+        {
+          "name": "rule_execution_counts",
+          "signature": {"parameters": [], "returns": {"map": ["text", "integer"]}}
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Conformity",
+      "values": ["Pass", "ConditionalPass", "Unknown", "Fail"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "EvidenceOrigin",
+      "values": ["Observed", "Declared", "Unspecified"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "WindowKind",
+      "values": [
+        "PairDispatch",
+        "DynamicImport",
+        "Edges",
+        "Modules",
+        "Symbols",
+        "EveryModule",
+        "RuntimeLoad",
+        "All"
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RunScope",
+      "values": ["Complete", {"name": "Open", "fields": [{"name": "value", "type": "model.Reason"}]}]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RulePremise",
+      "values": [
+        {"name": "Declared", "fields": [{"name": "value", "type": "model.UsedPremise"}]},
+        {"name": "Approved", "fields": [{"name": "value", "type": "WindowDecision"}]}
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "UmlOutcome",
+      "values": [
+        "Pass",
+        {"name": "Fail", "fields": [{"name": "value", "type": {"list": "UmlDiff"}}]},
+        {"name": "Unknown", "fields": [{"name": "value", "type": "model.UmlGap"}]}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "RunRows",
+      "fields": [
+        {"name": "rules", "type": {"list": {"tuple": ["model.Model", {"list": "Outcome"}]}}},
+        {
+          "name": "uml",
+          "type": {"optional": {"tuple": ["text", {"result": ["UmlResult", "model.Reason"]}]}}
+        },
+        {"name": "builtins", "type": {"optional": {"tuple": ["Inventory", "RuntimeLoad"]}}},
+        {"name": "approvals", "type": {"map": ["integer", "WindowApprovals"]}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "HygieneRows",
+      "fields": [
+        {"name": "findings", "type": {"list": {"tuple": ["Finding", {"optional": "text"}]}}},
+        {"name": "unread", "type": {"list": {"tuple": ["text", "text"]}}},
+        {"name": "open", "type": {"optional": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "SystemOutcome",
+      "fields": [
+        {"name": "status", "type": "Conformity"},
+        {"name": "parts", "type": {"list": "Conformity"}},
+        {"name": "scope", "type": {"optional": {"result": ["unit", "text"]}}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Shape",
+      "fields": [
+        {"name": "kind", "type": "contract.RuleKind"},
+        {"name": "direction", "type": "Direction"},
+        {"name": "source", "type": {"list": "text"}},
+        {"name": "target", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Cited",
+      "fields": [
+        {"name": "possible", "type": "bool"},
+        {"name": "import", "type": "text"},
+        {"name": "source_module", "type": "text"},
+        {"name": "target_module", "type": "text"},
+        {"name": "source_component", "type": {"optional": "text"}},
+        {"name": "target_component", "type": {"optional": "text"}},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CycleStep",
+      "fields": [
+        {"name": "possible", "type": "bool"},
+        {"name": "from", "type": "text"},
+        {"name": "to", "type": "text"},
+        {"name": "from_component", "type": {"optional": "text"}},
+        {"name": "to_component", "type": {"optional": "text"}},
+        {"name": "imports", "type": {"list": "text"}},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Cyclic",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "members", "type": {"list": "text"}},
+        {"name": "facts", "type": {"list": "text"}},
+        {"name": "evidence", "type": {"list": "text"}},
+        {"name": "edges", "type": {"optional": {"list": {"tuple": ["text", "text"]}}}},
+        {"name": "path", "type": {"list": "CycleStep"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Layered",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "receipt", "type": "text"},
+        {"name": "evidence", "type": "text"},
+        {"name": "provenance", "type": {"list": "text"}},
+        {"name": "source_component", "type": "text"},
+        {"name": "target_component", "type": "text"},
+        {"name": "source_layer", "type": "text"},
+        {"name": "target_layer", "type": "text"},
+        {"name": "rationale", "type": "text"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Published",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "cited", "type": "Cited"},
+        {"name": "name", "type": "text"},
+        {"name": "component", "type": "text"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ConstructViolation",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "source", "type": "text"},
+        {"name": "owner", "type": "text"},
+        {"name": "construct", "type": "text"},
+        {"name": "facts", "type": {"list": "text"}},
+        {"name": "evidence", "type": {"list": "text"}},
+        {"name": "provenance", "type": {"list": "text"}},
+        {"name": "selector", "type": {"optional": "contract.ConstructSelector"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "OversizedFile",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "path", "type": "text"},
+        {"name": "lines", "type": "integer"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UnusedItem",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "module", "type": "text"},
+        {"name": "name", "type": "text"},
+        {"name": "kind", "type": "text"},
+        {"name": "fact_id", "type": "text"},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UmlDiff",
+      "fields": [
+        {"name": "subject", "type": "text"},
+        {"name": "fact", "type": "text"},
+        {"name": "cause", "type": "text"},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UmlResult",
+      "fields": [{"name": "comparison", "type": "UmlOutcome"}, {"name": "result", "type": "RuleResult"}]
+    },
+    {
+      "kind": "record",
+      "name": "RuntimeLoad",
+      "fields": [
+        {"name": "decision", "type": "Decision"},
+        {"name": "result", "type": "RuleResult"},
+        {"name": "loads", "type": {"list": "model.FixedRuntimeLoad"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Inventory",
+      "fields": [
+        {"name": "decision", "type": "Decision"},
+        {"name": "result", "type": "RuleResult"},
+        {"name": "findings", "type": {"optional": {"list": "model.Window"}}},
+        {"name": "complete", "type": "bool"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "WindowDecision",
+      "fields": [{"name": "premise_id", "type": "text"}, {"name": "pattern_id", "type": "text"}]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Violation",
+      "values": [
+        {"name": "FileSize", "fields": [{"name": "value", "type": "OversizedFile"}]},
+        {
+          "name": "Unassigned",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "source", "type": "text"},
+            {"name": "module", "type": "model.ModuleId"},
+            {"name": "name", "type": "text"},
+            {"name": "fact_id", "type": "text"},
+            {"name": "evidence", "type": "text"}
+          ]
+        },
+        {
+          "name": "NotAllowedChild",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "root", "type": "text"},
+            {"name": "child", "type": "text"},
+            {"name": "allowed", "type": {"list": "text"}},
+            {"name": "record", "type": "model.ModuleId"},
+            {"name": "fact_id", "type": "text"},
+            {"name": "evidence", "type": "text"}
+          ]
+        },
+        {
+          "name": "OutsideScope",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "dependency", "type": "text"},
+            {"name": "cited", "type": "Cited"}
+          ]
+        },
+        {
+          "name": "Undeclared",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "source", "type": "text"},
+            {"name": "dependency", "type": "text"},
+            {"name": "cited", "type": "Cited"}
+          ]
+        },
+        {
+          "name": "Forbidden",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "symbol", "type": {"optional": "text"}},
+            {"name": "under_type_checking", "type": "bool"},
+            {"name": "chain", "type": {"list": "CycleStep"}}
+          ]
+        },
+        {
+          "name": "Peer",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "source", "type": "text"}
+          ]
+        },
+        {
+          "name": "Unrequired",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "source_component", "type": "text"},
+            {"name": "target_component", "type": "text"},
+            {"name": "has_grant", "type": "bool"},
+            {"name": "symbol", "type": {"optional": "text"}}
+          ]
+        },
+        {"name": "OuterLayer", "fields": [{"name": "value", "type": "Layered"}]},
+        {"name": "Cycle", "fields": [{"name": "value", "type": "Cyclic"}]},
+        {"name": "Construct", "fields": [{"name": "value", "type": "ConstructViolation"}]},
+        {
+          "name": "PrivateImport",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "symbol", "type": {"optional": "text"}},
+            {"name": "source_component", "type": "text"},
+            {"name": "target_component", "type": "text"}
+          ]
+        },
+        {"name": "Publication", "fields": [{"name": "value", "type": "Published"}]},
+        {"name": "UnusedPublic", "fields": [{"name": "value", "type": "UnusedItem"}]}
+      ]
+    },
+    {"kind": "opaque", "name": "Evaluated"},
+    {"kind": "opaque", "name": "Outcome"},
+    {"kind": "opaque", "name": "Decision"},
+    {"kind": "opaque", "name": "RuleResult"},
+    {"kind": "opaque", "name": "RunOutcome"},
+    {"kind": "opaque", "name": "RunPass"},
+    {"kind": "opaque", "name": "WindowApprovals"},
+    {"kind": "opaque", "name": "RejectedApproval"},
+    {"kind": "opaque", "name": "RunGap"},
+    {"kind": "opaque", "name": "Direction"},
+    {"kind": "opaque", "name": "Finding"},
+    {"kind": "opaque", "name": "ApprovalRejection"}
+  ]
+}

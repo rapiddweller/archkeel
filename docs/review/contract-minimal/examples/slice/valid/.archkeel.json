@@ -1,0 +1,15 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "archkeel",
+  "responsibilities": ["Check the architecture of a repository."],
+  "scan": {"language": "rust", "roots": ["native"], "namespace": "native"},
+  "rules": [
+    {
+      "id": "REQ-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "A component uses another only where requires says so.",
+      "provenance": ["docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md"],
+      "decided_by": "architect"
+    }
+  ]
+}

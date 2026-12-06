@@ -1,0 +1,13 @@
+{
+ "flat_rule_ids": {
+  "count": 55,
+  "schema_accepts": 55,
+  "reader_accepts": 55
+ },
+ "real_rules_typed": {
+  "count": 55,
+  "schema_accepts_all_of_each_file": 55,
+  "reader_accepts_all_of_each_file": 55
+ },
+ "schema_vs_reader_disagreements": 0
+}

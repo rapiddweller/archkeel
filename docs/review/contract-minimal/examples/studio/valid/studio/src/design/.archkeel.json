@@ -1,0 +1,8 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "design-model",
+  "responsibilities": ["Hold the declared contracts as typed design data."],
+  "layer": "foundation",
+  "modules": ["studio.studio.src.design.contracts_x2e_ts"],
+  "types": [{"kind": "opaque", "name": "Workspace"}]
+}

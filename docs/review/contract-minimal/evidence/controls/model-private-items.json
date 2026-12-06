@@ -1,0 +1,30 @@
+{
+ "items_in_model": 4021,
+ "items_named_permit_grant_allow_authori": [
+  [
+   "AllowedPairGaps",
+   "variant"
+  ]
+ ],
+ "Import_fields": [
+  "id",
+  "declared",
+  "source_module",
+  "target_module",
+  "source_package",
+  "target_package",
+  "under_type_checking",
+  "symbol",
+  "symbols_known",
+  "inferred_receiver",
+  "call_form",
+  "published",
+  "relative",
+  "resolved",
+  "evidence",
+  "call_by_name",
+  "unbound_type",
+  "selected_impl",
+  "reexport"
+ ]
+}

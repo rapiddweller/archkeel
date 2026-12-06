@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "model",
+  "responsibilities": ["Assign ownership and derive the observed topology."],
+  "layer": "model",
+  "types": [
+    {"kind": "opaque", "name": "ModelTree"},
+    {"kind": "opaque", "name": "Model"},
+    {"kind": "opaque", "name": "UmlTarget"},
+    {"kind": "opaque", "name": "UmlGap"},
+    {"kind": "opaque", "name": "UsedPremise"},
+    {"kind": "opaque", "name": "Settings"},
+    {"kind": "opaque", "name": "TrojanHorses"},
+    {"kind": "opaque", "name": "Window"},
+    {"kind": "opaque", "name": "FixedRuntimeLoad"},
+    {"kind": "opaque", "name": "ModuleId"}
+  ]
+}

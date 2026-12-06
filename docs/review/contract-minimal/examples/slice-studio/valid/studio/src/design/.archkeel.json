@@ -1,0 +1,6 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "design-model",
+  "responsibilities": ["Hold the declared contracts."],
+  "types": [{"kind": "opaque", "name": "Workspace"}]
+}

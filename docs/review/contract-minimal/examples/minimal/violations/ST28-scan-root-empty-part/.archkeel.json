@@ -1,0 +1,47 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "archkeel",
+  "responsibilities": ["Check the architecture of a repository for coding agents."],
+  "scan": {"language": "rust", "roots": ["native/"], "namespace": "native"},
+  "rules": [
+    {
+      "id": "REQ-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "A component uses another only where requires says so.",
+      "provenance": ["docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md"],
+      "decided_by": "architect"
+    },
+    {
+      "id": "ONLY-PUBLIC",
+      "kind": "interface_boundary",
+      "rationale": "A component is used only through its provided interfaces.",
+      "provenance": ["docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md"],
+      "decided_by": "architect"
+    },
+    {
+      "id": "NO-CYCLES",
+      "kind": "no_component_cycles",
+      "rationale": "Components stay acyclic.",
+      "provenance": ["docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md"],
+      "decided_by": "architect"
+    },
+    {
+      "id": "LAYER-ORDER",
+      "kind": "layer_order",
+      "rationale": "A grant points down or stays in its layer.",
+      "provenance": ["docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md"],
+      "decided_by": "architect",
+      "layers": ["foundation", "contract", "model", "evaluation", "report", "core"]
+    },
+    {
+      "id": "FILE-SIZE",
+      "kind": "file_size",
+      "rationale": "A file stays readable.",
+      "provenance": ["docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md"],
+      "decided_by": "architect",
+      "source": {"include": ["native/**/*.rs"], "exclude": []},
+      "max_lines": 500
+    }
+  ],
+  "declarations": {"premises": []}
+}

@@ -1,23 +1,11 @@
-"""Reference model of the SEMANTIC checks S1 to S12 (contract.schema.json x-semantic). It is a model for review, not product code:
-Core has no such check today. It never runs the structural schema. Input: {path: node dict}.
-Output: (severity, code, path, message). ERROR refuses an authorized contract. UNSUPPORTED = a rule that cannot be checked for this
-element (never PASS). Missing evidence (UNKNOWN) cannot arise here: this test reads the contract only, no measurement."""
-import pathlib, re
-
+"""Reference model of the SEMANTIC checks SM1 to SM11 (contract.schema.json x-semantic). A model for review, not product code.
+It never runs the structural schema. Input: {path: node dict}, optional layout files {path: dict}.
+Output: (severity, code, path, message). ERROR refuses an authorized contract. COVERAGE = a declared gap; Eval turns it into UNKNOWN.
+This test reads the contract only: it emits no verdict word (AGENTS.md: only eval produces verdicts)."""
 BUILTIN = {"bool", "integer", "number", "text", "bytes", "unit"}
 
 
-def identity_of(dir_path, repo, namespace):
-    """Derived identity of a directory from its Cargo.toml: namespace + '.' + package name with '_' (native/rust/src/crates.rs:296)."""
-    cargo = pathlib.Path(repo) / dir_path / "Cargo.toml"
-    if not cargo.exists():
-        return None
-    m = re.search(r'^name\s*=\s*"([^"]+)"', cargo.read_text(), re.M)
-    return f"{namespace}.{m.group(1).replace('-', '_')}" if m else None
-
-
 def names(t, out):
-    """Every type name used in a type expression (bare strings)."""
     if isinstance(t, str):
         out.append(t)
     elif isinstance(t, dict):
@@ -26,105 +14,122 @@ def names(t, out):
                 names(x, out)
 
 
-def is_result(t):
-    return isinstance(t, dict) and "result" in t
+def dup(items):
+    seen, d = set(), []
+    for i in items:
+        if i in seen and i not in d:
+            d.append(i)
+        seen.add(i)
+    return d
 
 
-def signatures(n):
-    for i in n.get("provides", []):
-        for o in i["operations"]:
-            yield f"{i['id']}.{o['id']}", o
-    return
-
-
-def derive_public(nodes):
-    """The authorized public names of each component: derived from bindings. Nothing is written twice."""
-    out = {}
-    for n in nodes.values():
-        ops = [o["binding"]["name"] for i in n.get("provides", []) for o in i["operations"] if "binding" in o]
-        tys = [t["binding"]["name"] for t in n.get("types", []) if "binding" in t]
-        out[n["id"]] = {"operations": ops, "types": tys}
-    return out
-
-
-def check(nodes, repo=None, namespace="native"):
+def check(nodes, layouts=None):
     out = []
     err = lambda code, path, msg: out.append(("ERROR", code, path, msg))
     comp = {}
     for path, n in nodes.items():
         if n["id"] in comp:
-            err("S1", path, f"component id {n['id']!r} repeats in {comp[n['id']][0]!r}")
+            err("SM1", path, f"component id {n['id']!r} repeats in {comp[n['id']][0]!r}")
         comp.setdefault(n["id"], (path, n))
     iface, types = {}, {}
     for path, n in nodes.items():
-        seen = set()
+        ids = [i["id"] for i in n.get("provides", [])]
+        for d in dup(ids):
+            err("SM1", path, f"interface id {d!r} repeats in component {n['id']!r}")
         for i in n.get("provides", []):
-            if i["id"] in seen:
-                err("S1", path, f"id {i['id']!r} repeats in component {n['id']!r}")
-            seen.add(i["id"])
-            ops = set()
+            ops = [o["name"] for o in i["operations"]]
+            for d in dup(ops):
+                err("SM1", path, f"operation {d!r} repeats in interface {i['id']!r}")
+            iface[(n["id"], i["id"])] = set(ops)
             for o in i["operations"]:
-                if o["id"] in ops:
-                    err("S1", path, f"operation id {o['id']!r} repeats in interface {i['id']!r}")
-                ops.add(o["id"])
-            iface[(n["id"], i["id"])] = ops
+                for d in dup([p["name"] for p in o.get("signature", {}).get("parameters", [])]):
+                    err("SM1", path, f"parameter {d!r} repeats in {i['id']}.{o['name']}")
+        tn = [t["name"] for t in n.get("types", [])]
+        for d in dup(tn):
+            err("SM1", path, f"type name {d!r} repeats in component {n['id']!r}")
         for t in n.get("types", []):
-            if t["id"] in seen:
-                err("S1", path, f"id {t['id']!r} repeats in component {n['id']!r}")
-            if t["id"] in BUILTIN:
-                err("S12", path, f"type id {t['id']!r} is a builtin name")
-            seen.add(t["id"])
-            types.setdefault(n["id"], set()).add(t["id"])
+            if t["name"] in BUILTIN:
+                err("SM11", path, f"type name {t['name']!r} is a builtin name")
+            if t["kind"] == "record":
+                for d in dup([f["name"] for f in t["fields"]]):
+                    err("SM1", path, f"field {d!r} repeats in record {t['name']!r}")
+            if t["kind"] == "enumeration":
+                vn = [v if isinstance(v, str) else v["name"] for v in t["values"]]
+                for d in dup(vn):
+                    err("SM1", path, f"value {d!r} repeats in enumeration {t['name']!r}")
+                for v in t["values"]:
+                    if isinstance(v, dict):
+                        for d in dup([f["name"] for f in v["fields"]]):
+                            err("SM1", path, f"field {d!r} repeats in value {v['name']!r} of {t['name']!r}")
+        for d in dup([c["name"] for c in n.get("constants", [])]):
+            err("SM1", path, f"constant {d!r} repeats in component {n['id']!r}")
+        types[n["id"]] = set(tn)
+    bound = {}
+    for path, n in nodes.items():
+        decl = [(o.get("binding"), f"operation {i['id']}.{o['name']}") for i in n.get("provides", []) for o in i["operations"]]
+        decl += [(t.get("binding"), f"type {t['name']}") for t in n.get("types", [])] + [(c.get("binding"), f"constant {c['name']}") for c in n.get("constants", [])]
+        for b, what in decl:
+            if b is None:
+                continue
+            if b in bound:
+                err("SM13", path, f"binding {b!r} of {what} is also the binding of {bound[b]}")
+            bound.setdefault(b, what)
     grants = {}
     for path, n in nodes.items():
         for g in n.get("requires", []):
             if g["component"] not in comp:
-                err("S2", path, f"requires unknown component {g['component']!r}")
+                err("SM2", path, f"requires unknown component {g['component']!r}")
                 continue
             if g["component"] == n["id"]:
-                err("S2", path, f"component {n['id']!r} requires itself")
+                err("SM2", path, f"component {n['id']!r} requires itself")
+            if (n["id"], g["component"]) in grants:
+                err("SM2", path, f"two grants for provider {g['component']!r}")
             grants.setdefault((n["id"], g["component"]), g.get("through"))
             for t in g.get("through", []):
                 a, b = t.split(".")
                 if b not in iface.get((g["component"], a), set()):
-                    err("S3", path, f"through {t!r} names no operation that {g['component']!r} declares")
+                    err("SM3", path, f"through {t!r} names no operation that {g['component']!r} declares")
     for path, n in nodes.items():
         for q in n.get("required_interfaces", []):
             if q["provider"] not in comp:
-                err("S2", path, f"required interface from unknown provider {q['provider']!r}")
+                err("SM2", path, f"required interface from unknown provider {q['provider']!r}")
                 continue
             ops = iface.get((q["provider"], q["interface"]))
             if ops is None:
-                err("S4", path, f"provider {q['provider']!r} declares no interface {q['interface']!r}")
+                err("SM4", path, f"provider {q['provider']!r} declares no interface {q['interface']!r}")
                 continue
             for o in q.get("operations", []):
                 if o not in ops:
-                    err("S4", path, f"interface {q['interface']!r} has no operation {o!r}")
+                    err("SM4", path, f"interface {q['interface']!r} has no operation {o!r}")
             key = (n["id"], q["provider"])
             if key not in grants:
-                err("S5", path, f"need of {q['provider']}.{q['interface']} has no grant (contradiction)")
+                err("SM5", path, f"need of {q['provider']}.{q['interface']} has no grant (contradiction)")
             elif grants[key] is not None:
                 for o in q.get("operations", sorted(ops)):
                     if f"{q['interface']}.{o}" not in grants[key]:
-                        err("S5", path, f"need of {q['interface']}.{o} is not covered by the grant through")
+                        err("SM5", path, f"need of {q['interface']}.{o} is not covered by the grant through")
     for path, n in nodes.items():
-        dirp = str(pathlib.PurePosixPath(path).parent)
-        ident = identity_of("." if dirp == "." else dirp, repo, namespace) if repo else None
         uses = []
-        for where, o in signatures(n):
-            if "parameters" not in o and "returns" not in o:
-                out.append(("UNSUPPORTED", "S11", path, f"{where}: no signature declared; the signature rule cannot be checked"))
-            for p in o.get("parameters", []):
-                uses.append((f"{where}.{p['name']}", p["type"]))
-            if "returns" in o:
-                uses.append((f"{where}.returns", o["returns"]))
-            for k, e in enumerate(o.get("errors", [])):
-                uses.append((f"{where}.errors[{k}]", e))
-            if o.get("errors") and is_result(o.get("returns")):
-                err("S7", path, f"{where}: errors repeats the error that the result return type already describes")
+        for i in n.get("provides", []):
+            for o in i["operations"]:
+                where = f"{i['id']}.{o['name']}"
+                sig = o.get("signature")
+                if sig is None:
+                    out.append(("COVERAGE", "SM10", path, f"{where}: no signature declared"))
+                else:
+                    uses += [(f"{where}.{p['name']}", p["type"]) for p in sig["parameters"]] + [(f"{where}.returns", sig["returns"])]
+                    if o.get("errors") and isinstance(sig["returns"], dict) and "result" in sig["returns"]:
+                        err("SM7", path, f"{where}: errors repeats the error that the result return type already describes")
+                uses += [(f"{where}.errors[{k}]", e) for k, e in enumerate(o.get("errors", []))]
         for t in n.get("types", []):
-            for f in t.get("fields", []) if t["kind"] == "record" else []:
-                uses.append((f"{t['id']}.{f['name']}", f["type"]))
+            if t["kind"] == "record":
+                uses += [(f"{t['name']}.{f['name']}", f["type"]) for f in t["fields"]]
+        uses += [(f"constant {c['name']}", c["type"]) for c in n.get("constants", [])]
+        for t in n.get("types", []):
+            if t["kind"] == "enumeration":
+                for v in t["values"]:
+                    if isinstance(v, dict):
+                        uses += [(f"{t['name']}.{v['name']}.{f['name']}", f["type"]) for f in v["fields"]]
         for where, te in uses:
             found = []
             names(te, found)
@@ -134,18 +139,17 @@ def check(nodes, repo=None, namespace="native"):
                 if "." in name:
                     c, tid = name.split(".")
                     if c not in comp or tid not in types.get(c, set()):
-                        err("S6", path, f"{where}: {name!r} names no declared type")
+                        err("SM6", path, f"{where}: {name!r} names no declared type")
                     elif c != n["id"] and (n["id"], c) not in grants:
-                        err("S8", path, f"{where}: names a type of {c!r} without a grant")
+                        err("SM8", path, f"{where}: names a type of {c!r} without a grant")
                 elif name not in types.get(n["id"], set()):
-                    err("S6", path, f"{where}: {name!r} names no declared type of {n['id']!r}")
-        if ident:
-            binds = [o["binding"]["name"] for i in n.get("provides", []) for o in i["operations"] if "binding" in o]
-            binds += [t["binding"]["name"] for t in n.get("types", []) if "binding" in t]
-            for q in binds:
-                if not (q == ident or q.startswith(ident + ".") or q.startswith(ident + ":")):
-                    err("S9", path, f"binding {q!r} is outside the identity {ident!r} derived from the directory")
-        for pos in n.get("presentation", {}).get("positions", []):
+                    err("SM6", path, f"{where}: {name!r} names no declared type of {n['id']!r}")
+    layers = [r.get("layers", []) for n in nodes.values() for r in n.get("rules", []) if r.get("kind") == "layer_order"]
+    for path, n in nodes.items():
+        if "layer" in n and layers and not any(n["layer"] in l for l in layers):
+            err("SM12", path, f"layer {n['layer']!r} is not in the layers of the layer_order rule")
+    for path, lay in (layouts or {}).items():
+        for pos in lay["positions"]:
             if pos["id"] not in comp:
-                err("S10", path, f"position of unknown component {pos['id']!r}")
+                err("SM9", path, f"position of unknown component {pos['id']!r}")
     return out

@@ -1,37 +1,19 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "model",
   "responsibilities": ["Assign ownership and derive the observed topology."],
+  "layer": "model",
   "types": [
-    {
-      "kind": "opaque",
-      "id": "model-tree",
-      "name": "ModelTree",
-      "binding": {"language": "rust", "name": "native.archkeel_model:ModelTree"}
-    },
-    {
-      "kind": "opaque",
-      "id": "reason",
-      "name": "Reason",
-      "binding": {"language": "rust", "name": "native.archkeel_model:Reason"}
-    },
-    {
-      "kind": "opaque",
-      "id": "uml-target",
-      "name": "UmlTarget",
-      "binding": {"language": "rust", "name": "native.archkeel_model:UmlTarget"}
-    },
-    {
-      "kind": "opaque",
-      "id": "settings",
-      "name": "Settings",
-      "binding": {"language": "rust", "name": "native.archkeel_model:Settings"}
-    },
-    {
-      "kind": "opaque",
-      "id": "trojan-horses",
-      "name": "TrojanHorses",
-      "binding": {"language": "rust", "name": "native.archkeel_model:TrojanHorses"}
-    }
+    {"kind": "opaque", "name": "ModelTree"},
+    {"kind": "opaque", "name": "Model"},
+    {"kind": "opaque", "name": "Reason"},
+    {"kind": "opaque", "name": "UmlTarget"},
+    {"kind": "opaque", "name": "UmlGap"},
+    {"kind": "opaque", "name": "UsedPremise"},
+    {"kind": "opaque", "name": "Settings"},
+    {"kind": "opaque", "name": "TrojanHorses"},
+    {"kind": "opaque", "name": "Window"},
+    {"kind": "opaque", "name": "FixedRuntimeLoad"},
+    {"kind": "opaque", "name": "ModuleId"}
   ]
 }

@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "core",
+  "responsibilities": ["Run one request."],
+  "requires": [
+    {
+      "component": "eval",
+      "rationale": "Fold the part verdicts into the system verdict.",
+      "through": ["verification.decide_system"]
+    }
+  ],
+  "required_interfaces": [
+    {
+      "provider": "eval",
+      "interface": "verification",
+      "operations": ["decide_system"],
+      "rationale": "The run needs the system verdict."
+    }
+  ]
+}

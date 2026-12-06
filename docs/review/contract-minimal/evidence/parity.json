@@ -1,0 +1,762 @@
+[
+ {
+  "case": "id = 'eval'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = 'Eval'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = 'my dir'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = ''",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = '-x'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = 'ev al'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = 'a_b-1'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = 'eval\\n'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "id = '\u00e9'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = []",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['a']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['a', 'a']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = [' ']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['\\x1c']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['a b', ' a b']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['\\ufeff']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['\\x85']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['\\xa0']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "responsibilities = ['\\u3000']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "forbidden_responsibilities absent",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires[0].through = ['a.b']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires[0].through = ['a.b', 'a.b']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires[0].through = ['']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires[0].through = [' ']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires[0].through = ['a']",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "today free text; the proposal needs interface.operation (SM3)"
+ },
+ {
+  "case": "requires[0].rationale = '  '",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires[0].rationale = ''",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires: two grants for one provider",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "requires[0].component = ''",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['native']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['native/']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['a//b']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['./native']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['native/./x']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['my dir']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['caf\u00e9']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['.']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['..']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['a..b']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['/etc']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['a\\\\b']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['a:b']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = []",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['a', 'a']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.roots = ['']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.language = 'rust'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.language = 'go'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.language = ' '",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.language = ''",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.namespace = ''",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "stricter on purpose: a blank namespace gives a blank identity prefix and no consumer needs it"
+ },
+ {
+  "case": "scan.namespace = ' '",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "stricter on purpose: same reason"
+ },
+ {
+  "case": "scan.namespace = 'x'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.tsconfig = 'tsconfig.json'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.tsconfig = '../x'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "scan.tsconfig = '.'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0].id = 'REQ'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0].id = 'REQ-COMPLETE'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0].id = 'req'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0].id = ''",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0].id = ' '",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0].rationale = ' '",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules = []",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] with an unknown field",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] kind unused_public (needs source)",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] kind file_size without source",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] kind no_such_kind",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "layer = 'evaluation'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "layer = ''",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "layer = ' '",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "decided_by = 'architect'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "decided_by = 'agent'",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "decided_by = 'intern'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "decided_by = ''",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "planned = ['a.b:C']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "planned = ['a.b']",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "planned = ['a b']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "planned = ['a.b', 'a.b']",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "planned = []",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "an empty planned list names nothing; the proposal needs at least one entry"
+ },
+ {
+  "case": "requires[0].decided_by = 'intern'",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] file_size max_lines = 'x' (typed)",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] file_size max_lines = 0 (typed)",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] without provenance",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] provenance = []",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "rules[0] decided_by absent",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "declarations = {premises: []}",
+  "today": true,
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "declarations = {premises: 'x'}",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "declarations with an unknown key",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "declarations = null",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "today reads null as absent (presence tracking); the proposal: leave the key out"
+ },
+ {
+  "case": "rules = null",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "layer = null",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "today reads null as absent (presence tracking); the proposal: leave the key out"
+ },
+ {
+  "case": "unknown key `zz` in a node",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "`rules` in a child",
+  "today": false,
+  "schema": false,
+  "reader": false,
+  "equal": true,
+  "reason": ""
+ },
+ {
+  "case": "`scan` in a child",
+  "today": true,
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "today accepts `scan` in a child (battery S18); the proposal: root only"
+ },
+ {
+  "case": "marker archkeel-contract-6 vs 5",
+  "today": "True (marker 5) / False (marker 6)",
+  "schema": true,
+  "reader": true,
+  "equal": null,
+  "reason": "marker bump (breaking)"
+ }
+]

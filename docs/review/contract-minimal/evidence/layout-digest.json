@@ -1,0 +1,26 @@
+{
+ "revision_files": 7,
+ "tree only": {
+  "authorization": "0d7ad8d503ea0c2d",
+  "document": "73a4084d38003dd1"
+ },
+ "tree + layout file": {
+  "authorization": "0d7ad8d503ea0c2d",
+  "document": "3d3bf036c9557315"
+ },
+ "box moved (layout file changed)": {
+  "authorization": "0d7ad8d503ea0c2d",
+  "document": "2265abf9c8397594"
+ },
+ "one file reformatted (same content)": {
+  "authorization": "c796a07565892773",
+  "document": "bbba6312c1a2ac39"
+ },
+ "architecture changed (a responsibility added)": {
+  "authorization": "887b491cab8488d0",
+  "document": "eff4b27543051683"
+ },
+ "authorization identity stable when a box moves": true,
+ "document revision changes when a box moves": true,
+ "authorization identity changes with a reformat": true
+}

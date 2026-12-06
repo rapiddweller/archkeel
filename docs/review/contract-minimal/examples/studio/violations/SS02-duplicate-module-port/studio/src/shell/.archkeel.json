@@ -1,0 +1,51 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio-shell",
+  "responsibilities": ["Compose the architecture tree, the canvas, the inspector and the scope bar."],
+  "layer": "presentation",
+  "modules": [
+    "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
+    "studio.studio.src.shell.DesignCanvas_x2e_tsx",
+    "studio.studio.src.shell.InspectorPanel_x2e_tsx",
+    "studio.studio.src.shell.ScopeBar_x2e_tsx",
+    "studio.studio.src.shell.ArchitectureTree_x2e_tsx"
+  ],
+  "provides": [
+    {
+      "id": "scope",
+      "operations": [
+        {
+          "name": "useDesignScope",
+          "binding": "studio.studio.src.shell.use_x2d_design_x2d_scope_x2e_ts:useDesignScope",
+          "signature": {
+            "parameters": [{"name": "workspace", "type": "design-model.Workspace"}],
+            "returns": "DesignScope"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "DesignScope",
+      "binding": "studio.studio.src.shell.design_x2d_scope_x2e_ts:DesignScope"
+    }
+  ],
+  "requires": [
+    {"component": "design-model", "rationale": "Read the declared contracts that the canvas draws."},
+    {
+      "component": "report-placement",
+      "rationale": "Lay out the graph with the Report placement library.",
+      "through": ["layout.layout"]
+    }
+  ],
+  "required_interfaces": [
+    {
+      "provider": "report-placement",
+      "interface": "layout",
+      "operations": ["layout"],
+      "rationale": "The canvas lays out the graph with the shared placement."
+    }
+  ]
+}

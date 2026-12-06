@@ -1,0 +1,65 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "eval",
+  "responsibilities": ["Decide the verdict of each rule and of the run."],
+  "requires": [{"component": "contract", "rationale": "Read the kind of a rule."}],
+  "provides": [
+    {
+      "id": "verification",
+      "operations": [
+        {
+          "name": "decide_system",
+          "signature": {
+            "parameters": [
+              {
+                "name": "parts",
+                "type": {
+                  "list": {
+                    "tuple": [{"optional": "Conformity"}, {"optional": {"result": ["unit", "text"]}}]
+                  }
+                }
+              }
+            ],
+            "returns": "SystemOutcome"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "operations": [
+        {
+          "name": "shape",
+          "signature": {"parameters": [{"name": "rule", "type": "contract.RuleKind"}], "returns": "Shape"}
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Conformity",
+      "values": ["Pass", "ConditionalPass", "Unknown", "Fail"]
+    },
+    {
+      "kind": "record",
+      "name": "SystemOutcome",
+      "fields": [
+        {"name": "status", "type": "Conformity"},
+        {"name": "parts", "type": {"list": "Conformity"}},
+        {"name": "scope", "type": {"optional": {"result": ["unit", "text"]}}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Shape",
+      "fields": [
+        {"name": "kind", "type": "contract.RuleKind"},
+        {"name": "direction", "type": "Direction"},
+        {"name": "source", "type": {"list": "text"}},
+        {"name": "target", "type": {"list": "text"}}
+      ]
+    },
+    {"kind": "opaque", "name": "Direction"}
+  ]
+}

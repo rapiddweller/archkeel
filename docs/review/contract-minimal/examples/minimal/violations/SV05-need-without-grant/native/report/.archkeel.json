@@ -1,0 +1,16 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "report",
+  "responsibilities": ["Render the ruling and the sections of a run."],
+  "layer": "report",
+  "provides": [{"id": "ruling", "operations": [{"name": "render_ruling"}]}],
+  "requires": [{"component": "model", "rationale": "Read the model that the ruling describes (AD-363)."}],
+  "required_interfaces": [
+    {
+      "provider": "eval",
+      "interface": "rules",
+      "operations": ["shape"],
+      "rationale": "The report draws the shape of a rule."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "report-placement",
+  "responsibilities": ["Lay out a graph. Studio and the offline Report use this one library."],
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "layout",
+      "operations": [
+        {
+          "name": "layout",
+          "binding": "browser.native.report.assets.explorer.report_x2d_placement_x2e_js:layout",
+          "signature": {"parameters": [{"name": "graph", "type": "ElkNode"}], "returns": "ElkNode"}
+        }
+      ]
+    }
+  ],
+  "types": [{"kind": "opaque", "name": "ElkNode"}]
+}

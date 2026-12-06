@@ -1,310 +1,469 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "eval",
   "responsibilities": ["Decide the verdict of each rule and of the run."],
-  "forbidden_responsibilities": ["Reconstruct source facts."],
+  "layer": "evaluation",
+  "requires": [
+    {"component": "model", "rationale": "Read the model, the scope proof and the reasons (AD-363)."},
+    {"component": "contract", "rationale": "Read the typed rules of the contract (AD-359)."},
+    {"component": "facts", "rationale": "Read typed facts (AD-370)."}
+  ],
   "provides": [
     {
       "id": "verification",
-      "name": "Verification",
       "operations": [
         {
-          "id": "verify",
-          "name": "verify",
-          "parameters": [{"name": "request", "type": "verify-request"}],
-          "returns": {"result": ["evaluated", {"optional": "run-gap"}]}
+          "name": "evaluate_verification",
+          "signature": {
+            "parameters": [
+              {"name": "models", "type": {"result": ["model.ModelTree", "model.Reason"]}},
+              {"name": "tree_hold", "type": {"optional": "model.Reason"}},
+              {"name": "test_scope", "type": {"optional": "model.Reason"}},
+              {"name": "uml", "type": {"optional": {"tuple": ["text", "model.UmlTarget"]}}},
+              {"name": "fixed", "type": {"optional": "contract.FixedRuntimeLoadRule"}}
+            ],
+            "returns": "RunRows"
+          }
         },
         {
-          "id": "decide-system",
+          "name": "decide_run",
+          "signature": {
+            "parameters": [
+              {"name": "rows", "type": "RunRows"},
+              {"name": "models", "type": {"result": ["model.ModelTree", "model.Reason"]}},
+              {"name": "contract_gap", "type": "bool"},
+              {"name": "named_checks", "type": {"map": ["text", "model.Reason"]}},
+              {"name": "test_scope", "type": {"optional": "model.Reason"}}
+            ],
+            "returns": {"result": ["Evaluated", {"optional": "RunGap"}]}
+          }
+        },
+        {
           "name": "decide_system",
-          "binding": {"language": "rust", "name": "native.archkeel_eval:decide_system"}
+          "signature": {
+            "parameters": [
+              {
+                "name": "parts",
+                "type": {
+                  "list": {
+                    "tuple": [{"optional": "Conformity"}, {"optional": {"result": ["unit", "text"]}}]
+                  }
+                }
+              }
+            ],
+            "returns": "SystemOutcome"
+          }
+        }
+      ]
+    },
+    {
+      "id": "premises",
+      "operations": [
+        {
+          "name": "decide_reach",
+          "signature": {
+            "parameters": [
+              {"name": "contract", "type": "contract.Contract"},
+              {"name": "facts", "type": "facts.Facts"},
+              {"name": "settings", "type": "model.Settings"}
+            ],
+            "returns": "model.TrojanHorses"
+          }
         },
         {
-          "id": "decide-reach",
-          "name": "decide_reach",
-          "parameters": [
-            {"name": "contract", "type": "contract.contract"},
-            {"name": "facts", "type": "facts.facts"},
-            {"name": "settings", "type": "model.settings"}
-          ],
-          "returns": "model.trojan-horses",
-          "binding": {"language": "rust", "name": "native.archkeel_eval:decide_reach"}
+          "name": "static_serving",
+          "signature": {
+            "parameters": [{"name": "contract", "type": "contract.Contract"}],
+            "returns": {"optional": "text"}
+          }
         }
       ]
     },
     {
       "id": "rules",
-      "name": "Rules",
       "operations": [
         {
-          "id": "contract-hygiene",
           "name": "contract_hygiene",
-          "parameters": [
-            {"name": "contract", "type": "contract.contract"},
-            {"name": "namespace_and_sdk", "type": {"tuple": ["text", {"list": "text"}]}},
-            {"name": "tree", "type": {"optional": "model.model-tree"}},
-            {
-              "name": "mounts_and_index",
-              "type": {"tuple": [{"list": "contract.inside-mount"}, {"optional": "integer"}]}
-            },
-            {"name": "documents", "type": {"optional": {"list": {"tuple": ["text", "text"]}}}},
-            {"name": "compares_baseline", "type": "bool"}
-          ],
-          "returns": "hygiene-rows",
-          "binding": {"language": "rust", "name": "native.archkeel_eval:contract_hygiene"}
+          "signature": {
+            "parameters": [
+              {"name": "contract", "type": "contract.Contract"},
+              {"name": "namespace_and_sdk", "type": {"tuple": ["text", {"list": "text"}]}},
+              {"name": "tree", "type": {"optional": "model.ModelTree"}},
+              {
+                "name": "mounts_and_index",
+                "type": {"tuple": [{"list": "contract.InsideMount"}, {"optional": "integer"}]}
+              },
+              {"name": "documents", "type": {"optional": {"list": {"tuple": ["text", "text"]}}}},
+              {"name": "compares_baseline", "type": "bool"}
+            ],
+            "returns": "HygieneRows"
+          }
         },
         {
-          "id": "shape",
           "name": "shape",
-          "parameters": [
-            {"name": "contract", "type": "contract.contract"},
-            {"name": "rule", "type": "contract.rule"}
-          ],
-          "returns": "shape",
-          "binding": {"language": "rust", "name": "native.archkeel_eval:shape"}
+          "signature": {
+            "parameters": [
+              {"name": "contract", "type": "contract.Contract"},
+              {"name": "rule", "type": "contract.Rule"}
+            ],
+            "returns": "Shape"
+          }
         },
         {
-          "id": "rule-window-kinds",
           "name": "rule_window_kinds",
-          "parameters": [{"name": "kind", "type": "contract.rule-kind"}],
-          "returns": {"list": "window-kind"},
-          "binding": {"language": "rust", "name": "native.archkeel_eval:rule_window_kinds"}
+          "signature": {
+            "parameters": [{"name": "kind", "type": "contract.RuleKind"}],
+            "returns": {"list": "WindowKind"}
+          }
+        },
+        {
+          "name": "rule_execution_counts",
+          "signature": {"parameters": [], "returns": {"map": ["text", "integer"]}}
         }
       ]
     }
   ],
   "types": [
     {
-      "kind": "opaque",
-      "id": "approval-rejection",
-      "name": "ApprovalRejection",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:ApprovalRejection"}
-    },
-    {
-      "kind": "opaque",
-      "id": "cited",
-      "name": "Cited",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Cited"}
+      "kind": "enumeration",
+      "name": "Conformity",
+      "values": ["Pass", "ConditionalPass", "Unknown", "Fail"]
     },
     {
       "kind": "enumeration",
-      "id": "conformity",
-      "name": "Conformity",
-      "values": ["Pass", "ConditionalPass", "Unknown", "Fail"],
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Conformity"}
-    },
-    {
-      "kind": "opaque",
-      "id": "construct-violation",
-      "name": "ConstructViolation",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:ConstructViolation"}
-    },
-    {
-      "kind": "opaque",
-      "id": "cycle-step",
-      "name": "CycleStep",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:CycleStep"}
-    },
-    {
-      "kind": "opaque",
-      "id": "cyclic",
-      "name": "Cyclic",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Cyclic"}
-    },
-    {
-      "kind": "opaque",
-      "id": "decision",
-      "name": "Decision",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Decision"}
-    },
-    {
-      "kind": "opaque",
-      "id": "direction",
-      "name": "Direction",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Direction"}
-    },
-    {
-      "kind": "opaque",
-      "id": "evaluated",
-      "name": "Evaluated",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Evaluated"}
-    },
-    {
-      "kind": "opaque",
-      "id": "evidence-origin",
       "name": "EvidenceOrigin",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:EvidenceOrigin"}
+      "values": ["Observed", "Declared", "Unspecified"]
     },
     {
-      "kind": "opaque",
-      "id": "inventory",
-      "name": "Inventory",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Inventory"}
-    },
-    {
-      "kind": "opaque",
-      "id": "layered",
-      "name": "Layered",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Layered"}
-    },
-    {
-      "kind": "opaque",
-      "id": "outcome",
-      "name": "Outcome",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Outcome"}
-    },
-    {
-      "kind": "opaque",
-      "id": "oversized-file",
-      "name": "OversizedFile",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:OversizedFile"}
-    },
-    {
-      "kind": "opaque",
-      "id": "published",
-      "name": "Published",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Published"}
-    },
-    {
-      "kind": "opaque",
-      "id": "rejected-approval",
-      "name": "RejectedApproval",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RejectedApproval"}
-    },
-    {
-      "kind": "opaque",
-      "id": "rule-premise",
-      "name": "RulePremise",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RulePremise"}
-    },
-    {
-      "kind": "opaque",
-      "id": "rule-result",
-      "name": "RuleResult",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RuleResult"}
-    },
-    {
-      "kind": "opaque",
-      "id": "run-gap",
-      "name": "RunGap",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RunGap"}
-    },
-    {
-      "kind": "opaque",
-      "id": "run-outcome",
-      "name": "RunOutcome",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RunOutcome"}
-    },
-    {
-      "kind": "opaque",
-      "id": "run-pass",
-      "name": "RunPass",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RunPass"}
-    },
-    {
-      "kind": "opaque",
-      "id": "run-rows",
-      "name": "RunRows",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RunRows"}
-    },
-    {
-      "kind": "opaque",
-      "id": "run-scope",
-      "name": "RunScope",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RunScope"}
-    },
-    {
-      "kind": "opaque",
-      "id": "runtime-load",
-      "name": "RuntimeLoad",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:RuntimeLoad"}
-    },
-    {
-      "kind": "opaque",
-      "id": "scope-complete",
-      "name": "ScopeComplete",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:ScopeComplete"}
-    },
-    {
-      "kind": "opaque",
-      "id": "shape",
-      "name": "Shape",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Shape"}
-    },
-    {
-      "kind": "opaque",
-      "id": "system-outcome",
-      "name": "SystemOutcome",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:SystemOutcome"}
-    },
-    {
-      "kind": "opaque",
-      "id": "uml-diff",
-      "name": "UmlDiff",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:UmlDiff"}
-    },
-    {
-      "kind": "opaque",
-      "id": "uml-outcome",
-      "name": "UmlOutcome",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:UmlOutcome"}
-    },
-    {
-      "kind": "opaque",
-      "id": "uml-result",
-      "name": "UmlResult",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:UmlResult"}
-    },
-    {
-      "kind": "opaque",
-      "id": "verdict",
-      "name": "Verdict",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Verdict"}
-    },
-    {
-      "kind": "opaque",
-      "id": "violation",
-      "name": "Violation",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:Violation"}
-    },
-    {
-      "kind": "opaque",
-      "id": "window-approvals",
-      "name": "WindowApprovals",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:WindowApprovals"}
-    },
-    {
-      "kind": "opaque",
-      "id": "window-decision",
-      "name": "WindowDecision",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:WindowDecision"}
-    },
-    {
-      "kind": "opaque",
-      "id": "window-kind",
+      "kind": "enumeration",
       "name": "WindowKind",
-      "binding": {"language": "rust", "name": "native.archkeel_eval:WindowKind"}
+      "values": [
+        "PairDispatch",
+        "DynamicImport",
+        "Edges",
+        "Modules",
+        "Symbols",
+        "EveryModule",
+        "RuntimeLoad",
+        "All"
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RunScope",
+      "values": ["Complete", {"name": "Open", "fields": [{"name": "value", "type": "model.Reason"}]}]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RulePremise",
+      "values": [
+        {"name": "Declared", "fields": [{"name": "value", "type": "model.UsedPremise"}]},
+        {"name": "Approved", "fields": [{"name": "value", "type": "WindowDecision"}]}
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "UmlOutcome",
+      "values": [
+        "Pass",
+        {"name": "Fail", "fields": [{"name": "value", "type": {"list": "UmlDiff"}}]},
+        {"name": "Unknown", "fields": [{"name": "value", "type": "model.UmlGap"}]}
+      ]
     },
     {
       "kind": "record",
-      "id": "verify-request",
-      "name": "VerifyRequest",
+      "name": "RunRows",
       "fields": [
-        {"name": "models", "type": {"result": ["model.model-tree", "model.reason"]}},
-        {"name": "uml", "type": {"optional": {"tuple": ["text", "model.uml-target"]}}},
-        {"name": "fixed_runtime_load", "type": {"optional": "contract.fixed-runtime-load-rule"}},
-        {"name": "tree_hold", "type": {"optional": "model.reason"}},
-        {"name": "test_scope", "type": {"optional": "model.reason"}},
-        {"name": "input_holds", "type": {"map": ["text", "model.reason"]}},
-        {"name": "contract_gap", "type": "bool"},
-        {"name": "allowance_paths", "type": {"list": "text"}}
+        {"name": "rules", "type": {"list": {"tuple": ["model.Model", {"list": "Outcome"}]}}},
+        {
+          "name": "uml",
+          "type": {"optional": {"tuple": ["text", {"result": ["UmlResult", "model.Reason"]}]}}
+        },
+        {"name": "builtins", "type": {"optional": {"tuple": ["Inventory", "RuntimeLoad"]}}},
+        {"name": "approvals", "type": {"map": ["integer", "WindowApprovals"]}}
       ]
     },
-    {"kind": "opaque", "id": "hygiene-rows", "name": "HygieneRows"}
-  ],
-  "requires": [
-    {"component": "model", "rationale": "Read the model, the scope proof and the reasons (AD-363)."},
-    {"component": "contract", "rationale": "Read the typed rules of the contract (AD-359)."},
-    {"component": "facts", "rationale": "Read typed facts (AD-370)."}
+    {
+      "kind": "record",
+      "name": "HygieneRows",
+      "fields": [
+        {"name": "findings", "type": {"list": {"tuple": ["Finding", {"optional": "text"}]}}},
+        {"name": "unread", "type": {"list": {"tuple": ["text", "text"]}}},
+        {"name": "open", "type": {"optional": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "SystemOutcome",
+      "fields": [
+        {"name": "status", "type": "Conformity"},
+        {"name": "parts", "type": {"list": "Conformity"}},
+        {"name": "scope", "type": {"optional": {"result": ["unit", "text"]}}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Shape",
+      "fields": [
+        {"name": "kind", "type": "contract.RuleKind"},
+        {"name": "direction", "type": "Direction"},
+        {"name": "source", "type": {"list": "text"}},
+        {"name": "target", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Cited",
+      "fields": [
+        {"name": "possible", "type": "bool"},
+        {"name": "import", "type": "text"},
+        {"name": "source_module", "type": "text"},
+        {"name": "target_module", "type": "text"},
+        {"name": "source_component", "type": {"optional": "text"}},
+        {"name": "target_component", "type": {"optional": "text"}},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CycleStep",
+      "fields": [
+        {"name": "possible", "type": "bool"},
+        {"name": "from", "type": "text"},
+        {"name": "to", "type": "text"},
+        {"name": "from_component", "type": {"optional": "text"}},
+        {"name": "to_component", "type": {"optional": "text"}},
+        {"name": "imports", "type": {"list": "text"}},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Cyclic",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "members", "type": {"list": "text"}},
+        {"name": "facts", "type": {"list": "text"}},
+        {"name": "evidence", "type": {"list": "text"}},
+        {"name": "edges", "type": {"optional": {"list": {"tuple": ["text", "text"]}}}},
+        {"name": "path", "type": {"list": "CycleStep"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Layered",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "receipt", "type": "text"},
+        {"name": "evidence", "type": "text"},
+        {"name": "provenance", "type": {"list": "text"}},
+        {"name": "source_component", "type": "text"},
+        {"name": "target_component", "type": "text"},
+        {"name": "source_layer", "type": "text"},
+        {"name": "target_layer", "type": "text"},
+        {"name": "rationale", "type": "text"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Published",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "cited", "type": "Cited"},
+        {"name": "name", "type": "text"},
+        {"name": "component", "type": "text"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ConstructViolation",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "source", "type": "text"},
+        {"name": "owner", "type": "text"},
+        {"name": "construct", "type": "text"},
+        {"name": "facts", "type": {"list": "text"}},
+        {"name": "evidence", "type": {"list": "text"}},
+        {"name": "provenance", "type": {"list": "text"}},
+        {"name": "selector", "type": {"optional": "contract.ConstructSelector"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "OversizedFile",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "path", "type": "text"},
+        {"name": "lines", "type": "integer"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UnusedItem",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "rule", "type": "text"},
+        {"name": "module", "type": "text"},
+        {"name": "name", "type": "text"},
+        {"name": "kind", "type": "text"},
+        {"name": "fact_id", "type": "text"},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UmlDiff",
+      "fields": [
+        {"name": "subject", "type": "text"},
+        {"name": "fact", "type": "text"},
+        {"name": "cause", "type": "text"},
+        {"name": "evidence", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UmlResult",
+      "fields": [{"name": "comparison", "type": "UmlOutcome"}, {"name": "result", "type": "RuleResult"}]
+    },
+    {
+      "kind": "record",
+      "name": "RuntimeLoad",
+      "fields": [
+        {"name": "decision", "type": "Decision"},
+        {"name": "result", "type": "RuleResult"},
+        {"name": "loads", "type": {"list": "model.FixedRuntimeLoad"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Inventory",
+      "fields": [
+        {"name": "decision", "type": "Decision"},
+        {"name": "result", "type": "RuleResult"},
+        {"name": "findings", "type": {"optional": {"list": "model.Window"}}},
+        {"name": "complete", "type": "bool"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "WindowDecision",
+      "fields": [{"name": "premise_id", "type": "text"}, {"name": "pattern_id", "type": "text"}]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Violation",
+      "values": [
+        {"name": "FileSize", "fields": [{"name": "value", "type": "OversizedFile"}]},
+        {
+          "name": "Unassigned",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "source", "type": "text"},
+            {"name": "module", "type": "model.ModuleId"},
+            {"name": "name", "type": "text"},
+            {"name": "fact_id", "type": "text"},
+            {"name": "evidence", "type": "text"}
+          ]
+        },
+        {
+          "name": "NotAllowedChild",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "root", "type": "text"},
+            {"name": "child", "type": "text"},
+            {"name": "allowed", "type": {"list": "text"}},
+            {"name": "record", "type": "model.ModuleId"},
+            {"name": "fact_id", "type": "text"},
+            {"name": "evidence", "type": "text"}
+          ]
+        },
+        {
+          "name": "OutsideScope",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "dependency", "type": "text"},
+            {"name": "cited", "type": "Cited"}
+          ]
+        },
+        {
+          "name": "Undeclared",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "source", "type": "text"},
+            {"name": "dependency", "type": "text"},
+            {"name": "cited", "type": "Cited"}
+          ]
+        },
+        {
+          "name": "Forbidden",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "symbol", "type": {"optional": "text"}},
+            {"name": "under_type_checking", "type": "bool"},
+            {"name": "chain", "type": {"list": "CycleStep"}}
+          ]
+        },
+        {
+          "name": "Peer",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "source", "type": "text"}
+          ]
+        },
+        {
+          "name": "Unrequired",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "source_component", "type": "text"},
+            {"name": "target_component", "type": "text"},
+            {"name": "has_grant", "type": "bool"},
+            {"name": "symbol", "type": {"optional": "text"}}
+          ]
+        },
+        {"name": "OuterLayer", "fields": [{"name": "value", "type": "Layered"}]},
+        {"name": "Cycle", "fields": [{"name": "value", "type": "Cyclic"}]},
+        {"name": "Construct", "fields": [{"name": "value", "type": "ConstructViolation"}]},
+        {
+          "name": "PrivateImport",
+          "fields": [
+            {"name": "id", "type": "text"},
+            {"name": "rule", "type": "text"},
+            {"name": "cited", "type": "Cited"},
+            {"name": "symbol", "type": {"optional": "text"}},
+            {"name": "source_component", "type": "text"},
+            {"name": "target_component", "type": "text"}
+          ]
+        },
+        {"name": "Publication", "fields": [{"name": "value", "type": "Published"}]},
+        {"name": "UnusedPublic", "fields": [{"name": "value", "type": "UnusedItem"}]}
+      ]
+    },
+    {"kind": "opaque", "name": "Evaluated"},
+    {"kind": "opaque", "name": "Outcome"},
+    {"kind": "opaque", "name": "Decision"},
+    {"kind": "opaque", "name": "RuleResult"},
+    {"kind": "opaque", "name": "RunOutcome"},
+    {"kind": "opaque", "name": "RunPass"},
+    {"kind": "opaque", "name": "WindowApprovals"},
+    {"kind": "opaque", "name": "RejectedApproval"},
+    {"kind": "opaque", "name": "RunGap"},
+    {"kind": "opaque", "name": "Direction"},
+    {"kind": "opaque", "name": "Finding"},
+    {"kind": "opaque", "name": "ApprovalRejection"}
   ]
 }

@@ -1,0 +1,1164 @@
+{
+  "root": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "RootNode",
+    "description": "The `.archkeel.json` at the repository root: adds the measuring area and the rules.",
+    "type": "object",
+    "properties": {
+      "schema": {
+        "$ref": "#/$defs/Marker"
+      },
+      "id": {
+        "$ref": "#/$defs/Slug"
+      },
+      "responsibilities": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Text"
+        },
+        "uniqueItems": true
+      },
+      "forbidden_responsibilities": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Text"
+        },
+        "uniqueItems": true
+      },
+      "layer": {
+        "description": "The layer of the component. Kept: `layer_order` (a rule of the catalog) reads it; its own `components` field only names components.",
+        "$ref": "#/$defs/Text"
+      },
+      "provides": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Interface"
+        }
+      },
+      "types": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/DataType"
+        }
+      },
+      "constants": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Constant"
+        }
+      },
+      "modules": {
+        "description": "Whole-module ports: a module path that other components may import as a module object (TypeScript forms).",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ModulePath"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "planned": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/PlannedEntry"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "decided_by": {
+        "$ref": "#/$defs/DecidedBy"
+      },
+      "requires": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Grant"
+        }
+      },
+      "required_interfaces": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Need"
+        }
+      },
+      "scan": {
+        "$ref": "#/$defs/Scan"
+      },
+      "rules": {
+        "$ref": "#/$defs/Rules"
+      },
+      "declarations": {
+        "$ref": "#/$defs/Declarations"
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "schema",
+      "id",
+      "responsibilities"
+    ],
+    "$defs": {
+      "Marker": {
+        "type": "string",
+        "enum": [
+          "archkeel-contract-6"
+        ]
+      },
+      "Slug": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]*$(?!\\n)"
+      },
+      "Text": {
+        "type": "string",
+        "pattern": "[^\\t-\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+      },
+      "Interface": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Operation"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "operations"
+        ]
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "binding": {
+            "description": "Explicit binding. Absent: the binding derives from the declared name and the language rules (one unique result), else it is required (Core, SM14).",
+            "$ref": "#/$defs/ItemBinding"
+          },
+          "signature": {
+            "$ref": "#/$defs/Signature"
+          },
+          "errors": {
+            "description": "Only when `returns` is not a `result`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TypeExpr"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "Name": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "ItemBinding": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Signature": {
+        "description": "Both keys or none: a half signature cannot be written.",
+        "type": "object",
+        "properties": {
+          "parameters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Parameter"
+            }
+          },
+          "returns": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "parameters",
+          "returns"
+        ]
+      },
+      "Parameter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "TypeExpr": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TypeName"
+          },
+          {
+            "$ref": "#/$defs/Optional"
+          },
+          {
+            "$ref": "#/$defs/List"
+          },
+          {
+            "$ref": "#/$defs/Map_"
+          },
+          {
+            "$ref": "#/$defs/ResultOf"
+          },
+          {
+            "$ref": "#/$defs/Tuple"
+          }
+        ]
+      },
+      "TypeName": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$(?!\\n)|^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Optional": {
+        "type": "object",
+        "properties": {
+          "optional": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "optional"
+        ]
+      },
+      "List": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "list"
+        ]
+      },
+      "Map_": {
+        "type": "object",
+        "properties": {
+          "map": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/TypeExpr"
+              },
+              {
+                "$ref": "#/$defs/TypeExpr"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "map"
+        ]
+      },
+      "ResultOf": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/TypeExpr"
+              },
+              {
+                "$ref": "#/$defs/TypeExpr"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "result"
+        ]
+      },
+      "Tuple": {
+        "type": "object",
+        "properties": {
+          "tuple": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TypeExpr"
+            },
+            "minItems": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "tuple"
+        ]
+      },
+      "DataType": {
+        "description": "A non-callable export that is authorized by name. The kind decides which keys exist.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "record"
+              },
+              "name": {
+                "$ref": "#/$defs/Name"
+              },
+              "binding": {
+                "$ref": "#/$defs/ItemBinding"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Field"
+                },
+                "minItems": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "name",
+              "fields"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "enumeration"
+              },
+              "name": {
+                "$ref": "#/$defs/Name"
+              },
+              "binding": {
+                "$ref": "#/$defs/ItemBinding"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EnumValue"
+                },
+                "minItems": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "name",
+              "values"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "opaque"
+              },
+              "name": {
+                "$ref": "#/$defs/Name"
+              },
+              "binding": {
+                "$ref": "#/$defs/ItemBinding"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "name"
+            ]
+          }
+        ]
+      },
+      "Field": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "EnumValue": {
+        "description": "One value of an enumeration: a bare name, or a name that carries fields (a sum type; a tuple payload is one field named `value`).",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Name"
+          },
+          {
+            "$ref": "#/$defs/Variant"
+          }
+        ]
+      },
+      "Variant": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Field"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "fields"
+        ]
+      },
+      "Constant": {
+        "description": "A published value (constant) that is authorized by name.",
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": {
+            "$ref": "#/$defs/TypeExpr"
+          },
+          "binding": {
+            "$ref": "#/$defs/ItemBinding"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "ModulePath": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\\n)"
+      },
+      "PlannedEntry": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$(?!\\n)"
+      },
+      "DecidedBy": {
+        "type": "string",
+        "enum": [
+          "architect",
+          "agent"
+        ]
+      },
+      "Grant": {
+        "type": "object",
+        "properties": {
+          "component": {
+            "$ref": "#/$defs/Slug"
+          },
+          "rationale": {
+            "$ref": "#/$defs/Text"
+          },
+          "decided_by": {
+            "$ref": "#/$defs/DecidedBy"
+          },
+          "through": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/OperationRef"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "component",
+          "rationale"
+        ]
+      },
+      "OperationRef": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Need": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/$defs/Slug"
+          },
+          "interface": {
+            "$ref": "#/$defs/Slug"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Name"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "rationale": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "interface",
+          "rationale"
+        ]
+      },
+      "Scan": {
+        "description": "The measuring area. It is not ownership. `language` is any text: the collector checks its vocabulary (scan_scope.rs).",
+        "type": "object",
+        "properties": {
+          "language": {
+            "$ref": "#/$defs/Text"
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/RootPath"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "namespace": {
+            "$ref": "#/$defs/Text"
+          },
+          "tsconfig": {
+            "$ref": "#/$defs/SafePath"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "language",
+          "roots",
+          "namespace"
+        ]
+      },
+      "RootPath": {
+        "type": "string",
+        "pattern": "^\\.$(?!\\n)|^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\\.\\.?(/|$))[^\\\\:\\u0000]+$(?!\\n)"
+      },
+      "SafePath": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\\.\\.?(/|$))[^\\\\:\\u0000]+$(?!\\n)"
+      },
+      "Rules": {
+        "x-existing": "rules"
+      },
+      "Declarations": {
+        "x-existing": "declarations"
+      }
+    }
+  },
+  "child": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "ChildNode",
+    "description": "A `.archkeel.json` below the repository root.",
+    "type": "object",
+    "properties": {
+      "schema": {
+        "$ref": "#/$defs/Marker"
+      },
+      "id": {
+        "$ref": "#/$defs/Slug"
+      },
+      "responsibilities": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Text"
+        },
+        "uniqueItems": true
+      },
+      "forbidden_responsibilities": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Text"
+        },
+        "uniqueItems": true
+      },
+      "layer": {
+        "description": "The layer of the component. Kept: `layer_order` (a rule of the catalog) reads it; its own `components` field only names components.",
+        "$ref": "#/$defs/Text"
+      },
+      "provides": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Interface"
+        }
+      },
+      "types": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/DataType"
+        }
+      },
+      "constants": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Constant"
+        }
+      },
+      "modules": {
+        "description": "Whole-module ports: a module path that other components may import as a module object (TypeScript forms).",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ModulePath"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "planned": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/PlannedEntry"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "decided_by": {
+        "$ref": "#/$defs/DecidedBy"
+      },
+      "requires": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Grant"
+        }
+      },
+      "required_interfaces": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Need"
+        }
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "schema",
+      "id",
+      "responsibilities"
+    ],
+    "$defs": {
+      "Marker": {
+        "type": "string",
+        "enum": [
+          "archkeel-contract-6"
+        ]
+      },
+      "Slug": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]*$(?!\\n)"
+      },
+      "Text": {
+        "type": "string",
+        "pattern": "[^\\t-\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+      },
+      "Interface": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Operation"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "operations"
+        ]
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "binding": {
+            "description": "Explicit binding. Absent: the binding derives from the declared name and the language rules (one unique result), else it is required (Core, SM14).",
+            "$ref": "#/$defs/ItemBinding"
+          },
+          "signature": {
+            "$ref": "#/$defs/Signature"
+          },
+          "errors": {
+            "description": "Only when `returns` is not a `result`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TypeExpr"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "Name": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "ItemBinding": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Signature": {
+        "description": "Both keys or none: a half signature cannot be written.",
+        "type": "object",
+        "properties": {
+          "parameters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Parameter"
+            }
+          },
+          "returns": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "parameters",
+          "returns"
+        ]
+      },
+      "Parameter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "TypeExpr": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TypeName"
+          },
+          {
+            "$ref": "#/$defs/Optional"
+          },
+          {
+            "$ref": "#/$defs/List"
+          },
+          {
+            "$ref": "#/$defs/Map_"
+          },
+          {
+            "$ref": "#/$defs/ResultOf"
+          },
+          {
+            "$ref": "#/$defs/Tuple"
+          }
+        ]
+      },
+      "TypeName": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$(?!\\n)|^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Optional": {
+        "type": "object",
+        "properties": {
+          "optional": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "optional"
+        ]
+      },
+      "List": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "list"
+        ]
+      },
+      "Map_": {
+        "type": "object",
+        "properties": {
+          "map": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/TypeExpr"
+              },
+              {
+                "$ref": "#/$defs/TypeExpr"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "map"
+        ]
+      },
+      "ResultOf": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/TypeExpr"
+              },
+              {
+                "$ref": "#/$defs/TypeExpr"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "result"
+        ]
+      },
+      "Tuple": {
+        "type": "object",
+        "properties": {
+          "tuple": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TypeExpr"
+            },
+            "minItems": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "tuple"
+        ]
+      },
+      "DataType": {
+        "description": "A non-callable export that is authorized by name. The kind decides which keys exist.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "record"
+              },
+              "name": {
+                "$ref": "#/$defs/Name"
+              },
+              "binding": {
+                "$ref": "#/$defs/ItemBinding"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Field"
+                },
+                "minItems": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "name",
+              "fields"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "enumeration"
+              },
+              "name": {
+                "$ref": "#/$defs/Name"
+              },
+              "binding": {
+                "$ref": "#/$defs/ItemBinding"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EnumValue"
+                },
+                "minItems": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "name",
+              "values"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "opaque"
+              },
+              "name": {
+                "$ref": "#/$defs/Name"
+              },
+              "binding": {
+                "$ref": "#/$defs/ItemBinding"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "name"
+            ]
+          }
+        ]
+      },
+      "Field": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": {
+            "$ref": "#/$defs/TypeExpr"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "EnumValue": {
+        "description": "One value of an enumeration: a bare name, or a name that carries fields (a sum type; a tuple payload is one field named `value`).",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Name"
+          },
+          {
+            "$ref": "#/$defs/Variant"
+          }
+        ]
+      },
+      "Variant": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Field"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "fields"
+        ]
+      },
+      "Constant": {
+        "description": "A published value (constant) that is authorized by name.",
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": {
+            "$ref": "#/$defs/TypeExpr"
+          },
+          "binding": {
+            "$ref": "#/$defs/ItemBinding"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "ModulePath": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\\n)"
+      },
+      "PlannedEntry": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$(?!\\n)"
+      },
+      "DecidedBy": {
+        "type": "string",
+        "enum": [
+          "architect",
+          "agent"
+        ]
+      },
+      "Grant": {
+        "type": "object",
+        "properties": {
+          "component": {
+            "$ref": "#/$defs/Slug"
+          },
+          "rationale": {
+            "$ref": "#/$defs/Text"
+          },
+          "decided_by": {
+            "$ref": "#/$defs/DecidedBy"
+          },
+          "through": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/OperationRef"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "component",
+          "rationale"
+        ]
+      },
+      "OperationRef": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Need": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/$defs/Slug"
+          },
+          "interface": {
+            "$ref": "#/$defs/Slug"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Name"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "rationale": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "interface",
+          "rationale"
+        ]
+      }
+    }
+  },
+  "layout": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "LayoutFile",
+    "description": "Layout only, in its own file `.archkeel.layout.json` beside the node: outside the revision digest of the contract.",
+    "type": "object",
+    "properties": {
+      "schema": {
+        "$ref": "#/$defs/LayoutMarker"
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Position"
+        }
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "schema",
+      "positions"
+    ],
+    "$defs": {
+      "LayoutMarker": {
+        "type": "string",
+        "enum": [
+          "archkeel-layout-1"
+        ]
+      },
+      "Position": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "x",
+          "y"
+        ]
+      },
+      "Slug": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]*$(?!\\n)"
+      }
+    }
+  }
+}

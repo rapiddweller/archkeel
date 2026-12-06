@@ -1,4 +1,6 @@
-# AUTHORIZATION: can the protected Git review carry decision 3? (revision 3)
+# AUTHORIZATION: can the protected Git review carry decision 3? (revision 4)
+
+Revision 4: section 4b separates two identities (the authorization identity that the Git review binds and the document revision that the writer checks), as the owner asked. The grammar of marker 6 keeps `decided_by` (`architect` or `agent`, as today) and window approvals; rule 1 of section 5 is corrected: a role word is **not** proof. There is no `UNSUPPORTED` result: a contract without authorization is UNKNOWN (AD-3247).
 
 Revision 3: C1 to C7 below are **required trust conditions**, not wishes. An authorization counts only when all seven hold; if one fails, Eval treats the authorization as absent and the result is UNKNOWN (missing evidence), never PASS. Role strings such as `decided_by` are no proof. This file describes what must hold. It **sets nothing** and changes no repository setting. Owner credentials and the trusted Gate must stay outside agent control (owner decision 3). The earlier text that said what "the owner sets" is now the table in section 5a.
 
@@ -48,12 +50,28 @@ HYPOTHESIS: "Independently provable human decision" can only mean "an account th
 
 | Candidate | Fit | Reason |
 |---|---|---|
-| **Core `revision.digest`** (existing) | **Use** | FACT: `contract_v2` returns `revision.digest` and `revision.files` (per file SHA-256) (`contract_operation.rs:97-104`). Example (this review): digest `8bd5e71d…770db` for the 4-node tree `examples/today-accepted`. Also returns `git_head` and `dirty`. Survives a squash merge, because it hashes content, not history. Same idea as AD-1810 ("a decision remains valid after a squash merge if the approved content … still match"). |
+| **Core `revision.digest`** (existing) | **Use as the document revision of the node files** (not as the authorization identity: section 4b) | FACT: `contract_v2` returns `revision.digest` and `revision.files` (per file SHA-256) (`contract_operation.rs:97-104`). Example (this review): digest `8bd5e71d…770db` for the 4-node tree `examples/today-accepted`. Also returns `git_head` and `dirty`. Survives a squash merge, because it hashes content, not history. Same idea as AD-1810 ("a decision remains valid after a squash merge if the approved content … still match"). |
 | Git tree hash of the contract tree | Reject | The `.archkeel.json` files lie in many folders. No single tree object holds exactly them. A hash of the whole root tree changes with every source file. |
 | Git blob ids per file | Possible, redundant | Equivalent to the per-file digests; SHA-1 object ids add nothing. |
 | `decided_by` / `approved_by` strings | Reject | Free text. AD-2665: "not identity proof". |
 
 Studio already carries a `contract_revision` table (`src/archkeel/explorer_records.py:18-40`) and AD-3207 requires the write to send the expected revision. So the binding exists for **writes**. It does not exist for **approval**.
+
+## 4b. Two identities (owner qualification 8)
+
+Today one digest does two jobs. The owner asks to separate them.
+
+| | Authorization identity | Document revision |
+|---|---|---|
+| Question it answers | which architecture did a person authorize? | is the file that I hold the current file? |
+| Covers | the **canonical content** of every `.archkeel.json` of the tree: parsed, ordered, without layout and without formatting | **every byte** of every file of the tree: the `.archkeel.json` files and the `.archkeel.layout.json` files |
+| Moving a box | **unchanged** (the layout is a separate file, outside) | changes |
+| Reformatting a file | unchanged (canonical form) | changes |
+| Changing the architecture | changes | changes |
+| **Bound by** | **the Git review**: authorization = this content is on the protected base (rule 2 of section 5) | **the writer**: it sends the expected document revision and refuses to save over a stale one (AD-3207; `explorer_records.py:18-40`) |
+| Exists today | **no** | partly: Core's `revision.digest` hashes the raw bytes of the node files, layout files excluded |
+
+Measured (`evidence/layout-digest.json`, prebuilt Core, 7 node files): the digest is equal with and without a layout file and after a box moves (the layout file is not part of the revision). One node file written in another format (same content) gives a **different** digest. A changed responsibility gives a different digest. So today's digest is a document revision of the node files, and it does not cover layout. The authorization identity needs a canonical form (proposed, in the production-authorization list of PROPOSAL-FOR-APPROVAL.md). Until then a layout move needs no new authorization in the proposal because the layout is outside the node, but the writer cannot see a stale layout file.
 
 ## 5. Minimal design on the existing Git review
 
@@ -66,7 +84,7 @@ Two approvals, kept apart (the owner asked for this):
 
 Rules (HYPOTHESIS, to build):
 
-1. **The agent edits, never approves.** The typed writer (section 6) writes to a working tree on a branch. It writes no approval field. The grammar has no `decided_by` and no `approved_by` (CONTRACT-MINIMAL.md, violations S05 and S21).
+1. **The agent edits, never approves.** The typed writer (section 6) writes to a working tree on a branch. It writes no approval. The grammar keeps `decided_by` as the word `architect` or `agent` (a record, as today); a role word is not proof (AD-2665), and `declarations` keeps the typed window approvals of today. An approval counts only through rule 2 (presence on the protected base). The grammar refuses any other value of `decided_by` (CONTRACT-MINIMAL.md, violation ST05).
 2. **Authorization = presence on the protected base branch.** Core receives the contract bytes of the **base commit** (`git show <base>:<path>` for each node) next to the head. A grant, rule or window entry that also exists in the base revision counts as authorized. One that exists only in the head is "proposed": shown, not applied. A widened entry (changed digest) is proposed again. AD-1810 names this comparison ("M3.3 will show new and widened approvals against the trusted base") but nobody built it.
 3. **The human gate is the protected Git review.** The conditions that must hold are in section 5a. This review sets none of them.
 4. **A window approval is rejected unless** (a) the entry exists in the base revision, (b) the entry digest matches its content, (c) the observed witness equals the reviewed witness. Today only (b) and (c) exist as codes (`DigestChanged`, `WitnessChanged`); the new code replaces `HumanAuthorizationMissing` when (a) holds.

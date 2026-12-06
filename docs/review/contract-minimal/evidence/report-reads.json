@@ -1,0 +1,798 @@
+[
+ {
+  "name": "Cited",
+  "kind": "struct",
+  "defined": "eval/src/violation.rs:320",
+  "files": [
+   "report/src/sections.rs",
+   "report/src/violation_detail.rs"
+  ],
+  "pub_fields": [
+   "possible",
+   "import",
+   "source_module",
+   "target_module",
+   "source_component",
+   "target_component",
+   "evidence"
+  ],
+  "reads": [
+   [
+    "report/src/ruling_rows.rs:92",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:154",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:195",
+    ".source_component"
+   ],
+   [
+    "report/src/ruling_rows.rs:209",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:304",
+    ".evidence"
+   ],
+   [
+    "report/src/html_unknown.rs:117",
+    ".evidence"
+   ]
+  ],
+  "read_count": 95
+ },
+ {
+  "name": "Conformity",
+  "kind": "enum",
+  "defined": "eval/src/decide.rs:31",
+  "files": [
+   "report/src/head.rs",
+   "report/src/ruling.rs"
+  ],
+  "variants": [
+   "Pass",
+   "ConditionalPass",
+   "Unknown",
+   "Fail"
+  ],
+  "reads": [
+   [
+    "report/src/ruling.rs:471",
+    "variant"
+   ]
+  ],
+  "read_count": 1
+ },
+ {
+  "name": "ConstructViolation",
+  "kind": "struct",
+  "defined": "eval/src/violation.rs:197",
+  "files": [
+   "report/src/construct.rs"
+  ],
+  "pub_fields": [
+   "id",
+   "rule",
+   "source",
+   "owner",
+   "construct",
+   "facts",
+   "evidence",
+   "provenance",
+   "selector"
+  ],
+  "reads": [
+   [
+    "report/src/html_frame.rs:216",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:87",
+    ".rule"
+   ],
+   [
+    "report/src/ruling_rows.rs:92",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:105",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:134",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:154",
+    ".evidence"
+   ]
+  ],
+  "read_count": 223
+ },
+ {
+  "name": "CycleStep",
+  "kind": "struct",
+  "defined": "eval/src/violation.rs:276",
+  "files": [
+   "report/src/edge_links.rs",
+   "report/src/explain_cycles.rs",
+   "report/src/violation_detail.rs"
+  ],
+  "pub_fields": [
+   "possible",
+   "from",
+   "to",
+   "from_component",
+   "to_component",
+   "imports",
+   "evidence"
+  ],
+  "reads": [
+   [
+    "report/src/ruling_rows.rs:92",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:154",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:209",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:304",
+    ".evidence"
+   ],
+   [
+    "report/src/html_atlas_levels.rs:203",
+    ".imports"
+   ],
+   [
+    "report/src/html_unknown.rs:117",
+    ".evidence"
+   ]
+  ],
+  "read_count": 95
+ },
+ {
+  "name": "Cyclic",
+  "kind": "struct",
+  "defined": "eval/src/violation.rs:220",
+  "files": [
+   "report/src/explain_cycles.rs",
+   "report/src/sections.rs",
+   "report/src/violation_detail.rs"
+  ],
+  "pub_fields": [
+   "id",
+   "rule",
+   "members",
+   "facts",
+   "evidence",
+   "edges",
+   "path"
+  ],
+  "reads": [
+   [
+    "report/src/html_frame.rs:216",
+    ".id"
+   ],
+   [
+    "report/src/html_frame.rs:243",
+    ".path"
+   ],
+   [
+    "report/src/html_frame.rs:245",
+    ".path"
+   ],
+   [
+    "report/src/ruling_rows.rs:87",
+    ".rule"
+   ],
+   [
+    "report/src/ruling_rows.rs:92",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:105",
+    ".id"
+   ]
+  ],
+  "read_count": 252
+ },
+ {
+  "name": "Decision",
+  "kind": "struct",
+  "defined": "eval/src/verdict.rs:40",
+  "files": [
+   "report/src/report.rs",
+   "report/src/ruling_rows.rs"
+  ],
+  "pub_fields": [],
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "Evaluated",
+  "kind": "struct",
+  "defined": "eval/src/run.rs:159",
+  "files": [
+   "report/src/lib.rs",
+   "report/src/ruling.rs"
+  ],
+  "tuple_or_unit": true,
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "EvidenceOrigin",
+  "kind": "enum",
+  "defined": "eval/src/violation.rs:241",
+  "files": [
+   "report/src/violation_detail.rs"
+  ],
+  "variants": [
+   "Observed",
+   "Declared",
+   "Unspecified"
+  ],
+  "reads": [
+   [
+    "report/src/violation_detail.rs:194",
+    "variant"
+   ],
+   [
+    "report/src/violation_detail.rs:195",
+    "variant"
+   ],
+   [
+    "report/src/violation_detail.rs:196",
+    "variant"
+   ]
+  ],
+  "read_count": 3
+ },
+ {
+  "name": "Inventory",
+  "kind": "struct",
+  "defined": "eval/src/builtin.rs:81",
+  "files": [
+   "report/src/ruling_rows.rs"
+  ],
+  "pub_fields": [
+   "decision",
+   "result",
+   "findings",
+   "complete"
+  ],
+  "reads": [
+   [
+    "report/src/ruling_rows.rs:91",
+    ".result"
+   ],
+   [
+    "report/src/ruling_rows.rs:98",
+    ".decision"
+   ],
+   [
+    "report/src/ruling_rows.rs:124",
+    ".decision"
+   ],
+   [
+    "report/src/ruling_rows.rs:140",
+    ".result"
+   ],
+   [
+    "report/src/ruling_rows.rs:151",
+    ".decision"
+   ],
+   [
+    "report/src/ruling_rows.rs:154",
+    ".result"
+   ]
+  ],
+  "read_count": 26
+ },
+ {
+  "name": "Layered",
+  "kind": "struct",
+  "defined": "eval/src/violation.rs:295",
+  "files": [
+   "report/src/sections.rs",
+   "report/src/violation_detail.rs"
+  ],
+  "pub_fields": [
+   "id",
+   "rule",
+   "receipt",
+   "evidence",
+   "provenance",
+   "source_component",
+   "target_component",
+   "source_layer",
+   "target_layer",
+   "rationale"
+  ],
+  "reads": [
+   [
+    "report/src/html_frame.rs:216",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:87",
+    ".rule"
+   ],
+   [
+    "report/src/ruling_rows.rs:92",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:105",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:134",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:154",
+    ".evidence"
+   ]
+  ],
+  "read_count": 191
+ },
+ {
+  "name": "Outcome",
+  "kind": "struct",
+  "defined": "eval/src/decide.rs:203",
+  "files": [
+   "report/src/edge_links.rs",
+   "report/src/explain.rs",
+   "report/src/ruling.rs",
+   "report/src/ruling_rows.rs",
+   "report/src/sections.rs"
+  ],
+  "pub_fields": [],
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "Published",
+  "kind": "struct",
+  "defined": "eval/src/violation.rs:182",
+  "files": [
+   "report/src/sections.rs"
+  ],
+  "pub_fields": [
+   "id",
+   "rule",
+   "cited",
+   "name",
+   "component"
+  ],
+  "reads": [
+   [
+    "report/src/html_frame.rs:62",
+    ".name"
+   ],
+   [
+    "report/src/html_frame.rs:216",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:87",
+    ".rule"
+   ],
+   [
+    "report/src/ruling_rows.rs:104",
+    ".component"
+   ],
+   [
+    "report/src/ruling_rows.rs:105",
+    ".id"
+   ],
+   [
+    "report/src/ruling_rows.rs:134",
+    ".id"
+   ]
+  ],
+  "read_count": 178
+ },
+ {
+  "name": "RejectedApproval",
+  "kind": "struct",
+  "defined": "eval/src/window_approval.rs:48",
+  "files": [
+   "report/src/rule_publication.rs"
+  ],
+  "pub_fields": [
+   "approval_id",
+   "reason"
+  ],
+  "reads": [
+   [
+    "report/src/ruling_rows.rs:98",
+    ".reason"
+   ],
+   [
+    "report/src/ruling_rows.rs:151",
+    ".reason"
+   ],
+   [
+    "report/src/ruling_rows.rs:206",
+    ".reason"
+   ],
+   [
+    "report/src/html_unknown.rs:121",
+    ".reason"
+   ],
+   [
+    "report/src/html_unknown.rs:142",
+    ".reason"
+   ],
+   [
+    "report/src/html_unknown.rs:232",
+    ".reason"
+   ]
+  ],
+  "read_count": 16
+ },
+ {
+  "name": "RulePremise",
+  "kind": "enum",
+  "defined": "eval/src/decide.rs:85",
+  "files": [
+   "report/src/assumed.rs"
+  ],
+  "variants": [
+   "Declared",
+   "Approved"
+  ],
+  "reads": [
+   [
+    "report/src/assumed.rs:33",
+    "variant"
+   ],
+   [
+    "report/src/assumed.rs:38",
+    "variant"
+   ]
+  ],
+  "read_count": 2
+ },
+ {
+  "name": "RuleResult",
+  "kind": "struct",
+  "defined": "eval/src/decide.rs:77",
+  "files": [
+   "report/src/ruling_rows.rs"
+  ],
+  "pub_fields": [],
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "RunOutcome",
+  "kind": "struct",
+  "defined": "eval/src/run.rs:95",
+  "files": [
+   "report/src/lib.rs",
+   "report/src/report.rs"
+  ],
+  "pub_fields": [],
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "RunPass",
+  "kind": "struct",
+  "defined": "eval/src/run_proof.rs:22",
+  "files": [
+   "report/src/report.rs"
+  ],
+  "pub_fields": [],
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "RunScope",
+  "kind": "enum",
+  "defined": "eval/src/run.rs:19",
+  "files": [
+   "report/src/run_scope.rs",
+   "report/src/topology_projection.rs"
+  ],
+  "variants": [
+   "Complete",
+   "Open"
+  ],
+  "reads": [
+   [
+    "report/src/topology_projection.rs:43",
+    "variant"
+   ],
+   [
+    "report/src/topology_projection.rs:44",
+    "variant"
+   ]
+  ],
+  "read_count": 2
+ },
+ {
+  "name": "RuntimeLoad",
+  "kind": "struct",
+  "defined": "eval/src/builtin.rs:18",
+  "files": [
+   "report/src/ruling_rows.rs"
+  ],
+  "tuple_or_unit": true,
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "Shape",
+  "kind": "struct",
+  "defined": "eval/src/sides.rs:49",
+  "files": [
+   "report/src/explain.rs"
+  ],
+  "pub_fields": [
+   "kind",
+   "direction",
+   "source",
+   "target"
+  ],
+  "reads": [
+   [
+    "report/src/html_frame.rs:37",
+    "pattern/literal"
+   ],
+   [
+    "report/src/html_frame.rs:180",
+    ".kind"
+   ],
+   [
+    "report/src/ruling_rows.rs:122",
+    ".kind"
+   ],
+   [
+    "report/src/html_atlas_levels.rs:68",
+    ".source"
+   ],
+   [
+    "report/src/html_atlas_levels.rs:68",
+    ".target"
+   ],
+   [
+    "report/src/html_atlas_levels.rs:96",
+    ".source"
+   ]
+  ],
+  "read_count": 100
+ },
+ {
+  "name": "UmlDiff",
+  "kind": "struct",
+  "defined": "eval/src/uml_assessment.rs:11",
+  "files": [
+   "report/src/violation_detail.rs"
+  ],
+  "pub_fields": [
+   "subject",
+   "fact",
+   "cause",
+   "evidence"
+  ],
+  "reads": [
+   [
+    "report/src/html_frame.rs:180",
+    ".subject"
+   ],
+   [
+    "report/src/ruling_rows.rs:92",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:154",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:209",
+    ".evidence"
+   ],
+   [
+    "report/src/ruling_rows.rs:304",
+    ".evidence"
+   ],
+   [
+    "report/src/html_unknown.rs:117",
+    ".evidence"
+   ]
+  ],
+  "read_count": 70
+ },
+ {
+  "name": "UmlOutcome",
+  "kind": "enum",
+  "defined": "eval/src/uml.rs:23",
+  "files": [
+   "report/src/ruling_rows.rs"
+  ],
+  "variants": [
+   "Pass",
+   "Fail",
+   "Unknown"
+  ],
+  "reads": [
+   [
+    "report/src/ruling_rows.rs:294",
+    "variant"
+   ],
+   [
+    "report/src/ruling_rows.rs:295",
+    "variant"
+   ],
+   [
+    "report/src/ruling_rows.rs:300",
+    "variant"
+   ]
+  ],
+  "read_count": 3
+ },
+ {
+  "name": "UmlResult",
+  "kind": "struct",
+  "defined": "eval/src/uml.rs:33",
+  "files": [
+   "report/src/ruling_rows.rs"
+  ],
+  "pub_fields": [
+   "comparison",
+   "result"
+  ],
+  "reads": [
+   [
+    "report/src/ruling_rows.rs:91",
+    ".result"
+   ],
+   [
+    "report/src/ruling_rows.rs:140",
+    ".result"
+   ],
+   [
+    "report/src/ruling_rows.rs:154",
+    ".result"
+   ],
+   [
+    "report/src/ruling_rows.rs:209",
+    ".result"
+   ],
+   [
+    "report/src/ruling_rows.rs:211",
+    ".result"
+   ],
+   [
+    "report/src/ruling_rows.rs:293",
+    ".comparison"
+   ]
+  ],
+  "read_count": 10
+ },
+ {
+  "name": "Verdict",
+  "kind": "enum",
+  "defined": "eval/src/verdict.rs:26",
+  "files": [
+   "report/src/lib.rs"
+  ],
+  "variants": [
+   "Pass",
+   "Fail",
+   "Unknown"
+  ],
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "Violation",
+  "kind": "enum",
+  "defined": "eval/src/violation.rs:26",
+  "files": [
+   "report/src/edge_links.rs",
+   "report/src/explain.rs",
+   "report/src/sections.rs",
+   "report/src/violation_detail.rs"
+  ],
+  "variants": [
+   "FileSize",
+   "Unassigned",
+   "NotAllowedChild",
+   "OutsideScope",
+   "Undeclared",
+   "Forbidden",
+   "Peer",
+   "Unrequired"
+  ],
+  "reads": [
+   [
+    "report/src/sections.rs:85",
+    "variant"
+   ],
+   [
+    "report/src/sections.rs:92",
+    "variant"
+   ],
+   [
+    "report/src/sections.rs:107",
+    "variant"
+   ],
+   [
+    "report/src/sections.rs:123",
+    "variant"
+   ],
+   [
+    "report/src/sections.rs:134",
+    "variant"
+   ],
+   [
+    "report/src/sections.rs:146",
+    "variant"
+   ]
+  ],
+  "read_count": 52
+ },
+ {
+  "name": "WindowApprovals",
+  "kind": "struct",
+  "defined": "eval/src/window_approval.rs:57",
+  "files": [
+   "report/src/rule_publication.rs",
+   "report/src/ruling_rows.rs"
+  ],
+  "pub_fields": [],
+  "reads": [],
+  "read_count": 0
+ },
+ {
+  "name": "WindowDecision",
+  "kind": "struct",
+  "defined": "eval/src/window_approval.rs:17",
+  "files": [
+   "report/src/assumed.rs",
+   "report/src/rule_publication.rs",
+   "report/src/ruling.rs"
+  ],
+  "pub_fields": [
+   "premise_id",
+   "decided_by",
+   "authored_by",
+   "approved_by",
+   "pattern_id"
+  ],
+  "reads": [
+   [
+    "report/src/ruling_rows.rs:226",
+    ".pattern_id"
+   ],
+   [
+    "report/src/assumed.rs:40",
+    ".premise_id"
+   ]
+  ],
+  "read_count": 2
+ },
+ {
+  "name": "shape",
+  "kind": "fn",
+  "defined": "eval/src/sides.rs:87",
+  "files": [
+   "report/src/explain.rs"
+  ],
+  "reads": [],
+  "read_count": 0
+ }
+]

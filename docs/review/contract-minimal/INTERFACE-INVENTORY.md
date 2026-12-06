@@ -1,4 +1,6 @@
-# INTERFACE-INVENTORY: the Eval reference case (revision 3)
+# INTERFACE-INVENTORY: the Eval reference case (revision 4)
+
+Revision 4 adds section 7 (the Eval types that `core` and `report` touch: current API versus proposed API, with the code line of each read) and corrects sections 3.2, 3.3 and 4 to the marker-6 grammar. Sections 3.2 and 3.3 describe a **proposed** Eval API (`verify`, `VerifyRequest`). The examples of `PROPOSAL-FOR-APPROVAL.md` declare the **current** API of `a2deb2e0b` (9 operations, section 7.1), because a contract must not run ahead of the code.
 
 REVIEW ONLY. Review artifact, not for merge. Proposal only: nothing here is implemented.
 Provider: crate `archkeel-eval` (`native/eval`). Consumers: `archkeel-core` (`native/core`) and `archkeel-report` (`native/report`).
@@ -140,7 +142,7 @@ Real duties and consumers give two: `verification` (decides; only core may call 
 | Operation | Purpose | Consumers | Parameters | Result | Errors | Status |
 |---|---|---|---|---|---|---|
 | `verification.verify` | Evaluate every rule of the contract tree and decide the run; fold in unused-allowance holds and the empty-rule-set gap | core | `request: VerifyRequest` | `result<Evaluated, optional<RunGap>>` | in the return type (`RunGap`: "could not prove the passing run", `rules.rs:116`) | proposed, blocked (merges `evaluate_verification` and `decide_run`; moves two duties out of core) |
-| `verification.decide-system` | Fold the part verdicts of a system into the system verdict | core (`system.rs:58`) | an iterator of `(Option<Conformity>, Option<Result<(), T>>)` | `SystemOutcome<T>` | none | **implemented, signature not declared**: generic `T` and `impl IntoIterator` have no form in the grammar. Result: UNSUPPORTED, never PASS. |
+| `verification.decide-system` | Fold the part verdicts of a system into the system verdict | core (`system.rs:58`) | an iterator of `(Option<Conformity>, Option<Result<(), T>>)` | `SystemOutcome<T>` | none | **implemented**. The Rust signature is generic (`T`, `impl IntoIterator`). The grammar has no generics (no shown requirement). The example declares the one instantiation that exists: `parts: list<tuple<optional<Conformity>, optional<result<unit, text>>>>` (`core/src/system.rs:58-67`). A second instantiation would need a new declaration, or generics (open decision). If a signature is left undeclared, the gap is a coverage gap, and only Eval can turn it into UNKNOWN (AD-3247); the contract-only test emits no verdict word. |
 | `verification.decide-reach` | Decide which approved windows reach the observed sites; feeds the model | core (`engine.rs:297`) | `contract`, `facts`, `settings` | `TrojanHorses` | none | implemented, verified (signature) |
 | `rules.contract-hygiene` | Report placeholders and unused allowances of the contract text | core | `contract`, `(namespace, sdk)`, `tree?`, `(mounts, index)`, `documents?`, `compares_baseline` | `HygieneRows` | none | implemented. `HygieneRows` has **no public name** (blocked: needs a root re-export) |
 | `rules.shape` | Give the direction and the sides of a rule for the topology | report | `contract`, `rule` | `Shape` | none | implemented, verified (signature) |
@@ -165,14 +167,16 @@ The 3 internal parts' 88 `public` names are not copied: they are crate structure
 
 ## 4. What the non-callable exports need (the 64 percent)
 
-The four flat contracts publish 1,398 names: 811 types, 507 functions, 46 constants, 34 whole modules.
+The four flat contracts publish 1,398 names: 811 types, 507 functions, 46 constants, 34 whole modules. Marker 6 gives each kind its own list, so no kind is excluded from the contract (owner qualification 4).
 
-| Class | Count | What the contract needs | Status |
-|---|---|---|---|
-| callable (operations) | 507 | derived from `provides[].operations[].binding`. `public` is not written. | proposed |
-| types | 811 | **explicit authorization** in `types[]`: id, name, kind, binding (the authorized public name). A structure (`fields`, `values`) only where a consumer reads it. For Eval: 35 types, 1 enumeration (`Conformity`, 4 values), 1 new record. What is *needed* is derived by reach and checked against this list. | proposed, verified in the example |
-| constants | 46 | same authorization needed; **no Eval case** and no grammar yet | blocked (open decision) |
-| whole modules | 34 | the folder is the module; Studio and shell are outside this boundary | open |
+| Class | Count | Grammar (marker 6) | Authorization | Status |
+|---|---|---|---|---|
+| callable (operations) | 507 | `provides[].operations[]`: `name`, optional `signature`, optional `binding` | explicit: the operation is declared | proposed, verified in the examples |
+| types | 811 | `types[]`: `record` (fields), `enumeration` (values; a value can carry fields), `opaque` | explicit; a grant covers the provider's authorized types (CONTRACT-MINIMAL.md section 4) | proposed, verified in the examples |
+| constants | 46 | `constants[]`: `name`, `type`, optional `binding` (example: none in Eval; `archkeel.cli.core_words:CAUSE_FIXES` in the shell is the real case) | explicit | proposed, verified in the schema; no real contract converted |
+| whole modules | 34 (32 are Studio or browser TypeScript) | `modules[]`: a module path, no colon (example: Studio shell) | explicit; a module port is the only place where a module path is a name | proposed, verified in the Studio example |
+
+Real forms of today: Studio and the browser contract publish module paths in `public` (for example `studio.studio.src.shell.ArchitectureTree_x2e_tsx`). The shell publishes `module:Name` items, including constants. 2 of the 50 Eval bindings of revision 2 were module paths (`InsideMount`, `Facts`): marker 6 refuses a module path as the binding of an item.
 
 ## 5. Rules the new contract keeps [implemented]
 
@@ -184,3 +188,72 @@ The four flat contracts publish 1,398 names: 811 types, 507 functions, 46 consta
 - NOT VERIFIED: that `answer_sections` gives the same result after `decide_run` as before it. The code suggests yes (`decide_run` only reads the rows) but I ran no test.
 - NOT VERIFIED: why `NATIVE-PUBLIC-HAS-A-USER` does not report `evaluate_tree`. I did not run the self-check.
 - NOT VERIFIED on `release/5.0`: the code facts are from `a2deb2e0b`.
+
+## 7. The Eval types that `core` and `report` touch: current API versus proposed API
+
+REVIEW ONLY. Added after owner qualification 10 and the follow-up clarification. Commit `a2deb2e0b`, non-test code only.
+Method: every `archkeel_eval::` path in `native/core/src` and `native/report/src` (`evidence/scripts/report_reads.py` collects the names), then the lines that read the type (field, variant, accessor) were read by hand and are listed in the table. A type that a consumer reaches without naming it (through the result of a function or through a variant) is marked **T**. `evidence/scripts/eval_types_table.py` prints the table.
+Limits (stated, not hidden): (1) a read through a local variable of an inferred type is found only where I read the code around the named type; (2) a method call counts as an accessor, and the accessor list is the one that I saw; (3) `report/src` also has local types of the same name (`Shape` in `html_frame.rs:37`, `Inventory` in `explorer.rs:128`): they are not Eval's and are not counted.
+
+### 7.1 Functions
+
+| Consumer | Functions named | Types named | Types reached without a name |
+|---|---|---|---|
+| `core` | 8: `evaluate_verification` (`rules.rs:81`), `decide_run` (`rules.rs:109`), `decide_system` (`system.rs:58`), `decide_reach` (`engine.rs:297`), `static_serving` (`engine.rs:324,329`), `contract_hygiene` (`hygiene.rs:106`), `rule_window_kinds` (`capability.rs:303`), `rule_execution_counts` (`scan.rs:443,447`) | 3: `Conformity`, `RunRows`, `WindowKind` | 5 |
+| `report` | 1: `shape` (`explain.rs:149`) | 26 in production code + `Verdict` in a doc comment = 27 | 3 |
+
+### 7.2 Counts per consumer (type rows of 7.3)
+
+core: touches 8 types; names 3; reaches without naming 5; reads fields or variants 5; accessors only 1; passes or stores only 2
+  report: touches 29 types; names 26; reaches without naming 3; reads fields or variants 21; accessors only 6; passes or stores only 2
+
+Report: of the 26 types named in production code, 18 are read field by field or variant by variant, 6 only through accessor methods, 2 only passed on or stored. Reading through `Violation` and `RunRows` reaches 3 more types (`OversizedFile`, `UnusedItem`, and `RunRows`' fields). The count of 28 in the independent review includes `shape`.
+
+### 7.3 Table (type, current consumers and use, proposed status, coupling change, code line of the read)
+
+Codes: N names it, T reaches it without naming it, F reads fields or variants, A accessor methods, P passes or stores only. A type whose structure a consumer reads is declared with the fields (minimum: the fields read) or with its values; an accessor type is `opaque` and its accessors are authorized with the type (they are not listed).
+
+| Type | Declared form in the example | Core: use and line | Report: use and line | Current API | Proposed status | Coupling change |
+|---|---|---|---|---|---|---|
+| `Violation` | enumeration, 14 values with fields | – | N F `report/src/sections.rs:85-154`, `violation_detail.rs:296-310` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Cited` | record, 7 fields | – | N F `report/src/sections.rs:225,311,340-341` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `CycleStep` | record, 7 fields | – | N F `report/src/violation_detail.rs:74-83` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Cyclic` | record, 7 fields | – | N F `report/src/sections.rs:170` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Layered` | record, 10 fields | – | N F `report/src/sections.rs:283` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Published` | record, 5 fields | – | N F `report/src/sections.rs:218` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `ConstructViolation` | record, 9 fields | – | N F `report/src/construct.rs:11-20` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `OversizedFile` | record, 4 fields | – | T F `report/src/sections.rs:86-90` (via `Violation::FileSize`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `UnusedItem` | record, 7 fields | – | T F `report/src/sections.rs:154`, `violation_detail.rs:310` (via `Violation::UnusedPublic`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `UmlDiff` | record, 4 fields | – | N F `report/src/violation_detail.rs:165-171` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `UmlResult` | record, 2 fields | – | N F `report/src/ruling_rows.rs:293,308` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `UmlOutcome` | enumeration, 3 values with fields | – | N F `report/src/ruling_rows.rs:294-302` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RuntimeLoad` | record, 3 fields | – | N F `report/src/ruling_rows.rs:136-150` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Inventory` | record, 4 fields | – | N F `report/src/ruling_rows.rs:164-199` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `WindowDecision` | record, 2 fields (the two read) | – | N F `report/src/ruling_rows.rs:226`, `assumed.rs:40` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RulePremise` | enumeration, 2 values with fields | – | N F `report/src/assumed.rs:33,38` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `EvidenceOrigin` | enumeration, 3 values | – | N F `report/src/violation_detail.rs:194-196` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RunScope` | enumeration, 2 values (one with a field) | – | N F `report/src/topology_projection.rs:43-44`; re-exported `lib.rs:119` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Shape` | record, 4 fields | – | N F `report/src/explain.rs:149` (destructures all four) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Conformity` | enumeration, 4 values | N F `core/src/system.rs:155` | N F `report/src/ruling.rs:471`; re-exported as `Status` `head.rs:7` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `WindowKind` | enumeration, 8 values | N F `core/src/capability.rs:314,322` (builds the values) | – | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RunRows` | record, 4 fields | N F `core/src/hygiene.rs:170,179`, `rules.rs:90,100,101` | T F `report/src/ruling.rs:323-332` (after `into_parts`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `HygieneRows` | record, 3 fields | T F `core/src/hygiene.rs:114-123` | – | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `SystemOutcome` | record, 3 fields | T F `core/src/system.rs:63-67` | – | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Outcome` | opaque (accessors go with the type) | T A `core/src/hygiene.rs:182` (`unused_allowances`) | N A `report/src/ruling_rows.rs:87-120` (`rule`, `result`, `gap`, `decision`, `violations`, `declared_reach`, `kind`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Decision` | opaque (accessor) | – | N A `report/src/ruling_rows.rs:98` (`reason`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RuleResult` | opaque (accessor) | – | N A `report/src/ruling_rows.rs:92` (`conformity`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RunOutcome` | opaque (accessors) | – | N A `report/src/report.rs:20,25`, `ruling.rs:343-344` (`status`, `pass`, `scope`, `scope_holds`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Evaluated` | opaque (accessor) | T P `core/src/rules.rs:109-116` | N A `report/src/ruling.rs:312` (`into_parts`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `WindowApprovals` | opaque (accessors) | – | N A `report/src/ruling_rows.rs:224`, `rule_publication.rs:57` (`get`, `rejected`) | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RejectedApproval` | opaque | – | N P `report/src/rule_publication.rs:26,57` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RunPass` | opaque | – | N P `report/src/report.rs:24` | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `RunGap` | opaque | T P `core/src/rules.rs:117` (printed with `{:?}`) | – | public in `archkeel-eval` | stays public; declared | unchanged: the code still couples to it |
+| `Verdict` | not declared | – | doc comment only, `report/src/lib.rs:27`; no production use | public in `archkeel-eval` | stays public; not declared (no production coupling) | unchanged: the code still couples to it |
+
+### 7.4 What the table says about the proposal
+
+1. **The proposal removes no type from the contract and changes no code.** Every row says: unchanged coupling, keep the declaration. The 27 Report-facing types stay declared; the earlier example that declared 33 of 35 Eval types opaque is withdrawn.
+2. **The current API and the proposed API differ in the operations only.** Current (`a2deb2e0b`): 9 functions named by `core` and `report`. Proposed by section 3.2: `verify` replaces `evaluate_verification` and `decide_run`; `static_serving` and two test-only functions go. That is a production change (REMAINING-DECISIONS.md, list D). Until the owner adopts it, the examples declare the 9 current operations.
+3. **A shorter declared list is valid only after a code change.** If the owner wants Report to stop reading `Violation`, `Cited`, `Cyclic` and the others, Eval must publish an accessor or a projection (for example one `violation_rows` result). Then Report no longer names the types and the declaration can shrink. Until then the declaration stays.
+4. **Four sum types forced one grammar addition.** `Violation`, `RulePremise`, `RunScope`, `UmlOutcome` are matched by variant and carry data. The enumeration value can carry fields (`Variant`, in the grammar). Without it these four could be declared only as `opaque`, which would hide the read.
+

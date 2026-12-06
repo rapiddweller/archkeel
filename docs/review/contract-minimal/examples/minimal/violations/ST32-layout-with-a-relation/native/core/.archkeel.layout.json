@@ -1,0 +1,9 @@
+{
+  "schema": "archkeel-layout-1",
+  "positions": [
+    {"id": "core", "x": 120, "y": 80},
+    {"id": "eval", "x": 360, "y": 80},
+    {"id": "report", "x": 600, "y": 80}
+  ],
+  "requires": []
+}

@@ -1,0 +1,2922 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Node",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "archkeel-contract-5"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "responsibilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "forbidden_responsibilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "layer": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S"
+    },
+    "public": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$"
+      }
+    },
+    "planned": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$"
+      }
+    },
+    "requires": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "component": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "rationale": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "through": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "component",
+          "rationale"
+        ]
+      }
+    },
+    "scan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NodeDocumentScanScope"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decided_by": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NodeDocumentDecidedBy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "source": {
+                "description": "The paths to measure.",
+                "$ref": "#/$defs/NodeDocumentFileSource"
+              },
+              "max_lines": {
+                "description": "The largest allowed line count.",
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 1
+              },
+              "kind": {
+                "type": "string",
+                "const": "file_size"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "source",
+              "max_lines"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "indirect": {
+                "description": "True when a path of imports through other modules also breaks the rule.",
+                "type": "boolean"
+              },
+              "source": {
+                "description": "The selector of the modules that the rule judges.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "target": {
+                "description": "The selector of the modules that the rule names as the other side.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "include_type_checking": {
+                "description": "True when an import under `TYPE_CHECKING` counts.",
+                "type": "boolean"
+              },
+              "target_symbol": {
+                "description": "The imported name that the rule forbids.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_symbol_only": {
+                "description": "True when the rule reads written names, not inferred receiver types or execution.",
+                "type": "boolean"
+              },
+              "allowed_sources": {
+                "description": "The sources that the rule excepts by prefix.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentSelector",
+                  "pattern": "\\S"
+                },
+                "uniqueItems": true
+              },
+              "source_match": {
+                "description": "Whether the source selector matches by prefix or by exact name.",
+                "$ref": "#/$defs/NodeDocumentSelectorMatch"
+              },
+              "target_match": {
+                "description": "Whether the target selector matches by prefix or by exact name.",
+                "$ref": "#/$defs/NodeDocumentSelectorMatch"
+              },
+              "target_kind": {
+                "description": "Whether the target is a module or an import namespace.",
+                "$ref": "#/$defs/NodeDocumentTargetKind"
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "forbidden_dependency"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "source",
+              "target",
+              "include_type_checking"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "selector": {
+                "description": "The selector of a construct on a receiver.",
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/NodeDocumentConstructSelector"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "description": "The selector of the modules that the rule judges.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "constructs": {
+                "description": "The constructs that the rule names.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentConstructKind",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "allowed_sources": {
+                "description": "The sources that the rule excepts by prefix.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentSelector",
+                  "pattern": "\\S"
+                },
+                "uniqueItems": true
+              },
+              "exact_sources": {
+                "description": "The sources that the rule excepts by exact name.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentSelector",
+                  "pattern": "\\S"
+                },
+                "uniqueItems": true
+              },
+              "allowed_type_ignores": {
+                "description": "The `type: ignore` comments that the rule accepts.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentTypeIgnore"
+                }
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "forbidden_construct"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "source",
+              "constructs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "exact_sources": {
+                "description": "The sources that the rule excepts by exact name.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentSelector",
+                  "pattern": "\\S"
+                },
+                "uniqueItems": true
+              },
+              "dependency": {
+                "description": "The external dependency that the rule names.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "allowed_sources": {
+                "description": "The sources that the rule excepts by prefix.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentSelector",
+                  "pattern": "\\S"
+                },
+                "uniqueItems": true
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "external_dependency_scope"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "dependency"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "source": {
+                "description": "The selector of the modules that the rule judges.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "complete_assignment"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "source"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "allowed_children": {
+                "description": "The children that the root may have.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentSelector"
+                }
+              },
+              "root": {
+                "description": "The root contract.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "root_layout"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "root",
+              "allowed_children"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "source": {
+                "description": "The selector of the modules that the rule judges.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "complete_external_scope"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "source"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "include_type_checking": {
+                "description": "True when an import under `TYPE_CHECKING` counts.",
+                "type": "boolean"
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "complete_requires"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "components": {
+                "description": "The components that the rule names.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentComponentLabel",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "layers": {
+                "description": "The layers from top to bottom.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "layer_order"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "layers"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "components": {
+                "description": "The components that the rule names.",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentComponentLabel",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "kind": {
+                "type": "string",
+                "const": "no_component_cycles"
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "level": {
+                "anyOf": [
+                  {
+                    "description": "The level at which the rule looks for cycles.",
+                    "$ref": "#/$defs/NodeDocumentCycleLevel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "module_object_grants": {
+                "description": "The module objects that the interface may expose.",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentModuleObjectGrant"
+                }
+              },
+              "include_type_checking": {
+                "description": "True when an import under `TYPE_CHECKING` counts.",
+                "type": "boolean"
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "interface_boundary"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "include_type_checking": {
+                "description": "True when an import under `TYPE_CHECKING` counts.",
+                "type": "boolean"
+              },
+              "members": {
+                "description": "The members that the rule names.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentSelector",
+                  "pattern": "\\S"
+                },
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "sibling_isolation"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "members"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "external_users": {
+                "description": "The items that a consumer outside the scan uses, each with its reason.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentExternalUser"
+                }
+              },
+              "source": {
+                "description": "The selector of the modules whose public items the rule judges.",
+                "$ref": "#/$defs/NodeDocumentSelector",
+                "pattern": "\\S"
+              },
+              "item_kinds": {
+                "description": "The kinds of item that the rule judges; empty is every kind.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/NodeDocumentPublicItemKind",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "id": {
+                "description": "The id of the item, unique in the contract.",
+                "$ref": "#/$defs/NodeDocumentItemId",
+                "pattern": "\\S"
+              },
+              "rationale": {
+                "description": "Why the item exists, as the contract states it.",
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "provenance": {
+                "description": "Where the item comes from.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "decided_by": {
+                "description": "Who decided it.",
+                "$ref": "#/$defs/NodeDocumentDecidedBy"
+              },
+              "kind": {
+                "type": "string",
+                "const": "unused_public"
+              }
+            },
+            "required": [
+              "id",
+              "provenance",
+              "kind",
+              "rationale",
+              "decided_by",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "declarations": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NodeDocumentDeclarations"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "responsibilities",
+    "forbidden_responsibilities"
+  ],
+  "$defs": {
+    "NodeDocumentComponentLabel": {
+      "description": "The label of a component. A `requires` entry and a rule name a component by its label.",
+      "type": "string"
+    },
+    "NodeDocumentConstructKind": {
+      "description": "The constructs that `forbidden_construct` names (`ForbiddenConstructKind`).",
+      "oneOf": [
+        {
+          "description": "A call of `getattr`.",
+          "type": "string",
+          "const": "getattr"
+        },
+        {
+          "description": "A call of `hasattr`.",
+          "type": "string",
+          "const": "hasattr"
+        },
+        {
+          "description": "A call of `cast`.",
+          "type": "string",
+          "const": "cast"
+        },
+        {
+          "description": "A call of `eval`.",
+          "type": "string",
+          "const": "eval"
+        },
+        {
+          "description": "A call of `exec`.",
+          "type": "string",
+          "const": "exec"
+        },
+        {
+          "description": "A dynamic import.",
+          "type": "string",
+          "const": "dynamic_import"
+        },
+        {
+          "description": "A `type: ignore` comment.",
+          "type": "string",
+          "const": "type_ignore"
+        },
+        {
+          "description": "An `Any` annotation.",
+          "type": "string",
+          "const": "any_annotation"
+        },
+        {
+          "description": "A body that declares no implementation.",
+          "type": "string",
+          "const": "placeholder_body"
+        },
+        {
+          "description": "An `assert` statement.",
+          "type": "string",
+          "const": "assert"
+        },
+        {
+          "description": "A broad exception handler.",
+          "type": "string",
+          "const": "broad_except"
+        },
+        {
+          "description": "A call of `setattr`.",
+          "type": "string",
+          "const": "setattr"
+        },
+        {
+          "description": "A call of `delattr`.",
+          "type": "string",
+          "const": "delattr"
+        },
+        {
+          "description": "A call of `vars`.",
+          "type": "string",
+          "const": "vars"
+        },
+        {
+          "description": "A use of `__dict__`.",
+          "type": "string",
+          "const": "dunder_dict"
+        },
+        {
+          "description": "A comparison with a string literal.",
+          "type": "string",
+          "const": "string_literal_compare"
+        }
+      ]
+    },
+    "NodeDocumentConstructSelector": {
+      "description": "One nominal receiver and member, with an optional literal operand.",
+      "type": "object",
+      "properties": {
+        "receiver": {
+          "description": "The receiver that the selector reads.",
+          "$ref": "#/$defs/NodeDocumentSelector"
+        },
+        "member": {
+          "description": "The member that the rule reads.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "description": "The role that the rule reads.",
+          "$ref": "#/$defs/NodeDocumentSelectorRole"
+        },
+        "literal": {
+          "description": "The literal that the selector reads.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "receiver",
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentCycleLevel": {
+      "description": "The level at which a cycle rule looks.",
+      "oneOf": [
+        {
+          "description": "The cycles between components.",
+          "type": "string",
+          "const": "component"
+        },
+        {
+          "description": "The cycles between modules.",
+          "type": "string",
+          "const": "module"
+        }
+      ]
+    },
+    "NodeDocumentDecidedBy": {
+      "description": "Who decided a component, an edge or a rule.",
+      "oneOf": [
+        {
+          "description": "The architect decided it.",
+          "type": "string",
+          "const": "architect"
+        },
+        {
+          "description": "An agent decided it.",
+          "type": "string",
+          "const": "agent"
+        }
+      ]
+    },
+    "NodeDocumentDeclarations": {
+      "description": "The declarations. `None` keeps a list that the contract does not name out of the bytes.",
+      "type": "object",
+      "properties": {
+        "trojan_horse_reach": {
+          "description": "The declared reach of each trojan horse site (AD-664); an empty list is not written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentTrojanHorseReach"
+          }
+        },
+        "window_patterns": {
+          "description": "The decisions on finite sets of open windows.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentWindowPattern"
+          }
+        },
+        "premises": {
+          "description": "The premises that the contract declares (AD-764); an empty list is not written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentDeclaredPremise"
+          }
+        },
+        "public_api": {
+          "description": "The names of the public API.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentSelector"
+          }
+        },
+        "public_api_provenance": {
+          "description": "Where the public API comes from.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "compat": {
+          "description": "The entries that stay for compatibility.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentCompat"
+          }
+        },
+        "measurement_budgets": {
+          "description": "The budgets of the measures.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentMeasurementBudget"
+          }
+        },
+        "facade_budgets": {
+          "description": "The budgets of the names of a facade.",
+          "type": [
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/NodeDocumentFacadeBudget"
+          }
+        },
+        "coupling_budgets": {
+          "description": "The budgets of the coupling between two components.",
+          "type": [
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/NodeDocumentCouplingBudget"
+          }
+        },
+        "uml": {
+          "$ref": "#/$defs/NodeDocumentTarget"
+        },
+        "door_reach": {
+          "description": "The declared reach of each trojan horse site (AD-664); an empty list is not written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentTrojanHorseReach"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "NodeDocumentCompat": {
+      "description": "A compatibility module that forwards to its target (`CompatibilityShim`).",
+      "type": "object",
+      "properties": {
+        "module": {
+          "description": "The module that the entry names.",
+          "$ref": "#/$defs/NodeDocumentPackage",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+        },
+        "target": {
+          "description": "The selector of the modules that the rule names as the other side.",
+          "$ref": "#/$defs/NodeDocumentPackage",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+        },
+        "lifetime": {
+          "description": "Whether the entry is permanent or for a migration.",
+          "$ref": "#/$defs/NodeDocumentLifetime"
+        }
+      },
+      "required": [
+        "module",
+        "target",
+        "lifetime"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentCouplingBudget": {
+      "description": "A budget for the names that one component imports from another.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "The selector of the modules that the rule judges.",
+          "$ref": "#/$defs/NodeDocumentComponentLabel",
+          "pattern": "\\S"
+        },
+        "target": {
+          "description": "The selector of the modules that the rule names as the other side.",
+          "$ref": "#/$defs/NodeDocumentComponentLabel",
+          "pattern": "\\S"
+        },
+        "max_names": {
+          "description": "The most names that the budget accepts.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "max_names",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentDeclaredPremise": {
+      "description": "One premise that the contract declares.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The id of the item, unique in the contract.",
+          "$ref": "#/$defs/NodeDocumentItemId"
+        },
+        "name": {
+          "description": "The name of the premise.",
+          "$ref": "#/$defs/NodeDocumentPremiseName"
+        },
+        "rationale": {
+          "description": "Why the premise holds for this project.",
+          "type": "string"
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "rationale",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentExternalUser": {
+      "description": "A public item that a consumer outside the scan uses.",
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "description": "The item as `module:Name`.",
+          "type": "string",
+          "pattern": "^[\\s\\S]+:[\\s\\S]+$"
+        },
+        "consumer": {
+          "description": "Who uses it: a binary, a tool or an API that the scan does not read.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "rationale": {
+          "description": "Why that consumer needs the item.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "symbol",
+        "consumer",
+        "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentFacadeBudget": {
+      "description": "A budget for the names of one facade.",
+      "type": "object",
+      "properties": {
+        "component": {
+          "description": "The component that is required.",
+          "$ref": "#/$defs/NodeDocumentComponentLabel",
+          "pattern": "\\S"
+        },
+        "max_names": {
+          "description": "The most names that the budget accepts.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "component",
+        "max_names",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentFileSource": {
+      "description": "A set of repository-relative Git glob patterns.",
+      "type": "object",
+      "properties": {
+        "include": {
+          "description": "The patterns that select files.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?=[\\s\\S]*\\S)(?!/)(?![\\s\\S]*(?:^|/)\\.{1,2}(?:/|$))(?![\\s\\S]*//)(?![\\s\\S]*\\/$)(?![\\s\\S]*(?:^|/)[^/]*\\*\\*[^/]+(?:/|$))(?![\\s\\S]*(?:^|/)[^/]+\\*\\*[^/]*(?:/|$))[^\\\\:\\u0000?\\[\\]]+$"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "exclude": {
+          "description": "The patterns that remove files from the selected set.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?=[\\s\\S]*\\S)(?!/)(?![\\s\\S]*(?:^|/)\\.{1,2}(?:/|$))(?![\\s\\S]*//)(?![\\s\\S]*\\/$)(?![\\s\\S]*(?:^|/)[^/]*\\*\\*[^/]+(?:/|$))(?![\\s\\S]*(?:^|/)[^/]+\\*\\*[^/]*(?:/|$))[^\\\\:\\u0000?\\[\\]]+$"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "include"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentItemId": {
+      "description": "The id of a contract item: a component or a rule.",
+      "type": "string"
+    },
+    "NodeDocumentLifetime": {
+      "description": "How long a compatibility entry stays.",
+      "oneOf": [
+        {
+          "description": "The entry stays.",
+          "type": "string",
+          "const": "permanent"
+        },
+        {
+          "description": "The entry stays until a migration ends.",
+          "type": "string",
+          "const": "migration"
+        }
+      ]
+    },
+    "NodeDocumentMeasurementBudget": {
+      "description": "A budget for one measure.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The name as written.",
+          "$ref": "#/$defs/NodeDocumentBudgetName"
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "name",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentBudgetName": {
+      "description": "The name of a measure budget.",
+      "oneOf": [
+        {
+          "description": "The edges that lie in a cycle.",
+          "type": "string",
+          "const": "cycle_edges"
+        },
+        {
+          "description": "The imports of a private name across components.",
+          "type": "string",
+          "const": "private_crossings"
+        },
+        {
+          "description": "The positions without a type.",
+          "type": "string",
+          "const": "typing_positions"
+        },
+        {
+          "description": "The calls with no proven target.",
+          "type": "string",
+          "const": "calls_unresolved"
+        },
+        {
+          "description": "The accesses to a private member that no type proves.",
+          "type": "string",
+          "const": "untyped_private_accesses"
+        },
+        {
+          "description": "The positions that the collector does not read.",
+          "type": "string",
+          "const": "unknown_positions"
+        }
+      ]
+    },
+    "NodeDocumentModuleObjectGrant": {
+      "description": "One exact caller module can import one exact module object.",
+      "type": "object",
+      "properties": {
+        "source_module": {
+          "description": "The module that holds the import.",
+          "$ref": "#/$defs/NodeDocumentSelector"
+        },
+        "target_module": {
+          "description": "The module that the import reaches.",
+          "$ref": "#/$defs/NodeDocumentSelector"
+        }
+      },
+      "required": [
+        "source_module",
+        "target_module"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentPackage": {
+      "description": "A package or a module that a component owns: dotted names.",
+      "type": "string"
+    },
+    "NodeDocumentPremiseName": {
+      "description": "A premise that a contract can declare by name. A new premise is a new variant, with its word\nhere and the place that reads it in the model.",
+      "oneOf": [
+        {
+          "description": "No code of the run changes a module of the standard library of the language (#1538).",
+          "type": "string",
+          "const": "standard_library_unchanged"
+        },
+        {
+          "description": "The compiler type-reach facts of the pinned toolchain prove that no body can run an impl (AD-1047).",
+          "type": "string",
+          "const": "rust_type_reach"
+        },
+        {
+          "description": "The code that a declared user-code site runs is user input, not a module of the product: it\nadds no product edge and changes no product module, no `sys.modules` entry, no import hook\nand no builtin (#2239, AD-1620).",
+          "type": "string",
+          "const": "user_code_outside_product"
+        },
+        {
+          "description": "Each scanned HTML page is served statically from its own directory.",
+          "type": "string",
+          "const": "static_pages_served_from_their_directory"
+        }
+      ]
+    },
+    "NodeDocumentPublicItemKind": {
+      "description": "The kind of a public item, as the symbol facts name it.",
+      "oneOf": [
+        {
+          "description": "A function at module level.",
+          "type": "string",
+          "const": "function"
+        },
+        {
+          "description": "A class, a struct, an enum or a trait.",
+          "type": "string",
+          "const": "class"
+        },
+        {
+          "description": "A constant.",
+          "type": "string",
+          "const": "constant"
+        },
+        {
+          "description": "A constant with a value that is known statically (a Rust `static`).",
+          "type": "string",
+          "const": "static_constant"
+        },
+        {
+          "description": "A type alias.",
+          "type": "string",
+          "const": "type_alias"
+        },
+        {
+          "description": "A name binding.",
+          "type": "string",
+          "const": "binding"
+        },
+        {
+          "description": "An alias of another name.",
+          "type": "string",
+          "const": "alias"
+        },
+        {
+          "description": "A binding that is set at run time.",
+          "type": "string",
+          "const": "dynamic_binding"
+        },
+        {
+          "description": "A macro.",
+          "type": "string",
+          "const": "macro"
+        }
+      ]
+    },
+    "NodeDocumentScanScope": {
+      "description": "The scan settings of one measurement boundary.",
+      "type": "object",
+      "properties": {
+        "language": {
+          "description": "The stated language. Collect validates its vocabulary when it uses this scope.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "roots": {
+          "description": "The repository-relative source roots.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:\\.|(?=[\\s\\S]*\\S)(?!/)(?![\\s\\S]*(?:^|/)\\.{1,2}(?:/|$))(?![\\s\\S]*//)(?![\\s\\S]*\\/$)[^\\\\:\\u0000]+)$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "namespace": {
+          "description": "The stated namespace.",
+          "type": "string"
+        },
+        "tsconfig": {
+          "description": "The repository-relative TypeScript configuration, when stated.",
+          "type": "string",
+          "pattern": "^(?=[\\s\\S]*\\S)(?!/)(?![\\s\\S]*(?:^|/)\\.{1,2}(?:/|$))(?![\\s\\S]*//)(?![\\s\\S]*\\/$)[^\\\\:\\u0000]+$"
+        }
+      },
+      "required": [
+        "language",
+        "roots",
+        "namespace"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentSelector": {
+      "description": "A module selector of a rule or of an interface: a prefix, an exact module or `module:Name`.",
+      "type": "string"
+    },
+    "NodeDocumentSelectorMatch": {
+      "description": "How a selector matches a name.",
+      "oneOf": [
+        {
+          "description": "The selector matches the name and what is below it.",
+          "type": "string",
+          "const": "prefix"
+        },
+        {
+          "description": "The selector matches the name only.",
+          "type": "string",
+          "const": "exact"
+        }
+      ]
+    },
+    "NodeDocumentSelectorRole": {
+      "description": "The role of a construct selector.",
+      "oneOf": [
+        {
+          "description": "A read.",
+          "type": "string",
+          "const": "read"
+        },
+        {
+          "description": "A write.",
+          "type": "string",
+          "const": "write"
+        },
+        {
+          "description": "A call.",
+          "type": "string",
+          "const": "call"
+        },
+        {
+          "description": "A reflection call.",
+          "type": "string",
+          "const": "reflect"
+        },
+        {
+          "description": "A constructor call.",
+          "type": "string",
+          "const": "constructor"
+        },
+        {
+          "description": "A type test.",
+          "type": "string",
+          "const": "type_probe"
+        },
+        {
+          "description": "An equality test.",
+          "type": "string",
+          "const": "equality"
+        },
+        {
+          "description": "A membership test.",
+          "type": "string",
+          "const": "membership"
+        },
+        {
+          "description": "A pattern match.",
+          "type": "string",
+          "const": "match"
+        },
+        {
+          "description": "A `startswith` test.",
+          "type": "string",
+          "const": "startswith"
+        },
+        {
+          "description": "An `endswith` test.",
+          "type": "string",
+          "const": "endswith"
+        }
+      ]
+    },
+    "NodeDocumentTarget": {
+      "description": "The UML Target of a contract.",
+      "type": "object",
+      "properties": {
+        "entities": {
+          "description": "The entities that the target declares.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentEntity"
+          }
+        },
+        "relationships": {
+          "description": "The relationships that the target declares.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentRelationship"
+          }
+        },
+        "scopes": {
+          "description": "The scopes that the target declares.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentTargetScope"
+          }
+        },
+        "schema_version": {
+          "description": "The version of the graph schema.",
+          "$ref": "#/$defs/NodeDocumentGraphSchemaVersion"
+        }
+      },
+      "required": [
+        "schema_version"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentEntity": {
+      "description": "One element of the Target: a component, a classifier, an operation or another kind.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The id of the entity.",
+          "$ref": "#/$defs/NodeDocumentItemId",
+          "pattern": "\\S"
+        },
+        "kind": {
+          "description": "The kind of the entity.",
+          "$ref": "#/$defs/NodeDocumentEntityKind"
+        },
+        "qualified_name": {
+          "description": "The qualified name of the symbol.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "language": {
+          "description": "The language of the element.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "parent_id": {
+          "description": "The id of the parent element.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeDocumentItemId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "pattern": "\\S"
+        },
+        "visibility": {
+          "description": "The visibility of the member.",
+          "$ref": "#/$defs/NodeDocumentVisibility"
+        },
+        "signature": {
+          "description": "The signature of the callable.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeDocumentSignature"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "annotation": {
+          "description": "The annotation as written.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        },
+        "modifiers": {
+          "description": "The modifiers of the element.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentModifierKind",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "presence": {
+          "description": "Whether the element is defined, referenced or planned.",
+          "$ref": "#/$defs/NodeDocumentPresenceKind"
+        },
+        "responsibilities": {
+          "description": "What the element is responsible for.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "evidence_ids": {
+          "description": "The ids of the evidence that backs the item.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "record_ids": {
+          "description": "The ids of the fact records that back the item.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "definition_contexts": {
+          "description": "The places where the element is defined.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentDefinitionContext"
+          }
+        },
+        "initializer": {
+          "description": "The initializer as written.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        },
+        "file_path": {
+          "description": "The file that holds the element.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "qualified_name",
+        "language"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentDefinitionContext": {
+      "description": "One statement that holds a definition.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "The kind of the statement.",
+          "$ref": "#/$defs/NodeDocumentDefinitionContextKind"
+        },
+        "branch": {
+          "description": "The branch of the statement.",
+          "$ref": "#/$defs/NodeDocumentDefinitionBranchKind"
+        },
+        "evidence_ids": {
+          "description": "The ids of the evidence that backs the item.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentItemId"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "branch",
+        "evidence_ids"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentDefinitionBranchKind": {
+      "description": "The branch of a statement that holds a definition.",
+      "oneOf": [
+        {
+          "description": "The body.",
+          "type": "string",
+          "const": "body"
+        },
+        {
+          "description": "The `else` branch.",
+          "type": "string",
+          "const": "else"
+        },
+        {
+          "description": "An exception handler.",
+          "type": "string",
+          "const": "handler"
+        },
+        {
+          "description": "The `finally` branch.",
+          "type": "string",
+          "const": "finally"
+        },
+        {
+          "description": "A `case` branch.",
+          "type": "string",
+          "const": "case"
+        }
+      ]
+    },
+    "NodeDocumentDefinitionContextKind": {
+      "description": "The statement that holds a definition.",
+      "oneOf": [
+        {
+          "description": "An `if` statement.",
+          "type": "string",
+          "const": "if"
+        },
+        {
+          "description": "A `for` statement.",
+          "type": "string",
+          "const": "for"
+        },
+        {
+          "description": "An `async for` statement.",
+          "type": "string",
+          "const": "async_for"
+        },
+        {
+          "description": "A `while` statement.",
+          "type": "string",
+          "const": "while"
+        },
+        {
+          "description": "A `try` statement.",
+          "type": "string",
+          "const": "try"
+        },
+        {
+          "description": "A `try` statement with `except*`.",
+          "type": "string",
+          "const": "try_star"
+        },
+        {
+          "description": "A `with` statement.",
+          "type": "string",
+          "const": "with"
+        },
+        {
+          "description": "An `async with` statement.",
+          "type": "string",
+          "const": "async_with"
+        },
+        {
+          "description": "A `match` statement.",
+          "type": "string",
+          "const": "match"
+        }
+      ]
+    },
+    "NodeDocumentEntityKind": {
+      "description": "The kind of an entity of the target model.",
+      "oneOf": [
+        {
+          "description": "A component.",
+          "type": "string",
+          "const": "component"
+        },
+        {
+          "description": "A package.",
+          "type": "string",
+          "const": "package"
+        },
+        {
+          "description": "A module.",
+          "type": "string",
+          "const": "module"
+        },
+        {
+          "description": "A class.",
+          "type": "string",
+          "const": "class"
+        },
+        {
+          "description": "An interface.",
+          "type": "string",
+          "const": "interface"
+        },
+        {
+          "description": "An enum.",
+          "type": "string",
+          "const": "enum"
+        },
+        {
+          "description": "A mixin.",
+          "type": "string",
+          "const": "mixin"
+        },
+        {
+          "description": "A literal of an enum.",
+          "type": "string",
+          "const": "enum_literal"
+        },
+        {
+          "description": "A method.",
+          "type": "string",
+          "const": "method"
+        },
+        {
+          "description": "A function.",
+          "type": "string",
+          "const": "function"
+        },
+        {
+          "description": "An attribute.",
+          "type": "string",
+          "const": "attribute"
+        },
+        {
+          "description": "A type alias.",
+          "type": "string",
+          "const": "type_alias"
+        },
+        {
+          "description": "A constant.",
+          "type": "string",
+          "const": "constant"
+        },
+        {
+          "description": "A macro.",
+          "type": "string",
+          "const": "macro"
+        },
+        {
+          "description": "A binding.",
+          "type": "string",
+          "const": "binding"
+        },
+        {
+          "description": "A symbol of another kind.",
+          "type": "string",
+          "const": "symbol"
+        }
+      ]
+    },
+    "NodeDocumentGraphSchemaVersion": {
+      "description": "The version of the graph schema. Its order is the order of the schema evolution.",
+      "oneOf": [
+        {
+          "description": "Graph schema 1.0.0.",
+          "type": "string",
+          "const": "1.0.0"
+        },
+        {
+          "description": "Graph schema 1.1.0.",
+          "type": "string",
+          "const": "1.1.0"
+        },
+        {
+          "description": "Graph schema 1.2.0.",
+          "type": "string",
+          "const": "1.2.0"
+        },
+        {
+          "description": "Graph schema 1.3.0.",
+          "type": "string",
+          "const": "1.3.0"
+        }
+      ]
+    },
+    "NodeDocumentModifierKind": {
+      "description": "A modifier of an element.",
+      "oneOf": [
+        {
+          "description": "Abstract.",
+          "type": "string",
+          "const": "abstract"
+        },
+        {
+          "description": "Static.",
+          "type": "string",
+          "const": "static"
+        },
+        {
+          "description": "Of the class.",
+          "type": "string",
+          "const": "class"
+        },
+        {
+          "description": "Asynchronous.",
+          "type": "string",
+          "const": "async"
+        },
+        {
+          "description": "Frozen.",
+          "type": "string",
+          "const": "frozen"
+        },
+        {
+          "description": "A mixin.",
+          "type": "string",
+          "const": "mixin"
+        }
+      ]
+    },
+    "NodeDocumentPresenceKind": {
+      "description": "Whether an element exists.",
+      "oneOf": [
+        {
+          "description": "The code defines it.",
+          "type": "string",
+          "const": "defined"
+        },
+        {
+          "description": "The code only refers to it.",
+          "type": "string",
+          "const": "referenced"
+        },
+        {
+          "description": "The contract plans it.",
+          "type": "string",
+          "const": "planned"
+        },
+        {
+          "description": "Not stated.",
+          "type": "string",
+          "const": "unspecified"
+        }
+      ]
+    },
+    "NodeDocumentRelationship": {
+      "description": "One relationship of the Target.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The id of the item, unique in the contract.",
+          "$ref": "#/$defs/NodeDocumentItemId",
+          "pattern": "\\S"
+        },
+        "kind": {
+          "description": "The kind of the relationship.",
+          "$ref": "#/$defs/NodeDocumentRelationshipKind"
+        },
+        "source_id": {
+          "description": "The id of the element where the relationship starts.",
+          "$ref": "#/$defs/NodeDocumentItemId",
+          "pattern": "\\S"
+        },
+        "target_id": {
+          "description": "The id of the element where the relationship ends.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeDocumentItemId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "pattern": "\\S"
+        },
+        "resolution": {
+          "description": "How far the relationship is resolved.",
+          "$ref": "#/$defs/NodeDocumentResolutionKind"
+        },
+        "candidate_ids": {
+          "description": "The ids of the targets that the item can resolve to.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "expression": {
+          "description": "The expression as written.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        },
+        "evidence_ids": {
+          "description": "The ids of the evidence that backs the item.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "record_ids": {
+          "description": "The ids of the fact records that back the item.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentItemId",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "candidate_count": {
+          "description": "How many targets the item can resolve to.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "candidates_truncated": {
+          "description": "True when the list of candidates is cut.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Why it holds or fails.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        },
+        "through": {
+          "description": "The selectors that the import must pass through.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentSelector",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "decided_by": {
+          "description": "Who decided it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeDocumentDecidedBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source_id"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentRelationshipKind": {
+      "description": "The kind of a relationship between two entities.",
+      "oneOf": [
+        {
+          "description": "The source imports the target.",
+          "type": "string",
+          "const": "imports"
+        },
+        {
+          "description": "The source calls the target.",
+          "type": "string",
+          "const": "calls"
+        },
+        {
+          "description": "The source refers to the target.",
+          "type": "string",
+          "const": "references"
+        },
+        {
+          "description": "The source inherits from the target.",
+          "type": "string",
+          "const": "inherits"
+        },
+        {
+          "description": "The source realizes the target.",
+          "type": "string",
+          "const": "realizes"
+        },
+        {
+          "description": "The source mixes in the target.",
+          "type": "string",
+          "const": "mixes_in"
+        },
+        {
+          "description": "The source creates the target.",
+          "type": "string",
+          "const": "creates"
+        },
+        {
+          "description": "The source is an instance of the target.",
+          "type": "string",
+          "const": "instance_of"
+        },
+        {
+          "description": "The source owns the target.",
+          "type": "string",
+          "const": "owns"
+        },
+        {
+          "description": "The source requires the target.",
+          "type": "string",
+          "const": "requires"
+        },
+        {
+          "description": "The source publishes the target.",
+          "type": "string",
+          "const": "publishes"
+        }
+      ]
+    },
+    "NodeDocumentResolutionKind": {
+      "description": "How far a relationship is resolved.",
+      "oneOf": [
+        {
+          "description": "The target is proven.",
+          "type": "string",
+          "const": "resolved"
+        },
+        {
+          "description": "The target is partly proven.",
+          "type": "string",
+          "const": "partial"
+        },
+        {
+          "description": "No target is proven.",
+          "type": "string",
+          "const": "unresolved"
+        },
+        {
+          "description": "The relationship needs no resolution.",
+          "type": "string",
+          "const": "not_applicable"
+        }
+      ]
+    },
+    "NodeDocumentSignature": {
+      "description": "The signature of a callable.",
+      "type": "object",
+      "properties": {
+        "parameters": {
+          "description": "The parameters that the rule names.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentParameter"
+          }
+        },
+        "returns": {
+          "description": "The return annotation as written.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "NodeDocumentParameter": {
+      "description": "One parameter of a callable.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The name as written.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "annotation": {
+          "description": "The annotation as written.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        },
+        "kind": {
+          "description": "The kind of the parameter.",
+          "$ref": "#/$defs/NodeDocumentParameterKind"
+        },
+        "default": {
+          "description": "The default value as written.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_known": {
+          "description": "True when the default is read.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentParameterKind": {
+      "description": "The kind of a parameter.",
+      "oneOf": [
+        {
+          "description": "Positional only.",
+          "type": "string",
+          "const": "positional_only"
+        },
+        {
+          "description": "Positional or keyword.",
+          "type": "string",
+          "const": "positional"
+        },
+        {
+          "description": "Keyword only.",
+          "type": "string",
+          "const": "keyword_only"
+        },
+        {
+          "description": "Collects extra positional arguments.",
+          "type": "string",
+          "const": "varargs"
+        },
+        {
+          "description": "Collects extra keyword arguments.",
+          "type": "string",
+          "const": "kwargs"
+        },
+        {
+          "description": "Not known.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "NodeDocumentTargetKind": {
+      "description": "What the target of a dependency rule is.",
+      "oneOf": [
+        {
+          "description": "A module.",
+          "type": "string",
+          "const": "module"
+        },
+        {
+          "description": "The namespace that an import binds.",
+          "type": "string",
+          "const": "import_namespace"
+        }
+      ]
+    },
+    "NodeDocumentTargetScope": {
+      "description": "A completeness scope of the Target.",
+      "type": "object",
+      "properties": {
+        "scope_id": {
+          "description": "The id of the scope.",
+          "$ref": "#/$defs/NodeDocumentItemId",
+          "pattern": "\\S"
+        },
+        "mode": {
+          "description": "Whether the scope is open or closed.",
+          "$ref": "#/$defs/NodeDocumentCompletenessMode"
+        },
+        "rationale": {
+          "description": "Why the item exists, as the contract states it.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "entity_kinds": {
+          "description": "The entity kinds that the scope covers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentEntityKind",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "relationship_kinds": {
+          "description": "The relationship kinds that the scope covers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentRelationshipKind",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "scope_id",
+        "mode",
+        "rationale",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentCompletenessMode": {
+      "description": "Whether a scope lists every element.",
+      "oneOf": [
+        {
+          "description": "Other elements may exist.",
+          "type": "string",
+          "const": "open"
+        },
+        {
+          "description": "No other element exists.",
+          "type": "string",
+          "const": "closed"
+        }
+      ]
+    },
+    "NodeDocumentTrojanHorseReach": {
+      "description": "The declared reach of one trojan horse site.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The id of the item, unique in the contract.",
+          "$ref": "#/$defs/NodeDocumentItemId"
+        },
+        "module": {
+          "description": "The module that holds the trojan horse.",
+          "$ref": "#/$defs/NodeDocumentPackage"
+        },
+        "trojan_horse": {
+          "description": "The form of the trojan horse, as the collector words it (`eval`, `loader`, ...). A record\nnames its site by this or by `name`, not by both; empty when `name` names it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The qualified name that the collector prints for the site (`pickle.load`,\n`__self__`). Contract 3.20.0 (AD-1052).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count": {
+          "description": "Historical count of matching sites (contract 3.20.0). Kept for canonical reads;\nevaluation refuses declarations that use it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "line": {
+          "description": "The line of the site, counted from 1. With a `scope` it is only a hint (AD-1480): the site\nis named by its module, form or name, and scope.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "scope": {
+          "description": "The dotted names of the classes and functions that hold the site; empty text is the\nmodule level.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "statement": {
+          "description": "The hash of the statement that holds the site, as the collector states it (AD-1480).\nThe record applies only while the code of the site hashes the same. Contract 3.20.0.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "loads": {
+          "description": "The module prefixes that the trojan horse may import.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/NodeDocumentPackage"
+          }
+        },
+        "changes": {
+          "description": "The module prefixes whose names the trojan horse may change.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentPackage"
+          }
+        },
+        "user_code": {
+          "description": "The site runs user input, not a module of the product (contract 3.23.0, #2239). The\npremise `user_code_outside_product` must be declared. `loads` is absent and `changes`\nis empty: the code adds no product edge and changes no product module.",
+          "type": "boolean"
+        },
+        "rationale": {
+          "description": "Why the reach holds.",
+          "type": "string"
+        },
+        "covers": {
+          "description": "The module prefixes whose modules may reach the name that the site binds. Without it, a\nmodule that can reach the name refuses the declaration. Contract 3.20.0 (AD-1056).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentPackage"
+          }
+        },
+        "provenance": {
+          "description": "Where the item comes from.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "door": {
+          "description": "The form of the trojan horse, as the collector words it (`eval`, `loader`, ...). A record\nnames its site by this or by `name`, not by both; empty when `name` names it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "module",
+        "rationale",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentTypeIgnore": {
+      "description": "One allowed suppression: its scope, line, statement and exact tag.",
+      "type": "object",
+      "properties": {
+        "qualified_name": {
+          "description": "The qualified name of the symbol.",
+          "$ref": "#/$defs/NodeDocumentSelector"
+        },
+        "line": {
+          "description": "The line of the statement.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "statement": {
+          "description": "The statement as written.",
+          "type": "string"
+        },
+        "tag": {
+          "description": "The exact tag of the comment.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "qualified_name",
+        "line",
+        "statement",
+        "tag"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentVisibility": {
+      "description": "The visibility of an element and why it holds.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "How visible the element is.",
+          "$ref": "#/$defs/NodeDocumentVisibilityKind"
+        },
+        "basis": {
+          "description": "Why the element has this visibility.",
+          "$ref": "#/$defs/NodeDocumentVisibilityBasis"
+        },
+        "spelling": {
+          "description": "The name as written, which can decide the visibility.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "NodeDocumentVisibilityBasis": {
+      "description": "Why an element has its visibility.",
+      "oneOf": [
+        {
+          "description": "The language fixes it.",
+          "type": "string",
+          "const": "language"
+        },
+        {
+          "description": "A naming convention sets it.",
+          "type": "string",
+          "const": "convention"
+        },
+        {
+          "description": "The contract declares it.",
+          "type": "string",
+          "const": "declared"
+        },
+        {
+          "description": "Not known.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "NodeDocumentVisibilityKind": {
+      "description": "How visible an element is.",
+      "oneOf": [
+        {
+          "description": "Public.",
+          "type": "string",
+          "const": "public"
+        },
+        {
+          "description": "Private.",
+          "type": "string",
+          "const": "private"
+        },
+        {
+          "description": "Protected.",
+          "type": "string",
+          "const": "protected"
+        },
+        {
+          "description": "Visible in the package.",
+          "type": "string",
+          "const": "package"
+        },
+        {
+          "description": "Not known.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "NodeDocumentWindowPattern": {
+      "description": "One reviewed decision for an individual operation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The unique contract item ID.",
+          "$ref": "#/$defs/NodeDocumentItemId"
+        },
+        "premise_id": {
+          "description": "The ID this entry declares for the premise that it states.",
+          "$ref": "#/$defs/NodeDocumentItemId"
+        },
+        "window_kind": {
+          "description": "The kind of the operation.",
+          "$ref": "#/$defs/NodeDocumentWindowKind"
+        },
+        "site": {
+          "description": "The one reviewed operation.",
+          "$ref": "#/$defs/NodeDocumentReviewedSite"
+        },
+        "decided_by": {
+          "description": "The role that made the decision.",
+          "$ref": "#/$defs/NodeDocumentDecidedBy"
+        },
+        "approved_by": {
+          "description": "The reviewer who approved the decision.",
+          "type": "string"
+        },
+        "authored_by": {
+          "description": "The role that authored the decision.",
+          "$ref": "#/$defs/NodeDocumentDecidedBy"
+        },
+        "rationale": {
+          "description": "The premise, in words.",
+          "type": "string"
+        },
+        "entry_digest": {
+          "description": "The recorded digest of the entry and premise.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "premise_id",
+        "window_kind",
+        "site",
+        "decided_by",
+        "approved_by",
+        "authored_by",
+        "rationale",
+        "entry_digest"
+      ]
+    },
+    "NodeDocumentReviewedSite": {
+      "description": "The written location and witness of one operation.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The repository path of the site.",
+          "type": "string"
+        },
+        "witness": {
+          "description": "The reviewed operation and effect.",
+          "$ref": "#/$defs/NodeDocumentOperationWitness"
+        },
+        "caller": {
+          "description": "The compiler or collector identity of the enclosing callable.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "witness",
+        "caller"
+      ]
+    },
+    "NodeDocumentOperationWitness": {
+      "description": "A runtime operation measured at a site.",
+      "oneOf": [
+        {
+          "description": "One observed operation and its content anchor.",
+          "type": "object",
+          "properties": {
+            "exact_operation": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor.",
+                  "type": "string"
+                },
+                "digest": {
+                  "description": "The digest of the normalized operation.",
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "anchor",
+                "digest"
+              ]
+            }
+          },
+          "required": [
+            "exact_operation"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "One observed Python writer and the modules it names, if known.",
+          "type": "object",
+          "properties": {
+            "python_writer": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The observed writer's content anchor.",
+                  "type": "string"
+                },
+                "statement": {
+                  "description": "The token-normalized statement at the writer.",
+                  "type": "string"
+                },
+                "modules": {
+                  "description": "The sorted modules whose symbols the writer can change.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "anchor",
+                "statement",
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "python_writer"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NodeDocumentWindowKind": {
+      "description": "One kind of window. A kind without a live witness cannot be accepted.",
+      "oneOf": [
+        {
+          "description": "A dynamic import with no proved fixed target.",
+          "type": "string",
+          "const": "dynamic_import"
+        },
+        {
+          "description": "A Python runtime effect.",
+          "type": "string",
+          "const": "python_runtime"
+        },
+        {
+          "description": "Another TypeScript runtime effect.",
+          "type": "string",
+          "const": "typescript_runtime"
+        },
+        {
+          "description": "A Dart mirror operation.",
+          "type": "string",
+          "const": "dart_mirror"
+        },
+        {
+          "description": "A Dart isolate operation.",
+          "type": "string",
+          "const": "dart_isolate"
+        },
+        {
+          "description": "An exact Rust compiler-observed indirect call site.",
+          "type": "string",
+          "const": "rust_dispatch"
+        },
+        {
+          "description": "An import-system operation in Python.",
+          "type": "string",
+          "const": "python_import_system"
+        },
+        {
+          "description": "A written Python module namespace change.",
+          "type": "string",
+          "const": "python_writer"
+        },
+        {
+          "description": "An outside TypeScript script that writes globals.",
+          "type": "string",
+          "const": "typescript_outside_script"
+        }
+      ]
+    }
+  }
+}

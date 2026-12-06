@@ -1,0 +1,4 @@
+{
+ "valid tree as written (marker 6)": "refused: [invalid_node] \".archkeel.json\": contract generation is not supported; expected schema \"archkeel-contract-5\"",
+ "only the part that exists today (marker 5, new keys removed)": "completed"
+}

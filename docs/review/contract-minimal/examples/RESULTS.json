@@ -1,0 +1,628 @@
+{
+ "minimal": {
+  "structural": [
+   {
+    "id": "ST01-stored-path",
+    "expected": "additionalProperties at path",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at path"
+   },
+   {
+    "id": "ST02-stored-parent",
+    "expected": "additionalProperties at parent",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at parent"
+   },
+   {
+    "id": "ST03-public-is-derived",
+    "expected": "additionalProperties at public",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at public"
+   },
+   {
+    "id": "ST04-packages-are-derived",
+    "expected": "additionalProperties at packages",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at packages"
+   },
+   {
+    "id": "ST05-decided-by-not-in-the-enum",
+    "expected": "enum at decided_by",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "enum at decided_by"
+   },
+   {
+    "id": "ST06-missing-id",
+    "expected": "required at id",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "required at id"
+   },
+   {
+    "id": "ST07-old-marker",
+    "expected": "enum at schema",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "enum at schema"
+   },
+   {
+    "id": "ST08-id-not-a-slug",
+    "expected": "pattern at id",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at id"
+   },
+   {
+    "id": "ST09-rules-only-in-root",
+    "expected": "additionalProperties at rules",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at rules"
+   },
+   {
+    "id": "ST10-scan-only-in-root",
+    "expected": "additionalProperties at scan",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at scan"
+   },
+   {
+    "id": "ST11-interface-without-operation",
+    "expected": "minItems at operations",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "minItems at operations"
+   },
+   {
+    "id": "ST12-type-written-as-source-text",
+    "expected": "pattern at type",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "anyOf at type"
+   },
+   {
+    "id": "ST13-unknown-type-form",
+    "expected": "additionalProperties at set",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "anyOf at type"
+   },
+   {
+    "id": "ST14-observed-id-in-a-type",
+    "expected": "additionalProperties at definition_id",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "anyOf at type"
+   },
+   {
+    "id": "ST15-tuple-of-one",
+    "expected": "minItems at tuple",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "anyOf at type"
+   },
+   {
+    "id": "ST16-half-signature",
+    "expected": "required at returns",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "required at returns"
+   },
+   {
+    "id": "ST17-operation-name-not-a-code-name",
+    "expected": "pattern at name",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at name"
+   },
+   {
+    "id": "ST18-record-without-fields",
+    "expected": "required at fields",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at types"
+   },
+   {
+    "id": "ST19-enumeration-value-without-fields",
+    "expected": "minItems at fields",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at types"
+   },
+   {
+    "id": "ST20-through-bare-name",
+    "expected": "pattern at through",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at through"
+   },
+   {
+    "id": "ST21-through-three-segments",
+    "expected": "pattern at through",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at through"
+   },
+   {
+    "id": "ST22-need-carries-a-grant-field",
+    "expected": "additionalProperties at through",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at through"
+   },
+   {
+    "id": "ST23-layout-in-the-node",
+    "expected": "additionalProperties at presentation",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at presentation"
+   },
+   {
+    "id": "ST24-binding-names-a-module-path",
+    "expected": "pattern at binding",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at binding"
+   },
+   {
+    "id": "ST25-duplicate-responsibilities",
+    "expected": "uniqueItems at responsibilities",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "uniqueItems at responsibilities"
+   },
+   {
+    "id": "ST26-duplicate-through",
+    "expected": "uniqueItems at through",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "uniqueItems at through"
+   },
+   {
+    "id": "ST27-blank-text",
+    "expected": "pattern at rationale",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at rationale"
+   },
+   {
+    "id": "ST28-scan-root-empty-part",
+    "expected": "pattern at roots",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at roots"
+   },
+   {
+    "id": "ST29-rule-without-provenance",
+    "expected": "required at provenance",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at rules"
+   },
+   {
+    "id": "ST30-rule-kind-unknown",
+    "expected": "const at kind",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at rules"
+   },
+   {
+    "id": "ST31-rule-misses-a-field-of-its-kind",
+    "expected": "required at source",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at rules"
+   },
+   {
+    "id": "ST32-layout-with-a-relation",
+    "expected": "additionalProperties at requires",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at requires"
+   },
+   {
+    "id": "ST33-blank-layer",
+    "expected": "pattern at layer",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at layer"
+   },
+   {
+    "id": "ST34-constant-without-type",
+    "expected": "required at type",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "required at type"
+   },
+   {
+    "id": "ST35-module-port-with-colon",
+    "expected": "pattern at modules",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "pattern at modules"
+   },
+   {
+    "id": "ST36-window-approval-field-not-in-declarations",
+    "expected": "additionalProperties at window_approvals",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at window_approvals"
+   }
+  ],
+  "semantic": [
+   {
+    "id": "SV01-duplicate-operation-name",
+    "expected": "SM1",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM1"
+    ],
+    "first": "operation 'decide_run' repeats in interface 'verification'"
+   },
+   {
+    "id": "SV02-duplicate-parameter-name",
+    "expected": "SM1",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM1"
+    ],
+    "first": "parameter 'facts' repeats in premises.decide_reach"
+   },
+   {
+    "id": "SV03-duplicate-record-field",
+    "expected": "SM1",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM1"
+    ],
+    "first": "field 'kind' repeats in record 'Shape'"
+   },
+   {
+    "id": "SV04-through-names-no-operation",
+    "expected": "SM3",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM3",
+     "SM5"
+    ],
+    "first": "through 'verification.no_such_operation' names no operation that 'eval' declares"
+   },
+   {
+    "id": "SV05-need-without-grant",
+    "expected": "SM5",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM5"
+    ],
+    "first": "need of eval.rules has no grant (contradiction)"
+   },
+   {
+    "id": "SV06-need-not-covered-by-through",
+    "expected": "SM5",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM5"
+    ],
+    "first": "need of rules.shape is not covered by the grant through"
+   },
+   {
+    "id": "SV07-need-names-no-operation",
+    "expected": "SM4",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM4",
+     "SM5"
+    ],
+    "first": "interface 'verification' has no operation 'no_such_operation'"
+   },
+   {
+    "id": "SV08-type-name-not-declared",
+    "expected": "SM6",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM6"
+    ],
+    "first": "verification.evaluate_verification.models: 'model.Reason' names no declared type"
+   },
+   {
+    "id": "SV09-error-repeats-the-result",
+    "expected": "SM7",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM7"
+    ],
+    "first": "verification.decide_run: errors repeats the error that the result return type already describes"
+   },
+   {
+    "id": "SV10-type-of-another-component-without-grant",
+    "expected": "SM8",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM8"
+    ],
+    "first": "verification.evaluate_verification.models: names a type of 'model' without a grant"
+   },
+   {
+    "id": "SV11-two-grants-for-one-provider",
+    "expected": "SM2",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM2"
+    ],
+    "first": "two grants for provider 'model'"
+   },
+   {
+    "id": "SV12-requires-unknown-component",
+    "expected": "SM2",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM2"
+    ],
+    "first": "requires unknown component 'nosuch'"
+   },
+   {
+    "id": "SV13-self-require",
+    "expected": "SM2",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM2"
+    ],
+    "first": "component 'eval' requires itself"
+   },
+   {
+    "id": "SV14-position-of-unknown-component",
+    "expected": "SM9",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM9"
+    ],
+    "first": "position of unknown component 'ghost'"
+   },
+   {
+    "id": "SV15-builtin-name-as-type-name",
+    "expected": "SM11",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM11"
+    ],
+    "first": "type name 'text' is a builtin name"
+   },
+   {
+    "id": "SV16-signature-not-declared",
+    "expected": "SM10",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM10"
+    ],
+    "first": "rules.shape: no signature declared"
+   },
+   {
+    "id": "SV17-layer-not-in-the-rule",
+    "expected": "SM12",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM12"
+    ],
+    "first": "layer 'nowhere' is not in the layers of the layer_order rule"
+   },
+   {
+    "id": "SV18-two-exports-one-binding",
+    "expected": "SM13",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM13"
+    ],
+    "first": "binding 'native.archkeel_eval:decide_run' of operation rules.shape is also the binding of operation verificati"
+   },
+   {
+    "id": "SV19-duplicate-enumeration-value",
+    "expected": "SM1",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM1"
+    ],
+    "first": "value 'Pass' repeats in enumeration 'Conformity'"
+   },
+   {
+    "id": "SV20-carrying-value-names-no-type",
+    "expected": "SM6",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM6"
+    ],
+    "first": "RunScope.Open.value: 'Nowhere' names no declared type of 'eval'"
+   }
+  ],
+  "valid": {
+   "structural_errors": 0,
+   "semantic_errors": [],
+   "coverage": [
+    [
+     "COVERAGE",
+     "SM10",
+     "native/report/.archkeel.json",
+     "ruling.render_ruling: no signature declared"
+    ]
+   ],
+   "bytes": {
+    ".archkeel.json": 1759,
+    "native/eval/.archkeel.json": 15767,
+    "native/core/.archkeel.json": 1935,
+    "native/report/.archkeel.json": 694,
+    "native/model/.archkeel.json": 662,
+    "native/contract/.archkeel.json": 444,
+    "native/facts/.archkeel.json": 186,
+    "native/core/.archkeel.layout.json": 176
+   }
+  },
+  "rust_reader": {
+   "valid_ok": 8,
+   "valid_total": 8,
+   "structural_violations_refused": 36,
+   "structural_violations": 36,
+   "accepted_by_reader": []
+  }
+ },
+ "studio": {
+  "structural": [
+   {
+    "id": "SS01-binding-is-a-module-path",
+    "expected": "pattern at binding",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at types"
+   },
+   {
+    "id": "SS02-duplicate-module-port",
+    "expected": "uniqueItems at modules",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "uniqueItems at modules"
+   }
+  ],
+  "semantic": [
+   {
+    "id": "SU01-placement-without-grant",
+    "expected": "SM5",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM5"
+    ],
+    "first": "need of report-placement.layout has no grant (contradiction)"
+   },
+   {
+    "id": "SU02-operation-outside-through",
+    "expected": "SM5",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM3",
+     "SM5"
+    ],
+    "first": "through 'layout.relayout' names no operation that 'report-placement' declares"
+   },
+   {
+    "id": "SU03-unknown-type-in-a-signature",
+    "expected": "SM6",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM6"
+    ],
+    "first": "scope.useDesignScope.workspace: 'design-model.Nowhere' names no declared type"
+   }
+  ],
+  "valid": {
+   "structural_errors": 0,
+   "semantic_errors": [],
+   "coverage": [],
+   "bytes": {
+    ".archkeel.json": 1171,
+    "studio/src/shell/.archkeel.json": 1482,
+    "studio/src/design/.archkeel.json": 278,
+    "native/report/assets/explorer/.archkeel.json": 569
+   }
+  },
+  "rust_reader": {
+   "valid_ok": 4,
+   "valid_total": 4,
+   "structural_violations_refused": 2,
+   "structural_violations": 2,
+   "accepted_by_reader": []
+  }
+ },
+ "slice": {
+  "structural": [],
+  "semantic": [],
+  "valid": {
+   "structural_errors": 0,
+   "semantic_errors": [],
+   "coverage": [],
+   "bytes": {
+    ".archkeel.json": 498,
+    "native/contract/.archkeel.json": 173,
+    "native/eval/.archkeel.json": 1731,
+    "native/core/.archkeel.json": 475,
+    "native/report/.archkeel.json": 399
+   }
+  },
+  "rust_reader": {
+   "valid_ok": 5,
+   "valid_total": 5,
+   "structural_violations_refused": 0,
+   "structural_violations": 0,
+   "accepted_by_reader": []
+  }
+ },
+ "slice-studio": {
+  "structural": [],
+  "semantic": [],
+  "valid": {
+   "structural_errors": 0,
+   "semantic_errors": [],
+   "coverage": [],
+   "bytes": {
+    ".archkeel.json": 551,
+    "studio/src/shell/.archkeel.json": 1073,
+    "studio/src/design/.archkeel.json": 172,
+    "native/report/assets/explorer/.archkeel.json": 532
+   }
+  },
+  "rust_reader": {
+   "valid_ok": 4,
+   "valid_total": 4,
+   "structural_violations_refused": 0,
+   "structural_violations": 0,
+   "accepted_by_reader": []
+  }
+ }
+}
