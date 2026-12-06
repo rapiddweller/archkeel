@@ -2,6 +2,7 @@ import type { UmlView } from "../design/contracts.js";
 import type { ArtifactKind, StudioItem } from "../studio-model.js";
 import type { ArchitectureTree } from "./architecture-tree.js";
 import type { StudioMode } from "./contracts.js";
+import { system } from "./workspace-state.js";
 
 export const modes: readonly { id: StudioMode; label: string }[] = [
   { id: "explore", label: "Explore" },
@@ -29,13 +30,14 @@ export const views: readonly { id: UmlView; label: string; refusal: string }[] =
 export function viewOwner(
   view: UmlView, tree: ArchitectureTree, current: StudioItem, selection: StudioItem | null,
 ): StudioItem | null {
-  const hasChildren = (item: StudioItem) => item.id !== tree.root.id && !!tree.children.get(item.id)?.length;
+  // The system item holds the root, but it is no component to open.
+  const hasChildren = (item: StudioItem) =>
+    item.id !== tree.root.id && item.id !== system.id && !!tree.children.get(item.id)?.length;
   switch (view) {
     case "system":
       return tree.root;
     case "components":
       return [selection, current].find(item => item && hasChildren(item)) ??
-        [...tree.items.values()].filter(hasChildren).find(item => item.id === "component:core") ??
         [...tree.items.values()].find(hasChildren) ?? null;
     case "internal":
       return [selection, current].find(item => item && hasChildren(item)) ?? null;
