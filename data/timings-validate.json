@@ -1,0 +1,1 @@
+{"protocol":"archkeel-core-timings-1","clock":"monotonic","unit":"seconds","phases":{"prepare":0.040740,"collect":0.081424,"validate":0.000350,"evaluate":0.001758,"render":0.001347,"join":0.000000},"core_seconds":0.138831}

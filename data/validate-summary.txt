@@ -1,0 +1,20 @@
+archkeel validate --config studio/archkeel.toml  (tree 82ecaadf1, Studio a42df19c0)
+STATUS: FAIL  exit_code 1
+
+FIXED-RUNTIME-LOAD             UNKNOWN  windows=0
+STUDIO-ASSIGNMENT-COMPLETE     UNKNOWN  windows=0
+STUDIO-COMPLETE-REQUIRES       UNKNOWN  windows=1
+STUDIO-FILE-SIZE               PASS     windows=0
+STUDIO-INTERFACE-BOUNDARY      UNKNOWN  windows=1
+STUDIO-LAYER-ORDER             UNKNOWN  windows=0
+STUDIO-NO-COMPONENT-CYCLES     UNKNOWN  windows=1
+WINDOWS-ACCEPTED               FAIL     windows=1
+
+The one unapproved window: UNKNOWN-9c9b87c1fa8e4375  Global write in a scanned module
+   at studio/src/app/App.tsx:152  (component STUDIO-APPLICATION, window_kind typescript_runtime)
+
+UNKNOWN cause (all six rules): scope_incomplete
+  - the collector reports 58 coverage gaps; 1 of them leaves the whole scope unknown
+  - 117 imports are not resolved and no gap names them
+  - 56 gaps leave unknown what the rule reads: the code of every module (e.g. 'Unresolved module: react', 'Unresolved module: ./app.css')
+core phases (--timings): prepare 0.041 s, collect 0.081 s, validate 0.0004 s, evaluate 0.0018 s, render 0.0013 s; core 0.139 s; wall 0.38 s
