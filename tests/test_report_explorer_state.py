@@ -156,14 +156,28 @@ def test_emitted_report_binds_flow_fragments_and_runs_in_browser(
 
 
 def first_module(page: Browser) -> str:
+    """The id of the first module. It is a JSON key of part and name, not a plain name."""
     return page.evaluate("ArchkeelFlow.state().scene.nodes.find((n) => n.kind === 'module').id")
+
+
+def first_module_record(page: Browser) -> dict[str, str]:
+    """The name, the path and the owning component of the first module, as the page holds them."""
+    return page.evaluate(
+        "(() => { const m = ArchkeelFlow.state().scene.nodes"
+        ".find((n) => n.kind === 'module').module;"
+        " return { name: m.name, path: m.path, component: m.component_id }; })()"
+    )
 
 
 def test_enter_on_a_module_selects_it_on_this_page(site: str, page: Browser) -> None:
     # #1471: Enter went to architecture.detail.html, which no run writes.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
     module = first_module(page)
-    page.evaluate(f"document.querySelector('#flow [data-uml-id=\"{module}\"]').focus()")
+    # The id holds quotes and brackets, so match the attribute value in the page, not in a selector.
+    page.evaluate(
+        "[...document.querySelectorAll('#flow [data-uml-id]')]"
+        f".find((node) => node.dataset.umlId === {json.dumps(module)}).focus()"
+    )
     page.press("Enter")
     page.settle()
     state = page.state()
@@ -178,15 +192,22 @@ def test_enter_on_a_module_selects_it_on_this_page(site: str, page: Browser) -> 
     )
 
 
-def test_a_module_found_by_search_opens_at_its_level(site: str, page: Browser) -> None:
+@pytest.mark.parametrize(("field", "other"), [("name", "path"), ("path", "name")])
+def test_a_module_found_by_search_opens_at_its_level(
+    site: str, page: Browser, field: str, other: str
+) -> None:
     # #1471: the search result of a module went to architecture.detail.html.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
     module = first_module(page)
+    record = first_module_record(page)
+    query = record[field]
+    # Each index is tested alone: the query occurs in one field and not in the other.
+    assert query.lower() not in record[other].lower(), (field, record)
     page.open(f"{site}/system.html")
     page.evaluate(
         "(() => { document.querySelector('#flow .ak-search-btn').click();"
         " const input = document.querySelector('#flow .ak-palette input');"
-        f" input.value = {module!r}; input.dispatchEvent(new Event('input')); }})()"
+        f" input.value = {json.dumps(query)}; input.dispatchEvent(new Event('input')); }})()"
     )
     page.wait(
         "document.querySelector('#flow .ak-result[aria-selected=\"true\"] .ak-sub')"
@@ -200,7 +221,8 @@ def test_a_module_found_by_search_opens_at_its_level(site: str, page: Browser) -
     state = page.state()
     assert page.evaluate("location.pathname") == "/system.html"
     assert state["selection"] == module
-    assert state["scope"] is not None
+    # The scope is the component that owns the module.
+    assert state["scope"] == record["component"] == "SHELL-ARGUMENTS"
 
 
 def click(page: Browser, selector: str) -> None:

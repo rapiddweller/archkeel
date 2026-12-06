@@ -55,8 +55,10 @@ def _module_sheet(page: Browser, module: str) -> str:
 
 
 def _module_id(page: Browser, suffix: str) -> str:
+    """The id of the module whose name ends with `suffix`. The id is a JSON key of part and name."""
     return page.evaluate(
-        f"ArchkeelFlow.state().scene.nodes.find((n) => n.module && n.id.endsWith({suffix!r})).id"
+        "ArchkeelFlow.state().scene.nodes"
+        f".find((n) => n.module && n.module.name.endsWith({suffix!r})).id"
     )
 
 

@@ -96,15 +96,10 @@ pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
             .iter()
             .any(|member| ends.iter().any(|end| in_scope(end, member))),
         Reads::Interface => !gap.execution || owned != [true; 2],
-        Reads::Cycles(CycleLevel::Module, scope) => {
-            gap.module_cycle.as_ref().is_some_and(|members| {
-                scope.as_ref().is_none_or(|selected| {
-                    selected.iter().any(|(_, component)| {
-                        members.iter().any(|member| claims(component, member))
-                    })
-                })
-            })
-        }
+        Reads::Cycles(CycleLevel::Module, scope) => gap
+            .module_cycle
+            .as_ref()
+            .is_some_and(|members| module_cycle_selected(members, scope.as_deref())),
         Reads::Cycles(CycleLevel::Component, scope) => {
             owned != [true; 2]
                 || gap.component_cycle.as_ref().is_some_and(|members| {
@@ -118,6 +113,15 @@ pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
 }
 
 /// An unresolved source module can hide a nonblank file with no unique owner.
+/// A module cycle is read when no scope is selected or a selected component claims a member.
+fn module_cycle_selected(members: &[String], scope: Option<&[(ComponentId, &Component)]>) -> bool {
+    scope.is_none_or(|selected| {
+        selected
+            .iter()
+            .any(|(_, component)| members.iter().any(|member| claims(component, member)))
+    })
+}
+
 pub(crate) fn missing_assignment(model: &Model, gap: &PairGap, scope: &str) -> bool {
     !gap.execution
         && !gap.observed
