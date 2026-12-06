@@ -211,14 +211,14 @@ fn resolve_v6(
 }
 
 fn locate(
-    mut component: Component,
+    component: Component,
     dir: String,
     file: String,
     digest: ContractDigest,
     owner: String,
 ) -> LocatedComponent {
     let key = scope_key(&owner, component.label.as_text());
-    component.path = Some(dir);
+    let component = component.in_directory(&dir);
     LocatedComponent {
         component,
         file,

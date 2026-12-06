@@ -193,12 +193,23 @@ record!(
 );
 
 impl Component {
-    /// This component with the packages that it owns replaced. A directory contract owns what lies
-    /// below its directory: the model derives the packages from the files of the reply (slice S5a).
+    /// This component bound to the directory of its contract file (`""` is the repository root).
     #[must_use]
-    pub fn claiming(&self, packages: &[String]) -> Component {
+    pub fn in_directory(&self, directory: &str) -> Component {
         Component {
-            packages: wrap_all(packages.to_vec()),
+            path: Some(directory.to_owned()),
+            ..self.clone()
+        }
+    }
+
+    /// This component with the modules it owns replaced by exactly these, and no package. A directory
+    /// contract owns what its files hold: the model lists those modules from the files of the reply
+    /// (slice S5a). A prefix would also claim a module of another directory that shares it.
+    #[must_use]
+    pub fn claiming(&self, modules: &[String]) -> Component {
+        Component {
+            packages: Vec::new(),
+            exact_modules: wrap_all(modules.to_vec()),
             ..self.clone()
         }
     }

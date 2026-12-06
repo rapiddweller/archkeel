@@ -69,11 +69,8 @@ fn the_real_example_reaches_the_result_as_the_documents_it_was_read_from() {
     }
 }
 
-fn example() -> (Folder, Value) {
-    let root = repository(
-        "families",
-        &serde_json::from_str::<Value>(MAP_PAGE).unwrap(),
-    );
+fn example(name: &str) -> (Folder, Value) {
+    let root = repository(name, &serde_json::from_str::<Value>(MAP_PAGE).unwrap());
     let response = read(&root);
     (root, contract(&response).clone())
 }
@@ -87,7 +84,7 @@ fn type_of<'a>(model: &'a Value, name: &str) -> &'a Value {
 
 #[test]
 fn the_operation_family_survives_binding_async_parameters_return_and_errors() {
-    let (_root, result) = example();
+    let (_root, result) = example("operation");
     let api = &result["documents"]["studio/src/studio-api/.archkeel.json"];
     let operation = &api["provides"][0]["operations"][0];
     assert_eq!(operation["async"], true);
@@ -119,7 +116,7 @@ fn the_operation_family_survives_binding_async_parameters_return_and_errors() {
 
 #[test]
 fn the_type_family_survives_members_omittable_lifecycle_and_values() {
-    let (_root, result) = example();
+    let (_root, result) = example("types");
     let model = &result["documents"]["studio/src/studio-model/.archkeel.json"];
     let response = type_of(model, "MapResponse");
     assert_eq!(response["fields"].as_array().unwrap().len(), 20);
@@ -144,7 +141,7 @@ fn the_type_family_survives_members_omittable_lifecycle_and_values() {
 
 #[test]
 fn the_grant_family_survives_obligation_through_and_uses() {
-    let (_root, result) = example();
+    let (_root, result) = example("grants");
     let workspace = &result["documents"]["studio/src/app/.archkeel.json"];
     assert_eq!(workspace["requires"][0]["obligation"], "required");
     assert_eq!(workspace["requires"][0]["through"][0], "map.fetchMapPage");

@@ -114,10 +114,20 @@ impl Model {
             return Err(Box::new((graph, reason)));
         }
         let components = match Model::components_of(contract) {
-            Ok(components) if directories => ownership::with_directory_claims(
-                components,
-                graph.modules().iter().map(|(_, row)| row),
-            ),
+            Ok(components) if directories => {
+                match ownership::with_directory_claims(
+                    components,
+                    graph.modules().iter().map(|(_, row)| row),
+                ) {
+                    Ok(claimed) => claimed,
+                    Err(_) => {
+                        let reason = Reason::Unsupported(Unsupported::Hygiene(
+                            "directory ownership: two components share one directory",
+                        ));
+                        return Err(Box::new((graph, reason)));
+                    }
+                }
+            }
             Ok(components) => components,
             Err(reason) => return Err(Box::new((graph, reason))),
         };

@@ -318,3 +318,34 @@ fn f5_the_binding_refusal_covers_only_the_m0_limit() {
     let text = refusal(consumer(&["verdicts.decide"]), &[("eval", provider(None))]);
     assert!(text.contains("SM14") && text.contains("S7"), "{text}");
 }
+
+#[test]
+fn sm20_two_nodes_in_one_directory_are_refused() {
+    use crate::node6_parse::parse_node6;
+    use crate::node6_semantic::{check, Entry};
+    let first = parse_node6(node("core").to_string().as_bytes(), false).unwrap();
+    let second = parse_node6(node("eval").to_string().as_bytes(), false).unwrap();
+    let entries = [
+        Entry {
+            file: "src/.archkeel.json",
+            node: &first,
+        },
+        Entry {
+            file: "src/.archkeel.json",
+            node: &second,
+        },
+    ];
+    let finding = check(&entries).expect_err("a directory holds one component");
+    assert!(finding.message.starts_with("SM20"), "{}", finding.message);
+    let apart = [
+        Entry {
+            file: "a/.archkeel.json",
+            node: &first,
+        },
+        Entry {
+            file: "b/.archkeel.json",
+            node: &second,
+        },
+    ];
+    assert!(check(&apart).is_ok());
+}

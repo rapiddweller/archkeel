@@ -132,3 +132,18 @@ fn a_contract_without_a_held_field_adds_nothing() {
     assert!(plain.holds.is_empty());
     assert!(hold_rows(&plain).is_empty());
 }
+
+#[test]
+fn a_real_obligation_document_gives_exactly_one_named_unknown_with_its_reason_text() {
+    // The document as it lies in the repository: bytes in, tree, `directory_usable`, `hygiene::check`.
+    let mut eval = node("eval");
+    eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide"}]}]);
+    let usable = usable(core_requiring_eval(true), eval);
+    assert_eq!(usable.holds.len(), 1);
+    assert_eq!(hold_rows(&usable), ["hygiene:X9 obligation:.archkeel.json"]);
+    let found = found(&usable);
+    assert_eq!(
+        found.rules["hygiene:X9 obligation:.archkeel.json"].to_string(),
+        "unsupported: the contract hygiene checks X9 obligation: no slice ports them yet"
+    );
+}

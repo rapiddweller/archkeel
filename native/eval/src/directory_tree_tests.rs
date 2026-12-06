@@ -142,11 +142,16 @@ fn model_of(nodes: &[(&str, Value)]) -> Model {
         .expect("model")
 }
 
-fn requires_verdict(nodes: &[(&str, Value)]) -> (String, Vec<String>) {
+/// The word, the cited sites and the exact reason of the rule `REQ`; the rule must have an outcome.
+fn requires_verdict(nodes: &[(&str, Value)]) -> (String, Vec<String>, String) {
     let outcomes = crate::evaluate(&model_of(nodes), None);
-    let (word, why) = crate::tree_tests::verdict(&outcomes, "REQ");
-    eprintln!("WHY {word} {why:?}");
-    (word, crate::tree_tests::rows(&outcomes, "REQ"))
+    assert!(
+        crate::tree_tests::find(&outcomes, "REQ").is_some(),
+        "the rule REQ has an outcome"
+    );
+    let (word, reason) = crate::tree_tests::verdict(&outcomes, "REQ");
+    let why = reason.map(|reason| reason.to_string()).unwrap_or_default();
+    (word, crate::tree_tests::rows(&outcomes, "REQ"), why)
 }
 
 #[test]
@@ -192,7 +197,7 @@ fn s5a_a_flat_contract_owns_by_its_packages_as_before() {
 fn s9a_authorized_access_passes() {
     assert_eq!(
         requires_verdict(&authorized()),
-        ("PASS".to_owned(), Vec::new())
+        ("PASS".to_owned(), Vec::new(), String::new())
     );
 }
 
@@ -200,16 +205,18 @@ fn s9a_authorized_access_passes() {
 fn s9a_unauthorized_access_fails_at_the_violation_site() {
     let mut nodes = authorized();
     nodes[2].1["requires"] = json!([]);
-    let (word, rows) = requires_verdict(&nodes);
+    let (word, rows, why) = requires_verdict(&nodes);
     assert_eq!(word, "FAIL");
     assert_eq!(rows, ["local -> repository", "remote -> repository"]);
+    assert_eq!(why, "");
 }
 
 #[test]
 fn s9a_missing_evidence_is_unknown_and_never_pass() {
-    let (word, rows) = requires_verdict(&by_operation());
+    let (word, rows, why) = requires_verdict(&by_operation());
     assert_eq!(word, "UNKNOWN");
     assert!(rows.is_empty(), "{rows:?}");
+    assert_eq!(why, "incomplete scope: the rule left 3 imports undecided");
 }
 
 #[test]
@@ -232,7 +239,8 @@ fn s6a_an_empty_through_permits_nothing() {
     let mut nodes = authorized();
     nodes[2].1["requires"] =
         json!([{"component": "domain", "rationale": "Name its types.", "through": []}]);
-    let (word, rows) = requires_verdict(&nodes);
+    let (word, rows, why) = requires_verdict(&nodes);
     assert_eq!(word, "FAIL");
     assert_eq!(rows, ["local -> repository", "remote -> repository"]);
+    assert_eq!(why, "");
 }
