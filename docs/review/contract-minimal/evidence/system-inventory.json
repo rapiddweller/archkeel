@@ -67,9 +67,9 @@
     "serialize_node": "native/contract/src/node_write.rs:16"
    },
    "test_only_at": {
-    "ProjectionStatus": "native/contract/src/node.rs:125",
-    "assemble_tree": "native/contract/src/policy/tree.rs:132",
     "NodeObject": "native/contract/src/node.rs:114",
+    "assemble_tree": "native/contract/src/policy/tree.rs:132",
+    "ProjectionStatus": "native/contract/src/node.rs:125",
     "NODE_FIELDS": "native/contract/src/node.rs:171"
    },
    "A_used_in_production_by_other_crates": 89,
@@ -456,8 +456,8 @@
    },
    "redundant_at": {},
    "test_only_at": {
-    "save_reply": "native/store/src/lib.rs:93",
-    "ingest_reply": "native/store/src/lib.rs:71"
+    "ingest_reply": "native/store/src/lib.rs:71",
+    "save_reply": "native/store/src/lib.rs:93"
    },
    "A_used_in_production_by_other_crates": 7,
    "B_used_only_in_tests": 2,
@@ -509,8 +509,8 @@
    },
    "redundant_at": {},
    "test_only_at": {
-    "decode": "native/wire/src/request.rs:13",
-    "decode_rust": "native/wire/src/request.rs:18"
+    "decode_rust": "native/wire/src/request.rs:18",
+    "decode": "native/wire/src/request.rs:13"
    },
    "A_used_in_production_by_other_crates": 7,
    "B_used_only_in_tests": 2,
@@ -4648,15 +4648,15 @@
  },
  "crate_pairs_with_identical_dependents": [
   [
+   "archkeel-build-support",
+   "archkeel-collect",
+   "archkeel-report"
+  ],
+  [
    "archkeel-dart-collector",
    "archkeel-python-collector",
    "archkeel-rust-collector",
    "archkeel-typescript-collector"
-  ],
-  [
-   "archkeel-build-support",
-   "archkeel-collect",
-   "archkeel-report"
   ]
  ],
  "internal_part_groups_with_identical_in_crate_consumers": [

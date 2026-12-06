@@ -351,7 +351,7 @@ for p_, t_, k_ in cargo_edges:
 same = collections.defaultdict(list)
 for c_, ds in rev.items():
     same[frozenset(ds)].append(c_)
-out["crate_pairs_with_identical_dependents"] = [sorted(v) for k, v in same.items() if len(v) > 1]
+out["crate_pairs_with_identical_dependents"] = sorted(sorted(v) for k, v in same.items() if len(v) > 1)
 consumers = collections.defaultdict(set)
 for c_ in flat["components"]:
     for r_ in c_.get("requires", []):
@@ -368,4 +368,4 @@ out["crate_root_parts"] = len(root_parts)
 out["flat_public_entries_root_form"] = len([e for c_ in flat["components"] for e in c_.get("public", []) if re.fullmatch(r"native\.[a-z_]+:[A-Za-z_0-9]+", e)])
 out["flat_public_entries_total"] = sum(len(c_.get("public", [])) for c_ in flat["components"])
 out["flat_requires_total"] = sum(len(c_.get("requires", [])) for c_ in flat["components"])
-json.dump(out, sys.stdout, indent=1, default=list)
+json.dump(out, sys.stdout, indent=1, default=sorted)
