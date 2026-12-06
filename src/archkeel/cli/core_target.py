@@ -339,7 +339,7 @@ def publish_target(
     path: Path, root: Path, identity: SnapshotIdentity, contract: ContractResult
 ) -> None:
     """Project the declared rows through the existing shared topology projection."""
-    # A marker-6 contract exports its documents; a marker-5 contract its nodes. One table holds either.
+    # A marker-6 contract exports documents, a marker-5 contract nodes; one table holds either.
     nodes = contract.documents if contract.documents is not None else (contract.nodes or {})
     paths = {
         as_text(as_object(node, "node")["id"], "node.id"): name for name, node in nodes.items()

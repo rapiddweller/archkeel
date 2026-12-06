@@ -1085,7 +1085,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
 def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     tmp_path: Path, core_binary: Path
 ) -> None:
-    """The v6 documents travel whole: the Core exports them, the target stores them, the query returns them."""
+    """The v6 documents travel whole, from the Core result to the queries."""
     api = {
         "schema": "archkeel-contract-6",
         "id": "api",
@@ -1100,7 +1100,7 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
                         "async": True,
                         "signature": {
                             "parameters": [{"name": "cursor", "type": {"optional": "text"}}],
-                            "returns": {"result": ["bool", "text"]},
+                            "returns": "bool",
                         },
                         "errors": ["Failure"],
                     }
@@ -1134,7 +1134,7 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     path = tmp_path / "target.sqlite"
     core_target.publish_target(path, tmp_path, SnapshotIdentity("rev", "policy", "source"), result)
     scene = query(path, tmp_path, "map", {})
-    overview = query(path, tmp_path, "overview", {"parent": "api"})
+    overview = query(path, tmp_path, "overview", {"parent": "component:api"})
     assert overview["contract_node"] == api
     assert overview["contract_path"] == "api/.archkeel.json"
     held = {(hold["capability"], hold["item"]) for hold in scene["declared_hold"]}

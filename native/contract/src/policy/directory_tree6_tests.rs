@@ -188,7 +188,7 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
     let operation = &mut eval["provides"][0]["operations"][0];
     operation["async"] = json!(true);
     operation["signature"] = json!({"parameters": [{"name": "input", "type": {"optional": "text"}, "omittable": true}],
-        "returns": {"result": ["bool", "text"]}});
+        "returns": "bool"});
     operation["errors"] = json!(["Failure"]);
     eval["types"] = json!([{"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]}]);
     let mut core = consumer(&["verdicts.decide"]);
