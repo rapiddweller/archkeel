@@ -6,7 +6,11 @@
     {
       "component": "eval",
       "rationale": "Fold the part verdicts into the system verdict.",
-      "through": ["verification.decide_system"]
+      "through": ["verification.decide_system"],
+      "uses": [
+        {"type": "Conformity", "members": ["Unknown"]},
+        {"type": "SystemOutcome", "members": ["status"]}
+      ]
     }
   ],
   "required_interfaces": [

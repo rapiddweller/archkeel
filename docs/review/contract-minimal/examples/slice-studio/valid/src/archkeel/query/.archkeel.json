@@ -1,0 +1,33 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shared-query",
+  "responsibilities": ["Serve one bounded operation against a published database (src/archkeel/explorer_queries.py)."],
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "query",
+      "operations": [
+        {
+          "name": "query",
+          "binding": "archkeel.explorer_queries:query",
+          "signature": {
+            "parameters": [
+              {"name": "path", "type": "text"},
+              {"name": "root", "type": "text"},
+              {"name": "operation", "type": "text"},
+              {"name": "args", "type": "Row"},
+              {"name": "current", "type": {"optional": "explorer-store.SnapshotIdentity"}},
+              {"name": "map_pages", "type": {"optional": "MapScopePages"}}
+            ],
+            "returns": "Row"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {"kind": "opaque", "name": "Row", "binding": "archkeel.explorer_queries:Row"},
+    {"kind": "opaque", "name": "MapScopePages", "binding": "archkeel.explorer_map:MapScopePages"}
+  ],
+  "requires": [{"component": "explorer-store", "rationale": "Name the snapshot identity."}]
+}

@@ -5,13 +5,15 @@ HERE = pathlib.Path(sys.argv[1]); sys.path.insert(0, str(pathlib.Path(__file__).
 import harness
 V = HERE / "examples/minimal/valid"
 tree = {str(p.relative_to(V)): json.load(open(p)) for p in V.rglob(".archkeel.json")}
-NEW = ("provides", "types", "required_interfaces", "constants", "modules")
+NEW = ("provides", "types", "required_interfaces", "constants", "modules", "lifecycle")
 def today(tree):
     sub = copy.deepcopy(tree)
     for d in sub.values():
         d["schema"] = "archkeel-contract-5"
         for k in NEW: d.pop(k, None)
         d.setdefault("forbidden_responsibilities", [])
+        for r in d.get("requires", []):
+            for k in ("modules", "uses"): r.pop(k, None)
     return sub
 fmt = lambda d: "completed" if d["outcome"] == "completed" else "refused: " + "; ".join(f"[{i['kind']}] {i['message']}" for i in d["issues"][:2])
 a, _ = harness.run(tree); b, _ = harness.run(today(tree))

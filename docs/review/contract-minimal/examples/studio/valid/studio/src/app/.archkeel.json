@@ -1,0 +1,13 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "workspace",
+  "responsibilities": ["Hold the workspace state of the Studio."],
+  "layer": "foundation",
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Workspace",
+      "binding": "studio.studio.src.app.contracts_x2e_ts:Workspace"
+    }
+  ]
+}

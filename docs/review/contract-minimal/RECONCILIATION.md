@@ -1,4 +1,4 @@
-# RECONCILIATION: the independent review of PR #2473 against this PR (revision 4)
+# RECONCILIATION: the independent review of PR #2473 against this PR (revision 5)
 
 REVIEW ONLY. Review artifact, not for merge. Source: review comment 7453576593 (head `a716b1066`) and the owner qualifications of 2026-12-06.
 Verdict words: **accepted**, **refuted** (with the command), **partial**. Evidence is a command, a file or a result in `examples/RESULTS.json`.
@@ -7,11 +7,11 @@ Verdict words: **accepted**, **refuted** (with the command), **partial**. Eviden
 
 | # | Verdict | Reason and evidence |
 |---|---|---|
-| 1 | **accepted** | At `a716b1066` the Rust reader accepted 7 of 24 structural violations (S08, S10, S11, S14, S16, S20, S23; the PR said so itself in `SCHEMA-AUTHORITY.md` 2c and decision 5). Cause: `#[serde(transparent)]` newtypes with no check. Fixed: validating newtypes. Command: `GRAMMAR_CHECK=<reader> python evidence/scripts/make_minimal_v6.py <dir>` gives **38 of 38** structural violations refused. The schema also differed from today's parser; see point 2 of section 3. |
+| 1 | **accepted** | At `a716b1066` the Rust reader accepted 7 of 24 structural violations (S08, S10, S11, S14, S16, S20, S23; the PR said so itself in `SCHEMA-AUTHORITY.md` 2c and decision 5). Cause: `#[serde(transparent)]` newtypes with no check. Fixed: validating newtypes. Command: `GRAMMAR_CHECK=<reader> python evidence/scripts/make_minimal_v6.py <dir>` gives **47 of 47** structural violations refused (revision 5). The schema also differed from today's parser; see point 2 of section 3. |
 | 2 | **accepted** | 13 stale statements in `ENFORCEMENT-MATRIX.md`. All corrected (revision 4 of that file; the list is section 2 below). |
-| 3 | **partial** | Not representable were 1 of 6 target Eval operations, 4 of 35 types and 2 of 7 Report functions. Accepted: the count. Not accepted: the treatment. Revision 4 declares the **current** 9 Eval operations, so only `decide_system` (generic) needed care: its one instantiation is declared. No `UNSUPPORTED` class (AD-3247). An undeclared signature is a coverage gap; only Eval turns it into UNKNOWN. |
+| 3 | **partial** | Not representable were 1 of 6 target Eval operations, 4 of 35 types and 2 of 7 Report functions. Accepted: the count. Not accepted: the treatment. Revision 5 declares the **current** 8 Eval operations (and one planned), so only `decide_system` (generic) needed care: its one instantiation is declared. No `UNSUPPORTED` class (AD-3247). An undeclared signature is a coverage gap; only Eval turns it into UNKNOWN. |
 | 4 | **accepted** | Consumer-side semantics were missing. Now stated in words and in examples: CONTRACT-MINIMAL.md section 3 (a grant covers operations, types, constants and module ports; `through` narrows operations only). |
-| 5 | **partial** | Accepted: 33 of 35 types as `opaque` hid the data that Eval and Report exchange. The example now declares the structure that a consumer reads (17 records, 7 enumerations; 12 types stay opaque because the consumer only passes them or calls accessors). Not accepted as stated: the review counts 28 named by consumers; the count in code is 26 types named by `report` in production code, 1 named only in a doc comment, and 1 function (`shape`) = 28 names; `core` names 3 more types. INTERFACE-INVENTORY.md section 7 gives the table with code lines. Command: `python evidence/scripts/report_reads.py <out>`. |
+| 5 | **partial** | Accepted: 33 of 35 types as `opaque` hid the data that Eval and Report exchange. The example now declares the structure that a consumer reads (17 records, 7 enumerations; 11 types stay opaque because the consumer only passes them or calls accessors; one planned record). Not accepted as stated: the review counts 28 named by consumers; the count in code is 26 types named by `report` in production code, 1 named only in a doc comment, and 1 function (`shape`) = 28 names; `core` names 3 more types. INTERFACE-INVENTORY.md section 7 gives the table with code lines. Command: `python evidence/scripts/report_reads.py <out>`. |
 | 6 | **accepted** | The proposal did not keep the internal checks. Migration rule in section 5 below (bounded input and cutover test). |
 | 7 | **accepted** | Four owners, five changes. HYPOTHESIS stays a hypothesis: no code was changed. Listed in REMAINING-DECISIONS.md list C. |
 | 8 | **accepted** | 9 places depend on the flat contract. ENFORCEMENT-MATRIX.md section 3 keeps the change list. |
@@ -30,7 +30,7 @@ Verdict words: **accepted**, **refuted** (with the command), **partial**. Eviden
 | "tuples … unsupported" | the grammar has `tuple` |
 | `binding.qualified_name` | `binding` is one string `module.path:Name` |
 | "S2, S3", "S21-S23", "S4, T9" | old battery ids; replaced by SM ids or by the battery file name |
-| "S1 to S11" | SM1 to SM14 |
+| "S1 to S11" | SM1 to SM17 |
 | "accept a new result class" | removed: AD-3247 |
 | section "2b" after section 5 | now section 6 |
 
@@ -98,3 +98,19 @@ Facts: 58 internal parts, 49 of them used only inside their crate; the flat `req
 | 10 the 27 Eval types | INTERFACE-INVENTORY.md section 7 |
 | 11 Studio example, guarantees, limits | PROPOSAL-FOR-APPROVAL.md |
 | 12 challenged findings | section 4 above; FINDINGS-RECONCILED.md |
+
+## 8. The owner's final corrections (revision 5)
+
+| # | Correction | Where applied |
+|---|---|---|
+| 1 | Studio to the Python shell over HTTP, sides named | `examples/studio` (`studio-api` = `studio/src/studio-api.ts`; `shell-http` = `core_explorer_http.py`; `shared-query` = `explorer_queries.py`; `studio-shell` is the internal folder `studio/src/shell`); PROPOSAL-FOR-APPROVAL.md section 3 |
+| 2 | `layer` kept; one lifecycle state, no second list | CONTRACT-MINIMAL.md section 1; SM17; `examples/minimal` (`verify` and `VerifyRequest` are `planned`); ST38 |
+| 3 | Typed variant fields | ST37, SV20; `Violation` |
+| 4 | Empty `scan.namespace` accepted | SCHEMA-AUTHORITY.md section 3 (consumer `collect/src/config.rs:346` is the collector, not the contract) |
+| 5 | Type members explicit, default none | CONTRACT-MINIMAL.md section 3; SM15; SV21 to SV23, ST39 to ST44 |
+| 6 | Module port cannot bypass `through` | SM16; SU04, SU05 |
+| 7 | Authorization identity with paths and ownership | AUTHORIZATION.md section 4b; `evidence/layout-digest.json` (10 checks) |
+| 8 | Examples against the real source | `evidence/sigcheck.md`; CONTRACT-MINIMAL.md section 8 (3 mismatches found and fixed) |
+| 9 | Asynchronous semantics | `async`; CONTRACT-MINIMAL.md section 4 |
+| 10 | No marker-5 reader in the production design | CONTRACT-MINIMAL.md section 7 |
+| 11 | Eval-to-Report type list not shortened | 27 Report-facing types declared, 27 `uses` entries; INTERFACE-INVENTORY.md 7.5 |

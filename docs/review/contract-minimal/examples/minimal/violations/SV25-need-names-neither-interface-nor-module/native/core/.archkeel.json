@@ -1,0 +1,62 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "core",
+  "responsibilities": ["Run one request: scan, model, evaluate, report."],
+  "layer": "core",
+  "requires": [
+    {
+      "component": "eval",
+      "rationale": "Ask Eval to decide the run (AD-370).",
+      "through": [
+        "verification.evaluate_verification",
+        "verification.decide_run",
+        "verification.decide_system",
+        "premises.decide_reach",
+        "premises.static_serving",
+        "rules.contract_hygiene",
+        "rules.rule_window_kinds"
+      ],
+      "uses": [
+        {"type": "Conformity", "members": ["Unknown"]},
+        {"type": "WindowKind", "members": ["RuntimeLoad", "All"]},
+        {"type": "RunRows", "members": ["rules", "uml"]},
+        {"type": "HygieneRows", "members": ["findings", "unread", "open"]},
+        {"type": "SystemOutcome", "members": ["status", "parts", "scope"]},
+        {"type": "Outcome", "members": ["unused_allowances"]}
+      ]
+    },
+    {"component": "model", "rationale": "Derive the model of the run (AD-363)."},
+    {"component": "contract", "rationale": "Parse the contract bytes (AD-359)."},
+    {"component": "facts", "rationale": "Link frame locations to evidence (AD-422)."},
+    {
+      "component": "report",
+      "rationale": "Write the ruling only through the report (AD-388).",
+      "through": ["ruling.render_ruling"]
+    }
+  ],
+  "required_interfaces": [
+    {
+      "provider": "eval",
+      "operations": ["evaluate_verification", "decide_run", "decide_system"],
+      "rationale": "The run needs the rule rows, the run decision and the system verdict."
+    },
+    {
+      "provider": "eval",
+      "interface": "premises",
+      "operations": ["decide_reach", "static_serving"],
+      "rationale": "The run needs the reach of the trojan horses and the static serving root."
+    },
+    {
+      "provider": "eval",
+      "interface": "rules",
+      "operations": ["contract_hygiene", "rule_window_kinds"],
+      "rationale": "The run publishes hygiene findings and the windows of each rule kind."
+    },
+    {
+      "provider": "report",
+      "interface": "ruling",
+      "operations": ["render_ruling"],
+      "rationale": "The run writes the ruling through the report."
+    }
+  ]
+}

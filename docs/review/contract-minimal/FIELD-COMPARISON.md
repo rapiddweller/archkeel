@@ -20,7 +20,7 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 | `forbidden_responsibilities` | What it must not do | author | Report/Core frames and Studio **display** only. **No Eval code reads it** (grep `native/eval/src`, `native/model/src` finds none) | required (battery7 Q6) | none beyond shape | A real boundary statement when relevant. A free text is not enforced. | **keep, make optional** [N]. Do not claim enforcement. | – |
 | `layer` | Layer name | author | Eval `layer_order` (`direction.rs:270,291`); Studio rank; atlas | optional | not tied to a `layer_order` rule in a tree | Only input of one rule | **keep (revision 4)**; SM12 checks that it appears in the rule | AD-588 (layers, parts, crossings) |
 | `public` | Names others may use | author | Eval (`interface_boundary`: `published.rs`, `provider_door.rs`, `interface_lifecycle.rs`), Report topology, Studio | optional | form check; not matched to code or operations | The narrow door at the provider (AD-2220) | **replace (revision 4)** by explicit lists: `provides` (operations), `types`, `constants`, `modules`; the flat `public` is derived from them. 1,398 real entries fit (`evidence/public-forms.json`) | AD-2220, AD-608 (`AGENTS.md` "Interfaces and ports") |
-| `planned` | Names not built yet | author | Eval `interface_lifecycle.rs`; Studio | optional | cannot repeat a `public` name (`graph.rs:291`) | Marks an unbuilt interface | **keep (revision 4)**: same list of public entries, at least one entry; not derived (no evidence for the derivation) | interface lifecycle (AD number NOT VERIFIED) |
+| `planned` | Names not built yet | author | Eval `interface_lifecycle.rs`; Core `component.rs:57-65` | optional | cannot repeat a `public` name (`graph.rs:291`) | Marks an unbuilt interface | **replace (revision 5)** by `lifecycle: planned` on the declaration (component, operation, type, constant): one declaration, one state, no second list | interface lifecycle (AD number NOT VERIFIED) |
 | `requires[]` | Grants (MAY USE) | author | Eval (`requires.rs`, `complete_requires`), Report, Studio | optional | target exists; not self (`directory_tree.rs:185-200`); cycles, ancestors, duplicates accepted (S21-S23) | The only allow-list | **keep** | AD-327, AD-616 |
 | `requires[].component` | Provider id | author | same | required | must exist | Grant target | **keep** | – |
 | `requires[].rationale` | Why | author | Studio; reviewers | required | non-blank | Reviewable grant | **keep** | – |
@@ -63,7 +63,7 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 | Field | Meaning | Owner | Consumer today | Req. | Enforcement today | Why needed | Status |
 |---|---|---|---|---|---|---|---|
 | `provides[]` Interface (`id`, `operations`) | Interface defined once at the provider | provider | none (Core refuses the key) | optional | none | Decision 5; 14 flat grants to Eval become 2 | proposed, blocked |
-| Operation (`name`, `signature?`, `errors?`, `binding?`) | One callable, identified by its code name | provider | none | – | schema, semantic model, serde reader | the 9 current Eval operations | proposed |
+| Operation (`name`, `signature?`, `errors?`, `binding?`) | One callable, identified by its code name | provider | none | – | schema, semantic model, serde reader | the 8 current Eval operations | proposed |
 | `type` = declared form (name, `optional`, `list`, `map`, `result`, `tuple`) | Type expression | provider | none | – | generated schema; S6, S8 | nesting, optionality, `Result`, references; no observed data | proposed |
 | `types[]` (`kind`, `name`, `values?`, `fields?`, `binding?`) | Explicit authorization of a non-callable export | owner | none | optional | schema (kind conditions generated from one Rust enum); SM1, SM6 | 36 Eval types in the example; sum types carry fields in their values | proposed |
 | `binding` (string) | The authorized public item of the code | owner | later: public-surface check | optional | schema (colon required), SM13; SM14 in Core | the only link to code; no path, no definition path | proposed, blocked |
@@ -77,6 +77,9 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 
 | Field | Meaning | Status |
 |---|---|---|
+| `lifecycle` (`planned`) on a declaration | not yet in code; replaces `planned` | proposed |
+| `async` on an operation | the reply comes later | proposed |
+| `methods[]` on a type, `uses[]` and `modules[]` on a grant, `modules[]` on a need | explicit access to type members and module ports | proposed |
 | `constants[]` (`name`, `type`, `binding?`) | an authorized value (46 in the flat contracts) | proposed |
 | `modules[]` (module paths) | a whole-module port (34; Studio and browser TypeScript) | proposed |
 | enumeration value with `fields` | a sum type that a consumer matches (`Violation`, `RunScope`, …) | proposed |
@@ -85,8 +88,8 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 
 | Verdict | Fields |
 |---|---|
-| keep | `schema` (new value), `id`, `responsibilities`, `forbidden_responsibilities` (optional), `layer`, `planned`, `decided_by` (node, grant), `requires` (+`component`, `rationale`, tightened `through`), `scan` (root only), `rules` (verbatim), `declarations` (verbatim, root only), `binding` |
+| keep | `schema` (new value), `id`, `responsibilities`, `forbidden_responsibilities` (optional), `layer`, `decided_by` (node, grant), `requires` (+`component`, `rationale`, tightened `through`), `scan` (root only), `rules` (verbatim), `declarations` (verbatim, root only), `binding` |
 | derive | `publishes`, `references`, `parent_id`, `packages`, `exact_modules`, entity `presence`, the flat `public` list |
-| replace | `public` (explicit lists), entity `id` (code name), `signature` (typed), `presentation` (layout file) |
+| replace | `planned` (now `lifecycle`), `public` (explicit lists), entity `id` (code name), `signature` (typed), `presentation` (layout file) |
 | drop | `visibility`, UML `kind` switch, per-entity `responsibilities` and `provenance`, `modifiers`, observed ids, dead edge fields, `inside` |
 | open | `scopes`, `provenance` placement |

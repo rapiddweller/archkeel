@@ -53,6 +53,14 @@
             ],
             "returns": "SystemOutcome"
           }
+        },
+        {
+          "name": "verify",
+          "lifecycle": "planned",
+          "signature": {
+            "parameters": [{"name": "request", "type": "VerifyRequest"}],
+            "returns": {"result": ["Evaluated", {"optional": "RunGap"}]}
+          }
         }
       ]
     },
@@ -116,10 +124,6 @@
             "parameters": [{"name": "kind", "type": "contract.RuleKind"}],
             "returns": {"list": "WindowKind"}
           }
-        },
-        {
-          "name": "rule_execution_counts",
-          "signature": {"parameters": [], "returns": {"map": ["text", "integer"]}}
         }
       ]
     }
@@ -188,7 +192,12 @@
       "kind": "record",
       "name": "HygieneRows",
       "fields": [
-        {"name": "findings", "type": {"list": {"tuple": ["Finding", {"optional": "text"}]}}},
+        {
+          "name": "findings",
+          "type": {
+            "list": {"tuple": [{"tuple": ["facts.GapKind", "text", "text", "text"]}, {"optional": "text"}]}
+          }
+        },
         {"name": "unread", "type": {"list": {"tuple": ["text", "text"]}}},
         {"name": "open", "type": {"optional": "text"}}
       ]
@@ -348,7 +357,8 @@
         {"name": "result", "type": "RuleResult"},
         {"name": "findings", "type": {"optional": {"list": "model.Window"}}},
         {"name": "complete", "type": "bool"}
-      ]
+      ],
+      "methods": ["violations"]
     },
     {
       "kind": "record",
@@ -358,6 +368,7 @@
     {
       "kind": "enumeration",
       "name": "Violation",
+      "methods": ["id"],
       "values": [
         {"name": "FileSize", "fields": [{"name": "value", "type": "OversizedFile"}]},
         {
@@ -454,17 +465,44 @@
         {"name": "UnusedPublic", "fields": [{"name": "value", "type": "UnusedItem"}]}
       ]
     },
-    {"kind": "opaque", "name": "Evaluated"},
-    {"kind": "opaque", "name": "Outcome"},
-    {"kind": "opaque", "name": "Decision"},
-    {"kind": "opaque", "name": "RuleResult"},
-    {"kind": "opaque", "name": "RunOutcome"},
+    {"kind": "opaque", "name": "Evaluated", "methods": ["into_parts"]},
+    {
+      "kind": "opaque",
+      "name": "Outcome",
+      "methods": [
+        "rule",
+        "result",
+        "gap",
+        "decision",
+        "violations",
+        "declared_reach",
+        "kind",
+        "unused_allowances"
+      ]
+    },
+    {"kind": "opaque", "name": "Decision", "methods": ["reason"]},
+    {"kind": "opaque", "name": "RuleResult", "methods": ["conformity"]},
+    {"kind": "opaque", "name": "RunOutcome", "methods": ["status", "pass", "scope", "scope_holds"]},
+    {"kind": "opaque", "name": "WindowApprovals", "methods": ["get", "rejected"]},
     {"kind": "opaque", "name": "RunPass"},
-    {"kind": "opaque", "name": "WindowApprovals"},
     {"kind": "opaque", "name": "RejectedApproval"},
     {"kind": "opaque", "name": "RunGap"},
     {"kind": "opaque", "name": "Direction"},
-    {"kind": "opaque", "name": "Finding"},
-    {"kind": "opaque", "name": "ApprovalRejection"}
+    {"kind": "opaque", "name": "ApprovalRejection"},
+    {
+      "kind": "record",
+      "name": "VerifyRequest",
+      "fields": [
+        {"name": "models", "type": {"result": ["model.ModelTree", "model.Reason"]}},
+        {"name": "uml", "type": {"optional": {"tuple": ["text", "model.UmlTarget"]}}},
+        {"name": "fixed_runtime_load", "type": {"optional": "contract.FixedRuntimeLoadRule"}},
+        {"name": "tree_hold", "type": {"optional": "model.Reason"}},
+        {"name": "test_scope", "type": {"optional": "model.Reason"}},
+        {"name": "input_holds", "type": {"map": ["text", "model.Reason"]}},
+        {"name": "contract_gap", "type": "bool"},
+        {"name": "allowance_paths", "type": {"list": "text"}}
+      ],
+      "lifecycle": "planned"
+    }
   ]
 }

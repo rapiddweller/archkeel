@@ -1,0 +1,21 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio-api",
+  "responsibilities": ["Call the Python shell over HTTP (studio/src/studio-api.ts)."],
+  "layer": "foundation",
+  "requires": [
+    {
+      "component": "shell-http",
+      "rationale": "Send each Studio query to the Python server.",
+      "through": ["http.api_request"]
+    }
+  ],
+  "required_interfaces": [
+    {
+      "provider": "shell-http",
+      "interface": "http",
+      "operations": ["api_request"],
+      "rationale": "Studio reads every page through GET /api/v1/{operation}."
+    }
+  ]
+}

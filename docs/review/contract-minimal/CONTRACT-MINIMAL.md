@@ -1,7 +1,7 @@
-# CONTRACT-MINIMAL: the grammar of marker `archkeel-contract-6` (revision 4)
+# CONTRACT-MINIMAL: the grammar of marker `archkeel-contract-6` (revision 5)
 
 REVIEW ONLY. Review artifact, not for merge. Proposal only: no production grammar, Rust, Studio or setting is changed.
-Revision 4 follows the independent review (comment 7453576593) and the owner qualifications. Marker 6 is a **breaking** change: Core refuses marker 6 today (`examples/CORE-PROOF.json`). The statement "additive" of revision 3 (REMAINING-DECISIONS item 12) is withdrawn.
+Revision 5 applies the owner's final corrections (HTTP interface from Studio to the Python shell, one lifecycle state, typed variants, members, module ports, identity with paths, example-versus-source check). Revision 4 followed the independent review (comment 7453576593) and the owner qualifications. Marker 6 is a **breaking** change: Core refuses marker 6 today (`examples/CORE-PROOF.json`). The statement "additive" of revision 3 (REMAINING-DECISIONS item 12) is withdrawn.
 Authority: the Rust types in `evidence/grammar-v6/src/main.rs` read the files and generate `contract.schema.json`. Rules and declarations come from today's `archkeel_contract` crate (SCHEMA-AUTHORITY.md).
 
 ## 1. Final field inventory
@@ -15,21 +15,21 @@ Tag: **today** = exists in marker 5 and keeps its meaning; **new** = proposal. R
 | `responsibilities` | all | yes (may be empty) | what the component does; unique non-blank texts | today |
 | `forbidden_responsibilities` | all | no | what it must not do (free text; Eval does not read it) | today, now optional |
 | `layer` | all | no | layer name; read by `layer_order` only; must appear in that rule (SM12) | today |
-| `planned` | all | no | planned public entries, as today | today |
+| `lifecycle` | component, operation, type, constant | no | `planned`: declared in the contract, not yet in code (`component.rs:57-65`). Absent: built. **Replaces the `planned` list**: one declaration carries one state, so an interface is never declared twice (SM17) | today, one form |
 | `decided_by` | all | no | `architect` or `agent` | today |
 | `provides[]` | all | no | interfaces: `id`, `operations[]` | new |
-| `provides[].operations[]` | | `name` | `name` (the code name), optional `signature {parameters[{name,type}], returns}`, optional `errors[]`, optional `binding` | new |
-| `types[]` | all | no | authorized non-callable exports: `record` (`fields`), `enumeration` (`values`; a value is a name or `{name, fields}`), `opaque`; each with `name`, optional `binding` | new |
+| `provides[].operations[]` | | `name` | `name` (the code name), optional `signature {parameters[{name,type}], returns}`, optional `errors[]`, optional `binding`, optional `lifecycle`, optional `async` | new |
+| `types[]` | all | no | authorized non-callable exports: `record` (`fields`), `enumeration` (`values`; a value is a name or `{name, fields}`), `opaque`; each with `name`, optional `binding`, optional `lifecycle`, optional `methods[]` (the authorized methods; fields and variants are members by their declaration) | new |
 | `constants[]` | all | no | authorized values: `name`, `type`, optional `binding` | new |
 | `modules[]` | all | no | whole-module ports: a module path (no colon) | new |
-| `requires[]` | all | no | one grant per provider: `component`, `rationale`, optional `through[]`, optional `decided_by` | today (`through` now `interface.operation`) |
-| `required_interfaces[]` | all | no | a need: `provider`, `interface`, optional `operations[]`, `rationale`. A need grants nothing; SM5 compares it with the grant | new (approved extension) |
-| `scan` | **root only** | no | measuring area: `language`, `roots[]`, `namespace`, optional `tsconfig` | today (child `scan` removed) |
+| `requires[]` | all | no | one grant per provider: `component`, `rationale`, optional `through[]` (operations), optional `modules[]` (module ports), optional `uses[]` (`{type, members[]}`), optional `decided_by` | today, extended (`through` now `interface.operation`) |
+| `required_interfaces[]` | all | no | a need: `provider`, `interface` and/or `modules[]`, optional `operations[]`, `rationale`. A need grants nothing; SM5 compares it with the grant | new (approved extension) |
+| `scan` | **root only** | no | measuring area: `language`, `roots[]`, `namespace` (**any string**: the collector checks it, `collect/src/config.rs:346`; the contract reads a plain string, `scan_scope.rs:44`), optional `tsconfig` | today (child `scan` removed) |
 | `rules[]` | root only | no | the **complete existing catalog** (13 kinds) with its typed parameters; each rule has `id`, `kind`, `rationale`, `provenance` (min 1), `decided_by` and the fields of its kind | today (verbatim) |
 | `declarations` | root only | no | window approvals, premises, budgets, public API, module object grants, reach (typed): verbatim from today | today (verbatim) |
 | layout file `.archkeel.layout.json` | beside a node | no | `positions[{id, x, y}]`; presentation only; outside the authorization identity | new |
 
-Removed against revision 3: stored `path`, `parent`, `public`, `packages` (derived); the `binding` object (now one string `binding`); interface `name` and `layer`; operation and type `id` (the code name is the identity); `declarations` of window approvals were **restored** (owner qualification 7), not removed; `presentation` inside the node (now the layout file).
+Removed against revision 3 (the node-level `planned` list is also removed in revision 5, see `lifecycle`): stored `path`, `parent`, `public`, `packages` (derived); the `binding` object (now one string `binding`); interface `name` and `layer`; operation and type `id` (the code name is the identity); `declarations` of window approvals were **restored** (owner qualification 7), not removed; `presentation` inside the node (now the layout file).
 A key never carries `null`: leave it out.
 
 ## 2. Bindings (owner qualification 3)
@@ -43,19 +43,25 @@ A binding is the link from a declared name to a public item in code: `module.pat
 
 Examples: `examples/minimal` writes no binding for Eval (Rust: one public item per name at the crate root). `examples/studio` writes explicit bindings (TypeScript: `studio.studio.src.shell.use_x2d_design_x2d_scope_x2e_ts:useDesignScope`).
 
-## 3. Access semantics: what a grant gives (owner qualification 5)
+## 3. Access semantics: what a grant gives (owner corrections 5 and 6)
 
-One grant for each provider (SM2). The provider decides what it publishes; the consumer decides what it may use.
+One grant per provider (SM2). The provider decides what it publishes; the consumer decides what it may use. A grant has three separate parts, each default-closed where it is narrower than "everything":
 
-| Item | A grant to the provider gives | `through` narrows it? | Measured how |
+| Part | Written as | Default when absent | Rule |
 |---|---|---|---|
-| operation | the right to call the operation | **yes**: `through: ["interface.operation", …]`; without `through`, every operation of every interface of the provider | `interface_boundary` and `complete_requires` (Eval, flat today) |
-| type | the right to use every type the provider authorizes in `types[]` (name, fields, values; for an `opaque` type its accessors) | **no**: `through` narrows operations only | observed use of a type that has no grant is a violation; an authorized type with no use is `unused_public` |
-| constant | the right to read every constant the provider authorizes | no | same |
-| module port | the right to import the module object | no | `declarations.module_object_grants` today (typed, root only) |
+| operations | `through: ["interface.operation", …]` | every operation of every interface of the provider | `through` narrows operations only |
+| module ports | `modules: ["module.path", …]` | **all** ports, but only when the grant has **no** `through` | **a restricted grant keeps ports closed**: with `through` present, a port is open only if the grant lists it (SM16). A port is never a way around `through` |
+| type members | `uses: [{"type": "T", "members": ["m", …]}, …]` | **no member** | a grant lets the consumer **name and pass** each type of the provider. It authorizes **no method, field or variant** unless `uses` lists it (SM15) |
 
-Example (`examples/minimal`): `report` has a grant to `eval` with `through: ["rules.shape"]`. It may call `shape`. It may name every Eval type, because a grant covers types. It may not call `decide_run`: the call is outside `through`. A **need** states what the consumer intends to use (`required_interfaces`); a need that no grant covers is a visible contradiction (SM5).
-Use of a type is measured, not declared: the contract states what is authorized; the code states what is used.
+Members: a **method** is listed in the type's `methods`; a **field** is a field of a `record`; a **variant** is a value of an `enumeration`. `uses` lists only members that the provider type declares, and each type once. Constants are authorized by the provider's `constants[]` and read through the grant; they have no members.
+
+Examples (`examples/minimal`, files `native/report/.archkeel.json` and `native/core/.archkeel.json`):
+- `report` has `through: ["rules.shape"]`: it may call `shape`; it may not call `decide_run`.
+- `report` may name every Eval type. For `Outcome` it lists `uses: [{"type": "Outcome", "members": ["rule", "result", "gap", "decision", "violations", "declared_reach", "kind"]}]`. `Outcome` also has the method `unused_allowances`; `report` does not list it, so `report` may not call it. `core` lists exactly that one (`core/src/hygiene.rs:182`).
+- `report` names `RunPass` and `RejectedApproval` with no `uses` entry: it may pass them on and use no member (the code does only that, INTERFACE-INVENTORY.md section 7).
+- Module port (`examples/studio`): `studio-shell` has `through: ["interface.derivedInterfaceId"]` to `design-interface` and lists the module port in `modules`. Without that list the need of the port fails (violation SU04).
+Negative cases: SV21 member not declared; SV22 type not in the provider; SV23 type listed twice; SU04 module port with a restricted grant and no `modules`; SU05 a port the provider does not declare; ST39 to ST44 malformed `uses`.
+The use is **measured**, not declared: `uses` states what the consumer may use. Eval compares it with the observed use (not built; ENFORCEMENT-MATRIX.md). A member listed in `uses` was taken from the cited read lines (INTERFACE-INVENTORY.md section 7); where I could not see the exact members (for example the fields of `UnusedItem`), the entry lists all declared members and says so there.
 
 ## 4. Types: the minimum (owner qualifications 6 and 10)
 
@@ -75,39 +81,62 @@ Table of the 27 Report-facing Eval types and their reads: INTERFACE-INVENTORY.md
 No generics: `decide_system` is generic in Rust. The example declares its one instantiation. A second instantiation needs a second declaration, or generics (open decision).
 An operation without a `signature` is **undeclared**. That is a coverage gap. The contract-only test reports it as a coverage note. Only Eval turns missing evidence into UNKNOWN. There is **no** `UNSUPPORTED` result class (AD-3247, `AGENTS.md`). An unsupported rule is refused. In the example, `report.ruling.render_ruling` is undeclared on purpose (1 coverage note).
 A signature is both keys or none: `signature {parameters, returns}`. A half signature cannot be written (violation ST16).
+Enumeration variants carry **typed** fields: each field is `{name, type}`; the type is a reference in the same closed form. A variant field without `type` is refused (ST37); a type that does not resolve is refused by SM6 (SV20). `Violation` (14 variants) is the real case.
+
+**Asynchronous operations (owner correction 9).** `async: true` on an operation says the caller gets the reply later (a `Promise`, a future, an HTTP reply). `returns` is the type of the **reply value**, not of the promise. A failure is the second element of a `result` return type (HTTP: the body text of a 400 or 409 reply, `core_explorer_http.py:262-299`; `studio-api.ts:23` throws `Error(text)`). Example: `report-placement.layout.layout` (`Promise<ElkNode>`, `studio/src/whiteboard/layout.ts:9`) is `async` and returns `ElkNode`; `shell-http.http.api_request` is `async` and returns `result<Row, text>`. No promise type exists; none is needed.
 
 ## 5. Structural and semantic checks stay apart
 
 | Test | What it checks | Where it lives |
 |---|---|---|
 | structural | keys, nesting, kinds, constraints on one file | the Rust reader; the schema is generated from the same types |
-| semantic SM1 to SM13 | names unique, references resolve, grants and needs, types in scope, layout names a component | reference model `evidence/scripts/semantic_check.py`; product: Core |
+| semantic SM1 to SM13, SM15 to SM17 | names unique, references resolve, grants and needs, types in scope, layout names a component | reference model `evidence/scripts/semantic_check.py`; product: Core |
 | semantic SM14 | bindings against the collected facts | Core only |
 
 The semantic test never runs the schema and gives no verdict word. Core's `eval` is the only producer of verdicts.
 
-## 6. Two identities (owner qualification 8)
+## 6. Two identities (owner qualification 8 and correction 7)
 
-| Identity | Covers | Changes when a box moves | Used by |
-|---|---|---|---|
-| **authorization identity** | the canonical content of every `.archkeel.json` of the tree (layout files excluded) | **no** | the **Git review binds this** (what a person authorized) |
-| **document revision** | every byte of every file of the tree, layout files included | yes | the **writer checks this** before it saves (stale-edit check) |
+| Identity | Covers | Moving a box | Renaming a folder, moving a node | Used by |
+|---|---|---|---|---|
+| **authorization identity** | the **canonical content** of every `.archkeel.json` **and its relative path**, so also **which directory holds which node** (the directory ownership). Layout files and formatting are outside | **no change** | **changes** | the **Git review binds this** (what a person authorized) |
+| **document revision** | every byte of every file of the tree, layout files included | changes | changes | the **writer checks this** before it saves (stale-edit check) |
 
-Measured with today's Core (`evidence/layout-digest.json`): a layout file changes neither Core's contract digest nor the set of files it covers (7 files with and without the layout file). But today's digest hashes the **raw bytes** of the node files: a reformat of one file changes it. So today's digest is a document revision for node files, not an authorization identity. The authorization identity needs a canonical form; it does not exist yet (proposed; AUTHORIZATION.md section 5).
+Reference definition (`evidence/scripts/layout_digest.py`): sha256 over the sorted pairs (relative directory of the node, canonical JSON of the node with sorted keys). It is a reference, not product code. Measured on `examples/minimal` (`evidence/layout-digest.json`):
 
-## 7. Tests run on the examples
+| Change | Authorization identity | Document revision |
+|---|---|---|
+| add a layout file, move a box | unchanged | changes |
+| reformat a node file (same content) | unchanged | changes |
+| add a responsibility | changes | changes |
+| rename `native/eval` to `native/evaluation` (same content) | **changes** | changes |
+| move a node into a sub-folder (same content) | **changes** | changes |
+| two nodes swap directories (same content, other owners) | **changes** | changes |
 
-Trees: `examples/minimal` (Root, Core, Eval, Report, owners; current Eval API), `examples/studio` (Studio, its interface, the shared placement). Command: `evidence/scripts/make_minimal_v6.py`.
+The id of a component is still independent of its folder name (Core accepts that today). Today's Core digest is neither identity: it hashes the raw bytes of the node files (a reformat changes it), has no path in the canonical form and excludes layout. The canonical authorization identity does not exist in product code (proposed).
+
+## 7. Reader and migration (owner correction 10)
+
+The production design has **one reader, for marker 6**, with typed Rust definitions for the whole grammar: the node, the 13 rule kinds with their typed parameters and the declarations. These are the typed definitions that `archkeel_contract` already has; they move under the marker-6 reader. The production design has **no reader of marker 5** and no compatibility path.
+In the scratch crate the rule and declaration values are checked by calling today's `parse_node` on a marker-5 probe node. That is a **stand-in for the evidence only**; it must not become a production path.
+Migration instead: the flat contracts stay as the bounded input of the merge gate until cutover test CT1 shows the same verdicts and violation identities (RECONCILIATION.md section 5). Then a flat input is replaced by a marker-6 tree, never read by a second reader.
+
+## 8. Tests run on the examples
+
+Trees: `examples/minimal` (Root, Core, Eval, Report, owners; current Eval API plus one planned operation), `examples/studio` (Studio, its HTTP interface to the Python shell, the shared placement), and two slices for the proposal. Command: `evidence/scripts/make_minimal_v6.py`.
 
 | Test | Result |
 |---|---|
-| 1 structural, jsonschema on each valid file | minimal 8 of 8, studio 4 of 4: 0 errors |
-| 2 semantic reference model on each tree | 0 errors; 1 coverage note in minimal (`report.ruling.render_ruling`) |
-| 3 Rust reader (`serde` plus the validating types; rules and declarations through `archkeel_contract::parse_node`) | all valid files read |
-| structural violations | minimal 36, studio 2: each fails for the stated field and keyword; the Rust reader refuses 38 of 38; no violation is accepted by the reader |
-| semantic violations | minimal 20, studio 3: the schema accepts all 23 (it cannot state them); the reference model reports each under the stated SM code |
-| second validator (`ajv` 8) | the same results as the python validator, and the same answer on 5 text probes (U+FEFF, U+0085, U+00A0, U+001C, `a`) |
-| prebuilt Core on the valid tree | marker 6 refused (breaking, `CORE-PROOF.json`); the part that exists today (keys removed, marker 5) completes |
+| 1 structural, jsonschema | 31 valid files in 4 trees: 0 errors |
+| 2 semantic reference model | 0 errors; 1 coverage note (`report.ruling.render_ruling`, no signature) |
+| 3 Rust reader | all 31 valid files read |
+| structural violations | 44 minimal + 3 studio: each fails for the stated field and keyword; the Rust reader refuses 47 of 47 |
+| semantic violations | 25 minimal + 6 studio: the schema accepts all (it cannot state them); the reference model reports each under the stated SM code |
+| second validator `ajv` 8 | same results, and the same answer on 5 text probes |
+| prebuilt Core | marker 6 refused (breaking); the part that exists today (marker 5, new keys removed) completes |
 | parity with today's parser | SCHEMA-AUTHORITY.md section 3: 95 cases, 87 equal, 7 deliberate differences, 0 unexplained |
+| example versus source (`evidence/sigcheck.md`) | 60 items at `a2deb2e0b`: 43 match the real source (16 operations, 27 types), 14 opaque handles, 3 planned items not compared. The first run found **3 mismatches** (all fixed): `rule_execution_counts` is not public in a default build (feature `test-rule-count`; Core calls it only under `#[cfg(test)]`, `core/src/scan.rs:442-443`), `contract_hygiene` takes two destructured tuple parameters, `HygieneRows.findings` holds a 4-tuple alias (`hygiene_refs.rs:18`), not an opaque type. The known error (`shape` takes `Contract` and `Rule`, not `RuleKind`) is fixed in the slice |
 
-Not verified: a Core that reads marker 6 (does not exist); SM14; the declared fields against the real field reads (needs the type comparison, ENFORCEMENT-MATRIX.md 6b).
+Current versus proposed: an item is **CURRENT** when it exists in code at `a2deb2e0b` and the check compared it with the source; **PROPOSED** when it carries `lifecycle: planned` (`verify`, `VerifyRequest`). Python and TypeScript items are checked with `ast` and a regex on the named line (`useDesignScope` has an inferred return type that cannot be compared).
+
+Not verified: a Core that reads marker 6 (does not exist); SM14; the declared members against the real member reads (needs the type comparison, ENFORCEMENT-MATRIX.md 6b).

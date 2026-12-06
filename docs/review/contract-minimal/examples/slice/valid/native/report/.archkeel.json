@@ -2,7 +2,14 @@
   "schema": "archkeel-contract-6",
   "id": "report",
   "responsibilities": ["Render the ruling."],
-  "requires": [{"component": "eval", "rationale": "Draw the shape of a rule.", "through": ["rules.shape"]}],
+  "requires": [
+    {
+      "component": "eval",
+      "rationale": "Draw the shape of a rule.",
+      "through": ["rules.shape"],
+      "uses": [{"type": "Shape", "members": ["kind", "direction", "source", "target"]}]
+    }
+  ],
   "required_interfaces": [
     {
       "provider": "eval",

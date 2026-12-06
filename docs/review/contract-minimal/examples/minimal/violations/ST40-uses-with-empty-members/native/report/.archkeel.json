@@ -1,0 +1,92 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "report",
+  "responsibilities": ["Render the ruling and the sections of a run."],
+  "layer": "report",
+  "provides": [{"id": "ruling", "operations": [{"name": "render_ruling"}]}],
+  "requires": [
+    {
+      "component": "eval",
+      "rationale": "Read the rule rows and violations that Eval decided (AD-359, AD-381).",
+      "through": ["rules.shape"],
+      "uses": [
+        {"type": "Violation", "members": []},
+        {
+          "type": "Cited",
+          "members": [
+            "possible",
+            "import",
+            "source_module",
+            "target_module",
+            "source_component",
+            "target_component",
+            "evidence"
+          ]
+        },
+        {
+          "type": "CycleStep",
+          "members": ["possible", "from", "to", "from_component", "to_component", "imports", "evidence"]
+        },
+        {
+          "type": "Cyclic",
+          "members": ["id", "rule", "members", "facts", "evidence", "edges", "path"]
+        },
+        {
+          "type": "Layered",
+          "members": [
+            "id",
+            "rule",
+            "receipt",
+            "evidence",
+            "provenance",
+            "source_component",
+            "target_component",
+            "source_layer",
+            "target_layer",
+            "rationale"
+          ]
+        },
+        {"type": "Published", "members": ["id", "rule", "cited", "name", "component"]},
+        {"type": "ConstructViolation", "members": ["id", "source", "construct", "selector"]},
+        {"type": "OversizedFile", "members": ["id", "rule", "path", "lines"]},
+        {
+          "type": "UnusedItem",
+          "members": ["id", "rule", "module", "name", "kind", "fact_id", "evidence"]
+        },
+        {"type": "UmlDiff", "members": ["subject", "fact", "cause", "evidence"]},
+        {"type": "UmlResult", "members": ["comparison", "result"]},
+        {"type": "UmlOutcome", "members": ["Pass", "Fail", "Unknown"]},
+        {"type": "RuntimeLoad", "members": ["decision", "result", "loads"]},
+        {
+          "type": "Inventory",
+          "members": ["decision", "result", "findings", "complete", "violations"]
+        },
+        {"type": "WindowDecision", "members": ["premise_id", "pattern_id"]},
+        {"type": "RulePremise", "members": ["Declared", "Approved"]},
+        {"type": "EvidenceOrigin", "members": ["Observed", "Declared", "Unspecified"]},
+        {"type": "RunScope", "members": ["Complete", "Open"]},
+        {"type": "Shape", "members": ["kind", "direction", "source", "target"]},
+        {"type": "Conformity", "members": ["Fail"]},
+        {"type": "RunRows", "members": ["rules", "uml", "builtins"]},
+        {
+          "type": "Outcome",
+          "members": ["rule", "result", "gap", "decision", "violations", "declared_reach", "kind"]
+        },
+        {"type": "Decision", "members": ["reason"]},
+        {"type": "RuleResult", "members": ["conformity"]},
+        {"type": "RunOutcome", "members": ["status", "pass", "scope", "scope_holds"]},
+        {"type": "Evaluated", "members": ["into_parts"]},
+        {"type": "WindowApprovals", "members": ["get", "rejected"]}
+      ]
+    },
+    {"component": "model", "rationale": "Read the model that the ruling describes (AD-363)."}
+  ],
+  "required_interfaces": [
+    {
+      "provider": "eval",
+      "interface": "rules",
+      "operations": ["shape"],
+      "rationale": "The report draws the shape of a rule."
+    }
+  ]
+}

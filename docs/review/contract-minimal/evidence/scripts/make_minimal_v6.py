@@ -27,15 +27,28 @@ def op(name, params=None, returns=None, **kw):
     return d
 def node(id, resp, **kw):
     d = {"schema": S, "id": id, "responsibilities": resp}; d.update(kw); return d
+def opq(name, *methods, **kw):
+    d = {"kind": "opaque", "name": name}
+    if methods: d["methods"] = list(methods)
+    d.update(kw); return d
+def uses(**kw): return [{"type": t, "members": m} for t, m in kw.items()]
 def opaque(*names): return [{"kind": "opaque", "name": n} for n in names]
-def rec(name, *fields): return {"kind": "record", "name": name, "fields": [P(*f) for f in fields]}
+def rec(name, *fields, **kw):
+    d = {"kind": "record", "name": name, "fields": [P(*f) for f in fields]}; d.update(kw); return d
 def enum(name, *values): return {"kind": "enumeration", "name": name, "values": list(values)}
 def val(name, *fields): return {"name": name, "fields": [P(*f) for f in fields]}
-def grant(c, why, through=None):
+def grant(c, why, through=None, uses=None, modules=None):
     d = {"component": c, "rationale": why}
     if through: d["through"] = through
+    if modules: d["modules"] = modules
+    if uses: d["uses"] = uses
     return d
-def need(provider, interface, ops, why): return {"provider": provider, "interface": interface, "operations": ops, "rationale": why}
+def need(provider, interface=None, ops=None, why=None, modules=None):
+    d = {"provider": provider}
+    if interface: d["interface"] = interface
+    if ops: d["operations"] = ops
+    if modules: d["modules"] = modules
+    d["rationale"] = why; return d
 HEAD = lambda id, kind, why, **kw: {"id": id, "kind": kind, "rationale": why, "provenance": ["docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md"], "decided_by": "architect", **kw}
 
 # ---- the minimal tree ----
@@ -49,7 +62,7 @@ eval_types = (
      enum("UmlOutcome", "Pass", val("Fail", ("value", L("UmlDiff"))), val("Unknown", ("value", "model.UmlGap")))]
     + [rec("RunRows", ("rules", L(T("model.Model", L("Outcome")))), ("uml", O(T("text", R("UmlResult", RS)))),
          ("builtins", O(T("Inventory", "RuntimeLoad"))), ("approvals", M("integer", "WindowApprovals"))),
-       rec("HygieneRows", ("findings", L(T("Finding", O("text")))), ("unread", L(T("text", "text"))), ("open", O("text"))),
+       rec("HygieneRows", ("findings", L(T(T("facts.GapKind", "text", "text", "text"), O("text")))), ("unread", L(T("text", "text"))), ("open", O("text"))),
        rec("SystemOutcome", ("status", "Conformity"), ("parts", L("Conformity")), ("scope", O(R("unit", "text")))),
        rec("Shape", ("kind", "contract.RuleKind"), ("direction", "Direction"), ("source", L("text")), ("target", L("text"))),
        rec("Cited", ("possible", "bool"), ("import", "text"), ("source_module", "text"), ("target_module", "text"),
@@ -68,9 +81,9 @@ eval_types = (
        rec("UmlDiff", ("subject", "text"), ("fact", "text"), ("cause", "text"), ("evidence", L("text"))),
        rec("UmlResult", ("comparison", "UmlOutcome"), ("result", "RuleResult")),
        rec("RuntimeLoad", ("decision", "Decision"), ("result", "RuleResult"), ("loads", L("model.FixedRuntimeLoad"))),
-       rec("Inventory", ("decision", "Decision"), ("result", "RuleResult"), ("findings", O(L("model.Window"))), ("complete", "bool")),
+       rec("Inventory", ("decision", "Decision"), ("result", "RuleResult"), ("findings", O(L("model.Window"))), ("complete", "bool"), methods=["violations"]),
        rec("WindowDecision", ("premise_id", "text"), ("pattern_id", "text")),
-       {"kind": "enumeration", "name": "Violation", "values": [
+       {"kind": "enumeration", "name": "Violation", "methods": ["id"], "values": [
            val("FileSize", ("value", "OversizedFile")),
            val("Unassigned", ("id", "text"), ("rule", "text"), ("source", "text"), ("module", "model.ModuleId"), ("name", "text"), ("fact_id", "text"), ("evidence", "text")),
            val("NotAllowedChild", ("id", "text"), ("rule", "text"), ("root", "text"), ("child", "text"), ("allowed", L("text")), ("record", "model.ModuleId"), ("fact_id", "text"), ("evidence", "text")),
@@ -82,7 +95,11 @@ eval_types = (
            val("OuterLayer", ("value", "Layered")), val("Cycle", ("value", "Cyclic")), val("Construct", ("value", "ConstructViolation")),
            val("PrivateImport", ("id", "text"), ("rule", "text"), ("cited", "Cited"), ("symbol", O("text")), ("source_component", "text"), ("target_component", "text")),
            val("Publication", ("value", "Published")), val("UnusedPublic", ("value", "UnusedItem"))]}]
-    + opaque("Evaluated", "Outcome", "Decision", "RuleResult", "RunOutcome", "RunPass", "WindowApprovals", "RejectedApproval", "RunGap", "Direction", "Finding", "ApprovalRejection"))
+    + [opq("Evaluated", "into_parts"), opq("Outcome", "rule", "result", "gap", "decision", "violations", "declared_reach", "kind", "unused_allowances"),
+       opq("Decision", "reason"), opq("RuleResult", "conformity"), opq("RunOutcome", "status", "pass", "scope", "scope_holds"),
+       opq("WindowApprovals", "get", "rejected")] + opaque("RunPass", "RejectedApproval", "RunGap", "Direction", "ApprovalRejection")
+    + [rec("VerifyRequest", ("models", R(MT, RS)), ("uml", O(T("text", "model.UmlTarget"))), ("fixed_runtime_load", O("contract.FixedRuntimeLoadRule")),
+           ("tree_hold", O(RS)), ("test_scope", O(RS)), ("input_holds", M("text", RS)), ("contract_gap", "bool"), ("allowance_paths", L("text")), lifecycle="planned")])
 
 eval_ = node("eval", ["Decide the verdict of each rule and of the run."], layer="evaluation", requires=[
     grant("model", "Read the model, the scope proof and the reasons (AD-363)."),
@@ -93,7 +110,8 @@ eval_ = node("eval", ["Decide the verdict of each rule and of the run."], layer=
                                      ("fixed", O("contract.FixedRuntimeLoadRule"))], "RunRows"),
         op("decide_run", [("rows", "RunRows"), ("models", R(MT, RS)), ("contract_gap", "bool"), ("named_checks", M("text", RS)), ("test_scope", O(RS))],
            R("Evaluated", O("RunGap"))),
-        op("decide_system", [("parts", L(T(O("Conformity"), O(R("unit", "text")))))], "SystemOutcome")]},
+        op("decide_system", [("parts", L(T(O("Conformity"), O(R("unit", "text")))))], "SystemOutcome"),
+        op("verify", [("request", "VerifyRequest")], R("Evaluated", O("RunGap")), lifecycle="planned")]},
     {"id": "premises", "operations": [
         op("decide_reach", [("contract", "contract.Contract"), ("facts", "facts.Facts"), ("settings", "model.Settings")], "model.TrojanHorses"),
         op("static_serving", [("contract", "contract.Contract")], O("text"))]},
@@ -102,29 +120,43 @@ eval_ = node("eval", ["Decide the verdict of each rule and of the run."], layer=
                                 ("mounts_and_index", T(L("contract.InsideMount"), O("integer"))), ("documents", O(L(T("text", "text")))),
                                 ("compares_baseline", "bool")], "HygieneRows"),
         op("shape", [("contract", "contract.Contract"), ("rule", "contract.Rule")], "Shape"),
-        op("rule_window_kinds", [("kind", "contract.RuleKind")], L("WindowKind")),
-        op("rule_execution_counts", [], M("text", "integer"))]}], types=eval_types)
+        op("rule_window_kinds", [("kind", "contract.RuleKind")], L("WindowKind"))]}], types=eval_types)
 core = node("core", ["Run one request: scan, model, evaluate, report."], layer="core", requires=[
     grant("eval", "Ask Eval to decide the run (AD-370).", ["verification.evaluate_verification", "verification.decide_run", "verification.decide_system",
-                                                          "premises.decide_reach", "premises.static_serving", "rules.contract_hygiene", "rules.rule_window_kinds",
-                                                          "rules.rule_execution_counts"]),
+                                                          "premises.decide_reach", "premises.static_serving", "rules.contract_hygiene", "rules.rule_window_kinds"],
+          uses=uses(Conformity=["Unknown"], WindowKind=["RuntimeLoad", "All"], RunRows=["rules", "uml"], HygieneRows=["findings", "unread", "open"],
+                    SystemOutcome=["status", "parts", "scope"], Outcome=["unused_allowances"])),
     grant("model", "Derive the model of the run (AD-363)."), grant("contract", "Parse the contract bytes (AD-359)."),
     grant("facts", "Link frame locations to evidence (AD-422)."), grant("report", "Write the ruling only through the report (AD-388).", ["ruling.render_ruling"])],
     required_interfaces=[
         need("eval", "verification", ["evaluate_verification", "decide_run", "decide_system"], "The run needs the rule rows, the run decision and the system verdict."),
         need("eval", "premises", ["decide_reach", "static_serving"], "The run needs the reach of the trojan horses and the static serving root."),
-        need("eval", "rules", ["contract_hygiene", "rule_window_kinds", "rule_execution_counts"], "The run publishes hygiene findings, the windows of each rule kind and the execution counts."),
+        need("eval", "rules", ["contract_hygiene", "rule_window_kinds"], "The run publishes hygiene findings and the windows of each rule kind."),
         need("report", "ruling", ["render_ruling"], "The run writes the ruling through the report.")])
 report = node("report", ["Render the ruling and the sections of a run."], layer="report", provides=[
     {"id": "ruling", "operations": [op("render_ruling")]}], requires=[
-    grant("eval", "Read the rule rows and violations that Eval decided (AD-359, AD-381).", ["rules.shape"]),
+    grant("eval", "Read the rule rows and violations that Eval decided (AD-359, AD-381).", ["rules.shape"],
+          uses=uses(Violation=["id", "FileSize", "Unassigned", "NotAllowedChild", "OutsideScope", "Undeclared", "Forbidden", "Peer", "Unrequired", "OuterLayer", "Cycle",
+                               "Construct", "PrivateImport", "Publication", "UnusedPublic"],
+                    Cited=["possible", "import", "source_module", "target_module", "source_component", "target_component", "evidence"],
+                    CycleStep=["possible", "from", "to", "from_component", "to_component", "imports", "evidence"],
+                    Cyclic=["id", "rule", "members", "facts", "evidence", "edges", "path"],
+                    Layered=["id", "rule", "receipt", "evidence", "provenance", "source_component", "target_component", "source_layer", "target_layer", "rationale"],
+                    Published=["id", "rule", "cited", "name", "component"], ConstructViolation=["id", "source", "construct", "selector"],
+                    OversizedFile=["id", "rule", "path", "lines"], UnusedItem=["id", "rule", "module", "name", "kind", "fact_id", "evidence"],
+                    UmlDiff=["subject", "fact", "cause", "evidence"], UmlResult=["comparison", "result"], UmlOutcome=["Pass", "Fail", "Unknown"],
+                    RuntimeLoad=["decision", "result", "loads"], Inventory=["decision", "result", "findings", "complete", "violations"],
+                    WindowDecision=["premise_id", "pattern_id"], RulePremise=["Declared", "Approved"], EvidenceOrigin=["Observed", "Declared", "Unspecified"],
+                    RunScope=["Complete", "Open"], Shape=["kind", "direction", "source", "target"], Conformity=["Fail"], RunRows=["rules", "uml", "builtins"],
+                    Outcome=["rule", "result", "gap", "decision", "violations", "declared_reach", "kind"], Decision=["reason"], RuleResult=["conformity"],
+                    RunOutcome=["status", "pass", "scope", "scope_holds"], Evaluated=["into_parts"], WindowApprovals=["get", "rejected"])),
     grant("model", "Read the model that the ruling describes (AD-363).")],
     required_interfaces=[need("eval", "rules", ["shape"], "The report draws the shape of a rule.")])
 model = node("model", ["Assign ownership and derive the observed topology."], layer="model", types=opaque(
     "ModelTree", "Model", "Reason", "UmlTarget", "UmlGap", "UsedPremise", "Settings", "TrojanHorses", "Window", "FixedRuntimeLoad", "ModuleId"))
 contract = node("contract", ["Parse and hold the typed contract."], layer="contract", types=opaque(
     "Contract", "FixedRuntimeLoadRule", "InsideMount", "Rule", "RuleKind", "ConstructSelector"))
-facts = node("facts", ["Define the typed facts once."], layer="foundation", types=opaque("Facts"))
+facts = node("facts", ["Define the typed facts once."], layer="foundation", types=opaque("Facts", "GapKind"))
 root = node("archkeel", ["Check the architecture of a repository for coding agents."], scan={"language": "rust", "roots": ["native"], "namespace": "native"},
     rules=[HEAD("REQ-COMPLETE", "complete_requires", "A component uses another only where requires says so."),
            HEAD("ONLY-PUBLIC", "interface_boundary", "A component is used only through its provided interfaces."),
@@ -138,61 +170,75 @@ VALID = {".archkeel.json": ("root", root), "native/eval/.archkeel.json": ("child
          "native/contract/.archkeel.json": ("child", contract), "native/facts/.archkeel.json": ("child", facts),
          "native/core/.archkeel.layout.json": ("layout", layout)}
 
-# ---- the Studio tree: Studio, its interface, the shared placement ----
+# ---- the Studio tree: Studio (TypeScript) -> HTTP -> the Python shell, and Studio -> the shared placement ----
+# Two sides, named: `studio-api` = studio/src/studio-api.ts (the browser client); `shell-http` = src/archkeel/cli/core_explorer_http.py (the Python server);
+# `shared-query` = src/archkeel/explorer_queries.py. The internal Studio folder `studio/src/shell` is a third thing: `studio-shell`.
 PL = "browser.native.report.assets.explorer.report_x2d_placement_x2e_js"
+AQ = "archkeel.explorer_queries"
 studio_root = node("studio", ["Show the system map and the design of an architecture in the browser."],
     scan={"language": "typescript", "roots": ["studio/src", "native/report/assets/explorer"], "namespace": "studio", "tsconfig": "studio/tsconfig.json"},
     rules=[HEAD("STUDIO-REQ", "complete_requires", "A component uses another only where requires says so."),
            HEAD("STUDIO-ONLY-PUBLIC", "interface_boundary", "A component is used only through its provided interfaces."),
            HEAD("STUDIO-NO-CYCLES", "no_component_cycles", "Components stay acyclic.")])
-studio_shell = node("studio-shell", ["Compose the architecture tree, the canvas, the inspector and the scope bar."], layer="presentation",
-    modules=["studio.studio.src.shell.ArchitectureTree_x2e_tsx", "studio.studio.src.shell.DesignCanvas_x2e_tsx", "studio.studio.src.shell.InspectorPanel_x2e_tsx",
-             "studio.studio.src.shell.ScopeBar_x2e_tsx"],
+studio_api = node("studio-api", ["Call the Python shell over HTTP (studio/src/studio-api.ts)."], layer="foundation",
+    requires=[grant("shell-http", "Send each Studio query to the Python server.", ["http.api_request"])],
+    required_interfaces=[need("shell-http", "http", ["api_request"], "Studio reads every page through GET /api/v1/{operation}.")])
+studio_shell = node("studio-shell", ["Compose the architecture tree, the canvas, the inspector and the scope bar (studio/src/shell)."], layer="presentation",
+    modules=["studio.studio.src.shell.ArchitectureTree_x2e_tsx", "studio.studio.src.shell.DesignCanvas_x2e_tsx"],
     provides=[{"id": "scope", "operations": [
         {"name": "useDesignScope", "binding": "studio.studio.src.shell.use_x2d_design_x2d_scope_x2e_ts:useDesignScope",
-         "signature": {"parameters": [P("workspace", "design-model.Workspace")], "returns": "DesignScope"}}]}],
-    types=[{"kind": "opaque", "name": "DesignScope", "binding": "studio.studio.src.shell.design_x2d_scope_x2e_ts:DesignScope"}],
-    requires=[grant("design-model", "Read the declared contracts that the canvas draws."),
+         "signature": {"parameters": [P("workspace", "workspace.Workspace")], "returns": "DesignScope"}}]}],
+    types=[{"kind": "opaque", "name": "DesignScope"}],
+    requires=[grant("design-interface", "Derive the interface id of a provider.", ["interface.derivedInterfaceId"], modules=["studio.studio.src.design.declared_x2d_interface_x2e_ts"]),
+              grant("workspace", "Read the workspace that the scope is built from."),
               grant("report-placement", "Lay out the graph with the Report placement library.", ["layout.layout"])],
-    required_interfaces=[need("report-placement", "layout", ["layout"], "The canvas lays out the graph with the shared placement.")])
-design_model = node("design-model", ["Hold the declared contracts as typed design data."], layer="foundation",
-    modules=["studio.studio.src.design.contracts_x2e_ts"], types=opaque("Workspace"))
+    required_interfaces=[need("design-interface", "interface", ["derivedInterfaceId"], "The canvas names the derived interface of a provider."),
+                         need("design-interface", modules=["studio.studio.src.design.declared_x2d_interface_x2e_ts"], why="The canvas imports the module object."),
+                         need("report-placement", "layout", ["layout"], "The canvas lays out the graph with the shared placement.")])
+design_interface = node("design-interface", ["Derive interfaces from declared contracts."], layer="foundation",
+    modules=["studio.studio.src.design.declared_x2d_interface_x2e_ts"],
+    provides=[{"id": "interface", "operations": [{"name": "derivedInterfaceId", "binding": "studio.studio.src.design.declared_x2d_interface_x2e_ts:derivedInterfaceId",
+                                                  "signature": {"parameters": [P("providerId", "text")], "returns": "text"}}]}])
+workspace = node("workspace", ["Hold the workspace state of the Studio."], layer="foundation", types=[{"kind": "opaque", "name": "Workspace", "binding": "studio.studio.src.app.contracts_x2e_ts:Workspace"}])
 placement = node("report-placement", ["Lay out a graph. Studio and the offline Report use this one library."], layer="foundation",
     provides=[{"id": "layout", "operations": [
-        {"name": "layout", "binding": PL + ":layout", "signature": {"parameters": [P("graph", "ElkNode")], "returns": "ElkNode"}}]}],
+        {"name": "layout", "binding": PL + ":layout", "async": True, "signature": {"parameters": [P("graph", "ElkNode")], "returns": "ElkNode"}}]}],
     types=opaque("ElkNode"))
-STUDIO = {".archkeel.json": ("root", studio_root), "studio/src/shell/.archkeel.json": ("child", studio_shell),
-          "studio/src/design/.archkeel.json": ("child", design_model), "native/report/assets/explorer/.archkeel.json": ("child", placement)}
+shell_http = node("shell-http", ["Serve the published snapshot to Studio over HTTP (src/archkeel/cli/core_explorer_http.py)."], layer="presentation",
+    provides=[{"id": "http", "operations": [
+        {"name": "api_request", "async": True, "signature": {"parameters": [P("operation", "text"), P("args", M("text", O("text")))], "returns": R("shared-query.Row", "text")}}]}],
+    requires=[grant("shared-query", "Answer one bounded query.", ["query.query"]), grant("explorer-store", "Name the snapshot identity.")],
+    required_interfaces=[need("shared-query", "query", ["query"], "Each route calls the shared query.")])
+shared_query = node("shared-query", ["Serve one bounded operation against a published database (src/archkeel/explorer_queries.py)."], layer="foundation",
+    provides=[{"id": "query", "operations": [
+        {"name": "query", "binding": AQ + ":query", "signature": {"parameters": [P("path", "text"), P("root", "text"), P("operation", "text"), P("args", "Row"),
+            P("current", O("explorer-store.SnapshotIdentity")), P("map_pages", O("MapScopePages"))], "returns": "Row"}}]}],
+    types=[{"kind": "opaque", "name": "Row", "binding": AQ + ":Row"}, {"kind": "opaque", "name": "MapScopePages", "binding": "archkeel.explorer_map:MapScopePages"}],
+    requires=[grant("explorer-store", "Name the snapshot identity.")])
+explorer_store = node("explorer-store", ["Hold the published snapshot."], layer="foundation",
+    types=[{"kind": "opaque", "name": "SnapshotIdentity", "binding": "archkeel.explorer_store:SnapshotIdentity"}])
+STUDIO = {".archkeel.json": ("root", studio_root), "studio/src/studio-api/.archkeel.json": ("child", studio_api), "studio/src/shell/.archkeel.json": ("child", studio_shell),
+          "studio/src/design/.archkeel.json": ("child", design_interface), "studio/src/app/.archkeel.json": ("child", workspace),
+          "native/report/assets/explorer/.archkeel.json": ("child", placement), "src/archkeel/cli/http/.archkeel.json": ("child", shell_http),
+          "src/archkeel/query/.archkeel.json": ("child", shared_query), "src/archkeel/store/.archkeel.json": ("child", explorer_store)}
 
-
-# ---- the two SLICES of PROPOSAL-FOR-APPROVAL.md: small, readable, validated by the same three readers (the full files are examples/minimal and examples/studio) ----
-sl_contract = node("contract", ["Parse and hold the typed contract."], types=opaque("RuleKind"))
-sl_eval = node("eval", ["Decide the verdict of each rule and of the run."], requires=[grant("contract", "Read the kind of a rule.")], provides=[
-    {"id": "verification", "operations": [op("decide_system", [("parts", L(T(O("Conformity"), O(R("unit", "text")))))], "SystemOutcome")]},
-    {"id": "rules", "operations": [op("shape", [("rule", "contract.RuleKind")], "Shape")]}],
+# ---- the two SLICES of PROPOSAL-FOR-APPROVAL.md (validated by the same readers; full files: examples/minimal and examples/studio) ----
+sl_contract = node("contract", ["Parse and hold the typed contract."], types=opaque("Contract", "Rule", "RuleKind"))
+sl_eval = node("eval", ["Decide the verdict of each rule and of the run."], requires=[grant("contract", "Read the typed rules.")], provides=[
+    {"id": "verification", "operations": [op("decide_system", [("parts", L(T(O("Conformity"), O(R("unit", "text")))))], "SystemOutcome"),
+                                          op("verify", lifecycle="planned")]},
+    {"id": "rules", "operations": [op("shape", [("contract", "contract.Contract"), ("rule", "contract.Rule")], "Shape")]}],
     types=[enum("Conformity", "Pass", "ConditionalPass", "Unknown", "Fail"), rec("SystemOutcome", ("status", "Conformity"), ("parts", L("Conformity")), ("scope", O(R("unit", "text")))),
-           rec("Shape", ("kind", "contract.RuleKind"), ("direction", "Direction"), ("source", L("text")), ("target", L("text")))] + opaque("Direction"))
-sl_core = node("core", ["Run one request."], requires=[grant("eval", "Fold the part verdicts into the system verdict.", ["verification.decide_system"])],
+           rec("Shape", ("kind", "contract.RuleKind"), ("direction", "Direction"), ("source", L("text")), ("target", L("text")))] + [opq("Direction"), opq("Evaluated", "into_parts"), opq("RunGap")])
+sl_core = node("core", ["Run one request."], requires=[grant("eval", "Fold the part verdicts into the system verdict.", ["verification.decide_system"], uses=uses(Conformity=["Unknown"], SystemOutcome=["status"]))],
     required_interfaces=[need("eval", "verification", ["decide_system"], "The run needs the system verdict.")])
-sl_report = node("report", ["Render the ruling."], requires=[grant("eval", "Draw the shape of a rule.", ["rules.shape"])],
+sl_report = node("report", ["Render the ruling."], requires=[grant("eval", "Draw the shape of a rule.", ["rules.shape"], uses=uses(Shape=["kind", "direction", "source", "target"]))],
     required_interfaces=[need("eval", "rules", ["shape"], "The report draws the shape of a rule.")])
 sl_root = node("archkeel", ["Check the architecture of a repository."], scan={"language": "rust", "roots": ["native"], "namespace": "native"},
     rules=[HEAD("REQ-COMPLETE", "complete_requires", "A component uses another only where requires says so.")])
 SLICE = {".archkeel.json": ("root", sl_root), "native/contract/.archkeel.json": ("child", sl_contract), "native/eval/.archkeel.json": ("child", sl_eval),
          "native/core/.archkeel.json": ("child", sl_core), "native/report/.archkeel.json": ("child", sl_report)}
-st_root = node("studio", ["Show the architecture in the browser."], scan={"language": "typescript", "roots": ["studio/src", "native/report/assets/explorer"], "namespace": "studio"},
-    rules=[HEAD("STUDIO-REQ", "complete_requires", "A component uses another only where requires says so.")])
-st_shell = node("studio-shell", ["Compose the tree, the canvas and the scope bar."], modules=["studio.studio.src.shell.DesignCanvas_x2e_tsx"],
-    provides=[{"id": "scope", "operations": [{"name": "useDesignScope", "binding": "studio.studio.src.shell.use_x2d_design_x2d_scope_x2e_ts:useDesignScope",
-                                              "signature": {"parameters": [P("workspace", "design-model.Workspace")], "returns": "DesignScope"}}]}],
-    types=[{"kind": "opaque", "name": "DesignScope"}],
-    requires=[grant("design-model", "Read the declared contracts."), grant("report-placement", "Lay out the graph.", ["layout.layout"])],
-    required_interfaces=[need("report-placement", "layout", ["layout"], "The canvas lays out the graph.")])
-st_model = node("design-model", ["Hold the declared contracts."], types=opaque("Workspace"))
-st_place = node("report-placement", ["Lay out a graph; Studio and the offline Report share it."], provides=[{"id": "layout", "operations": [
-    {"name": "layout", "binding": PL + ":layout", "signature": {"parameters": [P("graph", "ElkNode")], "returns": "ElkNode"}}]}], types=opaque("ElkNode"))
-SLICE_STUDIO = {".archkeel.json": ("root", st_root), "studio/src/shell/.archkeel.json": ("child", st_shell), "studio/src/design/.archkeel.json": ("child", st_model),
-                "native/report/assets/explorer/.archkeel.json": ("child", st_place)}
+SLICE_STUDIO = STUDIO
 
 
 def compact(o, indent=0, width=100):
@@ -253,6 +299,14 @@ structural = [
  ("ST33-blank-layer", "layer", "pattern", E_, lambda d: d.__setitem__("layer", " ")),
  ("ST34-constant-without-type", "type", "required", M_, lambda d: d.__setitem__("constants", [{"name": "LIMIT"}])),
  ("ST35-module-port-with-colon", "modules", "pattern", M_, lambda d: d.__setitem__("modules", ["a.b:C"])),
+ ("ST37-variant-field-without-type", "type", "required", E_, lambda d: typ(d, "RunScope")["values"][1]["fields"][0].pop("type")),
+ ("ST38-planned-list-is-gone", "planned", "additionalProperties", E_, lambda d: d.__setitem__("planned", ["native.archkeel_eval:verify"])),
+ ("ST39-uses-without-members", "members", "required", Rp, lambda d: d["requires"][0]["uses"][0].pop("members")),
+ ("ST40-uses-with-empty-members", "members", "minItems", Rp, lambda d: d["requires"][0]["uses"][0].__setitem__("members", [])),
+ ("ST41-async-not-a-boolean", "async", "type", E_, lambda d: opr(d, "rules", "shape").__setitem__("async", "yes")),
+ ("ST42-unknown-lifecycle", "lifecycle", "enum", E_, lambda d: opr(d, "rules", "shape").__setitem__("lifecycle", "later")),
+ ("ST43-duplicate-method", "methods", "uniqueItems", E_, lambda d: typ(d, "Outcome")["methods"].append("rule")),
+ ("ST44-member-written-in-the-grant-uses-as-text", "uses", "type", Rp, lambda d: d["requires"][0].__setitem__("uses", ["Shape.kind"])),
  ("ST36-window-approval-field-not-in-declarations", "window_approvals", "additionalProperties", RT, lambda d: d["declarations"].__setitem__("window_approvals", [])),
 ]
 semantic = [
@@ -271,6 +325,11 @@ semantic = [
  ("SV13-self-require", "SM2", E_, lambda d: d["requires"].append({"component": "eval", "rationale": "x"})),
  ("SV14-position-of-unknown-component", "SM9", LY, lambda d: d["positions"].append({"id": "ghost", "x": 1, "y": 1})),
  ("SV15-builtin-name-as-type-name", "SM11", M_, lambda d: d.__setitem__("types", d["types"] + [{"kind": "opaque", "name": "text"}])),
+ ("SV21-uses-member-not-declared", "SM15", Rp, lambda d: d["requires"][0]["uses"][4]["members"].append("nope")),
+ ("SV22-uses-type-not-in-the-provider", "SM15", Rp, lambda d: d["requires"][0]["uses"].append({"type": "Nowhere", "members": ["a"]})),
+ ("SV23-two-uses-entries-for-one-type", "SM15", Rp, lambda d: d["requires"][0]["uses"].append({"type": "Cited", "members": ["import"]})),
+ ("SV24-planned-component-claims-a-built-item", "SM17", E_, lambda d: d.__setitem__("lifecycle", "planned")),
+ ("SV25-need-names-neither-interface-nor-module", "SM4", C, lambda d: d["required_interfaces"][0].pop("interface")),
  ("SV16-signature-not-declared", "SM10", E_, lambda d: opr(d, "rules", "shape").pop("signature")),
  ("SV17-layer-not-in-the-rule", "SM12", E_, lambda d: d.__setitem__("layer", "nowhere")),
  ("SV18-two-exports-one-binding", "SM13", E_, lambda d: (opr(d, "rules", "shape").__setitem__("binding", "native.archkeel_eval:decide_run"),
@@ -278,14 +337,19 @@ semantic = [
  ("SV19-duplicate-enumeration-value", "SM1", E_, lambda d: typ(d, "Conformity")["values"].append("Pass")),
  ("SV20-carrying-value-names-no-type", "SM6", E_, lambda d: typ(d, "RunScope")["values"].__setitem__(1, val("Open", ("value", "Nowhere")))),
 ]
+SHL = "studio/src/shell/.archkeel.json"; HTP = "src/archkeel/cli/http/.archkeel.json"
 studio_structural = [
- ("SS01-binding-is-a-module-path", "binding", "pattern", SH, lambda d: d["types"][0].__setitem__("binding", "studio.studio.src.shell.design_x2d_scope_x2e_ts")),
- ("SS02-duplicate-module-port", "modules", "uniqueItems", SH, lambda d: d["modules"].append(d["modules"][0])),
+ ("SS01-binding-is-a-module-path", "binding", "pattern", SHL, lambda d: d["types"][0].__setitem__("binding", "studio.studio.src.shell.design_x2d_scope_x2e_ts")),
+ ("SS02-duplicate-module-port", "modules", "uniqueItems", SHL, lambda d: d["modules"].append(d["modules"][0])),
+ ("SS03-async-not-a-boolean", "async", "type", HTP, lambda d: d["provides"][0]["operations"][0].__setitem__("async", 1)),
 ]
 studio_semantic = [
- ("SU01-placement-without-grant", "SM5", SH, lambda d: d.__setitem__("requires", [r for r in d["requires"] if r["component"] != "report-placement"])),
- ("SU02-operation-outside-through", "SM5", SH, lambda d: d["requires"][1].__setitem__("through", ["layout.relayout"])),
- ("SU03-unknown-type-in-a-signature", "SM6", SH, lambda d: d["provides"][0]["operations"][0]["signature"]["parameters"].__setitem__(0, P("workspace", "design-model.Nowhere"))),
+ ("SU01-placement-without-grant", "SM5", SHL, lambda d: d.__setitem__("requires", [r for r in d["requires"] if r["component"] != "report-placement"])),
+ ("SU02-operation-outside-through", "SM5", SHL, lambda d: d["requires"][2].__setitem__("through", ["layout.relayout"])),
+ ("SU03-unknown-type-in-a-signature", "SM6", SHL, lambda d: d["provides"][0]["operations"][0]["signature"]["parameters"].__setitem__(0, P("workspace", "workspace.Nowhere"))),
+ ("SU04-module-port-bypasses-a-restricted-grant", "SM16", SHL, lambda d: d["requires"][0].pop("modules")),
+ ("SU05-grant-lists-a-port-the-provider-does-not-declare", "SM16", SHL, lambda d: d["requires"][0].__setitem__("modules", ["studio.studio.src.design.nowhere_x2e_ts"])),
+ ("SU06-http-need-outside-through", "SM5", "src/archkeel/../../studio/src/studio-api/.archkeel.json".replace("src/archkeel/../../", ""), lambda d: d["requires"][0].__setitem__("through", ["http.other"])),
 ]
 
 

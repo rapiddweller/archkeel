@@ -1,6 +1,6 @@
-# AUTHORIZATION: can the protected Git review carry decision 3? (revision 4)
+# AUTHORIZATION: can the protected Git review carry decision 3? (revision 5)
 
-Revision 4: section 4b separates two identities (the authorization identity that the Git review binds and the document revision that the writer checks), as the owner asked. The grammar of marker 6 keeps `decided_by` (`architect` or `agent`, as today) and window approvals; rule 1 of section 5 is corrected: a role word is **not** proof. There is no `UNSUPPORTED` result: a contract without authorization is UNKNOWN (AD-3247).
+Revision 5: the authorization identity now includes the relative path of each node and so the directory ownership (section 4b). Revision 4: section 4b separates two identities (the authorization identity that the Git review binds and the document revision that the writer checks), as the owner asked. The grammar of marker 6 keeps `decided_by` (`architect` or `agent`, as today) and window approvals; rule 1 of section 5 is corrected: a role word is **not** proof. There is no `UNSUPPORTED` result: a contract without authorization is UNKNOWN (AD-3247).
 
 Revision 3: C1 to C7 below are **required trust conditions**, not wishes. An authorization counts only when all seven hold; if one fails, Eval treats the authorization as absent and the result is UNKNOWN (missing evidence), never PASS. Role strings such as `decided_by` are no proof. This file describes what must hold. It **sets nothing** and changes no repository setting. Owner credentials and the trusted Gate must stay outside agent control (owner decision 3). The earlier text that said what "the owner sets" is now the table in section 5a.
 
@@ -57,21 +57,22 @@ HYPOTHESIS: "Independently provable human decision" can only mean "an account th
 
 Studio already carries a `contract_revision` table (`src/archkeel/explorer_records.py:18-40`) and AD-3207 requires the write to send the expected revision. So the binding exists for **writes**. It does not exist for **approval**.
 
-## 4b. Two identities (owner qualification 8)
+## 4b. Two identities (owner qualification 8 and correction 7)
 
-Today one digest does two jobs. The owner asks to separate them.
+Today one digest does two jobs. They are separated.
 
 | | Authorization identity | Document revision |
 |---|---|---|
-| Question it answers | which architecture did a person authorize? | is the file that I hold the current file? |
-| Covers | the **canonical content** of every `.archkeel.json` of the tree: parsed, ordered, without layout and without formatting | **every byte** of every file of the tree: the `.archkeel.json` files and the `.archkeel.layout.json` files |
-| Moving a box | **unchanged** (the layout is a separate file, outside) | changes |
-| Reformatting a file | unchanged (canonical form) | changes |
-| Changing the architecture | changes | changes |
-| **Bound by** | **the Git review**: authorization = this content is on the protected base (rule 2 of section 5) | **the writer**: it sends the expected document revision and refuses to save over a stale one (AD-3207; `explorer_records.py:18-40`) |
-| Exists today | **no** | partly: Core's `revision.digest` hashes the raw bytes of the node files, layout files excluded |
+| Question | which architecture did a person authorize? | is the file that I hold the current file? |
+| Covers | the **canonical content** of every `.archkeel.json` of the tree **plus the relative path of each file**, so also **which directory holds which node** (the directory ownership) | **every byte** of every file of the tree: the `.archkeel.json` files and the `.archkeel.layout.json` files |
+| Outside | layout files, presentation, formatting | nothing |
+| **Bound by** | **the Git review**: authorization = this content, at these paths, is on the protected base (rule 2 of section 5) | **the writer**: it sends the expected document revision and refuses to save over a stale one (AD-3207; `explorer_records.py:18-40`) |
+| Exists today | **no** | partly: Core's `revision.digest` hashes the raw bytes of the node files and excludes layout files |
 
-Measured (`evidence/layout-digest.json`, prebuilt Core, 7 node files): the digest is equal with and without a layout file and after a box moves (the layout file is not part of the revision). One node file written in another format (same content) gives a **different** digest. A changed responsibility gives a different digest. So today's digest is a document revision of the node files, and it does not cover layout. The authorization identity needs a canonical form (proposed, in the production-authorization list of PROPOSAL-FOR-APPROVAL.md). Until then a layout move needs no new authorization in the proposal because the layout is outside the node, but the writer cannot see a stale layout file.
+What changes the authorization identity: any content change; a **renamed folder**; a **moved node**; two nodes that swap directories (the owners change although the content does not). What does not: a **box position** (layout file), a reformat, a new layout file.
+Why the path is inside: the directory is the boundary and the owner of the code under it. A node that moves owns other code. That is an architecture change and needs a new authorization. The component `id` can stay the same; the identity still changes.
+
+Measured with the reference definition (`evidence/scripts/layout_digest.py`, `evidence/layout-digest.json`; sha256 over the sorted pairs `(relative directory, canonical node)`; 10 checks, all true): layout file added, box moved, reformat → authorization identity unchanged, document revision changed for the layout cases; one responsibility added, folder renamed (`native/eval` → `native/evaluation`), node moved into a sub-folder, two nodes swapped → authorization identity changed. Today's Core digest (7 node files) stays equal when a box moves and **changes with a reformat**: it is a document revision of the node files, not an authorization identity. The canonical form is proposed, not built (production-authorization list).
 
 ## 5. Minimal design on the existing Git review
 

@@ -77,8 +77,6 @@ checked!(/// A binding of an item: `module.path:Name`. A bare module path is not
     ItemBinding, public_item, r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$(?!\n)");
 checked!(/// A module path, the unit of a module port: dotted identifiers, no colon.
     ModulePath, |v: &str| !v.contains(':') && dotted_name(v), r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\n)");
-checked!(/// A planned public entry, as today: a module path or `module.path:Name`.
-    PlannedEntry, public_entry, r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$(?!\n)");
 checked!(/// `interface-id.operation-name`, local to the provider of a grant.
     OperationRef, operation_ref, r"^[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*$(?!\n)");
 
@@ -161,6 +159,11 @@ pub struct Operation {
     /// Explicit binding. Absent: the binding derives from the declared name and the language rules (one unique result), else it is required (Core, SM14).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")]
     pub binding: Option<ItemBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")]
+    pub lifecycle: Option<Lifecycle>,
+    /// `true`: the caller receives the reply later (promise, future, HTTP reply). `returns` is the value of the reply; a failure is the second element of a `result` return type.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[serde(rename = "async")] #[schemars(with = "bool")]
+    pub is_async: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Signature")]
     pub signature: Option<Signature>,
     /// Only when `returns` is not a `result`.
@@ -188,9 +191,9 @@ pub struct Variant { pub name: Name, pub fields: Seq<Field, 1, false> }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DataType {
-    Record { name: Name, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")] binding: Option<ItemBinding>, fields: Seq<Field, 1, false> },
-    Enumeration { name: Name, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")] binding: Option<ItemBinding>, values: Seq<EnumValue, 1, false> },
-    Opaque { name: Name, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")] binding: Option<ItemBinding> },
+    Record { name: Name, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")] binding: Option<ItemBinding>, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")] lifecycle: Option<Lifecycle>, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Name, 1, true>")] methods: Option<Seq<Name, 1, true>>, fields: Seq<Field, 1, false> },
+    Enumeration { name: Name, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")] binding: Option<ItemBinding>, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")] lifecycle: Option<Lifecycle>, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Name, 1, true>")] methods: Option<Seq<Name, 1, true>>, values: Seq<EnumValue, 1, false> },
+    Opaque { name: Name, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")] binding: Option<ItemBinding>, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")] lifecycle: Option<Lifecycle>, #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Name, 1, true>")] methods: Option<Seq<Name, 1, true>> },
 }
 
 /// A published value (constant) that is authorized by name.
@@ -198,13 +201,24 @@ pub enum DataType {
 pub struct Constant {
     pub name: Name,
     #[serde(rename = "type")] pub ty: TypeExpr,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")]
+    pub lifecycle: Option<Lifecycle>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ItemBinding")]
     pub binding: Option<ItemBinding>,
 }
 
+/// A declaration that exists in the contract but not yet in code (component.rs:57-65). Absent: built.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Lifecycle { Planned }
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DecidedBy { Architect, Agent }
+
+/// The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]
+pub struct Use { #[serde(rename = "type")] pub ty: Name, pub members: Seq<Name, 1, true> }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]
 pub struct Grant {
@@ -212,14 +226,22 @@ pub struct Grant {
     pub rationale: Text,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "DecidedBy")]
     pub decided_by: Option<DecidedBy>,
+    /// Narrows operations only. When present, module ports stay closed unless `modules` lists them.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<OperationRef, 1, true>")]
     pub through: Option<Seq<OperationRef, 1, true>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<ModulePath, 1, true>")]
+    pub modules: Option<Seq<ModulePath, 1, true>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Use, 1, false>")]
+    pub uses: Option<Seq<Use, 1, false>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]
 pub struct Need {
     pub provider: Slug,
-    pub interface: Slug,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Slug")]
+    pub interface: Option<Slug>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<ModulePath, 1, true>")]
+    pub modules: Option<Seq<ModulePath, 1, true>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Name, 1, true>")]
     pub operations: Option<Seq<Name, 1, true>>,
     pub rationale: Text,
@@ -230,7 +252,8 @@ pub struct Need {
 pub struct Scan {
     pub language: Text,
     pub roots: Seq<RootPath, 1, true>,
-    pub namespace: Text,
+    /// Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346). scan_scope.rs:44 reads a plain string.
+    pub namespace: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "SafePath")]
     pub tsconfig: Option<SafePath>,
 }
@@ -298,8 +321,8 @@ macro_rules! node {
             /// Whole-module ports: a module path that other components may import as a module object (TypeScript forms).
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<ModulePath, 1, true>")]
             pub modules: Option<Seq<ModulePath, 1, true>>,
-            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<PlannedEntry, 1, true>")]
-            pub planned: Option<Seq<PlannedEntry, 1, true>>,
+            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")]
+            pub lifecycle: Option<Lifecycle>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "DecidedBy")]
             pub decided_by: Option<DecidedBy>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<Grant>")]

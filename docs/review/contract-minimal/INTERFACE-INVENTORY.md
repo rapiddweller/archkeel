@@ -1,6 +1,6 @@
 # INTERFACE-INVENTORY: the Eval reference case (revision 4)
 
-Revision 4 adds section 7 (the Eval types that `core` and `report` touch: current API versus proposed API, with the code line of each read) and corrects sections 3.2, 3.3 and 4 to the marker-6 grammar. Sections 3.2 and 3.3 describe a **proposed** Eval API (`verify`, `VerifyRequest`). The examples of `PROPOSAL-FOR-APPROVAL.md` declare the **current** API of `a2deb2e0b` (9 operations, section 7.1), because a contract must not run ahead of the code.
+Revision 4 adds section 7 (the Eval types that `core` and `report` touch: current API versus proposed API, with the code line of each read) and corrects sections 3.2, 3.3 and 4 to the marker-6 grammar. Sections 3.2 and 3.3 describe a **proposed** Eval API (`verify`, `VerifyRequest`). The examples of `PROPOSAL-FOR-APPROVAL.md` declare the **current** API of `a2deb2e0b` (8 operations, section 7.1), because a contract must not run ahead of the code.
 
 REVIEW ONLY. Review artifact, not for merge. Proposal only: nothing here is implemented.
 Provider: crate `archkeel-eval` (`native/eval`). Consumers: `archkeel-core` (`native/core`) and `archkeel-report` (`native/report`).
@@ -199,7 +199,7 @@ Limits (stated, not hidden): (1) a read through a local variable of an inferred 
 
 | Consumer | Functions named | Types named | Types reached without a name |
 |---|---|---|---|
-| `core` | 8: `evaluate_verification` (`rules.rs:81`), `decide_run` (`rules.rs:109`), `decide_system` (`system.rs:58`), `decide_reach` (`engine.rs:297`), `static_serving` (`engine.rs:324,329`), `contract_hygiene` (`hygiene.rs:106`), `rule_window_kinds` (`capability.rs:303`), `rule_execution_counts` (`scan.rs:443,447`) | 3: `Conformity`, `RunRows`, `WindowKind` | 5 |
+| `core` | 7 in production: `evaluate_verification` (`rules.rs:81`), `decide_run` (`rules.rs:109`), `decide_system` (`system.rs:58`), `decide_reach` (`engine.rs:297`), `static_serving` (`engine.rs:324,329`), `contract_hygiene` (`hygiene.rs:106`), `rule_window_kinds` (`capability.rs:303`). A 8th, `rule_execution_counts` (`scan.rs:443,447`), is called only under `#[cfg(test)]` and is public only with the feature `test-rule-count` (`eval/src/lib.rs:274-276`): it is not part of the contract | 3: `Conformity`, `RunRows`, `WindowKind` | 5 |
 | `report` | 1: `shape` (`explain.rs:149`) | 26 in production code + `Verdict` in a doc comment = 27 | 3 |
 
 ### 7.2 Counts per consumer (type rows of 7.3)
@@ -253,7 +253,10 @@ Codes: N names it, T reaches it without naming it, F reads fields or variants, A
 ### 7.4 What the table says about the proposal
 
 1. **The proposal removes no type from the contract and changes no code.** Every row says: unchanged coupling, keep the declaration. The 27 Report-facing types stay declared; the earlier example that declared 33 of 35 Eval types opaque is withdrawn.
-2. **The current API and the proposed API differ in the operations only.** Current (`a2deb2e0b`): 9 functions named by `core` and `report`. Proposed by section 3.2: `verify` replaces `evaluate_verification` and `decide_run`; `static_serving` and two test-only functions go. That is a production change (REMAINING-DECISIONS.md, list D). Until the owner adopts it, the examples declare the 9 current operations.
+2. **The current API and the proposed API differ in the operations only.** Current (`a2deb2e0b`): 8 functions in production (7 named by `core`, `shape` by `report`). Proposed by section 3.2: `verify` replaces `evaluate_verification` and `decide_run`; `static_serving` and two test-only functions go. That is a production change (REMAINING-DECISIONS.md, list D). Until the owner adopts it, the examples declare the 9 current operations.
 3. **A shorter declared list is valid only after a code change.** If the owner wants Report to stop reading `Violation`, `Cited`, `Cyclic` and the others, Eval must publish an accessor or a projection (for example one `violation_rows` result). Then Report no longer names the types and the declaration can shrink. Until then the declaration stays.
 4. **Four sum types forced one grammar addition.** `Violation`, `RulePremise`, `RunScope`, `UmlOutcome` are matched by variant and carry data. The enumeration value can carry fields (`Variant`, in the grammar). Without it these four could be declared only as `opaque`, which would hide the read.
 
+### 7.5 Members: what each consumer may use (revision 5)
+
+A grant lets a consumer name and pass every type of the provider. It authorizes no member by default. The examples list the members in `uses` (CONTRACT-MINIMAL.md section 3): `report` has 27 entries, `core` has 6 (`examples/minimal`). Rules for the lists: the members are those seen in the lines of table 7.3; where the exact fields read are not visible in those lines, the entry lists all declared members (`UnusedItem`, `Layered`, `Cyclic`, `CycleStep`, `Cited`, `Published` are destructured whole in the cited lines, so all fields are read; for `ConstructViolation` only `id`, `source`, `construct`, `selector` were seen). `RunPass` and `RejectedApproval` have no entry: the consumer only passes them. `Conformity` lists only `Fail` for `report` (`ruling.rs:471`) and only `Unknown` for `core` (`system.rs:155`). The declared type list is **not** shortened: all 27 Report-facing types stay declared with their fields, values or methods, because the code still couples to them.

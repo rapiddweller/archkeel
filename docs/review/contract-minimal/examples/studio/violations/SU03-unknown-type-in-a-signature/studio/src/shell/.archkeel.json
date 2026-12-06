@@ -1,13 +1,11 @@
 {
   "schema": "archkeel-contract-6",
   "id": "studio-shell",
-  "responsibilities": ["Compose the architecture tree, the canvas, the inspector and the scope bar."],
+  "responsibilities": ["Compose the architecture tree, the canvas, the inspector and the scope bar (studio/src/shell)."],
   "layer": "presentation",
   "modules": [
     "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
-    "studio.studio.src.shell.DesignCanvas_x2e_tsx",
-    "studio.studio.src.shell.InspectorPanel_x2e_tsx",
-    "studio.studio.src.shell.ScopeBar_x2e_tsx"
+    "studio.studio.src.shell.DesignCanvas_x2e_tsx"
   ],
   "provides": [
     {
@@ -17,22 +15,22 @@
           "name": "useDesignScope",
           "binding": "studio.studio.src.shell.use_x2d_design_x2d_scope_x2e_ts:useDesignScope",
           "signature": {
-            "parameters": [{"name": "workspace", "type": "design-model.Nowhere"}],
+            "parameters": [{"name": "workspace", "type": "workspace.Nowhere"}],
             "returns": "DesignScope"
           }
         }
       ]
     }
   ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "DesignScope",
-      "binding": "studio.studio.src.shell.design_x2d_scope_x2e_ts:DesignScope"
-    }
-  ],
+  "types": [{"kind": "opaque", "name": "DesignScope"}],
   "requires": [
-    {"component": "design-model", "rationale": "Read the declared contracts that the canvas draws."},
+    {
+      "component": "design-interface",
+      "rationale": "Derive the interface id of a provider.",
+      "through": ["interface.derivedInterfaceId"],
+      "modules": ["studio.studio.src.design.declared_x2d_interface_x2e_ts"]
+    },
+    {"component": "workspace", "rationale": "Read the workspace that the scope is built from."},
     {
       "component": "report-placement",
       "rationale": "Lay out the graph with the Report placement library.",
@@ -40,6 +38,17 @@
     }
   ],
   "required_interfaces": [
+    {
+      "provider": "design-interface",
+      "interface": "interface",
+      "operations": ["derivedInterfaceId"],
+      "rationale": "The canvas names the derived interface of a provider."
+    },
+    {
+      "provider": "design-interface",
+      "modules": ["studio.studio.src.design.declared_x2d_interface_x2e_ts"],
+      "rationale": "The canvas imports the module object."
+    },
     {
       "provider": "report-placement",
       "interface": "layout",

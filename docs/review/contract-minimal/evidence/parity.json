@@ -402,18 +402,18 @@
  {
   "case": "scan.namespace = ''",
   "today": true,
-  "schema": false,
-  "reader": false,
-  "equal": false,
-  "reason": "stricter on purpose: a blank namespace gives a blank identity prefix and no consumer needs it"
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
  },
  {
   "case": "scan.namespace = ' '",
   "today": true,
-  "schema": false,
-  "reader": false,
-  "equal": false,
-  "reason": "stricter on purpose: same reason"
+  "schema": true,
+  "reader": true,
+  "equal": true,
+  "reason": ""
  },
  {
   "case": "scan.namespace = 'x'",
@@ -594,18 +594,18 @@
  {
   "case": "planned = ['a.b:C']",
   "today": true,
-  "schema": true,
-  "reader": true,
-  "equal": true,
-  "reason": ""
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "the `planned` list is replaced by `lifecycle: planned` on the declaration itself (one declaration, one state)"
  },
  {
   "case": "planned = ['a.b']",
   "today": true,
-  "schema": true,
-  "reader": true,
-  "equal": true,
-  "reason": ""
+  "schema": false,
+  "reader": false,
+  "equal": false,
+  "reason": "the `planned` list is replaced by `lifecycle: planned` on the declaration itself (one declaration, one state)"
  },
  {
   "case": "planned = ['a b']",
@@ -629,7 +629,7 @@
   "schema": false,
   "reader": false,
   "equal": false,
-  "reason": "an empty planned list names nothing; the proposal needs at least one entry"
+  "reason": "the `planned` list is replaced by `lifecycle: planned` on the declaration itself (one declaration, one state)"
  },
  {
   "case": "requires[0].decided_by = 'intern'",

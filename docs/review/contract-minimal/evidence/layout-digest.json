@@ -1,26 +1,54 @@
 {
- "revision_files": 7,
  "tree only": {
-  "authorization": "0d7ad8d503ea0c2d",
-  "document": "73a4084d38003dd1"
+  "core_digest_today": "d487033e069fcb78",
+  "authorization": "20a7209ccdb4b281",
+  "document": "216f739ea8c61579"
  },
  "tree + layout file": {
-  "authorization": "0d7ad8d503ea0c2d",
-  "document": "3d3bf036c9557315"
+  "core_digest_today": "d487033e069fcb78",
+  "authorization": "20a7209ccdb4b281",
+  "document": "c800c61e168b2355"
  },
  "box moved (layout file changed)": {
-  "authorization": "0d7ad8d503ea0c2d",
-  "document": "2265abf9c8397594"
+  "core_digest_today": "d487033e069fcb78",
+  "authorization": "20a7209ccdb4b281",
+  "document": "ee88d2c26134f541"
  },
- "one file reformatted (same content)": {
-  "authorization": "c796a07565892773",
-  "document": "bbba6312c1a2ac39"
+ "one node file reformatted (same content)": {
+  "core_digest_today": "b064b08697e0ec81",
+  "authorization": "20a7209ccdb4b281",
+  "document": "52dde67ee0c2822f"
  },
  "architecture changed (a responsibility added)": {
-  "authorization": "887b491cab8488d0",
-  "document": "eff4b27543051683"
+  "core_digest_today": "4136fad821ab172b",
+  "authorization": "56faecce848fd1a5",
+  "document": "40835908b6f8c6fa"
  },
- "authorization identity stable when a box moves": true,
- "document revision changes when a box moves": true,
- "authorization identity changes with a reformat": true
+ "folder renamed (native/eval -> native/evaluation, same content)": {
+  "core_digest_today": "6bf3119f200e0e0a",
+  "authorization": "c8757f25830ffa07",
+  "document": "b43d4390e2f4ae27"
+ },
+ "node moved into a sub-folder (same content)": {
+  "core_digest_today": "115842aa022da67a",
+  "authorization": "3d603cc80899c4d5",
+  "document": "32f7858bbc1f1f1e"
+ },
+ "two nodes swap directories (same content, other owners)": {
+  "core_digest_today": "f53239ad4b7d0dc3",
+  "authorization": "40ca3f5937e1f058",
+  "document": "cc66050b63f64f46"
+ },
+ "checks": {
+  "authorization stable: layout file added": true,
+  "authorization stable: box moved": true,
+  "authorization stable: reformat": true,
+  "authorization changes: content": true,
+  "authorization changes: folder renamed": true,
+  "authorization changes: node moved": true,
+  "authorization changes: two nodes swap directories": true,
+  "document revision changes: box moved": true,
+  "today's Core digest changes: reformat (it is a document revision of the node files)": true,
+  "today's Core digest stable: box moved": true
+ }
 }

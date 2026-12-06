@@ -2,5 +2,9 @@
   "schema": "archkeel-contract-6",
   "id": "contract",
   "responsibilities": ["Parse and hold the typed contract."],
-  "types": [{"kind": "opaque", "name": "RuleKind"}]
+  "types": [
+    {"kind": "opaque", "name": "Contract"},
+    {"kind": "opaque", "name": "Rule"},
+    {"kind": "opaque", "name": "RuleKind"}
+  ]
 }

@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "eval",
   "responsibilities": ["Decide the verdict of each rule and of the run."],
-  "requires": [{"component": "contract", "rationale": "Read the kind of a rule."}],
+  "requires": [{"component": "contract", "rationale": "Read the typed rules."}],
   "provides": [
     {
       "id": "verification",
@@ -22,7 +22,8 @@
             ],
             "returns": "SystemOutcome"
           }
-        }
+        },
+        {"name": "verify", "lifecycle": "planned"}
       ]
     },
     {
@@ -30,7 +31,13 @@
       "operations": [
         {
           "name": "shape",
-          "signature": {"parameters": [{"name": "rule", "type": "contract.RuleKind"}], "returns": "Shape"}
+          "signature": {
+            "parameters": [
+              {"name": "contract", "type": "contract.Contract"},
+              {"name": "rule", "type": "contract.Rule"}
+            ],
+            "returns": "Shape"
+          }
         }
       ]
     }
@@ -60,6 +67,8 @@
         {"name": "target", "type": {"list": "text"}}
       ]
     },
-    {"kind": "opaque", "name": "Direction"}
+    {"kind": "opaque", "name": "Direction"},
+    {"kind": "opaque", "name": "Evaluated", "methods": ["into_parts"]},
+    {"kind": "opaque", "name": "RunGap"}
   ]
 }

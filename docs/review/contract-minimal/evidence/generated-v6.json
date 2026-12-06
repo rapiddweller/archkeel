@@ -56,13 +56,8 @@
         "minItems": 1,
         "uniqueItems": true
       },
-      "planned": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/PlannedEntry"
-        },
-        "minItems": 1,
-        "uniqueItems": true
+      "lifecycle": {
+        "$ref": "#/$defs/Lifecycle"
       },
       "decided_by": {
         "$ref": "#/$defs/DecidedBy"
@@ -140,6 +135,13 @@
             "description": "Explicit binding. Absent: the binding derives from the declared name and the language rules (one unique result), else it is required (Core, SM14).",
             "$ref": "#/$defs/ItemBinding"
           },
+          "lifecycle": {
+            "$ref": "#/$defs/Lifecycle"
+          },
+          "async": {
+            "description": "`true`: the caller receives the reply later (promise, future, HTTP reply). `returns` is the value of the reply; a failure is the second element of a `result` return type.",
+            "type": "boolean"
+          },
           "signature": {
             "$ref": "#/$defs/Signature"
           },
@@ -164,6 +166,13 @@
       "ItemBinding": {
         "type": "string",
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Lifecycle": {
+        "description": "A declaration that exists in the contract but not yet in code (component.rs:57-65). Absent: built.",
+        "type": "string",
+        "enum": [
+          "planned"
+        ]
       },
       "Signature": {
         "description": "Both keys or none: a half signature cannot be written.",
@@ -327,6 +336,17 @@
               "binding": {
                 "$ref": "#/$defs/ItemBinding"
               },
+              "lifecycle": {
+                "$ref": "#/$defs/Lifecycle"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Name"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
               "fields": {
                 "type": "array",
                 "items": {
@@ -355,6 +375,17 @@
               "binding": {
                 "$ref": "#/$defs/ItemBinding"
               },
+              "lifecycle": {
+                "$ref": "#/$defs/Lifecycle"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Name"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
               "values": {
                 "type": "array",
                 "items": {
@@ -382,6 +413,17 @@
               },
               "binding": {
                 "$ref": "#/$defs/ItemBinding"
+              },
+              "lifecycle": {
+                "$ref": "#/$defs/Lifecycle"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Name"
+                },
+                "minItems": 1,
+                "uniqueItems": true
               }
             },
             "additionalProperties": false,
@@ -449,6 +491,9 @@
           "type": {
             "$ref": "#/$defs/TypeExpr"
           },
+          "lifecycle": {
+            "$ref": "#/$defs/Lifecycle"
+          },
           "binding": {
             "$ref": "#/$defs/ItemBinding"
           }
@@ -462,10 +507,6 @@
       "ModulePath": {
         "type": "string",
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\\n)"
-      },
-      "PlannedEntry": {
-        "type": "string",
-        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$(?!\\n)"
       },
       "DecidedBy": {
         "type": "string",
@@ -487,12 +528,28 @@
             "$ref": "#/$defs/DecidedBy"
           },
           "through": {
+            "description": "Narrows operations only. When present, module ports stay closed unless `modules` lists them.",
             "type": "array",
             "items": {
               "$ref": "#/$defs/OperationRef"
             },
             "minItems": 1,
             "uniqueItems": true
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ModulePath"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Use"
+            },
+            "minItems": 1
           }
         },
         "additionalProperties": false,
@@ -505,6 +562,28 @@
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
       },
+      "Use": {
+        "description": "The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/Name"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Name"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "members"
+        ]
+      },
       "Need": {
         "type": "object",
         "properties": {
@@ -513,6 +592,14 @@
           },
           "interface": {
             "$ref": "#/$defs/Slug"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ModulePath"
+            },
+            "minItems": 1,
+            "uniqueItems": true
           },
           "operations": {
             "type": "array",
@@ -529,7 +616,6 @@
         "additionalProperties": false,
         "required": [
           "provider",
-          "interface",
           "rationale"
         ]
       },
@@ -549,7 +635,8 @@
             "uniqueItems": true
           },
           "namespace": {
-            "$ref": "#/$defs/Text"
+            "description": "Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346). scan_scope.rs:44 reads a plain string.",
+            "type": "string"
           },
           "tsconfig": {
             "$ref": "#/$defs/SafePath"
@@ -635,13 +722,8 @@
         "minItems": 1,
         "uniqueItems": true
       },
-      "planned": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/PlannedEntry"
-        },
-        "minItems": 1,
-        "uniqueItems": true
+      "lifecycle": {
+        "$ref": "#/$defs/Lifecycle"
       },
       "decided_by": {
         "$ref": "#/$defs/DecidedBy"
@@ -710,6 +792,13 @@
             "description": "Explicit binding. Absent: the binding derives from the declared name and the language rules (one unique result), else it is required (Core, SM14).",
             "$ref": "#/$defs/ItemBinding"
           },
+          "lifecycle": {
+            "$ref": "#/$defs/Lifecycle"
+          },
+          "async": {
+            "description": "`true`: the caller receives the reply later (promise, future, HTTP reply). `returns` is the value of the reply; a failure is the second element of a `result` return type.",
+            "type": "boolean"
+          },
           "signature": {
             "$ref": "#/$defs/Signature"
           },
@@ -734,6 +823,13 @@
       "ItemBinding": {
         "type": "string",
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      },
+      "Lifecycle": {
+        "description": "A declaration that exists in the contract but not yet in code (component.rs:57-65). Absent: built.",
+        "type": "string",
+        "enum": [
+          "planned"
+        ]
       },
       "Signature": {
         "description": "Both keys or none: a half signature cannot be written.",
@@ -897,6 +993,17 @@
               "binding": {
                 "$ref": "#/$defs/ItemBinding"
               },
+              "lifecycle": {
+                "$ref": "#/$defs/Lifecycle"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Name"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
               "fields": {
                 "type": "array",
                 "items": {
@@ -925,6 +1032,17 @@
               "binding": {
                 "$ref": "#/$defs/ItemBinding"
               },
+              "lifecycle": {
+                "$ref": "#/$defs/Lifecycle"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Name"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
               "values": {
                 "type": "array",
                 "items": {
@@ -952,6 +1070,17 @@
               },
               "binding": {
                 "$ref": "#/$defs/ItemBinding"
+              },
+              "lifecycle": {
+                "$ref": "#/$defs/Lifecycle"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Name"
+                },
+                "minItems": 1,
+                "uniqueItems": true
               }
             },
             "additionalProperties": false,
@@ -1019,6 +1148,9 @@
           "type": {
             "$ref": "#/$defs/TypeExpr"
           },
+          "lifecycle": {
+            "$ref": "#/$defs/Lifecycle"
+          },
           "binding": {
             "$ref": "#/$defs/ItemBinding"
           }
@@ -1032,10 +1164,6 @@
       "ModulePath": {
         "type": "string",
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\\n)"
-      },
-      "PlannedEntry": {
-        "type": "string",
-        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$(?!\\n)"
       },
       "DecidedBy": {
         "type": "string",
@@ -1057,12 +1185,28 @@
             "$ref": "#/$defs/DecidedBy"
           },
           "through": {
+            "description": "Narrows operations only. When present, module ports stay closed unless `modules` lists them.",
             "type": "array",
             "items": {
               "$ref": "#/$defs/OperationRef"
             },
             "minItems": 1,
             "uniqueItems": true
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ModulePath"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Use"
+            },
+            "minItems": 1
           }
         },
         "additionalProperties": false,
@@ -1075,6 +1219,28 @@
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
       },
+      "Use": {
+        "description": "The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/Name"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Name"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "members"
+        ]
+      },
       "Need": {
         "type": "object",
         "properties": {
@@ -1083,6 +1249,14 @@
           },
           "interface": {
             "$ref": "#/$defs/Slug"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ModulePath"
+            },
+            "minItems": 1,
+            "uniqueItems": true
           },
           "operations": {
             "type": "array",
@@ -1099,7 +1273,6 @@
         "additionalProperties": false,
         "required": [
           "provider",
-          "interface",
           "rationale"
         ]
       }

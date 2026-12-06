@@ -1,6 +1,19 @@
 {
   "schema": "archkeel-contract-6",
-  "id": "design-model",
-  "responsibilities": ["Hold the declared contracts."],
-  "types": [{"kind": "opaque", "name": "Workspace"}]
+  "id": "design-interface",
+  "responsibilities": ["Derive interfaces from declared contracts."],
+  "layer": "foundation",
+  "modules": ["studio.studio.src.design.declared_x2d_interface_x2e_ts"],
+  "provides": [
+    {
+      "id": "interface",
+      "operations": [
+        {
+          "name": "derivedInterfaceId",
+          "binding": "studio.studio.src.design.declared_x2d_interface_x2e_ts:derivedInterfaceId",
+          "signature": {"parameters": [{"name": "providerId", "type": "text"}], "returns": "text"}
+        }
+      ]
+    }
+  ]
 }

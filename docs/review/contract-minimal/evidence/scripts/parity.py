@@ -124,14 +124,11 @@ C.append(case("`scan` in a child", E_, setk("scan")({"language": "rust", "roots"
 C.append(case("marker archkeel-contract-6 vs 5", E_, lambda d: None, "marker bump (breaking)"))
 
 DELIBERATE = {  # label -> reason
- "planned = []": "an empty planned list names nothing; the proposal needs at least one entry",
  "forbidden_responsibilities absent": "required today; optional in the proposal (marker 6)",
  "`scan` in a child": "root only in the proposal (the measuring area is one per repository)",
  "requires[0].through = ['a']": "today free text; the proposal needs interface.operation",
  "requires[0].through = ['']": "today accepts? (see row); proposal needs interface.operation",
  "requires[0].through = [' ']": "today accepts? (see row); proposal needs interface.operation",
- "scan.namespace = ''": "stricter on purpose: a blank namespace gives a blank identity prefix and no consumer needs it",
- "scan.namespace = ' '": "stricter on purpose: same reason",
 }
 rows = []
 for label, path, fn, note in C:
@@ -147,7 +144,7 @@ for label, path, fn, note in C:
     eq = (t == s == r)
     reason = ""
     if not eq:
-        reason = note or DELIBERATE.get(label, "")
+        reason = note or DELIBERATE.get(label, "") or ("the `planned` list is replaced by `lifecycle: planned` on the declaration itself (one declaration, one state)" if label.startswith("planned =") else "")
         if not reason:
             reason = "UNEXPLAINED"
     rows.append({"case": label, "today": t, "schema": s, "reader": r, "equal": eq, "reason": reason})

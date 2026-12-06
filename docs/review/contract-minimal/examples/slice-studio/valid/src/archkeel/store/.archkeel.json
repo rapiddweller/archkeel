@@ -1,0 +1,13 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "explorer-store",
+  "responsibilities": ["Hold the published snapshot."],
+  "layer": "foundation",
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "SnapshotIdentity",
+      "binding": "archkeel.explorer_store:SnapshotIdentity"
+    }
+  ]
+}

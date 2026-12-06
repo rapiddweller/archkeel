@@ -1,0 +1,482 @@
+[
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "verification.evaluate_verification",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "verification.decide_run",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "verification.decide_system",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "match, with generic T, impl IntoIterator"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "verification.verify",
+  "state": "PROPOSED",
+  "result": "not compared",
+  "detail": "no code yet; the signature is a proposal"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "premises.decide_reach",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "premises.static_serving",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "rules.contract_hygiene",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "match, with parameter mounts_and_index is the destructuring pattern (mounts, index) in the source (alias), parameter namespace_and_sdk is the destructuring pattern (namespace, sdk) in the source (alias)"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "rules.shape",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "rules.rule_window_kinds",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Conformity",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type EvidenceOrigin",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type WindowKind",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RunScope",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RulePremise",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type UmlOutcome",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RunRows",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type HygieneRows",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type SystemOutcome",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Shape",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Cited",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type CycleStep",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Cyclic",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Layered",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Published",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type ConstructViolation",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type OversizedFile",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type UnusedItem",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type UmlDiff",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type UmlResult",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RuntimeLoad",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Inventory",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type WindowDecision",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "public fields not declared: approved_by, authored_by, decided_by"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Violation",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Evaluated",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Outcome",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Decision",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RuleResult",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RunOutcome",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type WindowApprovals",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RunPass",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RejectedApproval",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type RunGap",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type Direction",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type ApprovalRejection",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "minimal",
+  "component": "eval",
+  "item": "type VerifyRequest",
+  "state": "PROPOSED",
+  "result": "not compared",
+  "detail": ""
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "verification.decide_system",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "match, with generic T, impl IntoIterator"
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "verification.verify",
+  "state": "PROPOSED",
+  "result": "not compared",
+  "detail": "no code yet; the signature is a proposal"
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "rules.shape",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "type Conformity",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "type SystemOutcome",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "type Shape",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": ""
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "type Direction",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "type Evaluated",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "slice",
+  "component": "eval",
+  "item": "type RunGap",
+  "state": "CURRENT",
+  "result": "handle",
+  "detail": "opaque: nothing to compare"
+ },
+ {
+  "tree": "studio",
+  "component": "shared-query",
+  "item": "query.query (explorer_queries.py)",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "Path\u2192text, `X | None`\u2192optional; keyword-only parameters kept in order"
+ },
+ {
+  "tree": "studio",
+  "component": "studio-shell",
+  "item": "scope.useDesignScope",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "parameter `workspace: Workspace` found; the return type is inferred in the source and cannot be compared (declared opaque DesignScope)"
+ },
+ {
+  "tree": "studio",
+  "component": "design-interface",
+  "item": "interface.derivedInterfaceId",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "`string` \u2192 text; `DerivedInterfaceId` is a template-literal string type \u2192 text"
+ },
+ {
+  "tree": "studio",
+  "component": "report-placement",
+  "item": "layout.layout",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "`Promise<ElkNode>` \u2192 `async: true`, returns ElkNode"
+ },
+ {
+  "tree": "studio",
+  "component": "shell-http",
+  "item": "http.api_request (client side)",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "`request(operation: string, args: Record<string, string|number|null|undefined>): Promise<unknown>` \u2192 operation text, args map<text, optional<text>> (values are sent with `String(value)`), async; the reply `unknown` is the JSON Row, an `Error(text)` on a non-ok reply \u2192 result<Row, text>"
+ },
+ {
+  "tree": "studio",
+  "component": "shell-http",
+  "item": "http.api_request (server side)",
+  "state": "CURRENT",
+  "result": "match",
+  "detail": "`_Browse._api(operation: str, query_string: str)` (core_explorer_http.py:262) serves `GET /api/v1/{operation}`; 400 and 409 replies carry a text body. The route is not a public Python item, so the operation has no binding (SM14 reports a coverage gap)"
+ }
+]

@@ -14,8 +14,15 @@
         "premises.decide_reach",
         "premises.static_serving",
         "rules.contract_hygiene",
-        "rules.rule_window_kinds",
-        "rules.rule_execution_counts"
+        "rules.rule_window_kinds"
+      ],
+      "uses": [
+        {"type": "Conformity", "members": ["Unknown"]},
+        {"type": "WindowKind", "members": ["RuntimeLoad", "All"]},
+        {"type": "RunRows", "members": ["rules", "uml"]},
+        {"type": "HygieneRows", "members": ["findings", "unread", "open"]},
+        {"type": "SystemOutcome", "members": ["status", "parts", "scope"]},
+        {"type": "Outcome", "members": ["unused_allowances"]}
       ]
     },
     {"component": "model", "rationale": "Derive the model of the run (AD-363)."},
@@ -43,8 +50,8 @@
     {
       "provider": "eval",
       "interface": "rules",
-      "operations": ["contract_hygiene", "rule_window_kinds", "rule_execution_counts"],
-      "rationale": "The run publishes hygiene findings, the windows of each rule kind and the execution counts."
+      "operations": ["contract_hygiene", "rule_window_kinds"],
+      "rationale": "The run publishes hygiene findings and the windows of each rule kind."
     },
     {
       "provider": "report",

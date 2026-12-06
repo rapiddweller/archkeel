@@ -247,6 +247,62 @@
     "first": "pattern at modules"
    },
    {
+    "id": "ST37-variant-field-without-type",
+    "expected": "required at type",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at types"
+   },
+   {
+    "id": "ST38-planned-list-is-gone",
+    "expected": "additionalProperties at planned",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at planned"
+   },
+   {
+    "id": "ST39-uses-without-members",
+    "expected": "required at members",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "required at members"
+   },
+   {
+    "id": "ST40-uses-with-empty-members",
+    "expected": "minItems at members",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "minItems at members"
+   },
+   {
+    "id": "ST41-async-not-a-boolean",
+    "expected": "type at async",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "type at async"
+   },
+   {
+    "id": "ST42-unknown-lifecycle",
+    "expected": "enum at lifecycle",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "enum at lifecycle"
+   },
+   {
+    "id": "ST43-duplicate-method",
+    "expected": "uniqueItems at methods",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at types"
+   },
+   {
+    "id": "ST44-member-written-in-the-grant-uses-as-text",
+    "expected": "type at uses",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "type at uses"
+   },
+   {
     "id": "ST36-window-approval-field-not-in-declarations",
     "expected": "additionalProperties at window_approvals",
     "structural_fails": true,
@@ -423,6 +479,61 @@
     "first": "type name 'text' is a builtin name"
    },
    {
+    "id": "SV21-uses-member-not-declared",
+    "expected": "SM15",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM15"
+    ],
+    "first": "uses member 'nope' is not a method, field or variant of eval.Layered"
+   },
+   {
+    "id": "SV22-uses-type-not-in-the-provider",
+    "expected": "SM15",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM15"
+    ],
+    "first": "uses names type 'Nowhere', which 'eval' does not declare"
+   },
+   {
+    "id": "SV23-two-uses-entries-for-one-type",
+    "expected": "SM15",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM15"
+    ],
+    "first": "two uses entries for type 'Cited' of 'eval'"
+   },
+   {
+    "id": "SV24-planned-component-claims-a-built-item",
+    "expected": "SM17",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM17"
+    ],
+    "first": "component 'eval' is planned and cannot claim a built operation verification.evaluate_verification"
+   },
+   {
+    "id": "SV25-need-names-neither-interface-nor-module",
+    "expected": "SM4",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM4"
+    ],
+    "first": "need of 'eval' names neither an interface nor a module port"
+   },
+   {
     "id": "SV16-signature-not-declared",
     "expected": "SM10",
     "structural_passes": true,
@@ -491,20 +602,20 @@
    ],
    "bytes": {
     ".archkeel.json": 1759,
-    "native/eval/.archkeel.json": 15767,
-    "native/core/.archkeel.json": 1935,
-    "native/report/.archkeel.json": 694,
+    "native/eval/.archkeel.json": 17088,
+    "native/core/.archkeel.json": 2269,
+    "native/report/.archkeel.json": 3898,
     "native/model/.archkeel.json": 662,
     "native/contract/.archkeel.json": 444,
-    "native/facts/.archkeel.json": 186,
+    "native/facts/.archkeel.json": 225,
     "native/core/.archkeel.layout.json": 176
    }
   },
   "rust_reader": {
    "valid_ok": 8,
    "valid_total": 8,
-   "structural_violations_refused": 36,
-   "structural_violations": 36,
+   "structural_violations_refused": 44,
+   "structural_violations": 44,
    "accepted_by_reader": []
   }
  },
@@ -523,6 +634,13 @@
     "structural_fails": true,
     "for_stated_reason": true,
     "first": "uniqueItems at modules"
+   },
+   {
+    "id": "SS03-async-not-a-boolean",
+    "expected": "type at async",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "type at async"
    }
   ],
   "semantic": [
@@ -558,7 +676,41 @@
     "codes": [
      "SM6"
     ],
-    "first": "scope.useDesignScope.workspace: 'design-model.Nowhere' names no declared type"
+    "first": "scope.useDesignScope.workspace: 'workspace.Nowhere' names no declared type"
+   },
+   {
+    "id": "SU04-module-port-bypasses-a-restricted-grant",
+    "expected": "SM16",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM16"
+    ],
+    "first": "the grant to 'design-interface' is restricted by through; module port 'studio.studio.src.design.declared_x2d_i"
+   },
+   {
+    "id": "SU05-grant-lists-a-port-the-provider-does-not-declare",
+    "expected": "SM16",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM16"
+    ],
+    "first": "grant lists module port 'studio.studio.src.design.nowhere_x2e_ts' that 'design-interface' does not declare"
+   },
+   {
+    "id": "SU06-http-need-outside-through",
+    "expected": "SM5",
+    "structural_passes": true,
+    "new_findings": true,
+    "for_stated_reason": true,
+    "codes": [
+     "SM3",
+     "SM5"
+    ],
+    "first": "through 'http.other' names no operation that 'shell-http' declares"
    }
   ],
   "valid": {
@@ -567,16 +719,21 @@
    "coverage": [],
    "bytes": {
     ".archkeel.json": 1171,
-    "studio/src/shell/.archkeel.json": 1482,
-    "studio/src/design/.archkeel.json": 278,
-    "native/report/assets/explorer/.archkeel.json": 569
+    "studio/src/studio-api/.archkeel.json": 561,
+    "studio/src/shell/.archkeel.json": 1914,
+    "studio/src/design/.archkeel.json": 579,
+    "studio/src/app/.archkeel.json": 300,
+    "native/report/assets/explorer/.archkeel.json": 594,
+    "src/archkeel/cli/http/.archkeel.json": 1066,
+    "src/archkeel/query/.archkeel.json": 1158,
+    "src/archkeel/store/.archkeel.json": 293
    }
   },
   "rust_reader": {
-   "valid_ok": 4,
-   "valid_total": 4,
-   "structural_violations_refused": 2,
-   "structural_violations": 2,
+   "valid_ok": 9,
+   "valid_total": 9,
+   "structural_violations_refused": 3,
+   "structural_violations": 3,
    "accepted_by_reader": []
   }
  },
@@ -589,10 +746,10 @@
    "coverage": [],
    "bytes": {
     ".archkeel.json": 498,
-    "native/contract/.archkeel.json": 173,
-    "native/eval/.archkeel.json": 1731,
-    "native/core/.archkeel.json": 475,
-    "native/report/.archkeel.json": 399
+    "native/contract/.archkeel.json": 265,
+    "native/eval/.archkeel.json": 2019,
+    "native/core/.archkeel.json": 613,
+    "native/report/.archkeel.json": 520
    }
   },
   "rust_reader": {
@@ -611,15 +768,20 @@
    "semantic_errors": [],
    "coverage": [],
    "bytes": {
-    ".archkeel.json": 551,
-    "studio/src/shell/.archkeel.json": 1073,
-    "studio/src/design/.archkeel.json": 172,
-    "native/report/assets/explorer/.archkeel.json": 532
+    ".archkeel.json": 1171,
+    "studio/src/studio-api/.archkeel.json": 561,
+    "studio/src/shell/.archkeel.json": 1914,
+    "studio/src/design/.archkeel.json": 579,
+    "studio/src/app/.archkeel.json": 300,
+    "native/report/assets/explorer/.archkeel.json": 594,
+    "src/archkeel/cli/http/.archkeel.json": 1066,
+    "src/archkeel/query/.archkeel.json": 1158,
+    "src/archkeel/store/.archkeel.json": 293
    }
   },
   "rust_reader": {
-   "valid_ok": 4,
-   "valid_total": 4,
+   "valid_ok": 9,
+   "valid_total": 9,
    "structural_violations_refused": 0,
    "structural_violations": 0,
    "accepted_by_reader": []

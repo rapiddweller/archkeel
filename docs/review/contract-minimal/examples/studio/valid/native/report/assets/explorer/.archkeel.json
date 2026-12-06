@@ -10,6 +10,7 @@
         {
           "name": "layout",
           "binding": "browser.native.report.assets.explorer.report_x2d_placement_x2e_js:layout",
+          "async": true,
           "signature": {"parameters": [{"name": "graph", "type": "ElkNode"}], "returns": "ElkNode"}
         }
       ]

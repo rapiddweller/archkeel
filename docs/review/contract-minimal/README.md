@@ -12,9 +12,9 @@ Labels used in every file:
 
 Base of the facts: integration commit `a2deb2e0b` (`lead/react-studio-int`). The PR base is `release/5.0`. `native/contract/**` and `native/core/src/contract_operation.rs` are identical on both. The integration branch is 78 commits ahead, so other line numbers can differ.
 
-## Files (revision 4)
+## Files (revision 5)
 
-Status words in every file: implemented / verified / proposed / blocked. **Read first: `PROPOSAL-FOR-APPROVAL.md` (about 2 pages).**
+Status words in every file: implemented / verified / proposed / blocked. **Read first: `PROPOSAL-FOR-APPROVAL.md`.**
 
 | File | Content |
 |---|---|
@@ -32,7 +32,7 @@ Status words in every file: implemented / verified / proposed / blocked. **Read 
 | `OWNERSHIP.md`, `SYSTEM-REVIEW.md` | Directory ownership on the real tree; the Rust core from the outside in (unchanged in revision 4 except where the files above correct them) |
 | `examples/minimal`, `examples/studio` | Valid trees and violations of marker 6 (results in `examples/RESULTS.json`, Core run in `examples/CORE-PROOF.json`). `examples/slice`, `examples/slice-studio` are the small trees of the proposal |
 | `examples/today-accepted`, `ext-*`, `bad-*`, `PROOF.json` | Marker-5 Core runs of revision 1. **Evidence only**: they show what Core accepted then, not the proposal |
-| `evidence/` | `grammar-v6/`, `generated-v6.json`, `node-existing.json`, `parity.json`, `parity-table.md`, `parity-extra.json`, `public-forms.json`, `layout-digest.json`, `schema-diff.txt`, `report-reads.json`, `controls/`, batteries, inventories, `scripts/` |
+| `evidence/` | `grammar-v6/`, `generated-v6.json`, `node-existing.json`, `parity.json`, `parity-table.md`, `parity-extra.json`, `sigcheck.md` (every example signature against the real source), `public-forms.json`, `layout-digest.json`, `schema-diff.txt`, `report-reads.json`, `controls/`, batteries, inventories, `scripts/` |
 
 ## Warning for the example folders
 
@@ -49,6 +49,7 @@ GRAMMAR_CHECK=<…> uv run --locked python evidence/scripts/parity.py docs/revie
 GRAMMAR_CHECK=<…> uv run --locked python evidence/scripts/public_forms.py docs/review/contract-minimal <repo root>
 uv run --locked python evidence/scripts/core_run.py docs/review/contract-minimal ; uv run --locked python evidence/scripts/layout_digest.py docs/review/contract-minimal
 node evidence/scripts/ajv_check.mjs docs/review/contract-minimal      # ajv 8 beside it (scratch)
+python3 evidence/scripts/sigcheck.py docs/review/contract-minimal <archkeel_eval.json from cargo rustdoc> <repo root> docs/review/contract-minimal/evidence/sigcheck
 python3 evidence/scripts/report_reads.py evidence/report-reads.json ; python3 evidence/scripts/eval_types_table.py
 python3 evidence/scripts/model_items.py <archkeel_model.json from cargo rustdoc --document-private-items> evidence/controls/model-private-items.json
 ```

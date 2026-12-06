@@ -75,6 +75,7 @@ def check(nodes, layouts=None):
                 err("SM13", path, f"binding {b!r} of {what} is also the binding of {bound[b]}")
             bound.setdefault(b, what)
     grants = {}
+    grant_modules = {}
     for path, n in nodes.items():
         for g in n.get("requires", []):
             if g["component"] not in comp:
@@ -85,36 +86,78 @@ def check(nodes, layouts=None):
             if (n["id"], g["component"]) in grants:
                 err("SM2", path, f"two grants for provider {g['component']!r}")
             grants.setdefault((n["id"], g["component"]), g.get("through"))
+            grant_modules.setdefault((n["id"], g["component"]), set(g.get("modules", [])))
             for t in g.get("through", []):
                 a, b = t.split(".")
                 if b not in iface.get((g["component"], a), set()):
                     err("SM3", path, f"through {t!r} names no operation that {g['component']!r} declares")
+    mods = {n["id"]: set(n.get("modules", [])) for n in nodes.values()}
+    members = {}
+    for n in nodes.values():
+        for t in n.get("types", []):
+            m = set(t.get("methods", []))
+            if t["kind"] == "record":
+                m |= {f["name"] for f in t["fields"]}
+            if t["kind"] == "enumeration":
+                m |= {v if isinstance(v, str) else v["name"] for v in t["values"]}
+            members[(n["id"], t["name"])] = m
+    for path, n in nodes.items():
+        for g in n.get("requires", []):
+            if g["component"] not in comp:
+                continue
+            for m in g.get("modules", []):
+                if m not in mods[g["component"]]:
+                    err("SM16", path, f"grant lists module port {m!r} that {g['component']!r} does not declare")
+            seen = set()
+            for u in g.get("uses", []):
+                if u["type"] in seen:
+                    err("SM15", path, f"two uses entries for type {u['type']!r} of {g['component']!r}")
+                seen.add(u["type"])
+                have = members.get((g["component"], u["type"]))
+                if have is None:
+                    err("SM15", path, f"uses names type {u['type']!r}, which {g['component']!r} does not declare")
+                    continue
+                for m in u["members"]:
+                    if m not in have:
+                        err("SM15", path, f"uses member {m!r} is not a method, field or variant of {g['component']}.{u['type']}")
     for path, n in nodes.items():
         for q in n.get("required_interfaces", []):
             if q["provider"] not in comp:
                 err("SM2", path, f"required interface from unknown provider {q['provider']!r}")
                 continue
-            ops = iface.get((q["provider"], q["interface"]))
-            if ops is None:
-                err("SM4", path, f"provider {q['provider']!r} declares no interface {q['interface']!r}")
-                continue
-            for o in q.get("operations", []):
-                if o not in ops:
-                    err("SM4", path, f"interface {q['interface']!r} has no operation {o!r}")
+            if "interface" not in q and "modules" not in q:
+                err("SM4", path, f"need of {q['provider']!r} names neither an interface nor a module port")
             key = (n["id"], q["provider"])
-            if key not in grants:
-                err("SM5", path, f"need of {q['provider']}.{q['interface']} has no grant (contradiction)")
-            elif grants[key] is not None:
-                for o in q.get("operations", sorted(ops)):
-                    if f"{q['interface']}.{o}" not in grants[key]:
-                        err("SM5", path, f"need of {q['interface']}.{o} is not covered by the grant through")
+            if "interface" in q:
+                ops = iface.get((q["provider"], q["interface"]))
+                if ops is None:
+                    err("SM4", path, f"provider {q['provider']!r} declares no interface {q['interface']!r}")
+                    continue
+                for o in q.get("operations", []):
+                    if o not in ops:
+                        err("SM4", path, f"interface {q['interface']!r} has no operation {o!r}")
+                if key not in grants:
+                    err("SM5", path, f"need of {q['provider']}.{q['interface']} has no grant (contradiction)")
+                elif grants[key] is not None:
+                    for o in q.get("operations", sorted(ops)):
+                        if f"{q['interface']}.{o}" not in grants[key]:
+                            err("SM5", path, f"need of {q['interface']}.{o} is not covered by the grant through")
+            for m in q.get("modules", []):
+                if m not in mods[q["provider"]]:
+                    err("SM4", path, f"provider {q['provider']!r} declares no module port {m!r}")
+                elif key not in grants:
+                    err("SM5", path, f"need of module port {m!r} has no grant (contradiction)")
+                elif grants[key] is not None and m not in grant_modules.get(key, set()):
+                    err("SM16", path, f"the grant to {q['provider']!r} is restricted by through; module port {m!r} stays closed unless the grant lists it in modules")
     for path, n in nodes.items():
         uses = []
         for i in n.get("provides", []):
             for o in i["operations"]:
                 where = f"{i['id']}.{o['name']}"
                 sig = o.get("signature")
-                if sig is None:
+                if sig is None and o.get("lifecycle") == "planned":
+                    pass
+                elif sig is None:
                     out.append(("COVERAGE", "SM10", path, f"{where}: no signature declared"))
                 else:
                     uses += [(f"{where}.{p['name']}", p["type"]) for p in sig["parameters"]] + [(f"{where}.returns", sig["returns"])]
@@ -148,6 +191,14 @@ def check(nodes, layouts=None):
     for path, n in nodes.items():
         if "layer" in n and layers and not any(n["layer"] in l for l in layers):
             err("SM12", path, f"layer {n['layer']!r} is not in the layers of the layer_order rule")
+    for path, n in nodes.items():
+        if n.get("lifecycle") == "planned":
+            items = [(f"operation {i['id']}.{o['name']}", o) for i in n.get("provides", []) for o in i["operations"]] + [(f"type {t['name']}", t) for t in n.get("types", [])] + [(f"constant {c['name']}", c) for c in n.get("constants", [])]
+            for what, it in items:
+                if it.get("lifecycle") != "planned":
+                    err("SM17", path, f"component {n['id']!r} is planned and cannot claim a built {what}")
+            if n.get("modules"):
+                err("SM17", path, f"component {n['id']!r} is planned and cannot claim a module port")
     for path, lay in (layouts or {}).items():
         for pos in lay["positions"]:
             if pos["id"] not in comp:
