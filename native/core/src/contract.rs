@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_contract::policy::assemble_tree;
 use archkeel_contract::policy::{assemble_tree_from, ContractTree, TreeError};
-use archkeel_contract::{head_of, kind_of, uml_target_id, Contract, ParsedContract, RuleKind};
+use archkeel_contract::{
+    head_of, kind_of, uml_target_id, Contract, Hold, ParsedContract, RuleKind,
+};
 use archkeel_model::{Need, Needs, Reason, UmlDeclared, UmlGap, UmlPart, UmlTarget, Unsupported};
 
 /// The most inside contracts of one request. The reference engine has no bound (AD-379).
@@ -95,6 +97,8 @@ pub(crate) struct Usable {
     pub(crate) inside: Vec<(String, RuleKind)>,
     /// The UML target row input when a contract of the tree has `declarations.uml`.
     pub(crate) uml: Option<UmlTarget>,
+    /// What a marker-6 contract declares and no check reads yet. Each becomes a named UNKNOWN (S6a).
+    pub(crate) holds: Vec<Hold>,
 }
 
 impl Usable {
@@ -215,6 +219,7 @@ fn standalone(root: Contract) -> Usable {
         tree: None,
         inside: Vec::new(),
         uml,
+        holds: Vec::new(),
     }
 }
 
@@ -257,6 +262,27 @@ fn tree(input: &ContractInput, parsed: ParsedContract) -> Result<Usable, Contrac
         .map_err(ContractState::from)
 }
 
+/// The contract of a marker-6 directory tree, as Eval reads it: one flat contract that holds every
+/// component, so no mount and no domain exist. Its holds travel with it. The v6 document stays in the
+/// tree; this is the derived projection (AD-3405).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the scan launch reads a directory contract in the next slice"
+    )
+)]
+pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
+    let root = tree.flat_contract();
+    Usable {
+        uml: uml_target(&root, std::iter::empty()),
+        root,
+        tree: None,
+        inside: Vec::new(),
+        holds: tree.holds().clone(),
+    }
+}
+
 fn usable(tree: ContractTree) -> Usable {
     let inside = tree
         .mounts()
@@ -270,6 +296,7 @@ fn usable(tree: ContractTree) -> Usable {
         root: tree.root().clone(),
         inside,
         uml,
+        holds: Vec::new(),
         tree: Some(tree),
     }
 }

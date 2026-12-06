@@ -96,3 +96,13 @@ The slice that restores each dropped field also deletes that part of the bridge.
 `node6_bridge::FIELDS` maps each field of the marker-6 types, keyed `Type.field`, to `Projected` or `Held(<capability>)`. A hold is derived from this table, not written by hand. The test `every_field_of_the_types_is_projected_or_held` compares the table with the generated schema and fails for a field without an entry; `mutation_a_field_without_an_entry_fails_the_control` shows that it fails. A hold row names the capability, the component, the item and the `Type.field`.
 
 The export (`documents`) is the typed document, serialized from the typed node. The `declared_node` table has a `marker` column. A reader returns a marker-5 body as `contract_node` and a marker-6 body as `contract_document`, with `contract_marker`. An unknown marker returns no body. The only readers are `explorer_queries.py` (overview) and the writer in `core_target.py`. Studio has no reader of `declared_node`; it reads `declared_uml` only.
+
+## Ownership and holds in a run (S5a, S6a)
+
+A marker-6 directory tree reaches Eval as one flat contract (`ContractTree::flat_contract`): every component, no mount, no domain. The v6 documents stay in the tree.
+
+**Ownership (O4, crate level, M0).** `Model::of_directories` gives a component with a directory and no claim of its own the modules whose file lies below its directory and below no deeper component directory. The claim is the dotted prefix that those modules share, so one package covers a crate. This reads the files of the reply. It does not read `Cargo.toml`: the self contract limits the TOML reader to the collectors. A component with a claim, and every marker-5 or flat contract, keeps its claim (`Model::of` is unchanged). A component whose modules share no prefix claims nothing, and its modules stay visible to `complete_assignment`.
+
+**Holds.** `Usable` carries the holds of the tree. `hygiene::check` turns each distinct capability into one named UNKNOWN (`Reason::Unsupported`, key `hygiene:<capability>:<path>`). Nothing in the scan launch reads a directory contract yet, so `contract::directory_usable` has no production caller (its dead-code expectation names the next slice).
+
+**Grants.** `through` maps to the provider's explicit bindings (item ports) and `modules` to module ports; an empty `through` without ports permits nothing. A provider whose items lack symbol evidence in the reply gives UNKNOWN, never PASS.

@@ -192,6 +192,18 @@ record!(
     }
 );
 
+impl Component {
+    /// This component with the packages that it owns replaced. A directory contract owns what lies
+    /// below its directory: the model derives the packages from the files of the reply (slice S5a).
+    #[must_use]
+    pub fn claiming(&self, packages: &[String]) -> Component {
+        Component {
+            packages: wrap_all(packages.to_vec()),
+            ..self.clone()
+        }
+    }
+}
+
 closed_enum!(
     /// How a selector matches a name.
     SelectorMatch {

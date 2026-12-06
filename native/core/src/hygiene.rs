@@ -125,6 +125,12 @@ pub(crate) fn check(
             found.allowance_paths.push(place.to_owned());
         }
     }
+    // A marker-6 declaration that no check reads is a named UNKNOWN, one for each capability (S6a).
+    let capabilities: std::collections::BTreeSet<&'static str> =
+        usable.holds.iter().map(|hold| hold.capability).collect();
+    for capability in capabilities {
+        found.gap(path, capability, capability);
+    }
     found
 }
 
@@ -187,6 +193,9 @@ pub(crate) fn rule_allowances(
     found.rules
 }
 
+#[cfg(test)]
+#[path = "hygiene_holds_tests.rs"]
+mod holds_tests;
 #[cfg(test)]
 #[path = "hygiene_tests.rs"]
 mod tests;

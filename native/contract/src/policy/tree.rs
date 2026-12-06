@@ -75,6 +75,19 @@ record!(
     }
 );
 
+impl ContractTree {
+    /// The contract of a marker-6 directory tree as Eval reads it: every component in one flat contract,
+    /// with no mount (AD-3405). The v6 documents stay in the tree; this is the derived projection.
+    #[must_use]
+    pub fn flat_contract(&self) -> Contract {
+        let mut flat = self.comparison.clone();
+        for component in &mut flat.components {
+            component.inside = None;
+        }
+        flat
+    }
+}
+
 /// The state of one walk.
 struct Walk<R> {
     source: R,
