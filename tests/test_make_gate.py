@@ -83,7 +83,8 @@ def test_pr_and_manual_runs_keep_their_base_commit() -> None:
     areas = (ROOT / ".github/workflows/area-checks.yml").read_text()
     assert gate.count("github.event.pull_request.base.sha || inputs.base") == 5
     assert "required: true" in gate.split("\npermissions:", 1)[0]
-    assert areas.count("inputs.base || github.event.pull_request.base.sha") == 12
+    # The job `native-compiler` (AD-3421) reads the base in four places, as the job `native` does: 12 + 4.
+    assert areas.count("inputs.base || github.event.pull_request.base.sha") == 16
     assert "types: [opened, synchronize, reopened]" in gate.split("\npermissions:", 1)[0]
     assert "uses: ./.github/workflows/area-checks.yml" in gate
     assert "base: ${{ github.event.pull_request.base.sha || inputs.base }}" in gate
