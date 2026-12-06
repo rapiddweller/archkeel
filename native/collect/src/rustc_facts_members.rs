@@ -178,28 +178,6 @@ pub(crate) fn flags(config: &Config) -> Vec<String> {
     }
 }
 
-/// The variables that tell the driver where to write and what the analysis pass records.
-pub(crate) fn analysis_vars(
-    job: &crate::rustc_facts_job::Job<'_>,
-    config: &Config,
-    raw: &Path,
-    keep_written: bool,
-) -> Vec<(&'static str, String)> {
-    vec![
-        ("AK_FACTS_DIR", raw.display().to_string()),
-        ("AK_FACTS_CFG", config.cfg_name()),
-        ("AK_FACTS_ROOT", job.root.to_owned()),
-        ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_owned()),
-        ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
-        ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
-        ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
-        (
-            "AK_FACTS_ANALYSIS_WRITTEN",
-            u8::from(keep_written).to_string(),
-        ),
-    ]
-}
-
 /// Give `cmd` the variables of the driver. A `[env]` table with `force = true` in a config file of the
 /// repository would beat a plain variable, so each one also goes through `--config`, which beats every
 /// config file. The member list and the registry directory are made in `base`; an existing registry stays. `None` when that fails.

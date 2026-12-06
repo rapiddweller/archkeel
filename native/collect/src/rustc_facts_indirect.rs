@@ -7,7 +7,7 @@
 use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
-use crate::rustc_facts_members::{analysis_vars, configs, flags, set_driver_vars};
+use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::{check_header, load, sources_match, ReceiptIdentity};
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
@@ -105,7 +105,7 @@ fn build_receipt(
         &mut cmd,
         &base,
         job.members,
-        &analysis_vars(job, config, &raw, keep_written),
+        &job.analysis_vars(config, &raw, keep_written),
     )?;
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
