@@ -1143,6 +1143,7 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     assert overview["contract_document"] == api
     assert "contract_node" not in overview, "a marker-6 body is never a marker-5 node"
     assert overview["contract_path"] == "api/.archkeel.json"
+    assert "declared_uml" not in scene, "the schema never allows declared_uml: null"
     held = {(hold["capability"], hold["item"]) for hold in scene["declared_hold"]}
     assert ("X9 obligation", "requires api") in held
     assert ("S8 signature conformity", "calls.fetch") in held

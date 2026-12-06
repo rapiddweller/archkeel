@@ -340,9 +340,10 @@ def query(
                     "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_uml'"
                 ).fetchone()
             ):
-                scene["declared_uml"] = json.loads(
-                    db.execute("SELECT body FROM declared_uml").fetchone()[0]
-                )
+                # AD-3419: `declared_uml` is omittable only, so a contract with no UML omits it.
+                uml = json.loads(db.execute("SELECT body FROM declared_uml").fetchone()[0])
+                if uml is not None:
+                    scene["declared_uml"] = uml
             if (
                 artifact["kind"] == "target"
                 and db.execute(
