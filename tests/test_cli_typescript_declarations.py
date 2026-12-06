@@ -9,7 +9,6 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from core_support import ROOT, release_core  # noqa: F401
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import Options
@@ -17,6 +16,7 @@ from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.native_scan import prepare_disposable_git
 from archkeel.explorer_queries import query
 
+ROOT = Path(__file__).parents[1]
 COMPILER = ROOT / "tools" / "browser-runtime" / "node_modules" / "typescript"
 
 pytestmark = pytest.mark.skipif(
@@ -75,7 +75,7 @@ def _frame(path: Path) -> dict:
 def test_the_declarations_reach_the_shared_query_with_every_control(
     release_core: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
@@ -123,7 +123,7 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     ],
 )
 def test_a_missing_toolchain_or_switch_states_the_cause_and_no_symbol(
-    release_core: Path,  # noqa: F811
+    release_core: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     toolchain: bool,

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Check the declaration provider of a TypeScript project (AD-3420) with the project's own compiler."""
+"""Check the declaration provider of a TypeScript project (AD-3420) with its own compiler."""
 
 import json
 import os
@@ -20,7 +20,17 @@ pytestmark = pytest.mark.skipif(
     reason="Install Node.js 22 and run `make browser-runtime-install`.",
 )
 
-TSCONFIG = '{"compilerOptions": {"strict": true, "module": "ES2022", "target": "ES2022", "moduleResolution": "bundler"}, "include": ["src"]}'
+TSCONFIG = json.dumps(
+    {
+        "compilerOptions": {
+            "strict": True,
+            "module": "ES2022",
+            "target": "ES2022",
+            "moduleResolution": "bundler",
+        },
+        "include": ["src"],
+    }
+)
 
 
 def provide(project: Path, files: dict[str, str], *, toolchain: bool = True) -> dict:
@@ -29,10 +39,13 @@ def provide(project: Path, files: dict[str, str], *, toolchain: bool = True) -> 
     for name, text in files.items():
         (project / "src" / name).parent.mkdir(parents=True, exist_ok=True)
         (project / "src" / name).write_text(text, encoding="utf-8")
-    # The project's compiler is reached through NODE_PATH only here, because a temporary project has no node_modules.
+    # A temporary project has no node_modules: its compiler is reached through NODE_PATH here.
     environment = {**os.environ, "NODE_PATH": str(COMPILER) if toolchain else ""}
     done = subprocess.run(
-        ["node", str(PROVIDER), "--tsconfig", str(project / "tsconfig.json"), "--root", str(project)],
+        [
+            "node", str(PROVIDER),
+            "--tsconfig", str(project / "tsconfig.json"), "--root", str(project),
+        ],  # fmt: skip
         capture_output=True, text=True, check=True, env=environment, timeout=60,
     )  # fmt: skip
     return json.loads(done.stdout)
@@ -48,7 +61,9 @@ export interface Page { items: Item[]; next: string | null; total?: number; }
 """
 API = """\
 import type { Page, Item } from "./model.js";
-export async function fetchPage(parent: string, cursor: string | null, limit: number): Promise<Page> {
+export async function fetchPage(
+  parent: string, cursor: string | null, limit: number,
+): Promise<Page> {
   return { items: [], next: cursor };
 }
 function hidden(value: number): number { return value; }
@@ -115,7 +130,10 @@ def test_a_re_export_names_the_origin_and_a_rename_keeps_both_names(tmp_path: Pa
 
 def test_an_unresolved_type_stays_unresolved_and_the_gap_is_visible(tmp_path: Path) -> None:
     files = {
-        "api.ts": 'import type { Thing } from "missing-package";\nexport function use(value: Thing): Thing { return value; }\n'
+        "api.ts": (
+            'import type { Thing } from "missing-package";\n'
+            "export function use(value: Thing): Thing { return value; }\n"
+        )
     }
     document = provide(tmp_path, files)
     binding = symbols(document)["use"]["parameters"][0]["shape"]["binding"]
