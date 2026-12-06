@@ -102,6 +102,9 @@ fn symbol_gap(reply: &mut Reply, reason: &str, modules: Vec<ModuleName>) {
     {
         reply.facts.coverage.gaps.push(record);
     }
+    // The store ties a complete collection to no gap. The effect of the gap keeps the verdicts
+    // of the rules that read only imports.
+    reply.facts.coverage.full_scope = false;
 }
 
 /// Every module of the scan, in order, for a cause that leaves all symbols unknown.

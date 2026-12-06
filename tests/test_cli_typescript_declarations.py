@@ -165,9 +165,8 @@ def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchan
 
     assert verdict(asked, asked_root) == verdict(plain, plain_root)
     with sqlite3.connect(asked) as db:
-        body = json.loads(
-            db.execute("SELECT body FROM gap WHERE body LIKE '%typescript_not_found%'").fetchone()[
-                0
-            ]
-        )
-    assert "symbols" in json.dumps(body).lower()
+        rows = db.execute(
+            "SELECT kind, body FROM gap WHERE body LIKE '%typescript_not_found%'"
+        ).fetchall()
+    assert rows and rows[0][0] == "collection_gap"
+    assert json.loads(rows[0][1])["reason"].startswith("typescript_not_found:")
