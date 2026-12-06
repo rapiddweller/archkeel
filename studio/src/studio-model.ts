@@ -121,7 +121,7 @@ export interface StudioArtifact {
   contract_revision?: string;
 }
 
-export type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
+type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
 export type RelationOrigin = "declared" | "observed_static" | "runtime_observed" | "unknown";
 export type MapEdge = StudioEdge & { scope_class: ScopeClass; origin: RelationOrigin; drawn: boolean };
 interface ScopeCounts {

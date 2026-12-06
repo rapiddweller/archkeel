@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import published from "../design_interface_published.json";
-import type { DeclaredEntity, DeclaredRelationship, DeclaredUml, MapEdge, RelationOrigin, ScopeClass, StudioItem } from "../../studio/src/studio-model.js";
+import type { DeclaredEntity, DeclaredRelationship, DeclaredUml, MapEdge, RelationOrigin, StudioItem } from "../../studio/src/studio-model.js";
 import type { DesignDependency, DesignInterface } from "../../studio/src/design/contracts.js";
 import {
   interfacesFromPublished,
@@ -20,6 +20,8 @@ function openTargetOf(value: string): "map" | "source" {
 
 const items: readonly StudioItem[] = published.map.items.map(raw => ({ ...raw, open_target: openTargetOf(raw.open_target) }));
 const uml: DeclaredUml = published.map.declared_uml;
+
+type ScopeClass = MapEdge["scope_class"];
 
 function scopeClassOf(value: string): ScopeClass {
   switch (value) {
