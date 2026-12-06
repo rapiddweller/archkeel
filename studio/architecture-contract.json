@@ -13,7 +13,7 @@
         "studio.studio.src.story.use_x2d_story_x2e_ts"
       ],
       "responsibilities": [
-        "Present checked stories: the library, the board with its steps, the source view and the draft chat."
+        "Present checked stories: the library, the board with its steps, the source view and the draft chat. Own the Story state: the open screen, playback, the step selection, local evidence and its requests."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -220,7 +220,7 @@
         "studio.studio.src.shell.ScopeBar_x2e_tsx"
       ],
       "responsibilities": [
-        "Present Studio panels from the Workspace data. Own no request."
+        "Present the page chrome from the Workspace data (architecture tree, scope bar, Inspector tabs) and host the Design board. Own no request."
       ],
       "forbidden_responsibilities": [
         "Author contracts, collect source facts or decide a verdict."

@@ -12,7 +12,7 @@ interface StoryError {
   retry?: () => void;
 }
 
-export type StoryScreen =
+type StoryScreen =
   | { kind: "library"; stories: readonly StorySummary[] }
   | { kind: "story"; story: CheckedStory; index: number; source: { reference: string; page: SourcePage } | null };
 

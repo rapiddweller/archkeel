@@ -20,13 +20,19 @@ Discovery / Contract / Verification
 
 | Responsibility | Modules | What it does |
 | --- | --- | --- |
-| Application | `app/App.tsx`, `main.tsx`, `Search.tsx`, `RulesPanel.tsx` | Mounts Studio and connects the other four to page controls. |
+| Application | `app/App.tsx`, `main.tsx`, `Search.tsx`, `RulesPanel.tsx`; `shell/` (page chrome and the Design board host); `story/` (an independent responsibility inside the Application) | Mounts Studio, connects the other four to page controls, and reads the public Story interface to coordinate the Workspace. |
 | Architecture Client | `studio-api.ts`, `studio-api-source.ts`, `app/contract-overview.ts` | Requests and checks every reply. |
-| Workspace | `app/workspace*.ts`, `design-data.ts`, `architecture-tree.ts`, `design-navigation.ts`, `map-scope.ts`, `contracts.ts` | Owns the mode, UML view, scope, facet, selection, revision, card positions, the Target design data and the request order. |
-| Whiteboard | `whiteboard/`, `uml/`, `shell/` | Draws the published map and every UML diagram. Holds no request and no shared state. |
-| Inspector | `inspector/`, `inspector/design/` | Explains one selection with its published evidence. Emits the intent to open another item. |
+| Workspace | `app/workspace*.ts`, `design-data.ts`, `architecture-tree.ts`, `design-navigation.ts`, `map-scope.ts`, `contracts.ts` | Owns the mode, UML view, scope, facet, the one architecture selection, revision, card positions, the Target design data and the request order. |
+| Whiteboard | `whiteboard/`, `uml/` | Draws the published map and every UML diagram. Holds no shared state and no architecture request. |
+| Inspector | `inspector/`, `inspector/design/` | Explains the selection with its published evidence. Emits the intent to open another item. |
 
-The Story is a view of the Application. It shows checked stories, their evidence and source.
+Rules for ownership:
+
+- Each component owns the state of its responsibility. Shared semantic state has one authoritative owner.
+- Reading state through an authorized public interface is not a violation. The Application reads `story.screen` to pause the Workspace; the Story still owns it.
+- A local request through the Architecture Client must not replace Workspace state. Its reply is dropped when the selection, the scope or the snapshot it was asked for has changed.
+
+The Story is an independent responsibility inside the Application. It shows checked stories, their evidence and source.
 The Rules panel shows the historical rule rows.
 
 ## One UML board
@@ -51,11 +57,13 @@ each state in different words. `design/contracts.ts` owns the type.
 | State or request | Owner |
 | --- | --- |
 | Transport, reply checks, the closed relation kinds and resolutions | Architecture Client (`studio-api.ts`, `studio-api-source.ts`) |
-| Mode, scope, selection, revision, the open type definition and its way back | Workspace |
+| Mode, scope, revision, the open type definition and its way back | Workspace |
+| The one architecture selection: item, edge, bundle, interface or declared UML entity | Workspace (`selection`, `edge`, `bundle`, `interfaceId`, `entity`) |
+| The Story screen, playback, step selection, local evidence and their requests | Story (`story/use-story.ts`), read through its public interface |
 | Contract nodes and `requires` relations of the Target scope | Workspace (`app/design-data.ts`) |
 | Where a person moved a card | Workspace (`positions`) |
 | One ELK call for every diagram | `uml/use-placement.ts` |
-| Open or closed panels, the expanded details of one Inspector section | the component that shows them |
+| Hover, zoom, pan, a drag in progress, open panels, the expanded details of one Inspector section | the component that shows them |
 
 The Shell serves a fixed list of runtime modules: `studio-api.js`, `studio-api-source.js` and
 `type-shape.js`. A new runtime import from `studio-api.js` must name one of them, or the page
