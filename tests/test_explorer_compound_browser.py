@@ -200,20 +200,19 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                     result = page.evaluate("""new Promise(resolve => requestAnimationFrame(() =>
                       requestAnimationFrame(() => {
                         const flow = document.querySelector('.studio-whiteboard .react-flow');
-                        if (!flow) {
-                          return resolve({zoom: 1, starts: true, within: true, controls: true});
-                        }
+                        if (!flow) return resolve({canvas: false});
                         const room = flow.getBoundingClientRect();
                         const viewport = flow.querySelector('.react-flow__viewport');
                         const zoom = new DOMMatrix(getComputedStyle(viewport).transform).a;
                         const boxes = [...flow.querySelectorAll(
                           '.react-flow__node, .react-flow__edge-path')].map(e =>
                             e.getBoundingClientRect());
+                        if (!boxes.length) return resolve({canvas: false});
                         const left = Math.min(...boxes.map(r => r.left));
                         const right = Math.max(...boxes.map(r => r.right));
                         const top = Math.min(...boxes.map(r => r.top));
                         const bottom = Math.max(...boxes.map(r => r.bottom));
-                        resolve({zoom,
+                        resolve({canvas: true, zoom,
                           // The content begins inside the view. It is whole in the view, or the
                           // zoom is the readable one and the rest is reached by pan and zoom.
                           starts: left >= room.left - 1 && top >= room.top - 1,
@@ -229,11 +228,20 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                         "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent"
                     )
                     assert current == (path[-1][1] if path else "System"), (key, current)
-                    assert result["starts"], (key, result)
-                    assert result["within"] or result["zoom"] >= READABLE_ZOOM, (key, result)
-                    # What lies outside the view is reached with the zoom and pan controls.
-                    assert result["controls"], (key, result)
-                    zooms[key] = result["zoom"]
+                    reply = page.evaluate("window.mapReplies.at(-1)")
+                    if reply["inside"]:
+                        # The scope has content: a canvas must show it. None or an empty one fails.
+                        assert result["canvas"], (key, reply)
+                        assert result["starts"], (key, result)
+                        assert result["within"] or result["zoom"] >= READABLE_ZOOM, (key, result)
+                        # What lies outside the view is reached with the zoom and pan controls.
+                        assert result["controls"], (key, result)
+                        zooms[key] = result["zoom"]
+                    else:
+                        # A scope with nothing inside says so. It is not counted as a fitted scope.
+                        empty = "document.querySelector('.studio-whiteboard .ak-wb-state') !== null"
+                        assert page.evaluate(empty), (key, reply)
+                        zooms[key] = None
                     args = {
                         "parent": key,
                         "view": "components" if kind in ("system", "part") else "contents",
@@ -256,7 +264,9 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                 check_scope((), "system")
                 assert elements <= zooms.keys()
                 assert len(zooms) > len(elements)
-                print(f"Chrome fit: {len(zooms)} scopes, minimum zoom {min(zooms.values()):.1%}")
+                fitted = [zoom for zoom in zooms.values() if zoom is not None]
+                assert fitted, "no scope with content was fitted"
+                print(f"Chrome fit: {len(fitted)} scopes, minimum zoom {min(fitted):.1%}")
         finally:
             server.shutdown()
             running.result(timeout=5)
