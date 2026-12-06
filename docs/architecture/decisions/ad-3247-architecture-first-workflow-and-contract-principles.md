@@ -41,23 +41,49 @@ that decision. Directory nodes must be read by Model and Eval before a rule on t
 **Delivery.** Close running work before new work. Do not open parallel implementations of one Studio. A draft can
 carry known open problems. State each result for the commit that produced it.
 
-**Acceptance conditions.** One React application. One UML renderer. One authority for shared application state. No
-legacy implementation that a new one replaces. No generated JavaScript in Git. No duplicate contract definition. No
-claim of enforcement that the code does not support. Evidence is actual code and deterministic checks. The owner
-approves the contract design before its implementation continues. Do not report an architecture acceptance before
-the evidence exists.
+**Interface architecture.** Keep public interfaces small, explicit and stable. Each capability sits behind one
+authoritative interface. Each public operation has a purpose and a consumer. Internal details stay private. Parameters,
+return types and errors are typed. A shared data type is defined once. Access goes only through declared and
+authorized interfaces. Add no wrapper, adapter or transformation without a technical need, and no interface for a
+hypothetical consumer. Public symbols, observed usage and authorized public interfaces are three different things.
+Before an interface changes, examine its real consumers, the data it exchanges and the alternatives. Merge redundant
+interfaces. Remove an unused interface when the evidence allows it. Do not merge unrelated responsibilities to
+reduce the count. ArchKeel detects unauthorized access, interface changes and broken data contracts inside its
+supported scope. It reports missing evidence as UNKNOWN, rejects an unsupported rule and never reports an
+unsupported check as PASS. These rules apply to ArchKeel itself.
 
-**Current milestone.** Finish the active work packages. Start no new package. Deliver in this order: (1) the Studio
-pull request, (2) the Studio architecture with diagrams, typed interfaces and browser screenshots from the same
-implementation, (3) the minimal JSON Schema and JSON examples from the real ArchKeel architecture, with the list of
-properties that ArchKeel can enforce. Each result names its commit and gives direct links. Stop contract
-implementation at the approval boundary.
+**Acceptance conditions.**
+- Studio: one React application, one UML renderer, one authority for shared application state, one Architecture
+  Client, no replaced legacy implementation, no generated JavaScript in Git, no duplicate semantic projection.
+- Interfaces: clear boundaries, small purposeful public interfaces, explicit permitted dependencies, typed data
+  exchange, no redundant interface or data model, no access to internals, no needless wrapper.
+- Contract: one authoritative model, no redundant field or definition, unique ownership of interfaces and data types,
+  explicit communication rules, no unauthorized contract change, no unsupported enforcement claim.
+- Evidence is actual code and deterministic checks. Each enforced rule has a valid example and a violation, and the
+  violation is detected for the correct reason. The owner approves the contract design before its implementation
+  continues. Do not report an architecture acceptance before this evidence exists.
+- A proposed architecture is never presented as the implemented one. Show the current and the target architecture
+  and name redundant interfaces, unneeded dependencies and removable code.
 
-**Progress control.** The lead reviews this record every 20 minutes when the execution environment supports it.
-The review compares the active work with this goal, names deviations and their causes, corrects them inside the
-approved scope, stops work outside it, and asks the owner when a correction changes the architecture. It does not
-repeat finished checks and starts no new package. It reports only new results, confirmed deviations, blockers and
-needed owner decisions.
+**Progress control.** The current milestone lives in the project status mechanism of `docs/roadmap.md`, the live
+issue backlog. This record holds only permanent requirements. The lead reviews this record and the milestone every
+20 minutes when the environment supports periodic control. If it does not, the lead says so and does not claim it.
+Each review: read the directive and the milestone, read the status of the active subagents, compare their work with
+the objective, name deviations, duplicate work and needless complexity, correct the instructions of the affected
+subagents, stop work outside the approved scope, and ask the owner when a correction changes the architecture.
+Judge progress by evidence, not activity. Check seven properties: process, ownership, interfaces, decision
+authority, information integrity, extensibility, simplicity. Watch new public interfaces, dependencies, data models,
+wrappers and abstractions. Do not repeat a finished check unless a change invalidates its evidence. Start no new
+package. Stop no unrelated process. Report only new results, confirmed deviations, blockers and needed decisions.
+Stop the periodic control when the milestone is complete.
+
+**Stop condition.** Stop contract implementation at the approval boundary. Present the three milestone deliverables.
+
+**Success.** A person and an agent define an architecture together and verify the implementation against an
+authorized contract. Each component has one responsibility, each interface one purpose, each fact one authoritative
+definition. The agent implements inside the authorized architecture and cannot change its rules without approval.
+ArchKeel detects violations, Eval determines conformity and the gate enforces the result. The architecture stays
+simple, understandable and maintainable.
 
 **Consequences.** Review checks a contract change against these rules. This record is the single source for them.
 `AGENTS.md` only points to it.
