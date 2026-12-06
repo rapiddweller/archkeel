@@ -244,10 +244,13 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                     "document.querySelector('#selection-details').innerText"
                 )
                 assert page.evaluate(module + ".getAttribute('aria-pressed')") == "true"
-                # Selecting a module does not move the scope: the breadcrumb still ends at the entered component.
-                assert page.evaluate(
-                    "document.querySelector('#scope-breadcrumbs [aria-current]').textContent"
-                ) == "Entry"
+                # Selecting a module does not move the scope: the breadcrumb stays on the entered one.
+                assert (
+                    page.evaluate(
+                        "document.querySelector('#scope-breadcrumbs [aria-current]').textContent"
+                    )
+                    == "Entry"
+                )
                 page.press("Enter")
                 page.wait("document.querySelector('.ak-wb-card [aria-label$=function]') !== null")
                 assert "run" in page.evaluate(
@@ -413,8 +416,8 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                 assert "Package group" in page.evaluate(
                     "document.querySelector('.studio-whiteboard').textContent"
                 )
-                # React Flow fits the view after the first layout, so the node still moves for a short time. Click
-                # only after its rectangle has stayed the same for 12 frames.
+                # React Flow fits the view after the first layout, so the node moves for a short
+                # time. Click only after its rectangle has stayed the same for 12 frames.
                 box = page.wait("""(async () => {
                     const button = document.querySelector('[data-id="component:a"] button');
                     const read = () => JSON.stringify(button.getBoundingClientRect());

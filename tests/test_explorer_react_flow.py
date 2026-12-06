@@ -293,9 +293,10 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             metadata = page.evaluate("document.querySelector('.ak-wb-uml-selection').innerText")
             assert "shop.Thing" in metadata and '"provenance"' in metadata
             assert page.evaluate("document.querySelector('.ak-wb-uml-selection').checkVisibility()")
-            # The entity is one Workspace selection: the Inspector shows it and the board marks its card.
+            # The entity is one Workspace selection: the Inspector shows it, the board marks it.
             assert page.evaluate(
-                "document.querySelector('.ak-wb-uml-selection').closest('#selection-details') !== null"
+                "document.querySelector('.ak-wb-uml-selection')"
+                ".closest('#selection-details') !== null"
             )
             assert page.evaluate(
                 "document.querySelector('[data-id=thing]').classList.contains('selected')"
@@ -316,7 +317,8 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             assert not page.evaluate(
                 "document.querySelector('[data-id=thing]').classList.contains('selected')"
             )
-            page.wait("!!document.querySelector('[data-id=\"realization\"].react-flow__edge')", timeout=10)
+            realization = '[data-id="realization"].react-flow__edge'
+            page.wait(f"!!document.querySelector('{realization}')", timeout=10)
             realization = page.evaluate(
                 """(() => {
                     const edge = document.querySelector('[data-id="realization"].react-flow__edge');

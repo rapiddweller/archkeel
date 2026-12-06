@@ -101,18 +101,20 @@ def test_public_surface_shows_with_provenance_and_is_not_an_interface(
         _select(page, "component:model")
         _show_interface(page)
         board = _text(page, ".ak-uml-stage")
-        # The published public names stay visible, named as a public surface and never as an interface.
+        # The published public names stay visible as a public surface, never as an interface.
         assert "model public surface" in board
         assert "assemble" in board and "owner_of" in board
         assert "This is not an interface" in board
         assert "API" not in board
-        assert page.evaluate("document.querySelectorAll('[aria-label$=\", interface\"]').length") == 0
-        assert page.evaluate("document.querySelectorAll('.ak-uml-classifier, .ak-uml-joint').length") == 0
+        interface_cards = "document.querySelectorAll('[aria-label$=\", interface\"]').length"
+        assert page.evaluate(interface_cards) == 0
+        classifiers = "document.querySelectorAll('.ak-uml-classifier, .ak-uml-joint').length"
+        assert page.evaluate(classifiers) == 0
         assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 0
         page.evaluate("document.querySelector('[aria-label$=\", public names\"]').click()")
         inspector = _text(page, "#selection-details")
         # The Inspector keeps the public names with the contract file that declares them.
-        assert "Provided public operations" in inspector.title() or "PROVIDED PUBLIC OPERATIONS" in inspector.upper()
+        assert "PROVIDED PUBLIC OPERATIONS" in inspector.upper()
         assert "assemble" in inspector and "owner_of" in inspector
         assert "Declared by the public list of" in inspector
         assert "not an interface" in inspector
@@ -149,8 +151,12 @@ def test_component_without_a_published_interface_shows_none(
         assert "Proposed" not in board
         assert page.evaluate("document.querySelectorAll('.ak-uml-data-type').length") == 0
         assert "PROVIDED INTERFACES" not in _text(page, "#selection-details")
-        # The contract publishes its UML and lists no interface here: the set is empty, and the board says so.
-        assert page.evaluate(
-            "document.querySelector('.ak-uml-board [data-interface-state]')?.dataset.interfaceState"
-        ) == "empty"
+        # The contract publishes its UML and lists no interface here: the set is empty.
+        assert (
+            page.evaluate(
+                "document.querySelector('.ak-uml-board [data-interface-state]')"
+                "?.dataset.interfaceState"
+            )
+            == "empty"
+        )
         assert "No interface is declared." in _text(page, ".ak-uml-board")

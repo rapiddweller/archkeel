@@ -17,14 +17,17 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
 HEADING = "document.querySelector('#selection-details h2')?.textContent"
 EDGE = "document.querySelector('.react-flow__edge')"
 FOCUSED = "document.querySelectorAll('.react-flow__edge.ak-wb-edge-focused').length"
-EMPTY = "document.querySelector('#selection-details')?.innerText.includes('Select an item or relation.')"
+EMPTY = (
+    "document.querySelector('#selection-details')"
+    "?.innerText.includes('Select an item or relation.')"
+)
 
 
 def _card(name: str) -> str:
     return f"document.querySelector('[data-id=\"component:{name}\"] .ak-wb-card-button')"
 
 
-def test_a_selected_edge_is_one_selection_in_the_whiteboard_and_the_inspector(tmp_path: Path) -> None:
+def test_a_selected_edge_is_one_selection_in_board_and_inspector(tmp_path: Path) -> None:
     snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
@@ -33,13 +36,17 @@ def test_a_selected_edge_is_one_selection_in_the_whiteboard_and_the_inspector(tm
         assert page.evaluate(f"{EMPTY}")
         edge_id = page.evaluate(f"{EDGE}.getAttribute('data-id')")
         page.evaluate(f"{EDGE}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
-        # The Whiteboard marks the line of the Workspace edge, and the Inspector shows the same relation.
+        # The Whiteboard marks the Workspace edge; the Inspector shows the same relation.
         page.wait(f"{FOCUSED} === 1")
-        assert page.evaluate(
-            "document.querySelector('.react-flow__edge.ak-wb-edge-focused').getAttribute('data-id')"
-        ) == edge_id
+        assert (
+            page.evaluate(
+                "document.querySelector('.react-flow__edge.ak-wb-edge-focused').getAttribute('data-id')"
+            )
+            == edge_id
+        )
         page.wait(f"{HEADING}?.includes('→')")
-        assert page.evaluate("document.querySelector('#selection-details strong')?.textContent") == "requires"
+        kind = page.evaluate("document.querySelector('#selection-details strong')?.textContent")
+        assert kind == "requires"
         # Selecting an item replaces the Inspector content and clears the line.
         page.evaluate(f"{_card('edge-0')}.click()")
         page.wait(f"{HEADING} === 'edge-0'")
@@ -61,7 +68,8 @@ def test_selecting_another_item_replaces_the_inspector_content(tmp_path: Path) -
         page.wait(f"{HEADING} === 'flat-0'")
         page.evaluate(f"{_card('flat-1')}.click()")
         page.wait(f"{HEADING} === 'flat-1'")
-        assert not page.evaluate("document.querySelector('#selection-details').innerText.includes('flat-0')")
+        details = "document.querySelector('#selection-details').innerText"
+        assert not page.evaluate(f"{details}.includes('flat-0')")
 
 
 def test_a_scope_change_clears_the_selection(tmp_path: Path) -> None:
@@ -69,7 +77,8 @@ def test_a_scope_change_clears_the_selection(tmp_path: Path) -> None:
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelector('[data-id=\"part:main\"]') !== null")
-        page.evaluate("document.querySelector('[data-id=\"part:main\"] .ak-wb-card-button').click()")
+        part = "document.querySelector('[data-id=\"part:main\"] .ak-wb-card-button')"
+        page.evaluate(part + ".click()")
         page.wait(f"{HEADING} === 'main'")
         open_scope(page, "part:main", "main")
         page.wait(f"{EMPTY}")
@@ -101,15 +110,18 @@ def test_a_stale_evidence_reply_is_dropped_when_the_selection_changes(
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2")
         page.evaluate(f"{EDGE}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
         page.wait(f"{HEADING}?.includes('→')")
-        page.evaluate("[...document.querySelectorAll('#selection-details summary')]"
-                      ".find(s => s.textContent === 'Evidence sites').click()")
+        page.evaluate(
+            "[...document.querySelectorAll('#selection-details summary')]"
+            ".find(s => s.textContent === 'Evidence sites').click()"
+        )
         assert entered.wait(10)
         # The selection moves on while the reply is pending.
         page.evaluate(f"{_card('edge-0')}.click()")
         page.wait(f"{HEADING} === 'edge-0'")
         release.set()
         page.evaluate("new Promise(resolve => setTimeout(resolve, 500))")
-        assert "STALE.py" not in page.evaluate("document.getElementById('selection-details').innerText")
+        shown = page.evaluate("document.getElementById('selection-details').innerText")
+        assert "STALE.py" not in shown
         assert page.evaluate(f"{HEADING}") == "edge-0"
         # Control: the same reply is shown when the selection stays.
         holding["on"] = True
@@ -117,8 +129,10 @@ def test_a_stale_evidence_reply_is_dropped_when_the_selection_changes(
         release.clear()
         page.evaluate(f"{EDGE}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
         page.wait(f"{HEADING}?.includes('→')")
-        page.evaluate("[...document.querySelectorAll('#selection-details summary')]"
-                      ".find(s => s.textContent === 'Evidence sites').click()")
+        page.evaluate(
+            "[...document.querySelectorAll('#selection-details summary')]"
+            ".find(s => s.textContent === 'Evidence sites').click()"
+        )
         assert entered.wait(10)
         release.set()
         page.wait("document.getElementById('selection-details').innerText.includes('STALE.py')")

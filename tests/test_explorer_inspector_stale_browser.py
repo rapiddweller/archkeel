@@ -84,14 +84,14 @@ def test_a_late_evidence_reply_does_not_reach_the_next_selection(tmp_path: Path)
                 tile = "document.querySelector('.react-flow__node[data-id=\"%s\"] button')"
                 page.wait((tile % "component:a") + " !== null")
                 page.evaluate((tile % "component:a") + ".click()")
-                page.wait("document.querySelector('#selection-details')?.textContent.includes('Outgoing')")
+                page.wait(
+                    "document.querySelector('#selection-details')?.textContent.includes('Outgoing')"
+                )
                 page.evaluate("window.holdEvidence = true")
                 page.evaluate(
                     "[...document.querySelectorAll('.inspector-connections > summary')][0].click()"
                 )
-                page.wait(
-                    "document.querySelectorAll('.inspector-relation > summary').length > 0"
-                )
+                page.wait("document.querySelectorAll('.inspector-relation > summary').length > 0")
                 page.evaluate("document.querySelector('.inspector-relation > summary').click()")
                 page.wait("typeof window.releaseEvidence === 'function'")
                 page.evaluate((tile % "component:b") + ".click()")
@@ -100,7 +100,10 @@ def test_a_late_evidence_reply_does_not_reach_the_next_selection(tmp_path: Path)
                 page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
                 details = page.evaluate("document.querySelector('#selection-details').textContent")
                 assert "a.rs:1" not in details, details
-                assert page.evaluate("document.querySelector('#selection-details h2').textContent") == "B"
+                heading = page.evaluate(
+                    "document.querySelector('#selection-details h2').textContent"
+                )
+                assert heading == "B"
         finally:
             server.shutdown()
             running.result(timeout=5)

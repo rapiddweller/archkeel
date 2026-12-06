@@ -164,7 +164,7 @@ def test_map_http_failure_shows_retry_and_recovers(tmp_path: Path) -> None:
 
 
 def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> None:
-    """Arrow keys move and fold, Home and End jump, Enter opens the scope: the contract of a tree."""
+    """Arrow keys move and fold, Home and End jump, Enter opens the scope."""
     data = topology([], 2, part=False)
     data["components"] = [
         {"id": "a", "name": "a", "parent": None},
@@ -175,7 +175,7 @@ def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> Non
     snapshot = publish(tmp_path, data)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
-        item = "[role=treeitem][data-component-id=\"component:%s\"]"
+        item = '[role=treeitem][data-component-id="component:%s"]'
         page.wait(f"document.querySelector('{item % 'a'}') !== null")
         focused = "document.activeElement.dataset.componentId"
         expanded = f"document.querySelector('{item % 'a'}').ariaExpanded"

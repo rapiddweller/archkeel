@@ -57,9 +57,12 @@ const story = {
 };
 
 // One closed vocabulary: every published kind and resolution passes, any other value is refused.
-const kinds = ["requires", "interface", "import", "import_site", "call", "source_call", "inferred_receiver"];
+const kinds = [
+  "requires", "interface", "import", "import_site", "call", "source_call", "inferred_receiver",
+];
 const resolutions = [
-  "resolved", "partially_resolved", "unresolved", "unknown", "decided", "local", "external", "builtin",
+  "resolved", "partially_resolved", "unresolved", "unknown", "decided", "local", "external",
+  "builtin",
   "candidate", "declared",
 ];
 for (const kind of kinds) {
@@ -68,10 +71,13 @@ for (const kind of kinds) {
 }
 for (const resolution of resolutions) {
   const reply = { ...aggregate, items: [{ ...edge, resolution }] };
-  assert.equal((await accepts(() => fetchAggregate("a", 1), reply)).items[0].resolution, resolution);
+  const accepted = await accepts(() => fetchAggregate("a", 1), reply);
+  assert.equal(accepted.items[0].resolution, resolution);
 }
 await rejects(() => fetchAggregate("a", 1), { ...aggregate, items: [{ ...edge, kind: "calls" }] });
-await rejects(() => fetchAggregate("a", 1), { ...aggregate, items: [{ ...edge, resolution: "maybe" }] });
+await rejects(() => fetchAggregate("a", 1), {
+  ...aggregate, items: [{ ...edge, resolution: "maybe" }],
+});
 await rejects(() => fetchAggregate("a", 1), { ...aggregate, items: [{ ...edge, kind: 1 }] });
 
 assert.deepEqual((await accepts(() => fetchSearch({ text: "x", limit: 1 }), search)).items, [item]);
@@ -218,8 +224,11 @@ assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2),
 await rejects(() => fetchMapPage("system", "components", null, 2), {
   ...map, edges: [{ ...declared, provenance: { kind: "declared" } }], edge_total: 1,
 });
-// A relation kind outside the closed list is refused at the client, on a map page as on an aggregate page.
-const observed = { ...declared, kind: "call", origin: "observed_static", resolution: "resolved", provenance: undefined };
+// A relation kind outside the closed list is refused at the client, on a map page too.
+const observed = {
+  ...declared, kind: "call", origin: "observed_static", resolution: "resolved",
+  provenance: undefined,
+};
 assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2), {
   ...map, edges: [observed], edge_total: 1,
 })).edges.length, 1);
