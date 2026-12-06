@@ -33,7 +33,9 @@ def test_a_configured_external_collector_is_refused_and_never_passes(
     for command in ("validate", "report"):
         code, result = rust_repository.outcome(root, command)
         assert code == 2, result
-        assert result["status"] == "UNKNOWN"
+        # A refusal publishes no ruling and no verdict (5cedec301): `status` is null, never PASS.
+        assert result["status"] is None
+        assert result["outcome"] == "command_refused"
         assert not result.get("frame", {}).get("rules")
         message = result["refusal"]["message"]
         assert "the run uses the configured collector ./collector" in message, result
@@ -77,7 +79,7 @@ def test_a_harness_core_names_itself_in_the_engine_of_its_frame(harness_core: Pa
         timeout=60,
     )
     assert done.returncode == 3, done.stderr
-    engine = json.loads(done.stdout)["engine"]
+    engine = json.loads(done.stdout)["frame"]["engine"]
     assert re.fullmatch(r"archkeel-core [0-9a-f]{64}\+harness", engine), engine
 
 
