@@ -420,3 +420,19 @@ Order of work (proposed): (1) Eval boundary (this proposal); (2) `eval`→`model
 3. Decide whether the system document declares the 3 channels of level 1.
 4. Decide whether the 5 internal-grant artifacts (R5) disappear with crate-level grants or stay until the cutover.
 5. Decide the order of section 7.
+
+## 10. Historical findings reconciled with this commit
+
+The full table is in `FINDINGS-RECONCILED.md` (20 findings, 6 fields each). It is input for the lead's register, not a second register. Summary by cause group, each group one work item:
+
+| Group | Cause | Findings | Status now | Level |
+|---|---|---|---|---|
+| A | Evaluation inputs and decisions cross component lines | D05, D09, D15, D33 | D05 closed; D09, D15 open; D33 partial | 3 (Core to Eval) |
+| B | Soundness of rules over shared observations | D06, D07 | D07 closed; D06 partial | 3 |
+| C | Ownership and relations calculated twice in Report | D10, D11, R14 | D10 open; D11 partial; R14 measurement needed | 2 and 3 (Model to Report) |
+| D | Public interface without a consumer inventory | D21, D32 | D21 partial; D32 closed | 2 |
+| E | Contract held twice in memory | D29, R02 | open | 2 and 4 |
+| F | Assembly, codec and admission across FACTS, wire, store | D35 to D39 | D35 open; D36 to D39 partial | 2 and 4 |
+| G | Shared query reached without a typed query | D52, D54 | D52 partial; D54 open | level 1 channel |
+
+Counts: 3 closed, 9 partial, 6 open, 1 open (R02, same cause as D29), 1 measurement needed. Controls: 5 product scenarios, named Rust tests (all ok), 26 Python tests (`evidence/controls/`). Connection to this file: group A is the sequence of INTERFACE-INVENTORY.md section 2 and removal items R4, R5; group C is the "ownership lookup" that the directory design has to feed (OWNERSHIP.md); group D adds the test-only `save_reply` and `ingest_reply` to the 14 export candidates of section 3.1.

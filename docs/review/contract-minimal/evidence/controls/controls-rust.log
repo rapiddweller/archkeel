@@ -1,0 +1,33 @@
+## cargo test -p archkeel-eval --lib -- a_gap_that_the_drop_rule_drops_can_hide_a_private_name a_dropped_gap_that_can_hide_a_private_name_holds_requires_and_the_run a_dropped_gap_between_two_seen_modules_can_still_hide_a_private_import incomplete_publication_and_undecided_permission_both_hold_requires a_forbidden_import_fails_also_when_it_is_a_type_only_re_export a_clean_run_passes_the_forbidden_and_the_sibling_rule the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass
+test dropped_gap_tests::a_dropped_gap_that_can_hide_a_private_name_holds_requires_and_the_run ... ok
+test drop_rule_tests::a_gap_that_the_drop_rule_drops_can_hide_a_private_name ... ok
+test scoped_requires_tests::incomplete_publication_and_undecided_permission_both_hold_requires ... ok
+test direction_tests::the_matcher_judges_a_named_symbol_as_fail_and_another_known_name_as_pass ... ok
+test direction_tests::a_clean_run_passes_the_forbidden_and_the_sibling_rule ... ok
+test dropped_gaps::tests::a_dropped_gap_between_two_seen_modules_can_still_hide_a_private_import ... ok
+test direction_tests::a_forbidden_import_fails_also_when_it_is_a_type_only_re_export ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 271 filtered out; finished in 0.10s
+## cargo test -p archkeel-report --lib -- component_edges_project_model_relationships_and_original_links declared_rows_use_the_model_counts_without_rolling_them_up_again the_sheet_of_a_module_reads_owners_from_the_global_assignments one_pair_in_each_resolution_state_has_its_own_stable_identity origin_facts_keep_all_evidence_and_count_each_site_once
+test html::explorer_tests::the_sheet_of_a_module_reads_owners_from_the_global_assignments ... ok
+test topology_projection::tests::origin_facts_keep_all_evidence_and_count_each_site_once ... ok
+test topology_declared::tests::declared_rows_use_the_model_counts_without_rolling_them_up_again ... ok
+test topology_projection::tests::one_pair_in_each_resolution_state_has_its_own_stable_identity ... ok
+test topology_projection::tests::component_edges_project_model_relationships_and_original_links ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 139 filtered out; finished in 0.06s
+## cargo test -p archkeel-model --lib -- a_module_has_an_owner_only_when_exactly_one_component_claims_it
+test model::tests::a_module_has_an_owner_only_when_exactly_one_component_claims_it ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 119 filtered out; finished in 0.02s
+## cargo test -p archkeel-wire --lib -- the_typed_reply_equals_the_decoded_stream_value_and_bytes a_typed_reply_needs_each_declared_section_in_order a_section_that_the_head_does_not_declare_next_is_an_error
+test typed::tests::a_typed_reply_needs_each_declared_section_in_order ... ok
+test stream::tests::a_section_that_the_head_does_not_declare_next_is_an_error ... ok
+test typed::tests::the_typed_reply_equals_the_decoded_stream_value_and_bytes ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.03s
+## cargo test -p archkeel-facts --lib -- saved_reply_schema_comes_from_the_writer_type a_nested_tree_round_trips_through_its_json_form gap_options_keep_their_wire_bytes
+test skip::tests::gap_options_keep_their_wire_bytes ... ok
+test type_shape::tests::a_nested_tree_round_trips_through_its_json_form ... ok
+test schema::tests::saved_reply_schema_comes_from_the_writer_type ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 55 filtered out; finished in 0.03s
+## cargo test -p archkeel-store --lib -- a_real_ingest_refuses_conflicting_construct_identity replay_and_typed_ingestion_refuse_conflicting_selector_capabilities_in_either_order
+test construct_consistency_tests::a_real_ingest_refuses_conflicting_construct_identity ... ok
+test validate::tests::replay_and_typed_ingestion_refuse_conflicting_selector_capabilities_in_either_order ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 0.10s

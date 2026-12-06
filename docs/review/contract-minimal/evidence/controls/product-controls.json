@@ -1,0 +1,53 @@
+{
+ "pass-public-import": {
+  "status": "PASS",
+  "exit_code": 0,
+  "rules": {
+   "IFACE": "PASS",
+   "NOPRIV": "PASS",
+   "REQ": "PASS"
+  },
+  "gaps": []
+ },
+ "fail-private-import-all-rules": {
+  "status": "FAIL",
+  "exit_code": 1,
+  "rules": {
+   "IFACE": "FAIL",
+   "NOPRIV": "FAIL",
+   "REQ": "FAIL"
+  },
+  "gaps": [
+   "interface.usage_unknown"
+  ]
+ },
+ "private-import-grant-without-through": {
+  "status": "FAIL",
+  "exit_code": 1,
+  "rules": {
+   "IFACE": "FAIL",
+   "REQ": "FAIL"
+  },
+  "gaps": [
+   "interface.usage_unknown"
+  ]
+ },
+ "private-import-only-complete-requires": {
+  "status": "FAIL",
+  "exit_code": 1,
+  "rules": {
+   "REQ": "FAIL"
+  },
+  "gaps": []
+ },
+ "no-grant-public-import": {
+  "status": "FAIL",
+  "exit_code": 1,
+  "rules": {
+   "IFACE": "PASS",
+   "NOPRIV": "PASS",
+   "REQ": "FAIL"
+  },
+  "gaps": []
+ }
+}

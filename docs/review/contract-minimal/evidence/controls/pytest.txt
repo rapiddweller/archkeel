@@ -1,0 +1,6 @@
+$ uv run --locked pytest tests/test_explorer_agent.py tests/test_explorer_queries.py tests/test_explorer_story_sql.py tests/test_explorer_mcp_hostile.py -q -p no:cacheprovider
+26 passed in 260.66s (0:04:20)
+$ cargo test --offline -p archkeel-eval -p archkeel-model -p archkeel-report -p archkeel-store -p archkeel-wire -p archkeel-facts --lib --no-fail-fast   (CARGO_TARGET_DIR = scratch)
+eval 276 passed 2 ignored | facts 56 passed 2 ignored | model 120 passed | report 143 passed 1 ignored | store 40 passed | wire 38 passed
+$ cargo test --offline -p archkeel-collect -p archkeel-rust-collector --lib -- saved_reply incomplete_collection_keeps_ambiguous
+python::tests::incomplete_collection_keeps_ambiguous_sites_in_a_saved_reply ... ok ; collect::reach_tests::saved_reply_reads_the_written_site_extension ... ok
