@@ -20,11 +20,28 @@ Discovery / Contract / Verification
 
 | Responsibility | Modules | What it does |
 | --- | --- | --- |
-| Application | `app/App.tsx`, `main.tsx`, `Search.tsx`, `RulesPanel.tsx`; `shell/` (page chrome and the Design board host); `story/` (an independent responsibility inside the Application) | Mounts Studio, connects the other four to page controls, and reads the public Story interface to coordinate the Workspace. |
+| Application | `app/App.tsx`, `main.tsx`, `Search.tsx`, `RulesPanel.tsx` | Mounts Studio, connects the other four to page controls, and reads the public Story interface to coordinate the Workspace. |
 | Architecture Client | `studio-api.ts`, `studio-api-source.ts`, `app/contract-overview.ts` | Requests and checks every reply. |
 | Workspace | `app/workspace*.ts`, `design-data.ts`, `architecture-tree.ts`, `design-navigation.ts`, `map-scope.ts`, `contracts.ts` | Owns the mode, UML view, scope, facet, the one architecture selection, revision, card positions, the Target design data and the request order. |
 | Whiteboard | `whiteboard/`, `uml/` | Draws the published map and every UML diagram. Holds no shared state and no architecture request. |
 | Inspector | `inspector/`, `inspector/design/` | Explains the selection with its published evidence. Emits the intent to open another item. |
+
+The contract is the authority for the components, their layers and their files. This table is derived from `architecture-contract.json`:
+
+| Component | Layer | Files |
+| --- | --- | --- |
+| `application` | `startup` | `app/App.tsx`, `app/RulesPanel.tsx`, `app/Search.tsx`, `app/main.tsx` |
+| `design-inspector` | `presentation` | `inspector/design/` |
+| `inspector` | `presentation` | `inspector/BrokenPath.tsx`, `inspector/Bundle.tsx`, `inspector/Edge.tsx`, `inspector/EvidenceSites.tsx`, `inspector/ObservedSurface.tsx`, `inspector/ObservedSurfaceModel.ts`, `inspector/Relations.tsx`, `inspector/SignatureType.tsx`, `inspector/Source.tsx`, `inspector/SourceExcerpt.tsx`, `inspector/Surface.tsx`, `inspector/index.tsx`, `inspector/view-model.ts` |
+| `story` | `presentation` | `story/` |
+| `studio-shell` | `presentation` | `shell/` |
+| `uml` | `presentation` | `uml/` |
+| `whiteboard` | `presentation` | `whiteboard/` |
+| `api` | `foundation` | `app/contract-overview.ts`, `studio-api-source.ts`, `studio-api.ts` |
+| `design-interface` | `foundation` | `design/declared-interface.ts`, `design/design-scope.ts` |
+| `design-model` | `foundation` | `design/contracts.ts` |
+| `model` | `foundation` | `story-model.ts`, `studio-model.ts`, `type-shape.ts` |
+| `workspace` | `foundation` | `app/architecture-tree.ts`, `app/contracts.ts`, `app/design-data.ts`, `app/design-navigation.ts`, `app/map-scope.ts`, `app/workspace-state.ts`, `app/workspace.ts` |
 
 The five responsibilities are concepts. They are not five mandatory layers. The contract keeps its layer names
 (`startup`, `presentation`, `foundation`) and assigns each component to one of them. Owner decision D8.
@@ -35,7 +52,7 @@ Rules for ownership:
 - Reading state through an authorized public interface is not a violation. The Application reads `story.screen` to pause the Workspace; the Story still owns it.
 - A local request through the Architecture Client must not replace Workspace state. Its reply is dropped when the selection, the scope or the snapshot it was asked for has changed.
 
-The Story is an independent responsibility inside the Application. It shows checked stories, their evidence and source.
+The Story is a component of its own in the layer `presentation`; the Application, in the layer `startup`, reads its public interface. It shows checked stories, their evidence and source. The shell (`shell/`) is also a component of its own, `studio-shell`, in `presentation`: page chrome and the Design board host.
 The Rules panel shows the historical rule rows.
 
 ## One UML board
