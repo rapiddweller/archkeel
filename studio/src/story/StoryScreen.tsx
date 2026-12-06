@@ -49,6 +49,7 @@ export function StoryScreen({ story }: { story: Story }) {
   const steps = open?.story.steps ?? [];
   const step = board ? steps[board.index] : null;
   const chat = <StoryChat key={`${open?.story.id}:${open?.index}`} story={open?.story.id ?? null} selection={context}
+    drafting={story.drafting} failure={story.draftFailure}
     onOpen={story.stop} onDraft={prompt => story.draft(prompt, open?.story.id ?? null)} />;
 
   return <main hidden={screen === null}>
@@ -61,7 +62,7 @@ export function StoryScreen({ story }: { story: Story }) {
     <div className="workspace">
       <div className="canvas-toolbar">
         <nav id="breadcrumbs" aria-label="Story path">
-          {screen && <button type="button" onClick={open?.source ? story.closeSource : () => void story.openLibrary()}>
+          {screen && <button type="button" onClick={open?.source ? story.closeSource : () => story.openLibrary()}>
             {open?.source ? "Story" : "Stories"}</button>}
           {open && !open.source && <>
             <span className="muted">/</span><strong>{open.story.title}</strong>
@@ -78,11 +79,11 @@ export function StoryScreen({ story }: { story: Story }) {
                 {screen.stories.length === 0
                   ? <p>No saved stories. Draft one with chat, or follow a call from Architecture.</p>
                   : screen.stories.map(item => <button key={item.id} type="button" className="detail-btn"
-                    onClick={() => void story.loadStory(item.id)}>{item.title ?? item.id}</button>)}
+                    onClick={() => story.loadStory(item.id)}>{item.title ?? item.id}</button>)}
               </section>}
               {open?.source && <article className="source">
                 <SourceExcerpt excerpt={open.source.page} label={paddedLabel}
-                  onPage={start => void story.showSource(open.source?.reference ?? "", start)} />
+                  onPage={start => story.showSource(open.source?.reference ?? "", start)} />
               </article>}
               {board && <StoryBoard story={board.story} index={board.index} viewport={viewport} details={details}
                 onGo={index => { story.stop(); story.go(index); }} />}
@@ -95,7 +96,7 @@ export function StoryScreen({ story }: { story: Story }) {
           {step && board && <>
             <Heading kind={`Step ${board.index + 1} / ${steps.length}`} title={step.title ?? step.function ?? step.node} />
             <StepDetails step={step} first={board.index === 0}
-              onSource={reference => void story.showSource(reference)} />
+              onSource={reference => story.showSource(reference)} />
             {chat}
           </>}
           {open?.source && <>

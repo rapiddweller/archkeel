@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { SOURCE_LINES, type SourcePage } from "../inspector/SourceExcerpt.js";
 import { draftStory, fetchSource, fetchStories, fetchStory } from "../studio-api.js";
 import type { CheckedStory, StorySummary } from "../story-model.js";
@@ -23,17 +23,26 @@ export interface Story {
   playing: boolean;
   /** The element that a drafted story explains, or null. */
   context: string | null;
-  openLibrary(selection?: string | null): Promise<void>;
-  loadStory(id: string): Promise<void>;
+  /** True while a draft is requested, and the reason the last draft failed, if it did. */
+  drafting: boolean;
+  draftFailure: string | null;
+  openLibrary(selection?: string | null): void;
+  loadStory(id: string): void;
   go(index: number): void;
   stop(): void;
   togglePlay(): void;
-  showSource(reference: string, start?: number): Promise<void>;
+  showSource(reference: string, start?: number): void;
   closeSource(): void;
   close(): void;
-  /** Resolves to an error text, or nothing when the draft opened as a story. */
-  draft(prompt: string, story: string | null): Promise<string | undefined>;
+  draft(prompt: string, story: string | null): void;
 }
+
+// The one request in flight. A new intent, a step or a close replaces it, and the effect drops the old reply.
+type Intent =
+  | { kind: "library"; selection?: string | null }
+  | { kind: "story"; id: string }
+  | { kind: "source"; reference: string; start?: number }
+  | { kind: "draft"; body: { prompt: string; element?: string; story?: string } };
 
 // The address keeps the open story, so a reload opens it again.
 function setStoryLink(id: string | null) {
@@ -48,47 +57,73 @@ export function useStory(initialStory: string | null): Story {
   const [error, setError] = useState<StoryError | null>(null);
   const [playing, setPlaying] = useState(false);
   const [context, setContext] = useState<string | null>(null);
-  // A reply that arrives after a newer request began must not change the view.
-  const request = useRef(0);
-  const errors = useRef(0);
+  const [intent, setIntent] = useState<Intent | null>(null);
+  const [draftFailure, setDraftFailure] = useState<string | null>(null);
 
-  function fail(reason: unknown, retry?: () => void) {
-    setError({ id: ++errors.current, text: reason instanceof Error ? reason.message : "The Story request failed.", retry });
+  function ask(next: Intent) {
+    setPlaying(false);
+    setIntent(next);
   }
 
   function openStory(story: CheckedStory) {
-    ++request.current;
     setPlaying(false);
     setError(null);
+    setDraftFailure(null);
     setStoryLink(story.id);
     setScreen({ kind: "story", story, index: 0, source: null });
+    setIntent(null);
   }
 
-  async function loadStory(id: string) {
-    const token = ++request.current;
-    setPlaying(false);
-    let story;
-    try { story = await fetchStory(id); }
-    catch (reason) { if (token === request.current) fail(reason, () => void loadStory(id)); return; }
-    if (token === request.current) openStory(story);
-  }
-
-  async function openLibrary(selection?: string | null) {
-    const token = ++request.current;
-    setPlaying(false);
-    let stories;
-    try { stories = await fetchStories(); }
-    catch (reason) { if (token === request.current) fail(reason, () => void openLibrary(selection)); return; }
-    if (token !== request.current) return;
-    ++request.current;
-    if (selection !== undefined) setContext(selection);
-    setError(null);
-    setStoryLink(null);
-    setScreen({ kind: "library", stories });
-  }
+  useEffect(() => {
+    if (!intent) return;
+    let active = true;
+    async function run(current: Intent) {
+      try {
+        switch (current.kind) {
+          case "library": {
+            const stories = await fetchStories();
+            if (!active) return;
+            if (current.selection !== undefined) setContext(current.selection);
+            setError(null);
+            setStoryLink(null);
+            setScreen({ kind: "library", stories });
+            break;
+          }
+          case "story":
+            openStoryIf(await fetchStory(current.id));
+            return;
+          case "source": {
+            const page = await fetchSource(current.reference, SOURCE_LINES, current.start);
+            if (!active) return;
+            setError(null);
+            setScreen(open => open?.kind === "story" ? { ...open, source: { reference: current.reference, page } } : open);
+            break;
+          }
+          case "draft":
+            openStoryIf(await draftStory(current.body));
+            return;
+        }
+        setIntent(null);
+      } catch (reason) {
+        if (!active) return;
+        const text = reason instanceof Error ? reason.message : "The Story request failed.";
+        if (current.kind === "draft") setDraftFailure(text);
+        else setError(previous => ({
+          id: (previous?.id ?? 0) + 1, text,
+          retry: current.kind === "source" ? undefined : () => ask({ ...current }),
+        }));
+        setIntent(null);
+      }
+    }
+    function openStoryIf(story: CheckedStory) {
+      if (active) openStory(story);
+    }
+    void run(intent);
+    return () => { active = false; };
+  }, [intent]);
 
   function go(index: number) {
-    ++request.current;
+    setIntent(null);
     setScreen(current => current?.kind === "story" && index >= 0 && index < current.story.steps.length
       ? { ...current, index, source: null } : current);
   }
@@ -104,11 +139,14 @@ export function useStory(initialStory: string | null): Story {
   }, [playing, screen]);
 
   useEffect(() => {
-    if (initialStory) void loadStory(initialStory);
+    if (initialStory) setIntent({ kind: "story", id: initialStory });
   }, [initialStory]);
 
   return {
-    screen, error, playing, context, openLibrary, loadStory, go,
+    screen, error, playing, context, drafting: intent?.kind === "draft", draftFailure,
+    openLibrary: selection => ask({ kind: "library", selection }),
+    loadStory: id => ask({ kind: "story", id }),
+    go,
     stop: () => setPlaying(false),
     togglePlay() {
       if (playing) setPlaying(false);
@@ -117,40 +155,24 @@ export function useStory(initialStory: string | null): Story {
         setPlaying(true);
       }
     },
-    async showSource(reference, start) {
-      const token = ++request.current;
-      setPlaying(false);
-      try {
-        const page = await fetchSource(reference, SOURCE_LINES, start);
-        if (token !== request.current) return;
-        setError(null);
-        setScreen(current => current?.kind === "story" ? { ...current, source: { reference, page } } : current);
-      } catch (reason) {
-        fail(reason);
-      }
-    },
+    showSource: (reference, start) => ask({ kind: "source", reference, start }),
     closeSource() {
-      ++request.current;
+      setIntent(null);
       setScreen(current => current?.kind === "story" ? { ...current, source: null } : current);
     },
     close() {
-      ++request.current;
+      setIntent(null);
       setPlaying(false);
       setScreen(null);
       setError(null);
       setStoryLink(null);
     },
-    async draft(prompt, story) {
-      const token = request.current;
-      try {
-        const body: { prompt: string; element?: string; story?: string } = { prompt };
-        if (context) body.element = context;
-        if (story) body.story = story;
-        const result = await draftStory(body);
-        if (request.current === token) openStory(result);
-      } catch (reason) {
-        return reason instanceof Error ? reason.message : "Story drafting failed.";
-      }
+    draft(prompt, story) {
+      setDraftFailure(null);
+      const body: { prompt: string; element?: string; story?: string } = { prompt };
+      if (context) body.element = context;
+      if (story) body.story = story;
+      ask({ kind: "draft", body });
     },
   };
 }

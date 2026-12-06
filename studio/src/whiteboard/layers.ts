@@ -16,9 +16,7 @@ export function layerOverview({ groups, items }: LayerPage): Layers | null {
   }
   for (const item of components) {
     const layer = item.parent ? layers.get(item.parent) : undefined;
-    if (!layer) continue;
-    layer.count++;
-    layer.publicCount += publicCount(item) ?? 0;
+    if (item.parent && layer) layers.set(item.parent, { count: layer.count + 1, publicCount: layer.publicCount + (publicCount(item) ?? 0) });
   }
   return layers.size ? layers : null;
 }

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { fetchAggregate, fetchRelations } from "../studio-api.js";
 import type { ArtifactKind, StudioCoverage, StudioEdge, StudioItem } from "../studio-model.js";
 import { Relation } from "./Edge.js";
-import { currentReply, groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
+import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 
 type Kind = "requires" | "import" | "call" | "interface";
 export function Relations({ item, kind, direction, title, onOpenRelated, coverage, artifact, projected }: {
@@ -15,7 +15,8 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const token = useRef(0);
+  // The page to read. A new request replaces the one in flight, and the effect drops the old reply.
+  const [request, setRequest] = useState<{ cursor?: string } | null>(null);
   const declared = kind === "requires" || kind === "interface";
   const matches = (edge: StudioEdge) => (edge.kind === kind || (kind === "import" && edge.kind === "import_site")) &&
     (declared ? edge.resolution === "declared" : edge.resolution !== "declared");
@@ -24,18 +25,22 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
   const observed = artifact !== "target" && !declared;
   const initiallyOpen = onMap || (item.kind === "module" && observed && kind === "import" && direction === "out");
   const load = (next?: string) => {
-    const request = ++token.current;
     setLoading(true); setError(null);
-    fetchRelations({ element: item.id, kind: kind === "import" ? undefined : kind, direction, limit: PAGE_SIZE, cursor: next }).then(page => {
-      if (!currentReply(request, token.current)) return;
+    setRequest({ cursor: next });
+  };
+  useEffect(() => {
+    if (!request) return;
+    let active = true;
+    fetchRelations({ element: item.id, kind: kind === "import" ? undefined : kind, direction, limit: PAGE_SIZE, cursor: request.cursor }).then(page => {
+      if (!active) return;
       const selected = page.items.filter(matches);
-      setEdges(previous => next ? [...previous, ...selected] : selected);
+      setEdges(previous => request.cursor ? [...previous, ...selected] : selected);
       setCursor(page.next_cursor); setLoaded(true); setLoading(false);
     }).catch(() => {
-      if (currentReply(request, token.current)) { setError("Could not load relations."); setLoading(false); }
+      if (active) { setError("Could not load relations."); setLoading(false); }
     });
-  };
-  useEffect(() => () => { token.current++; }, [item.id, kind, direction]);
+    return () => { active = false; };
+  }, [request]);
   const listed = mapEdges?.length ? mapEdges : edges;
   const state = sectionState({ loaded: onMap || loaded, loading, failed: error !== null, count: listed.length,
     hasMore: cursor !== null, complete: coverage?.complete === true && coverage.truncated !== true,

@@ -51,13 +51,24 @@ const kindLabel: Record<ArtifactKind, string> = {
   target: "Target", discovery: "Discovery", verification: "Verification",
 };
 
-function exportTree(text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "archkeel-contract-tree.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+// The download link is a rendered element, so the button only asks it to click.
+function ExportButton({ text, refusal }: { text: string | null; refusal: string }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (text === null) return;
+    const next = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    setUrl(next);
+    return () => {
+      URL.revokeObjectURL(next);
+      setUrl(null);
+    };
+  }, [text]);
+  return <>
+    <button type="button" className="studio-export" disabled={text === null}
+      title={text === null ? refusal : undefined} onClick={() => link.current?.click()}>Export contract tree</button>
+    {url ? <a ref={link} href={url} download="archkeel-contract-tree.json" hidden tabIndex={-1}>Contract tree</a> : null}
+  </>;
 }
 
 function Studio({ artifact }: { artifact: StudioArtifact }) {
@@ -65,8 +76,8 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
   const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
   const [showTree, setShowTree] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
-  const more = useRef<HTMLDetailsElement>(null);
-  const rules = useRef<HTMLDetailsElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
@@ -92,8 +103,8 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
 
   useEffect(() => {
     if (!storyActive) return;
-    if (more.current) more.current.open = false;
-    if (rules.current) rules.current.open = false;
+    setMoreOpen(false);
+    setRulesOpen(false);
   }, [storyActive]);
 
   function showMode(next: Workspace["mode"]) {
@@ -103,8 +114,8 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
       workspace.up(0);
       setShowInspector(false);
     }
-    if (more.current) more.current.open = false;
-    if (rules.current) rules.current.open = false;
+    setMoreOpen(false);
+    setRulesOpen(false);
   }
 
   return <div className="studio-shell">
@@ -126,18 +137,17 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
       <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
         {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
       </span>
-      <button type="button" className="studio-export" disabled={design.exported === null}
-        title={design.exported === null ? design.exportRefusal : undefined}
-        onClick={() => { if (design.exported !== null) exportTree(design.exported); }}>Export contract tree</button>
-      <details className="studio-more" id="studio-more" ref={more} onToggle={event => {
-        if (!event.currentTarget.open && rules.current) rules.current.open = false;
+      <ExportButton text={design.exported} refusal={design.exportRefusal} />
+      <details className="studio-more" id="studio-more" open={moreOpen} onToggle={event => {
+        setMoreOpen(event.currentTarget.open);
+        if (!event.currentTarget.open) setRulesOpen(false);
       }}>
         <summary>More</summary>
         <div className="studio-more-items">
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
-            onClick={() => void story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
+            onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Story</button>
           <a id="native-report" href="/report" hidden={!verified}>Native report</a>
-          <RulesPanel available={verified} panel={rules} />
+          <RulesPanel available={verified} open={rulesOpen} onToggle={setRulesOpen} />
           <button type="button" id="theme" onClick={() => {
             document.documentElement.dataset.theme = dark ? "light" : "dark";
             setDark(!dark);

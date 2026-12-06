@@ -58,7 +58,7 @@ export function relationKind(kind: RelationKind): string {
 }
 
 export function groupConnections<T extends StudioEdge>(edges: T[]) {
-  const groups = new Map<string, { id: string; label: string; origin?: string; resolution: string; count: number; relations: T[] }>();
+  const groups = new Map<string, { id: string; label: string; origin?: string; resolution: string; relations: T[] }>();
   for (const edge of edges) {
     const origin = "origin" in edge && typeof edge.origin === "string" ? edge.origin :
       typeof edge.provenance === "object" ? edge.provenance.kind : edge.provenance;
@@ -66,13 +66,14 @@ export function groupConnections<T extends StudioEdge>(edges: T[]) {
     const originInLabel = edge.kind === "import_site" && (origin === "observed" || origin === "observed_static");
     const group = groups.get(id) ?? {
       id, label: relationKind(edge.kind), origin: origin === undefined || originInLabel ? undefined : origins.get(origin),
-      resolution: edge.resolution, count: 0, relations: [],
+      resolution: edge.resolution, relations: [],
     };
     group.relations.push(edge);
-    group.count += edge.count ?? 1;
     groups.set(id, group);
   }
-  return [...groups.values()];
+  return [...groups.values()].map(group => ({
+    ...group, count: group.relations.reduce((total, edge) => total + (edge.count ?? 1), 0),
+  }));
 }
 
 export function identity(item: StudioItem) {

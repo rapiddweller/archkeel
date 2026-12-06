@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { DesignBoardProps } from "../design/contracts.js";
 import type { ProjectionSkipped } from "../design/declared-interface.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
@@ -19,7 +19,8 @@ export function DesignCanvas({ board, dropped, skipped }: {
 }) {
   const [tool, setTool] = useState<CanvasTool>("select");
   const [position, setPosition] = useState({ x: 0, y: 0 });
-  const start = useRef<{ x: number; y: number } | null>(null);
+  // Where the pointer grabbed the canvas, relative to its position, while a drag runs.
+  const [grab, setGrab] = useState<{ x: number; y: number } | null>(null);
 
   return <div className="studio-design-canvas">
     <div className="studio-tools" role="group" aria-label="Diagram tools">
@@ -39,14 +40,14 @@ export function DesignCanvas({ board, dropped, skipped }: {
       onPointerDown={event => {
         if (event.button !== 0 || !event.isPrimary) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        start.current = { x: event.clientX - position.x, y: event.clientY - position.y };
+        setGrab({ x: event.clientX - position.x, y: event.clientY - position.y });
       }}
       onPointerMove={event => {
-        if (start.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
-          setPosition({ x: event.clientX - start.current.x, y: event.clientY - start.current.y });
+        if (grab && event.currentTarget.hasPointerCapture(event.pointerId)) {
+          setPosition({ x: event.clientX - grab.x, y: event.clientY - grab.y });
         }
       }}
-      onLostPointerCapture={() => { start.current = null; }} /> : null}
+      onLostPointerCapture={() => setGrab(null)} /> : null}
     {skipped.unresolvedComponents.length || skipped.unknownReferenceTargets.length ?
       <p className="studio-dependency-notice" role="note">
         Some declared interface records name an unknown {skipped.unresolvedComponents.length ? "component" : "type"} and are not drawn:{" "}
