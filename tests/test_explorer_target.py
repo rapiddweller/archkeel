@@ -487,6 +487,10 @@ def test_real_core_reads_uml_and_checks_its_provenance(tmp_path: Path, core_bina
     core_target.publish_target(path, tmp_path, SnapshotIdentity("rev", "policy", "source"), result)
     scene = query(path, tmp_path, "map", {})
     assert scene["declared_uml"] == node["declarations"]["uml"]
+    billing = query(path, tmp_path, "overview", {"parent": "component:billing"})
+    assert billing["contract_marker"] == "archkeel-contract-5"
+    assert billing["contract_node"] == child
+    assert "contract_document" not in billing
     node["declarations"]["uml"]["entities"][0]["provenance"] = []
     (tmp_path / ".archkeel.json").write_text(json.dumps(node), encoding="utf-8")
     with pytest.raises(core_target.TargetRefused) as refused:
@@ -1135,7 +1139,9 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     core_target.publish_target(path, tmp_path, SnapshotIdentity("rev", "policy", "source"), result)
     scene = query(path, tmp_path, "map", {})
     overview = query(path, tmp_path, "overview", {"parent": "component:api"})
-    assert overview["contract_node"] == api
+    assert overview["contract_marker"] == "archkeel-contract-6"
+    assert overview["contract_document"] == api
+    assert "contract_node" not in overview, "a marker-6 body is never a marker-5 node"
     assert overview["contract_path"] == "api/.archkeel.json"
     held = {(hold["capability"], hold["item"]) for hold in scene["declared_hold"]}
     assert ("X9 obligation", "requires api") in held

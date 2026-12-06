@@ -104,6 +104,7 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
             .iter()
             .map(|hold| HoldRow {
                 capability: hold.capability,
+                field: hold.field,
                 component: hold.component.clone(),
                 item: hold.item.clone(),
             })

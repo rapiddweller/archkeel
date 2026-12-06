@@ -90,3 +90,9 @@ The slice that restores each dropped field also deletes that part of the bridge.
 | `lifecycle` of an operation, type or grant | the binding is listed as `planned` | S6 |
 | a grant with an empty `through` | dropped: it permits nothing | stays (the grammar says so) |
 | an operation without a `binding` in a `through` | refused (SM14, M0) | S7 (derivation) |
+
+## Every field is projected or held (S3)
+
+`node6_bridge::FIELDS` maps each field of the marker-6 types, keyed `Type.field`, to `Projected` or `Held(<capability>)`. A hold is derived from this table, not written by hand. The test `every_field_of_the_types_is_projected_or_held` compares the table with the generated schema and fails for a field without an entry; `mutation_a_field_without_an_entry_fails_the_control` shows that it fails. A hold row names the capability, the component, the item and the `Type.field`.
+
+The export (`documents`) is the typed document, serialized from the typed node. The `declared_node` table has a `marker` column. A reader returns a marker-5 body as `contract_node` and a marker-6 body as `contract_document`, with `contract_marker`. An unknown marker returns no body. The only readers are `explorer_queries.py` (overview) and the writer in `core_target.py`. Studio has no reader of `declared_node`; it reads `declared_uml` only.

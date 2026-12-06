@@ -67,9 +67,34 @@ fn the_real_example_reaches_the_result_as_the_documents_it_was_read_from() {
         };
         assert_eq!(&result["documents"][&file], document, "{file}");
     }
+}
+
+fn example() -> (Folder, Value) {
+    let root = repository(
+        "families",
+        &serde_json::from_str::<Value>(MAP_PAGE).unwrap(),
+    );
+    let response = read(&root);
+    (root, contract(&response).clone())
+}
+
+fn type_of<'a>(model: &'a Value, name: &str) -> &'a Value {
+    model["types"]
+        .as_array()
+        .and_then(|types| types.iter().find(|t| t["name"] == name))
+        .expect("the type is declared")
+}
+
+#[test]
+fn the_operation_family_survives_binding_async_parameters_return_and_errors() {
+    let (_root, result) = example();
     let api = &result["documents"]["studio/src/studio-api/.archkeel.json"];
     let operation = &api["provides"][0]["operations"][0];
     assert_eq!(operation["async"], true);
+    assert_eq!(
+        operation["binding"],
+        "studio.studio.src.studio_x2d_api_x2e_ts:fetchMapPage"
+    );
     assert_eq!(
         operation["signature"]["returns"],
         "studio-model.MapResponse"
@@ -78,12 +103,60 @@ fn the_real_example_reaches_the_result_as_the_documents_it_was_read_from() {
         operation["signature"]["parameters"][2]["type"]["optional"],
         "text"
     );
+    assert_eq!(
+        operation["signature"]["parameters"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
     assert_eq!(operation["errors"][0], "Error");
+    assert_eq!(
+        api["types"][0]["fields"][0],
+        json!({"name": "message", "type": "text"})
+    );
+}
+
+#[test]
+fn the_type_family_survives_members_omittable_lifecycle_and_values() {
+    let (_root, result) = example();
     let model = &result["documents"]["studio/src/studio-model/.archkeel.json"];
-    assert_eq!(model["types"][0]["fields"][0]["name"], "snapshot");
+    let response = type_of(model, "MapResponse");
+    assert_eq!(response["fields"].as_array().unwrap().len(), 20);
+    assert_eq!(response["fields"][0]["name"], "snapshot");
+    assert_eq!(
+        response["fields"][19],
+        json!({"name": "declared_uml", "type": {"optional": "DeclaredUml"}, "omittable": true})
+    );
+    let view = type_of(model, "MapView");
+    assert_eq!(view["kind"], "enumeration");
+    assert_eq!(view["lifecycle"], "planned");
+    assert!(view.get("binding").is_none());
+    assert_eq!(view["values"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        type_of(model, "StudioItem")["fields"]
+            .as_array()
+            .unwrap()
+            .len(),
+        42
+    );
+}
+
+#[test]
+fn the_grant_family_survives_obligation_through_and_uses() {
+    let (_root, result) = example();
     let workspace = &result["documents"]["studio/src/app/.archkeel.json"];
     assert_eq!(workspace["requires"][0]["obligation"], "required");
+    assert_eq!(workspace["requires"][0]["through"][0], "map.fetchMapPage");
+    assert_eq!(workspace["requires"][1]["through"], json!([]));
     assert_eq!(workspace["requires"][1]["uses"][0]["type"], "MapResponse");
+    assert_eq!(
+        workspace["requires"][1]["uses"][0]["members"]
+            .as_array()
+            .unwrap()
+            .len(),
+        11
+    );
 }
 
 #[test]

@@ -16,7 +16,8 @@ pub const NODE6_SCHEMA: &str = "archkeel-contract-6";
 pub(crate) const LAYOUT6_SCHEMA: &str = "archkeel-layout-1";
 
 /// One parsed node: the root of the repository or a node below it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(untagged)]
 pub(crate) enum Node6 {
     /// The `.archkeel.json` at the repository root: it adds the measuring area and the rules.
     Root(Box<RootNode>),

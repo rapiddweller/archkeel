@@ -6072,6 +6072,9 @@
         "capability": {
           "type": "string"
         },
+        "field": {
+          "type": "string"
+        },
         "component": {
           "type": "string"
         },
@@ -6081,6 +6084,7 @@
       },
       "required": [
         "capability",
+        "field",
         "component",
         "item"
       ]

@@ -106,9 +106,9 @@ impl Serialize for Node {
     }
 }
 
-struct Declarations<'a>(
-    &'a crate::model_declarations::Declarations,
-    Option<&'a crate::node_uml::UmlPresence>,
+pub(crate) struct Declarations<'a>(
+    pub(crate) &'a crate::model_declarations::Declarations,
+    pub(crate) Option<&'a crate::node_uml::UmlPresence>,
 );
 
 impl Serialize for Declarations<'_> {
@@ -218,7 +218,7 @@ impl Serialize for Reach<'_> {
     }
 }
 
-struct Rules<'a>(&'a [Rule]);
+pub(crate) struct Rules<'a>(pub(crate) &'a [Rule]);
 
 impl Serialize for Rules<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

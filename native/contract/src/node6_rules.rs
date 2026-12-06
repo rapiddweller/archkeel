@@ -11,7 +11,7 @@ use std::borrow::Cow;
 
 use schemars::{json_schema, JsonSchema, Schema, SchemaGenerator};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::contract::parse_rules;
@@ -43,6 +43,12 @@ impl<'de> Deserialize<'de> for Rules {
     }
 }
 
+impl Serialize for Rules {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::node_write::Rules(&self.0).serialize(serializer)
+    }
+}
+
 impl JsonSchema for Rules {
     fn schema_name() -> Cow<'static, str> {
         "Rules".into()
@@ -69,6 +75,12 @@ impl<'de> Deserialize<'de> for Declarations {
         read_all()
             .map(Self)
             .map_err(|error| D::Error::custom(error.message))
+    }
+}
+
+impl Serialize for Declarations {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::node_write::Declarations(&self.0, None).serialize(serializer)
     }
 }
 

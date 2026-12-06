@@ -161,7 +161,8 @@ fn parse_any(
     }
     let node = parse_node6(bytes, root)?;
     let bridged = provisional(&node)?;
-    let document = serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
+    // The document is the typed node, serialized: the normalized form of what the reader accepted.
+    let document = serde_json::to_value(&node).map_err(|error| invalid(error.to_string()))?;
     v6.push((file.to_owned(), node, document));
     Ok(bridged)
 }

@@ -384,11 +384,15 @@ def publish_target(
         connection.execute("INSERT INTO declared_uml VALUES (?)", (json.dumps(uml),))
         if nodes:
             connection.execute(
-                "CREATE TABLE declared_node(path TEXT PRIMARY KEY,body TEXT NOT NULL)"
+                "CREATE TABLE declared_node("
+                "path TEXT PRIMARY KEY,marker TEXT NOT NULL,body TEXT NOT NULL)"
             )
             connection.executemany(
-                "INSERT INTO declared_node VALUES (?,?)",
-                ((name, json.dumps(node)) for name, node in nodes.items()),
+                "INSERT INTO declared_node VALUES (?,?,?)",
+                (
+                    (name, contract.contract_schema, json.dumps(node))
+                    for name, node in nodes.items()
+                ),
             )
         if contract.holds:
             connection.execute("CREATE TABLE declared_hold(body TEXT NOT NULL)")

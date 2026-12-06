@@ -184,6 +184,7 @@ mod tests {
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct HoldRow {
     pub(crate) capability: &'static str,
+    pub(crate) field: &'static str,
     pub(crate) component: String,
     pub(crate) item: String,
 }

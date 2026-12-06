@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::error::ErrorKind;
+use crate::node6_bridge::{Fate, FIELDS};
 use crate::node6_parse::{parse_layout6, parse_node6, Node6};
 use crate::node6_schema::node6_schema;
 
@@ -418,5 +419,80 @@ fn a12_a_grant_holds_no_required_interfaces() {
         error.message.contains("required_interfaces"),
         "{}",
         error.message
+    );
+}
+
+/// The fields of the generated schema that `table` does not list, and the entries that name no field.
+fn unmapped(schema: &serde_json::Value, table: &[(&str, Fate)]) -> Vec<String> {
+    fn properties(value: &serde_json::Value, out: &mut Vec<String>) {
+        if let Some(found) = value
+            .get("properties")
+            .and_then(serde_json::Value::as_object)
+        {
+            out.extend(found.keys().cloned());
+        }
+        for key in ["oneOf", "anyOf", "allOf"] {
+            for inner in value
+                .get(key)
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                properties(inner, out);
+            }
+        }
+    }
+    let mut fields = std::collections::BTreeSet::new();
+    for (name, def) in schema["$defs"].as_object().into_iter().flatten() {
+        if name.starts_with("NodeDocument") {
+            continue; // the existing rule and declaration definitions: the projection reads them whole
+        }
+        let mut found = Vec::new();
+        properties(def, &mut found);
+        fields.extend(found.into_iter().map(|field| format!("{name}.{field}")));
+    }
+    let listed: std::collections::BTreeSet<String> =
+        table.iter().map(|(name, _)| (*name).to_owned()).collect();
+    let missing = fields
+        .difference(&listed)
+        .map(|field| format!("unmapped field {field}"));
+    let stale = listed
+        .difference(&fields)
+        .map(|field| format!("entry for no field {field}"));
+    missing.chain(stale).collect()
+}
+
+#[test]
+fn every_field_of_the_types_is_projected_or_held() {
+    let schema = node6_schema().expect("the schema is generated");
+    assert_eq!(unmapped(&schema, FIELDS), Vec::<String>::new());
+}
+
+#[test]
+fn mutation_a_field_without_an_entry_fails_the_control() {
+    let schema = node6_schema().expect("the schema is generated");
+    let without: Vec<(&str, Fate)> = FIELDS
+        .iter()
+        .filter(|(name, _)| *name != "Operation.async")
+        .copied()
+        .collect();
+    assert_eq!(
+        unmapped(&schema, &without),
+        ["unmapped field Operation.async"]
+    );
+    let mut grown = schema.clone();
+    grown["$defs"]["Operation"]["properties"]["timeout"] = json!({"type": "integer"});
+    assert_eq!(
+        unmapped(&grown, FIELDS),
+        ["unmapped field Operation.timeout"]
+    );
+    let stale: Vec<(&str, Fate)> = FIELDS
+        .iter()
+        .copied()
+        .chain([("Operation.gone", Fate::Projected)])
+        .collect();
+    assert_eq!(
+        unmapped(&schema, &stale),
+        ["entry for no field Operation.gone"]
     );
 }

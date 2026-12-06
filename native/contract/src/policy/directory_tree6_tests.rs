@@ -132,7 +132,7 @@ fn sm1_a_repeated_interface_name_is_refused() {
 }
 
 #[test]
-fn m0_an_operation_without_a_binding_cannot_be_granted() {
+fn m0_limit_an_operation_without_a_binding_cannot_be_granted() {
     let text = refusal(consumer(&["verdicts.decide"]), &[("eval", provider(None))]);
     assert!(text.contains("SM14"), "{text}");
 }
@@ -236,4 +236,85 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
             );
         }
     }
+}
+
+/// A hold of this field for this item, by the table of `node6_bridge`.
+fn holds_field(tree: &ContractTree, field: &str, item: &str) -> bool {
+    tree.holds()
+        .iter()
+        .any(|hold| hold.field == field && hold.item == item)
+}
+
+fn tree_with(eval: Value) -> ContractTree {
+    assemble_directory_tree(&repo(node("core"), &[("eval", eval)])).unwrap()
+}
+
+#[test]
+fn f1_each_dropped_field_alone_is_held() {
+    // async only: no signature, no errors.
+    let mut only_async = provider(Some("archkeel_eval:decide"));
+    only_async["provides"][0]["operations"][0]["async"] = json!(false);
+    let tree = tree_with(only_async);
+    assert!(holds_field(&tree, "Operation.async", "verdicts.decide"));
+    assert_eq!(tree.holds().len(), 1);
+    // omittable only: a method parameter inside a type; the method signature is what holds it.
+    let mut omittable = provider(None);
+    omittable["types"] = json!([{"kind": "record", "name": "Box", "fields": [{"name": "a", "type": "text", "omittable": true}],
+        "methods": [{"name": "put", "signature": {"parameters": [{"name": "x", "type": "text", "omittable": true}], "returns": "unit"}}]}]);
+    let tree = tree_with(omittable);
+    assert!(
+        holds_field(&tree, "Operation.signature", "Box.put"),
+        "{:?}",
+        tree.holds()
+    );
+    assert!(holds_field(&tree, "DataType.fields", "Box"));
+    // a constant type
+    let mut constant = provider(None);
+    constant["constants"] =
+        json!([{"name": "LIMIT", "type": "number", "binding": "pkg.api:LIMIT"}]);
+    assert!(holds_field(&tree_with(constant), "Constant.type", "LIMIT"));
+    // lifecycle details: a planned operation, type and constant without a binding; a grant lifecycle
+    let mut planned = provider(None);
+    planned["provides"][0]["operations"][0]["lifecycle"] = json!("planned");
+    planned["types"] = json!([{"kind": "opaque", "name": "Later", "lifecycle": "planned"}]);
+    planned["constants"] = json!([{"name": "LATER", "type": "number", "lifecycle": "planned"}]);
+    let tree = tree_with(planned);
+    for (field, item) in [
+        ("Operation.lifecycle", "verdicts.decide"),
+        ("DataType.lifecycle", "Later"),
+        ("Constant.lifecycle", "LATER"),
+    ] {
+        assert!(
+            holds_field(&tree, field, item),
+            "{field} {item}: {:?}",
+            tree.holds()
+        );
+    }
+    let mut grant = consumer(&["verdicts.decide"]);
+    grant["requires"][0]["lifecycle"] = json!("planned");
+    let tree = assemble_directory_tree(&repo(
+        grant,
+        &[("eval", provider(Some("archkeel_eval:decide")))],
+    ))
+    .unwrap();
+    assert!(holds_field(&tree, "Grant.lifecycle", "requires eval"));
+}
+
+#[test]
+fn f2_the_export_is_the_typed_document_and_the_serializer_is_stable() {
+    use crate::node6_parse::parse_node6;
+    let mut eval = provider(Some("archkeel_eval:decide"));
+    eval["provides"][0]["operations"][0]["signature"] =
+        json!({"parameters": [], "returns": "unit"});
+    let tree = tree_with(eval);
+    let exported = &tree.documents().as_ref().unwrap()[&format!("eval/{NODE_FILE}")];
+    let typed = parse_node6(exported.to_string().as_bytes(), false).unwrap();
+    assert_eq!(serde_json::to_value(&typed).unwrap(), *exported);
+}
+
+#[test]
+fn f5_the_binding_refusal_covers_only_the_m0_limit() {
+    // SM14 here is the M0 limit (no derivation yet, S7). A grant on a bound operation is read: see the valid case.
+    let text = refusal(consumer(&["verdicts.decide"]), &[("eval", provider(None))]);
+    assert!(text.contains("SM14") && text.contains("S7"), "{text}");
 }

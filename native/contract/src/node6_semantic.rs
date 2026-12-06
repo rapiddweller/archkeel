@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::node6::{
     Constant, DataType, DecidedBy, EnumValue, Grant, Interface, Lifecycle, Operation, Signature,
 };
+use crate::node6_bridge::{held, LIFECYCLE_CAPABILITY};
 use crate::node6_names::{ModulePath, Text};
 use crate::node6_parse::Node6;
 
@@ -32,6 +33,8 @@ pub struct Hold {
     pub component: String,
     /// The declared item: `interface.operation` or the type name.
     pub item: String,
+    /// The field of the marker-6 types, `Type.field`, that the projection drops.
+    pub field: &'static str,
 }
 
 /// The first semantic finding: the file and the text for a person.
@@ -93,6 +96,22 @@ impl DataType {
             Self::Record { name, .. }
             | Self::Enumeration { name, .. }
             | Self::Opaque { name, .. } => name.as_str(),
+        }
+    }
+
+    fn is_planned(&self) -> bool {
+        match self {
+            Self::Record { lifecycle, .. }
+            | Self::Enumeration { lifecycle, .. }
+            | Self::Opaque { lifecycle, .. } => lifecycle.is_some(),
+        }
+    }
+
+    fn is_bound(&self) -> bool {
+        match self {
+            Self::Record { binding, .. }
+            | Self::Enumeration { binding, .. }
+            | Self::Opaque { binding, .. } => binding.is_some(),
         }
     }
 
@@ -192,37 +211,105 @@ fn enumeration_names(
 }
 
 /// The declarations of one component that carry content which no check reads yet.
-fn holds_of(parts: &Parts<'_>) -> Vec<Hold> {
-    let hold = |capability, item: String| Hold {
-        capability,
-        component: parts.id.to_owned(),
-        item,
-    };
-    let mut holds = Vec::new();
-    for interface in parts.provides {
-        for operation in &interface.operations.0 {
-            if operation.signature.is_some() || operation.errors.is_some() {
-                let item = format!("{}.{}", interface.id.as_str(), operation.name.as_str());
-                holds.push(hold("S8 signature conformity", item));
-            }
+struct Holds<'a> {
+    component: &'a str,
+    list: Vec<Hold>,
+}
+
+impl Holds<'_> {
+    fn push(&mut self, capability: &'static str, field: &'static str, item: &str) {
+        self.list.push(Hold {
+            capability,
+            component: self.component.to_owned(),
+            item: item.to_owned(),
+            field,
+        });
+    }
+
+    /// A field that the projection drops is held; the table in `node6_bridge` says which.
+    fn field(&mut self, name: &'static str, present: bool, item: &str) {
+        if let Some(capability) = held(name).filter(|_| present) {
+            self.push(capability, name, item);
         }
+    }
+
+    /// A planned item with no binding cannot be listed as planned for Eval.
+    fn planned(&mut self, name: &'static str, planned: bool, bound: bool, item: &str) {
+        if planned && !bound {
+            self.push(LIFECYCLE_CAPABILITY, name, item);
+        }
+    }
+
+    fn operation(&mut self, op: &Operation, item: &str) {
+        self.field("Operation.async", op.is_async.is_some(), item);
+        self.field("Operation.signature", op.signature.is_some(), item);
+        self.field("Operation.errors", op.errors.is_some(), item);
+        self.planned(
+            "Operation.lifecycle",
+            op.lifecycle.is_some(),
+            op.binding.is_some(),
+            item,
+        );
+    }
+}
+
+fn holds_of(parts: &Parts<'_>) -> Vec<Hold> {
+    let mut holds = Holds {
+        component: parts.id,
+        list: Vec::new(),
+    };
+    for interface in parts.provides {
+        for op in &interface.operations.0 {
+            holds.operation(
+                op,
+                &format!("{}.{}", interface.id.as_str(), op.name.as_str()),
+            );
+        }
+    }
+    for data in parts.types {
+        let name = data.name();
+        holds.field(
+            "DataType.fields",
+            matches!(data, DataType::Record { .. }),
+            name,
+        );
+        holds.field(
+            "DataType.values",
+            matches!(data, DataType::Enumeration { .. }),
+            name,
+        );
+        for method in data.methods() {
+            holds.field("DataType.methods", true, name);
+            holds.operation(method, &format!("{name}.{}", method.name.as_str()));
+        }
+        holds.planned(
+            "DataType.lifecycle",
+            data.is_planned(),
+            data.is_bound(),
+            name,
+        );
+    }
+    for constant in parts.constants {
+        let name = constant.name.as_str();
+        holds.field("Constant.type", true, name);
+        holds.planned(
+            "Constant.lifecycle",
+            constant.lifecycle.is_some(),
+            constant.binding.is_some(),
+            name,
+        );
     }
     for grant in parts.requires {
-        let provider = grant.component.as_str();
-        if grant.obligation.is_some() {
-            holds.push(hold("X9 obligation", format!("requires {provider}")));
-        }
-        if grant.uses.is_some() {
-            holds.push(hold("S8 member conformity", format!("uses of {provider}")));
-        }
+        let item = format!("requires {}", grant.component.as_str());
+        holds.field("Grant.obligation", grant.obligation.is_some(), &item);
+        holds.field(
+            "Grant.uses",
+            grant.uses.is_some(),
+            &format!("uses of {}", grant.component.as_str()),
+        );
+        holds.field("Grant.lifecycle", grant.lifecycle.is_some(), &item);
     }
-    holds.extend(
-        parts
-            .types
-            .iter()
-            .map(|data| hold("S8 member conformity", data.name().to_owned())),
-    );
-    holds
+    holds.list
 }
 
 /// The holds of every node of the tree.
