@@ -254,26 +254,17 @@ fn the_generated_schema_is_the_frozen_grammar() {
             "x-semantic"
         ]
     );
+    // `x-generated`: the tool and the list of definitions (the three entry points are not listed).
     let mut generated: Vec<String> = schema["$defs"]
         .as_object()
         .expect("defs")
         .keys()
         .cloned()
         .collect();
+    generated.retain(|name| !["ChildNode", "RootNode", "LayoutFile"].contains(&name.as_str()));
     generated.sort();
-    let listed: Vec<String> = frozen["x-generated"]["defs"]
-        .as_array()
-        .expect("the frozen list of definitions")
-        .iter()
-        .map(|name| name.as_str().expect("a name").to_owned())
-        .collect();
-    // The frozen list names the generated definitions; the three entry points are added around it.
-    for name in &listed {
-        assert!(
-            generated.contains(name),
-            "frozen definition {name} is not generated"
-        );
-    }
+    assert_eq!(frozen["x-generated"]["tool"], "schemars =1.2.3");
+    assert_eq!(frozen["x-generated"]["defs"], json!(generated));
 }
 
 /// The contracts whose rules the marker-6 reader must read to the same typed values as the flat reader.

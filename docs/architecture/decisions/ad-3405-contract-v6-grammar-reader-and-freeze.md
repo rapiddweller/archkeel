@@ -64,6 +64,8 @@ holds it. The files and hashes of the review freeze (`068c980f8`):
 
 ## Which semantic rules each slice enforces
 
+S1 enforces SM7 as one bounded scope change: SM7 looks at one operation only, so no assembly is needed. No other semantic rule is added to S1.
+
 The generated schema carries the rules SM1 to SM19 as text (`x-semantic`). Text is not enforcement. This table says where code checks each rule.
 
 | Rule | Enforced by |
