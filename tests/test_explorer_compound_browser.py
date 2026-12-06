@@ -54,8 +54,8 @@ def test_compound_diagram_follows_published_layers(tmp_path: Path, layers: list[
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 courier = "document.querySelector('.react-flow__edge[aria-label*=Courier]')"
                 page.wait(courier + " !== null")
-                # The old tile drew two port groups, one at each end of the interface. Studio draws one edge that
-                # names both ends.
+                # The old tile drew two port groups, one at each end of the interface. Studio draws
+                # one edge that names both ends.
                 labels = page.evaluate(
                     "[...document.querySelectorAll('.react-flow__edge[aria-label*=Courier]')]"
                     ".map(edge => edge.getAttribute('aria-label'))"
@@ -73,13 +73,13 @@ def test_compound_diagram_follows_published_layers(tmp_path: Path, layers: list[
                             x => x.querySelector('.ak-wb-name').textContent).sort(),
                         layers: frames.map(x => x.querySelector('.ak-wb-name').textContent),
                         ranks: frames.map(x => x.getBoundingClientRect().top),
-                        port: port.textContent,
+                        port: port.querySelector('.ak-wb-compartment')?.textContent,
                     };
                 })()""")
                 assert layout["components"] == sorted(names)
                 assert layout["layers"] == list(reversed(layers))
                 assert layout["ranks"] == sorted(layout["ranks"])
-                assert "1 public" in layout["port"]
+                assert layout["port"] == "1 public · 0 modules"
                 assert page.evaluate(
                     "!document.querySelector('.studio-whiteboard').textContent.includes('Door:open')"
                 )
@@ -152,6 +152,13 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                           bounded: right - left <= 2 * room.width * zoom &&
                             bottom - top <= 2 * room.height * zoom});
                       })))""")
+                    # The old test read `complete` and the parent of the reply. Studio shows both:
+                    # the scope is complete and the breadcrumb ends at the opened scope.
+                    assert page.evaluate(READY), key
+                    current = page.evaluate(
+                        "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent"
+                    )
+                    assert current == (path[-1][1] if path else "System"), (key, current)
                     assert result["within"] and result["bounded"] and result["zoom"] >= 0.70, (
                         key,
                         result,
