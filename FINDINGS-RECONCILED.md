@@ -67,3 +67,10 @@ Checked tree: `release/5.0` `6e8881267` + Data `df07a77a5` + Studio `7f463d4a1`.
 | D64 | open (Report) | No change. | - |
 
 Open decisions that remain: the grant `workspace -> design-interface` (still used by `design-data.ts`), the theme window `App.tsx:152`.
+
+## Update after Studio head `a42df19c0` (review corrections)
+
+- D57, D58: the HTTP contract test and the vocabulary test now read real syntax (TypeScript compiler API, Python `ast`, Rust tokens). Eight mutations on the real sources fail the tests, including a client `request('bogus')` and a publisher tuple in single quotes. Status stays "partial".
+- D60: a late reply during a scope load and after a failed scope change is dropped. Two tests fail on `7f463d4a1` and pass at the head.
+- Flaky `test_component_scope…`: test timing (the click point was computed before the view fit ended). 10 of 10 runs of the file pass.
+- Open decisions for the owner: the grant `workspace -> design-interface` (recommended), the theme window (narrow authorization recommended), the unranked layer group (compound browser failure), and the tree and `Show more` removal.
