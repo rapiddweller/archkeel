@@ -73,11 +73,7 @@ fn exceptions(frame: &Frame, tree: &Tree, found: &[Finding]) -> (Vec<usize>, Vec
             let key = module.key();
             module_keys
                 .entry(subject)
-                .and_modify(|previous| {
-                    if previous.as_ref() != Some(&key) {
-                        *previous = None;
-                    }
-                })
+                .and_modify(|previous| *previous = previous.take().filter(|known| *known == key))
                 .or_insert(Some(key));
         }
     }

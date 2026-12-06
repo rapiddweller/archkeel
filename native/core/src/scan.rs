@@ -99,8 +99,9 @@ enum ContractMode {
 }
 
 pub(crate) enum ScanResult {
-    Measured(Answered),
-    Contract(ContractResult),
+    // Both boxed: the two results differ in size by hundreds of bytes.
+    Measured(Box<Answered>),
+    Contract(Box<ContractResult>),
 }
 
 /// Read declared architecture or run collection as specified by the scan request.
@@ -120,10 +121,11 @@ pub(crate) fn operation(
         ScanMode::Contract(ContractMode::Legacy) => Err(crate::refusal::Error::contract(
             "contract operation version 1 is not supported; use contract_v2",
         )),
-        ScanMode::Contract(ContractMode::Contract) => Ok(ScanResult::Contract(
+        ScanMode::Contract(ContractMode::Contract) => Ok(ScanResult::Contract(Box::new(
             crate::contract_operation::read(&identity, MAX_BYTES),
-        )),
-        ScanMode::Run(mode) => measure(&request, &identity, mode, now).map(ScanResult::Measured),
+        ))),
+        ScanMode::Run(mode) => measure(&request, &identity, mode, now)
+            .map(|answer| ScanResult::Measured(Box::new(answer))),
     }
 }
 
