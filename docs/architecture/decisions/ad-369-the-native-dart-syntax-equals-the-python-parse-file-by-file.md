@@ -60,3 +60,10 @@ variants 295 of 295, the private app 28 of 28. Bench samples with 240 s of Pytho
 **Tests.** `tests/test_collector_native_dart_syntax.py`,
 `tests/test_collector_native_dart_discovery.py`, `native/dart/src/*_tests.rs`,
 `native/pytext/src/lib.rs`, `tools/dart_unicode_tables.py --check`.
+
+**Text comparison with the TypeScript collector (2026-12-06).** A test compared `is_space` and `is_word` of the TypeScript
+and Dart collectors with Python 3.11.12 (Unicode 14.0.0) for every code point. Result: `is_space` of TypeScript, and
+the `SPACE` and `WORD` tables of Dart, show 0 differences. `is_word` of TypeScript differs at 15 559 code points
+(true in Rust, false in Python), for example U+0345 and U+0363 to U+0369. Python no longer runs in this repository.
+No production defect is shown. Decision of the owner: keep both implementations. Add no code for Python parity
+without evidence of a requirement. The comparison test was not merged.
