@@ -26,6 +26,9 @@ Discovery / Contract / Verification
 | Whiteboard | `whiteboard/`, `uml/` | Draws the published map and every UML diagram. Holds no shared state and no architecture request. |
 | Inspector | `inspector/`, `inspector/design/` | Explains the selection with its published evidence. Emits the intent to open another item. |
 
+The five responsibilities are concepts. They are not five mandatory layers. The contract keeps its layer names
+(`startup`, `presentation`, `foundation`) and assigns each component to one of them. Owner decision D8.
+
 Rules for ownership:
 
 - Each component owns the state of its responsibility. Shared semantic state has one authoritative owner.
@@ -81,6 +84,13 @@ loads the same library independently.
 The Architecture Client checks replies before a view uses them. The Studio server does not
 publish a schema for its query endpoints. The system contract does not declare an interface for
 them.
+
+## Owner decisions (D8, 2026-12-06)
+
+| Decision | Where it is written | Effect today |
+| --- | --- | --- |
+| The grant `workspace -> design-interface` is authorized. | `STUDIO-WORKSPACE` `requires` in `architecture-contract.json`, with the consumers (`app/design-data.ts:9`) | in force |
+| The theme write `document.documentElement.dataset.theme = "light" or "dark"` is authorized, this one operation only. | `declarations.window_patterns` entry `STUDIO-THEME-ATTRIBUTE`, bound to the operation witness (anchor and digest) | **not yet in force**: the core matches the entry (witness and digest agree) and then rejects it with `human_authorization_missing`; it has no way to accept a human authorization yet |
 
 ## Technical dependency: the shared placement library
 
