@@ -61,3 +61,17 @@ holds it. The files and hashes of the review freeze (`068c980f8`):
 | `examples/slice/ (tree)` | `10aaaa25c7b200ed8c4f9b8ac4484963ed3cd52ef380e94001bb18c5625c61c1` |
 | `examples/slice-studio/ (tree)` | `669d864c9ae4890ca5866ea5b2e1ae37260fde575e3a5385740660673d6af2be` |
 | `examples/map-page/ (tree)` | `7bda8429505a5db7d4d95f9e4f2eb5a9a85dc22b79ea3d383109d8eb40f8870b` |
+
+## The M0 bridge (`node6_bridge.rs`)
+
+The bridge turns a validated marker-6 node into the internal `Node` that Model and Eval read. It is not a second model.
+The slice that restores each dropped field also deletes that part of the bridge.
+
+| Marker-6 field | M0 bridge | Restored by |
+|---|---|---|
+| `obligation` on a grant | dropped | S6 (check X9) |
+| `omittable`, `async`, `errors`, `signature` | dropped | S8 (member and signature conformity) |
+| structure of types (`fields`, `values`, `methods`), `uses`, types of constants | dropped | S8 |
+| `lifecycle` of an operation, type or grant | the binding is listed as `planned` | S6 |
+| a grant with an empty `through` | dropped: it permits nothing | stays (the grammar says so) |
+| an operation without a `binding` in a `through` | refused (SM14, M0) | S7 (derivation) |
