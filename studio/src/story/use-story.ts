@@ -5,7 +5,7 @@ import type { CheckedStory, StorySummary } from "../story-model.js";
 
 const stepDelay = 4400;
 
-export interface StoryError {
+interface StoryError {
   /** A new id for each error, so a repeated message shows again. */
   id: number;
   text: string;

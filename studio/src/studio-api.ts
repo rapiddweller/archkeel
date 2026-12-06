@@ -384,7 +384,7 @@ export async function fetchMapPage(parent: string, view: string, cursor: string 
   return value;
 }
 
-export interface AggregatePage extends Page<StudioEdge> {
+interface AggregatePage extends Page<StudioEdge> {
   origin_counts: { part: string | null; kind: string; source_kind: string | null; total: number; count: number }[];
 }
 

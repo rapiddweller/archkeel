@@ -119,7 +119,7 @@ function moveKeepsClear(id: string, geometry: ReturnType<typeof drawingGeometry>
 }
 
 // What a caller decides about a board: the title, which card holds the selection and the actions.
-export interface BoardBehavior {
+interface BoardBehavior {
   title: string;
   actions: BoardActions;
   isSelected(card: UmlCard): boolean;

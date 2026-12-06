@@ -8,7 +8,7 @@ type DrawnRelation = DeclaredRelationship & { target_id: string };
 const cardWidth = 300;
 const drawnKinds = new Set(["imports", "calls", "references", "creates", "requires"]);
 
-export interface DeclaredDrawing {
+interface DeclaredDrawing {
   drawing: UmlDrawing;
   /** What the drawing leaves out. The board lists it, so no declared record vanishes. */
   notDrawn: { entities: readonly DeclaredEntity[]; relations: readonly DeclaredRelationship[] };

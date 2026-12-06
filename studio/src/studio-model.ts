@@ -90,7 +90,7 @@ export interface StudioEdge {
   evidence_ids?: string[];
 }
 
-export interface StudioEntryPoint {
+interface StudioEntryPoint {
   kind: string;
   basis: "declared" | "observed";
   name: string;
@@ -120,14 +120,11 @@ export interface StudioArtifact {
   kind: ArtifactKind;
   contract_revision?: string;
 }
-export interface StudioOverview {
-  artifact?: StudioArtifact;
-}
 
 export type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
 export type RelationOrigin = "declared" | "observed_static" | "runtime_observed" | "unknown";
 export type MapEdge = StudioEdge & { scope_class: ScopeClass; origin: RelationOrigin; drawn: boolean };
-export interface ScopeCounts {
+interface ScopeCounts {
   drawn: number;
   underlying: number;
   not_drawn: number;

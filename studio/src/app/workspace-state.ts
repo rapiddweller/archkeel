@@ -69,7 +69,7 @@ interface ScopeState {
 }
 
 // `text` set: find the endpoint of a relation by name. `text` absent: open the definition with this id.
-export interface Reveal {
+interface Reveal {
   id: string;
   from: StudioItem;
   text?: string;

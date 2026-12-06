@@ -71,7 +71,7 @@ function contractIdOf(node: JsonValue | null): string | null {
   return typeof id === "string" ? id : null;
 }
 
-export interface ScopedInterfaces {
+interface ScopedInterfaces {
   interfaces: InterfaceSet;
   skipped: ProjectionSkipped;
 }
