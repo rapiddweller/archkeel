@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 
-const published = JSON.parse(readFileSync(new URL("./explorer-uml-published.json", import.meta.url), "utf8"));
+// The tests run with the repository root as the working directory.
+const published = JSON.parse(readFileSync("tests/explorer-uml-published.json", "utf8"));
 const items = new Map(published.items.map(item => [item.id, item]));
 
-export function fixtureScope(view, name) {
+export function fixtureScope(view: string, name: string) {
   const owner = items.get(`component:${name}`);
   const members = view === "interface" ? [owner] : published.items.filter(item => item.parent === owner.id);
   const inside = new Set(members.map(item => item.id));
