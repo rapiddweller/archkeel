@@ -171,6 +171,7 @@ function declarationOf(symbol, exportedAs) {
   return out_;
 }
 
+const starred = new Set();
 for (const sf of files) {
   // An import that the compiler cannot resolve stays visible as a gap, not as a type.
   for (const st of sf.statements) {
@@ -187,8 +188,18 @@ for (const sf of files) {
     const declarations = target.declarations || [];
     if (!declarations.length) { gap("export_without_declaration", `${exported.getName()} has no declaration`, { file: rel(sf.fileName), line: 1 }); continue; }
     if (!inProject(declarations[0].getSourceFile().fileName)) continue;
+    // A name that this module re-exports is stated at its export specifier. `export *` has no
+    // specifier: the names that pass through it are not published here, and a gap says so.
+    const site = isAlias && (exported.declarations || [])[0];
+    if (declarations[0].getSourceFile() !== sf && !site) {
+      if (!starred.has(sf.fileName)) {
+        starred.add(sf.fileName);
+        gap("export_star_not_read", `names re-exported through export * are not published at ${rel(sf.fileName)}`, { file: rel(sf.fileName), line: 1 });
+      }
+      continue;
+    }
     for (const record of declarationOf(target, exported.getName())) {
-      out.symbols.push({ module: rel(sf.fileName), exported: true, alias: isAlias, ...record });
+      out.symbols.push({ module: rel(sf.fileName), exported: true, alias: isAlias, ...(site ? { alias_site: lineOf(site) } : {}), ...record });
     }
   }
 }

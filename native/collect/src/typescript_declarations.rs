@@ -123,6 +123,7 @@ struct Declaration {
     declaration: Place,
     #[serde(default)]
     alias: bool,
+    alias_site: Option<Place>,
     #[serde(rename = "async", default)]
     is_async: bool,
     #[serde(default)]
@@ -275,7 +276,8 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
             continue;
         };
         let qualified = format!("{}.{}", file.module.as_str(), declaration.name);
-        let id = identity(file.module.as_str(), &qualified, &declaration.declaration);
+        let stated = declaration.alias_site.as_ref().unwrap_or(&declaration.declaration);
+        let id = identity(file.module.as_str(), &qualified, stated);
         if !declaration.alias {
             ids.insert(
                 (
@@ -291,7 +293,10 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
     let mut records = Vec::new();
     let mut evidence = Vec::new();
     for (declaration, id, file) in named {
-        let place = &declaration.declaration;
+        let place = declaration
+            .alias_site
+            .as_ref()
+            .unwrap_or(&declaration.declaration);
         let text = std::fs::read_to_string(root.join(&place.file)).unwrap_or_default();
         let line = usize::try_from(place.line - 1)
             .ok()
