@@ -9,13 +9,5 @@
       "rationale": "Send each Studio query to the Python server.",
       "through": ["http.api_request"]
     }
-  ],
-  "required_interfaces": [
-    {
-      "provider": "shell-http",
-      "interface": "http",
-      "operations": ["api_request"],
-      "rationale": "Studio reads every page through GET /api/v1/{operation}."
-    }
   ]
 }

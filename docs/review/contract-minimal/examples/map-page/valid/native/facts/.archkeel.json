@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "facts",
+  "responsibilities": ["Define the typed facts once."],
+  "layer": "foundation",
+  "types": [{"kind": "opaque", "name": "TypeShape"}]
+}

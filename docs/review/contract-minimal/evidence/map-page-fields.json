@@ -1,1 +1,1 @@
-{"fields": 20, "optional_form": 7, "states": ["omittable", "omittable, nullable", "required, nullable"]}
+{"fields": 20, "kept": 20, "states": ["omittable", "omittable, nullable", "required", "required, nullable"]}

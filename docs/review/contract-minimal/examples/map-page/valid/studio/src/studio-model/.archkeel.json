@@ -18,25 +18,24 @@
         {"name": "edges", "type": {"list": "MapEdge"}},
         {"name": "scope_counts", "type": "ScopeCountsByClass"},
         {"name": "next_cursor", "type": {"optional": "text"}},
-        {"name": "total", "type": {"optional": "integer"}},
-        {"name": "group_total", "type": "integer"},
-        {"name": "stub_total", "type": "integer"},
-        {"name": "edge_total", "type": "integer"},
+        {"name": "total", "type": {"optional": "number"}},
+        {"name": "group_total", "type": "number"},
+        {"name": "stub_total", "type": "number"},
+        {"name": "edge_total", "type": "number"},
         {"name": "scope_complete", "type": "bool"},
-        {"name": "coverage", "type": {"optional": "StudioCoverage"}},
-        {"name": "module_overview", "type": {"optional": "bool"}},
-        {"name": "module_total", "type": {"optional": "integer"}},
-        {"name": "scope_truncated", "type": {"optional": "bool"}},
-        {"name": "declared_uml", "type": {"optional": "DeclaredUml"}}
+        {"name": "coverage", "type": {"optional": "StudioCoverage"}, "omittable": true},
+        {"name": "module_overview", "type": "bool", "omittable": true},
+        {"name": "module_total", "type": {"optional": "number"}, "omittable": true},
+        {"name": "scope_truncated", "type": "bool", "omittable": true},
+        {"name": "declared_uml", "type": {"optional": "DeclaredUml"}, "omittable": true}
       ],
       "binding": "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse"
     },
-    {"kind": "enumeration", "name": "MapView", "values": ["components", "modules", "hierarchy", "contents"]},
     {
-      "kind": "record",
-      "name": "ScopeCounts",
-      "fields": [{"name": "drawn", "type": "integer"}, {"name": "underlying", "type": "integer"}, {"name": "not_drawn", "type": "integer"}],
-      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:ScopeCounts"
+      "kind": "enumeration",
+      "name": "MapView",
+      "lifecycle": "planned",
+      "values": ["components", "modules", "hierarchy", "contents"]
     },
     {
       "kind": "record",
@@ -50,61 +49,292 @@
     },
     {
       "kind": "record",
+      "name": "ScopeCounts",
+      "fields": [{"name": "drawn", "type": "number"}, {"name": "underlying", "type": "number"}, {"name": "not_drawn", "type": "number"}],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:ScopeCounts"
+    },
+    {"kind": "enumeration", "name": "ScopeClass", "values": ["internal", "boundary", "external", "untargeted"]},
+    {"kind": "enumeration", "name": "RelationOrigin", "values": ["declared", "observed_static", "runtime_observed", "unknown"]},
+    {"kind": "opaque", "name": "StudioItemPlanned"},
+    {
+      "kind": "record",
+      "name": "StudioItemPublicNames",
+      "fields": [{"name": "identity", "type": "text"}, {"name": "display_name", "type": "text"}]
+    },
+    {
+      "kind": "record",
+      "name": "StudioItemVisibilityDetail",
+      "fields": [{"name": "kind", "type": "text"}, {"name": "basis", "type": "text"}, {"name": "spelling", "type": {"optional": "text"}}]
+    },
+    {
+      "kind": "record",
+      "name": "StudioItemParameters",
+      "fields": [
+        {"name": "name", "type": "text"},
+        {"name": "annotation", "type": {"optional": "text"}, "omittable": true},
+        {"name": "shape", "type": "facts.TypeShape", "omittable": true}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "StudioItemDeclarationEvidence",
+      "fields": [
+        {"name": "path", "type": "text"},
+        {"name": "line", "type": "number"},
+        {"name": "evidence_id", "type": "text"},
+        {"name": "reference", "type": "text"}
+      ]
+    },
+    {"kind": "enumeration", "name": "StudioItemOpenTarget", "values": ["map", "source"]},
+    {
+      "kind": "record",
+      "name": "StudioItem",
+      "fields": [
+        {"name": "system_part", "type": "bool", "omittable": true},
+        {"name": "id", "type": "text"},
+        {"name": "name", "type": "text"},
+        {"name": "kind", "type": "text"},
+        {"name": "parent", "type": {"optional": "text"}, "omittable": true},
+        {"name": "module", "type": {"optional": "text"}, "omittable": true},
+        {"name": "path", "type": "text", "omittable": true},
+        {"name": "source", "type": {"optional": "text"}, "omittable": true},
+        {"name": "display_name", "type": "text", "omittable": true},
+        {"name": "language", "type": {"optional": "text"}, "omittable": true},
+        {"name": "languages", "type": {"list": "text"}, "omittable": true},
+        {"name": "language_unknown", "type": "bool", "omittable": true},
+        {"name": "planned", "type": {"optional": "StudioItemPlanned"}, "omittable": true},
+        {"name": "is_planned", "type": "bool", "omittable": true},
+        {"name": "layer", "type": {"optional": "text"}, "omittable": true},
+        {"name": "layer_rank", "type": "number", "omittable": true},
+        {"name": "stub", "type": "bool", "omittable": true},
+        {"name": "context", "type": {"list": "StudioItem"}, "omittable": true},
+        {"name": "has_children", "type": "bool", "omittable": true},
+        {"name": "responsibilities", "type": {"list": "text"}, "omittable": true},
+        {"name": "forbidden_responsibilities", "type": {"list": "text"}, "omittable": true},
+        {"name": "public", "type": {"list": "text"}, "omittable": true},
+        {"name": "public_names", "type": {"list": "StudioItemPublicNames"}, "omittable": true},
+        {"name": "collapsed", "type": "bool", "omittable": true},
+        {"name": "module_count", "type": {"optional": "number"}, "omittable": true},
+        {"name": "recorded_calls", "type": {"optional": "number"}, "omittable": true},
+        {"name": "unresolved_calls", "type": {"optional": "number"}, "omittable": true},
+        {"name": "property_names", "type": {"list": "text"}, "omittable": true},
+        {"name": "member_coverage", "type": {"map": ["text", "text"]}, "omittable": true},
+        {"name": "members_complete", "type": "bool", "omittable": true},
+        {"name": "annotation", "type": "text", "omittable": true},
+        {"name": "visibility_detail", "type": "StudioItemVisibilityDetail", "omittable": true},
+        {"name": "class_kind", "type": "text", "omittable": true},
+        {"name": "enum_members", "type": {"list": "text"}, "omittable": true},
+        {"name": "parameters", "type": {"list": "StudioItemParameters"}, "omittable": true},
+        {"name": "signature_complete", "type": "bool", "omittable": true},
+        {"name": "returns", "type": {"optional": "text"}, "omittable": true},
+        {"name": "returns_shape", "type": "facts.TypeShape", "omittable": true},
+        {"name": "returns_error_index", "type": "number", "omittable": true},
+        {"name": "evidence_ids", "type": {"list": "text"}, "omittable": true},
+        {"name": "declaration_evidence", "type": {"list": "StudioItemDeclarationEvidence"}, "omittable": true},
+        {"name": "open_target", "type": "StudioItemOpenTarget", "omittable": true}
+      ],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:StudioItem"
+    },
+    {
+      "kind": "record",
+      "name": "StudioCoveragePartsFacts",
+      "fields": [{"name": "calls", "type": {"optional": "number"}, "omittable": true}]
+    },
+    {
+      "kind": "record",
+      "name": "StudioCoveragePartsEntryPoints",
+      "fields": [{"name": "entries", "type": {"list": "StudioEntryPoint"}}, {"name": "unread", "type": {"list": "text"}}]
+    },
+    {
+      "kind": "record",
+      "name": "StudioCoverageParts",
+      "fields": [
+        {"name": "part", "type": {"optional": "text"}, "omittable": true},
+        {"name": "language", "type": {"optional": "text"}, "omittable": true},
+        {"name": "files_indexed", "type": {"optional": "number"}, "omittable": true},
+        {"name": "files_with_symbols", "type": {"optional": "number"}, "omittable": true},
+        {"name": "facts", "type": "StudioCoveragePartsFacts", "omittable": true},
+        {"name": "files_with_calls", "type": {"optional": "number"}, "omittable": true},
+        {"name": "entry_points", "type": {"optional": "StudioCoveragePartsEntryPoints"}, "omittable": true}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "StudioCoverageExternalImports",
+      "fields": [{"name": "total", "type": "number"}, {"name": "packages", "type": {"list": "text"}}]
+    },
+    {
+      "kind": "record",
       "name": "StudioCoverage",
       "fields": [
-        {"name": "parts", "type": {"optional": {"list": "CoveragePart"}}},
-        {"name": "total", "type": {"optional": {"map": ["text", "integer"]}}},
-        {"name": "observed_only", "type": {"optional": "bool"}},
-        {"name": "truncated", "type": {"optional": "bool"}},
-        {"name": "complete", "type": {"optional": "bool"}},
-        {"name": "external_imports", "type": {"optional": "ExternalImports"}}
+        {"name": "parts", "type": {"list": "StudioCoverageParts"}, "omittable": true},
+        {"name": "total", "type": {"optional": {"map": ["text", "number"]}}, "omittable": true},
+        {"name": "observed_only", "type": {"optional": "bool"}, "omittable": true},
+        {"name": "truncated", "type": {"optional": "bool"}, "omittable": true},
+        {"name": "complete", "type": {"optional": "bool"}, "omittable": true},
+        {"name": "external_imports", "type": "StudioCoverageExternalImports", "omittable": true}
       ],
       "binding": "studio.studio.src.studio_x2d_model_x2e_ts:StudioCoverage"
     },
+    {"kind": "enumeration", "name": "StudioEntryPointBasis", "values": ["declared", "observed"]},
     {
       "kind": "record",
-      "name": "CoveragePart",
-      "fields": [
-        {"name": "part", "type": {"optional": "text"}},
-        {"name": "language", "type": {"optional": "text"}},
-        {"name": "files_indexed", "type": {"optional": "integer"}},
-        {"name": "files_with_symbols", "type": {"optional": "integer"}},
-        {"name": "facts", "type": {"optional": "CoverageFacts"}},
-        {"name": "files_with_calls", "type": {"optional": "integer"}},
-        {"name": "entry_points", "type": {"optional": "EntryPoints"}}
-      ]
-    },
-    {"kind": "record", "name": "CoverageFacts", "fields": [{"name": "calls", "type": {"optional": "integer"}}]},
-    {
-      "kind": "record",
-      "name": "EntryPoints",
-      "fields": [{"name": "entries", "type": {"list": "StudioEntryPoint"}}, {"name": "unread", "type": {"list": "text"}}]
+      "name": "StudioEntryPointEvidence",
+      "fields": [{"name": "path", "type": "text"}, {"name": "key", "type": {"optional": "text"}}]
     },
     {
       "kind": "record",
       "name": "StudioEntryPoint",
       "fields": [
         {"name": "kind", "type": "text"},
-        {"name": "basis", "type": "EntryBasis"},
+        {"name": "basis", "type": "StudioEntryPointBasis"},
         {"name": "name", "type": "text"},
         {"name": "target", "type": {"optional": "text"}},
-        {"name": "evidence", "type": "EntryEvidence"}
+        {"name": "evidence", "type": "StudioEntryPointEvidence"}
       ],
       "binding": "studio.studio.src.studio_x2d_model_x2e_ts:StudioEntryPoint"
     },
-    {"kind": "enumeration", "name": "EntryBasis", "values": ["declared", "observed"]},
     {
       "kind": "record",
-      "name": "EntryEvidence",
-      "fields": [{"name": "path", "type": "text"}, {"name": "key", "type": {"optional": "text"}}]
+      "name": "DeclaredUml",
+      "fields": [
+        {"name": "schema_version", "type": "text"},
+        {"name": "entities", "type": {"list": "DeclaredEntity"}, "omittable": true},
+        {"name": "relationships", "type": {"list": "DeclaredRelationship"}, "omittable": true}
+      ],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:DeclaredUml"
     },
     {
       "kind": "record",
-      "name": "ExternalImports",
-      "fields": [{"name": "total", "type": "integer"}, {"name": "packages", "type": {"list": "text"}}]
+      "name": "DeclaredEntityVisibility",
+      "fields": [
+        {"name": "kind", "type": {"optional": "text"}, "omittable": true},
+        {"name": "basis", "type": "text", "omittable": true},
+        {"name": "spelling", "type": {"optional": "text"}, "omittable": true}
+      ]
     },
-    {"kind": "opaque", "name": "StudioItem", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:StudioItem"},
-    {"kind": "opaque", "name": "MapEdge", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:MapEdge"},
-    {"kind": "opaque", "name": "DeclaredUml", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:DeclaredUml"}
+    {
+      "kind": "record",
+      "name": "DeclaredEntitySignatureParameters",
+      "fields": [
+        {"name": "name", "type": "text"},
+        {"name": "annotation", "type": {"optional": "text"}, "omittable": true},
+        {"name": "kind", "type": "text", "omittable": true},
+        {"name": "default", "type": {"optional": "text"}, "omittable": true},
+        {"name": "default_known", "type": "bool", "omittable": true}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "DeclaredEntitySignature",
+      "fields": [
+        {"name": "parameters", "type": {"list": "DeclaredEntitySignatureParameters"}, "omittable": true},
+        {"name": "returns", "type": {"optional": "text"}, "omittable": true}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "DeclaredEntity",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "kind", "type": "text"},
+        {"name": "qualified_name", "type": "text"},
+        {"name": "presence", "type": {"optional": "text"}, "omittable": true},
+        {"name": "parent_id", "type": {"optional": "text"}, "omittable": true},
+        {"name": "annotation", "type": {"optional": "text"}, "omittable": true},
+        {"name": "visibility", "type": {"optional": "DeclaredEntityVisibility"}, "omittable": true},
+        {"name": "signature", "type": {"optional": "DeclaredEntitySignature"}, "omittable": true},
+        {"name": "provenance", "type": {"list": "text"}, "omittable": true}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "DeclaredRelationship",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "kind", "type": "text"},
+        {"name": "source_id", "type": "text"},
+        {"name": "target_id", "type": {"optional": "text"}, "omittable": true},
+        {"name": "provenance", "type": {"list": "text"}, "omittable": true}
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "MapEdgeProvenance",
+      "values": [
+        "observed",
+        {
+          "name": "declared",
+          "fields": [
+            {"name": "document", "type": "text"},
+            {"name": "contract_digest", "type": "text"},
+            {"name": "declaration_id", "type": "text"}
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "MapEdgeSourceFile",
+      "values": [{"name": "observed", "fields": [{"name": "id", "type": "text"}]}, "not_observed", "ambiguous"]
+    },
+    {
+      "kind": "record",
+      "name": "MapEdgeEvidence",
+      "fields": [
+        {"name": "path", "type": "text"},
+        {"name": "line", "type": "number"},
+        {"name": "role", "type": "text", "omittable": true},
+        {"name": "reference", "type": {"optional": "text"}, "omittable": true}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "MapEdge",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "fact_id", "type": "text", "omittable": true},
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": {"optional": "text"}},
+        {"name": "source_name", "type": {"optional": "text"}, "omittable": true},
+        {"name": "target_name", "type": {"optional": "text"}, "omittable": true},
+        {"name": "kind", "type": "text"},
+        {"name": "resolution", "type": "text"},
+        {"name": "title", "type": "text", "omittable": true},
+        {"name": "expression", "type": "text", "omittable": true},
+        {"name": "provenance", "type": "MapEdgeProvenance", "omittable": true},
+        {"name": "evidence_class", "type": "text", "omittable": true},
+        {"name": "source_file", "type": "MapEdgeSourceFile", "omittable": true},
+        {"name": "binding_import_id", "type": {"optional": "text"}, "omittable": true},
+        {"name": "binding", "type": "text", "omittable": true},
+        {"name": "reexport_chain", "type": {"list": "text"}, "omittable": true},
+        {"name": "route_complete", "type": "bool", "omittable": true},
+        {"name": "published_as", "type": "text", "omittable": true},
+        {"name": "candidate_count", "type": {"optional": "number"}, "omittable": true},
+        {"name": "candidates_truncated", "type": "bool", "omittable": true},
+        {"name": "declaration", "type": "text", "omittable": true},
+        {"name": "reason", "type": {"optional": "text"}, "omittable": true},
+        {"name": "rationale", "type": "text", "omittable": true},
+        {"name": "through", "type": {"list": "text"}, "omittable": true},
+        {"name": "schema", "type": "text", "omittable": true},
+        {"name": "aggregate", "type": "bool", "omittable": true},
+        {"name": "aggregate_id", "type": "text", "omittable": true},
+        {"name": "count", "type": "number", "omittable": true},
+        {"name": "evidence", "type": {"list": "MapEdgeEvidence"}, "omittable": true},
+        {"name": "evidence_total", "type": "number", "omittable": true},
+        {"name": "evidence_ids", "type": {"list": "text"}, "omittable": true},
+        {"name": "scope_class", "type": "ScopeClass"},
+        {"name": "origin", "type": "RelationOrigin"},
+        {"name": "drawn", "type": "bool"}
+      ],
+      "binding": "studio.studio.src.studio_x2d_model_x2e_ts:MapEdge"
+    }
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Reference the one definition of TypeShape (native/facts/src/type_shape.rs).",
+      "through": []
+    }
   ]
 }

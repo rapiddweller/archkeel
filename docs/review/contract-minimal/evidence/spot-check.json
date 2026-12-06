@@ -1,0 +1,23 @@
+{
+ "derived_keys_found": [],
+ "duplicate_types": [],
+ "eval": {
+  "exported_functions": 10,
+  "provided_operations": 8,
+  "functions_exported_not_provided": [
+   "evaluate",
+   "evaluate_tree"
+  ],
+  "operations_provided_not_exported": [],
+  "exported_types": 35,
+  "provided_types": 35,
+  "types_exported_not_provided": [
+   "ScopeComplete",
+   "Verdict"
+  ],
+  "types_provided_not_exported": [
+   "HygieneRows",
+   "UnusedItem"
+  ]
+ }
+}

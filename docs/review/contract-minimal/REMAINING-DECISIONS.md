@@ -1,29 +1,20 @@
-# REMAINING-DECISIONS: only the open owner decisions (revision 6)
+# REMAINING-DECISIONS: only the open owner decisions (revision 7)
 
 REVIEW ONLY. Not for merge. Production grammar stays on hold. Each decision has my recommendation. Group A does not wait for B, C or D.
 Resolved items (new marker, FACTS dependency, `UNSUPPORTED`, constants and module ports, bindings, `layer`, lifecycle, members, identities) are in `RECONCILIATION.md`, not repeated here.
 
-## A. Grammar
+## A. Grammar: the corrected grammar, for approval (then freeze)
 
-Recommended for approval (the owner recommends these six):
-
-| # | Decision | One line |
+| # | Decision | Recommendation |
 |---|---|---|
-| A3 | Enumeration values carry typed fields | 4 sum types are matched by `report`; a field without type or with an unknown type is refused |
-| A4 | `async` on an operation and a method | `returns` is the reply value; an error is the second element of `result` |
-| A7 | `lifecycle: planned` on the declaration | replaces the `planned` list; one declaration, one state |
-| A8 | The layout file | outside the authorization identity, **inside** the document revision |
-| A9 | One reader for marker 6 | typed rules and declarations; no marker-5 reader; flat contracts stay as bounded input until CT1 |
-| A10 | Authorization identity | canonical content + relative paths + directory ownership; a moved node or renamed folder changes it |
+| A11 | `omittable` on a record field and a parameter; `optional<T>` stays nullable | **approve** (`MAP-PAGE.md` section 3) |
+| A12 | Remove `required_interfaces`; add `lifecycle` on a grant (SPOT: a need is observed use) | **approve**; the earlier "approved extension" is withdrawn by the owner's SPOT rule; its contract-only negative cases (SU04, SV26) become acceptance cases of S6 |
+| A13 | Error model: `errors` = raise or reject, `result<T,E>` = returned result | **approve** (`MAP-PAGE.md` section 4) |
+| A14 | A refinement of a source type is `lifecycle: planned` and is reported as a GAP | **approve** |
+| A15 | No marker 7 if approved before any production use | **approve**; marker 7 is required if marker 6 is used first |
+| A16 | Accept the findings the grammar does not fix: the tag key of a tagged sum (`kind`, `shape`), an untagged union of unlike types (`planned`), value constraints, the name-to-reply dispatch | **accept**; add an optional `tag` key only when a consumer needs it |
 
-Qualifications resolved in this revision; **recommend approval**:
-
-| # | Decision | Resolution |
-|---|---|---|
-| A1 | Field inventory | public methods reuse the operation model (no second model); a type-only grant is `through: []`; final inventory in CONTRACT-MINIMAL.md section 1 |
-| A2 | The 7 parity differences | listed in SCHEMA-AUTHORITY.md section 3; 96 cases, 88 equal, 0 unexplained |
-| A5 | Members | a grant authorizes no member unless `uses` lists it; signatures compared with qualified identities, a generic or unverified type is a GAP (UNKNOWN from Eval), never a pass |
-| A6 | Module ports | a port never bypasses a restricted `through`; open only if the grant lists it in `modules` (SU04) |
+Earlier A1–A10 stay approved (`aff4bb11b`), except the parts that A12 changes.
 
 ## B. Component architecture
 
@@ -33,6 +24,7 @@ Qualifications resolved in this revision; **recommend approval**:
 | B2 | Interfaces of Eval: 2, 4 or 1 (the examples use 3 for the current API) | 2 (`verification`, `rules`) after B1 |
 | B3 | Two Eval items without an authorized public name (`HygieneRows`, `FixedRuntimeLoadRule`) | add a root re-export |
 | B4 | Report reads 18 Eval types field by field (27 types touched) | **keep declared** until Eval offers a projection; then shrink |
+| B15 | Define `MapResponse` once as a checked-in schema for both ends (Data owner's proposal) and reference it | accept the hand-written schema as the single source; fix `total`, `coarse` and the optional keys in the sources |
 | B5 | Cross-language edges: a node holds one language; Studio (TypeScript) calls the Python shell over HTTP | use the existing composition: parts with their own scan (`architecture-system.json:5-75`) and a system interface between parts (`:76-84`, Studio→shell is not declared today); no change to `scan` |
 | B6 | HTTP route has no public code item to bind (`core_explorer_http.py:262`), so SM14 reports a coverage gap | accept the gap; do not invent a binding |
 | B7 | Uses through a public module path (677 in 25 crate pairs) | allow published modules as `modules[]`; keep the crate root as default (AD-608) |

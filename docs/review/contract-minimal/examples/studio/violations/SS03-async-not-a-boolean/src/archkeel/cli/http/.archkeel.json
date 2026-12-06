@@ -10,12 +10,13 @@
         {
           "name": "api_request",
           "async": 1,
+          "errors": ["text"],
           "signature": {
             "parameters": [
               {"name": "operation", "type": "text"},
               {"name": "args", "type": {"map": ["text", {"optional": "text"}]}}
             ],
-            "returns": {"result": ["shared-query.Row", "text"]}
+            "returns": "shared-query.Row"
           }
         }
       ]
@@ -28,13 +29,5 @@
       "through": ["query.query"]
     },
     {"component": "explorer-store", "rationale": "Name the snapshot identity."}
-  ],
-  "required_interfaces": [
-    {
-      "provider": "shared-query",
-      "interface": "query",
-      "operations": ["query"],
-      "rationale": "Each route calls the shared query."
-    }
   ]
 }

@@ -1,25 +1,35 @@
 {
   "schema": "archkeel-contract-6",
   "id": "shared-query",
-  "responsibilities": ["Serve one bounded operation against a published database (src/archkeel/explorer_queries.py)."],
+  "responsibilities": [
+    "Serve one bounded operation against a published database (src/archkeel/explorer_queries.py). The reply is `Row`; MapResponse is defined once, in studio-model."
+  ],
   "layer": "foundation",
-  "types": [
+  "provides": [
     {
-      "kind": "record",
-      "name": "MapLayout",
-      "fields": [
-        {"name": "parent", "type": "text"},
-        {"name": "view", "type": "text"},
-        {"name": "module_overview", "type": "bool"},
-        {"name": "module_total", "type": {"optional": "integer"}},
-        {"name": "items", "type": {"list": "MapNode"}},
-        {"name": "groups", "type": {"list": "MapNode"}},
-        {"name": "total", "type": "integer"},
-        {"name": "coarse", "type": {"optional": "bool"}},
-        {"name": "scope_truncated", "type": {"optional": "bool"}}
-      ],
-      "binding": "archkeel.explorer_map_nodes:MapLayout"
-    },
-    {"kind": "opaque", "name": "MapNode", "binding": "archkeel.explorer_map_nodes:MapNode"}
-  ]
+      "id": "query",
+      "operations": [
+        {
+          "name": "query",
+          "binding": "archkeel.explorer_queries:query",
+          "signature": {
+            "parameters": [
+              {"name": "path", "type": "text"},
+              {"name": "root", "type": "text"},
+              {"name": "operation", "type": "text"},
+              {"name": "args", "type": "Row"},
+              {"name": "current", "type": {"optional": "explorer-store.SnapshotIdentity"}},
+              {"name": "map_pages", "type": {"optional": "MapScopePages"}}
+            ],
+            "returns": "Row"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {"kind": "opaque", "name": "Row", "binding": "archkeel.explorer_queries:Row"},
+    {"kind": "opaque", "name": "MapScopePages", "binding": "archkeel.explorer_map:MapScopePages"}
+  ],
+  "requires": [{"component": "explorer-store", "rationale": "Name the snapshot identity.", "through": []}]
 }

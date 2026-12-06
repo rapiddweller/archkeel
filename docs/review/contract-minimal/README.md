@@ -21,7 +21,7 @@ Status words in every file: implemented / verified / proposed / blocked. **Read 
 | `PROPOSAL-FOR-APPROVAL.md` | The ask: final field inventory, validated JSON for Root, Core, Eval, Report, the Studio example, guarantees and limits, the decision lists A to D |
 | `GRAMMAR-FREEZE.md`, `FREEZE-HASHES.txt` | The grammar freeze statement for explicit owner approval: marker, hashed files, what changes only by a recorded decision |
 | `IMPLEMENTATION-PLAN.md` | Nine bounded code slices (S1 to S9) and five owner-authorization slices (O1 to O5); the production gaps in one list |
-| `MAP-PAGE.md` | The first real Studio interface (`fetchMapPage`) in v6: example in `examples/map-page/`, field-by-field source quotes, the distinctions kept and the one lost (absent versus nullable), what no reader checks yet |
+| `MAP-PAGE.md` | The real `fetchMapPage` in the corrected grammar: example `examples/map-page/`, field-by-field source quotes, nullable versus absent (`omittable`), error model, SPOT, acceptance cases, exports versus provided interface, assumed TypeScript evidence |
 | `RECONCILIATION.md` | The independent review (nine points, G1 to G9), the 13 stale statements, the doubted findings, the migration rule, the owner qualifications and where each is answered |
 | `CONTRACT-MINIMAL.md` | The grammar of marker 6: field inventory, bindings, access semantics of a grant, the minimum for a type, two identities, tests |
 | `SCHEMA-AUTHORITY.md` | One Rust definition per constraint; parity table against today's parser |
@@ -35,7 +35,7 @@ Status words in every file: implemented / verified / proposed / blocked. **Read 
 | `OWNERSHIP.md`, `SYSTEM-REVIEW.md` | Directory ownership on the real tree; the Rust core from the outside in (unchanged in revision 4 except where the files above correct them) |
 | `examples/minimal`, `examples/studio` | Valid trees and violations of marker 6 (results in `examples/RESULTS.json`, Core run in `examples/CORE-PROOF.json`). `examples/slice`, `examples/slice-studio` are the small trees of the proposal |
 | `examples/today-accepted`, `ext-*`, `bad-*`, `PROOF.json` | Marker-5 Core runs of revision 1. **Evidence only**: they show what Core accepted then, not the proposal |
-| `evidence/` | `grammar-v6/`, `generated-v6.json`, `node-existing.json`, `parity.json`, `parity-table.md`, `parity-extra.json`, `sigcheck.md` (every example signature against the real source, qualified identities, GAP rule, negative controls), `eval-methods.json`, `public-forms.json`, `layout-digest.json`, `schema-diff.txt`, `report-reads.json`, `controls/`, batteries, inventories, `scripts/` |
+| `evidence/` | `grammar-v6/`, `generated-v6.json`, `node-existing.json`, `parity.json`, `parity-table.md`, `parity-extra.json`, `compat-check.json`, `spot-check.md`, `map-page-fields.md`, `sigcheck.md` (every example signature against the real source, qualified identities, GAP rule, negative controls), `eval-methods.json`, `public-forms.json`, `layout-digest.json`, `schema-diff.txt`, `report-reads.json`, `controls/`, batteries, inventories, `scripts/` |
 
 ## Warning for the example folders
 

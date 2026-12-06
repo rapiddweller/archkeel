@@ -127,35 +127,6 @@ def check(nodes, layouts=None):
                     if m not in have:
                         err("SM15", path, f"uses member {m!r} is not a method, field or variant of {g['component']}.{u['type']}")
     for path, n in nodes.items():
-        for q in n.get("required_interfaces", []):
-            if q["provider"] not in comp:
-                err("SM2", path, f"required interface from unknown provider {q['provider']!r}")
-                continue
-            if "interface" not in q and "modules" not in q:
-                err("SM4", path, f"need of {q['provider']!r} names neither an interface nor a module port")
-            key = (n["id"], q["provider"])
-            if "interface" in q:
-                ops = iface.get((q["provider"], q["interface"]))
-                if ops is None:
-                    err("SM4", path, f"provider {q['provider']!r} declares no interface {q['interface']!r}")
-                    continue
-                for o in q.get("operations", []):
-                    if o not in ops:
-                        err("SM4", path, f"interface {q['interface']!r} has no operation {o!r}")
-                if key not in grants:
-                    err("SM5", path, f"need of {q['provider']}.{q['interface']} has no grant (contradiction)")
-                elif grants[key] is not None:
-                    for o in q.get("operations", sorted(ops)):
-                        if f"{q['interface']}.{o}" not in grants[key]:
-                            err("SM5", path, f"need of {q['interface']}.{o} is not covered by the grant through")
-            for m in q.get("modules", []):
-                if m not in mods[q["provider"]]:
-                    err("SM4", path, f"provider {q['provider']!r} declares no module port {m!r}")
-                elif key not in grants:
-                    err("SM5", path, f"need of module port {m!r} has no grant (contradiction)")
-                elif grants[key] is not None and m not in grant_modules.get(key, set()):
-                    err("SM16", path, f"the grant to {q['provider']!r} is restricted by through; module port {m!r} stays closed unless the grant lists it in modules")
-    for path, n in nodes.items():
         uses = []
         for i in n.get("provides", []):
             for o in i["operations"]:

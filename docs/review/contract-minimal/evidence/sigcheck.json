@@ -622,7 +622,7 @@
    "item": "http.api_request (client side)",
    "state": "CURRENT",
    "result": "GAP",
-   "detail": "the client returns `Promise<unknown>`: the declared `result<Row, text>` is not verified by the source; the error text comes from `throw new Error(await response.text())`"
+   "detail": "the client returns `Promise<unknown>`: the declared reply `Row` and the rejection `text` (`errors`) are not verified by the source; the client throws `Error(await response.text())`"
   },
   {
    "tree": "studio",

@@ -1,0 +1,29 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio-api",
+  "responsibilities": ["Call the Python shell over HTTP and check the reply (studio/src/studio-api.ts)."],
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "map",
+      "operations": [
+        {
+          "name": "fetchMapPage",
+          "binding": "studio.studio.src.studio_x2d_api_x2e_ts:fetchMapPage",
+          "async": true,
+          "signature": {
+            "parameters": [
+              {"name": "parent", "type": "text"},
+              {"name": "view", "type": "studio-model.MapView"},
+              {"name": "cursor", "type": {"optional": "text"}},
+              {"name": "limit", "type": "number"}
+            ],
+            "returns": {"result": ["studio-model.MapResponse", "text"]}
+          },
+          "errors": ["text"]
+        }
+      ]
+    }
+  ],
+  "requires": [{"component": "studio-model", "rationale": "Name the map records that the reply carries.", "through": []}]
+}

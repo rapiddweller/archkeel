@@ -1,0 +1,7 @@
+{
+ "frozen_commit": "e62b5e7b6181de91938927c599902110b1ae2eb6",
+ "valid_files": 36,
+ "files_with_required_interfaces_removed": 11,
+ "schema_accepts": 36,
+ "reader_accepts": 36
+}

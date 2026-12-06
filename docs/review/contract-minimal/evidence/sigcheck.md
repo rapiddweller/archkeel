@@ -79,7 +79,7 @@ Identities are qualified. `GAP` = not an exact match (generic, `impl Trait`, inf
 | studio | studio-shell | `scope.useDesignScope` | CURRENT | GAP | the parameter `workspace: Workspace` matches; the return type is **inferred** in the source, so the declared `DesignScope` is not verified |
 | studio | design-interface | `interface.derivedInterfaceId` | CURRENT | GAP | the parameter matches (`string` → text); the result `DerivedInterfaceId` is a template-literal string type: declared `text` is not exact |
 | studio | report-placement | `layout.layout` | CURRENT | match | `Promise<ElkNode>` → `async: true`, returns ElkNode (declared in a `Window` interface, not in the library file) |
-| studio | shell-http | `http.api_request (client side)` | CURRENT | GAP | the client returns `Promise<unknown>`: the declared `result<Row, text>` is not verified by the source; the error text comes from `throw new Error(await response.text())` |
+| studio | shell-http | `http.api_request (client side)` | CURRENT | GAP | the client returns `Promise<unknown>`: the declared reply `Row` and the rejection `text` (`errors`) are not verified by the source; the client throws `Error(await response.text())` |
 | studio | shell-http | `http.api_request (server side)` | CURRENT | GAP | `_Browse._api(operation: str, query_string: str)` (core_explorer_http.py:262) serves `GET /api/v1/{operation}`; the route is not a public Python item: no binding, and the reply type is not in a signature |
 
 ## Negative controls (the comparison must not pass these)

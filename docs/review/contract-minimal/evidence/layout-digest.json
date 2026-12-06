@@ -1,43 +1,43 @@
 {
  "tree only": {
   "core_digest_today": "b43b6a944ba1db88",
-  "authorization": "bc398b6660671fd6",
-  "document": "abdffd5da39c7a62"
+  "authorization": "a3d6d658b4d3dd4d",
+  "document": "0fcb17f3a9de59e5"
  },
  "tree + layout file": {
   "core_digest_today": "b43b6a944ba1db88",
-  "authorization": "bc398b6660671fd6",
-  "document": "b3fcaddc6b54db77"
+  "authorization": "a3d6d658b4d3dd4d",
+  "document": "bcd7d16c1cb03900"
  },
  "box moved (layout file changed)": {
   "core_digest_today": "b43b6a944ba1db88",
-  "authorization": "bc398b6660671fd6",
-  "document": "5df9c8c9dbc54234"
+  "authorization": "a3d6d658b4d3dd4d",
+  "document": "faf0cdf71fe80681"
  },
  "one node file reformatted (same content)": {
   "core_digest_today": "adb0f0359e41f76c",
-  "authorization": "bc398b6660671fd6",
-  "document": "bfb29fdd83675ca9"
+  "authorization": "a3d6d658b4d3dd4d",
+  "document": "59e4894d0dec37d7"
  },
  "architecture changed (a responsibility added)": {
   "core_digest_today": "ccba83117fe9defb",
-  "authorization": "a5e94f46424bcd05",
-  "document": "37b738c904eb29da"
+  "authorization": "dc69d6cc9a09e953",
+  "document": "fe7504bc1897ab9b"
  },
  "folder renamed (native/eval -> native/evaluation, same content)": {
   "core_digest_today": "47b643d0f00f821a",
-  "authorization": "035f5d17077951f9",
-  "document": "15d7ab2cc5b130e3"
+  "authorization": "48034983c6fafcc7",
+  "document": "709a7ded058f6656"
  },
  "node moved into a sub-folder (same content)": {
   "core_digest_today": "fe6dc59d3d3e2f70",
-  "authorization": "fd5aa17a36d9d53c",
-  "document": "7ac4a6a7bfb6787d"
+  "authorization": "3dbb28384d7bf6c7",
+  "document": "4f73eafc32d9cbba"
  },
  "two nodes swap directories (same content, other owners)": {
   "core_digest_today": "484c2bc3dd3ea999",
-  "authorization": "ac4de7e779b45658",
-  "document": "7b7b7898f9c21b52"
+  "authorization": "1cbdde7f5e84f7f0",
+  "document": "ce5e90f1932e8591"
  },
  "checks": {
   "authorization stable: layout file added": true,

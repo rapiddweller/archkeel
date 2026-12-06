@@ -42,24 +42,5 @@
       "rationale": "Lay out the graph with the Report placement library.",
       "through": ["layout.layout"]
     }
-  ],
-  "required_interfaces": [
-    {
-      "provider": "design-interface",
-      "interface": "interface",
-      "operations": ["derivedInterfaceId"],
-      "rationale": "The canvas names the derived interface of a provider."
-    },
-    {
-      "provider": "design-interface",
-      "modules": ["studio.studio.src.design.declared_x2d_interface_x2e_ts"],
-      "rationale": "The canvas imports the module object."
-    },
-    {
-      "provider": "report-placement",
-      "interface": "layout",
-      "operations": ["layout"],
-      "rationale": "The canvas lays out the graph with the shared placement."
-    }
   ]
 }

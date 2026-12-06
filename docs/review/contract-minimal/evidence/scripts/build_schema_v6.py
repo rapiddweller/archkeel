@@ -21,7 +21,7 @@ for key in ("rules", "declarations"):
             top["properties"][key] = prop
 defs.update(existing["$defs"])
 tag = {"schema": "today", "id": "today", "responsibilities": "today", "forbidden_responsibilities": "today", "layer": "today", "scan": "today", "requires": "today",
-       "rules": "today", "declarations": "today", "decided_by": "today", "lifecycle": "today", "constants": "proposal", "modules": "proposal", "provides": "proposal", "types": "proposal", "required_interfaces": "approved"}
+       "rules": "today", "declarations": "today", "decided_by": "today", "lifecycle": "today", "constants": "proposal", "modules": "proposal", "provides": "proposal", "types": "proposal", "required_interfaces": "removed"}
 for top in entry.values():
     for prop, t in tag.items():
         if prop in top.get("properties", {}):
@@ -30,8 +30,8 @@ semantic = [
  "SM1 names are unique: component ids in the tree; interface ids, type names and constant names in one component; operation names in one interface; parameter names in one signature; field names in one record.",
  "SM2 requires.component and required_interfaces.provider name a declared component; no self-require; one grant for each provider.",
  "SM3 requires.through[i] = interface.operation resolves to an operation that the provider declares.",
- "SM4 a need names an interface or module ports; they and the operations resolve in the provider.",
- "SM5 a need without a grant that covers its operations is a visible contradiction (draft: warning; authorized contract: refusal).",
+ "SM4 (retired) a need list no longer exists: observed use is measured (`complete_requires`, S6) and an intended use is a grant with `lifecycle: planned`.",
+ "SM5 (retired) see SM4.",
  "SM6 every type name is a builtin or resolves to a declared type: `Name` in this component, `component.Name` in another.",
  "SM7 `errors` is allowed only when `returns` is not a `result`.",
  "SM8 a signature that names a type of another component needs a grant to that component. A grant covers the provider's authorized types; `through` narrows operations only.",
@@ -40,7 +40,7 @@ semantic = [
  "SM13 an explicit binding names an item (`module.path:Name`), never a module path; no two declarations of one tree share a binding. (Structural part: ItemBinding.)",
  "SM14 CORE ONLY, needs collected facts, not run by the reference model: without a binding the derived binding must be unique (Rust: one Cargo package in the directory, the name unique in the crate root); a binding equal to the derived one is refused (SPOT); every binding and every module port names a public item or module that the collector sees.",
  "SM15 each `uses` entry of a grant names a type that the provider declares, once, and lists members (methods, fields or variants) that the type declares. Without an entry a consumer may name and pass the type and use no member.",
- "SM16 module ports: a grant lists only ports the provider declares; when the grant has `through`, a module port stays closed unless the grant lists it in `modules`; a need of a port needs the grant to cover it.",
+ "SM16 a grant lists only module ports that the provider declares. Under `through` a port stays closed unless the grant lists it; an observed import of a closed port is a violation measured by Eval (S6).",
  "SM17 a planned component (`lifecycle: planned`) declares only planned items and no module port (component.rs:57-65). One declaration carries one lifecycle state; there is no second list.",
  "SM12 a component `layer` appears in the `layers` of a `layer_order` rule when the tree has one.",
  "SM11 a declared type name is not a builtin name (bool integer number text bytes unit).",

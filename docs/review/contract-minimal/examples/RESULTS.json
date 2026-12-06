@@ -149,13 +149,6 @@
     "first": "pattern at through"
    },
    {
-    "id": "ST22-need-carries-a-grant-field",
-    "expected": "additionalProperties at through",
-    "structural_fails": true,
-    "for_stated_reason": true,
-    "first": "additionalProperties at through"
-   },
-   {
     "id": "ST23-layout-in-the-node",
     "expected": "additionalProperties at presentation",
     "structural_fails": true,
@@ -303,6 +296,20 @@
     "first": "type at uses"
    },
    {
+    "id": "ST46-omittable-not-a-boolean",
+    "expected": "type at omittable",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "oneOf at types"
+   },
+   {
+    "id": "ST47-need-list-is-gone",
+    "expected": "additionalProperties at required_interfaces",
+    "structural_fails": true,
+    "for_stated_reason": true,
+    "first": "additionalProperties at required_interfaces"
+   },
+   {
     "id": "ST36-window-approval-field-not-in-declarations",
     "expected": "additionalProperties at window_approvals",
     "structural_fails": true,
@@ -351,44 +358,9 @@
     "new_findings": true,
     "for_stated_reason": true,
     "codes": [
-     "SM3",
-     "SM5"
+     "SM3"
     ],
     "first": "through 'verification.no_such_operation' names no operation that 'eval' declares"
-   },
-   {
-    "id": "SV05-need-without-grant",
-    "expected": "SM5",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM5"
-    ],
-    "first": "need of eval.rules has no grant (contradiction)"
-   },
-   {
-    "id": "SV06-need-not-covered-by-through",
-    "expected": "SM5",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM5"
-    ],
-    "first": "need of rules.shape is not covered by the grant through"
-   },
-   {
-    "id": "SV07-need-names-no-operation",
-    "expected": "SM4",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM4",
-     "SM5"
-    ],
-    "first": "interface 'verification' has no operation 'no_such_operation'"
    },
    {
     "id": "SV08-type-name-not-declared",
@@ -523,28 +495,6 @@
     "first": "component 'eval' is planned and cannot claim a built operation verification.evaluate_verification"
    },
    {
-    "id": "SV25-need-names-neither-interface-nor-module",
-    "expected": "SM4",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM4"
-    ],
-    "first": "need of 'eval' names neither an interface nor a module port"
-   },
-   {
-    "id": "SV26-type-only-grant-reaches-an-operation",
-    "expected": "SM5",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM5"
-    ],
-    "first": "need of rules.shape is not covered by the grant through"
-   },
-   {
     "id": "SV27-duplicate-method",
     "expected": "SM1",
     "structural_passes": true,
@@ -648,8 +598,8 @@
    "bytes": {
     ".archkeel.json": 1759,
     "native/eval/.archkeel.json": 18862,
-    "native/core/.archkeel.json": 2269,
-    "native/report/.archkeel.json": 3989,
+    "native/core/.archkeel.json": 1377,
+    "native/report/.archkeel.json": 3801,
     "native/model/.archkeel.json": 662,
     "native/contract/.archkeel.json": 444,
     "native/facts/.archkeel.json": 225,
@@ -659,8 +609,8 @@
   "rust_reader": {
    "valid_ok": 8,
    "valid_total": 8,
-   "structural_violations_refused": 44,
-   "structural_violations": 44,
+   "structural_violations_refused": 45,
+   "structural_violations": 45,
    "accepted_by_reader": []
   }
  },
@@ -690,29 +640,6 @@
   ],
   "semantic": [
    {
-    "id": "SU01-placement-without-grant",
-    "expected": "SM5",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM5"
-    ],
-    "first": "need of report-placement.layout has no grant (contradiction)"
-   },
-   {
-    "id": "SU02-operation-outside-through",
-    "expected": "SM5",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM3",
-     "SM5"
-    ],
-    "first": "through 'layout.relayout' names no operation that 'report-placement' declares"
-   },
-   {
     "id": "SU03-unknown-type-in-a-signature",
     "expected": "SM6",
     "structural_passes": true,
@@ -724,17 +651,6 @@
     "first": "scope.useDesignScope.workspace: 'workspace.Nowhere' names no declared type"
    },
    {
-    "id": "SU04-module-port-bypasses-a-restricted-grant",
-    "expected": "SM16",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM16"
-    ],
-    "first": "the grant to 'design-interface' is restricted by through; module port 'studio.studio.src.design.declared_x2d_i"
-   },
-   {
     "id": "SU05-grant-lists-a-port-the-provider-does-not-declare",
     "expected": "SM16",
     "structural_passes": true,
@@ -744,18 +660,6 @@
      "SM16"
     ],
     "first": "grant lists module port 'studio.studio.src.design.nowhere_x2e_ts' that 'design-interface' does not declare"
-   },
-   {
-    "id": "SU06-http-need-outside-through",
-    "expected": "SM5",
-    "structural_passes": true,
-    "new_findings": true,
-    "for_stated_reason": true,
-    "codes": [
-     "SM3",
-     "SM5"
-    ],
-    "first": "through 'http.other' names no operation that 'shell-http' declares"
    }
   ],
   "valid": {
@@ -764,12 +668,12 @@
    "coverage": [],
    "bytes": {
     ".archkeel.json": 1171,
-    "studio/src/studio-api/.archkeel.json": 561,
-    "studio/src/shell/.archkeel.json": 1914,
+    "studio/src/studio-api/.archkeel.json": 343,
+    "studio/src/shell/.archkeel.json": 1304,
     "studio/src/design/.archkeel.json": 579,
     "studio/src/app/.archkeel.json": 300,
     "native/report/assets/explorer/.archkeel.json": 594,
-    "src/archkeel/cli/http/.archkeel.json": 1066,
+    "src/archkeel/cli/http/.archkeel.json": 881,
     "src/archkeel/query/.archkeel.json": 1158,
     "src/archkeel/store/.archkeel.json": 293
    }
@@ -793,8 +697,8 @@
     ".archkeel.json": 498,
     "native/contract/.archkeel.json": 265,
     "native/eval/.archkeel.json": 1992,
-    "native/core/.archkeel.json": 613,
-    "native/report/.archkeel.json": 683
+    "native/core/.archkeel.json": 414,
+    "native/report/.archkeel.json": 495
    }
   },
   "rust_reader": {
@@ -814,12 +718,12 @@
    "coverage": [],
    "bytes": {
     ".archkeel.json": 1171,
-    "studio/src/studio-api/.archkeel.json": 561,
-    "studio/src/shell/.archkeel.json": 1914,
+    "studio/src/studio-api/.archkeel.json": 343,
+    "studio/src/shell/.archkeel.json": 1304,
     "studio/src/design/.archkeel.json": 579,
     "studio/src/app/.archkeel.json": 300,
     "native/report/assets/explorer/.archkeel.json": 594,
-    "src/archkeel/cli/http/.archkeel.json": 1066,
+    "src/archkeel/cli/http/.archkeel.json": 881,
     "src/archkeel/query/.archkeel.json": 1158,
     "src/archkeel/store/.archkeel.json": 293
    }

@@ -1,4 +1,4 @@
-# SCHEMA-AUTHORITY: one Rust definition for each constraint (revision 5)
+# SCHEMA-AUTHORITY: one Rust definition for each constraint (revision 6)
 
 REVIEW ONLY. Review artifact, not for merge. Proposal only: the grammar crate is scratch code under `evidence/grammar-v6/` and changes no file of the ArchKeel workspace.
 Owner decision: the Rust grammar is the authority. The schema and every reader derive from it. Owner qualification 2: one authoritative Rust definition for each constraint; keep the parity table against today's parser.
@@ -12,7 +12,8 @@ Owner decision: the Rust grammar is the authority. The schema and every reader d
 | list length and uniqueness | `Seq<T, MIN, UNIQUE>`: the constants drive the reader and the schema | `Deserialize` | `minItems`, `uniqueItems` from the same constants |
 | the 13 rule kinds and their typed parameters | the typed definitions of `archkeel_contract` (production design: they move under the marker-6 reader). **Scratch stand-in:** a rule is accepted when `parse_node` accepts it inside a marker-5 probe node. The probe is evidence only, not a production path (CONTRACT-MINIMAL.md section 7) | the probe, in the scratch crate | the `rules` schema that the same crate generates (`grammar-v6 nodeschema`), spliced in as generated |
 | `declarations` (window approvals, premises, budgets, reach, public API, module grants) | same: `parse_node` | same | same |
-| semantic rules SM1 to SM17 | not expressible in JSON Schema; text in `x-semantic` | Core (proposal) | reference model `semantic_check.py` |
+| `omittable` (field, parameter) | the key or argument may be absent; `optional<T>` stays nullable | `Option<bool>` on `Field` and `Parameter` | generated |
+| semantic rules SM1 to SM17 (SM4, SM5 retired with the need list) | not expressible in JSON Schema; text in `x-semantic` | Core (proposal) | reference model `semantic_check.py` |
 
 The policy of the hints: **the schema must never reject what the reader accepts**. It can accept more (the reader is the judge). Measured: 0 disagreements between the schema and the reader on the 96-case corpus, on 55 real rule ids and on the 55 real rules of the four flat contracts (`evidence/parity-extra.json`).
 The text hint lists the White_Space characters itself, not `\s`: Python and JavaScript disagree on U+FEFF and U+0085, and a first version with `\s` made `ajv` refuse a text that the reader accepts. A probe in `ajv_check.mjs` now checks five characters in the JavaScript engine.
@@ -20,6 +21,10 @@ Known limit: a pattern is a hint for the engines I ran (python `jsonschema`, `aj
 
 What the schema adds by hand (`evidence/scripts/build_schema_v6.py`): the entry-point names (`RootNode`, `ChildNode`, `LayoutFile`), the `x-semantic` text, the `x-tag` marks (today / proposal / approved) and the splice of the rule and declaration definitions. Nothing else.
 Size: 110,447 bytes, because it now carries today's 51 rule and declaration definitions (revision 3: 20,740 bytes). That is the cost of reusing the complete catalog with typed parameters.
+
+## 1b. Revision 6: the corrected grammar
+
+`omittable` is added (additive). `required_interfaces` is removed and `lifecycle` is added on a grant (`MAP-PAGE.md` sections 3 and 6). Compatibility: the 36 valid files of the frozen commit `e62b5e7`, minus the removed key, are accepted by the new schema and the new Rust reader (`evidence/compat-check.json`). Parity with today's parser is unchanged for the old forms: 96 cases, 88 equal, 7 deliberate differences, 0 unexplained.
 
 ## 2. What changed from revision 3 (schema diff)
 
@@ -44,7 +49,7 @@ Translation, not a difference: Core still requires `forbidden_responsibilities`;
 
 An empty or blank `scan.namespace` is **accepted** again, as today: the contract reads a plain string (`scan_scope.rs:44`); the only consumer that refuses it is the collector, on its own TOML config (`collect/src/config.rs:346-356`), and it will check the contract value when it uses the scope. I found no consumer that needs the contract to refuse it, so the refusal and its parity difference are removed.
 
-The seven structural violations that serde accepted in revision 3 (S08, S10, S11, S14, S16, S20, S23) are refused now: the Rust reader refuses 47 of 47 structural violations (44 minimal, 3 studio; `examples/RESULTS.json`).
+The seven structural violations that serde accepted in revision 3 (S08, S10, S11, S14, S16, S20, S23) are refused now: the Rust reader refuses 49 of 49 structural violations (45 minimal, 3 studio, 1 map-page; `examples/RESULTS.json`, `examples/map-page/RESULTS.json`).
 
 ## 4. Structural and semantic checks are kept apart
 

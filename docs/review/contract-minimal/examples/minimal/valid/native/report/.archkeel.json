@@ -103,13 +103,5 @@
       "rationale": "Name the model types that the ruling describes (AD-363). A type-only grant: no operation is reachable.",
       "through": []
     }
-  ],
-  "required_interfaces": [
-    {
-      "provider": "eval",
-      "interface": "rules",
-      "operations": ["shape"],
-      "rationale": "The report draws the shape of a rule."
-    }
   ]
 }

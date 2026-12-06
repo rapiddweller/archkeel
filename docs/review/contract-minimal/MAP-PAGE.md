@@ -1,13 +1,11 @@
-# MAP-PAGE: the first real Studio interface in Contract v6
+# MAP-PAGE: the real `fetchMapPage` interface in Contract v6 (revision 2, corrected grammar)
 
-REVIEW ONLY. Not for merge. The frozen grammar is **not changed**. One distinction is lost (section 3, L1); the smallest change is stated and waits for the owner's approval.
-Interface: `fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse>` at `studio/src/studio-api.ts:381`. Only caller: `studio/src/app/map-scope.ts:10` (`fetchMapPage(current.id, view, cursor, 200)`). `MapResponse` is declared at `studio/src/studio-model.ts:120-141`. Python producer: `explorer_queries.py` (`query`, operation `map`, lines 305-330) and `explorer_map.py:302-352` (`_map_view`), `explorer_map_layout.py:93-99`, `explorer_hierarchy.py:312-323`, typed part `explorer_map_nodes.py:44` (`_MapLayout`). Base: integration commit `a2deb2e0b`.
+REVIEW ONLY. Not for merge. This revision applies the owner's corrections: nullable versus absent is resolved (`omittable`), the error model is separated from `result`, source types are separated from proposed refinements, and the field inventory is derived where it can be. **The grammar change is presented for approval; after approval it is frozen again** (`GRAMMAR-FREEZE.md`).
+Interface: `fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse>` at `studio/src/studio-api.ts:381`. Only caller: `studio/src/app/map-scope.ts:10`. Types: `studio/src/studio-model.ts`. Python producer: `explorer_queries.py:305-330` (`query`, operation `map`), `explorer_map.py:302-352`, `explorer_map_layout.py:93-99`, `explorer_hierarchy.py:312-323`. Base: `a2deb2e0b`.
 
-## 1. The v6 example (`examples/map-page/`, generator `evidence/scripts/make_map_page.py`)
+## 1. The example (`examples/map-page/`, generator `evidence/scripts/make_map_page.py`, types read from the real TypeScript by `ts_types.py`)
 
-Four nodes: `studio-model` (the types, as in the flat contract the types live in `studio-model.ts`), `studio-api` (provider), `workspace` (consumer: `map-scope.ts` is in `studio/src/app`), and `shared-query` (the Python side). Folder names are illustrative: `studio-api.ts` and `studio-model.ts` sit beside other files in `studio/src` today (an ownership decision, O2 in the plan).
-
-Provider `studio-api` (operation, parameters, result, `async`):
+Provider `studio-api`: `async: true`; `returns` is the value of the fulfilled promise; the promise **rejects** with text, stated as `errors`:
 ```json
 {
   "schema": "archkeel-contract-6",
@@ -27,18 +25,19 @@ Provider `studio-api` (operation, parameters, result, `async`):
               {"name": "parent", "type": "text"},
               {"name": "view", "type": "studio-model.MapView"},
               {"name": "cursor", "type": {"optional": "text"}},
-              {"name": "limit", "type": "integer"}
+              {"name": "limit", "type": "number"}
             ],
-            "returns": {"result": ["studio-model.MapResponse", "text"]}
-          }
+            "returns": "studio-model.MapResponse"
+          },
+          "errors": ["text"]
         }
       ]
     }
   ],
-  "requires": [{"component": "studio-model", "rationale": "Name the map records that the reply carries."}]
+  "requires": [{"component": "studio-model", "rationale": "Name the map records that the reply carries.", "through": []}]
 }
 ```
-Consumer `workspace`: a grant for the operation (`through`), a **type-only** grant for the types (`through: []`) with the members that `map-scope.ts` reads:
+Consumer `workspace`: a grant for the operation and a type-only grant for the records, with the members that `map-scope.ts` reads (it also reads `id` of items and edges, `map-scope.ts:31-34`; the earlier "pass-through" reading was wrong):
 ```json
 {
   "schema": "archkeel-contract-6",
@@ -49,7 +48,7 @@ Consumer `workspace`: a grant for the operation (`through`), a **type-only** gra
     {"component": "studio-api", "rationale": "Fetch one page of the map.", "through": ["map.fetchMapPage"]},
     {
       "component": "studio-model",
-      "rationale": "Name the map records; read the counters and the cursor of a page.",
+      "rationale": "Name the map records; read the counters, the cursor and the ids of a page (map-scope.ts:14-34).",
       "through": [],
       "uses": [
         {
@@ -67,21 +66,15 @@ Consumer `workspace`: a grant for the operation (`through`), a **type-only** gra
             "next_cursor",
             "scope_complete"
           ]
-        }
+        },
+        {"type": "StudioItem", "members": ["id"]},
+        {"type": "MapEdge", "members": ["id"]}
       ]
-    }
-  ],
-  "required_interfaces": [
-    {
-      "provider": "studio-api",
-      "interface": "map",
-      "operations": ["fetchMapPage"],
-      "rationale": "The scope loader fetches pages of 200 until the cursor is null."
     }
   ]
 }
 ```
-Type `MapResponse` in `studio-model` (fields in TypeScript order; `optional` is the only form for "may be null or missing"):
+`MapResponse` (generated from `studio-model.ts:120-141`; `optional<T>` = nullable, `omittable` = the key may be absent):
 ```json
 {"kind": "record", "name": "MapResponse", "binding": "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse", "fields": [
     {"name": "snapshot", "type": "text"},
@@ -94,109 +87,176 @@ Type `MapResponse` in `studio-model` (fields in TypeScript order; `optional` is 
     {"name": "edges", "type": {"list": "MapEdge"}},
     {"name": "scope_counts", "type": "ScopeCountsByClass"},
     {"name": "next_cursor", "type": {"optional": "text"}},
-    {"name": "total", "type": {"optional": "integer"}},
-    {"name": "group_total", "type": "integer"},
-    {"name": "stub_total", "type": "integer"},
-    {"name": "edge_total", "type": "integer"},
+    {"name": "total", "type": {"optional": "number"}},
+    {"name": "group_total", "type": "number"},
+    {"name": "stub_total", "type": "number"},
+    {"name": "edge_total", "type": "number"},
     {"name": "scope_complete", "type": "bool"},
-    {"name": "coverage", "type": {"optional": "StudioCoverage"}},
-    {"name": "module_overview", "type": {"optional": "bool"}},
-    {"name": "module_total", "type": {"optional": "integer"}},
-    {"name": "scope_truncated", "type": {"optional": "bool"}},
-    {"name": "declared_uml", "type": {"optional": "DeclaredUml"}}
+    {"name": "coverage", "type": {"optional": "StudioCoverage"}, "omittable": true},
+    {"name": "module_overview", "type": "bool", "omittable": true},
+    {"name": "module_total", "type": {"optional": "number"}, "omittable": true},
+    {"name": "scope_truncated", "type": "bool", "omittable": true},
+    {"name": "declared_uml", "type": {"optional": "DeclaredUml"}, "omittable": true}
 ]}
 ```
-The Python producer's typed reply part (`_MapLayout`) in `shared-query`:
-```json
-{"kind": "record", "name": "MapLayout", "fields": [
-    {"name": "parent", "type": "text"},
-    {"name": "view", "type": "text"},
-    {"name": "module_overview", "type": "bool"},
-    {"name": "module_total", "type": {"optional": "integer"}},
-    {"name": "items", "type": {"list": "MapNode"}},
-    {"name": "groups", "type": {"list": "MapNode"}},
-    {"name": "total", "type": "integer"},
-    {"name": "coarse", "type": {"optional": "bool"}},
-    {"name": "scope_truncated", "type": {"optional": "bool"}}
-]}
-```
-`studio-model` also declares: `MapView` (enumeration, 4 values), `ScopeCounts` and `ScopeCountsByClass` (nested records), `StudioCoverage` with `CoveragePart`, `CoverageFacts`, `EntryPoints`, `StudioEntryPoint`, `EntryBasis`, `EntryEvidence`, `ExternalImports` (nested records, arrays, one map), and three `opaque` types: `StudioItem` (42 fields), `MapEdge` (`StudioEdge & {…}`, 34 fields) and `DeclaredUml` (3 records). `map-scope.ts` only pushes and counts them, so for **this consumer** they are handles; other consumers (renderers) read their fields and would need the declarations (stated limit, not a hidden one).
-**Validation:** 5 files; generated schema 0 errors; reference model 0 errors and 0 coverage notes; Rust reader 5 of 5 (`examples/map-page/RESULTS.json`).
+**Validation:** 7 files; generated schema 0 errors; reference model 0 errors; Rust reader 7 of 7; 31 types declared in `studio-model`; 4 contract-level negative cases (MP01 member not declared → SM15; MP02 rejection written as a returned result together with `errors` → SM7; MP03 `omittable` not a boolean → structural; MP04 unknown parameter type → SM6).
 
 ## 2. Field by field (real source quoted)
 
 | Field | Real TypeScript declaration | Real Python reply | TS state | Python state | Contract form |
 |---|---|---|---|---|---|
-| `snapshot` | `studio/src/studio-model.ts:121` `snapshot: string;` | `src/archkeel/explorer_queries.py:245` `return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}` | required | always set | plain type |
-| `parent` | `studio/src/studio-model.ts:122` `parent: string;` | `src/archkeel/explorer_map_layout.py:93` `"parent": parent,` | required | always set | plain type |
-| `view` | `studio/src/studio-model.ts:123` `view: string;` | `src/archkeel/explorer_map_layout.py:94` `"view": view,` | required | always set | plain type |
-| `items` | `studio/src/studio-model.ts:124` `items: StudioItem[];` | `src/archkeel/explorer_map.py:329` `"items": layout["items"][offset:end],` | required | always set | plain type |
-| `groups` | `studio/src/studio-model.ts:125` `groups: StudioItem[];` | `src/archkeel/explorer_map.py:330` `"groups": layout["groups"][offset:end],` | required | always set | plain type |
-| `scope_chain` | `studio/src/studio-model.ts:126` `scope_chain: StudioItem[];` | `src/archkeel/explorer_map.py:337` `"scope_chain": _scope_chain(db, parent),` | required | always set | plain type |
-| `stubs` | `studio/src/studio-model.ts:127` `stubs: StudioItem[];` | `src/archkeel/explorer_map.py:331` `"stubs": stubs[offset:end],` | required | always set | plain type |
-| `edges` | `studio/src/studio-model.ts:128` `edges: MapEdge[];` | `src/archkeel/explorer_map.py:332` `"edges": edges[offset:end],` | required | always set | plain type |
-| `scope_counts` | `studio/src/studio-model.ts:129` `scope_counts: Record<ScopeClass, ScopeCounts>;` | `src/archkeel/explorer_map.py:336` `"scope_counts": counts,` | required | always set | plain type |
-| `next_cursor` | `studio/src/studio-model.ts:130` `next_cursor: string \| null;` | `src/archkeel/explorer_map.py:338` `"next_cursor": None if complete else f"{scope}:{end}",` | required, nullable | always set; None on the last page | optional<…> |
-| `total` | `studio/src/studio-model.ts:131` `total: number \| null;` | `src/archkeel/explorer_map_layout.py:99` `"total": len(items),` | required, nullable | always set; None for a target in the modules and hierarchy views (explorer_map.py:344) | optional<…> |
-| `group_total` | `studio/src/studio-model.ts:132` `group_total: number;` | `src/archkeel/explorer_map.py:333` `"group_total": len(layout["groups"]),` | required | always set | plain type |
-| `stub_total` | `studio/src/studio-model.ts:133` `stub_total: number;` | `src/archkeel/explorer_map.py:334` `"stub_total": len(stubs),` | required | always set | plain type |
-| `edge_total` | `studio/src/studio-model.ts:134` `edge_total: number;` | `src/archkeel/explorer_map.py:335` `"edge_total": len(edges),` | required | always set | plain type |
-| `scope_complete` | `studio/src/studio-model.ts:135` `scope_complete: boolean;` | `src/archkeel/explorer_map.py:339` `"scope_complete": complete,` | required | always set | plain type |
-| `coverage` | `studio/src/studio-model.ts:136` `coverage?: StudioCoverage \| null;` | `src/archkeel/explorer_queries.py:248` `result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}` | omittable, nullable | always set; an object or None | optional<…> |
-| `module_overview` | `studio/src/studio-model.ts:137` `module_overview?: boolean;` | `src/archkeel/explorer_map_layout.py:95` `"module_overview": overview,` | omittable | always set (both layout paths) | optional<…> |
-| `module_total` | `studio/src/studio-model.ts:138` `module_total?: number \| null;` | `src/archkeel/explorer_map_layout.py:96` `"module_total": module_total,` | omittable, nullable | always set; int or None | optional<…> |
-| `scope_truncated` | `studio/src/studio-model.ts:139` `scope_truncated?: boolean;` | `src/archkeel/explorer_hierarchy.py:322` `"scope_truncated": False,` | omittable | set only on the module-hierarchy path (`NotRequired` in `_MapLayout`) | optional<…> |
-| `declared_uml` | `studio/src/studio-model.ts:140` `declared_uml?: DeclaredUml \| null;` | `src/archkeel/explorer_queries.py:330` `scene["declared_uml"] = json.loads(` | omittable, nullable | set only for a target snapshot that has the table | optional<…> |
+| `snapshot` | `studio/src/studio-model.ts:121` `snapshot: string;` | `src/archkeel/explorer_queries.py:248` `result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}` | required | always set | "text" |
+| `parent` | `studio/src/studio-model.ts:122` `parent: string;` | `src/archkeel/explorer_map_layout.py:93` `"parent": parent,` | required | always set | "text" |
+| `view` | `studio/src/studio-model.ts:123` `view: string;` | `src/archkeel/explorer_map_layout.py:94` `"view": view,` | required | always set | "MapView" |
+| `items` | `studio/src/studio-model.ts:124` `items: StudioItem[];` | `src/archkeel/explorer_map.py:329` `"items": layout["items"][offset:end],` | required | always set | {"list": "StudioItem"} |
+| `groups` | `studio/src/studio-model.ts:125` `groups: StudioItem[];` | `src/archkeel/explorer_map.py:330` `"groups": layout["groups"][offset:end],` | required | always set | {"list": "StudioItem"} |
+| `scope_chain` | `studio/src/studio-model.ts:126` `scope_chain: StudioItem[];` | `src/archkeel/explorer_map.py:337` `"scope_chain": _scope_chain(db, parent),` | required | always set | {"list": "StudioItem"} |
+| `stubs` | `studio/src/studio-model.ts:127` `stubs: StudioItem[];` | `src/archkeel/explorer_map.py:331` `"stubs": stubs[offset:end],` | required | always set | {"list": "StudioItem"} |
+| `edges` | `studio/src/studio-model.ts:128` `edges: MapEdge[];` | `src/archkeel/explorer_map.py:332` `"edges": edges[offset:end],` | required | always set | {"list": "MapEdge"} |
+| `scope_counts` | `studio/src/studio-model.ts:129` `scope_counts: Record<ScopeClass, ScopeCounts>;` | `src/archkeel/explorer_map.py:336` `"scope_counts": counts,` | required | always set | "ScopeCountsByClass" |
+| `next_cursor` | `studio/src/studio-model.ts:130` `next_cursor: string \| null;` | `src/archkeel/explorer_map.py:338` `"next_cursor": None if complete else f"{scope}:{end}",` | required, nullable | always set; None on the last page | {"optional": "text"} |
+| `total` | `studio/src/studio-model.ts:131` `total: number \| null;` | `src/archkeel/explorer_map_layout.py:99` `"total": len(items),` | required, nullable | always set; None for a target in the modules and hierarchy views (explorer_map.py:344) | {"optional": "number"} |
+| `group_total` | `studio/src/studio-model.ts:132` `group_total: number;` | `src/archkeel/explorer_map.py:333` `"group_total": len(layout["groups"]),` | required | always set | "number" |
+| `stub_total` | `studio/src/studio-model.ts:133` `stub_total: number;` | `src/archkeel/explorer_map.py:334` `"stub_total": len(stubs),` | required | always set | "number" |
+| `edge_total` | `studio/src/studio-model.ts:134` `edge_total: number;` | `src/archkeel/explorer_map.py:335` `"edge_total": len(edges),` | required | always set | "number" |
+| `scope_complete` | `studio/src/studio-model.ts:135` `scope_complete: boolean;` | `src/archkeel/explorer_map.py:339` `"scope_complete": complete,` | required | always set | "bool" |
+| `coverage` | `studio/src/studio-model.ts:136` `coverage?: StudioCoverage \| null;` | `src/archkeel/explorer_queries.py:248` `result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}` | omittable, nullable | always set; an object or None | {"optional": "StudioCoverage"} + `omittable` |
+| `module_overview` | `studio/src/studio-model.ts:137` `module_overview?: boolean;` | `src/archkeel/explorer_map_layout.py:95` `"module_overview": overview,` | omittable | always set (both layout paths) | "bool" + `omittable` |
+| `module_total` | `studio/src/studio-model.ts:138` `module_total?: number \| null;` | `src/archkeel/explorer_map_layout.py:96` `"module_total": module_total,` | omittable, nullable | always set; int or None | {"optional": "number"} + `omittable` |
+| `scope_truncated` | `studio/src/studio-model.ts:139` `scope_truncated?: boolean;` | `src/archkeel/explorer_hierarchy.py:322` `"scope_truncated": False,` | omittable | set only on the module-hierarchy path (`NotRequired` in `_MapLayout`) | "bool" + `omittable` |
+| `declared_uml` | `studio/src/studio-model.ts:140` `declared_uml?: DeclaredUml \| null;` | `src/archkeel/explorer_queries.py:330` `scene["declared_uml"] = json.loads(` | omittable, nullable | set only for a target snapshot that has the table | {"optional": "DeclaredUml"} + `omittable` |
 
-Python's own typed reply part, `src/archkeel/explorer_map_nodes.py:44` `class _MapLayout(TypedDict)`: `module_total` required, nullable (`int | None`); `coarse` omittable (`NotRequired[bool]`); `scope_truncated` omittable (`NotRequired[bool]`).
+Python's own typed reply part, `src/archkeel/explorer_map_nodes.py:44` `class _MapLayout(TypedDict)`: `module_total: int | None` (required, nullable), `coarse: NotRequired[bool]` and `scope_truncated: NotRequired[bool]` (omittable). It is private (leading `_`) and is **not** copied into the contract (SPOT): `MapResponse` is defined once, in `studio-model`.
 
-Fields written as `optional<…>` in the contract: 7 of 20; they carry 3 different states (omittable; omittable, nullable; required, nullable).
+State kept by the contract for each of the 20 fields: 20 of 20 (type form `optional<T>` = nullable, `omittable` = the key may be absent). Distinct source states: omittable; omittable, nullable; required; required, nullable.
 
 
 
-Signature found in source: yes (`studio/src/studio-api.ts:381`). Declared: `async=True`, parameters ['parent', 'view', 'cursor', 'limit'].
+Signature found in source: yes (`studio/src/studio-api.ts:381`). Declared: `async=True`, `errors=['text']`, parameters ['parent', 'view', 'cursor', 'limit'].
 
 | Item | Source | Contract | Comparison |
 |---|---|---|---|
-| parent | `string` | text | exact |
-| view | `string` | MapView (enumeration of 4 values, `explorer_map_layout.py:36`) | GAP: the source type is `string`; the closed set is a refinement that no source type states |
-| cursor | `string \| null` | optional<text> | exact (required parameter, may be null) |
-| limit | `number` | integer | exact |
-| returns | `Promise<MapResponse>` | async + result<MapResponse, text> | GAP: the value part and `async` match; the error element is not in the source type (the client throws `Error(text)`, `studio-api.ts:22,383`) |
+| parent | `string` | text | exact (source type) |
+| view | `string` | `MapView`, a PROPOSED refinement (`lifecycle: planned`): the four values the server accepts, `explorer_map_layout.py:36` | refinement, **never a match**: reported as GAP / deliberate difference; the real source type is `string` |
+| cursor | `string \| null` | `optional<text>` (nullable), required parameter | exact |
+| limit | `number` | number | exact (source type; Python accepts 1..200 only, `explorer_source.py:35-41`, not expressible) |
+| returns | `Promise<MapResponse>` | `async: true`, `returns: MapResponse` | exact for the value part |
+| rejection | `(none in the type: `throw new Error(...)`, `studio-api.ts:22,383`)` | `errors: [text]`: the promise rejects with an `Error` whose message is text; **not** a returned `result` | GAP: the source type states no error |
 
-## 3. The distinctions
+## 3. Nullable versus absent (decision for approval: `omittable`)
 
-| Distinction | Result | Evidence |
+Before: `optional<T>` was the only form, so 7 of the 20 fields collapsed 3 source states. **After:** `optional<T>` means "the value may be null" and keeps that meaning; a new optional boolean `omittable` on a record field and on a parameter means "the key or argument may be absent" (default `false`: it must be given). The four states are kept:
+
+| State | TypeScript | Python | Contract | Fields of `MapResponse` |
+|---|---|---|---|---|
+| required | `a: T` | always set | `T` | 13 |
+| required, nullable | `a: T \| null` | `int \| None`, always set | `optional<T>` | `next_cursor`, `total` |
+| omittable | `a?: T` | `NotRequired[T]` | `T` + `omittable` | `module_overview`, `scope_truncated` |
+| omittable, nullable | `a?: T \| null` | `NotRequired[T \| None]` | `optional<T>` + `omittable` | `coverage`, `module_total`, `declared_uml` |
+
+Parameter: `cursor: string | null` is a **required, nullable** parameter, `optional<text>`, exact. An omittable parameter such as `cursor?: string` (`fetchEvidence`, `studio-api.ts:194`) would be `text` + `omittable`.
+**Corrected grammar, compatibility:** `evidence/scripts/compat_check.py` takes the 36 valid files of the frozen commit `e62b5e7`, removes `required_interfaces` (the one removal, section 6), and reads them with the new schema and the new Rust reader: **36 of 36** accepted. `omittable` and `lifecycle` on a grant are additive: no file that was valid is invalid because of them. Parity with today's reader for the old forms is unchanged: 96 cases, 88 equal, the same 7 deliberate differences, 0 unexplained.
+**Marker:** marker 7 is **not needed if the owner approves before production use**. Reason: no file with marker 6 exists outside review artifacts (`git ls-files` finds `.archkeel.json` only under `fixtures/`, marker 5, and `docs/review/`), Core refuses marker 6, and no reader or writer of marker 6 is built. If any production reader or any committed contract carried marker 6 first, the removal of `required_interfaces` would be a breaking change inside one marker and marker 7 would be required.
+
+## 4. The error model (`errors` versus `result`)
+
+The existing model has two different things and the example no longer mixes them:
+- **`returns: result<T, E>`** means the function **returns** a value that is a Rust-style result (`Result<T, E>`). It is a value; the caller inspects it. Example: Eval `decide_run` returns `Result<Evaluated, Option<RunGap>>`.
+- **`errors: [E, …]`** means the operation **raises or rejects**: a thrown exception, a Python raise, a rejected promise. It is allowed only when `returns` is not a `result` (SM7). With `async: true` it means the promise **rejects** with a value of that type.
+`fetchMapPage` does not return a result. The client rejects: on a bad HTTP reply, `throw new Error(await response.text())` (`studio-api.ts:22`; Python `ValueError` → 400 `Explorer map: invalid map view.`, `core_explorer_http.py:288`), and on a reply that fails `isMapPage`, `throw new Error("Invalid map reply.")` (`studio-api.ts:383`). So: `returns: MapResponse`, `errors: ["text"]`, `async: true`. MP02 shows the confusion refused (both forms together: SM7).
+I checked the other examples: Eval's `result` returns and `result` parameters are real Rust results (`decide_run`, `evaluate_verification(models: Result<…>)`, `verify`): correct. The Studio example `shell-http.api_request` wrongly returned `result<Row, text>` (the client throws on a non-ok reply): fixed to `returns: Row`, `errors: [text]`. No other example confused the two.
+The grammar has no "kind" of error: the difference between raising and rejecting is `async`; the difference between rejecting and returning is `errors` versus `result`.
+
+## 5. Source type versus proposed refinement
+
+`view` is `string` in the source (`studio-model.ts:123`, `studio-api.ts:381`). The four values (`components`, `modules`, `hierarchy`, `contents`) are what the server accepts (`explorer_map_layout.py:36`). The example declares `MapView` with **`lifecycle: planned`**: it is a **proposed refinement**, not a source type. A conformance check that meets a declared type with `lifecycle: planned` where the source has `string` reports a **refinement (GAP or a deliberate difference)**, never a match. Real source types in the example: `parent: string` → `text`, `cursor: string | null` → `optional<text>`, `limit: number` → `number`, return `MapResponse`. Count fields are `number` as in the source (Python proves `int`; the contract does not claim more than the source type). The comparison table is at the end of section 2.
+
+## 6. SPOT: what is derived and what is declared (field inventory)
+
+Rule applied: a value that the code, the directories or the measurements already state is **not** declared again. Intent stays; facts are measured.
+
+| Field | Derivable? | Decision | Consumer today | Replacement source |
+|---|---|---|---|---|
+| `required_interfaces[]` (a need) | **yes**: observed use | **REMOVED** | none in product code; read only by the reference model (SM4, SM5, SM16) | observed imports and calls (collector facts) against the grants (`complete_requires`, S6); a grant that nothing uses is measurable; an intended use not yet in code is a grant with `lifecycle: planned` |
+| `path`, `parent`, `public`, `packages` | yes | derived, never written (already) | Model ownership (flat), Eval `public` readers | directory tree (containment, ownership) and the derived public set |
+| `binding` | yes where unique | derived; written only when not unique | SM14 | collector facts (declared name + language) |
+| `decided_by` | yes after O1/O2 | kept as a record until the Git review carries authorization; remove then | flat hygiene (`hygiene_refs.rs:305`), Studio badge; rule heads need it (typed, parity) | protected-branch review record |
+| shape of a type, signature, methods | yes (observed shape) | kept **only as authorized shape of an exchanged public type**, compared by S8; never copied for internals: Python's private `_MapLayout` is **not** declared | Studio, Eval (planned) | collector facts (S8 compares) |
+| `lifecycle` | partly (absence) | kept: `planned` is intent, absence alone cannot tell "planned" from "forgotten" | `component.rs:57-65` | none |
+| `id`, `layer`, `through`, `modules`, `uses`, `constants`, `rules`, `declarations`, `scan`, layout | no | kept (intent, authorization, measuring area, presentation) | see CONTRACT-MINIMAL.md section 1 | – |
+No count and no graph property is declared anywhere in the contract. One definition for each data type: `MapResponse` is defined once, in `studio-model`, and referenced by `studio-api` and `workspace`; the Python side does not copy it (it returns `Row`); `TypeShape` is **referenced** as `facts.TypeShape`, not copied (below).
+
+## 7. The records, completed
+
+`StudioItem` (42 fields), `MapEdge` (the 31 fields of `StudioEdge` plus `scope_class`, `origin`, `drawn`; flattened because the contract has no intersection), `DeclaredUml` with `DeclaredEntity` and `DeclaredRelationship`, `StudioCoverage` and the types they use are **declared in full** (generated from the TypeScript, 31 types in `examples/map-page/valid/studio/src/studio-model/.archkeel.json`), because consumers other than `map-scope.ts` read their fields:
+- `StudioItem`: `whiteboard/layout.ts` (`layer_rank`), `inspector/index.tsx` and `inspector/ObservedSurfaceModel.ts` (`enum_members`, `visibility_detail`, `returns_shape`), `app/architecture-tree.ts`.
+- `MapEdge`: `whiteboard/relations.ts` and `app/workspace-state.ts` (`scope_class`), `inspector/Edge.tsx`, `Relations.tsx`, `Bundle.tsx` (`resolution`).
+- `DeclaredUml`: `design/declared-interface.ts`, `whiteboard/index.tsx`, `shell/use-design-scope.ts`.
+- `TypeShape` is **not copied**: it mirrors `native/facts/src/type_shape.rs`; the contract references `facts.TypeShape` (here `opaque` in `facts`; its full declaration belongs to FACTS). Readers: `type-shape.ts`, `inspector/index.tsx`, `ObservedSurfaceModel.ts`.
+
+**Source findings (not contract fields):**
+- **`coarse`:** Python sends `coarse` on the module-hierarchy path (`explorer_hierarchy.py:321`, `NotRequired[bool]` in `_MapLayout`); `MapResponse` has no field for it. A source disagreement; the contract does not declare it.
+- **`total`:** Python's typed part says `int` (`explorer_map_nodes.py:53`), but the value is `None` for a target (`explorer_map.py:344`); TypeScript says `number | null`. The contract follows the value (`optional<number>`, required).
+- **Missing key accepted:** TypeScript declares `module_overview?` and `module_total?` omittable, Python always sends them (`explorer_map_layout.py:95-96`, `explorer_hierarchy.py:318-319`). A Python regression that drops them would pass `isMapPage`. With `omittable` the contract now forces the choice.
+- **Not expressible, listed:** `StudioItem.planned` is `boolean | string[] | null` (a union of unlike types; Python `NotRequired[bool | list[str] | None]`, `explorer_map_nodes.py:27`): declared as the opaque `StudioItemPlanned`. `MapEdge.provenance` and `MapEdge.source_file` are internally tagged sums (`kind: "observed" | …`): declared as enumerations with carrying values, but the **tag key `kind` is not in the contract** (wire encoding). `TypeShape` is tagged by `shape` the same way. Value constraints (`limit` 1..200, cursor pattern, `scope_complete === (next_cursor === null)`) and the name-to-reply dispatch (`request("map", …)`, a window) stay outside, as before. Smallest change for the tag, **not applied, not requested**: an optional `tag` key on an enumeration. I do not recommend it before a consumer needs it.
+
+## 8. Acceptance cases for `fetchMapPage`
+
+Rules named are those of the real flat Studio contract: `STUDIO-COMPLETE-REQUIRES` (`complete_requires`) and `STUDIO-INTERFACE-BOUNDARY` (`interface_boundary`). **No check implements the operation-level cases today**; the component-level grant check already runs on the flat Studio contract.
+
+| Case | Input | Expected result and reason | Implemented today? |
+|---|---|---|---|
+| **VALID** | `workspace` calls `fetchMapPage(current.id, view, cursor, 200)` (`map-scope.ts:10`); the grant has `through: ["map.fetchMapPage"]`; it reads only the listed members and `id` of items and edges | `STUDIO-COMPLETE-REQUIRES` PASS; `STUDIO-INTERFACE-BOUNDARY` PASS (the operation is published). Signature conformity: `parent`, `cursor`, `limit`, return type exact; `view` (refinement) and the rejection (`errors`) are **GAPs**, so Eval reports those two items **UNKNOWN** unless the owner approves them as deliberate differences (then CONDITIONAL PASS with the premise id). Never an unqualified PASS for them | rules: yes at component level (flat contract, no `through` match); operation level and conformity: **no** (S5, S6, S8) |
+| **UNAUTHORIZED** | `dom` (`studio-dom.ts`, flat component `STUDIO-DOM` with `requires: []`) imports `fetchMapPage` | `STUDIO-COMPLETE-REQUIRES` **FAIL**: violation `Unrequired` with `source_component = dom`, `target_component = studio-api`, `has_grant = false`, `symbol = fetchMapPage`, `cited` (source module, target module, import fact, evidence id of the import site). `STUDIO-INTERFACE-BOUNDARY` stays PASS (the symbol is published). Reason: no grant | component level: **yes** (the flat contract decides it today); with `through` and ports: **no** (S6) |
+| **TYPE MISMATCH (a)** | a consumer passes a `number` for `parent` | the TypeScript compiler rejects it (`tsc`). **Stays unsupported by the contract**: no rule kind of the 13 checks call arguments, and AD-3247 refuses a rule that cannot be decided; the contract states the type, `tsc` enforces it | unsupported |
+| **TYPE MISMATCH (b)** | a consumer reads `page.coarse`, a member that is not declared | `tsc` rejects it too. In the contract: a `uses` entry that names an undeclared member is refused (SM15, MP01, today, reference model). The observed read of a member that `uses` does not list is a violation of the new rule X6 (**needs the owner's approval**) | contract level: reference model only; observed read: **no** (S8) |
+| **MISSING EVIDENCE** | the TypeScript collector publishes no signature for `fetchMapPage` | the signature conformity item is **UNKNOWN** with reason "signature not collected" (a coverage gap), **never PASS**. The grant rules still decide the import edge | **no** (S8 and the collector); the generic gap mechanism (`Reason`, UNKNOWN) exists in Eval |
+
+## 9. What the contract says that no reader checks yet
+
+Directory ownership of `studio-api`, `workspace`, `studio-model` (S5; the files sit in `studio/src`, not in folders: O2). The grant `through: ["map.fetchMapPage"]`, the type-only grants and the 13 `uses` members (S6). The explicit bindings (S7; NOT VERIFIED that the TypeScript collector publishes these exports). Field and signature conformity, the refinement of `view`, `async` and `errors` (S8). The link from `fetchMapPage` to `request("map")` to `query(operation="map")`: a window. Value constraints: only in code. Production gaps: `IMPLEMENTATION-PLAN.md` section 8.
+
+## 10. Relationships are derived, not stored (SPOT)
+
+| UML relationship | Derived from | Stored in the contract? |
 |---|---|---|
-| **L1** field **absent** versus present but **nullable** | **LOST** | below |
-| optional versus nullable **parameter** | partly: required-nullable is kept; omittable is lost (same cause L1) | `cursor: string \| null` is required and nullable → `optional<text>`, exact. An omittable parameter, `cursor?: string` (`fetchEvidence`, `studio-api.ts:194`) or `cursor?: string \| null` (`fetchAggregate`, `:391`), has the same contract form |
-| `Promise` result | kept: `async: true`; `returns` is the reply value | `studio-api.ts:381`; plain `text` for `parent` |
-| error path | kept without a separate list: `returns: result<MapResponse, text>`. Two rejection causes, one form: a bad HTTP reply (`throw new Error(await response.text())`, `studio-api.ts:22`; Python `ValueError` → 400 `Explorer map: invalid map view.`, `core_explorer_http.py:288`) and a reply that fails `isMapPage` (`throw new Error("Invalid map reply.")`, `studio-api.ts:383`) | the source type `Promise<MapResponse>` has no error, so the comparison reports a **GAP**, never a match |
-| enumeration `view` | kept: `MapView` with the 4 values that the server accepts (`explorer_map_layout.py:36`: `{"components","modules","hierarchy","contents"}`, else `ValueError("invalid map view")`) | the source type is `string`: GAP (a refinement that no TypeScript type states) |
-| arrays, nested records, maps | kept: `list`, record in record in record (`StudioCoverage` → `CoveragePart` → `CoverageFacts`), `map<text, integer>` | `studio-model.ts:93-101` (`StudioCoverage`) |
-| `Record<ScopeClass, ScopeCounts>` | kept **exactly** by a record with the 4 keys (all required: `isMapPage` checks all four, `studio-api.ts:365-367`); `map<…>` would say "any subset", so the record is the right form | no change needed |
-| intersection `MapEdge = StudioEdge & {…}`, inline anonymous records | expressible by flattening and naming; costs duplicated fields; no semantic loss | `studio-model.ts` `MapEdge`, `StudioCoverage.parts` |
-| **L2** value constraints: `limit` in 1..200, text up to 4096, cursor `^[0-9a-f]{64}:[0-9]+$`, cross-field `scope_complete === (next_cursor === null)`, `items.length <= limit` | **not expressible**; stay in code | `explorer_source.py:35-41,99-103`; `studio-api.ts:355,369-378` |
-| **L3** the operation name selects the reply type | not declarable: `request("map", …)` and `query(…, operation="map", …)` dispatch on a string; by the model that is a **window** (a string-driven branch), approved or turned into a door, not described by a type | `studio-api.ts:382`, `explorer_queries.py:305` |
+| containment, parent | the directory tree | **no** (`parent`, `path` are refused keys) |
+| ownership of code | the directory and the manifests | **no** |
+| publication (`publishes`) | the contract's own `provides`, `types`, `constants`, `modules` (the authorized set) | **no** (`publishes` is not a key; the schema refuses it) |
+| reference from a signature or field to a type | the type names inside `signature` and `fields` (SM6 resolves them) | **no** (the name inside the signature is the declaration, not a separate edge) |
+| observed import, call, relationship, count, graph property | collector facts and Model | **no** |
+| intended use (a grant) | – | yes: authorization is **intent** |
+Check on all 5 example trees (`evidence/scripts/spot_check.py`, `evidence/spot-check.json`): **0 derived keys** stored, **0 type names declared in two components**. A type is defined once at its owner and referenced as `component.Name`. No `provides` entry only restates a type reference: an operation entry states a callable and its authorized shape. A grant is written by a person as authorization; **no part of this proposal generates a grant, `through` or `uses` from observed imports or reads**. The `uses` lists of the examples were written by reading the cited lines to make a realistic example; in production they are the authorization the architect writes, and the check compares observed use **against** them (S8), never the reverse.
 
-### L1: the lost distinction (defect candidate; nothing changed)
+## 11. Exported symbols are an inventory, not the authorized API
 
-- **What is lost:** the contract writes "the key may be absent" and "the value may be null" in one form, `optional<T>`. The sources keep four states: required; required but nullable; omittable; omittable and nullable.
-- **Fields in `MapResponse` (7 of 20 use `optional`, 3 different states):** `next_cursor` and `total` are **required, nullable** (Python always sets them: `explorer_map.py:338`, `explorer_map_layout.py:99`; TS `string | null`, `number | null`). `module_overview` and `scope_truncated` are **omittable** (TS `?:`). `coverage`, `module_total` and `declared_uml` are **omittable and nullable** (TS `?: … | null`). Python has the same four states in its own type: `_MapLayout.module_total: int | None` (required, nullable) versus `coarse: NotRequired[bool]` and `scope_truncated: NotRequired[bool]` (`explorer_map_nodes.py:44`). In the contract both read `optional<…>`.
-- **Why it matters:** the client rejects a reply whose `next_cursor` is absent but accepts a reply without `module_overview`. The contract cannot tell the two apart, so a check could not either. It also hides a source disagreement: TypeScript declares `module_overview?` and `module_total?` omittable, but Python always sets them (`explorer_map_layout.py:95-96`, `explorer_hierarchy.py:318-319`); Python also sends `coarse` (`explorer_hierarchy.py:321`), which `MapResponse` does not declare.
-- **Smallest grammar change (not applied):** one optional boolean `omittable` on a record field and on a parameter (default `false`: the key or argument must be present). `optional<T>` keeps its meaning "the value may be null". Mapping: TypeScript `?` ↔ `omittable`, `| null` ↔ `optional`; Python `NotRequired` ↔ `omittable`, `| None` ↔ `optional`. One key, two places, no new type form. It changes hashed files (`contract.schema.json`, the Rust reader types, the examples), so it needs a recorded decision and the owner's approval (`GRAMMAR-FREEZE.md` section 3). Without it S8 can report only a GAP for each of these 7 fields.
+The observed public surface is **compared** with the contract's provided interface, never copied into it. Check on Eval (rustdoc of `a2deb2e0b`, root exports against `examples/minimal`):
 
-## 4. Expressed in the contract but checked by no reader yet
+Derived keys stored in any example file: **0**. Type names declared in two components of one tree: **0**.
 
-| Part of the example | Needs | Today |
+Eval, root exports (rustdoc, a2deb2e0b) against the example: functions exported 10, provided 8; types exported 35, provided (current) 35.
+
+| Class | Items | Report |
 |---|---|---|
-| Directory ownership of `studio-api`, `workspace`, `studio-model` | S5 (Model) and the ownership decision O2: the files sit in `studio/src`, not in folders | not checked |
-| Grant with `through: ["map.fetchMapPage"]`; the type-only grant `through: []`; the need | S6 (Eval): the TypeScript import of `studio-api` by `map-scope.ts`, and the type import of `studio-model` | not checked |
-| `uses` of `MapResponse` (11 members read by `map-scope.ts`) | S6 and the type comparison S8: observed member use against `uses` | not checked; `map-scope.ts` also builds `{...scope, next_cursor: null, scope_complete: true}` |
-| Explicit bindings (`fetchMapPage`, the types) | S7 (SM14): the collector must see the TypeScript exports | NOT VERIFIED that the TypeScript collector publishes them |
-| Signature and field types against the source | S8: `parent`, `cursor`, `limit` exact; `view` and the result are GAPs; fields exact only for the 13 non-optional ones, the 7 `optional` fields are GAPs until L1 is decided | partly: `evidence/map-page-fields.md` is a text comparison, not S8 |
-| `async` and the error element | S8: the source has `Promise<MapResponse>` and no error | GAP |
-| The link from `fetchMapPage` to `request("map")` to Python `query(operation="map")` | not declarable (L3): a window | coverage gap |
-| Value constraints and cross-field invariants (L2) | no reader can check them; they stay in `isMapPage` and `_number`, `_text` | in code only |
+| function exported, **not provided** | `evaluate`, `evaluate_tree` | **observed, unauthorized**: listed as an unprovided export; a use of it is a violation (`PrivateImport`) |
+| operation provided, **not exported** | – | a claim without a symbol: FAIL if built (SM14, S7), UNKNOWN if the collector has no export evidence, allowed only with `lifecycle: planned` |
+| type exported, **not provided** | `ScopeComplete`, `Verdict` | observed, unauthorized |
+| type provided, **not exported** at the crate root | `HygieneRows`, `UnusedItem` | a claim without a root symbol: reported (the type may be reachable only through another item) |
 
-Production gaps stay as in `IMPLEMENTATION-PLAN.md` section 8.
+Equal counts do not mean equal sets: 35 types are exported and 35 are provided, but 2 exported types are not provided and 2 provided types are not exported at the crate root. The existing rule kind `unused_public` asks a different question (a public item with no user) and does not copy anything. No rule and no example generates the provided list from the export list.
+
+## 12. TypeScript evidence assumed by the examples
+
+A checker must treat these differently (the evidence classes exist in FACTS `TypeShape`: `Unannotated`, `Annotated`, `Named` with `Binding` builtin, defined, imported or unproven; `studio/src/type-shape.ts:2-47`).
+
+| TypeScript symbol | The contract assumes | Evidence the checker needs | Checker result without it |
+|---|---|---|---|
+| `fetchMapPage` parameters (`studio-api.ts:381`) | `text`, `MapView` (refinement), `optional<text>`, `number` | **written annotation**, resolved builtins | exact; the refinement is a GAP |
+| `fetchMapPage` result | `MapResponse` | **written annotation** `Promise<MapResponse>`; named type, **import resolved** (`studio-model.ts`) | exact |
+| rejection (`errors: [text]`) | text | none: a `throw` is not in the type | GAP |
+| the 20 fields of `MapResponse` | as declared | **written annotations** in an interface (`studio-model.ts:120-141`); `TypeShape` imported from `type-shape.js`, resolved | exact (optionality needs the collector to report `?` and `\| null`: NOT VERIFIED) |
+| `useDesignScope` result (`use-design-scope.ts:16`) | opaque `DesignScope` | **compiler-inferred** (no written return type) | UNKNOWN unless compiler evidence exists |
+| `derivedInterfaceId` result | `text` | written alias `DerivedInterfaceId` (template-literal type), resolved but not equal to `string` | refinement GAP |
+| `layout` (`whiteboard/layout.ts:9`) | `async`, `ElkNode` to `ElkNode` | written, in a global `Window` interface; `ElkNode` from the external package `elkjs`: **unresolved to a contract component** | name only: GAP on identity |
+| `request` (client side of `api_request`) | reply `Row`, rejection `text` | written but `Promise<unknown>` | GAP |
+The grammar can already say this: the contract states the type the architect authorizes; the **evidence class belongs to the observation**, so no field or rule is added and this is **not a defect candidate**. The Data owner's open decision (written annotation versus compiler-inferred type) changes only the checker's evidence policy: a written, resolved type is compared exactly; a written but unresolved type is compared by name; an inferred type is compared only when compiler evidence exists, otherwise UNKNOWN; no evidence is UNKNOWN, never PASS.

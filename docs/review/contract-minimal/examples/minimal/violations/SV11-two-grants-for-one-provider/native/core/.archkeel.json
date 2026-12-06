@@ -34,31 +34,5 @@
       "through": ["ruling.render_ruling"]
     },
     {"component": "model", "rationale": "again"}
-  ],
-  "required_interfaces": [
-    {
-      "provider": "eval",
-      "interface": "verification",
-      "operations": ["evaluate_verification", "decide_run", "decide_system"],
-      "rationale": "The run needs the rule rows, the run decision and the system verdict."
-    },
-    {
-      "provider": "eval",
-      "interface": "premises",
-      "operations": ["decide_reach", "static_serving"],
-      "rationale": "The run needs the reach of the trojan horses and the static serving root."
-    },
-    {
-      "provider": "eval",
-      "interface": "rules",
-      "operations": ["contract_hygiene", "rule_window_kinds"],
-      "rationale": "The run publishes hygiene findings and the windows of each rule kind."
-    },
-    {
-      "provider": "report",
-      "interface": "ruling",
-      "operations": ["render_ruling"],
-      "rationale": "The run writes the ruling through the report."
-    }
   ]
 }

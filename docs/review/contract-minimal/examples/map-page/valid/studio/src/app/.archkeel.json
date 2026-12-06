@@ -7,7 +7,7 @@
     {"component": "studio-api", "rationale": "Fetch one page of the map.", "through": ["map.fetchMapPage"]},
     {
       "component": "studio-model",
-      "rationale": "Name the map records; read the counters and the cursor of a page.",
+      "rationale": "Name the map records; read the counters, the cursor and the ids of a page (map-scope.ts:14-34).",
       "through": [],
       "uses": [
         {
@@ -25,16 +25,10 @@
             "next_cursor",
             "scope_complete"
           ]
-        }
+        },
+        {"type": "StudioItem", "members": ["id"]},
+        {"type": "MapEdge", "members": ["id"]}
       ]
-    }
-  ],
-  "required_interfaces": [
-    {
-      "provider": "studio-api",
-      "interface": "map",
-      "operations": ["fetchMapPage"],
-      "rationale": "The scope loader fetches pages of 200 until the cursor is null."
     }
   ]
 }

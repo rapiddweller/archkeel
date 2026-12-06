@@ -1,5 +1,5 @@
 {
- "files": 5,
+ "files": 7,
  "schema_errors": [],
  "semantic": [],
  "rust_reader": {
@@ -7,13 +7,69 @@
   "studio/src/studio-model/.archkeel.json": "ok",
   "studio/src/studio-api/.archkeel.json": "ok",
   "studio/src/app/.archkeel.json": "ok",
-  "src/archkeel/query/.archkeel.json": "ok"
+  "native/facts/.archkeel.json": "ok",
+  "src/archkeel/query/.archkeel.json": "ok",
+  "src/archkeel/store/.archkeel.json": "ok"
  },
- "bytes": {
-  ".archkeel.json": 522,
-  "studio/src/studio-model/.archkeel.json": 4879,
-  "studio/src/studio-api/.archkeel.json": 919,
-  "studio/src/app/.archkeel.json": 1092,
-  "src/archkeel/query/.archkeel.json": 954
- }
+ "negative": [
+  {
+   "id": "MP01-uses-a-member-that-is-not-declared",
+   "structural": [],
+   "semantic_new": [
+    [
+     "ERROR",
+     "SM15"
+    ]
+   ]
+  },
+  {
+   "id": "MP02-rejection-written-as-a-returned-result",
+   "structural": [],
+   "semantic_new": [
+    [
+     "ERROR",
+     "SM7"
+    ]
+   ]
+  },
+  {
+   "id": "MP03-omittable-is-not-a-boolean",
+   "structural": [
+    [
+     "oneOf",
+     "{'kind': 'record', 'name': 'MapResponse', 'fields': [{'name': 'snapsho"
+    ]
+   ],
+   "semantic_new": []
+  },
+  {
+   "id": "MP04-parent-declared-as-number",
+   "structural": [],
+   "semantic_new": [
+    [
+     "ERROR",
+     "SM6"
+    ]
+   ]
+  }
+ ],
+ "types_declared": 31,
+ "fields_of_MapResponse": 20,
+ "opaque_or_lost": [
+  {
+   "context": "StudioItem planned",
+   "source": "boolean | string[] | null",
+   "why": "a union of different kinds of type (here: boolean, list and null)"
+  },
+  {
+   "context": "MapEdge provenance",
+   "source": "\"observed\" | { kind: \"declared\"; document: string; contract_digest: string; declaration_id",
+   "why": "internally tagged sum: the tag key `kind` is not part of the contract (wire encoding of an enumeration)"
+  },
+  {
+   "context": "MapEdge source_file",
+   "source": "{ kind: \"observed\"; id: string } | { kind: \"not_observed\" | \"ambiguous\" }",
+   "why": "internally tagged sum: the tag key `kind` is not part of the contract (wire encoding of an enumeration)"
+  }
+ ]
 }

@@ -68,12 +68,6 @@
           "$ref": "#/$defs/Grant"
         }
       },
-      "required_interfaces": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/Need"
-        }
-      },
       "scan": {
         "$ref": "#/$defs/Scan"
       },
@@ -202,6 +196,10 @@
           },
           "type": {
             "$ref": "#/$defs/TypeExpr"
+          },
+          "omittable": {
+            "description": "`true`: the argument may be left out. Default: it must be given. `optional<T>` stays \"the value may be null\".",
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -439,6 +437,10 @@
           },
           "type": {
             "$ref": "#/$defs/TypeExpr"
+          },
+          "omittable": {
+            "description": "`true`: the key may be absent. Default: it must be present. `optional<T>` stays \"the value may be null\".",
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -524,6 +526,10 @@
           "decided_by": {
             "$ref": "#/$defs/DecidedBy"
           },
+          "lifecycle": {
+            "description": "`planned`: an intended use that is not yet in code (this replaces a separate list of needs; observed use is measured).",
+            "$ref": "#/$defs/Lifecycle"
+          },
           "through": {
             "description": "Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.",
             "type": "array",
@@ -578,41 +584,6 @@
         "required": [
           "type",
           "members"
-        ]
-      },
-      "Need": {
-        "type": "object",
-        "properties": {
-          "provider": {
-            "$ref": "#/$defs/Slug"
-          },
-          "interface": {
-            "$ref": "#/$defs/Slug"
-          },
-          "modules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/ModulePath"
-            },
-            "minItems": 1,
-            "uniqueItems": true
-          },
-          "operations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/Name"
-            },
-            "minItems": 1,
-            "uniqueItems": true
-          },
-          "rationale": {
-            "$ref": "#/$defs/Text"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "provider",
-          "rationale"
         ]
       },
       "Scan": {
@@ -728,12 +699,6 @@
         "type": "array",
         "items": {
           "$ref": "#/$defs/Grant"
-        }
-      },
-      "required_interfaces": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/Need"
         }
       }
     },
@@ -855,6 +820,10 @@
           },
           "type": {
             "$ref": "#/$defs/TypeExpr"
+          },
+          "omittable": {
+            "description": "`true`: the argument may be left out. Default: it must be given. `optional<T>` stays \"the value may be null\".",
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -1092,6 +1061,10 @@
           },
           "type": {
             "$ref": "#/$defs/TypeExpr"
+          },
+          "omittable": {
+            "description": "`true`: the key may be absent. Default: it must be present. `optional<T>` stays \"the value may be null\".",
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -1177,6 +1150,10 @@
           "decided_by": {
             "$ref": "#/$defs/DecidedBy"
           },
+          "lifecycle": {
+            "description": "`planned`: an intended use that is not yet in code (this replaces a separate list of needs; observed use is measured).",
+            "$ref": "#/$defs/Lifecycle"
+          },
           "through": {
             "description": "Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.",
             "type": "array",
@@ -1231,41 +1208,6 @@
         "required": [
           "type",
           "members"
-        ]
-      },
-      "Need": {
-        "type": "object",
-        "properties": {
-          "provider": {
-            "$ref": "#/$defs/Slug"
-          },
-          "interface": {
-            "$ref": "#/$defs/Slug"
-          },
-          "modules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/ModulePath"
-            },
-            "minItems": 1,
-            "uniqueItems": true
-          },
-          "operations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/Name"
-            },
-            "minItems": 1,
-            "uniqueItems": true
-          },
-          "rationale": {
-            "$ref": "#/$defs/Text"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "provider",
-          "rationale"
         ]
       }
     }

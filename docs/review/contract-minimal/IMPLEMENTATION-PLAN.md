@@ -12,7 +12,7 @@ REVIEW ONLY. Not for merge. **Nothing is implemented.** The owner's freeze recom
 
 **Path:** Contract → Ownership → Model → Eval → published result, on ArchKeel's own boundary **Core → Eval** (crate level; no internal part involved).
 
-**Valid example (must PASS).** Tree: `native/core/.archkeel.json` (grant to `eval`, `through: ["verification.decide_system"]`, a need for it) and `native/eval/.archkeel.json` (provides `verification.decide_system`), plus the root with `complete_requires` and `interface_boundary` (the real rule kinds, `NATIVE-REQUIRES-COMPLETE`, `NATIVE-INTERFACE-BOUNDARY`). Core's real call `archkeel_eval::decide_system` (`core/src/system.rs:58`) is a published door under a grant.
+**Valid example (must PASS).** Tree: `native/core/.archkeel.json` (grant to `eval`, `through: ["verification.decide_system"]`) and `native/eval/.archkeel.json` (provides `verification.decide_system`), plus the root with `complete_requires` and `interface_boundary` (the real rule kinds, `NATIVE-REQUIRES-COMPLETE`, `NATIVE-INTERFACE-BOUNDARY`). Core's real call `archkeel_eval::decide_system` (`core/src/system.rs:58`) is a published door under a grant.
 Result the clients show (CLI `archkeel validate --json` and the Studio rule page; I record the exact bytes at acceptance by running them, I do not state bytes now): run status PASS; both rules PASS; 0 violations; the rule rows name components `core` and `eval`; the contract revision is today's digest (no frame change).
 
 **Deliberate violation (must FAIL).** In a **scratch fixture copy**, not in `native/`: `core` calls the public but unpublished `archkeel_eval::evaluate` (a test API; `INTERFACE-INVENTORY.md` 3.3: public, no consumer, not in `provides`).
@@ -21,7 +21,7 @@ Result the clients show (CLI `archkeel validate --json` and the Studio rule page
 - **Result shown:** rule FAIL; violation `PrivateImport` with `id`, `rule`, `symbol = evaluate`, `source_component = core`, `target_component = eval`, and `cited` (`source_module`, `target_module`, `import` fact, evidence id of the import site); the reason is that the symbol is in no provided interface of `eval`.
 - **No PASS without evidence:** if the collector cannot see the call (a gap), the rule reads **UNKNOWN** with its `Reason` (cause "module-pair gaps that the contract does not allow", `model/src/causes.rs`), never PASS. A second fixture seeds that gap and must read UNKNOWN. A contract that Eval cannot read (a tree without the reader) must refuse or read UNKNOWN, never PASS.
 
-**Slices needed (minimal subset), in dependency order:** S1 (whole reader) → S2a (tree assembly, SM1 to SM5) → S3 (Core loads the tree for this scan) → S5a (ownership at crate level: option O1) → S6a (Eval reads grants and `provides` for `interface_boundary` and `complete_requires` only) → S9a (mini harness: flat versus tree on the valid and the violating fixture, same verdict and same violation list for the two rules).
+**Slices needed (minimal subset), in dependency order:** S1 (whole reader) → S2a (tree assembly, SM1 to SM3) → S3 (Core loads the tree for this scan) → S5a (ownership at crate level: option O1) → S6a (Eval reads grants and `provides` for `interface_boundary` and `complete_requires` only) → S9a (mini harness: flat versus tree on the valid and the violating fixture, same verdict and same violation list for the two rules).
 **Left out of M0:** S4 (writer, identities), S7 (SM14), S8 (signature and member comparison), the other 11 rule kinds, Report and Studio display changes, the 49 internal parts, the frame protocol (O3), repository settings (O1), superseding ADs (O2), the cross-part edge (O5). **Needs from the owner before M0 code:** approval of the freeze, of S1 to S3, and of option O4 = crate level (O1 in section 7; I recommend it).
 
 ## 3. Slices (full plan)
@@ -29,11 +29,11 @@ Result the clients show (CLI `archkeel validate --json` and the Studio rule page
 | # | Slice | Owner crate | Files | Size (est.) | First positive test | First negative test | Equality check | Depends on |
 |---|---|---|---|---|---|---|---|---|
 | S1 | Marker-6 reader: validating newtypes over the original predicates, typed rules and declarations, layout reader; schema generated | `contract` | new `node6/*.rs` | 700–1,000 | 31 valid example files read; generated schema bytes equal the frozen schema | 47 structural violations refused | 96-case parity: 88 equal, the 7 approved differences, 0 other | none |
-| S2 | Tree assembly and SM1–SM13, SM15–SM17 (M0 needs SM1–SM5 only: **S2a**) | `contract` | `policy/directory_tree.rs` neighbor, `semantic.rs` | 600–900 | valid trees: 0 errors | 34 semantic violations under their codes | Rust result equals `semantic_check.py`; marker-5 assembly unchanged | S1 |
+| S2 | Tree assembly and SM1–SM3, SM6–SM13, SM15–SM17 (SM4, SM5 retired with the need list; M0: **S2a** = SM1–SM3) | `contract` | `policy/directory_tree.rs` neighbor, `semantic.rs` | 600–900 | valid trees: 0 errors | 34 semantic violations under their codes | Rust result equals `semantic_check.py`; marker-5 assembly unchanged | S1 |
 | S3 | `contract_v2` reads marker 6; tree loaded in the scan path | `core` | `contract_operation.rs`, `contract.rs` | 200–350 | valid trees `completed` (today refused) | marker-5 node under the v6 reader refused | flat input: Core bytes equal on the 27 fixtures | S2 |
 | S4 | Writer and identities (document revision check, canonical authorization identity) | `contract` | `node_write.rs` successor | 400–600 | write then read gives the same node | stale revision refused; moved node changes the identity | `layout_digest.py` 10 checks in Rust | S2 |
 | S5 | **Model reads the directory contract** (M0: **S5a**, crate level) | `model` | `ownership.rs`, `tree.rs` | 400–700 | 599 modules get the flat owner | module claimed twice is `ambiguous` | per-module owner equal | S3, **O4** |
-| S6 | **Eval reads the directory contract** (M0: **S6a**, two rules) | `eval` | `requires.rs`, `published.rs`, `provider_door.rs`, `interface_lifecycle.rs` | 600–1,000 | 5 product controls: flat verdicts | missing grant, member not in `uses`, port under restricted grant refused by the stated rule | per-rule verdict and violation list equal | S5 |
+| S6 | **Eval reads the directory contract** (M0: **S6a**, two rules) | `eval` | `requires.rs`, `published.rs`, `provider_door.rs`, `interface_lifecycle.rs` | 600–1,000 | 5 product controls: flat verdicts | the acceptance cases of `MAP-PAGE.md` section 8: missing grant, member not in `uses`, port under a restricted grant, refused by the stated rule (the contract-only need checks were removed with the need list) | per-rule verdict and violation list equal | S5 |
 | S7 | **SM14** bindings and module ports against collected facts | `eval` (+`model`) | `bindings.rs` | 400–600 | 1,364 item and 34 module entries of the flat `public` lists found | binding equal to derived; module path as item; HTTP route → coverage gap | `public` derived from the tree equals the flat list on `native/` | S5 |
 | S8 | **Signature and member comparison with the GAP rule — a PREREQUISITE of S9** | `model` + `eval` | `shape_compare.rs` | 500–800 | the 52 exact examples match | the 5 negative controls: MISMATCH or GAP | `sigcheck.py` and Rust agree on all 79 items | S6 |
 | S9 | CT1 harness and cutover | `core` tests, gate config | harness; gate parts | 300–500 | CT1 passes on `native/` | a seeded divergence fails CT1 | the slice is the check | S3, S5, S6, S7, **S8** |
@@ -115,7 +115,7 @@ flowchart TD
 | 1 | Core refuses marker 6 | S3 | **partly**: for the Core → Eval trees only |
 | 2 | Model and Eval read no directory node | S5, S6 | **partly**: ownership at crate level; two rules |
 | 3 | SM14 does not exist | S7 | no |
-| 4 | SM1–SM13, SM15–SM17 only in the Python reference model | S2 | **partly**: SM1–SM5 |
+| 4 | SM1–SM3, SM6–SM13, SM15–SM17 only in the Python reference model | S2 | **partly**: SM1–SM3 |
 | 5 | Members and signatures not compared with observed use; GAP → UNKNOWN | S8 | no |
 | 6 | Cross-part check (Studio → Python) does not exist | O5 | no |
 | 7 | Canonical authorization identity and writer revision check do not exist | S4 | no |

@@ -147,7 +147,13 @@ pub struct ResultOf { pub result: (Box<TypeExpr>, Box<TypeExpr>) }
 pub struct Tuple { pub tuple: Seq<TypeExpr, 2, false> }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]
-pub struct Parameter { pub name: Name, #[serde(rename = "type")] pub ty: TypeExpr }
+pub struct Parameter {
+    pub name: Name,
+    #[serde(rename = "type")] pub ty: TypeExpr,
+    /// `true`: the argument may be left out. Default: it must be given. `optional<T>` stays "the value may be null".
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "bool")]
+    pub omittable: Option<bool>,
+}
 
 /// Both keys or none: a half signature cannot be written.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]
@@ -175,7 +181,13 @@ pub struct Operation {
 pub struct Interface { pub id: Slug, pub operations: Seq<Operation, 1, false> }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]
-pub struct Field { pub name: Name, #[serde(rename = "type")] pub ty: TypeExpr }
+pub struct Field {
+    pub name: Name,
+    #[serde(rename = "type")] pub ty: TypeExpr,
+    /// `true`: the key may be absent. Default: it must be present. `optional<T>` stays "the value may be null".
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "bool")]
+    pub omittable: Option<bool>,
+}
 
 /// One value of an enumeration: a bare name, or a name that carries fields (a sum type; a tuple payload is one field named `value`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -226,6 +238,9 @@ pub struct Grant {
     pub rationale: Text,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "DecidedBy")]
     pub decided_by: Option<DecidedBy>,
+    /// `planned`: an intended use that is not yet in code (this replaces a separate list of needs; observed use is measured).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")]
+    pub lifecycle: Option<Lifecycle>,
     /// Narrows operations only. `[]` is a type-only grant: no operation is reachable. When present, module ports stay closed unless `modules` lists them.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<OperationRef, 0, true>")]
     pub through: Option<Seq<OperationRef, 0, true>>,
@@ -233,18 +248,6 @@ pub struct Grant {
     pub modules: Option<Seq<ModulePath, 1, true>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Use, 1, false>")]
     pub uses: Option<Seq<Use, 1, false>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]
-pub struct Need {
-    pub provider: Slug,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Slug")]
-    pub interface: Option<Slug>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<ModulePath, 1, true>")]
-    pub modules: Option<Seq<ModulePath, 1, true>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<Name, 1, true>")]
-    pub operations: Option<Seq<Name, 1, true>>,
-    pub rationale: Text,
 }
 
 /// The measuring area. It is not ownership. `language` is any text: the collector checks its vocabulary (scan_scope.rs).
@@ -327,8 +330,6 @@ macro_rules! node {
             pub decided_by: Option<DecidedBy>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<Grant>")]
             pub requires: Option<Vec<Grant>>,
-            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<Need>")]
-            pub required_interfaces: Option<Vec<Need>>,
             $($extra)*
         }
     };

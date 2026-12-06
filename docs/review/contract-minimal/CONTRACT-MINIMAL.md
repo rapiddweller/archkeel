@@ -1,7 +1,7 @@
-# CONTRACT-MINIMAL: the grammar of marker `archkeel-contract-6` (revision 5)
+# CONTRACT-MINIMAL: the grammar of marker `archkeel-contract-6` (revision 6, corrected grammar for approval)
 
 REVIEW ONLY. Review artifact, not for merge. Proposal only: no production grammar, Rust, Studio or setting is changed.
-Revision 5 applies the owner's final corrections (HTTP interface from Studio to the Python shell, one lifecycle state, typed variants, members, module ports, identity with paths, example-versus-source check). Revision 4 followed the independent review (comment 7453576593) and the owner qualifications. Marker 6 is a **breaking** change: Core refuses marker 6 today (`examples/CORE-PROOF.json`). The statement "additive" of revision 3 (REMAINING-DECISIONS item 12) is withdrawn.
+Revision 6 (contract closure): `omittable` on a record field and a parameter (nullable versus absent); the need list `required_interfaces` is **removed** (derivable from observed use; SPOT); the error model separates `errors` (raise or reject) from `result` (a returned value); `lifecycle` on a grant. See `MAP-PAGE.md`. Revision 5 applied the owner's final corrections (HTTP interface from Studio to the Python shell, one lifecycle state, typed variants, members, module ports, identity with paths, example-versus-source check). Revision 4 followed the independent review (comment 7453576593) and the owner qualifications. Marker 6 is a **breaking** change: Core refuses marker 6 today (`examples/CORE-PROOF.json`). The statement "additive" of revision 3 (REMAINING-DECISIONS item 12) is withdrawn.
 Authority: the Rust types in `evidence/grammar-v6/src/main.rs` read the files and generate `contract.schema.json`. Rules and declarations come from today's `archkeel_contract` crate (SCHEMA-AUTHORITY.md).
 
 ## 1. Final field inventory
@@ -18,13 +18,13 @@ Owner = who writes the field. Consumer = the code that reads it **in the proposa
 | `lifecycle` | `planned` on a component, operation, type or constant: declared, not yet in code; absent = built. One declaration, one state | author | `component.rs:57-65`, interface lifecycle | optional | S, M (SM17) |
 | `decided_by` | `architect` or `agent` (a record, not proof) | author | display | optional | S |
 | `provides[]` | interfaces: `id`, `operations[]` | provider | Eval (`interface_boundary`), consumers | optional | S, M (SM1) |
-| operation | `name` (the code name), `signature {parameters[{name,type}], returns}` (both or none), `errors`, `binding`, `lifecycle`, `async` | provider | consumers, Eval | `name` required | S, M (SM1, SM6, SM7), C (SM14) |
-| `types[]` | `record` (fields) / `enumeration` (values; a value can carry typed fields) / `opaque`; `name`, `binding`, `lifecycle`, **`methods[]`** | provider | consumers | optional | S, M (SM1, SM6, SM11) |
+| operation | `name` (the code name), `signature {parameters[{name,type,omittable}], returns}` (both or none), `errors` (raised or rejected, never returned), `binding`, `lifecycle`, `async` | provider | consumers, Eval | `name` required | S, M (SM1, SM6, SM7), C (SM14) |
+| `types[]` | `record` (fields, each with optional `omittable`: the key may be absent) / `enumeration` (values; a value can carry typed fields) / `opaque`; `name`, `binding`, `lifecycle`, **`methods[]`** | provider | consumers | optional | S, M (SM1, SM6, SM11) |
 | `methods[]` | **the operation model again**: `name`, `signature`, `errors`, `async`, `lifecycle`, `binding`. No second model for methods | provider | consumers named in `uses` | optional | S, M |
 | `constants[]` | authorized values: `name`, `type`, `binding`, `lifecycle` | provider | consumers | optional | S, M, C |
 | `modules[]` | whole-module ports (module path, no colon) | provider | consumers (TypeScript, browser) | optional | S, M (SM16), C |
-| `requires[]` | **one grant per provider**: `component`, `rationale`, `through` (operations; `[]` = type-only grant), `modules` (ports), `uses` (`{type, members[]}`), `decided_by` | consumer | Eval (`complete_requires`), Studio | optional | S, M (SM2, SM3, SM15, SM16), E |
-| `required_interfaces[]` | a need: `provider`, `interface` and/or `modules`, `operations`, `rationale`. Grants nothing | consumer | SM5 compares it with the grant | optional | S, M (SM4, SM5, SM16) |
+| `requires[]` | **one grant per provider**: `component`, `rationale`, `through` (operations; `[]` = type-only grant), `modules` (ports), `uses` (`{type, members[]}`), `lifecycle` (`planned` = an intended use), `decided_by` | consumer | Eval (`complete_requires`), Studio | optional | S, M (SM2, SM3, SM15, SM16), E (observed use against the grant) |
+| ~~`required_interfaces[]`~~ | **removed**: a need is derivable from observed use (`complete_requires`, S6); an intended use not yet in code is a grant with `lifecycle: planned` | – | – | – | – |
 | `scan` | measuring area: `language`, `roots[]`, `namespace` (any string), `tsconfig`. **Root only; one language** | author | collector | optional | S; vocabulary: collector |
 | `rules[]` | the 13 existing kinds, typed; head `id, kind, rationale, provenance, decided_by` | author | Eval | optional (root) | S (the typed definitions of `archkeel_contract`) |
 | `declarations` | window approvals, premises, budgets, reach, public API, module object grants: as today | author | Eval, Core | optional (root) | S |
@@ -55,15 +55,15 @@ One grant per provider (SM2). The provider decides what it publishes; the consum
 
 Members: a **method** is listed in the type's `methods`; a **field** is a field of a `record`; a **variant** is a value of an `enumeration`. `uses` lists only members that the provider type declares, and each type once. Constants are authorized by the provider's `constants[]` and read through the grant; they have no members.
 
-**A type-only grant** (a consumer holds a provider's types and no operation): `{"component": "model", "rationale": "…", "through": []}`. Valid: `native/report/.archkeel.json` has it for `model`. Negative (SV26): the same `through: []` on the grant to `eval` while the need names `rules.shape` → SM5, the grant does not reach the operation.
+**A type-only grant** (a consumer holds a provider's types and no operation): `{"component": "model", "rationale": "…", "through": []}`. Valid: `native/report/.archkeel.json` has it for `model`. Negative: the same `through: []` on the grant to `eval` while a consumer calls `rules.shape` is a violation of `complete_requires` measured by Eval (S6): an acceptance case, not a contract-only check (`MAP-PAGE.md` section 8).
 The rule for module ports is stated once, in the table above: **a port never bypasses a restricted `through`.**
 
 Examples (`examples/minimal`, files `native/report/.archkeel.json` and `native/core/.archkeel.json`):
 - `report` has `through: ["rules.shape"]`: it may call `shape`; it may not call `decide_run`.
 - `report` may name every Eval type. For `Outcome` it lists `uses: [{"type": "Outcome", "members": ["rule", "result", "gap", "decision", "violations", "declared_reach", "kind"]}]`. `Outcome` also has the method `unused_allowances` (its signature is `impl Iterator`, so it stays undeclared: a coverage gap); `report` does not list it, so `report` may not call it. `core` lists exactly that one (`core/src/hygiene.rs:182`). Methods are declared with the operation model, from the real signatures (`evidence/scripts/gen_methods.py`).
 - `report` names `RunPass` and `RejectedApproval` with no `uses` entry: it may pass them on and use no member (the code does only that, INTERFACE-INVENTORY.md section 7).
-- Module port (`examples/studio`): `studio-shell` has `through: ["interface.derivedInterfaceId"]` to `design-interface` and lists the module port in `modules`. Without that list the need of the port fails (violation SU04).
-Negative cases: SV21 member not declared; SV22 type not in the provider; SV23 type listed twice; SU04 module port with a restricted grant and no `modules`; SU05 a port the provider does not declare; ST39 to ST44 malformed `uses`.
+- Module port (`examples/studio`): `studio-shell` has `through: ["interface.derivedInterfaceId"]` to `design-interface` and lists the module port in `modules`. Without that list an observed import of the port is a violation measured by Eval (S6); the contract-only check SU04 existed only because of the removed need list.
+Negative cases: SV21 member not declared; SV22 type not in the provider; SV23 type listed twice; SU05 a port the provider does not declare; ST39 to ST44 malformed `uses`.
 The use is **measured**, not declared: `uses` states what the consumer may use. Eval compares it with the observed use (not built; ENFORCEMENT-MATRIX.md). A member listed in `uses` was taken from the cited read lines (INTERFACE-INVENTORY.md section 7); where I could not see the exact members (for example the fields of `UnusedItem`), the entry lists all declared members and says so there.
 
 ## 4. Types: the minimum (owner qualifications 6 and 10)
@@ -86,14 +86,14 @@ An operation without a `signature` is **undeclared**. That is a coverage gap. Th
 A signature is both keys or none: `signature {parameters, returns}`. A half signature cannot be written (violation ST16).
 Enumeration variants carry **typed** fields: each field is `{name, type}`; the type is a reference in the same closed form. A variant field without `type` is refused (ST37); a type that does not resolve is refused by SM6 (SV20). `Violation` (14 variants) is the real case.
 
-**Asynchronous operations (owner correction 9).** `async: true` on an operation says the caller gets the reply later (a `Promise`, a future, an HTTP reply). `returns` is the type of the **reply value**, not of the promise. A failure is the second element of a `result` return type (HTTP: the body text of a 400 or 409 reply, `core_explorer_http.py:262-299`; `studio-api.ts:23` throws `Error(text)`). Example: `report-placement.layout.layout` (`Promise<ElkNode>`, `studio/src/whiteboard/layout.ts:9`) is `async` and returns `ElkNode`; `shell-http.http.api_request` is `async` and returns `result<Row, text>`. No promise type exists; none is needed.
+**Asynchronous operations (owner correction 9).** `async: true` on an operation says the caller gets the reply later (a `Promise`, a future, an HTTP reply). `returns` is the type of the **reply value**, not of the promise. A failure is **not** a returned `result`: the promise **rejects**, stated as `errors` (HTTP: the body text of a 400 or 409 reply, `core_explorer_http.py:262-299`; the client throws `Error(text)`, `studio-api.ts:22`). `result<T, E>` is only for a function that **returns** a Rust-style result. Example: `report-placement.layout.layout` (`Promise<ElkNode>`, `studio/src/whiteboard/layout.ts:9`) is `async` and returns `ElkNode`; `shell-http.http.api_request` is `async`, returns `Row` and has `errors: [text]`. No promise type exists; none is needed.
 
 ## 5. Structural and semantic checks stay apart
 
 | Test | What it checks | Where it lives |
 |---|---|---|
 | structural | keys, nesting, kinds, constraints on one file | the Rust reader; the schema is generated from the same types |
-| semantic SM1 to SM13, SM15 to SM17 | names unique, references resolve, grants and needs, types in scope, layout names a component | reference model `evidence/scripts/semantic_check.py`; product: Core |
+| semantic SM1 to SM13, SM15 to SM17 | names unique, references resolve, grants, types in scope, layout names a component | reference model `evidence/scripts/semantic_check.py`; product: Core |
 | semantic SM14 | bindings against the collected facts | Core only |
 
 The semantic test never runs the schema and gives no verdict word. Core's `eval` is the only producer of verdicts.
@@ -123,7 +123,7 @@ The id of a component is still independent of its folder name (Core accepts that
 A single node **cannot** mix languages: `scan` is root-only and holds one `language`. A system with several languages is a **composition of parts**, and this mechanism exists today:
 - `docs/architecture/architecture-system.json:5-75` lists the parts (`shell`, `core`, `studio`, `report-explorer`). Each part has its own `config`, e.g. `docs/architecture/shell.toml` (Python), `studio/archkeel.toml:3` (TypeScript), `docs/architecture/browser.toml`, `native/archkeel.toml` (Rust). Each config holds one `scan.language` and its own contract.
 - `architecture-system.json:76-84` lists the `interfaces` between parts: `id`, `source` part, `target` part, `schema`. One exists today (`core-frame-protocol`, shell to core). Core joins the parts in `native/core/src/system.rs:58-90` and reads the interfaces at `system.rs:397`.
-In marker 6 a part is one root `.archkeel.json` with one language. **The Studio→Python edge** crosses two parts: `studio` (TypeScript) and `shell` (Python). It is declared by a system interface `studio` → `shell` (not declared today: decision B8), and each part's tree states its half (`studio-api` the need, `shell-http` the interface). The edge is **not measured as an import**: the TypeScript collector sees the string-dispatched `fetch("/api/v1/" + operation)`, and the Python route is no public item. So it stays a coverage gap (Eval: UNKNOWN), never PASS. `examples/studio` puts both halves in one tree as an **illustrative union** to validate the grammar; in the composition each part has its own tree and a cross-part reference is resolved at system level (a check that does not exist yet).
+In marker 6 a part is one root `.archkeel.json` with one language. **The Studio→Python edge** crosses two parts: `studio` (TypeScript) and `shell` (Python). It is declared by a system interface `studio` → `shell` (not declared today: decision B8), and each part's tree states its half (`studio-api` the grant, `shell-http` the interface). The edge is **not measured as an import**: the TypeScript collector sees the string-dispatched `fetch("/api/v1/" + operation)`, and the Python route is no public item. So it stays a coverage gap (Eval: UNKNOWN), never PASS. `examples/studio` puts both halves in one tree as an **illustrative union** to validate the grammar; in the composition each part has its own tree and a cross-part reference is resolved at system level (a check that does not exist yet).
 
 ## 7. Reader and migration (owner correction 10)
 
@@ -137,12 +137,13 @@ Trees: `examples/minimal` (Root, Core, Eval, Report, owners; current Eval API pl
 
 | Test | Result |
 |---|---|
-| 1 structural, jsonschema | 31 valid files in 4 trees: 0 errors |
+| 1 structural, jsonschema | 38 valid files in 5 trees (minimal, studio, two slices, map-page): 0 errors |
 | 2 semantic reference model | 0 errors; 3 coverage notes in `examples/minimal` (`report.ruling.render_ruling`, `Outcome.unused_allowances`, `Inventory.violations`: no signature) |
-| 3 Rust reader | all 31 valid files read |
-| structural violations | 44 minimal + 3 studio: each fails for the stated field and keyword; the Rust reader refuses 47 of 47 |
-| semantic violations | 28 minimal + 6 studio: the schema accepts all 34 (it cannot state them); the reference model reports each under the stated SM code |
+| 3 Rust reader | all 38 valid files read |
+| structural violations | 45 minimal + 3 studio + 1 map-page: each fails for the stated field and keyword; the Rust reader refuses all 49 |
+| semantic violations | 23 minimal + 2 studio + 3 map-page: the schema accepts all 28 (it cannot state them); the reference model reports each under the stated SM code |
 | second validator `ajv` 8 | same results, and the same answer on 5 text probes |
+| compatibility with the frozen grammar (`compat_check.py`) | the 36 valid files of the frozen commit, minus the removed `required_interfaces`: 36 of 36 accepted by the new schema and the new Rust reader |
 | prebuilt Core | marker 6 refused (breaking); the part that exists today (marker 5, new keys removed) completes |
 | parity with today's parser | SCHEMA-AUTHORITY.md section 3: 96 cases, 88 equal, 7 deliberate differences, 0 unexplained |
 | example versus source (`evidence/sigcheck.md`, qualified identities) | 79 items at `a2deb2e0b`: **52 match** exactly (operations, methods, records, enumerations), **10 GAP**, 14 opaque handles, 3 planned not compared, **0 mismatch**. A GAP is never a pass: a generic (`decide_system`, `SystemOutcome<T>`), an `impl Iterator` result (`unused_allowances`, `Inventory.violations`), an inferred or unverifiable type (`useDesignScope`, `derivedInterfaceId`, the HTTP route) or an undeclared signature gives a coverage gap, and Eval would report UNKNOWN. 5 of 5 negative controls give the expected MISMATCH or GAP (wrong component, unqualified name, `shape` with `RuleKind`, generic, missing signature). Earlier runs found and fixed 3 mismatches (`rule_execution_counts` is test-only; `contract_hygiene` takes destructured tuples; `HygieneRows.findings` holds a 4-tuple alias) |
