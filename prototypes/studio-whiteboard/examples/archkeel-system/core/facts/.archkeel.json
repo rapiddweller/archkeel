@@ -1,0 +1,21 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "facts",
+  "responsibilities": [
+    "Own the common observation vocabulary."
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Reply"
+    },
+    {
+      "kind": "opaque",
+      "name": "Fact"
+    },
+    {
+      "kind": "opaque",
+      "name": "Coverage"
+    }
+  ]
+}

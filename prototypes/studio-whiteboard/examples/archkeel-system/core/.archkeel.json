@@ -1,0 +1,27 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "core",
+  "responsibilities": [
+    "Compose measurement, modeling and evaluation."
+  ],
+  "forbidden_responsibilities": [
+    "Resolve language facts.",
+    "Decide conformance."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "contract"
+        },
+        {
+          "name": "verify"
+        },
+        {
+          "name": "published_frame"
+        }
+      ]
+    }
+  ]
+}

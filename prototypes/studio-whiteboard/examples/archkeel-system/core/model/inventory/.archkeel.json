@@ -1,0 +1,24 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "inventory",
+  "responsibilities": [
+    "Expose measured entities and relations."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "inventory"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Read typed observation records.",
+      "through": []
+    }
+  ]
+}
