@@ -42,8 +42,10 @@ export function open(value: Thing): Thing { return value; }
 INDEX = 'export { fetchPage as load } from "./api.js";\n'
 
 
-def _project(tmp_path: Path, *, toolchain: bool, asked: bool = True) -> ProjectRoot:
-    root = tmp_path / "project"
+def _project(
+    tmp_path: Path, *, toolchain: bool, asked: bool = True, name: str = "project"
+) -> ProjectRoot:
+    root = tmp_path / name
     shutil.copytree(ROOT / "fixtures" / "H-typescript-checkout", root)
     for name, text in {"model.ts": MODEL, "api.ts": API, "index.ts": INDEX}.items():
         (root / "src" / "domain" / name).parent.mkdir(parents=True, exist_ok=True)
@@ -140,3 +142,32 @@ def test_a_missing_toolchain_or_switch_states_the_cause_and_no_symbol(
     frame = _frame(path)
     assert cause in frame["premise"], frame["premise"]
     assert frame["status"] in {"FAIL", "UNKNOWN", "PASS"}  # a verdict, not a refusal
+
+
+def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchanged(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    plain, plain_root = _snapshot(
+        _project(tmp_path, toolchain=False, asked=False, name="plain"), release_core
+    )
+    asked, asked_root = _snapshot(_project(tmp_path, toolchain=False, name="asked"), release_core)
+    # The cause is a queryable row of the gaps, named by its code, and it is not in the plain scan.
+    gaps = query(asked, asked_root, "unknowns", {})
+    assert "typescript_not_found" in json.dumps(gaps)
+    assert "typescript_not_found" not in json.dumps(query(plain, plain_root, "unknowns", {}))
+
+    # A gap that states its effect withholds symbols only: the import verdicts do not change.
+    def verdict(path: Path, root: Path) -> dict:
+        reply = query(path, root, "verdict", {})
+        return {key: reply[key] for key in ("status", "exit_code", "rules_violated")}
+
+    assert verdict(asked, asked_root) == verdict(plain, plain_root)
+    with sqlite3.connect(asked) as db:
+        body = json.loads(
+            db.execute("SELECT body FROM gap WHERE body LIKE '%typescript_not_found%'").fetchone()[
+                0
+            ]
+        )
+    assert "symbols" in json.dumps(body).lower()

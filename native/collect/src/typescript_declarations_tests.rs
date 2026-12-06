@@ -66,6 +66,13 @@ fn a_scan_that_asks_without_the_switch_states_the_cause_and_no_symbol() {
         .sections
         .iter()
         .any(|section| matches!(section, Section::Symbols(_))));
+    assert!(facts.coverage.gaps.iter().any(|gap| {
+        matches!(
+            &gap.data,
+            GapFact::CollectionGap(data)
+                if matches!(data.effect, Some(archkeel_facts::data::GapEffect::Symbols { .. }))
+        )
+    }));
     let premise = facts.scope_premise.clone().unwrap_or_default();
     assert!(
         premise.contains(&format!(
