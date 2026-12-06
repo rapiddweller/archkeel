@@ -1,0 +1,63 @@
+# AD-3405: Contract v6: the marker-6 grammar, its reader and its freeze
+
+**Status.** Accepted (owner mandate of 2026-12-06). It refines AD-3247 principle 3 and replaces no decision.
+
+**Decision.** The directory contract has one grammar of marker `archkeel-contract-6`. Rust is the grammar authority:
+the reader and the generated schema derive from the same types (`native/contract/src/node6*.rs`). The grammar was
+reviewed on the branch `review/contract-minimal` and is frozen at its commit `068c980f8d9cf98c5080ebbc77f97bfdc19ed563`.
+
+**What the grammar says.**
+1. A node holds identity, duties, an optional layer and lifecycle, the provided interfaces (`provides`, `types`,
+   `constants`, `modules`) and the grants (`requires`). The root also holds `scan`, `rules` and `declarations`.
+   The rules and declarations are the typed definitions that the contract crate already owns (13 rule kinds, window
+   approvals, premises, budgets).
+2. Three statements stay apart (AD-3247 principle 3): **allowed access** is a grant; a **required use** is
+   `obligation: required` on the grant; **observed use** is a fact that the reader derives and the contract never stores.
+   This refines AD-3247: the "needs by design" statement lives on the grant, so no second list restates the provider
+   and no need can exist without a grant.
+3. `through` is required and has no default: `[]` allows no operation. A provider that gains an operation widens no grant.
+4. `omittable` (the key may be absent) and `optional<T>` (the value may be null) are different. `errors` says that the
+   operation raises or rejects. `result<T, E>` says that it returns a result.
+5. `lifecycle: planned` marks a declaration that the code does not yet hold. A refinement of a source type is a
+   separate planned declaration, and the reader reports it as a gap.
+6. Layout lives in `.archkeel.layout.json`. It is outside the authorization identity and inside the document revision.
+7. No containment, parent, path, public list, call graph, publication edge, observed consumer or count is stored.
+8. Named coverage gaps that the grammar does not close: CG1 the tag key of a tagged sum, CG2 an untagged union of
+   unlike types, CG3 value constraints, CG4 the name-to-reply dispatch.
+
+**Marker.** `archkeel-contract-6`; no other marker is read by this reader. Core refuses marker 6 until the slice that
+connects it. The flat contracts stay as bounded input until the differential test CT1 proves the replacement.
+
+**Freeze.** A change to a frozen file needs a demonstrated semantic defect and a recorded decision with its evidence.
+The grammar digest is the sha256 of the canonical JSON of `$defs` and `x-semantic` of the generated schema:
+`48dfee249c87c6867a28b39a3e8b239c32b21862b13bfe2d9041ffd08fa1f17d`. The test `node6_tests::the_generated_schema_is_the_frozen_grammar`
+holds it. The files and hashes of the review freeze (`068c980f8`):
+
+| File (in `docs/review/contract-minimal/` of the review branch) | sha256 |
+|---|---|
+| `contract.schema.json` | `fbb5a0da37d0452c028c0deb3856c92c8f7a1df80680805ad1bce16915441dfb` |
+| `evidence/grammar-v6/src/main.rs` | `e235d3c5cde1c25d847fb479d18635881dcbcb88b49bb667fd06ba2044b51380` |
+| `evidence/grammar-v6/Cargo.toml` | `4d68959245aba09e5d22ceaab9dd0b921cc7dc24bb33043c55a96725957d94f0` |
+| `evidence/generated-v6.json` | `6b4fdbc306941663e819f066144ac189baec00e0163c02346c634ddfd85e4298` |
+| `evidence/node-existing.json` | `e9808da6aabd39cca705c18c858af7f4f45012a157abde7826cbf4d8ce592b14` |
+| `evidence/parity.json` | `3bf95faebe7ea4f09ed4b2192e1b7241182288d049f32136f3a5bfce0d439dc6` |
+| `evidence/parity-table.md` | `ce198d24f11ef27bae2782f142de78efb73ca27faf9737ca5868aca5e7eea9ba` |
+| `evidence/parity-extra.json` | `9a69c6a333acd2b18c58641c87826a066d226ddcc47ec9b255233b0a312d16bb` |
+| `evidence/public-forms.json` | `ecee2610f1e020b4964de6328b43c25c54a007cc60c4942ebf24a93d76f6149b` |
+| `evidence/sigcheck.json` | `c60a3719d0d2f596fe5d50913f89f08380a747fc9defc6b31629f1ffb28ee9a9` |
+| `evidence/layout-digest.json` | `820c7608cb93c9eeca73502037ee86ece5de633f142dc88edb7678eaa2da71b0` |
+| `evidence/eval-methods.json` | `5d7b2ef8791f0c504a10076ebc3b0ca68113fa05ee90f4266594311848f8efab` |
+| `evidence/compat-check.json` | `4564b7135eeafc01c921a80843606f4ede813a7695b192680138c3b0850a7c8f` |
+| `evidence/spot-check.json` | `4033154a53c426252f01e574b34342d0fcba4b558afb045325ecafea816d5814` |
+| `evidence/reachability.json` | `e61532c36ab8e84199b2724d111570f7c3a6400ceff7cbb6f7f8eebe78dd2f07` |
+| `evidence/map-page-fields.json` | `4f374946a4cdcde6f221ffe74c74b32cf4083615f825274d7581f5ecd6f0465d` |
+| `examples/map-page/RESULTS.json` | `f7e6c2cf22f499d9c5410fc0a496e19f6b6582a6b46d10458246982275c70823` |
+| `examples/RESULTS.json` | `1c68087c2ca044c5d4f77bd5d25feb16d57c2246b9c708f85a86a17737847408` |
+| `examples/CORE-PROOF.json` | `e8cefe1d3a9441cd475ecd429101ac9ef69e3ebb3b4330aeb1a43fb534506000` |
+| `CONTRACT-MINIMAL.md` | `87b16396fe9de63a6e45e5d25c2b7e7753beff3ae82c5e0f5ba98a0bc6100a88` |
+| `SCHEMA-AUTHORITY.md` | `5ff7721af9b39efa07df661c8a1fae501dd34e59f8e09a03a798e4a7cbaf22f8` |
+| `examples/minimal/ (tree)` | `b3e4babf9af4c4853d43dfaab370e6a8bb0ccf2b010c121fdc6962ea0a6d5aaf` |
+| `examples/studio/ (tree)` | `369187c9704734160f91bc00037ef017d8c3773afcd5daac00855b7351506075` |
+| `examples/slice/ (tree)` | `10aaaa25c7b200ed8c4f9b8ac4484963ed3cd52ef380e94001bb18c5625c61c1` |
+| `examples/slice-studio/ (tree)` | `669d864c9ae4890ca5866ea5b2e1ae37260fde575e3a5385740660673d6af2be` |
+| `examples/map-page/ (tree)` | `7bda8429505a5db7d4d95f9e4f2eb5a9a85dc22b79ea3d383109d8eb40f8870b` |
