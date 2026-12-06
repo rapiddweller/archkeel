@@ -88,7 +88,9 @@ def as_target(revision: str) -> Callable[..., Row]:
             return {"snapshot": "s", "status": "not_available", "reason": "no verification"}
         result = real(path, root, operation, args, **options)
         if operation in {"overview", "map"}:
-            result["artifact"] = {"kind": "target", "contract_revision": revision}
+            # Only the overview carries the artifact; the map reply schema closes the object (AD-3419).
+            if operation == "overview":
+                result["artifact"] = {"kind": "target", "contract_revision": revision}
             result["coverage"] = None
             for key in ("items", "groups", "stubs"):
                 for item in result.get(key, []):

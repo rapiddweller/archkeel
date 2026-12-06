@@ -1,8 +1,9 @@
 import type {
-  MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioIdentity, StudioItem,
+  MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioIdentity, StudioItem,
 } from "./studio-model.js";
 import type { CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
+import validateMapPage from "./map-page-validate.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
@@ -280,15 +281,6 @@ function isItem(value: unknown): value is StudioItem {
   return value.context === undefined || (Array.isArray(value.context) && value.context.every(isItem));
 }
 
-function isMapEdge(value: unknown): value is MapEdge {
-  return isRecord(value) && isEdge(value) &&
-    (value.scope_class === "internal" || value.scope_class === "boundary" ||
-      value.scope_class === "external" || value.scope_class === "untargeted") &&
-    (value.origin === "declared" || value.origin === "observed_static" ||
-      value.origin === "runtime_observed" || value.origin === "unknown") &&
-    typeof value.drawn === "boolean";
-}
-
 function isCoverage(value: unknown): boolean {
   if (!isRecord(value)) return false;
   for (const key of ["observed_only", "truncated", "complete"]) {
@@ -364,35 +356,24 @@ export async function fetchChildren(parent: string, limit: number, cursor?: stri
 }
 
 function isMapPage(value: unknown, parent: string, view: string, cursor: string | null, limit: number): value is MapResponse {
-  if (!isRecord(value) || typeof value.snapshot !== "string" || !value.snapshot ||
-      value.parent !== parent || value.view !== view ||
+  // The schema states the shape (AD-3419). What follows depends on the request or narrows an open part of the schema.
+  if (!validateMapPage(value) || !isRecord(value)) return false;
+  if (value.parent !== parent || value.view !== view ||
       !Array.isArray(value.items) || !value.items.every(isItem) ||
       !Array.isArray(value.groups) || !value.groups.every(isItem) ||
       !Array.isArray(value.scope_chain) || !value.scope_chain.every(isItem) ||
       !Array.isArray(value.stubs) || !value.stubs.every(isItem) ||
-      !Array.isArray(value.edges) || !value.edges.every(isMapEdge) ||
+      !Array.isArray(value.edges) || !value.edges.every(isEdge) ||
       value.items.length > limit || value.groups.length > limit || value.stubs.length > limit ||
       value.edges.length > limit ||
-      (value.total !== null && !isCount(value.total)) ||
-      !isCount(value.group_total) || !isCount(value.stub_total) || !isCount(value.edge_total) ||
-      typeof value.scope_complete !== "boolean" ||
-      value.scope_complete !== (value.next_cursor === null) ||
-      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
-      !isRecord(value.scope_counts) ||
-      (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage)) ||
-      (value.module_overview !== undefined && typeof value.module_overview !== "boolean") ||
-      (value.module_total !== undefined && value.module_total !== null && !isCount(value.module_total)) ||
-      (value.scope_truncated !== undefined && typeof value.scope_truncated !== "boolean")) {
+      value.scope_complete !== (value.next_cursor === null)) {
     return false;
   }
-  const counts = value.scope_counts;
-  if (!["internal", "boundary", "external", "untargeted"].every(key =>
-    isRecord(counts[key]) && isCount(counts[key].drawn) &&
-    isCount(counts[key].underlying) && isCount(counts[key].not_drawn))) return false;
   const next = value.next_cursor;
   const previous = cursor === null ? null : /^([0-9a-f]{64}):([0-9]+)$/.exec(cursor);
   if (cursor !== null && previous === null) return false;
   if (next === null) return true;
+  if (typeof next !== "string") return false;
   const match = /^([0-9a-f]{64}):([0-9]+)$/.exec(next);
   if (match === null) return false;
   const previousOffset = previous === null ? 0 : Number(previous[2]);

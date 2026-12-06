@@ -77,8 +77,25 @@ def _write_licenses(output: Path, metafile: Path) -> None:
     (output / LICENSES).write_text("\n\n".join(notices) + "\n", encoding="utf-8", newline="\n")
 
 
+def generate_schema_files(node: str) -> None:
+    """Write the map types and validator from the one schema (AD-3419). Neither file is versioned (AD-3244)."""
+    (STUDIO / "src/generated").mkdir(exist_ok=True)
+    subprocess.run(
+        [
+            node,
+            str(STUDIO / "generate-schema.mjs"),
+            str(ROOT / "schema/studio-map-page.schema.json"),
+            str(STUDIO / "src/generated/map-page.ts"),
+            str(STUDIO / "src/map-page-validate.ts"),
+        ],
+        cwd=STUDIO,
+        check=True,
+    )
+
+
 def compile_into(output: Path) -> None:
     node, esbuild = toolchain()
+    generate_schema_files(node)
     subprocess.run(
         [node, str(COMPILER), "--project", str(STUDIO), "--outDir", str(output)],
         check=True,

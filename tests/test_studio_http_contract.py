@@ -87,7 +87,11 @@ def test_declared_operations_equal_the_shell_operations() -> None:
 
 def test_every_runtime_module_and_external_import_has_a_route(tmp_path: Path) -> None:
     routes = set(core_explorer_http._ROUTES)
-    assert _runtime_imports(tmp_path) == {"/studio-api-source.js", "/type-shape.js"}
+    assert _runtime_imports(tmp_path) == {
+        "/map-page-validate.js",
+        "/studio-api-source.js",
+        "/type-shape.js",
+    }
     assert _runtime_imports(tmp_path) <= routes
     assert _externals() == {"/studio-api.js"}
     assert _externals() <= routes

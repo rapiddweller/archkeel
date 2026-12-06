@@ -25,7 +25,7 @@ export function cardDetails(item: StudioItem): string[] {
       return [`(${parameters?.join(", ") ?? "parameters unknown"}) → ${item.returns ?? "unknown"}${item.signature_complete ? "" : " · incomplete"}`];
     }
     default:
-      return item.annotation === undefined ? [] : [item.annotation];
+      return item.annotation == null ? [] : [item.annotation];
   }
 }
 

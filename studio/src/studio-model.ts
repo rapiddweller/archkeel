@@ -1,3 +1,4 @@
+import type { DeclaredUml, MapCoverage, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./generated/map-page.js";
 import type { TypeShape } from "./type-shape.js";
 
 export interface StudioItem {
@@ -7,7 +8,7 @@ export interface StudioItem {
   kind: string;
   parent?: string | null;
   module?: string | null;
-  path?: string;
+  path?: string | null;
   source?: string | null;
   display_name?: string;
   language?: string | null;
@@ -33,7 +34,7 @@ export interface StudioItem {
   property_names?: string[];
   member_coverage?: Record<string, string>;
   members_complete?: boolean;
-  annotation?: string;
+  annotation?: string | null;
   visibility_detail?: { kind: string; basis: string; spelling: string | null };
   class_kind?: string;
   enum_members?: string[];
@@ -90,23 +91,6 @@ export interface StudioEdge {
   evidence_ids?: string[];
 }
 
-interface StudioEntryPoint {
-  kind: string;
-  basis: "declared" | "observed";
-  name: string;
-  target: string | null;
-  evidence: { path: string; key: string | null };
-}
-
-export interface StudioCoverage {
-  parts?: { part?: string | null; language?: string | null; files_indexed?: number | null; files_with_symbols?: number | null; facts?: { calls?: number | null }; files_with_calls?: number | null; entry_points?: { entries: StudioEntryPoint[]; unread: string[] } | null }[];
-  total?: Record<string, number> | null;
-  observed_only?: boolean | null;
-  truncated?: boolean | null;
-  complete?: boolean | null;
-  external_imports?: { total: number; packages: string[] };
-}
-
 export interface Point {
   x: number;
   y: number;
@@ -132,63 +116,18 @@ export interface StudioArtifact {
   identity?: StudioIdentity;
 }
 
-type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
-export type RelationOrigin = "declared" | "observed_static" | "runtime_observed" | "unknown";
-export type MapEdge = StudioEdge & { scope_class: ScopeClass; origin: RelationOrigin; drawn: boolean };
-interface ScopeCounts {
-  drawn: number;
-  underlying: number;
-  not_drawn: number;
-}
-
-export interface MapResponse {
-  snapshot: string;
-  parent: string;
-  view: string;
+// The map reply types come from `schema/studio-map-page.schema.json` (AD-3419). Nothing here restates them.
+export type { DeclaredUml, RelationOrigin };
+// The schema leaves the symbol record open (AD-3419 point 5), so `StudioItem` keeps the checked `TypeShape` fields.
+export type MapResponse = Omit<GeneratedMapResponse, "items" | "groups" | "scope_chain" | "stubs" | "edges"> & {
   items: StudioItem[];
   groups: StudioItem[];
   scope_chain: StudioItem[];
   stubs: StudioItem[];
   edges: MapEdge[];
-  scope_counts: Record<ScopeClass, ScopeCounts>;
-  next_cursor: string | null;
-  total: number | null;
-  group_total: number;
-  stub_total: number;
-  edge_total: number;
-  scope_complete: boolean;
-  coverage?: StudioCoverage | null;
-  module_overview?: boolean;
-  module_total?: number | null;
-  scope_truncated?: boolean;
-  declared_uml?: DeclaredUml | null;
-}
-
-export interface DeclaredUml {
-  entities?: DeclaredEntity[];
-  relationships?: DeclaredRelationship[];
-}
-
-export interface DeclaredEntity {
-  id: string;
-  kind: string;
-  qualified_name: string;
-  // `planned` marks a declared entity that the source does not hold yet.
-  presence?: string | null;
-  parent_id?: string | null;
-  annotation?: string | null;
-  visibility?: { kind?: string | null; basis?: string; spelling?: string | null } | null;
-  signature?: {
-    parameters?: { name: string; annotation?: string | null; kind?: string; default?: string | null; default_known?: boolean }[];
-    returns?: string | null;
-  } | null;
-  provenance?: string[];
-}
-
-export interface DeclaredRelationship {
-  id: string;
-  kind: string;
-  source_id: string;
-  target_id?: string | null;
-  provenance?: string[];
-}
+};
+export type StudioCoverage = MapCoverage;
+// The schema types `kind` and `resolution` as strings; the client check in `studio-api.ts` narrows them to the vocabulary.
+export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<StudioEdge, "kind" | "resolution">;
+export type DeclaredEntity = NonNullable<DeclaredUml["entities"]>[number];
+export type DeclaredRelationship = NonNullable<DeclaredUml["relationships"]>[number];

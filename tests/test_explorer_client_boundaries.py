@@ -40,6 +40,7 @@ const map = {
   snapshot: "snapshot", parent: "system", view: "components", items: [], groups: [],
   scope_chain: [], stubs: [], edges: [], scope_counts: emptyCounts,
   next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+  coverage: null, module_overview: false, module_total: null,
 };
 const legacyOverview = {
   snapshot: "old-snapshot", coverage: { total: {}, parts: [] }, items: [], next_cursor: null,
@@ -121,6 +122,11 @@ await rejects(() => fetchMapPage("system", "components", null, 200), {
 });
 await rejects(() => fetchMapPage("system", "components", null, 2), { ...map, snapshot: undefined });
 await rejects(mapPage, { ...map, next_cursor: undefined });
+// The generated validator is the one authority for the shape (AD-3419). These replies pass every other check.
+await rejects(mapPage, { ...map, invented_key: 1 });
+await rejects(mapPage, { ...map, module_total: undefined });
+await rejects(mapPage, { ...map, group_total: -1 });
+await rejects(mapPage, { ...map, scope_counts: { ...emptyCounts, internal: { drawn: 0, underlying: 0 } } });
 const visibility = { kind: "package", basis: "declared", spelling: "pub(crate)" };
 const classifier = {
   ...item, visibility_detail: visibility, class_kind: "enum", enum_members: ["Ready"],
@@ -136,8 +142,8 @@ const shape = {
 };
 const callable = { ...item, kind: "function", returns_shape: shape };
 assert.deepEqual((await accepts(mapPage, {
-  ...map, items: [classifier], total: 1,
-})).items, [classifier]);
+  ...map, items: [{ ...classifier, parent: "system" }], total: 1,
+})).items, [{ ...classifier, parent: "system" }]);
 assert.deepEqual((await accepts(() => fetchChildren("x", 1), {
   ...children, items: [callable],
 })).items, [callable]);
