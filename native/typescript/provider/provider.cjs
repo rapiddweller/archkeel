@@ -25,7 +25,14 @@ const root = option("--root") && fs.realpathSync(path.resolve(option("--root")))
 const wantDiagnostics = args.includes("--diagnostics");
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 const out = { schema: "archkeel-typescript-declarations-1", provider: null, inputs: [], symbols: [], gaps: [] };
-const finish = (code) => { process.stdout.write(JSON.stringify(out)); process.exit(code); };
+// A pipe takes the output in chunks: write all of it before the process exits.
+const writeAll = (text) => {
+  const buffer = Buffer.from(text);
+  for (let offset = 0; offset < buffer.length;) {
+    try { offset += fs.writeSync(1, buffer, offset); } catch (error) { if (error.code !== "EAGAIN") throw error; }
+  }
+};
+const finish = (code) => { writeAll(JSON.stringify(out)); process.exit(code); };
 const gap = (cause, reason, at) => out.gaps.push({ cause, reason, ...(at ? { at } : {}) });
 
 if (!tsconfigPath || !root) { gap("usage", "node provider.cjs --tsconfig <path> --root <dir>"); finish(2); }

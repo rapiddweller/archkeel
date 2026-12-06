@@ -128,3 +128,13 @@ def test_a_missing_toolchain_reports_the_gap_and_states_no_symbol(tmp_path: Path
     document = provide(tmp_path, {"api.ts": API}, toolchain=False)
     assert document["symbols"] == [] and document["provider"] is None
     assert [gap["cause"] for gap in document["gaps"]] == ["typescript_not_found"]
+
+
+def test_a_document_larger_than_a_pipe_buffer_arrives_whole(tmp_path: Path) -> None:
+    """A pipe takes the output in chunks: the process may not exit before the last chunk."""
+    functions = "".join(
+        f"export function f{i}(value: number): number {{ return value; }}\n" for i in range(900)
+    )
+    document = provide(tmp_path, {"many.ts": functions})
+    assert len(json.dumps(document)) > 200_000
+    assert len(document["symbols"]) == 900

@@ -236,3 +236,20 @@ fn the_type_reach_key_is_a_boolean_of_a_rust_scan_only() {
         assert!(matches!(bad, Err(Refused::Invalid(_))));
     }
 }
+
+#[test]
+fn the_declarations_key_is_a_boolean_of_a_typescript_scan_only() {
+    assert!(
+        typescript("typescript_declarations = true\n")
+            .unwrap()
+            .typescript_declarations
+    );
+    assert!(!typescript("").unwrap().typescript_declarations);
+    let rust = |extra: &str| parsed(&format!("{BASE}language = \"rust\"\n{extra}"));
+    for bad in [
+        typescript("typescript_declarations = \"yes\"\n"),
+        rust("typescript_declarations = true\n"),
+    ] {
+        assert!(matches!(bad, Err(Refused::Invalid(_))));
+    }
+}

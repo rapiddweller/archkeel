@@ -5,6 +5,8 @@
 // Consumer: `typescript_declarations.rs`. The runs that need Node and the project compiler are
 // ignored here and checked through the Python tests and the real scan.
 
+use archkeel_facts::IntoSection;
+
 use super::*;
 
 #[test]
@@ -44,4 +46,32 @@ fn a_provider_document_without_a_toolchain_admits_no_symbol() {
     }))
     .unwrap();
     assert!(document.provider.is_none() && document.symbols.is_empty());
+}
+
+#[test]
+fn a_scan_that_asks_without_the_switch_records_the_gap_and_states_no_symbol() {
+    assert!(!allowed(), "run this test without {ALLOW_TYPESCRIPT}");
+    let root = crate::tests::repository("H-typescript-checkout");
+    let mut config = std::fs::read_to_string(root.join("archkeel.toml")).unwrap();
+    config.push_str("typescript_declarations = true\n");
+    std::fs::write(root.join("archkeel.toml"), config).unwrap();
+    crate::tests::commit(&root);
+    let text = root.to_str().unwrap();
+    let scanned = crate::tests::scan(&crate::tests::identity(text), 1 << 26).unwrap();
+    let facts = &scanned.reply.reply().facts;
+    assert!(!facts
+        .sections
+        .iter()
+        .any(|section| matches!(section, Section::Symbols(_))));
+    let gaps: Vec<_> = facts
+        .sections
+        .iter()
+        .filter_map(GapFact::records)
+        .flatten()
+        .map(|row| format!("{:?}", row.data))
+        .collect();
+    assert!(
+        gaps.iter().any(|gap| gap.contains(NOT_ALLOWED)),
+        "{gaps:#?}"
+    );
 }
