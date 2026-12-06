@@ -53,7 +53,10 @@ export function Inspector({
       </details> : null}
       {typeDefinition ? <section><h3>Type definition</h3>
         <p>Visibility: {visibilityLabel(item.visibility_detail)}</p>
-        {item.enum_members !== undefined ? <p>Variants: <code>{enumMembers(item).join(", ") || "none"}</code></p> : null}
+        {item.enum_members !== undefined ? <p>Variants: <code>{enumMembers(item).join(", ") || "none"}</code></p>
+          : item.property_names !== undefined ? <p>Fields: <code>{item.property_names.join(", ") || "none"}</code>
+            {item.members_complete === false ? " (the list is incomplete)" : null}</p>
+          : <p className="inspector-muted">Fields: not published</p>}
       </section> : null}
       {callable || typeDefinition ? <section><h3>Used by</h3>
         {typeDefinition ? <>
