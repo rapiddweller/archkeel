@@ -93,6 +93,7 @@ fn symbol_gap(reply: &mut Reply, reason: &str, modules: Vec<ModuleName>) {
             }
         }
     }
+    // The store keeps `full_scope` for a gap that states the effect `Symbols`: the imports stay complete.
     if !reply
         .facts
         .coverage
@@ -102,9 +103,6 @@ fn symbol_gap(reply: &mut Reply, reason: &str, modules: Vec<ModuleName>) {
     {
         reply.facts.coverage.gaps.push(record);
     }
-    // The store ties a complete collection to no gap. The effect of the gap keeps the verdicts
-    // of the rules that read only imports.
-    reply.facts.coverage.full_scope = false;
 }
 
 /// Every module of the scan, in order, for a cause that leaves all symbols unknown.
@@ -139,16 +137,41 @@ fn node() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// A new directory that only this user can open. The name is never reused and the create call
+/// fails if it exists, so no other local user can plant the script that `node` runs (AD-3420).
+struct PrivateDir(PathBuf);
+
+impl PrivateDir {
+    fn create() -> Result<Self, String> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |time| time.as_nanos());
+        let path = std::env::temp_dir().join(format!(
+            "archkeel-typescript-{}-{nanos}",
+            std::process::id()
+        ));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder
+            .create(&path)
+            .map_err(|error| format!("provider_failed: private directory: {error}"))?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for PrivateDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 fn run(root: &Path, ask: &Ask) -> Result<Document, String> {
     let node = node().ok_or("node_not_found: node is not on the PATH")?;
-    let script = std::env::temp_dir().join(format!(
-        "archkeel-typescript-provider-{}.cjs",
-        &sha256_hex(SCRIPT.as_bytes())[..16]
-    ));
-    if !script.is_file() {
-        std::fs::write(&script, SCRIPT)
-            .map_err(|error| format!("provider_failed: provider script: {error}"))?;
-    }
+    let dir = PrivateDir::create()?;
+    let script = dir.0.join("provider.cjs");
+    std::fs::write(&script, SCRIPT)
+        .map_err(|error| format!("provider_failed: provider script: {error}"))?;
     let mut child = Command::new(node)
         .arg(&script)
         .arg("--tsconfig")
