@@ -35,8 +35,8 @@ The approval of the contract differs from the approval of a runtime window. Stud
 operations and the same writer. The writer checks the expected revision inside the write, and checks paths and
 symlinks. No claim of atomicity or of safety against foreign processes without evidence.
 
-**Enforcement.** Parsing or rendering is not enforcement. Directory nodes must be read by Model and Eval before a
-rule on them counts as enforced. The old flat grammar leaves productive use after a proved cutover.
+**Enforcement.** Parsing or rendering is not enforcement. Eval alone decides conformity. The merge gate enforces
+that decision. Directory nodes must be read by Model and Eval before a rule on them counts as enforced. The old flat grammar leaves productive use after a proved cutover.
 
 **Delivery.** Close running work before new work. Do not open parallel implementations of one Studio. A draft can
 carry known open problems. State each result for the commit that produced it.

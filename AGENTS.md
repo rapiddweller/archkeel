@@ -136,7 +136,7 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   The workflow is: discover, initialize the contract, design in Studio or MCP, authorize, implement, verify, enforce.
   The authorized contract revision is the only normative architecture. Each fact has one authoritative definition (SPOT);
   this binds the contract data model too. An agent never authorizes its own contract change. Parsing or rendering a
-  contract is not enforcement: only Eval, reading the contract, enforces it.
+  contract is not enforcement. Eval decides conformity by reading the contract. The merge gate enforces the decision.
 - Never use `git stash`. All worktrees of one repository share one stash list, so a `pop` can apply the work of another session.
 - Report `LOCAL VERIFIED` and `CI-ONLY` as two separate lists.
 - Do not write `shortcut:` code comments. Record a known limit in the decision record of the change or in the PR text under "not done yet".
