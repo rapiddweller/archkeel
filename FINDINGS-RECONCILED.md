@@ -50,3 +50,20 @@ grep -rn "studio-ui-check" .github Makefile
 uv run --locked python tools/browser_runtime.py --check ; uv run --locked python tools/studio_ui.py --check
 uv run --locked python -m pytest tests/test_report_generated_assets.py tests/test_explorer_client_boundaries.py -q
 ```
+
+## Update after Studio head `7f463d4a1` (PR #2470)
+
+Checked tree: `release/5.0` `6e8881267` + Data `df07a77a5` + Studio `7f463d4a1`. The status below replaces the rows above where they differ.
+
+| Finding | New status | Evidence in the Studio tree | What would fail if the guarantee broke |
+|---|---|---|---|
+| D57 | partial | `studio/architecture.md` lists the routes and operations. `tests/test_studio_http_contract.py` compares them with the Shell routes, the build and the client. | An undeclared route, operation or runtime import fails the test. |
+| D58 | partial | `tests/test_studio_relation_vocabulary.py` reads the publisher values from source and compares them with the Studio closed lists. | A value on one side only fails the test. |
+| D59 | measurement needed | No change. | - |
+| D60 | partial | Workspace owns one selection (edge, bundle, declared entity). A reply is dropped when its request is stale. Report not changed. | `tests/ts/workspace_selection.test.ts`, `tests/test_explorer_shared_selection.py`. |
+| D61 | partial | The placement API is tested with the real ELK and `report-placement.js`: `tests/ts/placement_api.test.ts`. The dependency is declared in the `uml` component. Graph builders are still separate. | A removed `layout` or a relation to a missing node fails the test. |
+| D62 | closed | No change. | - |
+| D63 | partial | `studio-ui-check` is a prerequisite of `ci-core-check` in `tools/full.mk`. CI not run here. | Hosted run is CI-ONLY. |
+| D64 | open (Report) | No change. | - |
+
+Open decisions that remain: the grant `workspace -> design-interface` (still used by `design-data.ts`), the theme window `App.tsx:152`.
