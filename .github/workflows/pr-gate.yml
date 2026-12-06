@@ -3,7 +3,7 @@ name: PR gate
 # AD-2240: run the selected main-tier checks on a PR or by hand.
 on:
   pull_request:
-    branches: [main, "ci/**"]
+    branches: [main, "release/5.0", "ci/**"]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
