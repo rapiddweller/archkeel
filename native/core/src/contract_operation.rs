@@ -15,7 +15,7 @@ use crate::contract_result::{
     PremiseSummary, Require, Revision, RuleSummary, ScanSummary,
 };
 
-struct RepositoryReader(ContractDirectories);
+pub(crate) struct RepositoryReader(pub(crate) ContractDirectories);
 
 impl TreeReader for RepositoryReader {
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {

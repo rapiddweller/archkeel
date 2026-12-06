@@ -13,6 +13,7 @@ use archkeel_contract::{declared_premise_id, PremiseName, Rule};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
 use crate::contract::{self, Usable, MAX_INSIDE_FILES};
+use crate::contract_operation::RepositoryReader;
 use crate::refusal::Error;
 
 pub(super) struct PreparedScan {
@@ -97,6 +98,18 @@ pub(crate) fn file_sizes(
         .collect()
 }
 
+/// A repository has one contract authority: a flat contract and marker-6 documents at the root are refused.
+fn one_authority(files: &ContractFiles, max_bytes: u64) -> Result<(), Error> {
+    match files.read_inside(archkeel_contract::policy::NODE_FILE, max_bytes) {
+        Ok(Some((_, bytes))) if contract::is_directory(&bytes) => Err(Error::contract(format!(
+            "the repository holds the flat contract {} and the marker-6 contract {}: one authority only",
+            files.file.0,
+            archkeel_contract::policy::NODE_FILE
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// Follow the inside contract references before collection.
 fn prepared_tree(
     files: &ContractFiles,
@@ -104,6 +117,17 @@ fn prepared_tree(
     root_only: bool,
 ) -> Result<(Usable, u64), Error> {
     let (path, bytes) = &files.file;
+    if contract::is_directory(bytes) {
+        // A marker-6 contract is a tree of directory nodes: the root file names the repository, and the
+        // bounded directory reader walks the rest. No inside-contract reference exists.
+        let reader = files
+            .directories(max_bytes)
+            .map_err(|refusal| Error::contract(refusal.to_string()))?;
+        let usable =
+            contract::directory_tree(&RepositoryReader(reader)).map_err(Error::contract)?;
+        return Ok((usable, 0));
+    }
+    one_authority(files, max_bytes)?;
     let (mut count, mut total, mut exceeded) = (0, 0u64, None);
     let tree = contract::scan_tree(path, bytes, |reference| {
         if root_only || exceeded.is_some() {

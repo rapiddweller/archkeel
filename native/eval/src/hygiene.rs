@@ -28,6 +28,23 @@ impl HygieneRows {
     }
 }
 
+/// The components whose claims decide the owner of a public entry: the components of the root model, which
+/// owns by directory for a marker-6 contract (S5a) and equals the contract's own for every other contract.
+fn owners_of(
+    contract: &Contract,
+    tree: Option<&ModelTree>,
+    index: Option<usize>,
+) -> Vec<archkeel_contract::Component> {
+    match (tree, index) {
+        (Some(tree), None)
+            if tree.root().component_rows().count() == contract.components().len() =>
+        {
+            tree.root().component_rows().cloned().collect()
+        }
+        _ => contract.components().to_vec(),
+    }
+}
+
 /// Check the declared contract and any available scan or document evidence.
 pub fn contract_hygiene(
     contract: &Contract,
@@ -39,7 +56,7 @@ pub fn contract_hygiene(
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
     rows.add(hygiene_refs::namespace(contract, namespace, sdk));
-    rows.add(hygiene_refs::public(contract));
+    rows.add(hygiene_refs::public(&owners_of(contract, tree, index)));
     rows.add(hygiene_refs::responsibility(contract));
     if contract
         .rules()

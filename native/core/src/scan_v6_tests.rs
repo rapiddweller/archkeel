@@ -1,0 +1,197 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! A repository with marker-6 documents, run through the real scan entry (`answer`): the collector reads
+//! the sources, the core reads the directory contract, Eval judges (S9).
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use super::tests::{repository, request};
+
+const REPO: &str = "shop.src.domain.repository_x2e_ts";
+const INDEX: &str = "shop.src.domain.index_x2e_ts";
+const LOCAL: &str = "shop.src.data.local_x2e_ts";
+const PAGE: &str = "shop.src.presentation.page_x2e_ts";
+
+fn node(id: &str) -> Value {
+    json!({"schema": "archkeel-contract-6", "id": id, "responsibilities": ["Own its directory."]})
+}
+
+fn publishing(id: &str, modules: &[&str]) -> Value {
+    let mut item = node(id);
+    item["modules"] = json!(modules);
+    item
+}
+
+fn grant(component: &str, modules: &[&str]) -> Value {
+    json!({"component": component, "rationale": "Use it.", "through": [], "modules": modules})
+}
+
+/// The root node: the rules, and the grants of the root component.
+fn root() -> Value {
+    let mut root = node("app");
+    root["rules"] = json!([
+        {"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.",
+         "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"},
+        {"id": "ASSIGN", "kind": "complete_assignment", "source": "shop", "rationale": "Every module has an owner.",
+         "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"}
+    ]);
+    root["requires"] = json!([grant("data", &[LOCAL]), grant("presentation", &[PAGE])]);
+    root
+}
+
+/// Every crossing of the shop has a grant to a published module.
+fn authorized() -> Vec<(&'static str, Value)> {
+    let mut data = publishing("data", &[LOCAL]);
+    data["requires"] = json!([grant("domain", &[REPO])]);
+    let mut presentation = publishing("presentation", &[PAGE]);
+    presentation["requires"] = json!([grant("domain", &[INDEX, REPO])]);
+    vec![
+        (".archkeel.json", root()),
+        (
+            "src/domain/.archkeel.json",
+            publishing("domain", &[REPO, INDEX]),
+        ),
+        ("src/data/.archkeel.json", data),
+        ("src/presentation/.archkeel.json", presentation),
+    ]
+}
+
+/// A copy of the H-typescript fixture whose contract is the marker-6 tree `nodes`.
+fn run(name: &str, nodes: &[(&str, Value)]) -> Value {
+    let repo = repository(name);
+    let root: &Path = &repo;
+    let _ = fs::remove_file(root.join("architecture-contract.json"));
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ncontract = \".archkeel.json\"\ntsconfig = \"tsconfig.json\"\n",
+    )
+    .unwrap();
+    for (path, value) in nodes {
+        let file = root.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, value.to_string()).unwrap();
+    }
+    let answered =
+        crate::scan_answer(request(root).to_string().as_bytes()).expect("the scan answers");
+    Value::Object(answered.frame)
+}
+
+fn status_of(frame: &Value) -> (&str, &str) {
+    (
+        frame["status"].as_str().unwrap_or(""),
+        frame["rules"]["REQ"][1].as_str().unwrap_or(""),
+    )
+}
+
+fn unsupported_row<'a>(frame: &'a Value, key: &str) -> Option<&'a str> {
+    frame["unsupported"]["rules"][key].as_str()
+}
+
+#[test]
+fn an_authorized_repository_passes_through_the_real_entry() {
+    let frame = run("v6-pass", &authorized());
+    assert_eq!(status_of(&frame), ("PASS", "PASS"));
+    assert_eq!(frame["violations"], json!({}));
+    assert_eq!(frame["unsupported"]["rules"], json!({}));
+}
+
+#[test]
+fn an_unauthorized_import_fails_at_its_site() {
+    let mut nodes = authorized();
+    nodes[2].1["requires"] = json!([]);
+    let frame = run("v6-fail", &nodes);
+    assert_eq!(status_of(&frame), ("FAIL", "FAIL"));
+    assert_eq!(frame["violations"], json!({"REQ": 2}));
+    let sites: Vec<(&str, &str, &str, &str)> = frame["details"]["REQ"]
+        .as_array()
+        .expect("the violations of REQ")
+        .iter()
+        .map(|row| {
+            (
+                row["source"].as_str().unwrap_or(""),
+                row["target"].as_str().unwrap_or(""),
+                row["source_component"].as_str().unwrap_or(""),
+                row["cause"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sites,
+        [
+            (
+                "shop.src.data.local_x2e_ts",
+                "shop.src.domain.repository_x2e_ts",
+                "data",
+                "undeclared component dependency"
+            ),
+            (
+                "shop.src.data.remote_x2e_ts",
+                "shop.src.domain.repository_x2e_ts",
+                "data",
+                "undeclared component dependency"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_required_obligation_gives_the_named_unknown_x9() {
+    let mut nodes = authorized();
+    nodes[0].1["requires"][0]["obligation"] = json!("required");
+    let frame = run("v6-x9", &nodes);
+    assert_eq!(status_of(&frame), ("UNKNOWN", "PASS"));
+    assert_eq!(
+        unsupported_row(&frame, "hygiene:X9 obligation:.archkeel.json"),
+        Some("unsupported: the contract hygiene checks X9 obligation: no slice ports them yet")
+    );
+}
+
+#[test]
+fn a_declared_signature_that_no_check_reads_gives_the_named_unknown_s8() {
+    let mut nodes = authorized();
+    nodes[1].1["provides"] = json!([{"id": "ports", "operations": [{"name": "load",
+        "signature": {"parameters": [], "returns": "bool"}}]}]);
+    let frame = run("v6-s8", &nodes);
+    assert_eq!(status_of(&frame), ("UNKNOWN", "PASS"));
+    assert_eq!(
+        unsupported_row(&frame, "hygiene:S8 signature conformity:.archkeel.json"),
+        Some("unsupported: the contract hygiene checks S8 signature conformity: no slice ports them yet")
+    );
+}
+
+#[test]
+fn an_item_grant_that_needs_symbol_facts_is_refused_not_passed() {
+    let mut data = node("data");
+    data["provides"] = json!([{"id": "ports", "operations": [{"name": "run", "binding": format!("{LOCAL}:local")}]}]);
+    let mut nodes = authorized();
+    nodes[2].1 = data;
+    nodes[0].1["requires"] = json!([{"component": "data", "rationale": "Use it.", "through": ["ports.run"]},
+        grant("presentation", &[PAGE])]);
+    let frame = run("v6-symbol", &nodes);
+    assert_eq!(frame["outcome"], "refused");
+    assert!(
+        frame["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("symbol-level through port")),
+        "{}",
+        frame["reason"]
+    );
+}
+
+#[test]
+fn a_flat_contract_and_marker_6_documents_are_refused_as_two_authorities() {
+    let repo = repository("v6-two");
+    let root: &Path = &repo;
+    fs::write(root.join(".archkeel.json"), authorized()[0].1.to_string()).unwrap();
+    let answered = crate::scan_answer(request(root).to_string().as_bytes());
+    let text = match answered {
+        Ok(answered) => Value::Object(answered.frame).to_string(),
+        Err(error) => format!("{error:?}"),
+    };
+    assert!(text.contains("one authority only"), "{text}");
+}

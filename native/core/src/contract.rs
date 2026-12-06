@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 
 #[cfg(any(test, feature = "harness"))]
 use archkeel_contract::policy::assemble_tree;
-use archkeel_contract::policy::{assemble_tree_from, ContractTree, TreeError};
+use archkeel_contract::policy::{
+    assemble_directory_tree, assemble_tree_from, ContractTree, TreeError, TreeReader,
+};
 use archkeel_contract::{
     head_of, kind_of, uml_target_id, Contract, Hold, ParsedContract, RuleKind,
 };
@@ -99,6 +101,8 @@ pub(crate) struct Usable {
     pub(crate) uml: Option<UmlTarget>,
     /// What a marker-6 contract declares and no check reads yet. Each becomes a named UNKNOWN (S6a).
     pub(crate) holds: Vec<Hold>,
+    /// True for a marker-6 directory contract: the model owns modules by directory (S5a).
+    pub(crate) directories: bool,
 }
 
 impl Usable {
@@ -220,6 +224,7 @@ fn standalone(root: Contract) -> Usable {
         inside: Vec::new(),
         uml,
         holds: Vec::new(),
+        directories: false,
     }
 }
 
@@ -265,13 +270,6 @@ fn tree(input: &ContractInput, parsed: ParsedContract) -> Result<Usable, Contrac
 /// The contract of a marker-6 directory tree, as Eval reads it: one flat contract that holds every
 /// component, so no mount and no domain exist. Its holds travel with it. The v6 document stays in the
 /// tree; this is the derived projection (AD-3405).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the scan launch reads a directory contract in the next slice"
-    )
-)]
 pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
     let root = tree.flat_contract();
     Usable {
@@ -280,7 +278,27 @@ pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
         tree: None,
         inside: Vec::new(),
         holds: tree.holds().clone(),
+        directories: true,
     }
+}
+
+/// True when the contract bytes are a marker-6 node: the contract is a directory tree, not a flat file.
+pub(crate) fn is_directory(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("schema")
+                .and_then(|schema| schema.as_str().map(str::to_owned))
+        })
+        .is_some_and(|schema| schema == archkeel_contract::NODE6_SCHEMA)
+}
+
+/// Read a marker-6 directory contract through the bounded repository reader, as a scan does.
+pub(crate) fn directory_tree(reader: &impl TreeReader) -> Result<Usable, String> {
+    assemble_directory_tree(reader)
+        .map(|tree| directory_usable(&tree))
+        .map_err(|error| format!("directory contract: {error}"))
 }
 
 fn usable(tree: ContractTree) -> Usable {
@@ -297,6 +315,7 @@ fn usable(tree: ContractTree) -> Usable {
         inside,
         uml,
         holds: Vec::new(),
+        directories: false,
         tree: Some(tree),
     }
 }

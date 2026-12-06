@@ -74,6 +74,12 @@ impl ContractFiles {
         })
     }
 
+    /// The directory reader of the repository that holds this contract, for a directory contract.
+    pub fn directories(&self, budget: u64) -> Result<ContractDirectories, Refusal> {
+        ContractDirectories::new(self.root.clone(), budget)
+            .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
+    }
+
     /// Read a mount through the same bounded repository reader as the root contract.
     pub fn read_inside(&self, path: &str, budget: u64) -> Result<Option<(String, Vec<u8>)>, Over> {
         self.root.read(path, budget)
