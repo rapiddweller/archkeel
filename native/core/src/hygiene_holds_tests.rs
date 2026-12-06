@@ -1,0 +1,149 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! S6a: what a marker-6 contract declares and no check reads is a named UNKNOWN, one for each capability.
+
+use std::collections::BTreeMap;
+
+use archkeel_contract::policy::{assemble_directory_tree, ReadFailure, TreeReader};
+use archkeel_model::{Input, Reason, Unsupported};
+use serde_json::{json, Value};
+
+use super::check;
+use crate::contract::{directory_usable, Usable};
+use crate::provenance::Documents;
+
+struct Repo(BTreeMap<String, Vec<u8>>);
+
+impl TreeReader for Repo {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+        Ok(self.0.get(path).cloned())
+    }
+
+    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+        let prefix = if dir.is_empty() {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
+        let below = self
+            .0
+            .keys()
+            .filter_map(|file| file.strip_suffix("/.archkeel.json"));
+        let children: std::collections::BTreeSet<String> = below
+            .filter_map(|path| path.strip_prefix(&prefix))
+            .filter_map(|rest| rest.split('/').next())
+            .map(|name| format!("{prefix}{name}"))
+            .collect();
+        Ok(children.into_iter().collect())
+    }
+}
+
+fn node(id: &str) -> Value {
+    json!({"schema": "archkeel-contract-6", "id": id, "responsibilities": ["Own its directory."]})
+}
+
+fn usable(core: Value, eval: Value) -> Usable {
+    let files = [(".archkeel.json", core), ("eval/.archkeel.json", eval)];
+    let repo = Repo(
+        files
+            .into_iter()
+            .map(|(path, value)| (path.to_owned(), value.to_string().into_bytes()))
+            .collect(),
+    );
+    directory_usable(&assemble_directory_tree(&repo).expect("the tree assembles"))
+}
+
+fn eval_with_signature() -> Value {
+    let mut eval = node("eval");
+    eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide",
+        "signature": {"parameters": [], "returns": "bool"}}]}]);
+    eval
+}
+
+fn core_requiring_eval(obligation: bool) -> Value {
+    let mut core = node("core");
+    let mut grant = json!({"component": "eval", "rationale": "Ask for a verdict.", "through": ["verdicts.decide"]});
+    if obligation {
+        grant["obligation"] = json!("required");
+    }
+    core["requires"] = json!([grant]);
+    core
+}
+
+/// The rows that a hold made: the other rows of a run without a model are not the subject here.
+fn hold_rows(usable: &Usable) -> Vec<String> {
+    found(usable)
+        .rules
+        .into_keys()
+        .filter(|key| {
+            ["X9", "S8", "S6", "S4"]
+                .iter()
+                .any(|code| key.starts_with(&format!("hygiene:{code} ")))
+        })
+        .collect()
+}
+
+fn found(usable: &Usable) -> super::Found {
+    check(
+        &Documents::of(&[]),
+        Some(usable),
+        Err(Reason::MissingInput(Input::Reply)),
+        "app",
+        &[],
+        ".archkeel.json",
+        false,
+    )
+}
+
+#[test]
+fn an_obligation_and_a_signature_each_give_a_named_unknown() {
+    let held = usable(core_requiring_eval(true), eval_with_signature());
+    assert_eq!(hold_rows(&held).len(), 2);
+    let found = found(&held);
+    for capability in ["X9 obligation", "S8 signature conformity"] {
+        let reason = found
+            .rules
+            .get(&format!("hygiene:{capability}:.archkeel.json"));
+        assert!(
+            matches!(reason, Some(Reason::Unsupported(Unsupported::Hygiene(codes))) if *codes == capability),
+            "{capability}: {:?}",
+            found.rules.keys().collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn mutation_without_the_gap_the_obligation_would_pass_silently() {
+    let mut held = usable(core_requiring_eval(true), eval_with_signature());
+    held.holds.clear();
+    assert!(
+        hold_rows(&held).is_empty(),
+        "the named UNKNOWN comes only from the hold"
+    );
+}
+
+#[test]
+fn a_contract_without_a_held_field_adds_nothing() {
+    let mut eval = node("eval");
+    eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide"}]}]);
+    let plain = usable(core_requiring_eval(false), eval);
+    assert!(plain.holds.is_empty());
+    assert!(hold_rows(&plain).is_empty());
+}
+
+#[test]
+fn a_real_obligation_document_gives_exactly_one_named_unknown_with_its_reason_text() {
+    // The document as it lies in the repository: bytes in, tree, `directory_usable`, `hygiene::check`.
+    let mut eval = node("eval");
+    eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide"}]}]);
+    let usable = usable(core_requiring_eval(true), eval);
+    assert_eq!(usable.holds.len(), 1);
+    assert_eq!(hold_rows(&usable), ["hygiene:X9 obligation:.archkeel.json"]);
+    let found = found(&usable);
+    assert_eq!(
+        found.rules["hygiene:X9 obligation:.archkeel.json"].to_string(),
+        "unsupported: the contract hygiene checks X9 obligation: no slice ports them yet"
+    );
+}

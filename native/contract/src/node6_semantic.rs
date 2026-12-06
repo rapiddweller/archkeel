@@ -370,8 +370,31 @@ fn operation_keys(parts: &Parts<'_>) -> BTreeSet<String> {
     keys
 }
 
-/// Check the semantic rules SM1 to SM3 on the whole tree. The first finding wins.
+/// SM20: one component for each directory. A directory is the boundary of its component; two nodes
+/// cannot share it, and the model never resolves such a tie.
+fn one_per_directory(entries: &[Entry<'_>]) -> Result<(), Finding> {
+    let mut seen = BTreeMap::new();
+    for entry in entries {
+        let directory = entry
+            .file
+            .rsplit_once('/')
+            .map_or("", |(directory, _)| directory);
+        if let Some(first) = seen.insert(directory, entry.file) {
+            return Err(Finding {
+                file: entry.file.to_owned(),
+                message: format!(
+                    "SM20 {first:?} and {:?} share the directory {directory:?}",
+                    entry.file
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Check the semantic rules SM1 to SM3 and SM20 on the whole tree. The first finding wins.
 pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
+    one_per_directory(entries)?;
     let all: Vec<(&str, Parts<'_>)> = entries
         .iter()
         .map(|entry| (entry.file, parts(entry.node)))

@@ -431,6 +431,9 @@ mod cycle_receipt_tests;
 mod drop_rule_tests;
 
 #[cfg(test)]
+#[path = "directory_tree_tests.rs"]
+mod directory_tree_tests;
+#[cfg(test)]
 #[path = "tree_tests.rs"]
 mod tree_tests;
 

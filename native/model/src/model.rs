@@ -88,6 +88,25 @@ impl Model {
         graph: Graph,
         static_serving: Option<&str>,
     ) -> Result<Model, Box<(Graph, Reason)>> {
+        Model::owned(contract, graph, static_serving, false)
+    }
+
+    /// The model of a marker-6 directory contract (`ContractTree::flat_contract`): a component with a
+    /// directory and no claim owns the modules below its directory (slice S5a, O4: crate level).
+    pub fn of_directories(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+    ) -> Result<Model, Box<(Graph, Reason)>> {
+        Model::owned(contract, graph, static_serving, true)
+    }
+
+    fn owned(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+        directories: bool,
+    ) -> Result<Model, Box<(Graph, Reason)>> {
         // AD-385: the model of an inside contract needs the domain of its mount and the scope
         // state of its tree; only `ModelTree::tree` makes it.
         if contract.mount().is_some() {
@@ -95,6 +114,20 @@ impl Model {
             return Err(Box::new((graph, reason)));
         }
         let components = match Model::components_of(contract) {
+            Ok(components) if directories => {
+                match ownership::with_directory_claims(
+                    components,
+                    graph.modules().iter().map(|(_, row)| row),
+                ) {
+                    Ok(claimed) => claimed,
+                    Err(_) => {
+                        let reason = Reason::Unsupported(Unsupported::Hygiene(
+                            "directory ownership: two components share one directory",
+                        ));
+                        return Err(Box::new((graph, reason)));
+                    }
+                }
+            }
             Ok(components) => components,
             Err(reason) => return Err(Box::new((graph, reason))),
         };
