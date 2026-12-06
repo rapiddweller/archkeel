@@ -85,7 +85,9 @@ export function initialScope(): ScopeState {
 }
 
 export function beginScope(state: ScopeState, target: StudioItem, requestedView = state.requestedView): ScopeState {
-  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null };
+  // A pending reveal belongs to the context that this request leaves. Its reply must not select an item while the
+  // scope loads, nor after the scope change failed.
+  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, reveal: null, revealError: null };
 }
 
 export function finishScope(

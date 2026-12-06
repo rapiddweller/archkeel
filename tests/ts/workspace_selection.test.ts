@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  applyReveal, beginScope, choose, failReveal, finishScope, initialScope, system,
+  applyReveal, beginScope, choose, failReveal, failScope, finishScope, initialScope, system,
 } from "../../studio/src/app/workspace-state.js";
 import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/studio-model.js";
 
@@ -111,4 +111,23 @@ test("a failure of the pending request shows its error for the item it started f
   const failed = failReveal(state, reveal, "Could not load the related item.");
   assert.deepEqual(failed.revealError, { item: "from", text: "Could not load the related item." });
   assert.equal(failed.reveal, null);
+});
+
+test("a reply that arrives while the next scope loads is dropped", () => {
+  const { reveal, state } = pending();
+  const loading = beginScope(state, system);
+  assert.equal(loading.reveal, null);
+  assert.equal(applyReveal(loading, reveal, item("target"), null), loading);
+  assert.equal(failReveal(loading, reveal, "late failure"), loading);
+  assert.equal(loading.selection?.id, "from");
+});
+
+test("a reply that arrives after the scope change failed is dropped", () => {
+  const { reveal, state } = pending();
+  const loading = beginScope(state, system);
+  const failed = failScope(loading, loading.request, "no scope");
+  assert.equal(failed.status, "error");
+  assert.equal(applyReveal(failed, reveal, item("target"), null), failed);
+  assert.equal(failed.selection?.id, "from");
+  assert.equal(failed.revealError, null);
 });
