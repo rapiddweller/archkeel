@@ -39,11 +39,11 @@ impl Builder {
         };
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
-            let linked = facts.linked_written.take();
-            result.complete &= facts.release_matrix_complete && linked.is_some();
+            let analysis = facts.analysis_written.take();
+            result.complete &= facts.analysis_matrix_complete && analysis.is_some();
             let config = &facts.configuration;
             let check = (config.cfg_name(), checked);
-            let release = linked.map(|written| (config.linked_name(), written));
+            let release = analysis.map(|written| (config.analysis_name(), written));
             for (name, written) in std::iter::once(check).chain(release) {
                 let (mut configuration, complete) = written.resolve(
                     &name,

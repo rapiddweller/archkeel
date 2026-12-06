@@ -16,6 +16,18 @@ use std::process::Command;
 #[cfg(unix)]
 mod seal_tests;
 
+#[path = "rustc_facts_sequence_tests.rs"]
+#[cfg(unix)]
+mod sequence_tests;
+
+#[path = "rustc_facts_control_tests.rs"]
+#[cfg(unix)]
+mod control_tests;
+
+#[path = "rustc_facts_member_tests.rs"]
+#[cfg(unix)]
+mod member_tests;
+
 /// The real runs use one test at a time to limit disk and CPU use.
 static REAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -41,10 +53,10 @@ fn out_dir() -> PathBuf {
 fn write(name: &str, mut receipts: CompilerReceipts) {
     let runs = receipts.runs.iter_mut().map(|run| ("check", run)).chain(
         receipts
-            .release
+            .analysis
             .runs
             .iter_mut()
-            .map(|release| ("linked", &mut release.run)),
+            .map(|analysis| ("analysis", &mut analysis.run)),
     );
     let out = out_dir();
     for (index, (label, run)) in runs.enumerate() {
@@ -132,7 +144,7 @@ fn a_cargo_config_file_cannot_change_the_cfg_of_the_facts() {
             assert!(text.lines().next().unwrap().contains("\"cfg_args\":[]"));
         }
     }
-    let log = std::fs::read_to_string(work.join("indirect-release/default/cargo.log")).unwrap();
+    let log = std::fs::read_to_string(work.join("indirect-analysis/default/cargo.log")).unwrap();
     assert!(log.contains("archkeel-rustc-facts: completed unit t"));
 }
 
@@ -146,12 +158,12 @@ fn production_receipts_are_reused_only_when_their_inputs_match() {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(
         dir.join("Cargo.toml"),
-        "[package]\nname = \"release_cache_probe\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+        "[package]\nname = \"analysis_cache_probe\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
     )
     .unwrap();
     std::fs::write(
         dir.join("Cargo.lock"),
-        "version = 4\n\n[[package]]\nname = \"release_cache_probe\"\nversion = \"0.0.0\"\n",
+        "version = 4\n\n[[package]]\nname = \"analysis_cache_probe\"\nversion = \"0.0.0\"\n",
     )
     .unwrap();
     let source = dir.join("src/lib.rs");
@@ -171,27 +183,29 @@ fn production_receipts_are_reused_only_when_their_inputs_match() {
             .unwrap()
     };
     let first = run();
-    assert!(first.release.runs.iter().all(|run| run.complete));
-    let base = work_dirs(&cache).remove(0).join("indirect-release/default");
+    assert!(first.analysis.runs.iter().all(|run| run.complete));
+    let base = work_dirs(&cache)
+        .remove(0)
+        .join("indirect-analysis/default");
     assert!(
         base.join("raw.index").is_file(),
         "the cold receipt was not sealed"
     );
-    let first_text = facts_of(&first.release.runs[0].run, "release_cache_probe");
+    let first_text = facts_of(&first.analysis.runs[0].run, "analysis_cache_probe");
     assert!(first_text.contains(&archkeel_facts::identity::sha256_hex(&[0xff, 0x01])));
     let warm = run();
-    assert!(warm.release.runs.iter().all(|run| run.complete));
+    assert!(warm.analysis.runs.iter().all(|run| run.complete));
     assert_eq!(
         first_text,
-        facts_of(&warm.release.runs[0].run, "release_cache_probe")
+        facts_of(&warm.analysis.runs[0].run, "analysis_cache_probe")
     );
     let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
-    assert!(!log.contains("Compiling release_cache_probe"));
+    assert!(!log.contains("Checking analysis_cache_probe"));
     std::fs::write(&asset, [0xff, 0x02]).unwrap();
     let edited_asset = run();
-    assert!(edited_asset.release.runs.iter().all(|run| run.complete));
+    assert!(edited_asset.analysis.runs.iter().all(|run| run.complete));
     assert!(
-        facts_of(&edited_asset.release.runs[0].run, "release_cache_probe")
+        facts_of(&edited_asset.analysis.runs[0].run, "analysis_cache_probe")
             .contains(&archkeel_facts::identity::sha256_hex(&[0xff, 0x02]))
     );
     std::fs::write(
@@ -200,13 +214,14 @@ fn production_receipts_are_reused_only_when_their_inputs_match() {
     )
     .unwrap();
     let edited = run();
-    assert!(edited.release.runs.iter().all(|run| run.complete));
+    assert!(edited.analysis.runs.iter().all(|run| run.complete));
     assert_ne!(
         first_text,
-        facts_of(&edited.release.runs[0].run, "release_cache_probe")
+        facts_of(&edited.analysis.runs[0].run, "analysis_cache_probe")
     );
     assert!(
-        facts_of(&edited.release.runs[0].run, "release_cache_probe").contains("\"indirect_call\"")
+        facts_of(&edited.analysis.runs[0].run, "analysis_cache_probe")
+            .contains("\"indirect_call\"")
     );
     let raw = base.join("raw");
     let file = std::fs::read_dir(&raw)
@@ -217,11 +232,11 @@ fn production_receipts_are_reused_only_when_their_inputs_match() {
         .path();
     std::fs::write(&file, "corrupt").unwrap();
     let repaired = run();
-    assert!(repaired.release.runs.iter().all(|run| run.complete));
+    assert!(repaired.analysis.runs.iter().all(|run| run.complete));
     assert_ne!(std::fs::read_to_string(&file).unwrap(), "corrupt");
     changed_bindings_rebuild(&run, &base, &raw, &file);
     std::fs::remove_file(&file).unwrap();
-    assert!(run().release.runs.iter().all(|run| run.complete));
+    assert!(run().analysis.runs.iter().all(|run| run.complete));
     #[cfg(unix)]
     failed_rebuild_does_not_publish_old_receipts(&raw, &cache, &dir, &manifest);
 }
@@ -256,59 +271,9 @@ fn failed_rebuild_does_not_publish_old_receipts(
         .produce(dir, manifest, cache)
         .map_err(|error| error.describe())
         .unwrap();
-    assert!(!blocked.release.runs[0].complete);
-    assert!(blocked.release.runs[0].run.units.is_empty());
+    assert!(!blocked.analysis.runs[0].complete);
+    assert!(blocked.analysis.runs[0].run.units.is_empty());
     assert!(!raw.with_extension("index").exists());
-}
-
-#[cfg(unix)]
-#[test]
-#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
-fn a_binary_changed_during_a_cold_build_cannot_give_complete_receipts() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = scratch("changing-binary-cache");
-    let dir = scratch("changing-binary-workspace");
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(
-        dir.join("Cargo.toml"),
-        "[package]\nname = \"changing_binary\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("Cargo.lock"),
-        "version = 4\n\n[[package]]\nname = \"changing_binary\"\nversion = \"0.0.0\"\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("src/lib.rs"),
-        "pub static DATA: &[u8] = include_bytes!(\"asset.bin\");\n",
-    )
-    .unwrap();
-    let asset = dir.join("src/asset.bin");
-    std::fs::write(&asset, [0xff]).unwrap();
-    let rustup = PathBuf::from(std::env::var("HOME").unwrap()).join(".cargo/bin/rustup");
-    let wrapper = cache.join("change-after-build");
-    std::fs::write(
-        &wrapper,
-        format!(
-            "#!/bin/sh\nif [ \"$4\" = build ] && [ -n \"$AK_FACTS_DIR\" ]; then\n  \"{}\" \"$@\"\n  status=$?\n  printf x >> \"{}\"\n  exit \"$status\"\nfi\nexec \"{}\" \"$@\"\n",
-            rustup.display(),
-            asset.display(),
-            rustup.display()
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let made = FactsTools { rustup: wrapper }
-        .produce(&dir, &dir.join("Cargo.toml"), &cache)
-        .map_err(|error| error.describe())
-        .unwrap();
-    assert!(made.release.runs.iter().all(|run| !run.complete));
-    for config in std::fs::read_dir(work_dirs(&cache).remove(0).join("indirect-release")).unwrap() {
-        assert!(!config.unwrap().path().join("raw.index").exists());
-    }
 }
 
 fn changed_bindings_rebuild(
@@ -339,24 +304,41 @@ fn changed_bindings_rebuild(
         std::fs::write(&index, serde_json::to_vec(&contents).unwrap()).unwrap();
         let repaired = run();
         assert!(
-            repaired.release.runs.iter().all(|run| run.complete),
+            repaired.analysis.runs.iter().all(|run| run.complete),
             "{field}"
         );
         let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
-        assert!(log.contains("Compiling release_cache_probe"), "{field}");
+        assert!(log.contains("Checking analysis_cache_probe"), "{field}");
     }
+    // A different operation and a false claim about the written facts are each refused, and the receipts
+    // are made again.
     for (field, wrong) in [
-        ("profile", serde_json::json!("Debug")),
-        ("keep_written", serde_json::json!(false)),
+        ("operation", serde_json::json!("Build")),
+        ("written", serde_json::json!(false)),
     ] {
         let index = raw.with_extension("index");
         let mut contents: Value = serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
         contents[field] = wrong;
         std::fs::write(&index, serde_json::to_vec(&contents).unwrap()).unwrap();
-        assert!(run().release.runs.iter().all(|run| run.complete), "{field}");
+        assert!(
+            run().analysis.runs.iter().all(|run| run.complete),
+            "{field}"
+        );
         let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
-        assert!(log.contains("Compiling release_cache_probe"), "{field}");
+        assert!(log.contains("Checking analysis_cache_probe"), "{field}");
     }
+    // The index of the old release build names its operation `profile`: its receipts are not current.
+    let index = raw.with_extension("index");
+    let mut old: Value = serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+    let receipts = old["receipts"].take();
+    let old = serde_json::json!({"profile": "Release", "keep_written": true, "receipts": receipts});
+    std::fs::write(&index, serde_json::to_vec(&old).unwrap()).unwrap();
+    assert!(run().analysis.runs.iter().all(|run| run.complete));
+    let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
+    assert!(
+        log.contains("Checking analysis_cache_probe"),
+        "old operation"
+    );
 }
 
 /// A `[env]` table of the repository that forces the variables of the driver. The producer sets them with

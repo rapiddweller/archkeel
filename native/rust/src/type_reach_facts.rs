@@ -14,8 +14,8 @@ use std::path::Path;
 #[derive(Default)]
 pub struct Facts {
     pub(crate) written: Written,
-    pub(crate) linked_written: Option<Written>,
-    pub(crate) release_matrix_complete: bool,
+    pub(crate) analysis_written: Option<Written>,
+    pub(crate) analysis_matrix_complete: bool,
     pub(crate) configuration: Config,
 }
 

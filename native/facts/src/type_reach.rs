@@ -44,23 +44,23 @@ pub struct CompilerRun {
     pub units: Vec<String>,
 }
 
-/// One release build and whether its unit list is complete.
+/// One compiler analysis run and whether its unit list is complete.
 #[derive(serde::Serialize, serde::Deserialize)]
-pub struct ReleaseRun {
-    /// The release receipts.
+pub struct AnalysisRun {
+    /// The receipts of the run.
     pub run: CompilerRun,
     /// Cargo and the receipt files account for the same units.
     pub complete: bool,
 }
 
-/// The release configurations available for the indirect call inventory.
+/// The compiler analysis configurations available for the indirect call inventory.
 #[derive(serde::Serialize, serde::Deserialize)]
-pub struct ReleaseReceipts {
-    /// The observed release builds.
-    pub runs: Vec<ReleaseRun>,
+pub struct AnalysisReceipts {
+    /// The observed analysis runs.
+    pub runs: Vec<AnalysisRun>,
     /// The configuration matrix was available.
     pub complete: bool,
-    /// Time spent producing the release inventory.
+    /// Time spent producing the analysis inventory.
     pub milliseconds: Option<u64>,
 }
 
@@ -79,8 +79,8 @@ pub struct CompilerReceipts {
     pub members: Vec<String>,
     /// Receipts from the check configurations.
     pub runs: Vec<CompilerRun>,
-    /// Receipts from the release configurations.
-    pub release: ReleaseReceipts,
+    /// Receipts from the compiler analysis (`cargo check --release`).
+    pub analysis: AnalysisReceipts,
 }
 
 /// The three fixed configurations, in the order that the producer runs them. Each feature alone follows.
@@ -103,8 +103,9 @@ impl Config {
         }
     }
 
-    /// The release profile has a separate evidence scope from the check profile.
-    pub fn linked_name(&self) -> String {
+    /// The analysis uses the release profile, so it has a separate evidence scope from the check profile
+    /// (`debug_assertions` differ).
+    pub fn analysis_name(&self) -> String {
         format!("release:{}", self.cfg_name())
     }
 

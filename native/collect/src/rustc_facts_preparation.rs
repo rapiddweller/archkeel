@@ -130,7 +130,7 @@ impl RustInputs {
         request: &RustRequest,
         version: Version,
     ) -> Result<(Reply, CollectionState), String> {
-        let verified_release = if let Some(receipts) = self
+        let verified_analysis = if let Some(receipts) = self
             .receipts
             .as_mut()
             .and_then(|facts| facts.receipts.as_mut())
@@ -161,7 +161,7 @@ impl RustInputs {
             version,
             check_receipts,
             self.members,
-            &verified_release,
+            &verified_analysis,
         )?;
         let Some(facts) = facts else {
             return Ok((reply, CollectionState::NotRequested));
@@ -170,7 +170,7 @@ impl RustInputs {
             facts.receipts.as_ref(),
             &reply.facts,
             std::path::Path::new(&request.snapshot.root),
-            &verified_release,
+            &verified_analysis,
         );
         calls.complete &= self.single_workspace;
         if let Some(written) = reply.facts.written_sites.as_mut() {

@@ -36,13 +36,13 @@ pub(crate) fn collect(
     provenance: Provenance,
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     members: Option<Result<WorkspaceMembers, String>>,
-    release: &[(
+    analysis: &[(
         archkeel_facts::type_reach::Config,
         std::collections::BTreeMap<String, String>,
     )],
 ) -> Collected {
     collect_with(request, provenance, members, |source, files| {
-        crate::type_reach::announced(receipts, release, request.excludes_test_sources(), || {
+        crate::type_reach::announced(receipts, analysis, request.excludes_test_sources(), || {
             rust_hashes(source, files)
         })
     })

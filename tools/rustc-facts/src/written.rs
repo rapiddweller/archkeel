@@ -44,7 +44,7 @@ struct Written<'a, 'tcx> {
     visited_bodies: HashSet<LocalDefId>,
     enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
     unlocated: HashMap<DefId, u32>,
-    linked: bool,
+    analysis_pass: bool,
     handovers: Vec<Handover>,
 }
 
@@ -54,7 +54,7 @@ pub(crate) fn write(
     tcx: TyCtxt<'_>,
     state: &mut State,
     lines: &mut Vec<String>,
-    linked: bool,
+    analysis_pass: bool,
 ) -> Vec<Handover> {
     let mut walk = Written {
         tcx,
@@ -66,7 +66,7 @@ pub(crate) fn write(
         visited_bodies: HashSet::new(),
         enum_routes: HashMap::new(),
         unlocated: HashMap::new(),
-        linked,
+        analysis_pass,
         handovers: Vec::new(),
     };
     tcx.hir_visit_all_item_likes_in_crate(&mut walk);

@@ -102,7 +102,7 @@ pub struct CompilerProvenance {
     pub cargo_lock_sha256: String,
 }
 
-/// The receipt of the default production build, separate from the live rule inventory.
+/// The receipt of the compiler analysis, separate from the live rule inventory.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct IndirectCalls {
     /// The verified producer and inputs, when any unit bound to the scan.
@@ -110,10 +110,11 @@ pub struct IndirectCalls {
     pub provenance: Option<CompilerProvenance>,
     /// Every unit completed, and each dynamic site was classified and bound to its owner.
     pub complete: bool,
-    /// Elapsed release build time, when the build yielded a receipt.
+    /// Elapsed compiler analysis time, when the analysis yielded a receipt.
     pub milliseconds: Option<u64>,
-    /// The distinct workspace sites observed, even if part of the production inventory is missing.
+    /// The distinct workspace sites observed, even if part of the inventory is missing.
     pub sites: Vec<IndirectCall>,
-    /// Indirect calls inside library code that inlining placed in workspace units. A count only.
+    /// Indirect calls in library code that the analysis saw in workspace units. A count only: `check` does not
+    /// inline library code, so it sees fewer of them than `build` did.
     pub external_sites: u64,
 }
