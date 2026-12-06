@@ -5,6 +5,7 @@
 
 import json
 import sqlite3
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -195,12 +196,22 @@ def record_map_replies(page: Browser) -> None:
 
 
 def assert_scope_shows_reply_for(page: Browser, element: str) -> None:
-    """The last map reply is the one for `element`; the board draws only cards of that reply."""
-    last = page.evaluate("window.mapReplies.at(-1)")
-    assert last["asked"] == element and last["parent"] == element, (element, last)
-    drawn = page.evaluate(
-        "[...document.querySelectorAll('.react-flow__node')].map(node => node.dataset.id)"
-    )
-    held = {*last["inside"], *last["stubs"]}
-    assert set(drawn) <= held, (element, sorted(drawn), sorted(held))
-    assert drawn or not last["inside"], (element, last)
+    """The last map reply is the one for `element`; the board draws only cards of that reply.
+
+    The board gets a short time to draw, then the check fails with what was asked, held and drawn.
+    """
+    for _ in range(40):
+        last = page.evaluate("window.mapReplies.at(-1)")
+        drawn = page.evaluate(
+            "[...document.querySelectorAll('.react-flow__node')].map(node => node.dataset.id)"
+        )
+        held = {*last["inside"], *last["stubs"]}
+        if (
+            last["asked"] == element
+            and last["parent"] == element
+            and set(drawn) <= held
+            and (drawn or not last["inside"])
+        ):
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"scope {element}: last reply {last}, drawn {sorted(drawn)}")

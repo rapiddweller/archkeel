@@ -102,9 +102,9 @@ def test_compound_diagram_follows_published_layers(
                 )
                 assert ends == {"starts_on_tower": True, "ends_on_annex": True}, ends
                 open_scope(page, "part:annex", "annex")
+                assert_scope_shows_reply_for(page, "part:annex")
                 bell = """document.querySelector('.react-flow__node[data-id="component:Bell"]')"""
                 page.wait(bell + " !== null")
-                assert_scope_shows_reply_for(page, "part:annex")
                 layout = page.evaluate("""(() => {
                     const boxes = [...document.querySelectorAll('.react-flow__node-card')];
                     const frames = [...document.querySelectorAll('.react-flow__node-scopeGroup')];
