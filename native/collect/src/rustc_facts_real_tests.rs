@@ -114,7 +114,10 @@ fn the_driver_names_generic_self_and_impl_trait_signature_types() {
          pub fn generic<T>(value: T) -> T { value }\n\
          }\n\
          pub trait Shape { fn me(&self) -> Self where Self: Sized; }\n\
-         pub fn projected<I: Iterator>(items: I) -> I::Item { loop {} }\n",
+         pub fn projected<I: Iterator>(items: I) -> I::Item { loop {} }\n\
+         pub struct U;\n\
+         pub fn concrete(value: U) -> U { value }\n\
+         pub fn qualified(value: std::collections::BTreeMap<String, U>) -> U { loop {} }\n",
     )
     .unwrap();
     let made = tools
@@ -159,6 +162,33 @@ fn the_driver_names_generic_self_and_impl_trait_signature_types() {
     assert!(shapes
         .values()
         .all(|shape| cause(shape).as_deref() != Some("hidden")));
+    // Negative control: nearby forms that are NOT a generic, a trait `Self` or a projection. A
+    // concrete struct named like a type parameter, and a qualified path, keep their real binding.
+    let false_causes = ["generic_parameter", "trait_self", "associated_type"];
+    for text in ["U", "std::collections::BTreeMap<String, U>"] {
+        let found = &shapes[text];
+        let heads = [found, &found["head"]];
+        assert!(
+            heads
+                .iter()
+                .all(|shape| !cause(shape).is_some_and(|c| false_causes.contains(&c.as_str()))),
+            "{text}: {found}"
+        );
+    }
+    assert_eq!(
+        binding(&shapes["U"]),
+        Some("source".to_owned()),
+        "{:?}",
+        shapes["U"]
+    );
+    assert_eq!(
+        binding(&shapes["std::collections::BTreeMap<String, U>"]["head"]),
+        Some("imported".to_owned())
+    );
+    assert_eq!(
+        binding(&shapes["std::collections::BTreeMap<String, U>"]["args"][1]),
+        Some("source".to_owned())
+    );
 }
 
 /// A workspace whose `.cargo/config.toml` adds `--cfg foo` for the build and for the host target.
