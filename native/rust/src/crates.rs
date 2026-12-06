@@ -201,6 +201,21 @@ impl Workspace {
         self.primaries.get(package)?.as_ref()
     }
 
+    /// The index and the library root of the one workspace crate named `package`. A name that
+    /// two crates share, or a crate without a library, names no crate (AD-3422).
+    pub(crate) fn unique_library(&self, package: &str) -> Option<(usize, &Root)> {
+        let mut named = self
+            .crates
+            .iter()
+            .enumerate()
+            .filter(|(_, krate)| krate.ident == package);
+        let (index, krate) = named.next()?;
+        if named.next().is_some() || !krate.library {
+            return None;
+        }
+        Some((index, krate.primary.as_ref()?))
+    }
+
     /// Add the package of one manifest, with the edition and the dependencies of its workspace.
     fn member(
         &mut self,

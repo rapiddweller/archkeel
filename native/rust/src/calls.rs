@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Direct lexical calls to module functions within one crate target.
+//! Direct lexical calls to module functions: inside one crate target, and into the library of
+//! one other workspace crate that the manifest names (AD-3422).
 
 use std::collections::BTreeMap;
 
@@ -15,7 +16,9 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record, SymbolFact};
 
 use crate::builder::Builder;
+use crate::crates::Workspace;
 use crate::definitions::{Call, Definition, Form, Owner};
+use crate::resolve::{classify, Found, Named};
 use crate::scan::{Site, Via};
 use crate::site::call_line_matches;
 use crate::symbols::{id, item_name};
@@ -60,11 +63,11 @@ fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>
     Some((definition(&proof.source)?, definition(&proof.target)?))
 }
 
-type Functions<'a> = BTreeMap<(usize, &'a str, String), Function<'a>>;
+type Functions<'a> = BTreeMap<(usize, String, String), Function<'a>>;
 type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
 
 impl Builder {
-    pub(crate) fn calls(&mut self, modules: &[Module]) {
+    pub(crate) fn calls(&mut self, workspace: &Workspace, modules: &[Module]) {
         let unique = self
             .symbols
             .iter()
@@ -88,7 +91,7 @@ impl Builder {
             let uses = direct_uses(module);
             let unique_root = module_counts.get(module.target.as_str()) == Some(&1);
             for call in module.scan.call_sites() {
-                self.call(module, call, &functions, &uses, unique_root);
+                self.call(module, call, (&functions, &uses, workspace), unique_root);
             }
         }
         self.calls.sort_by(|a, b| a.id.cmp(&b.id));
@@ -98,8 +101,7 @@ impl Builder {
         &mut self,
         module: &Module,
         call: &Call,
-        functions: &Functions<'_>,
-        uses: &Uses<'_>,
+        (functions, uses, workspace): (&Functions<'_>, &Uses<'_>, &Workspace),
         unique_root: bool,
     ) {
         let scope = qualified(&module.module, &call.scope);
@@ -118,7 +120,7 @@ impl Builder {
             None if call.self_method.is_some() => {
                 Err("The inherent impl has no unique local nominal type")
             }
-            None => target(module, call, (&scope, source), (functions, uses)),
+            None => target(module, call, (&scope, source), (functions, uses, workspace)),
         };
         let (status, targets, reason) = match target {
             Ok(found) => (Status::Resolved, vec![found.name.clone()], None),
@@ -156,12 +158,19 @@ impl Builder {
         } else {
             CallOperation::FunctionPath
         };
-        evidence_ids.extend(self.written_call(
-            module,
-            (&identity, call),
-            (target.ok().filter(|_| unique_root), operation),
-            &mut data,
-        ));
+        evidence_ids.extend(
+            self.written_call(
+                module,
+                (&identity, call),
+                (
+                    target.ok().filter(|found| {
+                        unique_root && found.module.crate_index == module.crate_index
+                    }),
+                    operation,
+                ),
+                &mut data,
+            ),
+        );
         self.calls.push(Record {
             id: identity,
             evidence_class: EvidenceClass::Fact,
@@ -271,7 +280,7 @@ fn identifier(text: &str) -> &str {
 fn functions_in<'m, 'a>(
     module: &'m Module,
     unique: &'a std::collections::BTreeSet<&str>,
-) -> impl Iterator<Item = ((usize, &'m str, String), Function<'m>)> + 'a
+) -> impl Iterator<Item = ((usize, String, String), Function<'m>)> + 'a
 where
     'm: 'a,
 {
@@ -304,8 +313,8 @@ where
         })
 }
 
-fn key(module: &Module, name: String) -> (usize, &str, String) {
-    (module.crate_index, &module.target, name)
+fn key(module: &Module, name: String) -> (usize, String, String) {
+    (module.crate_index, module.target.clone(), name)
 }
 
 fn qualified(base: &str, names: &[String]) -> String {
@@ -345,7 +354,7 @@ fn target<'a, 'm>(
     module: &'m Module,
     call: &Call,
     (scope, source): (&str, Option<&Function<'_>>),
-    (functions, uses): (&'a Functions<'m>, &Uses<'_>),
+    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
 ) -> Result<&'a Function<'m>, &'static str> {
     if let Some(reason) = call.reason {
         return Err(reason);
@@ -354,20 +363,55 @@ fn target<'a, 'm>(
         return Err("The enclosing function has no unique unconditional definition");
     }
     let missing = "The path does not name one unconditional function in this crate target";
-    if let [name] = &call.path[..] {
-        if let Some(function) = functions.get(&key(module, format!("{scope}.{name}"))) {
-            return Ok(function);
-        }
-        let alias = uses
-            .get(&(Vec::as_slice(&call.scope), name.as_str()))
-            .and_then(|path| rooted(&module.target, scope, (*path)?))
-            .ok_or(missing)?;
-        return functions.get(&key(module, alias)).ok_or(missing);
+    let local = if let [name] = &call.path[..] {
+        functions
+            .get(&key(module, format!("{scope}.{name}")))
+            .or_else(|| {
+                let alias = uses
+                    .get(&(Vec::as_slice(&call.scope), name.as_str()))
+                    .and_then(|path| rooted(&module.target, scope, (*path)?))?;
+                functions.get(&key(module, alias))
+            })
+    } else {
+        rooted(&module.target, scope, &call.path)
+            .or_else(|| relative(module, scope, call, uses))
+            .and_then(|path| functions.get(&key(module, path)))
+    };
+    local
+        .or_else(|| outside(module, call, (functions, uses, workspace)))
+        .ok_or(missing)
+}
+
+/// The function that a path names in the library of another workspace crate. The first name must
+/// be a dependency of the manifest that the scan can prove, with no local name over it, and the
+/// crate name must be unique; a function that the library only re-exports stays unresolved.
+fn outside<'a, 'm>(
+    module: &'m Module,
+    call: &Call,
+    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
+) -> Option<&'a Function<'m>> {
+    let krate = workspace.crates.get(module.crate_index)?;
+    let head = call.path.first()?;
+    if module.scan.conditional_bindings.contains(head) {
+        return None;
     }
-    let path = rooted(&module.target, scope, &call.path)
-        .or_else(|| relative(module, scope, call, uses))
-        .ok_or(missing)?;
-    functions.get(&key(module, path)).ok_or(missing)
+    let written: Vec<String> = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
+        Some(path) => (*path)?.iter().chain(&call.path[1..]).cloned().collect(),
+        None => call.path.clone(),
+    };
+    let [first, names @ ..] = &written[..] else {
+        return None;
+    };
+    if names.is_empty() {
+        return None;
+    }
+    let Some(Found::Edge(Named::Package(package))) =
+        classify(first, krate, &module.scan.shadows, false)
+    else {
+        return None;
+    };
+    let (index, root) = workspace.unique_library(&package)?;
+    functions.get(&(index, root.module.clone(), qualified(&root.module, names)))
 }
 
 fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Option<String> {
@@ -419,6 +463,10 @@ fn direct_uses(module: &Module) -> Uses<'_> {
 #[cfg(test)]
 #[path = "calls_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "cross_crate_calls_tests.rs"]
+mod cross_crate_calls_tests;
 
 #[cfg(test)]
 #[path = "self_method_tests.rs"]
