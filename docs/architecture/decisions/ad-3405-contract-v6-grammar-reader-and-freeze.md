@@ -76,3 +76,17 @@ The generated schema carries the rules SM1 to SM19 as text (`x-semantic`). Text 
 | SM14 an operation in `through` needs a binding in M0 | the stacked S2a and S3 change (refusal); derivation is S7 |
 | SM4, SM5 | retired |
 | SM6, SM8, SM9, SM10, SM11, SM12, SM15, SM16, SM17, SM18, SM19 | **not enforced in M0**: S6, S7 and S8. A contract that depends on them is named in the Core result as a hold (the stacked change) |
+
+## The M0 bridge (`node6_bridge.rs`)
+
+The bridge turns a validated marker-6 node into the internal `Node` that Model and Eval read. It is not a second model.
+The slice that restores each dropped field also deletes that part of the bridge.
+
+| Marker-6 field | M0 bridge | Restored by |
+|---|---|---|
+| `obligation` on a grant | dropped | S6 (check X9) |
+| `omittable`, `async`, `errors`, `signature` | dropped | S8 (member and signature conformity) |
+| structure of types (`fields`, `values`, `methods`), `uses`, types of constants | dropped | S8 |
+| `lifecycle` of an operation, type or grant | the binding is listed as `planned` | S6 |
+| a grant with an empty `through` | dropped: it permits nothing | stays (the grammar says so) |
+| an operation without a `binding` in a `through` | refused (SM14, M0) | S7 (derivation) |

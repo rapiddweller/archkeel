@@ -43,46 +43,20 @@ mod model_declarations;
 mod model_uml;
 mod names;
 mod node;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "S2a and S3 of this change call the marker-6 reader"
-    )
-)]
 mod node6;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "S2a and S3 of this change call the marker-6 reader"
-    )
-)]
+mod node6_bridge;
 mod node6_names;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "S2a and S3 of this change call the marker-6 reader"
-    )
-)]
 mod node6_parse;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "S2a and S3 of this change call the marker-6 reader"
-    )
-)]
 mod node6_rules;
 #[cfg_attr(
     not(test),
     expect(
         dead_code,
-        reason = "S2a and S3 of this change call the marker-6 reader"
+        reason = "S3 calls the schema when Core reports the grammar"
     )
 )]
 mod node6_schema;
+mod node6_semantic;
 #[cfg(test)]
 mod node6_tests;
 mod node_parse;

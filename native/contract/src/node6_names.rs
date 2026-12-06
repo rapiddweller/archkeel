@@ -56,6 +56,13 @@ macro_rules! checked {
                 if ($check)(v.as_str()) { Ok(Self(v)) } else { Err(format!("{} does not accept {:?}", stringify!($name), v)) }
             }
         }
+        impl $name {
+            /// The text of the name.
+            #[allow(dead_code, reason = "S8 reads the type names")]
+            pub(crate) fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
         impl From<$name> for String { fn from(v: $name) -> String { v.0 } }
         impl JsonSchema for $name {
             fn schema_name() -> Cow<'static, str> { stringify!($name).into() }
@@ -92,6 +99,12 @@ impl TryFrom<String> for RootPath {
         } else {
             Err(format!("RootPath does not accept {v:?}"))
         }
+    }
+}
+impl RootPath {
+    /// The text of the path.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
     }
 }
 impl From<RootPath> for String {

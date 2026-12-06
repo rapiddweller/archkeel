@@ -94,6 +94,10 @@ pub(crate) fn parse_node6(bytes: &[u8], root: bool) -> Result<Node6, ParseError>
 }
 
 /// Parse a layout file: positions only, no relation.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "S4, the contract writer, reads the layout files")
+)]
 pub(crate) fn parse_layout6(bytes: &[u8]) -> Result<LayoutFile, ParseError> {
     marker(bytes, LAYOUT6_SCHEMA)?;
     serde_json::from_slice::<LayoutFile>(bytes).map_err(|error| invalid(error.to_string()))
