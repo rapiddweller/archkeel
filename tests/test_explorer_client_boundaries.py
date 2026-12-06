@@ -19,6 +19,7 @@ import {
   fetchAggregate, fetchArtifact, fetchChildren, fetchMapPage, fetchRules,
   fetchSearch, fetchStories, fetchStory, draftStory,
 } from "./src/archkeel/cli/assets/studio-api.js";
+import { fetchContractNode } from "./src/archkeel/cli/assets/app/contract-overview.js";
 
 let body;
 let status = 200;
@@ -111,6 +112,23 @@ await rejects(() => fetchChildren("x", 1), {
   ...children,
   items: [{ ...item, parameters: [{ name: "a", shape: { shape: "invented", text: "str" } }] }],
 });
+
+// A contract node: the marker names the key of its body. No body is invented, and a body under the other key is refused.
+const target = { snapshot: "s", artifact: { kind: "target", contract_revision: "r" } };
+const node = () => fetchContractNode("component:api", "s", "r");
+const five = { ...target, contract_path: "api/.archkeel.json", contract_marker: "archkeel-contract-5", contract_node: { id: "api" } };
+const six = { ...target, contract_path: "api/.archkeel.json", contract_marker: "archkeel-contract-6", contract_document: { id: "api" } };
+assert.deepEqual(await accepts(node, five),
+  { path: "api/.archkeel.json", marker: "archkeel-contract-5", node: { id: "api" } });
+assert.deepEqual(await accepts(node, six),
+  { path: "api/.archkeel.json", marker: "archkeel-contract-6", node: { id: "api" } });
+assert.deepEqual(await accepts(node, target), { path: null, marker: null, node: null });
+assert.deepEqual(await accepts(node, { ...target, contract_path: "x/.archkeel.json", contract_marker: "archkeel-contract-9" }),
+  { path: "x/.archkeel.json", marker: "archkeel-contract-9", node: null });
+await rejects(node, { ...six, contract_node: { id: "api" } });
+await rejects(node, { ...five, contract_marker: "archkeel-contract-6" });
+await rejects(node, { ...six, contract_document: undefined });
+await rejects(node, { ...six, contract_marker: undefined });
 
 const mapPage = () => fetchMapPage("system", "components", null, 2);
 assert.equal((await accepts(mapPage, map)).snapshot, "snapshot");
