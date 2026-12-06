@@ -343,12 +343,24 @@ fn analysis_written(
         .map(|(name, text)| (name.clone(), text.clone()))
         .collect();
     verify(&files, &expected, scanned).ok()?;
+    if !files.iter().all(|(_, text)| unit_wrote_written(text)) {
+        return None;
+    }
     let mut facts = Facts::default();
     for (_, text) in &files {
         facts.absorb(text)?;
     }
     let written = facts.written;
     written.has_modules().then_some(written)
+}
+
+/// The inventory row of the unit states that it wrote the written inventory. A unit that did not leaves the
+/// written coverage of the configuration partial, also when another unit wrote its rows.
+fn unit_wrote_written(text: &str) -> bool {
+    text.lines()
+        .find(|line| line.starts_with("{\"k\":\"indirect_inventory\""))
+        .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .is_some_and(|row| row["written"] == true)
 }
 
 #[cfg(test)]

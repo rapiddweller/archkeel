@@ -7711,7 +7711,7 @@
               "type": "null"
             }
           ],
-          "description": "The comparison inventory, when the part requests a Rust production build."
+          "description": "The comparison inventory, when the part requests the Rust compiler analysis."
         },
         "platform_coverage": {
           "type": [

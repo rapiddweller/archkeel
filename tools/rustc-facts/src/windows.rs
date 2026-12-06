@@ -67,7 +67,14 @@ fn site(tcx: TyCtxt<'_>, root: &str, span: Span, names: &mut Names) -> Option<St
     ))
 }
 
-pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<Handover>) -> Vec<String> {
+/// The rows of one unit. `written` tells whether the unit also writes the written inventory: the row states it,
+/// so a reader can bind the written coverage to this unit (a unit with no binding has no `door_bindings` row).
+pub(crate) fn read(
+    tcx: TyCtxt<'_>,
+    st: &mut State,
+    handovers: Vec<Handover>,
+    written: bool,
+) -> Vec<String> {
     let mut sites = BTreeSet::new();
     let mut complete = true;
     // Every local body, instantiated or not: an unused generic function still holds its call sites.
@@ -95,7 +102,7 @@ pub(crate) fn read(tcx: TyCtxt<'_>, st: &mut State, handovers: Vec<Handover>) ->
         );
     }
     let mut rows = vec![format!(
-        "{{\"k\":\"indirect_inventory\",\"complete\":{complete}}}"
+        "{{\"k\":\"indirect_inventory\",\"complete\":{complete},\"written\":{written}}}"
     )];
     rows.extend(sites);
     rows

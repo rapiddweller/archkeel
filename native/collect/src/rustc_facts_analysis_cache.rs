@@ -140,13 +140,13 @@ pub(super) fn accept_published(
 #[serde(deny_unknown_fields)]
 struct Index {
     operation: Operation,
-    /// The receipts hold the written facts (`door_bindings` rows). The seal reads this from the receipts, so
-    /// it describes the evidence and not the request that made it.
+    /// Every unit wrote the written inventory (each inventory row says so). The seal reads this from the
+    /// receipts, so it describes the evidence and not the request that made it.
     written: bool,
     receipts: BTreeMap<String, String>,
 }
 
-/// The receipt files of one run: their hashes, and whether they hold written facts.
+/// The receipt files of one run: their hashes, and whether every unit wrote the written inventory.
 pub(super) struct Held {
     pub(super) hashes: BTreeMap<String, String>,
     pub(super) written: bool,
@@ -182,23 +182,33 @@ fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<(String, bool)
         },
         &inputs,
     )?;
-    let written = rows.iter().any(|row| row["k"] == "door_bindings");
+    // Each unit states in its inventory row whether it wrote the written inventory. A receipt without the
+    // statement is not current: no unit can be counted as covered by a guess.
+    let written = rows
+        .first()
+        .filter(|row| row["k"] == "indirect_inventory")
+        .and_then(|row| row["written"].as_bool())?;
     Some((sha256_hex(&bytes), written))
 }
 
 pub(super) fn receipt_hashes(raw: &Path, job: &Job<'_>, config: &str) -> Option<Held> {
     let mut hashes = BTreeMap::new();
-    let mut written = false;
+    let mut written: Option<bool> = None;
     for entry in std::fs::read_dir(raw).ok()? {
         let entry = entry.ok()?;
         let path = entry.path();
         if path.extension()?.to_str()? != "jsonl" {
             return None;
         }
-        let (hash, has_written) = valid_file(&path, job, config)?;
-        written |= has_written;
+        let (hash, unit_written) = valid_file(&path, job, config)?;
+        // All units of one run agree. A set that is written for one unit and not for another is partial:
+        // it is never sealed and never reused.
+        if *written.get_or_insert(unit_written) != unit_written {
+            return None;
+        }
         hashes.insert(entry.file_name().into_string().ok()?, hash);
     }
+    let written = written?;
     (!hashes.is_empty()).then_some(Held { hashes, written })
 }
 

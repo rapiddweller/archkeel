@@ -14,7 +14,7 @@
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
 //! - `door_bindings`, `door_site`, `door_unlocated`, `cfg_gate`: the written inventory.
 //! - `test_registration`: a written test bound to the generated registry for AD-2010.
-//! - Linked units also record indirect call sites (AD-2260).
+//! - The compiler analysis pass also records indirect call sites (AD-2260, AD-3415).
 
 use crate::state::State;
 use crate::{items, json};

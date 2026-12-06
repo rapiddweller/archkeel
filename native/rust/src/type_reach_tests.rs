@@ -331,3 +331,18 @@ fn a_feature_configuration_names_the_package_and_feature() {
     };
     assert_eq!(config.cfg_name(), "feature:app/fb");
 }
+
+#[test]
+fn a_unit_counts_as_written_only_when_its_inventory_row_says_so() {
+    let unit = |written: &str| {
+        format!(
+            "{{\"k\":\"build\"}}\n{{\"k\":\"str\",\"v\":[]}}\n\
+             {{\"k\":\"indirect_inventory\",\"complete\":true{written}}}\n{{\"k\":\"end\",\"lines\":3}}\n"
+        )
+    };
+    assert!(super::unit_wrote_written(&unit(",\"written\":true")));
+    assert!(!super::unit_wrote_written(&unit(",\"written\":false")));
+    // A receipt of the old shape has no statement: it is not counted as written.
+    assert!(!super::unit_wrote_written(&unit("")));
+    assert!(!super::unit_wrote_written("{\"k\":\"build\"}\n"));
+}

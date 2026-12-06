@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Decode the string table in a linked Rust compiler receipt.
+//! Decode the string table in a Rust compiler analysis receipt.
 
 use serde_json::Value;
 use std::collections::BTreeMap;

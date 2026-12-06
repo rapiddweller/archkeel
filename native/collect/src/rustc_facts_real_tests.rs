@@ -24,6 +24,10 @@ mod sequence_tests;
 #[cfg(unix)]
 mod control_tests;
 
+#[path = "rustc_facts_member_tests.rs"]
+#[cfg(unix)]
+mod member_tests;
+
 /// The real runs use one test at a time to limit disk and CPU use.
 static REAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -52,7 +56,7 @@ fn write(name: &str, mut receipts: CompilerReceipts) {
             .analysis
             .runs
             .iter_mut()
-            .map(|release| ("linked", &mut release.run)),
+            .map(|analysis| ("analysis", &mut analysis.run)),
     );
     let out = out_dir();
     for (index, (label, run)) in runs.enumerate() {
