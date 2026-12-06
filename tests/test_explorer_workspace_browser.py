@@ -161,3 +161,46 @@ def test_map_http_failure_shows_retry_and_recovers(tmp_path: Path) -> None:
         page.wait(f"{READY} && document.querySelectorAll('.ak-wb-card').length === 2")
         assert page.evaluate(CURRENT) == "System"
         assert page.evaluate(retry + " === null")
+
+
+def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> None:
+    """Arrow keys move and fold, Home and End jump, Enter opens the scope: the contract of a tree."""
+    data = topology([], 2, part=False)
+    data["components"] = [
+        {"id": "a", "name": "a", "parent": None},
+        {"id": "b", "name": "b", "parent": "a"},
+        {"id": "c", "name": "c", "parent": "a"},
+        {"id": "d", "name": "d", "parent": None},
+    ]
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        item = "[role=treeitem][data-component-id=\"component:%s\"]"
+        page.wait(f"document.querySelector('{item % 'a'}') !== null")
+        focused = "document.activeElement.dataset.componentId"
+        expanded = f"document.querySelector('{item % 'a'}').ariaExpanded"
+        page.evaluate(f"document.querySelector('{item % 'a'}').focus()")
+        if page.evaluate(expanded) == "true":
+            page.press("ArrowLeft")
+        assert page.evaluate(expanded) == "false"
+        page.press("ArrowRight")
+        assert page.evaluate(expanded) == "true"
+        assert page.evaluate(focused) == "component:a"
+        page.press("ArrowRight")
+        assert page.evaluate(focused) == "component:b"
+        page.press("ArrowDown")
+        assert page.evaluate(focused) == "component:c"
+        page.press("ArrowUp")
+        assert page.evaluate(focused) == "component:b"
+        page.press("ArrowLeft")
+        assert page.evaluate(focused) == "component:a"
+        page.press("End")
+        assert page.evaluate(focused) == "component:d"
+        page.press("Home")
+        assert page.evaluate(focused) == "system"
+        page.press("ArrowDown")
+        assert page.evaluate(focused) == "component:a"
+        page.press("ArrowLeft")
+        assert page.evaluate(expanded) == "false"
+        page.press("Enter")
+        page.wait(f"{READY} && {CURRENT} === 'a'")
