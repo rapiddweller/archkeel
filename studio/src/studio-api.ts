@@ -31,7 +31,7 @@ export async function fetchArtifact(): Promise<StudioArtifact> {
   if (!isRecord(value)) throw new Error("Invalid overview reply.");
   if (!("artifact" in value)) {
     if (!isLegacyOverview(value)) throw new Error("Invalid overview reply.");
-    return { kind: "verification" };
+    return { kind: "verification", ...(isIdentity(value.identity) ? { identity: value.identity } : {}) };
   }
   const artifact = value.artifact;
   if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
@@ -64,8 +64,10 @@ function isIdentity(value: unknown): value is StudioIdentity {
 }
 
 function isLegacyOverview(value: Record<string, unknown>): boolean {
-  const keys = Object.keys(value);
+  // The overview also publishes `identity` (AD-3418). It is no part of the old four-key shape, and it must be valid.
+  const keys = Object.keys(value).filter(key => key !== "identity");
   return keys.length === 4 && ["snapshot", "coverage", "items", "next_cursor"].every(key => key in value) &&
+    (value.identity === undefined || isIdentity(value.identity)) &&
     typeof value.snapshot === "string" && value.snapshot.length > 0 &&
     (value.coverage === null || isCoverage(value.coverage)) &&
     Array.isArray(value.items) && value.items.every(isItem) &&
