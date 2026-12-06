@@ -408,8 +408,18 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                 assert "Package group" in page.evaluate(
                     "document.querySelector('.studio-whiteboard').textContent"
                 )
-                box = page.wait("""(() => {
+                # React Flow fits the view after the first layout, so the node still moves for a short time. Click
+                # only after its rectangle has stayed the same for 12 frames.
+                box = page.wait("""(async () => {
                     const button = document.querySelector('[data-id="component:a"] button');
+                    const read = () => JSON.stringify(button.getBoundingClientRect());
+                    let last = read();
+                    for (let still = 0; still < 12;) {
+                        await new Promise(requestAnimationFrame);
+                        const now = read();
+                        still = now === last ? still + 1 : 0;
+                        last = now;
+                    }
                     const r = button.getBoundingClientRect();
                     const x = r.x + r.width / 2;
                     const y = r.y + r.height / 2;
