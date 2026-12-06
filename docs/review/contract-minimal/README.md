@@ -12,22 +12,24 @@ Labels used in every file:
 
 Base of the facts: integration commit `a2deb2e0b` (`lead/react-studio-int`). The PR base is `release/5.0`. `native/contract/**` and `native/core/src/contract_operation.rs` are identical on both. The integration branch is 78 commits ahead, so other line numbers can differ.
 
-## Files (revision 2: owner decisions 1 to 5)
+## Files (revision 3)
+
+Status words in every file: implemented / verified / proposed / blocked.
 
 | File | Content |
 |---|---|
-| `REMAINING-DECISIONS.md` | What the owner must still decide (12 items, first: may `contract` depend on `facts`) |
-| `INTERFACE-INVENTORY.md` | Core to Eval, current and target: consumers, redundant symbols, exchanged types, type semantics, rules to keep |
-| `CONTRACT-MINIMAL.md` | The revised minimal contract: root, `eval`, `core`, tagged lines, what Core accepts today, two separate tests, limits |
-| `contract.schema.json` | Proposed INPUT schema (draft 2020-12). The `TypeShape` part is generated from the FACTS schema; the node part is hand-written until a Rust grammar exists |
-| `OWNERSHIP.md` | Rule A on the real tree; examination of the flat parts; no mapping; rule A run on 4,117 real files |
-| `SCHEMA-AUTHORITY.md` | Rust is the authority; build-or-reuse (AD-3245); structural vs semantic as two tests; schema diff |
+| `REMAINING-DECISIONS.md` | Resolved decisions and 13 open ones |
+| `INTERFACE-INVENTORY.md` | Eval reference case: real API, consumers, the `core -> evaluate_verification -> decide_run -> report` sequence, duties, current and proposed Mermaid diagrams, operations, what becomes private or goes |
+| `CONTRACT-MINIMAL.md` | The compact declared type form, the nodes for Root, Eval, Core and Report, field table (purpose, owner, consumer, status), three tests |
+| `contract.schema.json` | Input schema, **generated** by schemars from the Rust grammar types in `evidence/grammar-experiment/` |
+| `OWNERSHIP.md` | Rule A on the real tree; boundaries that the Eval case needs |
+| `SCHEMA-AUTHORITY.md` | Rust authority; schema diff; structural, semantic and Rust readers |
 | `FIELD-COMPARISON.md` | Old vs proposed, per field |
-| `ENFORCEMENT-MATRIX.md` | What the code does with each property. **Model and Eval do not read directory nodes today.** What must change. |
-| `AUTHORIZATION.md` | Protected Git review; what must hold (C1 to C8); revision binding; writer checklist; conflicting ADs |
-| `examples/minimal/` | `valid/` (7 nodes), `violations/` (21 structural + 12 semantic), `RESULTS.json`, `CORE-PROOF.json` |
+| `ENFORCEMENT-MATRIX.md` | What the code does with each property; status per property. **Model and Eval do not read directory nodes today.** |
+| `AUTHORIZATION.md` | Required trust conditions C1 to C7; revision binding; writer checklist; conflicting ADs |
+| `examples/minimal/` | `valid/` (7 nodes), `violations/` (24 structural, 14 semantic), `RESULTS.json`, `CORE-PROOF.json` |
 | `examples/today-accepted`, `ext-*`, `bad-*`, `PROOF.json` | Core runs from revision 1 (unchanged) |
-| `evidence/` | `battery1-7.out`, `interface-inventory.json`, `ownership-example.json`, `schema-diff.txt`, `scripts/` |
+| `evidence/` | batteries, `interface-inventory.json`, `eval-deps.json`, `ownership-example.json`, `schema-diff.txt`, `generated-schema.json`, `grammar-experiment/`, `scripts/` |
 
 ## Warning for the example folders
 
@@ -36,12 +38,14 @@ The `examples/**/.archkeel.json` files are real node files by name. If a root `.
 ## Reproduce (from the repository root; paths are those of the author's machine)
 
 ```text
-# Core on a tree (prebuilt core, git-initialised copy of the tree)
-printf '{"protocol":"archkeel-core-scan-2","mode":"contract_v2","root":"<tree>","config":"archkeel.toml","discover_root":false}' | native/target/release/archkeel-core scan
-# schema checks and Core runs for the proposed examples (python jsonschema 4.25.1 from `uv run --locked`)
-python3 docs/review/contract-minimal/evidence/scripts/build_schema.py . docs/review/contract-minimal/contract.schema.json
-uv run --locked python docs/review/contract-minimal/evidence/scripts/make_minimal.py . docs/review/contract-minimal
-uv run --locked python docs/review/contract-minimal/evidence/scripts/core_run.py docs/review/contract-minimal
+# generate the schema from the Rust types (scratch crate, offline)
+cd docs/review/contract-minimal/evidence/grammar-experiment && CARGO_TARGET_DIR=<scratch dir> cargo build --offline --release
+<scratch dir>/release/grammar-experiment schema > ../generated-schema.json
+python3 evidence/scripts/build_schema.py evidence/generated-schema.json contract.schema.json
+# three readers and the example set
+GRAMMAR_CHECK=<scratch dir>/release/grammar-experiment uv run --locked python evidence/scripts/make_minimal.py <repo root> docs/review/contract-minimal
+node evidence/scripts/ajv_check.mjs docs/review/contract-minimal      # needs ajv 8 beside it (scratch)
+uv run --locked python evidence/scripts/core_run.py docs/review/contract-minimal   # prebuilt Core
 ```
 
 The scripts import a small harness from the earlier review (`harness.py`) and use absolute paths for the Core binary. Change `CORE` and the `sys.path` line before use. NOT VERIFIED: that they run unchanged on another machine.

@@ -1,6 +1,6 @@
-# AUTHORIZATION: can the protected Git review carry decision 3? (revised)
+# AUTHORIZATION: can the protected Git review carry decision 3? (revision 3)
 
-Revision: this file describes what must hold. It **sets nothing** and changes no repository setting. Owner credentials and the trusted Gate must stay outside agent control (owner decision 3). The earlier text that said what "the owner sets" is now the table in section 5a.
+Revision 3: C1 to C7 below are **required trust conditions**, not wishes. An authorization counts only when all seven hold; if one fails, Eval treats the authorization as absent and the result is UNKNOWN (missing evidence), never PASS. Role strings such as `decided_by` are no proof. This file describes what must hold. It **sets nothing** and changes no repository setting. Owner credentials and the trusted Gate must stay outside agent control (owner decision 3). The earlier text that said what "the owner sets" is now the table in section 5a.
 
 REVIEW ONLY. Review artifact, not for merge.
 Decision D (owner): an agent may design and edit contracts but must not authorize its own change. Authorization binds to a concrete contract **revision** and to an independently provable human decision. A `decided_by: architect` string is no proof. No new identity framework.
@@ -73,7 +73,7 @@ Rules (HYPOTHESIS, to build):
 5. **Contract approval (A) never approves a window (B).** A window entry has its own digest and its own premise. A change of a grant does not apply any window.
 6. **No new identity framework.** The only identity is the GitHub account that the repository settings already know.
 
-## 5a. What must hold (conditions; nothing is set here)
+## 5a. Required trust conditions C1 to C7 (nothing is set here)
 
 State = measured on 2026-12-06 with `gh api` (read only) and from the repository files.
 
@@ -86,9 +86,10 @@ State = measured on 2026-12-06 with `gh api` (read only) and from the repository
 | C5 | The **Gate** that compares base and head and decides runs from the protected base, with credentials that no agent can read. A PR cannot change the Gate that judges it. | **No.** Hypothesis: `pr-gate.yml` runs on `pull_request`, so a PR can change its own workflow; `AGENTS.md` and AD-1251 ask the owner to approve a new workflow file in the PR text only. NOT VERIFIED by experiment. |
 | C6 | The decision binds to the exact contract revision: the Gate recomputes `revision.digest` of the head, and compares the entries with the base. | Digest exists (Core). Comparison: **not built**. |
 | C7 | The protection also covers every branch that carries a contract (`release/*`). | **No.** `release/5.0` is not protected. |
-| C8 | (Optional) signed commits. They prove a key, not a person. | Off (`required_signatures: false`). |
 
-If C1, C2, C3, C5 and C6 hold, then "an entry exists in the contract at the protected base" is evidence of a human decision on that revision. If one fails, the evidence is missing and Eval keeps `HumanAuthorizationMissing`, which is UNKNOWN, never PASS.
+Not required: signed commits (`required_signatures: false`). They prove a key, not a person.
+
+If **C1 to C7** hold, then "an entry exists in the contract at the protected base" is evidence of a human decision on that revision. If one fails, the evidence is missing and Eval keeps `HumanAuthorizationMissing`, which is UNKNOWN, never PASS. **State today: C2, C3, C5, C6 and C7 do not hold; C4 holds in part; C1 is not verifiable by the repository.** Status: all seven are *blocked* on the owner; none is implemented here.
 
 What this design **proves**: the entry reached the protected branch through the configured review gate, in a commit whose contract digest Core can recompute.
 What it **does not prove**: that a person (not an agent with the person's token) clicked approve; the quality of the review; anything for a branch without protection. The last is today's state of `release/5.0`.

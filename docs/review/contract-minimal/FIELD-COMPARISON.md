@@ -1,6 +1,6 @@
-# FIELD-COMPARISON: old fields vs the proposed minimal contract (revised)
+# FIELD-COMPARISON: old fields vs the proposed minimal contract (revision 3)
 
-Revision: the own `TypeRef` is replaced by the FACTS `TypeShape` (decision 2). `errors` and `exposed` are dropped. No file mapping for ownership (decision 1). Authorization is the protected Git review (decision 3).
+Revision 3: the type of a parameter, return and field is the contract's own **compact declared type form** (the dependency on FACTS is gone). `errors` returns, but only when `returns` is not a `result`. `types[]` is the explicit authorization of non-callable exports. No file mapping for ownership. Authorization is the protected Git review. Status words: implemented / verified / proposed / blocked.
 
 REVIEW ONLY. Review artifact, not for merge.
 "Old" = the accepted grammar of `.archkeel.json` today (`archkeel-contract-5`, `native/contract/src/node.rs:171-204`) and the fields of the flat contract (`native/architecture-contract.json`, `schema_version 6`).
@@ -47,29 +47,31 @@ Key finding that frames this table (FACT): only `contract_v2` reads a directory 
 | entity/edge `provenance` | Source path | Core requires ≥1 (`graph_check.rs:56`) | P2, S1; 10 of 10 fixture entities say `README.md` | **drop** (identical proof repeated) |
 | `parent_id` | Method belongs to class | Studio | method needs a classifier parent; not forced to an interface (U10) | **derive**: an operation sits inside its `interface` |
 | `visibility` | public / private | Studio | none (U8) | **drop**: an operation listed under `provides` is public by definition |
-| `signature` (parameters, returns) | Operation shape; types are **text** | Studio | non-operation refused | **replace** by `parameters[{name, shape}]` and `returns`, both the FACTS `TypeShape` [N] |
-| `annotation` | Field type text | Studio | none | **replace** by `fields[].shape` (`TypeShape`) |
+| `signature` (parameters, returns) | Operation shape; types are **text** | Studio | non-operation refused | **replace** by `parameters[{name, type}]` and `returns`, in the compact type form [proposed] |
+| `annotation` | Field type text | Studio | none | **replace** by `fields[].type` (compact type form), only where a consumer reads the field |
 | `modifiers`, `initializer`, `file_path` | Source detail | none found | enum or path check | **drop** |
 | `evidence_ids`, `record_ids`, `definition_contexts` | Observed ids | – | **always refused** (S11) | **drop** |
 | relationship `publishes` | component to interface | Studio, Publisher | accepted | **derive** from `provides` |
 | relationship `calls` | component to operation | Studio | accepted; not checked against `requires` (S5) | **replace** by `required_interfaces` [A] |
-| relationship `references` | operation to type | Studio | target must exist | **derive** from the `defined` targets of the shapes |
+| relationship `references` | operation to type | Studio | target must exist | **derive** from the type names in the signatures |
 | relationship `through`, `decided_by`, `resolution`, `candidate_*`, `evidence_ids` | permission and observed data | – | **always refused** here (U1, U2, U5, U6) | **drop** (dead in a tree) |
 | `scopes[]` | Completeness of a UML view | not verified | accepted (S26) | **open** (NOT VERIFIED that anything reads it) |
 | `reason`, `expression` | Free text on an edge | no reader found | none (U3, U4) | **drop** |
 
 ## 3. New fields of the proposal
 
-| Field | Meaning | Owner | Consumer today | Req. | Enforcement today | Why needed | Tag |
+| Field | Meaning | Owner | Consumer today | Req. | Enforcement today | Why needed | Status |
 |---|---|---|---|---|---|---|---|
-| `provides[]` Interface (`id`, `name`, `operations`, `binding?`) | Interface defined once at the provider | provider | none (Core refuses the key) | optional | **NOT YET ACCEPTED** | Decision B; 14 flat grants to Eval become 2 | [proposal] |
-| Operation (`id`, `name`, `parameters[{name, shape}]`, `returns?`, `binding?`) | Unique operation | provider | none | – | schema + semantic model | 8 production operations of Eval | [proposal] |
-| `shape` = FACTS `TypeShape` | Type expression of a parameter, return or field | FACTS (Rust types, generated schema) | `native/rust` claims (`signature_shapes.rs`), `facts` | – | schema (generated `$defs`); S6 to S8 | One type vocabulary; carries optionality, `Result` error, cardinality (not for slices) | [proposal], reuse of [today] FACTS |
-| `types[]` DataType (`id`, `name`, `kind`, `fields?`, `values?`, `binding`) | A type that a consumer must know | owner | none | optional | schema + S6 | `Conformity` has 4 closed values; 7 other Eval types are opaque | [proposal] |
-| `required_interfaces[]` | NEEDS BY DESIGN; grants nothing | consumer | none | optional | **NOT YET ACCEPTED** | Decision B, separate from MAY USE | [approved] |
-| `presentation.positions[]` | Whiteboard positions | Studio | none | optional | **NOT YET ACCEPTED** | Layout; no relation, permission or verdict | [approved] |
-| ~~`errors[]`~~ | – | – | – | – | schema rejects it (S13) | The error is argument 1 of a `Result` return shape | dropped |
-| ~~`exposed`~~ | – | – | – | – | – | Reach from a used operation decides | dropped |
+| `provides[]` Interface (`id`, `name`, `operations`) | Interface defined once at the provider; `public` and `publishes` derive from it | provider | none (Core refuses the key) | optional | none | Decision 5; 14 flat grants to Eval become 2 | proposed, blocked |
+| Operation (`id`, `name`, `parameters?`, `returns?`, `errors?`, `binding?`) | One callable, unique id | provider | none | – | schema, semantic model, serde reader | the 6 production operations of Eval | proposed |
+| `type` = compact form (name, `optional`, `list`, `map`, `result`, `tuple`) | Type expression | provider | none | – | generated schema; S6, S8 | nesting, optionality, `Result`, references; no observed data | proposed |
+| `types[]` (`kind`, `id`, `name`, `values?`, `fields?`, `binding?`) | Explicit authorization of a non-callable export | owner | none | optional | schema (kind conditions generated from one Rust enum); S1, S6 | 35 Eval types; `Conformity` has 4 closed values | proposed |
+| `binding` (`language`, `name`) | The authorized public name of the code | owner | later: public-surface check | optional (absent = planned or unnamed) | schema (colon required), S9 | the only link to code; no path, no definition path | proposed, blocked |
+| `required_interfaces[]` | NEEDS BY DESIGN; grants nothing | consumer | none | optional | none | separate from MAY USE | approved (held), blocked |
+| `presentation.positions[]` | Whiteboard positions | Studio | none | optional | none | layout; no verdict | approved (held) |
+| `errors[]` | A declared error when `returns` does not describe it | provider | none | optional | S7 | the owner's rule; no Eval operation uses it | proposed |
+| ~~`shape`, `text`, `definition_id`, evidence, gaps~~ | observed `TypeShape` data | – | – | – | no key exists (violations S13, S17) | observed data is not normative | dropped |
+| ~~`exposed`~~ | – | – | – | – | – | reach decides; `types[]` authorizes | dropped |
 
 ## 4. Summary by verdict
 

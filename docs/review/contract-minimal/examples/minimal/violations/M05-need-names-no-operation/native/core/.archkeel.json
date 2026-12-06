@@ -1,89 +1,44 @@
 {
   "schema": "archkeel-contract-5",
   "id": "core",
-  "responsibilities": [
-    "Run one request: scan, model, evaluate, report."
-  ],
-  "forbidden_responsibilities": [
-    "Decide a verdict."
-  ],
+  "responsibilities": ["Run one request: scan, model, evaluate, report."],
+  "forbidden_responsibilities": ["Decide a verdict."],
   "requires": [
     {
       "component": "eval",
-      "rationale": "Ask Eval to decide the rules of the run (AD-370).",
+      "rationale": "Ask Eval to decide the run (AD-370).",
       "through": [
-        "verification.evaluate-verification",
-        "verification.decide-run",
+        "verification.verify",
         "verification.decide-system",
-        "premises.decide-reach",
-        "premises.static-serving",
-        "hygiene.contract-hygiene",
-        "rule-metadata.rule-window-kinds"
+        "verification.decide-reach",
+        "rules.contract-hygiene",
+        "rules.rule-window-kinds"
       ]
     },
-    {
-      "component": "model",
-      "rationale": "Derive the model of the run (AD-363)."
-    },
-    {
-      "component": "contract",
-      "rationale": "Parse the contract bytes (AD-359)."
-    },
-    {
-      "component": "facts",
-      "rationale": "Link frame locations to evidence (AD-422)."
-    }
+    {"component": "model", "rationale": "Derive the model of the run (AD-363)."},
+    {"component": "contract", "rationale": "Parse the contract bytes (AD-359)."},
+    {"component": "facts", "rationale": "Link frame locations to evidence (AD-422)."},
+    {"component": "report", "rationale": "Write the ruling only through the report (AD-388)."}
   ],
   "required_interfaces": [
     {
       "provider": "eval",
       "interface": "verification",
-      "operations": [
-        "evaluate-verification",
-        "decide-run",
-        "decide-system",
-        "no-such-operation"
-      ],
-      "rationale": "The run needs the rule rows, the run decision and the system verdict."
+      "operations": ["verify", "decide-system", "decide-reach", "no-such-operation"],
+      "rationale": "The run needs the run decision, the system verdict and the reach decision."
     },
     {
       "provider": "eval",
-      "interface": "premises",
-      "operations": [
-        "decide-reach",
-        "static-serving"
-      ],
-      "rationale": "The run needs the reach decision and the static serving premise."
-    },
-    {
-      "provider": "eval",
-      "interface": "hygiene",
-      "operations": [
-        "contract-hygiene"
-      ],
-      "rationale": "The run publishes evaluated hygiene findings."
-    },
-    {
-      "provider": "eval",
-      "interface": "rule-metadata",
-      "operations": [
-        "rule-window-kinds"
-      ],
-      "rationale": "The rule catalog names the windows of each rule kind."
+      "interface": "rules",
+      "operations": ["contract-hygiene", "rule-window-kinds"],
+      "rationale": "The run publishes hygiene findings and names the windows of each rule kind."
     }
   ],
   "presentation": {
     "positions": [
-      {
-        "id": "core",
-        "x": 120,
-        "y": 80
-      },
-      {
-        "id": "eval",
-        "x": 360,
-        "y": 80
-      }
+      {"id": "core", "x": 120, "y": 80},
+      {"id": "eval", "x": 360, "y": 80},
+      {"id": "report", "x": 600, "y": 80}
     ]
   }
 }

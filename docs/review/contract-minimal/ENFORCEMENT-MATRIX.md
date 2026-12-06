@@ -1,6 +1,6 @@
 # ENFORCEMENT-MATRIX: what the code does with each contract property (revised)
 
-Revision: type rows now follow the FACTS `TypeShape` (decision 2); two rows added (type semantics, binding to code); the change list names the new dependency edge and the shape comparison. The core finding is unchanged and still holds at the head of this file. Labels: [today] / [approved] / [proposal].
+Revision 3: the type rows follow the compact declared type form (the FACTS dependency is gone); status words are **implemented / verified / proposed / blocked** (section 2b); UNSUPPORTED and UNKNOWN are kept apart; the change list no longer needs an edge from `contract` to `facts`. The core finding is unchanged and holds at the head of this file.
 
 REVIEW ONLY. Review artifact, not for merge.
 Method: code reading (`grep` of non-test Rust under `native/{contract,core,model,eval,report}/src`, Python and TypeScript under `src/archkeel` and `studio/src`) and commands run with the prebuilt Core. Not from documents. File:line refer to integration commit `a2deb2e0b`.
@@ -36,12 +36,12 @@ Legend: ✓ yes, ✗ no, ◐ partly (see note), n.a. not applicable. "Tree" = di
 | **Provided interface** (`public`, UML interface, `publishes`) | ✓ | ✓ name form (`component.rs:123-127`) | ✗ `public` vs UML operation not matched (S2, S3) | Flat ✓ `interface_boundary`, `unused_public`, lifecycle | Flat ◐ publication facts come from the collector. NOT VERIFIED that Model reads `public` | ✓ flat | ✓ | Tree: Eval ✗ |
 | **Required interface** | **✗ key refused** (`node fields mismatch`) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | [A] approved, not built |
 | **Operations** (UML `method`) | ✓ root only | ✓ entity shape | ◐ parent must exist, classifier parent (`graph_check.rs:167`); not forced to an interface (U10) | ◐ Eval compares **declared UML of a flat contract** with source (`uml.rs`, `uml_assessment.rs`; `contract.rs:212,268`). Tree ✗ | ◐ same | ✗ (real contracts declare no UML) | ✓ | The real flat contracts have no `declarations.uml` (only premises). So no UML check runs in the gate. |
-| **Parameters** | [today] text annotation in a UML entity (root only). [proposal] `parameters[{name, shape}]`: key refused by Core | [proposal] schema (generated `TypeShape`) | [proposal] S6 target resolves, S7 no `definition_id`, S8 grant | ✗ | ✗ | ✗ | ✓ as text | FACTS holds the **observed** shape (`Parameter.shape`); nothing compares it with a declared one |
+| **Parameters** | [today] text annotation in a UML entity (root only). [proposal] `parameters[{name, type}]`: key refused by Core | [proposal] generated schema (compact type form) | [proposal] S6 target resolves, S7 no `definition_id`, S8 grant | ✗ | ✗ | ✗ | ✓ as text | FACTS holds the **observed** shape (`Parameter.shape`); nothing compares it with a declared type |
 | **Return types** | same, `returns` | same | same | ✗ | ✗ | ✗ | ✓ as text | `returns_error_index` already marks a declared error in FACTS |
 | **Errors** | [proposal] no field: the error is argument 1 of a `Result` return shape | schema rejects an `errors` key (S13) | n.a. | ✗ | ✗ | ✗ | ✗ | no operation needs a second list (3 Eval functions use `Result`) |
 | **Data types** (`types[]`) | [proposal] key refused by Core | schema (kind conditions) | S1, S6 | ✗ | ✗ | ✗ | ✗ | `Conformity` needs `values`; 7 other Eval types are opaque |
 | **Fields** (`record.fields`) | [proposal] only where a consumer reads them | schema | S6 | ✗ | ✗ | ✗ | ✗ | 0 records in the Eval example |
-| **Type semantics** (optional, `Result` error, cardinality) | carried by the `TypeShape` [proposal] | schema (shape tags) | S7: an unproven part is UNKNOWN | ✗ for a tree | ✗ | ✗ | ✗ | Rust shapes carry `Option`, `Result`, `Vec` as `Applied`; slices lose cardinality; tuples, `impl Trait` are unsupported (INTERFACE-INVENTORY.md 1.3) |
+| **Type semantics** (optional, `Result` error, cardinality, nesting) | carried by the compact form [proposal] | schema (shape tags) | S7: an unproven part is UNKNOWN | ✗ for a tree | ✗ | ✗ | ✗ | Rust shapes carry `Option`, `Result`, `Vec` as `Applied`; slices lose cardinality; tuples, `impl Trait` are unsupported (INTERFACE-INVENTORY.md 1.3) |
 | **Binding to code** (`binding.qualified_name`) | [today] on UML entities (root only). [proposal] on operations and types | schema (pattern) | S9: inside the identity of the owning directory | ✗ | ✗ (ownership is flat) | ✗ | ✓ | the only link from design to code; no path |
 | **Allowed dependencies** `requires` | ✓ | ✓ | ✓ target exists, not self; cycles, ancestors, duplicates accepted (S21-S23) | Flat ✓ `complete_requires`, direction, cycles (`requires.rs`, `direction.rs`). Tree ✗ | Flat ✓ observed edges | ✓ flat | ✓ | |
 | **Allowed operations** `through` | ✓ | ✓ non-blank, unique | **✗ resolves to nothing** (S4, T9: `completed`) | Flat ◐ reads `through` as module / `module:Name` ports (`requires.rs:29,48`). Tree ✗ | ✗ | ◐ flat only (8 of 353 `requires` use it) | ✓ matches last dot segment (`declared-interface.ts:138-160`) | Two meanings of one word: flat = module port, tree = free text |
@@ -64,7 +64,8 @@ HYPOTHESIS (design, not built; each step cites the code that blocks it today):
 | 4 | **Need versus grant**: report a `required_interfaces` entry without a matching `requires` grant. Draft: visible. Admitted contract: refusal. | key not parsed (`node fields mismatch`) | decision B |
 | 5 | **Semantic checks S1 to S11** in Core (`contract.schema.json` `x-semantic`). | JSON Schema cannot state them (SCHEMA-AUTHORITY.md) | trust in the tree |
 | 6 | **Gate**: point the four self-check parts at the tree, or add the tree beside the flat files until the move is complete. 120 flat components map to directories only partly (17 of 120): OWNERSHIP.md. | `architecture-system.json` parts name flat contracts | merge gate |
-| 6b | **Type shapes**: let the contract grammar hold the FACTS `TypeShape`, then compare a declared shape with the observed one (Rust signature facts exist with compiler evidence, `tools/rustc-facts/src/written_visit.rs`). Finish `NATIVE-PUBLIC-HAS-A-USER` for types by reach. | `native/contract` has **no dependency on `archkeel-facts`** and its doc states why (`contract/src/lib.rs:10`). A new edge needs a `requires` entry and the owner's decision. **I changed no Rust.** | decision 2, type rows |
+| 6b | **Type comparison**: let Model compare a declared type (compact form) with the observed `TypeShape`, and finish `NATIVE-PUBLIC-HAS-A-USER` for types by reach. The contract does **not** import FACTS: Model already depends on both. | no code exists; Model must first read directory nodes (step 2) | decision 1 |
+| 6c | **Public surface**: derive `public` from bindings; check each measured public item of a component against its authorized bindings and `types[]`; report an item without an authorized name (2 today: `HygieneRows`, `FixedRuntimeLoadRule`) | Eval reads the flat `public` list only | decision 5 |
 | 7 | **Presentation** stays a Core-parsed, Model- and Eval-ignored field. A test must prove that changing `presentation` changes no verdict. | not built | decision B |
 | 8 | **Revision binding** for authorization (Git tree hash of the contract tree). | not built | decision D (AUTHORIZATION.md) |
 
@@ -83,3 +84,18 @@ Risk (HYPOTHESIS): step 2 is the hard one. It needs the owner's decision on opti
 - NOT VERIFIED: MCP (`src/archkeel/explorer_mcp.py`): which node fields it exposes. I did not trace it.
 - NOT VERIFIED: that the ◐ cells of the UML rows behave the same for a UML declared in a flat contract (read from `contract.rs:212,268` and `eval/src/uml*.rs`, not run).
 - NOT VERIFIED: `scopes[]` readers.
+
+## 2b. Status of each property (revision 3)
+
+| Property | implemented | verified | proposed | blocked |
+|---|---|---|---|---|
+| identity, responsibilities, `requires`, `rules` | in Core for a tree; in Model and Eval for the flat contract | Core `contract_v2` (batteries 1 to 7) | – | Eval and Model read no directory node |
+| `through` resolves to an operation | flat: as module ports (`requires.rs:29,48`) | S4 of the 79 variants: Core accepts an unresolved `through` | S3 in the semantic model | Core check not built |
+| interfaces, operations, typed signatures | UML text in a flat contract (Eval compares declared UML with source) | schema, semantic model and serde read the example | `provides`, compact type form | Core grammar (key refused) |
+| authorized public names (`binding`), `types[]` | flat `public` lists | the example takes every name from the flat lists; 2 items have none | derive `public`; explicit authorization of non-callable exports | public-surface check in Eval not built |
+| required interface (need) | – | – | S4, S5 in the model | key refused by Core; approved extension held |
+| unsupported vs unknown | `UNKNOWN` for missing evidence exists in Eval (`Reason`, gap kinds) | S11: `decide-system` gives UNSUPPORTED in the model | an UNSUPPORTED result kind for rules the grammar cannot check | needs the owner to accept a new result class or to reuse `Unsupported` (`Reason::Unsupported` exists in Model) |
+| presentation | – | refused by Core | layout only | approved extension held |
+| authorization | `HumanAuthorizationMissing` always (`window_approval.rs`) | AUTHORIZATION.md | base comparison, C1 to C7 | C1 to C7 not established |
+
+Never PASS on missing evidence: **implemented** for measured evidence (UNKNOWN, AD-2260), **proposed** for the new contract checks (S11 UNSUPPORTED, missing authorization).

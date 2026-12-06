@@ -1,0 +1,23 @@
+{
+ "eval_uses": {
+  "archkeel_contract": 48,
+  "archkeel_facts": 14,
+  "archkeel_model": 64
+ },
+ "eval_uses_total": 126,
+ "eval_pub_in_private_modules": 44,
+ "reexported_at_root": 42,
+ "pub_not_reexported": 2,
+ "pub_not_reexported_by_kind": {
+  "struct": 2
+ },
+ "cargo_edges": 44,
+ "grant_edges_crate_level": 48,
+ "cargo_without_grant": [],
+ "grant_without_cargo": [
+  "archkeel-dart-collector -> archkeel-build-support",
+  "archkeel-python-collector -> archkeel-build-support",
+  "archkeel-rust-collector -> archkeel-build-support",
+  "archkeel-typescript-collector -> archkeel-build-support"
+ ]
+}

@@ -155,6 +155,19 @@ I recommend neither. The owner decides. Until then the flat contract stays produ
 | Violation V3 (Core, today) | a symlinked component folder is not seen (`evidence/battery6.out` T5); a symlinked node file is refused `unsafe_path` (T3, T4) |
 | Gap G1 (Core, today) | two components with the same `scan.roots` are accepted (T8). `scan.roots` stays a measuring area; no ownership check reads it. |
 
+## 8b. Boundaries that the Eval reference case needs (revision 3)
+
+Decision 4: directories are the boundaries; do not copy the 120 components; take only the boundaries that responsibilities and real communication need; keep the existing checks during migration; no permanent second ownership mechanism.
+
+| Question | Answer | Status |
+|---|---|---|
+| Which directories does the Core-to-Eval case need? | 7: the root, `native/eval`, `native/core`, `native/report` (provider and its two consumers) and `native/model`, `native/contract`, `native/facts` (owners of the types that Eval's signatures name) | proposed |
+| What does real communication need among the 6 crates? | 14 normal Cargo edges: `core` to 5, `eval` to 3, `report` to 4, `model` to 2. Every one has a flat grant (44 of 44 across `native/`; the 4 extra crate-level grants are build-dependencies of the collectors). | verified (`evidence/eval-deps.json`) |
+| Does the example carry all 14? | No. It carries 9: `core` to 5, `eval` to 3, `report` to `eval`. The other 5 (`report` to `model`, `contract`, `facts`; `model` to `contract`, `facts`) belong in a real tree, because `complete_requires` forbids a use without a grant. They are omitted to keep the example on this boundary. | stated limit |
+| What happens to the internal parts of `eval` (3 parts, 88 `public` names)? | They are not components in the directory contract. No consumer needs them, and they are not an interface of the crate. Their checks stay in the flat contract until a proved cutover. | proposed |
+| Is there a mapping from files to parts? | No. I propose none. A part that a folder cannot express stays in the flat contract until the owner decides between O1 and O2 (section 7). | blocked on the owner |
+| Is `scan.roots` an ownership? | No. It is the measuring area. The identity prefix comes from `scan.namespace` plus `Cargo.toml` (`native/rust/src/crates.rs:296`); S9 derives it. | implemented (identity), verified (S9 in the model) |
+
 ## 9. Not verified
 
 - NOT VERIFIED: how Core would assign a module to a component under rule A. No such code exists (`NODE` parsing sets `packages` and `exact_modules` empty: `native/contract/src/node_parse.rs:50-51`).

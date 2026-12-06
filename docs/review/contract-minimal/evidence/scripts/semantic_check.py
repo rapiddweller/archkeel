@@ -1,28 +1,50 @@
-"""Reference model of the SEMANTIC checks S1 to S10 (see contract.schema.json x-semantic). It is a model for review,
-not product code: Core has no such check today. It never runs the structural schema. Input: {path: node dict}.
-Output: list of (severity, code, path, message). severity ERROR refuses an authorized contract; UNKNOWN means "not enforceable"."""
-import json, pathlib, re
+"""Reference model of the SEMANTIC checks S1 to S12 (contract.schema.json x-semantic). It is a model for review, not product code:
+Core has no such check today. It never runs the structural schema. Input: {path: node dict}.
+Output: (severity, code, path, message). ERROR refuses an authorized contract. UNSUPPORTED = a rule that cannot be checked for this
+element (never PASS). Missing evidence (UNKNOWN) cannot arise here: this test reads the contract only, no measurement."""
+import pathlib, re
+
+BUILTIN = {"bool", "integer", "number", "text", "bytes", "unit"}
 
 
-def identity_of(dir_path, repo, namespace_by_dir):
-    """Derived identity of a directory from its Cargo.toml: namespace + '.' + package name with '_' (crates.rs:296)."""
+def identity_of(dir_path, repo, namespace):
+    """Derived identity of a directory from its Cargo.toml: namespace + '.' + package name with '_' (native/rust/src/crates.rs:296)."""
     cargo = pathlib.Path(repo) / dir_path / "Cargo.toml"
     if not cargo.exists():
         return None
     m = re.search(r'^name\s*=\s*"([^"]+)"', cargo.read_text(), re.M)
-    ns = namespace_by_dir
-    return f"{ns}.{m.group(1).replace('-', '_')}" if m else None
+    return f"{namespace}.{m.group(1).replace('-', '_')}" if m else None
 
 
-def walk(shape, found):
-    if isinstance(shape, dict):
-        found.append(shape)
-        for k in ("head", "inner", "owner"):
-            if k in shape:
-                walk(shape[k], found)
-        for k in ("args", "arms"):
-            for a in shape.get(k, []):
-                walk(a, found)
+def names(t, out):
+    """Every type name used in a type expression (bare strings)."""
+    if isinstance(t, str):
+        out.append(t)
+    elif isinstance(t, dict):
+        for v in t.values():
+            for x in (v if isinstance(v, list) else [v]):
+                names(x, out)
+
+
+def is_result(t):
+    return isinstance(t, dict) and "result" in t
+
+
+def signatures(n):
+    for i in n.get("provides", []):
+        for o in i["operations"]:
+            yield f"{i['id']}.{o['id']}", o
+    return
+
+
+def derive_public(nodes):
+    """The authorized public names of each component: derived from bindings. Nothing is written twice."""
+    out = {}
+    for n in nodes.values():
+        ops = [o["binding"]["name"] for i in n.get("provides", []) for o in i["operations"] if "binding" in o]
+        tys = [t["binding"]["name"] for t in n.get("types", []) if "binding" in t]
+        out[n["id"]] = {"operations": ops, "types": tys}
+    return out
 
 
 def check(nodes, repo=None, namespace="native"):
@@ -33,9 +55,7 @@ def check(nodes, repo=None, namespace="native"):
         if n["id"] in comp:
             err("S1", path, f"component id {n['id']!r} repeats in {comp[n['id']][0]!r}")
         comp.setdefault(n["id"], (path, n))
-    declared_types = {}  # qualified_name -> [component id]
-    iface = {}           # (component, interface id) -> {op ids}
-    owner_of_type = {}
+    iface, types = {}, {}
     for path, n in nodes.items():
         seen = set()
         for i in n.get("provides", []):
@@ -51,9 +71,10 @@ def check(nodes, repo=None, namespace="native"):
         for t in n.get("types", []):
             if t["id"] in seen:
                 err("S1", path, f"id {t['id']!r} repeats in component {n['id']!r}")
+            if t["id"] in BUILTIN:
+                err("S12", path, f"type id {t['id']!r} is a builtin name")
             seen.add(t["id"])
-            declared_types.setdefault(t["binding"]["qualified_name"], []).append(n["id"])
-            owner_of_type[t["binding"]["qualified_name"]] = n["id"]
+            types.setdefault(n["id"], set()).add(t["id"])
     grants = {}
     for path, n in nodes.items():
         for g in n.get("requires", []):
@@ -89,38 +110,38 @@ def check(nodes, repo=None, namespace="native"):
     for path, n in nodes.items():
         dirp = str(pathlib.PurePosixPath(path).parent)
         ident = identity_of("." if dirp == "." else dirp, repo, namespace) if repo else None
-        shapes = []
-        for i in n.get("provides", []):
-            for o in i["operations"]:
-                for p in o.get("parameters", []):
-                    shapes.append((f"{i['id']}.{o['id']}.{p['name']}", p["shape"]))
-                if "returns" in o:
-                    shapes.append((f"{i['id']}.{o['id']}.returns", o["returns"]))
+        uses = []
+        for where, o in signatures(n):
+            if "parameters" not in o and "returns" not in o:
+                out.append(("UNSUPPORTED", "S11", path, f"{where}: no signature declared; the signature rule cannot be checked"))
+            for p in o.get("parameters", []):
+                uses.append((f"{where}.{p['name']}", p["type"]))
+            if "returns" in o:
+                uses.append((f"{where}.returns", o["returns"]))
+            for k, e in enumerate(o.get("errors", [])):
+                uses.append((f"{where}.errors[{k}]", e))
+            if o.get("errors") and is_result(o.get("returns")):
+                err("S7", path, f"{where}: errors repeats the error that the result return type already describes")
         for t in n.get("types", []):
-            for f in t.get("fields", []):
-                shapes.append((f"{t['id']}.{f['name']}", f["shape"]))
-        for where, sh in shapes:
-            parts = []
-            walk(sh, parts)
-            for s in parts:
-                if s.get("shape") == "named":
-                    b = s["binding"]
-                    if b["binding"] == "defined":
-                        if "definition_id" in b:
-                            err("S7", path, f"{where}: definition_id is an observed fact id")
-                        tgt = b["target"]
-                        owners = declared_types.get(tgt, [])
-                        if len(owners) != 1:
-                            err("S6", path, f"{where}: {tgt!r} resolves to {len(owners)} declared types")
-                        elif owners[0] != n["id"] and (n["id"], owners[0]) not in grants:
-                            err("S8", path, f"{where}: names a type of {owners[0]!r} without a grant")
-                    if b["binding"] == "unproven":
-                        out.append(("UNKNOWN", "S7", path, f"{where}: shape part {s['text']!r} is {b['cause']}"))
-                if s.get("shape") in ("unreadable", "forward", "unannotated"):
-                    out.append(("UNKNOWN", "S7", path, f"{where}: shape {s['shape']}"))
+            for f in t.get("fields", []) if t["kind"] == "record" else []:
+                uses.append((f"{t['id']}.{f['name']}", f["type"]))
+        for where, te in uses:
+            found = []
+            names(te, found)
+            for name in found:
+                if name in BUILTIN:
+                    continue
+                if "." in name:
+                    c, tid = name.split(".")
+                    if c not in comp or tid not in types.get(c, set()):
+                        err("S6", path, f"{where}: {name!r} names no declared type")
+                    elif c != n["id"] and (n["id"], c) not in grants:
+                        err("S8", path, f"{where}: names a type of {c!r} without a grant")
+                elif name not in types.get(n["id"], set()):
+                    err("S6", path, f"{where}: {name!r} names no declared type of {n['id']!r}")
         if ident:
-            binds = [o["binding"]["qualified_name"] for i in n.get("provides", []) for o in i["operations"] if "binding" in o]
-            binds += [t["binding"]["qualified_name"] for t in n.get("types", [])]
+            binds = [o["binding"]["name"] for i in n.get("provides", []) for o in i["operations"] if "binding" in o]
+            binds += [t["binding"]["name"] for t in n.get("types", []) if "binding" in t]
             for q in binds:
                 if not (q == ident or q.startswith(ident + ".") or q.startswith(ident + ":")):
                     err("S9", path, f"binding {q!r} is outside the identity {ident!r} derived from the directory")

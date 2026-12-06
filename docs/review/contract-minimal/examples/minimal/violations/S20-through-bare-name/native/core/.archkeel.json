@@ -1,0 +1,38 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "core",
+  "responsibilities": ["Run one request: scan, model, evaluate, report."],
+  "forbidden_responsibilities": ["Decide a verdict."],
+  "requires": [
+    {
+      "component": "eval",
+      "rationale": "Ask Eval to decide the run (AD-370).",
+      "through": ["verify"]
+    },
+    {"component": "model", "rationale": "Derive the model of the run (AD-363)."},
+    {"component": "contract", "rationale": "Parse the contract bytes (AD-359)."},
+    {"component": "facts", "rationale": "Link frame locations to evidence (AD-422)."},
+    {"component": "report", "rationale": "Write the ruling only through the report (AD-388)."}
+  ],
+  "required_interfaces": [
+    {
+      "provider": "eval",
+      "interface": "verification",
+      "operations": ["verify", "decide-system", "decide-reach"],
+      "rationale": "The run needs the run decision, the system verdict and the reach decision."
+    },
+    {
+      "provider": "eval",
+      "interface": "rules",
+      "operations": ["contract-hygiene", "rule-window-kinds"],
+      "rationale": "The run publishes hygiene findings and names the windows of each rule kind."
+    }
+  ],
+  "presentation": {
+    "positions": [
+      {"id": "core", "x": 120, "y": 80},
+      {"id": "eval", "x": 360, "y": 80},
+      {"id": "report", "x": 600, "y": 80}
+    ]
+  }
+}
