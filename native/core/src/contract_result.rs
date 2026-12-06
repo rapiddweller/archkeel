@@ -24,8 +24,10 @@ pub(crate) struct ContractResult {
     /// The marker-5 nodes. Absent for a marker-6 contract: its document is `documents`.
     pub(crate) nodes: Option<BTreeMap<String, archkeel_contract::Node>>,
     /// The marker-6 documents as read and validated, keyed by file. The one export of a marker-6 contract.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) documents: Option<BTreeMap<String, serde_json::Value>>,
     /// What the contract declares and this build cannot check. A verdict must not rest on it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) holds: Vec<HoldRow>,
     pub(crate) revision: Option<Revision>,
     pub(crate) git_head: Option<String>,
