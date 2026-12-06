@@ -7,7 +7,7 @@ import { CORE, components, declaredUml, item } from "../design_inspector_scope.j
 
 // The scope of the fixture holds the published contract nodes, so the lookup of UML component ids works.
 const loaded = (): DesignScope => ({ ...CORE(), dependencies: [] });
-const noInterface: DeclaredUml = { schema_version: "test", entities: [], relationships: [] };
+const noInterface: DeclaredUml = { entities: [], relationships: [] };
 
 function interfacesOf(scope: DesignScope, uml: DeclaredUml | null | undefined) {
   return interfacesForScope(scope, uml, components).interfaces;
@@ -28,7 +28,7 @@ test("a measured snapshot without declared UML is unknown and names the reason",
 });
 
 test("declared UML with no entity list is unknown, not empty", () => {
-  const set = interfacesOf(loaded(), { schema_version: "test" });
+  const set = interfacesOf(loaded(), {});
   assert.equal(set.state, "unknown");
 });
 

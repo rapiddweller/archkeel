@@ -210,7 +210,7 @@ test("a relationship of an unknown kind is ignored", () => {
 
 // Guarantee kept: without declared UML nothing is invented. There is no interface, and nothing is skipped.
 test("no declared UML gives no interface", () => {
-  for (const absent of [null, undefined, { schema_version: uml.schema_version }]) {
+  for (const absent of [null, undefined, {}]) {
     const projection = project({ uml: absent });
     assert.deepEqual(projection.interfaces, []);
     assert.deepEqual(projection.skipped, { unresolvedComponents: [], unknownReferenceTargets: [] });

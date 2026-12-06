@@ -23,7 +23,6 @@ function loadPlacement(): Library {
 }
 
 const uml: DeclaredUml = {
-  schema_version: "test",
   entities: [
     { id: "gateway", kind: "interface", qualified_name: "shop.Gateway" },
     { id: "thing", kind: "class", qualified_name: "shop.Thing" },

@@ -154,7 +154,6 @@ export interface MapResponse {
 }
 
 export interface DeclaredUml {
-  schema_version: string;
   entities?: DeclaredEntity[];
   relationships?: DeclaredRelationship[];
 }
