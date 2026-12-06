@@ -1,0 +1,25 @@
+{
+  "name": "archkeel-studio-whiteboard-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@xyflow/react": "12.10.0",
+    "ajv": "8.17.1",
+    "elkjs": "0.12.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.2",
+    "typescript": "5.9.3",
+    "vite": "7.2.7",
+    "vitest": "4.0.15"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "coverage",
+  "responsibilities": [
+    "Preserve what was actually measured."
+  ],
+  "forbidden_responsibilities": [
+    "Infer absence from missing evidence."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "coverage"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Read coverage facts.",
+      "through": []
+    }
+  ]
+}

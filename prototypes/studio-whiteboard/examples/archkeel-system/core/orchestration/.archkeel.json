@@ -1,0 +1,55 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "orchestration",
+  "responsibilities": [
+    "Coordinate one requested operation."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "execute"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "collect",
+      "rationale": "Request measurements.",
+      "through": [
+        "api.collect"
+      ]
+    },
+    {
+      "component": "contract",
+      "rationale": "Load validated intent.",
+      "through": [
+        "api.read"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Assemble observations.",
+      "through": [
+        "api.assemble"
+      ]
+    },
+    {
+      "component": "eval",
+      "rationale": "Request a verdict.",
+      "through": [
+        "evaluation.evaluate"
+      ],
+      "obligation": "required"
+    },
+    {
+      "component": "publisher",
+      "rationale": "Publish completed result.",
+      "through": [
+        "api.publish"
+      ]
+    }
+  ]
+}

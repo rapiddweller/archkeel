@@ -1,0 +1,36 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell",
+  "responsibilities": [
+    "Provide CLI, Studio HTTP and MCP adapters."
+  ],
+  "forbidden_responsibilities": [
+    "Interpret architecture policy."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "cli"
+        },
+        {
+          "name": "http"
+        },
+        {
+          "name": "mcp"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "core",
+      "rationale": "Submit typed requests.",
+      "through": [
+        "api.contract",
+        "api.verify"
+      ]
+    }
+  ]
+}

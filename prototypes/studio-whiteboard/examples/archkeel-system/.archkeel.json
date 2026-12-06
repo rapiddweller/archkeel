@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "system",
+  "responsibilities": [
+    "Define the ArchKeel architecture."
+  ]
+}

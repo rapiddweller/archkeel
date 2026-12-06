@@ -1,0 +1,115 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "eval",
+  "responsibilities": [
+    "Decide architecture conformance."
+  ],
+  "forbidden_responsibilities": [
+    "Reconstruct source facts."
+  ],
+  "provides": [
+    {
+      "id": "evaluation",
+      "operations": [
+        {
+          "name": "evaluate",
+          "signature": {
+            "parameters": [
+              {
+                "name": "input",
+                "type": "EvaluationInput"
+              }
+            ],
+            "returns": "EvaluationResult"
+          }
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "contract",
+      "rationale": "Name the contract that is evaluated.",
+      "through": []
+    },
+    {
+      "component": "model",
+      "rationale": "Use observed ownership and relations.",
+      "through": [
+        "api.owner_of"
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "EvaluationInput",
+      "fields": [
+        {
+          "name": "contract",
+          "type": "contract.Contract"
+        },
+        {
+          "name": "model",
+          "type": "model.Model"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "EvaluationResult",
+      "fields": [
+        {
+          "name": "verdict",
+          "type": "Conformity"
+        },
+        {
+          "name": "findings",
+          "type": {
+            "list": "Finding"
+          }
+        },
+        {
+          "name": "holds",
+          "type": {
+            "list": "Hold"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Conformity",
+      "values": [
+        "Pass",
+        "ConditionalPass",
+        "Unknown",
+        "Fail"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Finding",
+      "fields": [
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "verdict",
+          "type": "Conformity"
+        },
+        {
+          "name": "site",
+          "type": {
+            "optional": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Hold"
+    }
+  ]
+}
