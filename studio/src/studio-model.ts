@@ -119,6 +119,8 @@ export type ArtifactKind = "target" | "discovery" | "verification";
 export interface StudioArtifact {
   kind: ArtifactKind;
   contract_revision?: string;
+  /** The source commit that the scan read. The scan publishes it when it can; a snapshot may lack it. */
+  source_commit?: string;
 }
 
 type ScopeClass = "internal" | "boundary" | "external" | "untargeted";

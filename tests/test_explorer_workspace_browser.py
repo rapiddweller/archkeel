@@ -4,6 +4,7 @@
 """Check Studio workspace state across requests and view changes."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from studio_dataset import READY, open_story, open_studio, publish, studio, topology
@@ -231,3 +232,41 @@ def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> Non
         assert page.evaluate(expanded) == "false"
         page.press("Enter")
         page.wait(f"{READY} && {CURRENT} === 'a'")
+
+
+PROVENANCE = "document.getElementById('provenance').textContent.replace(/\\s+/g, ' ').trim()"
+
+
+def test_the_header_says_when_the_snapshot_publishes_no_source_commit_or_contract_revision(
+    tmp_path: Path,
+) -> None:
+    snapshot = publish(tmp_path, topology([], 2, part=False))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        assert page.evaluate(PROVENANCE) == (
+            "source commit not published · contract revision not published"
+        )
+
+
+def test_the_header_shows_the_source_commit_and_contract_revision_that_the_snapshot_publishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = core_explorer_http.query
+
+    def reply(path: Path, root: Path, operation: str, args: dict[str, Any], **options: Any):
+        result = real(path, root, operation, args, **options)
+        if operation == "overview":
+            result["artifact"] = {
+                "kind": "verification",
+                "contract_revision": "sha256:" + "ab12" * 16,
+                "source_commit": "0123456789abcdef0123456789abcdef01234567",
+            }
+        return result
+
+    monkeypatch.setattr(core_explorer_http, "query", reply)
+    snapshot = publish(tmp_path, topology([], 2, part=False))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        assert page.evaluate(PROVENANCE) == (
+            "source commit 0123456789ab · contract revision ab12ab12"
+        )

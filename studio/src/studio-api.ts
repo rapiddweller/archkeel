@@ -34,13 +34,17 @@ export async function fetchArtifact(): Promise<StudioArtifact> {
   const artifact = value.artifact;
   if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
       (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
-      ("contract_revision" in artifact && typeof artifact.contract_revision !== "string")) {
+      ("contract_revision" in artifact && typeof artifact.contract_revision !== "string") ||
+      ("source_commit" in artifact && typeof artifact.source_commit !== "string")) {
     throw new Error("Invalid overview reply.");
   }
-  if ("contract_revision" in artifact && typeof artifact.contract_revision === "string") {
-    return { kind: artifact.kind, contract_revision: artifact.contract_revision };
-  }
-  return { kind: artifact.kind };
+  return {
+    kind: artifact.kind,
+    ...("contract_revision" in artifact && typeof artifact.contract_revision === "string"
+      ? { contract_revision: artifact.contract_revision } : {}),
+    ...("source_commit" in artifact && typeof artifact.source_commit === "string"
+      ? { source_commit: artifact.source_commit } : {}),
+  };
 }
 
 function isLegacyOverview(value: Record<string, unknown>): boolean {

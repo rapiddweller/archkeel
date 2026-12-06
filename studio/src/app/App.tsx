@@ -89,6 +89,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
   const observedOnly = coverage?.observed_only === true;
   const verified = artifact.kind === "verification" && !observedOnly;
   const revision = artifact.contract_revision?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
+  const sourceCommit = artifact.source_commit?.slice(0, 12) ?? null;
   const incomplete = !target && response && (coverage?.complete !== true || coverage.truncated === true);
   const activeError = target ? error ?? workspace.treeError ?? design.error : error;
   const loading = status === "loading" || (target && design.loading);
@@ -137,6 +138,9 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
       <span className="studio-artifact" id="artifact-banner" hidden={!target}>{targetLabel}</span>
       <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
         {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
+      </span>
+      <span className="studio-artifact" id="provenance" hidden={target}>
+        source commit {sourceCommit ?? "not published"} · contract revision {revision ?? "not published"}
       </span>
       <ExportButton text={design.exported} refusal={design.exportRefusal} />
       <details className="studio-more" id="studio-more" open={moreOpen} onToggle={event => {
