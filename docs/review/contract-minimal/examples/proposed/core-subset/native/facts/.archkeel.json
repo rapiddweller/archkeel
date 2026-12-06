@@ -1,0 +1,8 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "facts",
+  "responsibilities": [
+    "Define the typed facts once."
+  ],
+  "forbidden_responsibilities": []
+}

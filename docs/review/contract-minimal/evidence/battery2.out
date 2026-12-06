@@ -1,0 +1,90 @@
+- S1 one provenance only (on the first relationship), none on entities
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": Target needs independent provenance
+    schema : accepts
+- S2 `public` of eval says `nonsense`, UML operation is `evaluate`
+    core   : completed
+    schema : accepts
+- S3 `public` of eval is empty, UML says eval publishes Evaluation
+    core   : completed
+    schema : accepts
+- S4 orchestration `through` names `nonsense`, not a public name of eval
+    core   : completed
+    schema : accepts
+- S5 orchestration drops `requires eval` but UML still says it calls evaluate
+    core   : completed
+    schema : accepts
+- S6 orchestration `requires eval` without `through`
+    core   : completed
+    schema : accepts
+- S7 UML relationship kind `requires` (grant inside UML)
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": dependency permissions belong in component requires
+    schema : accepts
+- S8 UML entity kind `component`
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": UML cannot redeclare an existing component owner
+    schema : accepts
+- S9 relationship to an unknown target id
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": unknown relationship target
+    schema : accepts
+- S10 method whose parent_id is unknown
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": unknown lexical parent
+    schema : accepts
+- S11 entity with observed `record_ids`
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": UML entities need independent planned or referenced intent
+    schema : accepts
+- S12 entity with observed `evidence_ids`/`file_path`/`initializer`
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": invalid module file path
+    schema : accepts
+- S13 entity presence `defined` (observed)
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": UML entities need independent planned or referenced intent
+    schema : accepts
+- S14 `layer` on a node without a layer_order rule
+    core   : completed
+    schema : accepts
+- S15 `decided_by` architect on a node and on a requirement
+    core   : completed
+    schema : accepts
+- S16 `planned` list on a node
+    core   : completed
+    schema : accepts
+- S17 `public` and `planned` repeat a name
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": a component API entry cannot be public and planned
+    schema : accepts
+- S18 `scan` block in a leaf
+    core   : completed
+    schema : accepts
+- S19 root `rules` with layer_order naming eval
+    core   : completed
+    schema : accepts
+- S20 root `rules` with complete_requires
+    core   : completed
+    schema : accepts
+- S21 `requires` an ANCESTOR (eval requires core)
+    core   : completed
+    schema : accepts
+- S22 a cycle (eval requires orchestration)
+    core   : completed
+    schema : accepts
+- S23 duplicate `requires` entry
+    core   : completed
+    schema : accepts
+- S24 UML `publishes` from a non-component source
+    core   : completed
+    schema : accepts
+- S25 UML `calls` with an observed-only field `candidate_ids`
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": invalid relationship candidates
+    schema : accepts
+- S26 UML scope (completeness) on a component
+    core   : completed
+    schema : accepts
+- S27 intermediate directory without node (core/model/ has node; add dir core/x/y with node, core/x without)
+    core   : completed
+    schema : accepts
+- S28 empty responsibilities `[]`
+    core   : completed
+    schema : accepts
+- S29 duplicate responsibilities (uniqueItems)
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node.responsibilities must contain unique non-empty strings
+    schema : rejects core/eval/.archkeel.json: ['a', 'a'] has non-unique elements
+- S30 `through` with a dotted selector `eval.evaluate`
+    core   : completed
+    schema : accepts

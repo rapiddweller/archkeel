@@ -1,0 +1,792 @@
+[
+ {
+  "file": "battery1",
+  "label": "P0 fixture as committed",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery1",
+  "label": "P1 drop `public: []` and `requires: []` of root and leaf nodes",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery1",
+  "label": "P2 drop every provenance in UML",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": Target needs independent provenance",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "P3 drop `presence` of a planned entity",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": UML entities need independent planned or referenced intent",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "P4 drop `responsibilities` of a planned entity",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": UML entities need a responsibility",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "P5 drop `language` of an entity",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": entity fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects .archkeel.json: {'uml': {'schema_version': '1.3.0', 'entities': [{'id': 'evaluation', 'kind': 'interface', 'qualified_name': '",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "P6 drop `qualified_name` of an entity",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": entity fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects .archkeel.json: {'uml': {'schema_version': '1.3.0', 'entities': [{'id': 'evaluation', 'kind': 'interface', 'qualified_name': '",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "P7 drop `visibility` and `signature` of the method",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery1",
+  "label": "N1 drop required `forbidden_responsibilities`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: 'forbidden_responsibilities' is a required property",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N2 unknown key `presentation` in a leaf (approved, not implemented)",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: Additional properties are not allowed ('presentation' was unexpected)",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N3 unknown key `required_interfaces` in a leaf",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: Additional properties are not allowed ('required_interfaces' was unexpected)",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N4 `declarations` in a CHILD node",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node fields mismatch",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "N5 `rules` in a CHILD node",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node fields mismatch",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "N6 `presentation` in the ROOT node",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": node fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects .archkeel.json: Additional properties are not allowed ('presentation' was unexpected)",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N7 requires an unknown component",
+  "core_ok": false,
+  "kind": "unknown_reference",
+  "core": "refused: [unknown_reference] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": requires unknown component \"nosuch\"",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "N8 requires itself",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": component \"eval\" requires itself",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "N9 duplicate component id (eval declared twice)",
+  "core_ok": false,
+  "kind": "duplicate_id",
+  "core": "refused: [duplicate_id] core/eval/.archkeel.json: contract ID \"eval\" repeats in \"core/.archkeel.json\" and \"core/eval/.archkeel.json\"",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery1",
+  "label": "N10 upper-case id",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node.id must be a lower-case component slug",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: 'Eval' does not match '^[a-z0-9][a-z0-9_-]*$'",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N11 wrong schema marker",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": contract generation is not supported; expected schema \"archkeel-contract-5\"",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: 'archkeel-contract-5' was expected",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N12 `public` entry `evaluate()` (not a name)",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node.public[0] must be pkg.module or pkg.module:Name",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: 'evaluate()' does not match '^[A-Za-z_][A-Za-z0-9_]*(\\\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$'",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N13 `decided_by` = bot",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node.decided_by must be architect or agent",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: 'bot' is not valid under any of the given schemas",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N14 empty requires rationale",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node.requires[0].rationale must not be empty",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: '  ' does not match '\\\\S'",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N15 unknown key `parent` (a redundant parent id)",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: Additional properties are not allowed ('parent' was unexpected)",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery1",
+  "label": "N16 unknown key `path`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: Additional properties are not allowed ('path' was unexpected)",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery2",
+  "label": "S1 one provenance only (on the first relationship), none on entities",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": Target needs independent provenance",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S2 `public` of eval says `nonsense`, UML operation is `evaluate`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S3 `public` of eval is empty, UML says eval publishes Evaluation",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S4 orchestration `through` names `nonsense`, not a public name of eval",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S5 orchestration drops `requires eval` but UML still says it calls evaluate",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S6 orchestration `requires eval` without `through`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S7 UML relationship kind `requires` (grant inside UML)",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": dependency permissions belong in component requires",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S8 UML entity kind `component`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": UML cannot redeclare an existing component owner",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S9 relationship to an unknown target id",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": unknown relationship target",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S10 method whose parent_id is unknown",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": unknown lexical parent",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S11 entity with observed `record_ids`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": UML entities need independent planned or referenced intent",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S12 entity with observed `evidence_ids`/`file_path`/`initializer`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": invalid module file path",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S13 entity presence `defined` (observed)",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": UML entities need independent planned or referenced intent",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S14 `layer` on a node without a layer_order rule",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S15 `decided_by` architect on a node and on a requirement",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S16 `planned` list on a node",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S17 `public` and `planned` repeat a name",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": a component API entry cannot be public and planned",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S18 `scan` block in a leaf",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S19 root `rules` with layer_order naming eval",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S20 root `rules` with complete_requires",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S21 `requires` an ANCESTOR (eval requires core)",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S22 a cycle (eval requires orchestration)",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S23 duplicate `requires` entry",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S24 UML `publishes` from a non-component source",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S25 UML `calls` with an observed-only field `candidate_ids`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": invalid relationship candidates",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery2",
+  "label": "S26 UML scope (completeness) on a component",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S27 intermediate directory without node (core/model/ has node; add dir core/x/y with node, core/x without)",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S28 empty responsibilities `[]`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery2",
+  "label": "S29 duplicate responsibilities (uniqueItems)",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] core/eval/.archkeel.json: \"core/eval/.archkeel.json\": node.responsibilities must contain unique non-empty strings",
+  "schema_ok": false,
+  "schema": "rejects core/eval/.archkeel.json: ['a', 'a'] has non-unique elements",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery2",
+  "label": "S30 `through` with a dotted selector `eval.evaluate`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U1 relationship `through` on a calls edge",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": permission metadata belongs on requires relationships",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery3",
+  "label": "U2 relationship `decided_by` on a calls edge",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": permission metadata belongs on requires relationships",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery3",
+  "label": "U3 relationship `reason`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U4 relationship `expression`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U5 relationship `resolution: resolved`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": Target does not assert observed resolution",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery3",
+  "label": "U6 relationship `evidence_ids`",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": unknown evidence reference",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "SEMANTIC/UNSCHEMAED: only Core rejects"
+ },
+ {
+  "file": "battery3",
+  "label": "U7 entity `modifiers: [abstract]`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U8 entity `visibility` private on interface",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U9 entity `annotation` on interface",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U10 interface method not parented to interface (parent_id = class type-model)",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U11 attribute (data field) planned under class type-model",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U12 enum + literal planned",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U13 `realizes` class->interface",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U14 same method id referenced by two components publishes (publishes twice)",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U15 uml schema_version 1.0.0 with component `layer`-free tree",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery3",
+  "label": "U16 uml schema_version 9.9.9",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": uml.schema_version has an invalid vocabulary value",
+  "schema_ok": false,
+  "schema": "rejects .archkeel.json: {'uml': {'schema_version': '9.9.9', 'entities': [{'id': 'evaluation', 'kind': 'interface', 'qualified_name': '",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery4",
+  "label": "R1 complete_requires",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery4",
+  "label": "R2 interface_boundary",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery4",
+  "label": "R3 no_component_cycles",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery4",
+  "label": "R4 forbidden_dependency eval->orchestration",
+  "core_ok": false,
+  "kind": "invalid_node",
+  "core": "refused: [invalid_node] .archkeel.json: \".archkeel.json\": rules[0] fields mismatch",
+  "schema_ok": false,
+  "schema": "rejects .archkeel.json: {'id': 'R-FD', 'rationale': 'r', 'provenance': ['README.md'], 'decided_by': 'architect', 'kind': 'forbidden_de",
+  "cls": "STRUCTURAL: both reject"
+ },
+ {
+  "file": "battery4",
+  "label": "R5 layer_order over eval,orchestration (no `layer` on nodes)",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery4",
+  "label": "R6 all of R1-R3 together",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery5",
+  "label": "M1 SUBTRACTIVE: no `public` in any node, no `publishes` edge",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery5",
+  "label": "M2 SUBTRACTIVE + no declared `calls` (NEEDS will be required_interfaces, not yet accepted)",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ },
+ {
+  "file": "battery5",
+  "label": "M3 same, eval `forbidden_responsibilities: []`",
+  "core_ok": true,
+  "kind": null,
+  "core": "completed",
+  "schema_ok": true,
+  "schema": "accepts",
+  "cls": "both accept"
+ }
+]

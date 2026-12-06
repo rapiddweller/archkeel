@@ -1,0 +1,16 @@
+- Q1 rule without `decided_by`
+    core   : refused: [invalid_node] ".archkeel.json": rules[0] fields mismatch
+- Q2 rule without `provenance`
+    core   : refused: [invalid_node] ".archkeel.json": rules[0] fields mismatch
+- Q3 rule without `rationale`
+    core   : refused: [invalid_node] ".archkeel.json": rules[0] fields mismatch
+- Q4 rules empty list
+    core   : completed
+- Q5 no `rules` key at all
+    core   : completed
+- Q6 `forbidden_responsibilities` omitted in root
+    core   : refused: [invalid_node] ".archkeel.json": node fields mismatch
+- Q7 node without `declarations` (no UML)
+    core   : completed
+- Q8 `decided_by` on requires entry removed (already absent) + `requires` empty on core
+    core   : completed

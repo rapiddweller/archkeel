@@ -1,0 +1,301 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "archkeel",
+  "responsibilities": [
+    "Check the architecture of a repository for coding agents."
+  ],
+  "forbidden_responsibilities": [],
+  "rules": [
+    {
+      "id": "REQ-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "A component uses another only where requires says so.",
+      "provenance": [
+        "README.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "ONLY-PUBLIC",
+      "kind": "interface_boundary",
+      "rationale": "A component is used only through its public interfaces.",
+      "provenance": [
+        "README.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "NO-CYCLES",
+      "kind": "no_component_cycles",
+      "rationale": "Components stay acyclic.",
+      "provenance": [
+        "README.md"
+      ],
+      "decided_by": "architect"
+    }
+  ],
+  "declarations": {
+    "uml": {
+      "schema_version": "1.3.0",
+      "entities": [
+        {
+          "id": "verification",
+          "kind": "interface",
+          "qualified_name": "native.archkeel_eval.Verification",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Decide the verdict of one verification run."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "verification-evaluate",
+          "kind": "method",
+          "qualified_name": "native.archkeel_eval.Verification.evaluate_verification",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Evaluate each rule of the contract tree."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ],
+          "parent_id": "verification",
+          "visibility": {
+            "kind": "public",
+            "basis": "declared"
+          },
+          "signature": {
+            "parameters": [
+              {
+                "name": "models",
+                "annotation": "Result<&ModelTree, &Reason>",
+                "kind": "positional"
+              },
+              {
+                "name": "tree_hold",
+                "annotation": "Option<&Reason>",
+                "kind": "positional"
+              },
+              {
+                "name": "test_scope",
+                "annotation": "Option<&Reason>",
+                "kind": "positional"
+              },
+              {
+                "name": "uml",
+                "annotation": "Option<(String, &UmlTarget)>",
+                "kind": "positional"
+              },
+              {
+                "name": "fixed",
+                "annotation": "Option<&FixedRuntimeLoadRule>",
+                "kind": "positional"
+              }
+            ],
+            "returns": "RunRows"
+          }
+        },
+        {
+          "id": "verification-decide",
+          "kind": "method",
+          "qualified_name": "native.archkeel_eval.Verification.decide_run",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Fold the rows of a run into one decision."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ],
+          "parent_id": "verification",
+          "visibility": {
+            "kind": "public",
+            "basis": "declared"
+          },
+          "signature": {
+            "parameters": [
+              {
+                "name": "rows",
+                "annotation": "RunRows",
+                "kind": "positional"
+              },
+              {
+                "name": "models",
+                "annotation": "Result<&ModelTree, &Reason>",
+                "kind": "positional"
+              },
+              {
+                "name": "contract_gap",
+                "annotation": "bool",
+                "kind": "positional"
+              },
+              {
+                "name": "named_checks",
+                "annotation": "&BTreeMap<String, Reason>",
+                "kind": "positional"
+              },
+              {
+                "name": "test_scope",
+                "annotation": "Option<&Reason>",
+                "kind": "positional"
+              }
+            ],
+            "returns": "Result<Evaluated, Option<RunGap>>"
+          }
+        },
+        {
+          "id": "type-run-rows",
+          "kind": "class",
+          "qualified_name": "native.archkeel_eval.RunRows",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Hold the outcome rows of one run."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "type-evaluated",
+          "kind": "class",
+          "qualified_name": "native.archkeel_eval.Evaluated",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Hold the decided outcomes of one run."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "type-run-gap",
+          "kind": "class",
+          "qualified_name": "native.archkeel_eval.RunGap",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Name why a run cannot be proven."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "type-model-tree",
+          "kind": "class",
+          "qualified_name": "native.archkeel_model.ModelTree",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Hold the model of each contract of the tree."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "type-reason",
+          "kind": "class",
+          "qualified_name": "native.archkeel_model.Reason",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Name why a verdict is held."
+          ],
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        }
+      ],
+      "relationships": [
+        {
+          "id": "eval-publishes-verification",
+          "kind": "publishes",
+          "source_id": "eval",
+          "target_id": "verification",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "verification-evaluate-references-type-run-rows",
+          "kind": "references",
+          "source_id": "verification-evaluate",
+          "target_id": "type-run-rows",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "verification-evaluate-references-type-model-tree",
+          "kind": "references",
+          "source_id": "verification-evaluate",
+          "target_id": "type-model-tree",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "verification-evaluate-references-type-reason",
+          "kind": "references",
+          "source_id": "verification-evaluate",
+          "target_id": "type-reason",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "verification-decide-references-type-evaluated",
+          "kind": "references",
+          "source_id": "verification-decide",
+          "target_id": "type-evaluated",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "verification-decide-references-type-run-rows",
+          "kind": "references",
+          "source_id": "verification-decide",
+          "target_id": "type-run-rows",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "verification-decide-references-type-run-gap",
+          "kind": "references",
+          "source_id": "verification-decide",
+          "target_id": "type-run-gap",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "core-calls-evaluate",
+          "kind": "calls",
+          "source_id": "core",
+          "target_id": "verification-evaluate",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        },
+        {
+          "id": "core-calls-decide",
+          "kind": "calls",
+          "source_id": "core",
+          "target_id": "verification-decide",
+          "provenance": [
+            "native/eval/src/lib.rs"
+          ]
+        }
+      ]
+    }
+  }
+}

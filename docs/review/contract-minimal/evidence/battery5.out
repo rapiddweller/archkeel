@@ -1,0 +1,9 @@
+- M1 SUBTRACTIVE: no `public` in any node, no `publishes` edge
+    core   : completed
+    schema : accepts
+- M2 SUBTRACTIVE + no declared `calls` (NEEDS will be required_interfaces, not yet accepted)
+    core   : completed
+    schema : accepts
+- M3 same, eval `forbidden_responsibilities: []`
+    core   : completed
+    schema : accepts

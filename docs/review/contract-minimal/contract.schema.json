@@ -1,0 +1,640 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:archkeel:review:contract-minimal:contract.schema.json",
+  "title": "PROPOSED input schema of .archkeel.json (review artifact, not accepted by Core)",
+  "description": "REVIEW ONLY. A proposal, not a repository schema. Entry points: #/$defs/RootNode (the file at the repository root) and #/$defs/ChildNode (every other file). JSON Schema cannot know which file is the root: the path decides. Every property carries x-tag: E = Core accepts it today (proved with the prebuilt Core, see CONTRACT-MINIMAL.md), A = approved extension, held (shape is a HYPOTHESIS), N = new proposal. Absent on purpose (containment, ownership and identity come from the directory and from Cargo.toml / pyproject.toml / package.json): path, parent, packages, exact_modules, public, publishes, planned, decided_by, approved_by, provenance on interfaces and types, observed data. Semantic rules that JSON Schema cannot state are listed under x-semantic and checked by Core.",
+  "$ref": "#/$defs/ChildNode",
+  "x-semantic": [
+    "S1 ids are unique in the whole tree (component ids, and local interface and type ids inside one component).",
+    "S2 requires.component, required_interfaces.provider and every TypeRef.ref component part name a declared component.",
+    "S3 requires.through[i] = interface.operation resolves to an operation that the provider declares in provides.",
+    "S4 required_interfaces.interface and .operations resolve to the provider's provides.",
+    "S5 a required_interfaces entry without a matching requires grant is a visible contradiction (draft: warning; admitted contract: refusal).",
+    "S6 every TypeRef.ref resolves to a declared type or interface; a one-segment ref means a type of the same component.",
+    "S7 errors is allowed only when the return type is not already a result type that carries the error.",
+    "S8 no component requires itself; no operation id repeats inside one interface; no field name repeats inside one type.",
+    "S9 a component directory lies inside its parent directory (by construction) and its id is unique.",
+    "S10 presentation.positions[].id names a declared component.",
+    "S11 a TypeRef to a type of another component needs a requires grant to that component."
+  ],
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "texts": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "safePath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./@-]+$"
+    },
+    "qualifiedName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$"
+    },
+    "language": {
+      "enum": [
+        "rust",
+        "python",
+        "typescript",
+        "dart"
+      ]
+    },
+    "operationRef": {
+      "description": "interface-id.operation-id, local to the provider that the grant names. Two segments, no other form.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*\\.[a-z0-9][a-z0-9_-]*$"
+    },
+    "builtin": {
+      "enum": [
+        "bool",
+        "integer",
+        "number",
+        "text",
+        "bytes"
+      ]
+    },
+    "TypeRef": {
+      "description": "A reference, never a type written as text. ref: one segment = a type of this component, two segments = component.type. builtin: a closed list. optional and many carry the optionality and cardinality that today hide inside strings such as Option<&Reason>. result: a Result type written as a structure, so that the error is part of the return type and not listed again. Tuples, maps, lifetimes and generics have NO form (see CONTRACT-MINIMAL.md, limits).",
+      "x-tag": "N",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)?$"
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "many": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "builtin"
+          ],
+          "properties": {
+            "builtin": {
+              "$ref": "#/$defs/builtin"
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "many": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "result": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ok",
+                "err"
+              ],
+              "properties": {
+                "ok": {
+                  "$ref": "#/$defs/TypeRef"
+                },
+                "err": {
+                  "$ref": "#/$defs/TypeRef"
+                }
+              }
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "many": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "Binding": {
+      "description": "The only link from a design element to code, written once the code exists. No path: the directory and the Cargo.toml / pyproject.toml / package.json name give the module.",
+      "x-tag": "E",
+      "x-why": "Today: qualified_name + language on every UML entity (11 of 17 fields of an entity are binding or observed data).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "qualified_name"
+      ],
+      "properties": {
+        "language": {
+          "$ref": "#/$defs/language"
+        },
+        "qualified_name": {
+          "$ref": "#/$defs/qualifiedName"
+        }
+      }
+    },
+    "Parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "type": {
+          "$ref": "#/$defs/TypeRef"
+        }
+      }
+    },
+    "Operation": {
+      "x-tag": "N",
+      "x-why": "Unique operation identity (id), parameters and the return type as references. Replaces a UML method entity with a text signature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Parameter"
+          }
+        },
+        "returns": {
+          "$ref": "#/$defs/TypeRef"
+        },
+        "errors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/TypeRef"
+          }
+        },
+        "binding": {
+          "$ref": "#/$defs/Binding"
+        }
+      }
+    },
+    "Interface": {
+      "description": "Defined once, at the provider. Consumers refer to it. No binding means: planned. public and publishes are derived from this definition.",
+      "x-tag": "N",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "operations"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Operation"
+          }
+        },
+        "binding": {
+          "$ref": "#/$defs/Binding"
+        }
+      }
+    },
+    "Field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "type": {
+          "$ref": "#/$defs/TypeRef"
+        }
+      }
+    },
+    "DataType": {
+      "description": "Only an architecture-relevant type. Not a copy of every struct. exposed = a deliberately published type (measured: 58 % of today's public names are types). opaque = a published handle whose fields are not part of the contract.",
+      "x-tag": "N",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "kind": {
+          "enum": [
+            "record",
+            "enumeration",
+            "opaque"
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Field"
+          }
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "exposed": {
+          "type": "boolean"
+        },
+        "binding": {
+          "$ref": "#/$defs/Binding"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "record"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "fields"
+            ],
+            "not": {
+              "required": [
+                "values"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "enumeration"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "values"
+            ],
+            "not": {
+              "required": [
+                "fields"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "opaque"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "fields"
+                  ]
+                },
+                {
+                  "required": [
+                    "values"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Grant": {
+      "description": "MAY USE. The only statement that allows a dependency. through names operations of the provider as interface-id.operation-id.",
+      "x-tag": "E",
+      "x-why": "exists as component + rationale + through (free text today). Proposed: through must be an operationRef (S3).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "rationale"
+      ],
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/slug"
+        },
+        "rationale": {
+          "$ref": "#/$defs/text"
+        },
+        "through": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/operationRef"
+          }
+        }
+      }
+    },
+    "Need": {
+      "description": "NEEDS BY DESIGN. Grants nothing. It has no through and no permission field. A need without a grant is a contradiction that Core shows (S5).",
+      "x-tag": "A",
+      "x-why": "Approved extension; the shape is a HYPOTHESIS from the held contract-ext worktree.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "interface",
+        "rationale"
+      ],
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/slug"
+        },
+        "interface": {
+          "$ref": "#/$defs/slug"
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/slug"
+          }
+        },
+        "rationale": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "Presentation": {
+      "description": "Layout only. It can change no relationship, permission or verdict. Only positions are allowed.",
+      "x-tag": "A",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "positions"
+      ],
+      "properties": {
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Scan": {
+      "description": "The measuring area. It is not ownership (decision A). Owner of the paths: the directory rule.",
+      "x-tag": "E",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "roots",
+        "namespace"
+      ],
+      "properties": {
+        "language": {
+          "$ref": "#/$defs/language"
+        },
+        "roots": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/safePath"
+          }
+        },
+        "namespace": {
+          "$ref": "#/$defs/text"
+        },
+        "tsconfig": {
+          "$ref": "#/$defs/safePath"
+        }
+      }
+    },
+    "Rule": {
+      "description": "An applicable architecture rule, root only. Three kinds are modelled here (the three proved with Core). Other kinds of the grammar (layer_order, forbidden_dependency, file_size, ...) are NOT MODELLED. decided_by is absent: it is no authorization proof (AD-2665, AD-1810). TODAY Core still REQUIRES id, rationale, provenance and decided_by (measured, battery7.out Q1-Q3).",
+      "x-tag": "E",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "rationale"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "kind": {
+          "enum": [
+            "complete_requires",
+            "interface_boundary",
+            "no_component_cycles"
+          ]
+        },
+        "rationale": {
+          "$ref": "#/$defs/text"
+        },
+        "provenance": {
+          "$ref": "#/$defs/texts"
+        }
+      }
+    },
+    "Common": {
+      "type": "object",
+      "required": [
+        "schema",
+        "id",
+        "responsibilities"
+      ],
+      "properties": {
+        "schema": {
+          "const": "archkeel-contract-5",
+          "x-tag": "E",
+          "x-why": "Generation marker. Open: a breaking change may need a new value."
+        },
+        "id": {
+          "$ref": "#/$defs/slug",
+          "x-tag": "E",
+          "x-why": "Stable identity. Independent of the folder name (measured, T1)."
+        },
+        "responsibilities": {
+          "$ref": "#/$defs/texts",
+          "x-tag": "E"
+        },
+        "forbidden_responsibilities": {
+          "$ref": "#/$defs/texts",
+          "x-tag": "E",
+          "x-why": "Optional in the proposal. Required today (measured, Q6). Free text; Core does not enforce it."
+        },
+        "layer": {
+          "$ref": "#/$defs/text",
+          "x-tag": "E",
+          "x-why": "OPEN. Read only by the layer_order rule (native/eval/src/direction.rs). Keep until that rule has a replacement."
+        },
+        "provides": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Interface"
+          },
+          "x-tag": "N"
+        },
+        "types": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/DataType"
+          },
+          "x-tag": "N"
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Grant"
+          },
+          "x-tag": "E"
+        },
+        "required_interfaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Need"
+          },
+          "x-tag": "A"
+        },
+        "scan": {
+          "$ref": "#/$defs/Scan",
+          "x-tag": "E"
+        },
+        "presentation": {
+          "$ref": "#/$defs/Presentation",
+          "x-tag": "A"
+        }
+      }
+    },
+    "ChildNode": {
+      "title": "A .archkeel.json below the repository root.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/Common"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "RootNode": {
+      "title": "The .archkeel.json at the repository root.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/Common"
+        },
+        {
+          "properties": {
+            "rules": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Rule"
+              },
+              "x-tag": "E"
+            },
+            "declarations": {
+              "description": "LEGACY carrier of declared UML (interfaces as entities). Opaque here. Replaced by provides and types. Not modelled: see the node schema of Core.",
+              "type": "object",
+              "x-tag": "E"
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

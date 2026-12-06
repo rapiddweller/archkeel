@@ -1,0 +1,24 @@
+- T0 baseline (real-repo shape: root, native/eval, native/core, native/model; native/ has no node)
+    core   : completed
+- T1 id differs from folder name (folder native/eval, id `evaluator`, all references updated)
+    core   : completed
+- T2 technical subdirectory without node under a component (native/eval/src/x/ exists, no node)
+    core   : completed
+- T3 `.archkeel.json` is a symlink to a file in the same repo (other folder)
+    core   : refused: [unsafe_path] native/eval/.archkeel.json: "native/eval/.archkeel.json": Escape
+- T4 `.archkeel.json` is a symlink to a file OUTSIDE the repository
+    core   : refused: [unsafe_path] native/eval/.archkeel.json: "native/eval/.archkeel.json": Escape
+- T5 component folder is a symlink to a directory OUTSIDE the repository
+    core   : refused: [unknown_reference] native/core/.archkeel.json: "native/core/.archkeel.json": requires unknown component "model"
+- T6 scan.roots escapes with `..` (`scan` in a leaf)
+    core   : refused: [invalid_node] native/eval/.archkeel.json: "native/eval/.archkeel.json": scan.roots must be safe repository paths
+- T7 scan.roots is absolute (`/etc`)
+    core   : refused: [invalid_node] native/eval/.archkeel.json: "native/eval/.archkeel.json": scan.roots must be safe repository paths
+- T8 two components claim the same scan root
+    core   : completed
+- T9 `through` names an operation that no interface declares
+    core   : completed
+- T10 root node missing (only children)
+    core   : refused: [missing_root] .archkeel.json: missing root .archkeel.json
+- T11 the repository root is not a Git repository
+    core   : completed

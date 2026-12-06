@@ -1,0 +1,19 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "eval",
+  "responsibilities": [
+    "Decide the verdict of each rule of a model."
+  ],
+  "forbidden_responsibilities": [
+    "Reconstruct source facts."
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Read the model of a contract tree.",
+      "through": [
+        "ModelTree"
+      ]
+    }
+  ]
+}

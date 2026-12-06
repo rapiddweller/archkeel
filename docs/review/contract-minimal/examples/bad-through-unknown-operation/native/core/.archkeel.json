@@ -1,0 +1,19 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "core",
+  "responsibilities": [
+    "Run one request: scan, model, evaluate, report."
+  ],
+  "forbidden_responsibilities": [
+    "Decide a verdict."
+  ],
+  "requires": [
+    {
+      "component": "eval",
+      "rationale": "x",
+      "through": [
+        "no_such_operation"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+ "today-accepted": [
+  "completed",
+  "schema accepts"
+ ],
+ "today-accepted-no-calls-edge": [
+  "completed",
+  "schema accepts"
+ ],
+ "ext-child-declarations": [
+  "refused: [invalid_node] native/eval/.archkeel.json: \"native/eval/.archkeel.json\": node fields mismatch",
+  "schema accepts"
+ ],
+ "ext-required-interfaces": [
+  "refused: [invalid_node] native/core/.archkeel.json: \"native/core/.archkeel.json\": node fields mismatch",
+  "native/core/.archkeel.json: Additional properties are not allowed ('required_interfaces' was unexpected)"
+ ],
+ "ext-presentation": [
+  "refused: [invalid_node] native/core/.archkeel.json: \"native/core/.archkeel.json\": node fields mismatch",
+  "native/core/.archkeel.json: Additional properties are not allowed ('presentation' was unexpected)"
+ ],
+ "bad-through-unknown-operation": [
+  "completed",
+  "schema accepts"
+ ],
+ "bad-requires-unknown-component": [
+  "refused: [unknown_reference] native/core/.archkeel.json: \"native/core/.archkeel.json\": requires unknown component \"nosuch\"",
+  "schema accepts"
+ ]
+}

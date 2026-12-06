@@ -1,0 +1,103 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "eval",
+  "responsibilities": [
+    "Decide the verdict of each rule of a model."
+  ],
+  "forbidden_responsibilities": [
+    "Reconstruct source facts."
+  ],
+  "provides": [
+    {
+      "id": "verification",
+      "name": "Verification",
+      "operations": [
+        {
+          "id": "static-serving",
+          "name": "static_serving",
+          "parameters": [
+            {
+              "name": "contract",
+              "type": {
+                "ref": "contract.contract"
+              }
+            }
+          ],
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:static_serving"
+          },
+          "returns": {
+            "builtin": "text",
+            "optional": true
+          }
+        },
+        {
+          "id": "decide-reach",
+          "name": "decide_reach",
+          "parameters": [
+            {
+              "name": "contract",
+              "type": {
+                "ref": "contract.contract"
+              }
+            },
+            {
+              "name": "facts",
+              "type": {
+                "ref": "facts.facts"
+              }
+            },
+            {
+              "name": "settings",
+              "type": {
+                "ref": "model.settings"
+              }
+            }
+          ],
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:decide_reach"
+          },
+          "returns": {
+            "ref": "model.trojan-horses"
+          }
+        },
+        {
+          "id": "static-serving",
+          "name": "static_serving",
+          "parameters": [
+            {
+              "name": "contract",
+              "type": {
+                "ref": "contract.contract"
+              }
+            }
+          ],
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:static_serving"
+          },
+          "returns": {
+            "builtin": "text",
+            "optional": true
+          }
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Read the model and its scope proof (AD-363)."
+    },
+    {
+      "component": "contract",
+      "rationale": "Read the typed rules of the contract (AD-359)."
+    },
+    {
+      "component": "facts",
+      "rationale": "Read typed facts (AD-370)."
+    }
+  ]
+}

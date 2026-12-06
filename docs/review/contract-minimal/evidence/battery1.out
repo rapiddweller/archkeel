@@ -1,0 +1,72 @@
+- P0 fixture as committed
+    core   : completed
+    schema : accepts
+- P1 drop `public: []` and `requires: []` of root and leaf nodes
+    core   : completed
+    schema : accepts
+- P2 drop every provenance in UML
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": Target needs independent provenance
+    schema : accepts
+- P3 drop `presence` of a planned entity
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": UML entities need independent planned or referenced intent
+    schema : accepts
+- P4 drop `responsibilities` of a planned entity
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": UML entities need a responsibility
+    schema : accepts
+- P5 drop `language` of an entity
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": entity fields mismatch
+    schema : rejects .archkeel.json: {'uml': {'schema_version': '1.3.0', 'entities': [{'id': 'evaluation', 'kind': 'interface', 'qualified_name': '
+- P6 drop `qualified_name` of an entity
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": entity fields mismatch
+    schema : rejects .archkeel.json: {'uml': {'schema_version': '1.3.0', 'entities': [{'id': 'evaluation', 'kind': 'interface', 'qualified_name': '
+- P7 drop `visibility` and `signature` of the method
+    core   : completed
+    schema : accepts
+- N1 drop required `forbidden_responsibilities`
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node fields mismatch
+    schema : rejects core/eval/.archkeel.json: 'forbidden_responsibilities' is a required property
+- N2 unknown key `presentation` in a leaf (approved, not implemented)
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node fields mismatch
+    schema : rejects core/eval/.archkeel.json: Additional properties are not allowed ('presentation' was unexpected)
+- N3 unknown key `required_interfaces` in a leaf
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node fields mismatch
+    schema : rejects core/eval/.archkeel.json: Additional properties are not allowed ('required_interfaces' was unexpected)
+- N4 `declarations` in a CHILD node
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node fields mismatch
+    schema : accepts
+- N5 `rules` in a CHILD node
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node fields mismatch
+    schema : accepts
+- N6 `presentation` in the ROOT node
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": node fields mismatch
+    schema : rejects .archkeel.json: Additional properties are not allowed ('presentation' was unexpected)
+- N7 requires an unknown component
+    core   : refused: [unknown_reference] core/eval/.archkeel.json: "core/eval/.archkeel.json": requires unknown component "nosuch"
+    schema : accepts
+- N8 requires itself
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": component "eval" requires itself
+    schema : accepts
+- N9 duplicate component id (eval declared twice)
+    core   : refused: [duplicate_id] core/eval/.archkeel.json: contract ID "eval" repeats in "core/.archkeel.json" and "core/eval/.archkeel.json"
+    schema : accepts
+- N10 upper-case id
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node.id must be a lower-case component slug
+    schema : rejects core/eval/.archkeel.json: 'Eval' does not match '^[a-z0-9][a-z0-9_-]*$'
+- N11 wrong schema marker
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": contract generation is not supported; expected schema "archkeel-contract-5"
+    schema : rejects core/eval/.archkeel.json: 'archkeel-contract-5' was expected
+- N12 `public` entry `evaluate()` (not a name)
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node.public[0] must be pkg.module or pkg.module:Name
+    schema : rejects core/eval/.archkeel.json: 'evaluate()' does not match '^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(:[A-Za-z_][A-Za-z0-9_]*)?$'
+- N13 `decided_by` = bot
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node.decided_by must be architect or agent
+    schema : rejects core/eval/.archkeel.json: 'bot' is not valid under any of the given schemas
+- N14 empty requires rationale
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node.requires[0].rationale must not be empty
+    schema : rejects core/eval/.archkeel.json: '  ' does not match '\\S'
+- N15 unknown key `parent` (a redundant parent id)
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node fields mismatch
+    schema : rejects core/eval/.archkeel.json: Additional properties are not allowed ('parent' was unexpected)
+- N16 unknown key `path`
+    core   : refused: [invalid_node] core/eval/.archkeel.json: "core/eval/.archkeel.json": node fields mismatch
+    schema : rejects core/eval/.archkeel.json: Additional properties are not allowed ('path' was unexpected)

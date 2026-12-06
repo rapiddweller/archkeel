@@ -1,0 +1,48 @@
+- U1 relationship `through` on a calls edge
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": permission metadata belongs on requires relationships
+    schema : accepts
+- U2 relationship `decided_by` on a calls edge
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": permission metadata belongs on requires relationships
+    schema : accepts
+- U3 relationship `reason`
+    core   : completed
+    schema : accepts
+- U4 relationship `expression`
+    core   : completed
+    schema : accepts
+- U5 relationship `resolution: resolved`
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": Target does not assert observed resolution
+    schema : accepts
+- U6 relationship `evidence_ids`
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": unknown evidence reference
+    schema : accepts
+- U7 entity `modifiers: [abstract]`
+    core   : completed
+    schema : accepts
+- U8 entity `visibility` private on interface
+    core   : completed
+    schema : accepts
+- U9 entity `annotation` on interface
+    core   : completed
+    schema : accepts
+- U10 interface method not parented to interface (parent_id = class type-model)
+    core   : completed
+    schema : accepts
+- U11 attribute (data field) planned under class type-model
+    core   : completed
+    schema : accepts
+- U12 enum + literal planned
+    core   : completed
+    schema : accepts
+- U13 `realizes` class->interface
+    core   : completed
+    schema : accepts
+- U14 same method id referenced by two components publishes (publishes twice)
+    core   : completed
+    schema : accepts
+- U15 uml schema_version 1.0.0 with component `layer`-free tree
+    core   : completed
+    schema : accepts
+- U16 uml schema_version 9.9.9
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": uml.schema_version has an invalid vocabulary value
+    schema : rejects .archkeel.json: {'uml': {'schema_version': '9.9.9', 'entities': [{'id': 'evaluation', 'kind': 'interface', 'qualified_name': '

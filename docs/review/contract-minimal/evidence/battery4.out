@@ -1,0 +1,18 @@
+- R1 complete_requires
+    core   : completed
+    schema : accepts
+- R2 interface_boundary
+    core   : completed
+    schema : accepts
+- R3 no_component_cycles
+    core   : completed
+    schema : accepts
+- R4 forbidden_dependency eval->orchestration
+    core   : refused: [invalid_node] .archkeel.json: ".archkeel.json": rules[0] fields mismatch
+    schema : rejects .archkeel.json: {'id': 'R-FD', 'rationale': 'r', 'provenance': ['README.md'], 'decided_by': 'architect', 'kind': 'forbidden_de
+- R5 layer_order over eval,orchestration (no `layer` on nodes)
+    core   : completed
+    schema : accepts
+- R6 all of R1-R3 together
+    core   : completed
+    schema : accepts

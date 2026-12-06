@@ -1,0 +1,131 @@
+# OWNERSHIP: rule A applied to our real repository
+
+Repository: `archkeel-integration`, commit `a2deb2e0b` (`lead/react-studio-int`). Nothing in the repository was changed.
+Tags: **FACT** = file:line or command output. **HYPOTHESIS** = my reading. **NOT VERIFIED** = not proven.
+Scripts: `scripts/flatmap2.py`, `scripts/crate_parts.py` (read-only; they print the numbers below).
+
+## 1. Short answer
+
+1. FACT: The repository has **no** `.archkeel.json` outside `fixtures/`. The real architecture is four **flat** contracts with 120 components in total.
+   Native 75, shell 25, studio 15, browser 5 (`native/architecture-contract.json`, `docs/architecture/target/shell-contract.json`, `studio/architecture-contract.json`, `docs/architecture/target/browser-contract.json`).
+2. FACT: A flat component binds to code by **module names** (`packages`, `exact_modules`), not by directory (`native/model/src/ownership.rs:29-35`, `claims`).
+3. FACT: Only **17 of 120** components are one directory subtree. The other 103 are file sets inside flat folders.
+   Native 14 of 75 (9 whole crates + 5 sub-folders), studio 3 of 15, shell 0 of 25, browser 0 of 5.
+4. HYPOTHESIS: Rule A (the directory decides) fits crate-level components. It does **not** fit the 61 sub-crate parts of `native/` unless the files move into folders, or the contract keeps a file-set binding for them.
+   This is the main decision for the owner (see section 7).
+
+## 2. The tree under rule A (compact)
+
+Rule A as I apply it. `[C]` = directory with `.archkeel.json` (explicit component). A file belongs to the nearest parent `[C]`. A child `[C]` limits its parent. A file under no `[C]`, or outside every scan root, is UNASSIGNED.
+HYPOTHESIS: I read "authorized scope" as the union of the four real `scan.roots`. Rule A does not say this. The owner must confirm.
+
+```
+repo root (4117 tracked files)
+├─ [C] root `archkeel`                      owns: files under scan roots with no child; also holds the rules
+│   ├─ src/archkeel/          [C] shell     67 files (61 source)         Python package
+│   ├─ native/                (no node)     8 workspace files (Cargo.toml, Cargo.lock, archkeel.toml,
+│   │   │                                   architecture-contract.json, rust-toolchain.toml, deny.toml,
+│   │   │                                   clippy.toml, hatch_build.py) -> root, or UNASSIGNED (see 5)
+│   │   ├─ facts/ wire/ store/ snapshot/ contract/ model/ eval/ report/ core/ collect/
+│   │   ├─ python/ rust/ typescript/ dart/ dart-grammar/ pytext/ build-support/
+│   │   │       each [C] = one Rust crate (Cargo.toml)         17 crates, 971 files
+│   │   └─ report/assets/     [C] browser   36 files             limits `report` (child of `report`)
+│   └─ studio/                [C] studio    73 files (66 under studio/src)   TypeScript
+└─ UNASSIGNED: 2962 files
+     docs 1140 · tests 893 · fixtures 740 · schema 88 · tools 63 · .github 10 · .archkeel 7 · skills 5 · root-level files 16
+```
+
+Counts (FACT, `git ls-files`, script in this folder): owned **1155**, UNASSIGNED **2962**, total 4117.
+
+| Owner | Tracked files | Source files (`.rs .py .ts .tsx .js .css`) |
+|---|---|---|
+| `native/python` | 166 | 160 |
+| `native/rust` | 98 | 97 |
+| `native/eval` | 89 | 88 |
+| `native/contract` | 81 | 76 |
+| `native/model` | 75 | 74 |
+| `native/facts` | 73 | 61 |
+| `native/typescript` | 69 | 68 |
+| `native/core` | 63 | 62 |
+| `native/dart` | 55 | 54 |
+| `native/collect` | 46 | 44 |
+| `native/store` / `native/report` (without assets) | 23 / 92 | 19 / 72 |
+| `native/dart-grammar`, `snapshot`, `wire`, `build-support`, `pytext` | 14, 12, 11, 2, 2 | 5, 11, 10, 1, 1 |
+| `native/report/assets` (browser) | 36 | 31 |
+| `src/archkeel` (shell) | 67 | 61 |
+| `studio` | 73 | 66 |
+
+Findings on the UNASSIGNED set:
+
+- FACT: `tests/` has 751 Python source files. Under rule A they are UNASSIGNED unless a `tests` component exists.
+- FACT: Rust tests sit **beside** production code (`native/*/src/*_tests.rs`: 282 files). A directory cannot separate test from production code. The collector separates them (`exclude_test_sources = true`, `native/archkeel.toml`).
+- FACT: UNASSIGNED is not a violation. It means "outside the measured area". The old `complete_assignment` rule (`NATIVE-ASSIGNMENT-COMPLETE`, `source: native`) fails for a module with no owner **inside** its source. HYPOTHESIS: under rule A that rule needs the same scope as the root.
+
+## 3. Language identity: what is derived from metadata today
+
+| Language | Real unit | Identity source today | FACT / evidence | Verdict |
+|---|---|---|---|---|
+| Rust | crate = `native/<dir>` | `[package].name` of `Cargo.toml`, hyphen to underscore, prefixed by `scan.namespace`: `native.archkeel_eval` | `native/rust/src/crates.rs:296` (`format!("{namespace}.{name}")`); 17 `Cargo.toml` names listed by `grep '^name'` | **Derived from metadata. Works.** |
+| Python | package `src/archkeel` | Path under `scan.roots`, prefixed by `scan.namespace` (`archkeel.cli.core_text`) | `docs/architecture/target/shell-contract.json` uses `archkeel.cli.*` module names. `native/python/src/inputs.rs:18`, `reply.rs:265-285` read `pyproject.toml` only for `requires-python` and dependencies | **Not derived from `pyproject.toml` today.** The wheel target `packages = ["src/archkeel"]` is in `pyproject.toml:82`. A derivation is possible (HYPOTHESIS, not built). |
+| TypeScript | `studio/src` | Path under `scan.roots`, prefixed by namespace, with escapes: `studio.studio.src.explorer_x2d_story_x2e_ts` | `studio/architecture-contract.json` (15 components, 13 use `exact_modules` of this form). `studio/package.json` has **no `name`** (only `dependencies`) | **Not derived from metadata. `package.json` cannot give an identity for Studio.** The escaped path names are ugly and unreadable for a person. |
+| TypeScript fixtures | `fixtures/H-typescript` | Has `package.json` with `name` and `tsconfig.json` | `fixtures/H-typescript/package.json` | Name exists there. Correction: `native/typescript` is a **Rust** crate (the collector), not a TypeScript module. It has no TypeScript fixtures. |
+
+Consequence (HYPOTHESIS): "derive identity from `Cargo.toml`, `pyproject.toml`, `package.json`" is true for Rust only. For Python and TypeScript the collector must first learn to read the metadata, or the contract keeps the namespace in `scan` (as `scan.namespace` today). Rule A allows "extra explicit mappings only with proven need". Studio is the proven need.
+
+Counter-evidence run on Core (`battery6.out`, prebuilt Core, `contract_v2`):
+
+| Case | Result |
+|---|---|
+| T1 folder `native/eval` with `id: evaluator` | **accepted** - Core does not tie `id` to the folder name |
+| T2 technical subfolder `native/eval/src/x` without a node | accepted - it is not a component (matches rule A) |
+| T5 component folder is a symlink to a directory outside the repository | the component is **not seen** (`requires unknown component "model"`) |
+| T8 two components with the same `scan.roots` | **accepted** - no overlap check |
+
+## 4. How the flat `packages` binding maps onto the directory rule
+
+| Flat binding | Directory rule | Agree? |
+|---|---|---|
+| `packages: ["native.archkeel_facts"]` (whole crate) | `native/facts/.archkeel.json` | Yes: 9 crates (`facts`, `wire`, `store`, `snapshot`, `contract`, `collect`, `build-support`, `pytext`, `dart-grammar`) |
+| Crate root part with `exact_modules` (`COMP-NATIVE-EVAL`: `native.archkeel_eval` + `cargo_toml`) | The crate directory | **Disagree.** The flat component is only `lib.rs` and the build manifest. Its sub-parts are siblings, not children. Rule A makes the crate the parent of its parts. |
+| 66 parts of 8 crates (`eval-rules`, `eval-decide`, `model-graph`, `ts-parse`, ...) | Needs a folder for each part | **Disagree** for 61 of 66. The files sit together in `native/<crate>/src/`. |
+| 5 parts that are whole folders (`py-declare`, `py-survey`, `py-unparse`, `py-tree`, `ts-tree`) | Folder with `.archkeel.json` | Yes |
+| Shell: 25 parts, all `exact_modules` in `archkeel.cli.*` (45 files in one folder) | – | **Disagree** for 25 of 25 |
+| Studio: 12 parts by file list, 3 by folder (`shell`, `whiteboard`, `inspector/design`) | Folder | Partly (3 of 15) |
+
+Measured, not guessed:
+
+- FACT: My reading of the Rust `mod` tree gives 599 modules. Every module has exactly one owner (0 unowned, 0 ambiguous). This matches the passing `complete_assignment` rule. Counts per part are in `scripts/crate_parts.json`.
+- FACT: A file name does **not** give its Rust module. `#[path = "..."]` redirects 101 non-test modules (`grep -rn '#\[path' native/*/src` finds 379 including tests). Example: `native/core/src/system.rs` is the module `native.archkeel_core.dual_run.system`, owned by `core-frame` (`native/core/src/dual_run.rs:48-49`). My first mapping by file name left 77 files unowned. The `mod` walk fixed it.
+- HYPOTHESIS: A directory rule for Rust must therefore read `mod` declarations too, or require "one crate directory = one module tree". It cannot use file paths alone.
+
+## 5. Where the two models disagree, in one list
+
+1. **Granularity.** Flat: 75 native components, 66 inside 8 crates. Directory: 17 crates (+5 folders). Information is lost unless sub-crate parts stay expressible.
+2. **Cross-folder parts.** The owner says 40 collector parts cut across folders. FACT: I count 39 collector parts, entry points included (7 dart + 11 typescript + 9 rust + 12 python). The owner said 40. They have **no folder** except `py-declare`, `py-survey`, `py-unparse`, `py-tree`, `ts-tree`. For example `COMP-NATIVE-DART-TEXT` owns `dartstr`, `module`, `pubspec`, `pytext`, `unicode_tables` (5 sibling files).
+3. **Crate root and sub-parts.** `COMP-NATIVE-EVAL` has `packages: []` and owns only the root. Child-limits-parent would turn it into the parent of `eval-rules`. That reverses the flat meaning: the flat parts are peers.
+4. **Scan area vs ownership.** FACT: the browser scan roots (`docs/architecture/browser.toml`) are inside `native/report/assets` and mix folders and single files (`archkeel-theme.js`). The core scan root `native` contains them. Two `scan.roots` overlap. `scan.roots` must stay a measuring area (decision A).
+5. **Production vs test.** See section 2.
+6. **Workspace files.** `native/Cargo.toml` and `native/hatch_build.py` have no owner under rule A unless the root owns them.
+
+## 6. Components that directories alone cannot express (honest list)
+
+- All 61 sub-crate native parts that are file sets in a flat `src/`.
+- All 25 shell parts (`archkeel.cli` is one flat folder with 45 files).
+- 12 of 15 studio parts and all 5 browser parts (file lists).
+- Test code beside production code.
+- Anything whose module path comes from `#[path]` or a re-export.
+
+## 7. What the owner must decide
+
+| Option | Meaning | Cost | Risk |
+|---|---|---|---|
+| **O1** Crate-level components only | 17 directory components. Sub-crate parts stop being components (they stay only as `scan` measuring or as UML groups) | 66 parts lose their checks (`complete_requires` between parts, `interface_boundary`, layers) | Loses the strongest self-check inside a crate. HYPOTHESIS: the largest quality loss. |
+| **O2** Move files so a folder = a part | 61 native + 25 shell + ... folders. Rust: `mod` plus `#[path]` rewrite | Large code change; many moves | Churn; breaks blame. AGENTS.md "split a file only at a responsibility seam" still fine. |
+| **O3** Directory for the hierarchy, file-set binding stays as an explicit mapping where needed | Rule A as the default. A component may add a derived binding list (`modules`) when the directory cannot express it | Small grammar; the mapping stays but only where proven needed | Two ways to bind; need a check that the mapping lies inside the component directory |
+
+Recommendation (HYPOTHESIS, owner decides): **O3**. It keeps rule A for the hierarchy and ownership. It keeps the 66 parts. The explicit mapping is limited to parts that cannot be a folder, and Core checks that every mapped file lies below the component directory. Without O3, rule A removes more checks than the owner intends.
+
+## 8. Not verified
+
+- NOT VERIFIED: how Core would assign a module to a component under rule A. No such code exists (`NODE` parsing sets `packages` and `exact_modules` empty: `native/contract/src/node_parse.rs:50-51`).
+- NOT VERIFIED: my regex `mod` walk is approximate (10 production files not reached, e.g. `native/python/src/lib.rs`, `native/dart/src/lib.rs`, `native/facts/src/schema.rs`). The numbers per part may be off by a few files. The total of 599 modules matches the passing self-check.
