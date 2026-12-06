@@ -35,3 +35,7 @@ pub(crate) fn first_chars(text: &str, count: usize) -> &str {
         None => text,
     }
 }
+
+#[cfg(test)]
+#[path = "pytext_oracle_tests.rs"]
+mod oracle_tests;
