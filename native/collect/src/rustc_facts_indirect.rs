@@ -286,10 +286,12 @@ fn verified(
     }
     complete &= !names.is_empty() && !digests.is_empty();
     let mut rows = Vec::new();
+    let mut external_sites = 0;
     for (site, seen) in sites {
         // A library call can be inlined, but a handover must bind to a project source file.
         if !digests.contains_key(&site.file) {
             complete &= !seen.kinds.contains(&IndirectKind::CallbackHandover);
+            external_sites += 1;
             continue;
         }
         let own = inputs.contains_key(site.owner_file.as_str());
@@ -307,6 +309,7 @@ fn verified(
             }),
             complete,
             sites: rows,
+            external_sites,
             milliseconds: inventory.milliseconds,
         },
         configured,

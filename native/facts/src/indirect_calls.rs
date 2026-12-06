@@ -114,21 +114,7 @@ pub struct IndirectCalls {
     pub milliseconds: Option<u64>,
     /// The distinct workspace sites observed, even if part of the inventory is missing.
     pub sites: Vec<IndirectCall>,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::IndirectCalls;
-
-    /// AD-3415 removed `external_sites`. An archive that an earlier core wrote still reads: serde skips the
-    /// field (the type does not deny unknown fields). The new shape lacks it, so an earlier core that
-    /// requires the field cannot read a new archive (see the PR text).
-    #[test]
-    fn an_inventory_with_the_removed_external_sites_field_still_reads() {
-        let old = r#"{"complete":true,"milliseconds":5,"sites":[],"external_sites":56}"#;
-        let calls: IndirectCalls = serde_json::from_str(old).unwrap();
-        assert!(calls.complete && calls.sites.is_empty());
-        let new = serde_json::to_string(&calls).unwrap();
-        assert!(!new.contains("external_sites"), "{new}");
-    }
+    /// Indirect calls in library code that the analysis saw in workspace units. A count only: `check` does not
+    /// inline library code, so it sees fewer of them than `build` did.
+    pub external_sites: u64,
 }
