@@ -244,7 +244,7 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                     "document.querySelector('#selection-details').innerText"
                 )
                 assert page.evaluate(module + ".getAttribute('aria-pressed')") == "true"
-                # A selected module does not move the scope: the breadcrumb stays on the entered one.
+                # A selected module does not move the scope: the breadcrumb stays on the entry.
                 assert (
                     page.evaluate(
                         "document.querySelector('#scope-breadcrumbs [aria-current]').textContent"
