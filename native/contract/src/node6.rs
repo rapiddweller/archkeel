@@ -8,7 +8,7 @@
 //! already owns (13 rule kinds, window approvals, premises, budgets), read by its own readers.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::node6_names::{
     present, ItemBinding, ModulePath, Name, OperationRef, RootPath, SafePath, Seq, Slug, Text,
@@ -16,7 +16,7 @@ use crate::node6_names::{
 };
 use crate::node6_rules::{Declarations, Rules};
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum TypeExpr {
     Name(TypeName),
@@ -26,33 +26,33 @@ pub(crate) enum TypeExpr {
     Result(ResultOf),
     Tuple(Tuple),
 }
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Optional {
     pub(crate) optional: Box<TypeExpr>,
 }
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct List {
     pub(crate) list: Box<TypeExpr>,
 }
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Map_ {
     pub(crate) map: (Box<TypeExpr>, Box<TypeExpr>),
 }
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ResultOf {
     pub(crate) result: (Box<TypeExpr>, Box<TypeExpr>),
 }
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Tuple {
     pub(crate) tuple: Seq<TypeExpr, 2, false>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Parameter {
     pub(crate) name: Name,
@@ -69,14 +69,14 @@ pub(crate) struct Parameter {
 }
 
 /// Both keys or none: a half signature cannot be written.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Signature {
     pub(crate) parameters: Vec<Parameter>,
     pub(crate) returns: TypeExpr,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Operation {
     pub(crate) name: Name,
@@ -121,14 +121,14 @@ pub(crate) struct Operation {
     pub(crate) errors: Option<Seq<TypeExpr, 1, false>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Interface {
     pub(crate) id: Slug,
     pub(crate) operations: Seq<Operation, 1, false>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Field {
     pub(crate) name: Name,
@@ -145,13 +145,13 @@ pub(crate) struct Field {
 }
 
 /// One value of an enumeration: a bare name, or a name that carries fields (a sum type; a tuple payload is one field named `value`).
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum EnumValue {
     Plain(Name),
     Carrying(Variant),
 }
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Variant {
     pub(crate) name: Name,
@@ -159,7 +159,7 @@ pub(crate) struct Variant {
 }
 
 /// A non-callable export that is authorized by name. `methods` reuse the operation model (name, signature, errors, async, lifecycle, binding): there is no second model for methods. The kind decides which keys exist.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum DataType {
     Record {
@@ -239,7 +239,7 @@ pub(crate) enum DataType {
 }
 
 /// A published value (constant) that is authorized by name.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Constant {
     pub(crate) name: Name,
@@ -262,20 +262,20 @@ pub(crate) struct Constant {
 }
 
 /// A declaration that exists in the contract but not yet in code (component.rs:57-65). Absent: built.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Lifecycle {
     Planned,
 }
 
 /// A positive architectural obligation on a grant: the consumer MUST use the provider by design. Absent: the grant only ALLOWS access.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Obligation {
     Required,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum DecidedBy {
     Architect,
@@ -283,7 +283,7 @@ pub(crate) enum DecidedBy {
 }
 
 /// The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Use {
     #[serde(rename = "type")]
@@ -291,7 +291,7 @@ pub(crate) struct Use {
     pub(crate) members: Seq<Name, 1, true>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Grant {
     pub(crate) component: Slug,
@@ -338,7 +338,7 @@ pub(crate) struct Grant {
 }
 
 /// The measuring area. It is not ownership. `language` is any text: the collector checks its vocabulary (scan_scope.rs).
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Scan {
     pub(crate) language: Text,
@@ -354,12 +354,12 @@ pub(crate) struct Scan {
     pub(crate) tsconfig: Option<SafePath>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) enum Marker {
     #[serde(rename = "archkeel-contract-6")]
     V6,
 }
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) enum LayoutMarker {
     #[serde(rename = "archkeel-layout-1")]
     V1,
@@ -368,7 +368,7 @@ pub(crate) enum LayoutMarker {
 macro_rules! node {
     ($(#[$m:meta])* $name:ident { $($extra:tt)* }) => {
         $(#[$m])*
-        #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
         #[serde(deny_unknown_fields)]
         pub(crate) struct $name {
             pub(crate) schema: Marker,
@@ -410,7 +410,7 @@ RootNode {
     pub(crate) declarations: Option<Declarations>,
 });
 
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Position {
     pub(crate) id: Slug,
@@ -418,7 +418,7 @@ pub(crate) struct Position {
     pub(crate) y: f64,
 }
 /// Layout only, in its own file `.archkeel.layout.json` beside the node: outside the revision digest of the contract.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LayoutFile {
     pub(crate) schema: LayoutMarker,

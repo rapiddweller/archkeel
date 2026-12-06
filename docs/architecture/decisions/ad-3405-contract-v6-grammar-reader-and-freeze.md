@@ -76,3 +76,23 @@ The generated schema carries the rules SM1 to SM19 as text (`x-semantic`). Text 
 | SM14 an operation in `through` needs a binding in M0 | the stacked S2a and S3 change (refusal); derivation is S7 |
 | SM4, SM5 | retired |
 | SM6, SM8, SM9, SM10, SM11, SM12, SM15, SM16, SM17, SM18, SM19 | **not enforced in M0**: S6, S7 and S8. A contract that depends on them is named in the Core result as a hold (the stacked change) |
+
+## The M0 bridge (`node6_bridge.rs`)
+
+The bridge turns a validated marker-6 node into the internal `Node` that Model and Eval read. It is not a second model.
+The slice that restores each dropped field also deletes that part of the bridge.
+
+| Marker-6 field | M0 bridge | Restored by |
+|---|---|---|
+| `obligation` on a grant | dropped | S6 (check X9) |
+| `omittable`, `async`, `errors`, `signature` | dropped | S8 (member and signature conformity) |
+| structure of types (`fields`, `values`, `methods`), `uses`, types of constants | dropped | S8 |
+| `lifecycle` of an operation, type or grant | the binding is listed as `planned` | S6 |
+| a grant with an empty `through` | dropped: it permits nothing | stays (the grammar says so) |
+| an operation without a `binding` in a `through` | refused (SM14, M0) | S7 (derivation) |
+
+## Every field is projected or held (S3)
+
+`node6_bridge::FIELDS` maps each field of the marker-6 types, keyed `Type.field`, to `Projected` or `Held(<capability>)`. A hold is derived from this table, not written by hand. The test `every_field_of_the_types_is_projected_or_held` compares the table with the generated schema and fails for a field without an entry; `mutation_a_field_without_an_entry_fails_the_control` shows that it fails. A hold row names the capability, the component, the item and the `Type.field`.
+
+The export (`documents`) is the typed document, serialized from the typed node. The `declared_node` table has a `marker` column. A reader returns a marker-5 body as `contract_node` and a marker-6 body as `contract_document`, with `contract_marker`. An unknown marker returns no body. The only readers are `explorer_queries.py` (overview) and the writer in `core_target.py`. Studio has no reader of `declared_node`; it reads `declared_uml` only.
