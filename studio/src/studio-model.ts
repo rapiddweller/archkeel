@@ -47,6 +47,14 @@ export interface StudioItem {
   open_target?: "map" | "source";
 }
 
+// The relation kinds and resolutions that the publisher writes (`native/facts/src/vocab.rs` Status, `explorer.rs`
+// import resolutions, `explorer_queries.py` kinds). `studio-api.ts` refuses any other value.
+export type RelationKind =
+  "requires" | "interface" | "import" | "import_site" | "call" | "source_call" | "inferred_receiver";
+export type Resolution =
+  | "resolved" | "partially_resolved" | "unresolved" | "unknown" | "decided"
+  | "local" | "external" | "builtin" | "candidate" | "declared";
+
 export interface StudioEdge {
   id: string;
   fact_id?: string;
@@ -54,8 +62,8 @@ export interface StudioEdge {
   target: string | null;
   source_name?: string | null;
   target_name?: string | null;
-  kind: string;
-  resolution: string;
+  kind: RelationKind;
+  resolution: Resolution;
   title?: string;
   expression?: string;
   provenance?: "observed" | { kind: "declared"; document: string; contract_digest: string; declaration_id: string };

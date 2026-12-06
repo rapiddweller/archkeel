@@ -1,3 +1,4 @@
+import type { RelationKind, Resolution } from "./studio-model.js";
 interface SourceExcerpt {
   path: string;
   start: number;
@@ -30,4 +31,21 @@ export function decodeSource(value: unknown, limit: number, requestedStart?: num
     }
   }
   throw new Error("Invalid source reply.");
+}
+
+// The compiler checks that each record holds exactly the values of its type.
+const relationKinds: Record<RelationKind, true> = {
+  requires: true, interface: true, import: true, import_site: true, call: true, source_call: true, inferred_receiver: true,
+};
+const resolutions: Record<Resolution, true> = {
+  resolved: true, partially_resolved: true, unresolved: true, unknown: true, decided: true,
+  local: true, external: true, builtin: true, candidate: true, declared: true,
+};
+
+export function isRelationKind(value: unknown): value is RelationKind {
+  return typeof value === "string" && Object.hasOwn(relationKinds, value);
+}
+
+export function isResolution(value: unknown): value is Resolution {
+  return typeof value === "string" && Object.hasOwn(resolutions, value);
 }

@@ -56,6 +56,24 @@ const story = {
   id: "s", title: "Story", chapters: [], coverage: {}, steps: [{ node: "x", status: "claim" }],
 };
 
+// One closed vocabulary: every published kind and resolution passes, any other value is refused.
+const kinds = ["requires", "interface", "import", "import_site", "call", "source_call", "inferred_receiver"];
+const resolutions = [
+  "resolved", "partially_resolved", "unresolved", "unknown", "decided", "local", "external", "builtin",
+  "candidate", "declared",
+];
+for (const kind of kinds) {
+  const reply = { ...aggregate, items: [{ ...edge, kind, provenance: undefined }] };
+  assert.equal((await accepts(() => fetchAggregate("a", 1), reply)).items[0].kind, kind);
+}
+for (const resolution of resolutions) {
+  const reply = { ...aggregate, items: [{ ...edge, resolution }] };
+  assert.equal((await accepts(() => fetchAggregate("a", 1), reply)).items[0].resolution, resolution);
+}
+await rejects(() => fetchAggregate("a", 1), { ...aggregate, items: [{ ...edge, kind: "calls" }] });
+await rejects(() => fetchAggregate("a", 1), { ...aggregate, items: [{ ...edge, resolution: "maybe" }] });
+await rejects(() => fetchAggregate("a", 1), { ...aggregate, items: [{ ...edge, kind: 1 }] });
+
 assert.deepEqual((await accepts(() => fetchSearch({ text: "x", limit: 1 }), search)).items, [item]);
 assert.deepEqual((await accepts(() => fetchSearch({ text: "x", limit: 1 }), {
   items: [], next_cursor: null, coverage: { observed_only: false, parts: [], total: null },

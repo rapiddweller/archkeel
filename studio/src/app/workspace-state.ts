@@ -1,10 +1,10 @@
-import type { ArtifactKind, MapEdge, MapResponse, StudioItem } from "../studio-model.js";
+import type { ArtifactKind, MapEdge, MapResponse, RelationKind, StudioItem } from "../studio-model.js";
 import type { EdgeBundle, FacetId, Workspace } from "./contracts.js";
 import type { UmlView } from "../design/contracts.js";
 
 export const system: StudioItem = { id: "system", name: "System", kind: "system" };
 
-export const facets: readonly { id: FacetId; label: string; kinds: readonly string[] }[] = [
+export const facets: readonly { id: FacetId; label: string; kinds: readonly RelationKind[] }[] = [
   { id: "structure", label: "Structure", kinds: [] },
   { id: "declared", label: "Declared", kinds: ["requires"] },
   { id: "imports", label: "Imports", kinds: ["import", "import_site"] },

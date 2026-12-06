@@ -1,6 +1,6 @@
 import type { MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem } from "./studio-model.js";
 import type { CallStoryHop, CheckedStory, StorySummary } from "./story-model.js";
-import { decodeSource, isLineNumber } from "./studio-api-source.js";
+import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
@@ -87,7 +87,7 @@ function optionalStrings(value: unknown): boolean {
 function isEdge(value: unknown): value is StudioEdge {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.source !== "string" || (value.target !== null && typeof value.target !== "string") ||
-      typeof value.kind !== "string" || typeof value.resolution !== "string") return false;
+      !isRelationKind(value.kind) || !isResolution(value.resolution)) return false;
   return optionalString(value.fact_id) && optionalString(value.title) && optionalString(value.expression) &&
     optionalString(value.declaration) && (value.reason === null || optionalString(value.reason)) && optionalString(value.rationale) &&
     optionalString(value.schema) && optionalString(value.aggregate_id) && optionalString(value.evidence_class) &&

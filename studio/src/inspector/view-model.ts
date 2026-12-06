@@ -1,4 +1,4 @@
-import type { MapEdge, StudioEdge, StudioItem } from "../studio-model.js";
+import type { MapEdge, RelationKind, StudioEdge, StudioItem } from "../studio-model.js";
 
 export const PAGE_SIZE = 50;
 export const KIND_NOTE = "The kind of an exported symbol is not published.";
@@ -41,17 +41,20 @@ export function mapConnections(edges: MapEdge[], items: StudioItem[], id: string
   return { incoming, outgoing };
 }
 
-const kinds = new Map([
-  ["requires", "Requires"], ["interface", "Interface"], ["import", "Import"],
-  ["import_site", "Import · observed, static"], ["call", "Call"],
-]);
+const kinds: Record<RelationKind, string> = {
+  requires: "Requires", interface: "Interface", import: "Import",
+  import_site: "Import · observed, static", call: "Call", source_call: "Call target",
+  inferred_receiver: "Inferred receiver",
+};
 const origins = new Map([
   ["declared", "declared"], ["observed_static", "observed, static"],
   ["runtime_observed", "observed at run time"], ["observed", "observed"], ["unknown", "origin unknown"],
 ]);
 
-export function relationKind(kind: string) {
-  return kinds.get(kind) ?? kind;
+// The fallback keeps the raw name of a kind that the table lacks. The Architecture Client refuses such a kind,
+// so only a caller that bypasses the client reaches it (tests/test_explorer_inspector.py pins it).
+export function relationKind(kind: RelationKind): string {
+  return kinds[kind] ?? kind;
 }
 
 export function groupConnections<T extends StudioEdge>(edges: T[]) {
