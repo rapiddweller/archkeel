@@ -159,7 +159,7 @@ function declarationOf(symbol, exportedAs) {
         extends: (d.heritageClauses || []).flatMap((h) => h.types.map((t) => shapeOf(t))),
         fields: d.members.filter(ts.isPropertySignature).map((m) => ({
           name: m.name.getText(), written: m.type ? m.type.getText() : null, optional: !!m.questionToken,
-          shape: m.type ? shapeOf(m.type) : null,
+          shape: m.type ? shapeOf(m.type) : null, declaration: lineOf(m),
         })),
       });
     } else if (ts.isTypeAliasDeclaration(d)) {

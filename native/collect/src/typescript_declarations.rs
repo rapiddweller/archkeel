@@ -16,19 +16,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
+use archkeel_facts::data::{Declared, ValueData};
 use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
-use archkeel_facts::identity::{sha256_hex, stable_id, Part};
+use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::ids::FactId;
-use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
+use archkeel_facts::nested::VisibilityDetail;
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::type_shape::TypeShape;
-use archkeel_facts::vocab::{
-    Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, SymbolCategory,
-};
+use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{GapFact, Record, Section, SymbolFact};
-use serde::Deserialize;
-use serde_json::{json, Value};
+
+use crate::typescript_declarations_facts::{fact, field_identity, identity, Declaration, Document};
 
 /// The operator switch. The repository can not set it (AD-1130).
 pub(crate) const ALLOW_TYPESCRIPT: &str = "ARCHKEEL_ALLOW_TYPESCRIPT";
@@ -55,82 +52,6 @@ pub(crate) struct Ask {
     pub tsconfig: String,
     pub timeout: Duration,
     pub output_limit: u64,
-}
-
-#[derive(Deserialize)]
-struct Document {
-    provider: Option<Provider>,
-    #[serde(default)]
-    inputs: Vec<Input>,
-    #[serde(default)]
-    symbols: Vec<Declaration>,
-    #[serde(default)]
-    gaps: Vec<ProviderGap>,
-}
-
-#[derive(Deserialize)]
-struct Provider {
-    typescript: String,
-    node: String,
-    script_sha256: String,
-    tsconfig_sha256: String,
-}
-
-#[derive(Deserialize)]
-struct Input {
-    path: String,
-    sha256: String,
-}
-
-#[derive(Clone, Deserialize)]
-struct Place {
-    file: String,
-    line: i64,
-}
-
-#[derive(Deserialize)]
-struct ProviderGap {
-    cause: String,
-    reason: String,
-    at: Option<Place>,
-}
-
-#[derive(Deserialize)]
-struct Param {
-    name: String,
-    written: Option<String>,
-    shape: Option<Value>,
-}
-
-#[derive(Deserialize)]
-struct Returns {
-    written: Option<String>,
-    shape: Option<Value>,
-}
-
-#[derive(Deserialize)]
-struct Field {
-    name: String,
-    written: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Declaration {
-    module: String,
-    kind: String,
-    name: String,
-    declared_name: String,
-    declaration: Place,
-    #[serde(default)]
-    alias: bool,
-    alias_site: Option<Place>,
-    #[serde(rename = "async", default)]
-    is_async: bool,
-    #[serde(default)]
-    parameters: Vec<Param>,
-    returns: Option<Returns>,
-    fields: Option<Vec<Field>>,
-    written: Option<String>,
 }
 
 /// Run the provider once for this source identity and add its facts to the reply, or add the gap
@@ -223,19 +144,6 @@ fn run(root: &Path, ask: &Ask) -> Result<Document, String> {
     serde_json::from_slice(&bytes).map_err(|error| format!("provider output is not valid: {error}"))
 }
 
-/// The id of a declaration: its module, its qualified name and the place of its declaration.
-fn identity(module: &str, qualified: &str, place: &Place) -> FactId {
-    FactId::new(stable_id(
-        "TSDEF",
-        &[
-            Part::Text(module),
-            Part::Text(qualified),
-            Part::Number(place.line),
-            Part::Number(0),
-        ],
-    ))
-}
-
 fn admit(reply: &mut Reply, root: &Path, document: Document) {
     let Some(provider) = &document.provider else {
         for found in &document.gaps {
@@ -276,7 +184,10 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
             continue;
         };
         let qualified = format!("{}.{}", file.module.as_str(), declaration.name);
-        let stated = declaration.alias_site.as_ref().unwrap_or(&declaration.declaration);
+        let stated = declaration
+            .alias_site
+            .as_ref()
+            .unwrap_or(&declaration.declaration);
         let id = identity(file.module.as_str(), &qualified, stated);
         if !declaration.alias {
             ids.insert(
@@ -330,9 +241,63 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
                 spelling: "export".to_owned(),
             },
         };
-        let Some(data) = fact(declaration, header, &id, &evidence_id, &ids) else {
+        let Some(data) = fact(declaration, header, &evidence_id, &ids) else {
             continue;
         };
+        for field in declaration.fields.iter().flatten() {
+            let at = &field.declaration;
+            let field_text = std::fs::read_to_string(root.join(&at.file)).unwrap_or_default();
+            let field_line = usize::try_from(at.line - 1)
+                .ok()
+                .and_then(|index| field_text.lines().nth(index))
+                .unwrap_or("")
+                .trim_end();
+            let field_column =
+                i64::try_from(field_line.len() - field_line.trim_start().len()).unwrap_or(0);
+            let cited = Evidence::at(
+                &at.file,
+                at.line,
+                at.line,
+                field_column,
+                field_line.trim_start(),
+            );
+            let field_evidence = cited.id.clone();
+            if !evidence.iter().any(|known: &Evidence| known.id == cited.id) {
+                evidence.push(cited);
+            }
+            let field_name = format!("{qualified}.{}", field.name);
+            let mut value = ValueData::declared(
+                Declared {
+                    module: file.module.clone(),
+                    package: file.package.clone(),
+                    name: field.name.clone(),
+                    qualified_name: field_name.clone(),
+                    parent: Some(qualified.clone()),
+                    lexical_parent_id: Some(id.clone()),
+                    unique: true,
+                    visibility: VisibilityDetail {
+                        basis: "declared".to_owned(),
+                        kind: "public".to_owned(),
+                        spelling: "export".to_owned(),
+                    },
+                },
+                None,
+            );
+            value.annotation = field
+                .written
+                .clone()
+                .map_or(Nullable::Null, Nullable::Value);
+            records.push(Record {
+                id: field_identity(file.module.as_str(), &qualified, field),
+                evidence_class: EvidenceClass::Fact,
+                area: Area::Source,
+                title: format!("{field_name} declaration"),
+                subjects: vec![field_name],
+                evidence_ids: vec![field_evidence],
+                fact_ids: Vec::new(),
+                data: SymbolFact::Attribute(value),
+            });
+        }
         records.push(Record {
             id,
             evidence_class: EvidenceClass::Fact,
@@ -387,156 +352,6 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         &provider.script_sha256[..12],
         &provider.tsconfig_sha256[..12]
     ));
-}
-
-/// A type shape of the provider with its definition places replaced by the ids of this scan. A
-/// place that no declaration of the scan holds stays unproven.
-fn linked(shape: &Value, ids: &HashMap<(String, i64, String), FactId>) -> Value {
-    match shape {
-        Value::Object(map) => {
-            if let (Some(Value::String(binding)), Some(definition)) =
-                (map.get("binding"), map.get("definition"))
-            {
-                if binding == "defined" {
-                    let place = (
-                        definition["file"].as_str().unwrap_or_default().to_owned(),
-                        definition["line"].as_i64().unwrap_or(0),
-                        map.get("target")
-                            .and_then(Value::as_str)
-                            .and_then(|target| target.rsplit('#').next())
-                            .unwrap_or_default()
-                            .to_owned(),
-                    );
-                    return match ids.get(&place) {
-                        Some(id) => json!({
-                            "binding": "defined",
-                            "target": map["target"],
-                            "definition_id": id.as_str(),
-                        }),
-                        None => json!({"binding": "unproven", "cause": "missing_definition"}),
-                    };
-                }
-            }
-            Value::Object(
-                map.iter()
-                    .map(|(key, value)| (key.clone(), linked(value, ids)))
-                    .collect(),
-            )
-        }
-        Value::Array(rows) => Value::Array(rows.iter().map(|row| linked(row, ids)).collect()),
-        other => other.clone(),
-    }
-}
-
-fn shape_of(
-    value: &Option<Value>,
-    ids: &HashMap<(String, i64, String), FactId>,
-) -> Option<TypeShape> {
-    value
-        .as_ref()
-        .and_then(|shape| serde_json::from_value(linked(shape, ids)).ok())
-}
-
-fn fact(
-    declaration: &Declaration,
-    header: Declared,
-    id: &FactId,
-    evidence: &archkeel_facts::ids::EvidenceId,
-    ids: &HashMap<(String, i64, String), FactId>,
-) -> Option<SymbolFact> {
-    if declaration.alias {
-        let mut value = ValueData::declared(header, None);
-        value.alias = Some(format!(
-            "{}#{}",
-            declaration.declaration.file, declaration.declared_name
-        ));
-        return Some(SymbolFact::Alias(value));
-    }
-    match declaration.kind.as_str() {
-        "function" => {
-            let mut call = CallableData::declared(header, None);
-            call.is_async = declaration.is_async.then_some(true);
-            let returns = declaration.returns.as_ref();
-            let written = declaration
-                .parameters
-                .iter()
-                .all(|parameter| parameter.written.is_some())
-                && returns.is_some_and(|found| found.written.is_some());
-            // The text is complete only when each type is written: an inferred type is not shown.
-            call.signature_complete = Some(written);
-            call.parameters = declaration
-                .parameters
-                .iter()
-                .map(|parameter| Parameter {
-                    name: parameter.name.clone(),
-                    kind: "positional".to_owned(),
-                    annotation: parameter.written.clone(),
-                    annotation_evidence_id: None,
-                    position_evidence_id: None,
-                    default: None,
-                    default_known: true,
-                    shape: shape_of(&parameter.shape, ids),
-                })
-                .collect();
-            call.returns = returns.and_then(|found| found.written.clone());
-            call.returns_shape = returns.and_then(|found| shape_of(&found.shape, ids));
-            Some(SymbolFact::Function(call))
-        }
-        "interface" | "class" | "enum" => {
-            let kind = match declaration.kind.as_str() {
-                "interface" => ClassKind::Protocol,
-                "enum" => ClassKind::Enum,
-                _ => ClassKind::Class,
-            };
-            let visibility = header.visibility.clone();
-            let mut class = ClassData::declared(header, kind);
-            // Both receipts are partial: the fields are published as written declarations, not as
-            // symbols, and the members of a class are not read in this step.
-            let receipt = |kind, reason: &str| MemberInventory {
-                definition_ids: Vec::new(),
-                kind,
-                reason: Some(reason.to_owned()),
-                schema_version: "1.0.0".to_owned(),
-                status: InventoryStatus::Partial,
-            };
-            class.member_inventories = vec![
-                receipt(
-                    MemberKind::Attribute,
-                    "Fields are published as written declarations",
-                ),
-                receipt(MemberKind::Method, "Members of a class are not read"),
-            ];
-            class.attribute_declarations = declaration
-                .fields
-                .iter()
-                .flatten()
-                .map(|field| AttributeDeclaration {
-                    annotation: field.written.clone(),
-                    constant: Nullable::Absent,
-                    decorator_evidence_ids: None,
-                    decorators: None,
-                    definition_id: id.clone(),
-                    evidence_ids: vec![evidence.clone()],
-                    inferred_builtin_type: None,
-                    literal_value: None,
-                    name: field.name.clone(),
-                    is_static: None,
-                    visibility: visibility.clone(),
-                })
-                .collect();
-            Some(SymbolFact::Class(class))
-        }
-        "type_alias" => {
-            let mut value = ValueData::declared(header, Some(SymbolCategory::TypeAlias));
-            value.alias = declaration.written.clone();
-            Some(SymbolFact::TypeAlias(value))
-        }
-        "const" => Some(SymbolFact::Constant(ValueData::declared(
-            header,
-            Some(SymbolCategory::Constant),
-        ))),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

@@ -8,6 +8,11 @@
 use archkeel_facts::IntoSection;
 
 use super::*;
+use crate::typescript_declarations_facts::{linked, Document};
+use archkeel_facts::ids::FactId;
+use archkeel_facts::type_shape::TypeShape;
+use serde_json::json;
+use std::collections::HashMap;
 
 #[test]
 fn the_switch_is_one_exact_value() {
