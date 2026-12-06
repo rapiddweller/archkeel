@@ -10,7 +10,8 @@ Studio is the work surface. It is not the product goal.
 Discovery, drafts, agent proposals and diagrams are no approval. The authorized, versioned target contract in the
 repository is the only normative architecture. Studio, CLI and MCP use one contract implementation.
 
-**Principles for the contract data model.** SPOT, KISS, DRY, SoC and YAGNI apply to it.
+**Principles for the contract data model.** SPOT, KISS, DRY, SoC and YAGNI apply to it, to the product architecture
+and to the development process.
 1. Ownership. The directory structure decides components and code ownership. A directory with `.archkeel.json` is
    a component. A directory without it is not. A file belongs to the nearest parent contract. A child component
    limits the ownership of its parent. Code without a clear owner is explicitly unassigned. `scan.roots` is the
@@ -65,17 +66,53 @@ unsupported check as PASS. These rules apply to ArchKeel itself.
 - A proposed architecture is never presented as the implemented one. Show the current and the target architecture
   and name redundant interfaces, unneeded dependencies and removable code.
 
-**Progress control.** The current milestone lives in the project status mechanism of `docs/roadmap.md`, the live
-issue backlog. This record holds only permanent requirements. The lead reviews this record and the milestone every
-20 minutes when the environment supports periodic control. If it does not, the lead says so and does not claim it.
-Each review: read the directive and the milestone, read the status of the active subagents, compare their work with
-the objective, name deviations, duplicate work and needless complexity, correct the instructions of the affected
-subagents, stop work outside the approved scope, and ask the owner when a correction changes the architecture.
-Judge progress by evidence, not activity. Check seven properties: process, ownership, interfaces, decision
-authority, information integrity, extensibility, simplicity. Watch new public interfaces, dependencies, data models,
-wrappers and abstractions. Do not repeat a finished check unless a change invalidates its evidence. Start no new
-package. Stop no unrelated process. Report only new results, confirmed deviations, blockers and needed decisions.
-Stop the periodic control when the milestone is complete.
+**Lead agent.** The lead agent owns the development process and the integration of the authorized architecture. It
+keeps the milestone and the task dependencies, defines responsibilities and interfaces before implementation,
+assigns each task to the right component owner, coordinates shared data types, builds and tests, reviews the
+evidence of subagents, integrates compatible changes, corrects deviations and reports decisions, results and open
+problems to the owner. It is no additional implementer for a task that a subagent owns. It delegates no
+architecture authority: subagents propose, only the owner authorizes a change of the target architecture.
+
+**Delegation.** Organize subagents by responsibility, not by the number of available agents. Work in parallel only
+when the responsibilities are independent and the write scopes do not overlap. Before a delegation, identify the
+problem in the real implementation, the responsible component, the existing interfaces and their consumers, the
+expected result and its evidence, and the permitted changes and dependencies. Assign one implementation owner. Never
+assign competing solutions for one responsibility. When tasks change a shared interface, one interface owner
+coordinates the producer and its consumers first. Subagents create no independent data model, compatibility layer or
+alternative implementation to finish an isolated task. Each uses its own worktree and an explicit write scope.
+
+**Subagent assignment.** Write it in ASD-STE100 style: short sentences, consistent terms, one meaning for each
+instruction, no repeated requirement. Give only the context the task needs and refer to the decisions and files. Use
+these parts: objective (one result and its link to the milestone); input (repository, branch, base commit, applicable
+contract, decisions, files, interfaces, data types); responsibility (owning component, write scope, affected
+consumers); requirements (behavior, inputs, outputs, errors, tools and types to reuse); constraints (no new public
+interface, dependency, data model or abstraction without a shown need, no change of authorized rules, AD-3245 and
+this record apply); acceptance criteria (executable checks, with a valid example and a violation for each rule);
+deliverables (exact commit, changed and removed files, interface and type changes, test commands and results, limits,
+blockers); stop condition (stop when the criteria are met or when the task needs an unauthorized change, report it,
+do not widen the task).
+
+**Review and integration.** Implementation and independent review stay separate. Before integration verify: the
+change solves the assigned problem, the component has the right responsibility, public interfaces stay small and
+consistent, no capability is duplicated, no needless dependency appears, information and evidence are kept, and the
+tests check the required behavior. Passing tests are not enough: check the real callers and the real data exchange,
+and compare with the authorized contract. Use deterministic tools for imports, dependencies, public symbols, data
+types, diffs and test results. Critical architecture changes get an independent reviewer who receives the decisions
+and the exact commit, and no earlier favorable verdict. Check the integrated implementation: a pass in an isolated
+worktree does not prove a correct integration. Reuse valid evidence and repeat only the checks that a change affects.
+
+**Progress control.** The current milestone and the active assignments live in the project status mechanism of
+`docs/roadmap.md`, the live issue backlog. This record holds only permanent requirements. Every 20 minutes, when the
+environment supports it, the lead: reads this record and the milestone; reads the active assignments and the
+available results; compares the work with the objective; names deviations, duplicate work and needless complexity;
+corrects the affected subagents; stops work outside the approved scope; and asks the owner when a correction changes
+the authorized architecture. Judge progress by evidence, not activity. Check seven properties: process, ownership,
+interfaces, decision authority, information integrity, extensibility, simplicity. Watch new public interfaces,
+dependencies, data models, wrappers and abstractions. A correction names the deviation, its evidence, the required
+change and the acceptance criteria. It does not resend this record. Do not repeat a finished check unless a change
+invalidates its evidence. Start no new package. Stop no unrelated process. Report only new results, confirmed
+deviations, blockers and needed owner decisions. If the environment cannot do periodic or subagent control, say so
+and do not claim it. Stop the periodic control when the milestone is complete.
 
 **Stop condition.** Stop contract implementation at the approval boundary. Present the three milestone deliverables.
 
