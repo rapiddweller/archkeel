@@ -156,14 +156,26 @@ def test_emitted_report_binds_flow_fragments_and_runs_in_browser(
 
 
 def first_module(page: Browser) -> str:
+    """The id of the first module. It is a JSON key of part and name, not a plain name."""
     return page.evaluate("ArchkeelFlow.state().scene.nodes.find((n) => n.kind === 'module').id")
+
+
+def first_module_name(page: Browser) -> str:
+    """The name that a person types to find that module."""
+    return page.evaluate(
+        "ArchkeelFlow.state().scene.nodes.find((n) => n.kind === 'module').module.name"
+    )
 
 
 def test_enter_on_a_module_selects_it_on_this_page(site: str, page: Browser) -> None:
     # #1471: Enter went to architecture.detail.html, which no run writes.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
     module = first_module(page)
-    page.evaluate(f"document.querySelector('#flow [data-uml-id=\"{module}\"]').focus()")
+    # The id holds quotes and brackets, so match the attribute value in the page, not in a selector.
+    page.evaluate(
+        "[...document.querySelectorAll('#flow [data-uml-id]')]"
+        f".find((node) => node.dataset.umlId === {json.dumps(module)}).focus()"
+    )
     page.press("Enter")
     page.settle()
     state = page.state()
@@ -182,11 +194,13 @@ def test_a_module_found_by_search_opens_at_its_level(site: str, page: Browser) -
     # #1471: the search result of a module went to architecture.detail.html.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
     module = first_module(page)
+    name = first_module_name(page)
     page.open(f"{site}/system.html")
+    # The search matches the name and the path of a module, as a person types them, not its id.
     page.evaluate(
         "(() => { document.querySelector('#flow .ak-search-btn').click();"
         " const input = document.querySelector('#flow .ak-palette input');"
-        f" input.value = {module!r}; input.dispatchEvent(new Event('input')); }})()"
+        f" input.value = {json.dumps(name)}; input.dispatchEvent(new Event('input')); }})()"
     )
     page.wait(
         "document.querySelector('#flow .ak-result[aria-selected=\"true\"] .ak-sub')"
