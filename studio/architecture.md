@@ -91,7 +91,7 @@ them.
 | --- | --- | --- |
 | The grant `workspace -> design-interface` is authorized. | `STUDIO-WORKSPACE` `requires` in `architecture-contract.json`, with the consumers (`app/design-data.ts:9`) | in force |
 
-The theme write was removed, not approved: the theme is React state and a `data-theme` attribute of `.studio-shell`, and nothing writes to the document.
+The theme write was removed, not approved: the theme is React state and a `data-theme` attribute of `.studio-shell`, and Studio code does not write to the document (the Report pages do, in their own scripts).
 
 ## Technical dependency: the shared placement library
 
