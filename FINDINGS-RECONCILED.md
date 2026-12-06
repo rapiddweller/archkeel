@@ -36,7 +36,7 @@ For the lead to merge into the existing register. This file is not a second regi
 1. Declare the Studio→Shell HTTP interface and the Studio→Report placement script in `architecture-system.json` (D57). This adds a permission.
 2. Which vocabulary is the canonical one: the publisher values or the Report graph values (D58).
 3. Should CI run `studio-ui-check` (D63)?
-4. The register says "10 known failures". I did not receive the list. See README: 13 failures were measured; 9 reproduce on the Data head; 4 belong to the Studio PR.
+4. The three stale `design/` import paths in `tests/test_explorer_design_uml.py`: repair or delete the test. The Studio PR owner decides.
 
 ## Commands used
 
