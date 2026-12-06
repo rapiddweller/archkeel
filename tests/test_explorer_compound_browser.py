@@ -97,10 +97,19 @@ def test_compound_diagram_follows_published_layers(
                     return {
                         starts_on_tower: on('part:tower', at(0)),
                         ends_on_annex: on('part:annex', at(path.getTotalLength())),
+                        // The ends that React Flow got for this edge.
+                        source: path.dataset.source,
+                        target: path.dataset.target,
                     };
                 })()"""
                 )
-                assert ends == {"starts_on_tower": True, "ends_on_annex": True}, ends
+                assert ends == {
+                    "starts_on_tower": True,
+                    "ends_on_annex": True,
+                    "source": "part:tower",
+                    "target": "part:annex",
+                }, ends
+                assert labels[0].index("tower") < labels[0].index("annex"), labels
                 open_scope(page, "part:annex", "annex")
                 assert_scope_shows_reply_for(page, "part:annex")
                 bell = """document.querySelector('.react-flow__node[data-id="component:Bell"]')"""

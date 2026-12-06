@@ -47,7 +47,7 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
 }
 
 function RoutedEdge(props: EdgeProps<RelationEdge>) {
-  const { id, data, markerEnd, label, style } = props;
+  const { id, data, markerEnd, label, style, source, target } = props;
   const route = data?.route;
   let [path, labelX, labelY] = route ? ["", 0, 0] : getSmoothStepPath({
     sourceX: props.sourceX, sourceY: props.sourceY, sourcePosition: props.sourcePosition,
@@ -67,7 +67,8 @@ function RoutedEdge(props: EdgeProps<RelationEdge>) {
       }
     }
   }
-  return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} label={label}
+  // The ends that React Flow got. They make the direction of a relation readable in the page.
+  return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} label={label} data-source={source} data-target={target}
     labelX={labelX} labelY={labelY - 9} labelShowBg labelBgPadding={[4, 3]} />;
 }
 
