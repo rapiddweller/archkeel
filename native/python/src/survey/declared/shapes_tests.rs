@@ -34,7 +34,7 @@ fn brief(shape: &TypeShape) -> String {
         TypeShape::Annotated { inner, .. } => format!("annotated({})", brief(inner)),
         TypeShape::Named { binding, .. } => match binding {
             Binding::Builtin { target } => format!("builtin:{target}"),
-            Binding::Defined { target } => format!("defined:{target}"),
+            Binding::Defined { target, .. } => format!("defined:{target}"),
             Binding::Imported { target } => format!("imported:{target}"),
             Binding::Unproven { cause } => format!("unproven:{}", cause.as_str()),
         },

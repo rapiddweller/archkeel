@@ -2,13 +2,19 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_facts::door::{SourceTarget, UnresolvedCause, Use, WrittenSites};
+use std::collections::BTreeMap;
+
+use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::envelope::Evidence;
+use archkeel_facts::ids::FactId;
+use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
+use archkeel_facts::{FactData, SymbolFact};
 
 use crate::builder::Builder;
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
-use crate::type_reach_written::Written;
+use crate::type_reach_written::{CompilerBinding, CompilerShape, TypeLocation, Written};
 
 impl Builder {
     pub(crate) fn written_sites(
@@ -16,7 +22,7 @@ impl Builder {
         index: &Index<'_>,
         modules: &[Module],
         orphans: &[String],
-    ) -> WrittenSites {
+    ) -> (WrittenSites, bool) {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
         let mut result = WrittenSites {
@@ -120,7 +126,145 @@ impl Builder {
             });
             first.sites.sort_unstable();
         }
-        result
+        (result, self.attach_signature_types(index, &parsed))
+    }
+
+    fn attach_signature_types(&mut self, index: &Index<'_>, written: &[Written]) -> bool {
+        if self.facts_missing == Some(Unavailability::NotConfigured) {
+            return false;
+        }
+        let mut positions: BTreeMap<_, Option<(&CompilerShape, Option<u8>)>> = BTreeMap::new();
+        for receipt in written.iter().flat_map(|facts| &facts.signature_types) {
+            let Some(module) = index.compiler_owner(&receipt.module, &receipt.at.0) else {
+                continue;
+            };
+            let observation = (&receipt.shape, receipt.error_index);
+            positions
+                .entry((module, receipt.at.clone()))
+                .and_modify(|previous| *previous = previous.filter(|known| *known == observation))
+                .or_insert(Some(observation));
+        }
+        let mut definitions = BTreeMap::new();
+        for row in &self.symbols {
+            let (SymbolFact::Class(_) | SymbolFact::TypeAlias(_)) = &row.data else {
+                continue;
+            };
+            let fields = row.data.fields();
+            let (Some(Some(module)), Some(target), Some(site)) = (
+                fields.module,
+                fields.qualified_name,
+                row.evidence_ids
+                    .first()
+                    .and_then(|id| self.evidence.get(id.as_str())),
+            ) else {
+                continue;
+            };
+            definitions
+                .entry((module.to_owned(), start(site)))
+                .and_modify(|value| *value = None)
+                .or_insert(Some((row.id.clone(), target.to_owned())));
+        }
+        let mut has_shapes = false;
+        for row in &mut self.symbols {
+            let (SymbolFact::Function(call) | SymbolFact::Method(call)) = &mut row.data else {
+                continue;
+            };
+            let at = |id: &archkeel_facts::ids::EvidenceId| {
+                let site = self.evidence.get(id.as_str())?;
+                let observed = positions.get(&(call.module.as_str().to_owned(), start(site)));
+                Some(signature_shape(site, observed, index, &definitions))
+            };
+            for parameter in &mut call.parameters {
+                parameter.shape = parameter
+                    .annotation_evidence_id
+                    .as_ref()
+                    .and_then(at)
+                    .map(|(shape, _)| shape);
+                has_shapes |= parameter.shape.is_some();
+            }
+            if let Some((shape, error)) = call.returns_evidence_id.as_ref().and_then(at) {
+                call.returns_shape = Some(shape);
+                call.returns_error_index = error;
+                has_shapes = true;
+            }
+        }
+        has_shapes
+    }
+}
+
+type Definitions = BTreeMap<(String, TypeLocation), Option<(FactId, String)>>;
+
+fn start(site: &Evidence) -> TypeLocation {
+    (site.file.clone(), site.line, site.column)
+}
+
+fn signature_shape(
+    site: &Evidence,
+    observed: Option<&Option<(&CompilerShape, Option<u8>)>>,
+    index: &Index<'_>,
+    definitions: &Definitions,
+) -> (TypeShape, Option<u8>) {
+    let unknown = |cause| {
+        (
+            TypeShape::Named {
+                text: site.excerpt.clone(),
+                binding: Binding::Unproven { cause },
+            },
+            None,
+        )
+    };
+    let Some(observed) = observed else {
+        return unknown(Unproven::MissingCompilerEvidence);
+    };
+    let Some((shape, error)) = observed else {
+        return unknown(Unproven::NotSole);
+    };
+    let shape = fact_shape(shape, index, definitions);
+    if shape.text() != site.excerpt {
+        return unknown(Unproven::MissingCompilerEvidence);
+    }
+    (shape, *error)
+}
+
+fn fact_shape(shape: &CompilerShape, index: &Index<'_>, definitions: &Definitions) -> TypeShape {
+    match shape {
+        CompilerShape::Applied { text, head, args } => TypeShape::Applied {
+            text: text.clone(),
+            head: Box::new(fact_shape(head, index, definitions)),
+            args: args
+                .iter()
+                .map(|arg| fact_shape(arg, index, definitions))
+                .collect(),
+        },
+        CompilerShape::Named { text, binding } => TypeShape::Named {
+            text: text.clone(),
+            binding: match binding {
+                CompilerBinding::Source { module, at } => {
+                    let target = index
+                        .compiler_owner(module, &at.0)
+                        .and_then(|module| definitions.get(&(module, at.clone())));
+                    match target {
+                        Some(Some((id, target))) => Binding::Defined {
+                            target: target.clone(),
+                            definition_id: Some(id.clone()),
+                        },
+                        Some(None) => Binding::Unproven {
+                            cause: Unproven::NotSole,
+                        },
+                        None => Binding::Unproven {
+                            cause: Unproven::MissingDefinition,
+                        },
+                    }
+                }
+                CompilerBinding::Builtin { target } => Binding::Builtin {
+                    target: target.clone(),
+                },
+                CompilerBinding::Imported { target } => Binding::Imported {
+                    target: target.clone(),
+                },
+                CompilerBinding::Unproven { cause } => Binding::Unproven { cause: *cause },
+            },
+        },
     }
 }
 

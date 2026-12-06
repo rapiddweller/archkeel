@@ -11,6 +11,7 @@ from hashlib import sha256
 from threading import Lock
 from typing import NamedTuple, TypeGuard
 
+from .explorer_elements import _signature_links
 from .explorer_hierarchy import _scoped_module_filter
 from .explorer_layers import _layer_orders
 from .explorer_map_layout import _focus_projection, _map_layout
@@ -246,7 +247,7 @@ def _count_modules(db: sqlite3.Connection, items: list[_MapNode]) -> None:
             item["module_count"] = counts.get(item["id"], 0)
 
 
-def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
+def _decorate_elements(db: sqlite3.Connection, items: list[_MapNode]) -> None:
     parents = {
         row[0]
         for row in db.execute(
@@ -258,6 +259,7 @@ def _open_targets(db: sqlite3.Connection, items: list[_MapNode]) -> None:
         _display_names(item)
         item["open_target"] = "map"
         item["has_children"] = item["id"] in parents or _display_group(item)
+    _signature_links(db, items)
 
 
 def _map_offset(cursor: str, scope: str) -> int:
@@ -293,7 +295,7 @@ def _map_project(
     _count_modules(db, [item for item in items if "module_count" not in item])
     if not focus:
         _count_calls(layout, edges)
-    _open_targets(db, [*items, *groups, *stubs])
+    _decorate_elements(db, [*items, *groups, *stubs])
     return _MapProjection(layout, stubs, scoped, counts)
 
 

@@ -43,12 +43,12 @@ pub struct Reply<F = Facts> {
     pub facts: F,
 }
 
-/// Protocol 14 writes a saved observation, not a linked producer.
+/// Protocol 14 or 16 writes a saved observation, not a linked producer.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SavedReply<'a> {
     /// The saved reply version.
-    #[schemars(extend("const" = "14.0.0"))]
+    #[schemars(extend("enum" = ["14.0.0", "16.0.0"]))]
     protocol_version: ProtocolVersion,
     /// Reserved; always empty.
     provider_sources: NoEntries,
@@ -56,7 +56,7 @@ pub struct SavedReply<'a> {
     facts: SavedFacts<'a>,
 }
 
-/// The facts that protocol 14 saves.
+/// The facts that a saved observation holds.
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(extend("additionalProperties" = false))]
 pub struct SavedFacts<'a> {
@@ -77,7 +77,11 @@ impl<'a> SavedReply<'a> {
     /// Save a reply without making its observations live.
     pub fn new(reply: &'a Reply) -> Self {
         Self {
-            protocol_version: ProtocolVersion::V14,
+            protocol_version: if reply.protocol_version.has_rust_signature_types() {
+                ProtocolVersion::V16
+            } else {
+                ProtocolVersion::V14
+            },
             provider_sources: reply.provider_sources,
             facts: SavedFacts {
                 facts: &reply.facts,

@@ -68,10 +68,12 @@ pub(crate) struct RustPlan {
 
 impl RustPlan {
     pub(crate) fn new(legacy: bool) -> Self {
+        let build = build_allowed();
         Self {
-            build: build_allowed(),
+            build,
             legacy,
-            written: false,
+            // Discovery has no contract to request the compiler positions.
+            written: build,
         }
     }
 

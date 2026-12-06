@@ -21,6 +21,7 @@ class _MapNode(TypedDict):
     public: NotRequired[list[str]]
     public_names: NotRequired[list[_PublicName]]
     path: NotRequired[str | None]
+    contract_path: NotRequired[str]
     layer: NotRequired[str | None]
     layer_rank: NotRequired[int]
     planned: NotRequired[bool | list[str] | None]
@@ -66,7 +67,9 @@ def _is_map_node(value: object) -> TypeGuard[_MapNode]:
             value.get(key) is None or isinstance(value[key], str)
             for key in ("path", "layer", "source")
         )
-        and all(isinstance(value.get(key, ""), str) for key in ("owner", "open_target"))
+        and all(
+            isinstance(value.get(key, ""), str) for key in ("owner", "open_target", "contract_path")
+        )
         and all(
             isinstance(value.get(key, 0), int)
             for key in ("layer_rank", "module_count", "recorded_calls", "unresolved_calls")

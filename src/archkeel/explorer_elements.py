@@ -4,7 +4,8 @@
 """Project the topology of the core into the element rows of one snapshot."""
 
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from json import dumps
 
 from .explorer_records import (
     _calls,
@@ -171,3 +172,39 @@ def _symbols(
             )
         calls.append(_calls(db, part, locations))
     return calls
+
+
+def _defined_bindings(shape: object) -> Iterator[tuple[str, Row]]:
+    if not isinstance(shape, dict):
+        return
+    binding = shape.get("binding")
+    if isinstance(binding, dict):
+        match binding:
+            case {"binding": "defined", "definition_id": str(definition)}:
+                yield definition, binding
+    for field in ("head", "inner"):
+        yield from _defined_bindings(shape.get(field))
+    for field in ("args", "arms"):
+        children = shape.get(field)
+        if isinstance(children, list):
+            for child in children:
+                yield from _defined_bindings(child)
+
+
+def _signature_links(db: sqlite3.Connection, items: Iterable[Mapping[str, object]]) -> None:
+    bindings: dict[str, list[Row]] = {}
+    for item in items:
+        shapes = [item.get("returns_shape")]
+        shapes.extend(row.get("shape") for row in _records(item.get("parameters")))
+        for shape in shapes:
+            for fact, binding in _defined_bindings(shape):
+                key = _key("definition", fact, item.get("part"))
+                bindings.setdefault(key, []).append(binding)
+    if not bindings:
+        return
+    for (key,) in db.execute(
+        "SELECT id FROM element WHERE id IN (SELECT value FROM json_each(?))",
+        (dumps(list(bindings)),),
+    ):
+        for binding in bindings[key]:
+            binding["definition_element"] = key
