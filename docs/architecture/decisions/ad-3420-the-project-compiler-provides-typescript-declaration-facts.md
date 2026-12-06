@@ -20,10 +20,14 @@ real interface of the Studio itself (`fetchMapPage` and `MapResponse`).
    A check may decide PASS or FAIL on a written type. An inferred type supports only a check that the contract names
    as compiler-level; otherwise the rule is UNKNOWN. Inferred types need a Facts field and a version (Facts 17 live,
    18 archive) and are not part of the first step.
-4. The provider runs only when the operator allows it, like the Rust compiler facts (AD-1130): the setting of the
-   scanned repository only asks; one process-environment switch, read in one place, allows it; the switch is not
-   passed to the child; the child runs with a cleared environment, a timeout and an output limit. The name of the
-   switch is the owner's decision.
+4. The provider runs only when the repository asks and the operator allows it, in the shape of AD-1130 and AD-1047:
+   the repository asks with `[scan] typescript_declarations = true` (a boolean, valid only when `scan.language` is
+   `typescript`, default off); the operator allows with one process-environment switch,
+   `ARCHKEEL_ALLOW_TYPESCRIPT=1` (the constant `ALLOW_TYPESCRIPT` in `native/collect`; any other value does not
+   allow it); the switch is not passed to the child; the child runs with a cleared environment, a timeout of 120
+   seconds and an output limit of 64 MiB. The Explorer snapshot key includes the state of the switch. Without the
+   switch the scan states the cause in its premise ("TypeScript declarations are not provided: ... not allowed by
+   the operator") and publishes no symbol.
 5. Toolchain discovery: `node` on the `PATH` of the core process; the `typescript` package resolved from the directory
    of the `tsconfig` with the rules of Node (`createRequire` from that directory). The script is shipped as data. The
    wheel ships no Node and no `typescript` package. A project must declare `typescript` (the Studio project:
@@ -34,8 +38,12 @@ real interface of the Studio itself (`fetchMapPage` and `MapResponse`).
 7. A missing or failing toolchain reports the missing capability and invents nothing: no `node`, no `typescript`, no
    `tsconfig`, a failed run or a timeout is a gap; rules that need symbols are UNKNOWN; import rules are unchanged;
    never PASS. A name whose module the compiler cannot resolve stays `unproven` (a gap `module_not_resolved`).
-8. A profile flag splits: TypeScript "states symbols" becomes true when the provider ran; "states calls" stays false.
-   `unused_public` stays refused for TypeScript (it needs calls).
+8. This step publishes symbols for the Explorer only. `Profile::import_level_only` does not change: the core still
+   refuses each rule that needs symbol or call facts for TypeScript. A later decision can split "states symbols" from
+   "states calls".
+9. A cause that the provider cannot state is not a coverage gap row: a row would make the import scope incomplete and
+   could change a verdict that does not depend on declarations. The cause is a part of the premise of the scan, and
+   each symbol that is incomplete says so itself (`signature_complete` is false when a type is not written).
 
 **What this supersedes.**
 - AD-2390: the clause "TypeScript: Import level only", for declarations behind the switch.
@@ -55,8 +63,10 @@ input digests, and 15 gaps (9 unresolved modules, 6 unwritten parameter types). 
 `MapResponse` links `studio/src/studio-model.ts:120`. With the Studio project as it is (no `typescript` reachable from
 `studio/`) the provider returns the gap `typescript_not_found` and no symbol.
 
-**Not done in this step.** The Rust runner (discovery, switch, limits), the FACTS records and the publication of the
-symbols; the inferred field and its Facts version; the `typescript` devDependency of `studio/package.json` (the
-Studio owner's change; pin `5.9.3` like `tools/browser-runtime`).
+**Not done in this step.** The inferred field and its Facts version (Facts 17 and 18); type links of interface
+fields (an `AttributeDeclaration` has no shape; the field types are written text); gap rows at the place of a
+parameter (the premise states the counts); the `typescript` devDependency of `studio/package.json` (the Studio
+owner's change; pin `5.9.3` like `tools/browser-runtime`); calls.
 
-**Check.** `tests/test_typescript_provider.py`.
+**Check.** `tests/test_typescript_provider.py` (the provider), `tests/test_cli_typescript_declarations.py` (the
+real core and the Shared Query) and `native/collect/src/typescript_declarations_tests.rs`.
