@@ -1,23 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
-  Background, Controls, MiniMap, Panel, ReactFlow, useNodesState, type ReactFlowInstance, type XYPosition,
+  Background, Controls, MiniMap, Panel, ReactFlow, useNodesState, type ReactFlowInstance,
 } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../app/contracts.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
 import { buildLayoutGraph, denseRelationLimit, packMap, packedRoute, pageItems } from "./layout.js";
-import { readLayout } from "../uml/placement.js";
+import type { Placement } from "../uml/placement.js";
+import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
 import { bundleId, bundleRelations, selectRelations } from "./relations.js";
 
 type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean };
-type Layout = ReturnType<typeof readLayout>;
-const savedPositions = new Map<string, Map<string, XYPosition>>();
+type Layout = Placement;
 const fitViewOptions = { padding: 0.13, maxZoom: 1.15 };
 
 function Diagram({
   layout, response, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
+  positions, onMove,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
@@ -41,7 +42,7 @@ function Diagram({
       if (!item) return [];
       const group = groups.has(id);
       const layer = layers?.get(id);
-      const saved = savedPositions.get(key)?.get(id);
+      const saved = positions.get(key)?.get(id);
       const holder = parentId === undefined ? undefined : placed.get(parentId);
       const bounded = saved && holder ? {
         x: Math.max(0, Math.min(holder.width - width, saved.x)),
@@ -61,7 +62,7 @@ function Diagram({
           item, observed, vertical, outside: outside.has(id), internal: internal.get(id), label: labels?.get(id),
         } }];
     });
-  }, [internal, items, key, layers, layout, observed, packed, response.groups, response.items, response.stubs, vertical]);
+  }, [internal, items, key, layers, layout, observed, packed, positions, response.groups, response.items, response.stubs, vertical]);
   const [nodes, , onNodesChange] = useNodesState<MapNode>(initial);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
@@ -117,11 +118,7 @@ function Diagram({
       onNodeDoubleClick={(_, node) => onOpen(node.data.item)}
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
-      onNodeDragStop={(_, node) => {
-        const page = savedPositions.get(key) ?? new Map<string, XYPosition>();
-        page.set(node.id, node.position);
-        savedPositions.set(key, page);
-      }}
+      onNodeDragStop={(_, node) => onMove(key, node.id, node.position)}
       onPaneClick={() => { setSelectedEdge(null); onSelect(null); }}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
       <Background gap={20} color="#344557" />
@@ -159,22 +156,7 @@ export function MapDiagram(props: PageProps) {
   const page = useMemo(() => ({ ...(layers ? layerPage(response, layers) : response), stubs }), [layers, response, stubs]);
   const { graph: input, vertical } = useMemo(() => buildLayoutGraph(page, lines, collapsed), [collapsed, lines, page]);
   const empty = !input.children?.length;
-  const [result, setResult] = useState<{ input: typeof input; layout: Layout | null }>();
-  useEffect(() => {
-    if (empty) return;
-    let active = true;
-    async function place() {
-      try {
-        const graph = await window.ArchkeelReportPlacement.layout(input);
-        if (active) setResult({ input, layout: readLayout(graph) });
-      } catch {
-        if (active) setResult({ input, layout: null });
-      }
-    }
-    void place();
-    return () => { active = false; };
-  }, [empty, input]);
-  const layout = result?.input === input ? result.layout : undefined;
+  const layout = usePlacement(empty ? null : input);
   const grouped = layers !== null || lines.length !== drawn.length;
   return <>
     <div className="ak-wb-page-count">

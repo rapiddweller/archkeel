@@ -11,7 +11,7 @@ import { placeEdgeLabel, rectanglesOverlap, routeHitsCard, routesShareSegment, s
 import { buildInterfaceLayout, buildUmlLayout, cardName, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
 
 type Layout = Placement;
-const savedPositions = new Map<string, ReadonlyMap<string, XYPosition>>();
+const noPositions: ReadonlyMap<string, XYPosition> = new Map();
 const fitOptions = { padding: 0.18, maxZoom: 1.15 };
 const zero = { x: 0, y: 0 };
 
@@ -131,11 +131,15 @@ export interface BoardBehavior {
   notes?: ReactNode;
 }
 
-type PlacedProps = { drawing: UmlDrawing; layout: Layout; storageKey: string; named: boolean; behavior: BoardBehavior };
+type PlacedProps = {
+  drawing: UmlDrawing; layout: Layout; named: boolean; behavior: BoardBehavior;
+  /** Where a person moved cards on this page. The caller owns them. */
+  positions: ReadonlyMap<string, XYPosition>;
+  onMove(card: string, point: XYPosition): void;
+};
 
-export function PlacedBoard({ drawing, layout, storageKey, named, behavior }: PlacedProps) {
+export function PlacedBoard({ drawing, layout, named, behavior, positions, onMove }: PlacedProps) {
   const { title, isSelected, lineMayShow, clear, legend, notes } = behavior;
-  const [positions, setPositions] = useState(() => savedPositions.get(storageKey) ?? new Map<string, XYPosition>());
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const marker = useId();
   const geometry = useMemo(() => drawingGeometry(drawing, layout, positions, named),
@@ -159,8 +163,7 @@ export function PlacedBoard({ drawing, layout, storageKey, named, behavior }: Pl
       const next = new Map(positions).set(change.id, change.position);
       const moved = drawingGeometry(drawing, layout, next, named);
       if (moved.labels.size < labels.size || !moveKeepsClear(change.id, moved, drawing.lines)) continue;
-      setPositions(next);
-      savedPositions.set(storageKey, next);
+      onMove(change.id, change.position);
     }
   }
   // A new node object makes React Flow drop its edges until it measures the nodes again.
@@ -273,8 +276,9 @@ export function UmlBoard(props: DesignBoardProps) {
   return <section className="ak-uml-board" aria-label={boardTitle(props.scope)}>
     {empty ? <p role="status">No components in this diagram.</p>
       : layout === undefined ? <p role="status">Arranging the diagram…</p>
-      : layout ? <PlacedBoard key={storageKey} drawing={drawing} layout={layout}
-        storageKey={storageKey} named={named} behavior={designBehavior(props, named)} />
+      : layout ? <PlacedBoard key={storageKey} drawing={drawing} layout={layout} named={named}
+        behavior={designBehavior(props, named)} positions={props.positions.get(storageKey) ?? noPositions}
+        onMove={(card, point) => props.onMove(storageKey, card, point)} />
       : <p role="alert">The diagram layout failed.</p>}
     {view === "interface" && interfaceNotice(interfaces) !== null &&
       <p className="ak-uml-count" role="status" data-interface-state={interfaces.state}>{interfaceNotice(interfaces)}</p>}

@@ -1,6 +1,6 @@
 import type { DesignScope, UmlView } from "../design/contracts.js";
 import type { ProjectionSkipped } from "../design/declared-interface.js";
-import type { ArtifactKind, MapEdge, MapResponse, RelationOrigin, StudioItem } from "../studio-model.js";
+import type { ArtifactKind, CardPositions, MapEdge, MapResponse, Point, RelationOrigin, StudioItem } from "../studio-model.js";
 import type { ArchitectureTree } from "./architecture-tree.js";
 
 // One facet selects published relation kinds. It never computes a relation.
@@ -53,6 +53,7 @@ export interface Workspace {
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
   design: DesignData;
+  positions: CardPositions;
   /** The item to return to after a type definition opened, while that definition is selected. */
   back: StudioItem | null;
   /** Why the last request to open an item failed, for the selected item. */
@@ -63,6 +64,7 @@ export interface Workspace {
   setView(view: UmlView): void;
   setMode(mode: StudioMode): void;
   select(item: StudioItem | null): void;
+  movePosition(page: string, card: string, point: Point): void;
   /** Select the published definition with this id. The Workspace offers `goBack` afterwards. */
   openDefinition(id: string): void;
   /** Select the endpoint of a relation of the selected item. */
@@ -85,6 +87,8 @@ export interface WhiteboardProps {
   onOpen(item: StudioItem): void;
   onSelectEdge(edge: MapEdge): void;
   onSelectBundle(bundle: EdgeBundle): void;
+  positions: CardPositions;
+  onMove(page: string, card: string, point: Point): void;
 }
 
 // The Inspector explains one selection. It reads more evidence through the Architecture Client.

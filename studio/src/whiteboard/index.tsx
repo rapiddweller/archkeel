@@ -47,6 +47,7 @@ export function Whiteboard(props: WhiteboardProps) {
           <strong className="ak-wb-incomplete">Incomplete scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </header>
       <MapDiagram {...props} observed={artifact === "discovery" || response.coverage?.observed_only === true} />
-    </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active} />}
+    </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}
+      page={`declared:${response.snapshot}:${active}`} positions={props.positions} onMove={props.onMove} />}
   </section>;
 }

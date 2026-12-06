@@ -1,4 +1,4 @@
-import type { MapEdge, StudioItem } from "../studio-model.js";
+import type { CardPositions, MapEdge, Point, StudioItem } from "../studio-model.js";
 
 // The four UML diagrams of the owner mock. Each reads one DesignScope.
 export type UmlView = "system" | "components" | "internal" | "interface";
@@ -117,6 +117,8 @@ export interface DesignBoardProps {
   onSelectInterface?(id: string | null): void;
   onOpenComponent(item: StudioItem): void;
   onSelectDependency(dependency: DesignDependency): void;
+  positions: CardPositions;
+  onMove(page: string, card: string, point: Point): void;
 }
 
 export interface DesignInspectorProps {

@@ -180,12 +180,14 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
               onSelect: id => workspace.select(id ? workspace.tree?.items.get(id) ?? null : null),
               onOpenComponent: open,
               onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
+              positions: workspace.positions, onMove: workspace.movePosition,
             }} />
             : response ? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
               onSelect={workspace.select} onOpen={open}
               onSelectEdge={edge => { workspace.selectEdge(edge); setShowInspector(true); }}
-              onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }} /> : null}
+              onSelectBundle={next => { workspace.selectBundle(next); setShowInspector(true); }}
+              positions={workspace.positions} onMove={workspace.movePosition} /> : null}
         </section>
         <InspectorPanel design={target} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <DesignInspector scope={designScope} selectedId={selectedId}

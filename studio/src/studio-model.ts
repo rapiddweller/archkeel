@@ -107,6 +107,14 @@ export interface StudioCoverage {
   external_imports?: { total: number; packages: string[] };
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
+// Where a person moved cards, for each drawn page: the page key, then the card id. The Workspace owns it.
+export type CardPositions = ReadonlyMap<string, ReadonlyMap<string, Point>>;
+
 export type ArtifactKind = "target" | "discovery" | "verification";
 export interface StudioArtifact {
   kind: ArtifactKind;

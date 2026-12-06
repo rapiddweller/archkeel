@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { StudioArtifact, StudioItem } from "../studio-model.js";
+import type { CardPositions, StudioArtifact, StudioItem } from "../studio-model.js";
 import type { FacetId, Workspace } from "./contracts.js";
 import { fetchSearch } from "../studio-api.js";
 import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
@@ -21,6 +21,7 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
   const [tree, setTree] = useState<ArchitectureTree | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [treeRequest, setTreeRequest] = useState(0);
+  const [positions, setPositions] = useState<CardPositions>(new Map());
   const {
     request, target, view, scope, response, status, error, selection, interfaceId, edge, bundle, reveal, back, revealError,
   } = state;
@@ -94,7 +95,7 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
 
   return {
     artifact: kind, revision, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle,
-    design,
+    design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     facet: response ? visibleFacet(response, kind, chosenFacet) : "structure",
@@ -134,6 +135,9 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
     },
     select(item) {
       setState(state => choose(state, item));
+    },
+    movePosition(page, card, point) {
+      setPositions(previous => new Map(previous).set(page, new Map(previous.get(page)).set(card, point)));
     },
     openDefinition(id) {
       if (selection) setState(state => ({ ...state, reveal: { id, from: selection }, revealError: null }));

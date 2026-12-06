@@ -1,11 +1,17 @@
 import { useMemo, useState } from "react";
-import type { DeclaredEntity, DeclaredUml } from "../studio-model.js";
+import type { CardPositions, DeclaredEntity, DeclaredUml, Point } from "../studio-model.js";
 import { declaredDrawing, type DeclaredView } from "../uml/declared-drawing.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { PlacedBoard } from "../uml/UmlBoard.js";
 
 // The measured Explore view of the declared UML. It uses the one shared board, as Design does.
-export function DeclaredUmlDiagram({ uml, view }: { uml: DeclaredUml; view: DeclaredView }) {
+const noPositions: ReadonlyMap<string, Point> = new Map();
+
+export function DeclaredUmlDiagram({ uml, view, page, positions, onMove }: {
+  uml: DeclaredUml; view: DeclaredView;
+  /** The key of this page in the Workspace position memory. */
+  page: string; positions: CardPositions; onMove(page: string, card: string, point: Point): void;
+}) {
   const [selection, select] = useState<DeclaredEntity | null>(null);
   const { drawing, notDrawn } = useMemo(() => declaredDrawing(uml, view), [uml, view]);
   const empty = drawing.cards.size === 0;
@@ -30,7 +36,8 @@ export function DeclaredUmlDiagram({ uml, view }: { uml: DeclaredUml; view: Decl
         : empty ? <p className="ak-wb-state">No declared {view} available.</p>
         : failed ? <p className="ak-wb-state" role="alert">The declared UML layout failed.</p>
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
-        : <PlacedBoard drawing={drawing} layout={layout} storageKey={`declared:${view}`} named={false} behavior={{
+        : <PlacedBoard drawing={drawing} layout={layout} named={false} positions={positions.get(page) ?? noPositions}
+          onMove={(card, point) => onMove(page, card, point)} behavior={{
           title: `Declared UML · ${view}`, actions: { onInspectEntity: select },
           isSelected: () => false, lineMayShow: false, clear: () => select(null), legend: false,
         }} />}
