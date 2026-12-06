@@ -1,4 +1,4 @@
-import type { CardPositions, MapEdge, Point, StudioItem } from "../studio-model.js";
+import type { CardPositions, MapEdge, MapResponse, Point, StudioItem } from "../studio-model.js";
 
 // The four UML diagrams of the owner mock. Each reads one DesignScope.
 export type UmlView = "system" | "components" | "internal" | "interface";
@@ -16,10 +16,15 @@ export interface DesignDependency {
 }
 
 // The parsed node of one component and the path of its `.archkeel.json`, as the Shared Query publishes them.
+// `marker` names the contract format. `node` is the marker-5 node or the marker-6 document, whichever the marker says.
 export interface ContractNodeView {
   path: string | null;
+  marker: string | null;
   node: JsonValue | null;
 }
+
+// A declaration that the build reads but cannot check yet. A verdict must not rest on it.
+export type DeclaredHold = NonNullable<MapResponse["declared_hold"]>[number];
 
 
 // A parameter of a published operation. The type is the published annotation text, never parsed.
@@ -105,6 +110,8 @@ export interface DesignScope {
   provider: StudioItem | null;
   contracts: ReadonlyMap<string, ContractNodeView>;
   interfaces: InterfaceSet;
+  /** Declarations the build holds back, as the Target publishes them. */
+  holds: readonly DeclaredHold[];
 }
 
 export interface DesignBoardProps {

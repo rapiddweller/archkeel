@@ -145,6 +145,12 @@
     },
     "declared_uml": {
       "$ref": "#/definitions/DeclaredUml"
+    },
+    "declared_hold": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DeclaredHold"
+      }
     }
   },
   "definitions": {
@@ -1241,6 +1247,31 @@
         "runtime_observed",
         "unknown"
       ]
+    },
+    "DeclaredHold": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A marker-6 declaration that this build reads but cannot check yet (AD-3405). A verdict must not rest on it.",
+      "required": [
+        "capability",
+        "component",
+        "field",
+        "item"
+      ],
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "component": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        }
+      }
     }
   }
 }
