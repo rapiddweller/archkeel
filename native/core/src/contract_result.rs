@@ -21,7 +21,12 @@ pub(crate) struct ContractResult {
     pub(crate) outcome: Outcome,
     pub(crate) contract_schema: Option<&'static str>,
     pub(crate) contract: Option<archkeel_contract::Contract>,
+    /// The marker-5 nodes. Absent for a marker-6 contract: its document is `documents`.
     pub(crate) nodes: Option<BTreeMap<String, archkeel_contract::Node>>,
+    /// The marker-6 documents as read and validated, keyed by file. The one export of a marker-6 contract.
+    pub(crate) documents: Option<BTreeMap<String, serde_json::Value>>,
+    /// What the contract declares and this build cannot check. A verdict must not rest on it.
+    pub(crate) holds: Vec<HoldRow>,
     pub(crate) revision: Option<Revision>,
     pub(crate) git_head: Option<String>,
     pub(crate) dirty: Option<bool>,
@@ -172,4 +177,11 @@ mod tests {
             .join("../../schema/archkeel-core-contract-2.schema.json");
         std::fs::write(path, text()).unwrap();
     }
+}
+
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct HoldRow {
+    pub(crate) capability: &'static str,
+    pub(crate) component: String,
+    pub(crate) item: String,
 }

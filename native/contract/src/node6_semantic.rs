@@ -23,6 +23,17 @@ pub(crate) struct Entry<'a> {
     pub(crate) node: &'a Node6,
 }
 
+/// A declaration that this build reads but cannot check (AD-3405, bridge table). A verdict must not rest on it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hold {
+    /// The slice that adds the check, for example `S8 signature conformity`.
+    pub capability: &'static str,
+    /// The component that declares the item.
+    pub component: String,
+    /// The declared item: `interface.operation` or the type name.
+    pub item: String,
+}
+
 /// The first semantic finding: the file and the text for a person.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Finding {
@@ -178,6 +189,48 @@ fn enumeration_names(
         )?;
     }
     Ok(())
+}
+
+/// The declarations of one component that carry content which no check reads yet.
+fn holds_of(parts: &Parts<'_>) -> Vec<Hold> {
+    let hold = |capability, item: String| Hold {
+        capability,
+        component: parts.id.to_owned(),
+        item,
+    };
+    let mut holds = Vec::new();
+    for interface in parts.provides {
+        for operation in &interface.operations.0 {
+            if operation.signature.is_some() || operation.errors.is_some() {
+                let item = format!("{}.{}", interface.id.as_str(), operation.name.as_str());
+                holds.push(hold("S8 signature conformity", item));
+            }
+        }
+    }
+    for grant in parts.requires {
+        let provider = grant.component.as_str();
+        if grant.obligation.is_some() {
+            holds.push(hold("X9 obligation", format!("requires {provider}")));
+        }
+        if grant.uses.is_some() {
+            holds.push(hold("S8 member conformity", format!("uses of {provider}")));
+        }
+    }
+    holds.extend(
+        parts
+            .types
+            .iter()
+            .map(|data| hold("S8 member conformity", data.name().to_owned())),
+    );
+    holds
+}
+
+/// The holds of every node of the tree.
+pub(crate) fn holds(entries: &[Entry<'_>]) -> Vec<Hold> {
+    entries
+        .iter()
+        .flat_map(|entry| holds_of(&parts(entry.node)))
+        .collect()
 }
 
 /// SM2 and SM3 for the grants of one component.

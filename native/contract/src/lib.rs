@@ -57,6 +57,8 @@ mod node6_rules;
 )]
 mod node6_schema;
 mod node6_semantic;
+pub use node6_parse::NODE6_SCHEMA;
+pub use node6_semantic::Hold;
 #[cfg(test)]
 mod node6_tests;
 mod node_parse;

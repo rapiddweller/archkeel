@@ -18,7 +18,7 @@ use crate::model::{Component, ContractDigest, InsidePath, ItemId};
 use crate::node::{NODE_FEATURES, NODE_FILE};
 use crate::node6_bridge::{grants, provisional, surface, Surface};
 use crate::node6_parse::{parse_node6, Node6, NODE6_SCHEMA};
-use crate::node6_semantic::{check, parts, Entry};
+use crate::node6_semantic::{check, holds, parts, Entry};
 use crate::node_parse::parse_node_at;
 use crate::policy::reference::safe;
 use crate::policy::scope::{provenance_paths, scope_key};
@@ -92,7 +92,20 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         Some(ContractRevision::from_digests(files)),
     );
     check_policy(tree.comparison()).map_err(|error| node_error(NODE_FILE, error))?;
-    tree.directory_nodes = Some(documents);
+    if v6.is_empty() {
+        tree.directory_nodes = Some(documents);
+    } else {
+        let entries: Vec<Entry<'_>> = v6
+            .iter()
+            .map(|(file, node, _)| Entry { file, node })
+            .collect();
+        tree.holds = holds(&entries);
+        tree.documents = Some(
+            v6.into_iter()
+                .map(|(file, _, document)| (file, document))
+                .collect(),
+        );
+    }
     Ok(tree)
 }
 
@@ -100,7 +113,7 @@ fn walk(
     reader: &impl TreeReader,
     nodes: &mut Vec<LocatedComponent>,
     documents: &mut BTreeMap<String, crate::Node>,
-    v6: &mut Vec<(String, Node6)>,
+    v6: &mut Vec<(String, Node6, serde_json::Value)>,
 ) -> Result<(), TreeError> {
     let mut pending = Vec::new();
     if let Some(root) = nodes.first() {
@@ -134,7 +147,7 @@ fn parse_any(
     bytes: &[u8],
     root: bool,
     file: &str,
-    v6: &mut Vec<(String, Node6)>,
+    v6: &mut Vec<(String, Node6, serde_json::Value)>,
 ) -> Result<crate::Node, ParseError> {
     let marker = match read(bytes)? {
         Json::Object(object) => match field(&object, "schema") {
@@ -148,7 +161,8 @@ fn parse_any(
     }
     let node = parse_node6(bytes, root)?;
     let bridged = provisional(&node)?;
-    v6.push((file.to_owned(), node));
+    let document = serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
+    v6.push((file.to_owned(), node, document));
     Ok(bridged)
 }
 
@@ -157,21 +171,33 @@ fn parse_any(
 fn resolve_v6(
     nodes: &mut [LocatedComponent],
     documents: &mut BTreeMap<String, crate::Node>,
-    v6: &[(String, Node6)],
+    v6: &[(String, Node6, serde_json::Value)],
 ) -> Result<(), TreeError> {
     if v6.is_empty() {
         return Ok(());
     }
-    let entries: Vec<Entry<'_>> = v6.iter().map(|(file, node)| Entry { file, node }).collect();
+    if v6.len() != nodes.len() {
+        return Err(node_error(
+            NODE_FILE,
+            invalid(
+                "a marker-6 tree holds only marker-6 nodes; the export would lose the other nodes"
+                    .to_owned(),
+            ),
+        ));
+    }
+    let entries: Vec<Entry<'_>> = v6
+        .iter()
+        .map(|(file, node, _)| Entry { file, node })
+        .collect();
     check(&entries).map_err(|finding| node_error(&finding.file, invalid(finding.message)))?;
     let surfaces: BTreeMap<String, Surface> = v6
         .iter()
-        .map(|(_, node)| {
+        .map(|(_, node, _)| {
             let own = parts(node);
             (own.id.to_owned(), surface(&own))
         })
         .collect();
-    for (file, node) in v6 {
+    for (file, node, _) in v6 {
         let requires = grants(node, &surfaces).map_err(|error| node_error(file, error))?;
         if let Some(located) = nodes.iter_mut().find(|located| &located.file == file) {
             located.component.requires.clone_from(&requires);

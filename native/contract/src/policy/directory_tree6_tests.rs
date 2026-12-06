@@ -81,12 +81,7 @@ fn a_valid_v6_tree_gives_core_the_binding_of_the_operation_it_may_call() {
         &[("eval", provider(Some("archkeel_eval:decide")))],
     ))
     .unwrap();
-    let documents = tree.directory_nodes().as_ref().unwrap();
-    let grants = documents[NODE_FILE]
-        .component()
-        .requires()
-        .as_ref()
-        .unwrap();
+    let grants = tree.root().components()[0].requires().as_ref().unwrap();
     assert_eq!(grants.len(), 1);
     assert_eq!(grants[0].through()[0].as_text(), "archkeel_eval:decide");
 }
@@ -98,8 +93,7 @@ fn an_empty_through_permits_nothing() {
         &[("eval", provider(Some("archkeel_eval:decide")))],
     ))
     .unwrap();
-    let documents = tree.directory_nodes().as_ref().unwrap();
-    assert_eq!(documents[NODE_FILE].component().requires(), &None);
+    assert_eq!(tree.root().components()[0].requires(), &None);
 }
 
 #[test]
@@ -144,7 +138,102 @@ fn m0_an_operation_without_a_binding_cannot_be_granted() {
 }
 
 #[test]
-fn a_marker_5_node_in_the_same_tree_still_reads() {
+fn a_marker_5_node_in_a_marker_6_tree_is_refused_because_the_export_would_lose_it() {
     let flat = json!({"schema": crate::NODE_SCHEMA, "id": "eval", "responsibilities": ["Own it."], "forbidden_responsibilities": []});
-    assert!(assemble_directory_tree(&repo(node("core"), &[("eval", flat)])).is_ok());
+    let text = refusal(node("core"), &[("eval", flat)]);
+    assert!(text.contains("only marker-6"), "{text}");
+}
+
+#[test]
+fn x9_an_obligation_is_kept_and_named_as_a_hold_never_dropped_silently() {
+    let mut core = consumer(&["verdicts.decide"]);
+    core["requires"][0]["obligation"] = json!("required");
+    let tree = assemble_directory_tree(&repo(
+        core.clone(),
+        &[("eval", provider(Some("archkeel_eval:decide")))],
+    ))
+    .unwrap();
+    assert_eq!(tree.documents().as_ref().unwrap()[NODE_FILE], core);
+    let holds: Vec<_> = tree
+        .holds()
+        .iter()
+        .map(|hold| (hold.capability, hold.item.as_str()))
+        .collect();
+    assert_eq!(holds, [("X9 obligation", "requires eval")]);
+}
+
+#[test]
+fn the_tree_exports_the_documents_as_read_and_names_its_holds() {
+    let mut eval = provider(Some("archkeel_eval:decide"));
+    eval["provides"][0]["operations"][0]["signature"] =
+        json!({"parameters": [{"name": "input", "type": "text"}], "returns": "bool"});
+    let tree = assemble_directory_tree(&repo(
+        consumer(&["verdicts.decide"]),
+        &[("eval", eval.clone())],
+    ))
+    .unwrap();
+    assert_eq!(tree.directory_nodes(), &None);
+    let documents = tree.documents().as_ref().unwrap();
+    assert_eq!(documents["eval/.archkeel.json"], eval);
+    assert_eq!(tree.holds().len(), 1);
+    assert_eq!(tree.holds()[0].capability, "S8 signature conformity");
+    assert_eq!(tree.holds()[0].item, "verdicts.decide");
+}
+
+#[test]
+fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_dropped_field_does_not(
+) {
+    use crate::node6_parse::parse_node6;
+    let mut eval = provider(Some("archkeel_eval:decide"));
+    let operation = &mut eval["provides"][0]["operations"][0];
+    operation["async"] = json!(true);
+    operation["signature"] = json!({"parameters": [{"name": "input", "type": {"optional": "text"}, "omittable": true}],
+        "returns": {"result": ["bool", "text"]}});
+    operation["errors"] = json!(["Failure"]);
+    eval["types"] = json!([{"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]}]);
+    let mut core = consumer(&["verdicts.decide"]);
+    core["requires"][0]["obligation"] = json!("required");
+    let tree = assemble_directory_tree(&repo(core.clone(), &[("eval", eval.clone())])).unwrap();
+    let exported = tree.documents().as_ref().unwrap();
+    for (file, source) in [
+        (NODE_FILE.to_owned(), core),
+        (format!("eval/{NODE_FILE}"), eval),
+    ] {
+        let root = file == NODE_FILE;
+        let kept = parse_node6(exported[&file].to_string().as_bytes(), root).unwrap();
+        assert_eq!(
+            kept,
+            parse_node6(source.to_string().as_bytes(), root).unwrap(),
+            "{file}"
+        );
+        for pointer in [
+            "/requires/0/obligation",
+            "/provides/0/operations/0/errors",
+            "/provides/0/operations/0/signature/returns",
+            "/provides/0/operations/0/async",
+            "/types",
+        ] {
+            let mut dropped = source.clone();
+            let Some((parent, key)) = pointer.rsplit_once('/') else {
+                continue;
+            };
+            let Some(holder) = dropped.pointer_mut(parent) else {
+                continue;
+            };
+            if holder
+                .as_object_mut()
+                .and_then(|object| object.remove(key))
+                .is_none()
+            {
+                continue;
+            }
+            let Ok(loss) = parse_node6(dropped.to_string().as_bytes(), root) else {
+                continue;
+            };
+            assert_ne!(
+                loss, kept,
+                "{file} {pointer}: dropping the field must change the typed node"
+            );
+        }
+    }
 }
