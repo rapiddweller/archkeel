@@ -53,10 +53,9 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
     const name = (direction === "in" ? edge.source_name : edge.target_name) ?? id;
     return <>
       {id && name && <button onClick={() => onOpenRelated(id, name)}>Select {name}</button>}
+      {kind === "call" && direction === "out" && edge.reason && <div className="inspector-muted">{edge.reason}</div>}
       {kind === "call" && direction === "in" && <>
-        {edge.evidence?.length ? <div>{edge.evidence.filter((site, index, sites) => sites.findIndex(other => other.path === site.path && other.line === site.line) === index)
-          .map(site => <div key={`${site.path}:${site.line}`}>{site.path}:{site.line}</div>)}</div> :
-          <div className="inspector-muted">Caller location is not published.</div>}
+        <CallSites edge={edge} missing="Caller location is not published." />
         <div className="inspector-muted">Caller component is not published.</div>
       </>}
       {kind === "interface" && <div>{edge.title ?? "Untitled interface"}{edge.schema && <> · {edge.schema}</>}</div>}
@@ -75,6 +74,15 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
     {error && <p role="alert">{error} <button onClick={() => load(cursor ?? undefined)}>Retry</button></p>}
     {cursor && !loading && !error && <button onClick={() => load(cursor)}>Show more</button>}
   </details>;
+}
+
+// The places in the source where a call is written, without repeats. A call with no place says so.
+function CallSites({ edge, missing }: { edge: StudioEdge; missing: string }) {
+  const sites = (edge.evidence ?? []).filter((site, index, all) =>
+    all.findIndex(other => other.path === site.path && other.line === site.line) === index);
+  return sites.length
+    ? <div>{sites.map(site => <div key={`${site.path}:${site.line}`}>{site.path}:{site.line}</div>)}</div>
+    : <div className="inspector-muted">{missing}</div>;
 }
 
 function ConnectionGroup({ title, origin, partial, edges, relatedItem }: {

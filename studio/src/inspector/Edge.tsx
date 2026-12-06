@@ -8,7 +8,9 @@ export function Relation({ edge, children }: { edge: StudioEdge; children?: Reac
   return <details className="inspector-relation" data-relation-id={edge.id}
     onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
     <summary>{edge.source_name ?? edge.source}<wbr /> → {edge.target_name ?? edge.target ?? "unresolved target"}
-      <wbr />{" · "}{relationKind(edge.kind)}</summary>
+      <wbr />{" · "}{relationKind(edge.kind)}
+      {edge.kind === "call" && edge.expression && <>{" · "}<code className="inspector-expression">{edge.expression}</code></>}
+      {edge.kind === "call" && edge.evidence?.[0] && <>{" · "}{edge.evidence[0].path}:{edge.evidence[0].line}</>}</summary>
     {opened && <><Edge edge={edge} open />{children}</>}
   </details>;
 }
