@@ -274,7 +274,7 @@ def test_the_header_says_when_the_overview_publishes_no_identity(tmp_path: Path)
 def test_the_header_says_when_the_identity_states_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The parts disagree, or the frame states no value: the Data owner publishes null, and Studio invents none.
+    # The parts disagree, or the frame states no value: the Data owner publishes null.
     _with_identity(
         monkeypatch,
         _identity(parts=[{"part": "a", "git_head": None, "dirty": None, "source_digest": None}]),
