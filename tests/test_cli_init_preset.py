@@ -21,16 +21,16 @@ from archkeel.cli.init_draft import draft
 
 ROOT = Path(__file__).parents[1]
 FIXTURE = ROOT / "fixtures/F-architecture"
-SCHEMA = ROOT / "schema/architecture-contract-3.14.schema.json"
+SCHEMA = ROOT / "schema/architecture-contract-3.26.schema.json"
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
 # The outermost layer first, as the user writes it.
 LAYERED = ("--preset", "layered", "--layers", "cli,render,app,store,model")
 HEXAGONAL = ("--preset", "hexagonal", "--layers", "app,model", "--adapters", "store,render")
-# The bytes that `init` wrote on `main` for this plant, before presets existed.
+# The default draft for this plant, without retired component fields.
 DEFAULT_SHA256 = {
     "archkeel.toml": "cc9d0b5d85745ed77d6618c15eab2b8f0933e847d3df9fd617db97c8a4499dce",
     "architecture-contract.json": (
-        "230f5135923ad886e531e169eb9e2e0e6dbb33440f2f6c349bb210b6919e6a48"
+        "6f941715de9f8d9c8dc345e598f559d8580a8ed2e1d6cd5c959549bfa1d1c52f"
     ),
     "docs/architecture/architecture.md": (
         "edec798e50501ff12d63843aaba423d4e006302d37d35997f7da52329489e209"
@@ -101,7 +101,7 @@ def test_validate_gives_a_verdict_and_an_inner_import_of_an_outer_layer_fails(
     assert second["status"] == "FAIL" and "refusal" not in second
 
 
-def test_without_a_preset_the_draft_is_what_main_wrote(tmp_path: Path) -> None:
+def test_without_a_preset_the_draft_is_stable(tmp_path: Path) -> None:
     """Acceptance 4."""
     root = shop(tmp_path)
     assert init(root) == 0

@@ -2,57 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The scope of a run as a type: complete, or open with the reason that holds back each PASS.
+//! The evidence rows for the scope holds of a run.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_model::{Cause, CoverageGap, Reason, Window};
+pub use archkeel_eval::RunScope;
+use archkeel_model::{Cause, CoverageGap, Reason};
 use serde::Serialize;
-
-/// The scope of a run: complete, or open with the reason that holds back each PASS. The frame
-/// writes the word `complete` or the text of the reason (AD-564).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RunScope {
-    /// Every part of the scope is proven.
-    Complete,
-    /// The scope is not proven, for this reason.
-    Open(Reason),
-}
-
-impl RunScope {
-    /// True when every part of the scope is proven.
-    pub(crate) fn is_complete(&self) -> bool {
-        matches!(self, RunScope::Complete)
-    }
-
-    /// The word of the frame: `complete`, or the text of the reason.
-    pub(crate) fn word(&self) -> String {
-        match self {
-            RunScope::Complete => "complete".to_owned(),
-            RunScope::Open(reason) => reason.to_string(),
-        }
-    }
-}
-
-impl schemars::JsonSchema for RunScope {
-    fn inline_schema() -> bool {
-        true
-    }
-
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "RunScope".into()
-    }
-
-    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        String::json_schema(generator)
-    }
-}
-
-impl Serialize for RunScope {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.word())
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -104,33 +60,59 @@ pub(crate) struct ScopeHolds {
     holds: Vec<ScopeHold>,
 }
 
+/// One hold from an evaluated rule, independent of its verdict.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub(crate) struct RuleHold {
+    kind: archkeel_facts::reason::GapKind,
+    reason: String,
+    gap_ids: Vec<String>,
+}
+
+impl RuleHold {
+    pub(crate) fn of(reason: &Reason) -> Self {
+        Self {
+            kind: archkeel_model::gap_kind(reason),
+            reason: reason.to_string(),
+            gap_ids: gap_ids(reason).cloned().collect(),
+        }
+    }
+}
+
+fn gap_ids(reason: &Reason) -> impl Iterator<Item = &String> {
+    let pairs = match reason {
+        Reason::NotComplete(Cause::PairGaps(pairs) | Cause::AllowedPairGaps(pairs)) => {
+            Some(pairs.ids())
+        }
+        _ => None,
+    };
+    let scoped = match reason {
+        Reason::NotComplete(Cause::ScopedGaps(scoped)) => Some(scoped.ids()),
+        _ => None,
+    };
+    pairs
+        .into_iter()
+        .flatten()
+        .flatten()
+        .chain(scoped.into_iter().flatten())
+}
+
 /// Link a known gap only to a rule that holds its exact identity.
 pub(crate) fn link_door(doors: &mut BTreeMap<String, String>, rule: &str, reason: &Reason) {
-    let mut add = |id: &String| {
+    for id in gap_ids(reason) {
         doors.entry(id.clone()).or_insert_with(|| rule.to_owned());
-    };
-    match reason {
-        Reason::NotComplete(Cause::PairGaps(pairs) | Cause::AllowedPairGaps(pairs)) => {
-            pairs.ids().iter().flatten().for_each(&mut add);
-        }
-        Reason::NotComplete(Cause::ScopedGaps(scoped)) => scoped.ids().iter().for_each(add),
-        _ => {}
     }
 }
 
 impl ScopeHolds {
-    pub(crate) fn of(
+    pub(crate) fn of<'a>(
         reasons: &[Reason],
-        gaps: &[CoverageGap],
-        windows: &BTreeMap<String, Vec<Window>>,
+        gaps: impl IntoIterator<Item = &'a CoverageGap>,
+        windows: impl IntoIterator<Item = (&'a String, &'a String)>,
         doors: &BTreeMap<String, String>,
         complete: bool,
     ) -> Self {
-        let gaps: BTreeMap<_, _> = gaps.iter().map(|gap| (gap.id.as_str(), gap)).collect();
-        let inventory: BTreeMap<_, _> = windows
-            .iter()
-            .flat_map(|(rule, rows)| rows.iter().map(move |window| (&window.id, rule)))
-            .collect();
+        let gaps: BTreeMap<_, _> = gaps.into_iter().map(|gap| (gap.id.as_str(), gap)).collect();
+        let inventory: BTreeMap<_, _> = windows.into_iter().collect();
         let mut holds = BTreeSet::new();
         for reason in reasons {
             let kind = match reason {

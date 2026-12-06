@@ -7,15 +7,42 @@
 //! leaves the mount, or that enters another mount, is a violation of the rule of its source. An
 //! edge that enters the mount from outside is not.
 
-use archkeel_model::{Graph, ModelTree};
+use archkeel_model::{Cause, Graph, ModelTree, Reason};
 use serde_json::{json, Value};
 
 use crate::tests::{reply, shop_settings};
-use crate::tree_tests::{component, inside, rows, rule, three, tree, verdict, D};
+use crate::tree_tests::{component, inside, models, rows, rule, three, tree, verdict, D, ORDER};
 use crate::{evaluate_tree, Outcome};
 
 const LOCAL: &str = "shop.src.data.local_x2e_ts";
 const REMOTE: &str = "shop.src.data.remote_x2e_ts";
+
+#[test]
+fn a_mounted_assignment_holds_an_unseen_module_its_source_scope_can_select() {
+    let assignment = rule("A", "complete_assignment", json!({"source": D}));
+    let tree = tree(
+        &[("domain", "a.json")],
+        &[("a.json", inside(three(), vec![assignment]))],
+    )
+    .expect("mounted assignment rule");
+    for (target, affected) in [
+        ("shop.src.domain.ghost", true),
+        ("shop.src.presentation.ghost", false),
+    ] {
+        let models = models(&tree, crate::gap_scope_tests::gap(ORDER, target)).expect("models");
+        let outcomes = evaluate_tree(&models);
+        let (word, reason) = verdict(&outcomes, "domain:A");
+        if affected {
+            assert_eq!(word, "UNKNOWN");
+            assert!(
+                matches!(reason, Some(Reason::NotComplete(Cause::PairGaps(gaps))) if gaps.count() == 1)
+            );
+        } else {
+            assert_eq!(word, "PASS");
+        }
+        assert_eq!(verdict(&outcomes, "LAYOUT").0, "PASS");
+    }
+}
 
 /// The reply with the import `repository -> order` turned into `repository -> data.local`: an
 /// edge from the domain of `domain` to the domain of `data`.
@@ -49,7 +76,7 @@ fn leaking(mounts: &[(&str, &str)], files: &[(&str, Value)]) -> Vec<Outcome> {
     let graph = reply(leak).and_then(|reply| Graph::derive(&reply, shop_settings()).ok());
     let models = tree(mounts, files)
         .zip(graph)
-        .and_then(|(tree, graph)| ModelTree::tree(&tree, graph).ok());
+        .and_then(|(tree, graph)| ModelTree::tree(&tree, graph, None, crate::static_serving).ok());
     assert!(models.is_some(), "the tree and its models load");
     models.map(|m| evaluate_tree(&m)).unwrap_or_default()
 }

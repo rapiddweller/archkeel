@@ -229,6 +229,17 @@
             "bundler": {
               "const": true,
               "description": "The host writes `bundler` only when it is true, so false has one form: absent."
+            },
+            "assembly": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TypeScriptAssembly"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The manifest and selected page that establish one assembled script context."
             }
           },
           "required": [
@@ -308,6 +319,25 @@
         }
       ],
       "description": "The settings of one language. The tag is the language that the collector reads."
+    },
+    "TypeScriptAssembly": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manifest": {
+          "type": "string",
+          "description": "The ordered assembly manifest, relative to the snapshot."
+        },
+        "page": {
+          "type": "string",
+          "description": "The emitted HTML page, relative to the snapshot."
+        }
+      },
+      "required": [
+        "manifest",
+        "page"
+      ],
+      "description": "Inputs that identify an assembled script in a selected HTML page."
     },
     "PythonPhase": {
       "oneOf": [

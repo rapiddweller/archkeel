@@ -4,7 +4,6 @@
     {
       "id": "http-composition",
       "label": "HTTP route composition",
-      "role": "component",
       "packages": [],
       "public": [
         "app.api",
@@ -69,7 +68,6 @@
     {
       "id": "http-identity",
       "label": "Account and current-user endpoints",
-      "role": "component",
       "packages": [],
       "public": [
         "app.api.dependencies.authentication",
@@ -103,7 +101,6 @@
     {
       "id": "http-profiles",
       "label": "Profile and follow endpoints",
-      "role": "component",
       "packages": [],
       "public": [
         "app.api.dependencies.profiles",
@@ -143,7 +140,6 @@
     {
       "id": "http-publishing",
       "label": "Article, feed, and favorite endpoints",
-      "role": "component",
       "packages": [],
       "public": [
         "app.api.dependencies.articles",
@@ -185,7 +181,6 @@
     {
       "id": "http-comments-tags",
       "label": "Comment and tag endpoints",
-      "role": "component",
       "packages": [],
       "public": [
         "app.api.dependencies.comments",
@@ -235,7 +230,6 @@
     {
       "id": "http-shared-boundary",
       "label": "Request dependencies and error mapping",
-      "role": "component",
       "packages": [],
       "public": [
         "app.api.dependencies",

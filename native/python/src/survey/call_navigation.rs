@@ -6,9 +6,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{SourceCallCandidate, Target};
+use archkeel_facts::envelope::{DirectCall, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
-use archkeel_facts::{vocab::Status, CallFact, ImportFact, Record};
+use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
+use archkeel_facts::{vocab::Status, CallFact, FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::{
     Expr, ExprAttribute, ExprCall, Identifier, Stmt, StmtClassDef, StmtFunctionDef,
@@ -17,7 +18,7 @@ use ruff_text_size::Ranged;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::declared::scope::Uses;
+use super::declared::scope::{self, Uses};
 use crate::module::{EvidenceMap, Module};
 
 type Declarations<'m> = HashMap<(&'m str, &'m str), (&'m Module, &'m Identifier)>;
@@ -39,25 +40,46 @@ fn receiver(node: &StmtFunctionDef) -> Option<&str> {
     instance_method.then_some(name)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "candidate collection and its call-witness filter share one source walk"
+)]
 pub(super) fn collect(
     modules: &[Module],
     binders: &[Binders],
     imports: &[Record<ImportFact>],
     (targets, ambiguous): (&[Target], &HashSet<String>),
-    calls: &[Record<CallFact>],
+    calls: (&[Record<CallFact>], &[DirectCall]),
+    symbols: &[Record<SymbolFact>],
     evidence: &mut EvidenceMap,
-) -> Vec<SourceCallCandidate> {
+) -> (Vec<SourceCallCandidate>, bool) {
+    let call_ids: HashMap<_, _> = calls
+        .0
+        .iter()
+        .filter_map(|row| Some((row.evidence_ids.first()?, &row.id)))
+        .collect();
+    let definition_ids: HashMap<_, _> = symbols
+        .iter()
+        .filter(|row| {
+            matches!(
+                row.data,
+                SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
+            )
+        })
+        .filter_map(|row| Some((row.data.fields().qualified_name?, &row.id)))
+        .collect();
     let mut definitions = Declarations::new();
     let mut visible: HashMap<&str, _> = HashMap::new();
     for (module, binders) in modules.iter().zip(binders) {
         let unique = binders.unique();
+        let bound = Bound::of(&module.tree.body);
         for stmt in &module.tree.body {
             let name = match stmt {
                 Stmt::FunctionDef(node) => &node.name,
                 Stmt::ClassDef(node) => &node.name,
                 _ => continue,
             };
-            if unique.contains(name.as_ref()) {
+            if bound.sole(name.as_ref(), stmt.start()) {
                 definitions.insert((&module.name, name.as_ref()), (module, name));
             }
         }
@@ -95,20 +117,30 @@ pub(super) fn collect(
                     .get(source)
                     .is_some_and(|names| names.contains(bound))
             {
-                bindings.insert((source, bound), (provider, symbol));
+                bindings.insert((source, bound), (provider, symbol, item.id.clone()));
             }
         } else if let Some(site) = item.evidence_ids.first() {
             // The import collector already resolved this written attribute through its scope.
-            attributes.insert((EvidenceId::as_str(site), symbol), provider);
+            attributes.insert(
+                (EvidenceId::as_str(site), symbol),
+                (provider, item.id.clone()),
+            );
         }
     }
     let mut candidates = Vec::new();
+    let mut complete = true;
     for module in modules {
+        let (shadowed, measured) = shadowed_sites(module, &definitions);
+        complete &= measured;
         let mut walk = Calls {
             module,
             definitions: &definitions,
             imports: &bindings,
             attributes: &attributes,
+            shadowed: &shadowed,
+            call_ids: &call_ids,
+            definition_ids: &definition_ids,
+            complete: &mut complete,
             evidence,
             candidates: &mut candidates,
         };
@@ -122,9 +154,14 @@ pub(super) fn collect(
             }
         }
     }
+    let direct: HashSet<_> = calls.1.iter().map(|(site, _, _)| site).collect();
     let proven: HashSet<_> = calls
+        .0
         .iter()
         .filter_map(|record| {
+            if !direct.contains(&record.id) {
+                return None;
+            }
             let CallFact::Calls(data) = &record.data else {
                 return None;
             };
@@ -135,17 +172,51 @@ pub(super) fn collect(
         })
         .collect();
     candidates.retain(|c| !proven.contains(&(&c.call_evidence, &c.target)));
-    candidates
+    (candidates, complete)
 }
 
-type Bindings<'m> = HashMap<(&'m str, &'m str), (&'m str, &'m str)>;
-type Attributes<'m> = HashMap<(&'m str, &'m str), &'m str>;
+fn shadowed_sites(module: &Module, definitions: &Declarations<'_>) -> (HashSet<String>, bool) {
+    let functions = module.tree.body.iter().flat_map(|stmt| match stmt {
+        Stmt::FunctionDef(node) => vec![node],
+        Stmt::ClassDef(class) => class
+            .body
+            .iter()
+            .filter_map(|stmt| match stmt {
+                Stmt::FunctionDef(node) => Some(node),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    });
+    let (mut sites, mut complete) = (HashSet::new(), true);
+    for function in functions {
+        let mut hidden = Bound::of(&function.body).names();
+        hidden.extend(scope::parameters(function));
+        for (call, _) in Uses::of(function).calls {
+            let Expr::Name(name) = &*call.func else {
+                continue;
+            };
+            if hidden.contains(name.id.as_str()) {
+                sites.insert(module.evidence_id(call));
+                complete &= !definitions.contains_key(&(&module.name, name.id.as_str()));
+            }
+        }
+    }
+    (sites, complete)
+}
+
+type Bindings<'m> = HashMap<(&'m str, &'m str), (&'m str, &'m str, FactId)>;
+type Attributes<'m> = HashMap<(&'m str, &'m str), (&'m str, FactId)>;
 
 struct Calls<'m, 'a> {
     module: &'m Module,
     definitions: &'a Declarations<'m>,
     imports: &'a Bindings<'m>,
     attributes: &'a Attributes<'m>,
+    shadowed: &'a HashSet<String>,
+    call_ids: &'a HashMap<&'a EvidenceId, &'a FactId>,
+    definition_ids: &'a HashMap<&'a str, &'a FactId>,
+    complete: &'a mut bool,
     evidence: &'a mut EvidenceMap,
     candidates: &'a mut Vec<SourceCallCandidate>,
 }
@@ -164,27 +235,56 @@ impl Calls<'_, '_> {
     }
 
     fn name(&mut self, call: &ExprCall, node: &ruff_python_ast::ExprName) {
+        if self.shadowed.contains(&self.module.evidence_id(call)) {
+            return;
+        }
         let name: &str = &node.id;
         if name.starts_with("__") && !name.ends_with("__") {
             return;
         }
         let own: (&str, &str) = (&self.module.name, name);
-        let (provider, symbol) = self.imports.get(&own).copied().unwrap_or(own);
-        self.definition(call, name, provider, symbol);
+        let (provider, symbol, binding) = self.imports.get(&own).map_or(
+            (own.0, own.1, NavigationBinding::Module),
+            |(provider, symbol, id)| {
+                (
+                    *provider,
+                    *symbol,
+                    NavigationBinding::Import {
+                        import_id: id.clone(),
+                    },
+                )
+            },
+        );
+        self.definition(call, name, provider, symbol, binding);
     }
 
     fn attribute(&mut self, call: &ExprCall, node: &ExprAttribute) {
         let site = self.module.evidence_id(node);
         let symbol = Identifier::as_str(&node.attr);
-        if let (Some(&provider), Some(expression)) = (
+        if let (Some((provider, id)), Some(expression)) = (
             self.attributes.get(&(site.as_str(), symbol)),
             self.module.source_of(node),
         ) {
-            self.definition(call, expression, provider, symbol);
+            self.definition(
+                call,
+                expression,
+                provider,
+                symbol,
+                NavigationBinding::Import {
+                    import_id: id.clone(),
+                },
+            );
         }
     }
 
-    fn definition(&mut self, call: &ExprCall, expression: &str, provider: &str, symbol: &str) {
+    fn definition(
+        &mut self,
+        call: &ExprCall,
+        expression: &str,
+        provider: &str,
+        symbol: &str,
+        binding: NavigationBinding,
+    ) {
         let Some(&(target_module, declaration)) = self.definitions.get(&(provider, symbol)) else {
             return;
         };
@@ -194,6 +294,7 @@ impl Calls<'_, '_> {
             target_module,
             format!("{provider}.{symbol}"),
             declaration,
+            binding,
         );
     }
 
@@ -254,7 +355,23 @@ impl Calls<'_, '_> {
             };
             let expression = format!("{receiver}.{}", attr.attr);
             let qualified = format!("{}.{}.{}", self.module.name, class.name, target.name);
-            self.emit(call, expression, self.module, qualified, &target.name);
+            let Some(class_id) = self
+                .definition_ids
+                .get(format!("{}.{}", self.module.name, class.name).as_str())
+            else {
+                *self.complete = false;
+                continue;
+            };
+            self.emit(
+                call,
+                expression,
+                self.module,
+                qualified,
+                &target.name,
+                NavigationBinding::Receiver {
+                    class_id: (*class_id).clone(),
+                },
+            );
         }
     }
 
@@ -265,143 +382,33 @@ impl Calls<'_, '_> {
         target_module: &Module,
         target: String,
         declaration: &Identifier,
+        binding: NavigationBinding,
     ) {
+        let call_evidence = EvidenceId::new(self.module.evidence(self.evidence, call));
+        let (Some(call_id), Some(declaration_id)) = (
+            self.call_ids.get(&call_evidence),
+            self.definition_ids.get(target.as_str()),
+        ) else {
+            *self.complete = false;
+            return;
+        };
         self.candidates.push(SourceCallCandidate {
             source_module: self.module.name.clone(),
             target_module: target_module.name.clone(),
             target,
             expression,
-            call_evidence: EvidenceId::new(self.module.evidence(self.evidence, call)),
+            call_evidence,
             declaration_evidence: EvidenceId::new(
                 target_module.evidence(self.evidence, declaration),
             ),
+            call_id: (*call_id).clone(),
+            declaration_id: (*declaration_id).clone(),
+            binding,
+            trust: NavigationTrust::Linked,
         });
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::survey::targets::tests::survey_of;
-    use archkeel_snapshot::test_tree::Tree;
-
-    #[test]
-    fn written_bindings_cite_both_locations_without_deciding_the_verdict() {
-        let tree = Tree::new(&[
-            ("src/pkg/__init__.py", ""),
-            ("src/pkg/api.py", "class Output: pass\ndef parse(): pass\n"),
-            ("src/pkg/client.py", "from .api import Output as Result\nfrom .api import parse\ndef helper(): pass\ndef run():\n    helper(); Result()\n    parse(); parse()\neval(payload)\n"),
-            ("src/pkg/clean.py", "def target(): pass\ndef caller(): return target()\n"),
-            ("src/pkg/shadow.py", "from .api import parse\ndef f(parse):\n    parse()\n"),
-            ("src/pkg/other.py", "from .api import Output as Result\nResult = fake\nResult()\n"),
-            ("src/pkg/dynamic.py", "import json\njson.loads('0')\nclient.parse()\n"),
-        ]);
-        let plain = survey_of(&tree, &["src"], "pkg", false);
-        let detailed = survey_of(&tree, &["src"], "pkg", true);
-        assert_eq!(plain.coverage, detailed.coverage);
-        assert_eq!(plain.calls, detailed.calls);
-        assert!(plain.source_call_candidates.is_empty());
-        let rows = &detailed.source_call_candidates;
-        let names: Vec<_> = rows
-            .iter()
-            .map(|c| (c.expression.as_str(), c.target.as_str()))
-            .collect();
-        assert_eq!(
-            names,
-            [
-                ("helper", "pkg.client.helper"),
-                ("Result", "pkg.api.Output"),
-                ("parse", "pkg.api.parse"),
-                ("parse", "pkg.api.parse")
-            ]
-        );
-        assert_ne!(rows[2].call_evidence, rows[3].call_evidence);
-        for (id, file, line) in [
-            (&rows[1].call_evidence, "src/pkg/client.py", 5),
-            (&rows[1].declaration_evidence, "src/pkg/api.py", 1),
-        ] {
-            assert!(detailed
-                .evidence
-                .iter()
-                .any(|e| &e.id == id && e.file == file && e.line == line));
-        }
-    }
-
-    #[test]
-    fn qualified_calls_use_the_scoped_module_import_route() {
-        let tree = Tree::new(&[
-            ("src/pkg/__init__.py", ""),
-            ("src/pkg/api.py", "class Output: pass\ndef parse(): pass\n"),
-            (
-                "src/pkg/client.py",
-                r"
-from . import api as endpoint
-import pkg.api
-def use():
-    endpoint.parse()
-    pkg.api.Output()
-    endpoint.missing()
-def shadow(endpoint):
-    endpoint.parse()
-def assigned():
-    endpoint = object()
-    endpoint.Output()
-def callback():
-    return endpoint.parse
-import json
-json.loads('0')
-",
-            ),
-        ]);
-        let found = survey_of(&tree, &["src"], "pkg", true);
-        let rows: Vec<_> = found
-            .source_call_candidates
-            .iter()
-            .map(|c| (c.expression.as_str(), c.target.as_str()))
-            .collect();
-        assert_eq!(
-            rows,
-            [
-                ("endpoint.parse", "pkg.api.parse"),
-                ("pkg.api.Output", "pkg.api.Output")
-            ]
-        );
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn receiver_navigation_respects_scope_and_method_kind() {
-    use crate::survey::targets::tests::survey_of;
-    use archkeel_snapshot::test_tree::Tree;
-    let tree = Tree::new(&[(
-        "src/pkg/ui.py",
-        r"
-class View:
-    def draw(self): pass
-    def run(this):
-        this.draw()
-        def inner(this):
-            this.draw()
-        return lambda this: this.draw()
-    def replaced(self):
-        self = another()
-        self.draw()
-    @staticmethod
-    def utility(self):
-        self.draw()
-    @classmethod
-    def construct(cls):
-        cls.draw()
-    def unknown(self):
-        self.external()
-        self.utility()
-",
-    )]);
-    let found = survey_of(&tree, &["src"], "pkg", true);
-    let rows = found.source_call_candidates;
-    assert_eq!(rows.len(), 1);
-    assert_eq!(
-        (&*rows[0].expression, &*rows[0].target),
-        ("this.draw", "pkg.ui.View.draw")
-    );
-}
+#[path = "call_navigation_tests.rs"]
+mod tests;

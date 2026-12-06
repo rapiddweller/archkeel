@@ -58,10 +58,10 @@ pub struct AnalysisCapabilities {
     pub signatures_need_public_types: bool,
     /// Whether the reply can state symbol sites.
     pub symbol_sites: bool,
-    /// Whether the reply can state written signature shapes.
-    pub type_shapes: bool,
     /// Whether a linked scan can state exact calls.
     pub live_call_facts: bool,
+    /// Whether door rules require a compiler written-site inventory.
+    pub written_sites_required: bool,
     /// Whether a linked scan can state any forbidden construct findings.
     pub construct_facts: bool,
     /// Whether a use through a module binding gets a separate row.
@@ -83,13 +83,6 @@ impl crate::envelope::Facts {
     }
 }
 
-/// The capabilities of each linked profile without a reply.
-pub fn linked_analysis_capabilities() -> impl Iterator<Item = AnalysisCapabilities> {
-    Profile::ALL
-        .iter()
-        .map(|profile| profile.analysis_capabilities())
-}
-
 impl Profile {
     fn analysis_capabilities(self) -> AnalysisCapabilities {
         AnalysisCapabilities {
@@ -101,8 +94,8 @@ impl Profile {
             public_symbols: self.public_symbols(),
             signatures_need_public_types: self.signatures_need_public_types(),
             symbol_sites: self.symbol_sites(),
-            type_shapes: self.type_shapes(),
             live_call_facts: matches!(self, Self::Python),
+            written_sites_required: matches!(self, Self::Rust),
             construct_facts: matches!(self, Self::Python | Self::TypeScript),
             namespace_uses: self.namespace_uses_recorded(),
             import_call_names_namespace: matches!(self, Self::TypeScript),
@@ -110,11 +103,6 @@ impl Profile {
             pair_gap_drop: self.pair_gap_drop(),
             target_marks: self.target_marks(),
         }
-    }
-
-    /// Whether the linked collector selects a target even when the project declares no requirement.
-    pub fn selects_target_without_requirement(self) -> bool {
-        matches!(self, Profile::Python)
     }
 
     /// How the rules read the import targets of this profile.
@@ -166,7 +154,23 @@ impl Profile {
     /// as a symbol record, and gives a gap or a record with an unread name for each one that it
     /// cannot read (AD-670, AD-718). `unused_public` needs it for a PASS.
     pub fn public_symbols(self) -> bool {
-        !matches!(self, Profile::Dart)
+        !self.import_level_only()
+    }
+
+    /// True when 5.0 supports this language at import level only: its collector states imports
+    /// and no symbol facts, so the core refuses each rule that needs symbols at contract load.
+    pub fn import_level_only(self) -> bool {
+        matches!(self, Profile::Dart | Profile::TypeScript)
+    }
+
+    /// The name of the language in a message to a person.
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Profile::Python => "Python",
+            Profile::Dart => "Dart",
+            Profile::TypeScript => "TypeScript",
+            Profile::Rust => "Rust",
+        }
     }
 
     /// True when a public signature of this language needs public types (AD-670): a type that a
@@ -187,16 +191,6 @@ impl Profile {
         match self {
             Profile::TypeScript | Profile::Python | Profile::Dart => true,
             Profile::Rust => false,
-        }
-    }
-
-    /// True when the collector of this profile writes the shape of each written type of a
-    /// signature (AD-550). For any other profile the syntax half of `boundary_types` is a named
-    /// gap: the core never reads a missing shape as a plain one.
-    pub fn type_shapes(self) -> bool {
-        match self {
-            Profile::Python => true,
-            Profile::TypeScript | Profile::Dart | Profile::Rust => false,
         }
     }
 

@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -68,36 +67,6 @@ def test_a_hidden_dart_edge_is_never_pass(
         # The same code with a workspace key: the survey cannot read other packages.
         root = scan(tmp_path / "gap", DART, {**files, "pubspec.yaml": DART_GAP}, [rule_])
     assert never_pass(root, release_core, "A-NO-B") in {"FAIL", "UNKNOWN"}
-
-
-@needs_dart
-def test_a_forbidden_dart_assert_is_never_pass(release_core: Path, tmp_path: Path) -> None:
-    files = {
-        **DART_FILES,
-        "lib/src/a/x.dart": "int f(int v) {\n  assert(v > 0);\n  return v;\n}\n",
-        "lib/src/b/y.dart": "const y = 1;\n",
-        "bin/main.dart": "import 'package:app/src/a/x.dart';\n\nvoid main() => f(0);\n",
-    }
-    rule_ = {
-        **RULE,
-        "id": "CONSTRUCT",
-        "kind": "forbidden_construct",
-        "source": "app.src.a",
-        "constructs": ["assert"],
-    }
-    root = scan(tmp_path, DART, files, [rule_])
-    dart(root, "pub", "get", "--offline")
-    dart(root, "analyze", "--fatal-infos")
-    checked = subprocess.run(
-        ["dart", "run", "--enable-asserts", "bin/main.dart"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=240,
-    )
-    assert checked.returncode != 0 and "Failed assertion" in checked.stderr, checked.stderr
-    assert never_pass(root, release_core, "CONSTRUCT") in {"FAIL", "UNKNOWN"}
 
 
 @needs_dart

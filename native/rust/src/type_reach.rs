@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The check that compiler type-reach facts belong to this scan (AD-1047).
+//! Verify the compiler receipts against the source snapshot.
 //!
 //! The rustc driver writes one JSON-lines file for each Cargo unit and configuration. The first line
 //! is a `build` record: the schema number, the text of `rustc -vV`, the SHA-256 of the driver source,
@@ -12,15 +12,17 @@
 //!
 //! Cargo names the units, and each needs one file. A missing file, a cut-off file, a `--cfg` that is no
 //! feature or a hash that differs is a refusal that names the field. A scanned file that no unit read is
-//! not a mismatch: it is listed as not built, and its modules keep their gaps. A file that only a test
-//! unit read is listed too, because its `cfg(not(test))` code is not seen.
+//! not a mismatch. The written inventory records coverage separately.
 
-use crate::type_reach_artifacts::ArtifactSources;
 use crate::type_reach_facts::Facts;
-use archkeel_facts::type_reach::{Config, FactsRefusal, Field, RefusalCause, Unavailable, ENV};
+use archkeel_facts::type_reach::{
+    CompilerReceipts, Config, FactsRefusal, Field, RefusalCause, ReleaseReceipts, Unavailable,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+type VerifiedRelease = (Config, BTreeMap<String, String>);
 
 /// The binding that the scan expects of every unit of one configuration.
 pub struct Expected<'a> {
@@ -43,24 +45,6 @@ pub struct Expected<'a> {
     pub excludes_tests: bool,
 }
 
-/// What a successful check found.
-pub struct Verified {
-    /// The number of units.
-    pub units: usize,
-    /// Scanned files that no unit read, in path order.
-    pub not_built: Vec<String>,
-    /// Scanned files that only a test unit read: their `cfg(not(test))` code is not seen.
-    pub test_only: Vec<String>,
-    /// Files that rustc read and the scan did not list, for example generated into `OUT_DIR`.
-    pub outside_scan: usize,
-}
-
-/// The files that the units read: all units, and the units that are no test build.
-struct Built {
-    any: BTreeSet<String>,
-    plain: BTreeSet<String>,
-}
-
 /// The schema numbers of the ordinary and test-excluding facts files.
 const SCHEMA: u64 = 1;
 const TEST_SCOPE_SCHEMA: u64 = 2;
@@ -69,20 +53,21 @@ impl Expected<'_> {
     /// Check the facts of each expected unit against the scan. `files` pairs a unit with the text of
     /// its file; a file of another unit is ignored. `scanned` maps the path of each scanned `.rs`
     /// file to its SHA-256.
-    pub fn verify(
+    #[cfg(test)]
+    fn verify(
         &self,
         files: &[(String, String)],
         scanned: &BTreeMap<String, String>,
-    ) -> Result<Verified, Unavailable> {
+    ) -> Result<(), Unavailable> {
         verify(files, self, scanned)
     }
 
     /// Read the file `<unit>.jsonl` of each expected unit from `dir`, then check them.
-    pub fn verify_dir(
+    fn verify_dir(
         &self,
         dir: &Path,
         scanned: &BTreeMap<String, String>,
-    ) -> Result<Verified, Unavailable> {
+    ) -> Result<(), Unavailable> {
         let mut files = Vec::new();
         for unit in self.units {
             let text = std::fs::read_to_string(dir.join(format!("{unit}.jsonl")))
@@ -145,7 +130,6 @@ fn check_unit(
     (unit, text): (&str, &str),
     want: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
-    built: &mut Built,
 ) -> Result<(), Unavailable> {
     complete(unit, text)?;
     let line = text.lines().next().unwrap_or_default();
@@ -204,10 +188,6 @@ fn check_unit(
         if scanned.get(path).is_some_and(|scan| scan != sha) {
             return Err(mismatch(Field::SourceFile(path.to_string())));
         }
-        built.any.insert(path.to_string());
-        if !test {
-            built.plain.insert(path.to_string());
-        }
     }
     Ok(())
 }
@@ -216,218 +196,158 @@ fn verify(
     files: &[(String, String)],
     want: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
-) -> Result<Verified, Unavailable> {
+) -> Result<(), Unavailable> {
     if want.units.is_empty() {
         return Err(mismatch(Field::Build));
     }
-    let mut built = Built {
-        any: BTreeSet::new(),
-        plain: BTreeSet::new(),
-    };
     for unit in want.units {
         let found = files.iter().find(|(name, _)| name == unit);
         let (name, text) = found.ok_or_else(|| mismatch(Field::Unit(unit.clone())))?;
-        check_unit((name, text), want, scanned, &mut built)?;
+        check_unit((name, text), want, scanned)?;
     }
-    let not_built = scanned
-        .keys()
-        .filter(|path| !built.any.contains(*path))
-        .cloned()
-        .collect();
-    let test_only = scanned
-        .keys()
-        .filter(|path| built.any.contains(*path) && !built.plain.contains(*path))
-        .cloned()
-        .collect();
-    let outside_scan = built
-        .any
-        .iter()
-        .filter(|path| !scanned.contains_key(*path))
-        .count();
-    Ok(Verified {
-        units: want.units.len(),
-        not_built,
-        test_only,
-        outside_scan,
-    })
+    Ok(())
 }
 
-/// The binding values of verified facts: the reply states them as `TypeReach` when the scan used the facts
-/// (AD-1116). A plain value, so that no module that holds it gains a trait impl to reach.
-pub struct Reached {
-    /// The text of `rustc -vV`.
-    pub rustc: String,
-    /// The target triple.
-    pub target_triple: String,
-    /// The SHA-256 of the driver source.
-    pub driver_sha256: String,
-    /// The SHA-256 of `Cargo.lock`.
-    pub cargo_lock_sha256: String,
-    /// The directory of each workspace member.
-    pub members: Vec<String>,
-    /// The name of each configuration.
-    pub configs: Vec<String>,
-}
+/// The verified written facts and their host target, or the cause that prevents their use.
+pub type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 
-/// The facts of the producer and their provenance, or the cause why a scan that asked has none.
-pub type Announced = Option<Result<(Vec<Facts>, Reached), FactsRefusal>>;
-
-/// Join a written module to a positive production receipt before accepting an exclusion for it.
-pub(crate) fn bind_artifact_source(
-    facts: &mut [Facts],
-    module: &str,
-    root: &str,
-    name: &str,
-    file: &str,
-) {
-    if !facts
-        .iter()
-        .any(|f| ArtifactSources::includes(&f.artifact_sources, root, name, file))
-    {
-        return;
-    }
-    for f in facts
-        .iter_mut()
-        .filter(|f| ArtifactSources::excludes(&f.artifact_sources, root, name, file))
-    {
-        f.inactive_sources.insert(module.to_owned());
-    }
-}
-
-/// The facts that the producer announced in the descriptor that `ARCHKEEL_TYPE_REACH` names, checked
-/// against the scan, with their provenance. `None` when the variable is unset: the scan asks for no facts.
-/// `scanned` is read only when the variable is set. An `Err` is the exact cause, and the scan keeps every gap.
-pub fn announced(
+/// Verify compiler receipts against the source bytes read in this scan.
+pub(crate) fn announced(
+    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
+    release: &[VerifiedRelease],
     excludes_tests: bool,
     scanned: impl FnOnce() -> BTreeMap<String, String>,
 ) -> Announced {
-    let path = std::env::var_os(ENV)?;
-    Some(read_descriptor(
-        Path::new(&path),
-        &scanned(),
-        excludes_tests,
-    ))
+    Some(
+        receipts?
+            .map_err(Clone::clone)
+            .and_then(|receipts| read_receipts(receipts, release, &scanned(), excludes_tests)),
+    )
 }
 
-fn descriptor(path: &Path) -> Result<Value, FactsRefusal> {
-    let text = std::fs::read_to_string(path).map_err(|error| {
-        FactsRefusal::new(
-            RefusalCause::DescriptorUnreadable,
-            format!("cannot read the descriptor: {error}"),
-        )
-    })?;
-    let descriptor: Value = serde_json::from_str(&text).map_err(|error| {
-        FactsRefusal::new(
-            RefusalCause::DescriptorInvalid,
-            format!("the descriptor is no JSON: {error}"),
-        )
-    })?;
-    if let Some(why) = descriptor.get("unavailable") {
-        let refusal = match why {
-            Value::String(message) => FactsRefusal::new(RefusalCause::LegacyDescriptor, message),
-            typed => serde_json::from_value(typed.clone()).map_err(|error| {
-                FactsRefusal::new(
-                    RefusalCause::DescriptorInvalid,
-                    format!("the descriptor has an invalid refusal: {error}"),
-                )
-            })?,
-        };
-        return Err(refusal);
-    }
-    Ok(descriptor)
-}
-
-fn read_descriptor(
-    path: &Path,
+fn read_receipts(
+    receipts: &CompilerReceipts,
+    verified_release: &[VerifiedRelease],
     scanned: &BTreeMap<String, String>,
     excludes_tests: bool,
-) -> Result<(Vec<Facts>, Reached), FactsRefusal> {
-    let descriptor = descriptor(path)?;
-    let word = |key: &str| {
-        descriptor
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
+) -> Result<(Vec<Facts>, String), FactsRefusal> {
+    let CompilerReceipts {
+        rustc,
+        driver_sha256,
+        target_triple,
+        cargo_lock_sha256,
+        members,
+        runs,
+        release,
+    } = receipts;
     let mut all = Vec::new();
-    let mut names = Vec::new();
-    let members: Vec<String> = descriptor
-        .get("members")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|m| m.as_str().map(str::to_string))
-        .collect();
-    for entry in descriptor
-        .get("configs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let field = |key: &str| {
-            entry
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()
-        };
-        let config = Config::named(&field("name")).ok_or_else(|| {
-            FactsRefusal::new(
-                RefusalCause::UnknownConfiguration,
-                "the descriptor names an unknown configuration",
-            )
-        })?;
-        let units: Vec<String> = entry
-            .get("units")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|u| u.as_str().map(str::to_string))
-            .collect();
-        let (rustc, driver, triple, lock) = (
-            word("rustc"),
-            word("driver_sha256"),
-            word("target_triple"),
-            word("cargo_lock_sha256"),
-        );
+    let mut checked = BTreeSet::new();
+    for run in runs {
         let want = Expected {
-            rustc: &rustc,
-            driver_sha256: &driver,
-            target_triple: &triple,
-            config: &config,
-            cargo_lock_sha256: &lock,
-            units: &units,
-            members: &members,
+            rustc,
+            driver_sha256,
+            target_triple,
+            config: &run.config,
+            cargo_lock_sha256,
+            units: &run.units,
+            members,
             excludes_tests,
         };
-        let dir = field("dir");
-        names.push(config.cfg_name());
-        want.verify_dir(Path::new(&dir), scanned)
+        let name = run.config.cfg_name();
+        checked.insert(name.clone());
+        want.verify_dir(&run.dir, scanned)
             .map_err(|why| why.refusal())?;
-        let mut facts = Facts::load_dir(Path::new(&dir), &units).ok_or_else(|| FactsRefusal {
+        let mut facts = Facts::load_dir(&run.dir, &run.units).ok_or_else(|| FactsRefusal {
             cause: RefusalCause::FactsUnreadable,
-            site: Some(config.cfg_name()),
+            site: Some(name.clone()),
             message: "the facts cannot be read".to_owned(),
         })?;
-        facts.configuration = Some(config.cfg_name());
+        facts.configuration = run.config.clone();
+        facts.release_matrix_complete = release.complete;
+        facts.linked_written = linked_written(release, verified_release, &want, scanned);
         all.push(facts);
     }
     if all.is_empty() {
         return Err(FactsRefusal::new(
             RefusalCause::NoConfiguration,
-            "the descriptor names no configuration",
+            "the compiler receipts name no configuration",
         ));
     }
-    let fact = Reached {
-        rustc: word("rustc"),
-        target_triple: word("target_triple"),
-        driver_sha256: word("driver_sha256"),
-        cargo_lock_sha256: word("cargo_lock_sha256"),
-        members,
-        configs: names,
+    let sha = |text: &str| text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit());
+    for (valid, field) in [
+        (rustc.starts_with("rustc "), Field::Rustc),
+        (!target_triple.is_empty(), Field::TargetTriple),
+        (sha(driver_sha256), Field::DriverSha256),
+        (sha(cargo_lock_sha256), Field::CargoLockSha256),
+        (
+            !members.is_empty()
+                && members
+                    .iter()
+                    .all(|dir| dir.is_empty() || dir.ends_with('/')),
+            Field::Build,
+        ),
+        (
+            archkeel_facts::type_reach::matrix()
+                .iter()
+                .all(|config| checked.contains(&config.cfg_name())),
+            Field::Cfg,
+        ),
+    ] {
+        if !valid {
+            return Err(mismatch(field).refusal());
+        }
+    }
+    Ok((all, target_triple.clone()))
+}
+
+/// The release and check builds can see different doors under `cfg(debug_assertions)`.
+fn linked_written(
+    release: &ReleaseReceipts,
+    verified_release: &[VerifiedRelease],
+    checked: &Expected<'_>,
+    scanned: &BTreeMap<String, String>,
+) -> Option<crate::type_reach_written::Written> {
+    let mut matching = release
+        .runs
+        .iter()
+        .filter(|entry| &entry.run.config == checked.config);
+    let entry = matching.next()?;
+    let units = &entry.run.units;
+    if !entry.complete
+        || matching.next().is_some()
+        || units.iter().any(|name| {
+            name.is_empty()
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })
+    {
+        return None;
+    }
+    let expected = Expected {
+        units,
+        excludes_tests: false,
+        ..*checked
     };
-    Ok((all, fact))
+    let mut matching = verified_release
+        .iter()
+        .filter(|item| item.0 == entry.run.config);
+    let verified = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    let files: Vec<_> = verified
+        .1
+        .iter()
+        .map(|(name, text)| (name.clone(), text.clone()))
+        .collect();
+    verify(&files, &expected, scanned).ok()?;
+    let mut facts = Facts::default();
+    for (_, text) in &files {
+        facts.absorb(text)?;
+    }
+    let written = facts.written;
+    written.has_modules().then_some(written)
 }
 
 #[cfg(test)]

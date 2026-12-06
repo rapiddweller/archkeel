@@ -8,20 +8,18 @@ use std::fmt;
 
 use archkeel_contract::RuleKind;
 
+use archkeel_facts::reason::GapKind;
 use archkeel_facts::vocab::RouteWithheld;
 
-use crate::causes::InterfaceHold;
 use crate::causes::{Cause, Part};
+use crate::causes_interface::InterfaceHold;
 use crate::coverage::Incomplete;
-use crate::section::{Porting, Section};
 
 /// A part of the core that no slice has ported yet. It is a named answer, never an empty one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unsupported {
     /// A part of the scope proof that the core cannot read (slice S4, AD-378).
     ScopeProof(Part),
-    /// The rows of one section.
-    Section(Section),
     /// The rules of one kind (the slice of its family).
     Rule(RuleKind),
     /// The report v2 payload (slice 0d).
@@ -90,7 +88,7 @@ pub enum Reason {
 /// text that names the subject and the defect.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hygiene {
-    code: &'static str,
+    code: GapKind,
     detail: String,
     /// The contract file and the stable parts of the subject (AD-546). The display detail can
     /// hold a pointer or a count, so the key reads these.
@@ -102,7 +100,7 @@ pub struct Hygiene {
 
 impl Hygiene {
     /// The defect `code` with its `detail`. It has no stable key of its own.
-    pub fn new(code: &'static str, detail: String) -> Hygiene {
+    pub fn new(code: GapKind, detail: String) -> Hygiene {
         Hygiene {
             code,
             detail,
@@ -114,7 +112,7 @@ impl Hygiene {
 
     /// The defect `code` in the contract file `place`, with one stable `part` for each thing that
     /// it names.
-    pub fn keyed(code: &'static str, detail: String, place: &str, parts: Vec<String>) -> Hygiene {
+    pub fn keyed(code: GapKind, detail: String, place: &str, parts: Vec<String>) -> Hygiene {
         Hygiene {
             code,
             detail,
@@ -136,7 +134,7 @@ impl Hygiene {
     }
 
     /// The code of the reference engine, such as `graph.drift`.
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> GapKind {
         self.code
     }
 
@@ -180,15 +178,6 @@ const UML_ABSENT_SHOWN: usize = 5;
 pub enum UmlGap {
     /// The target declares no entity, relationship or scope (the reference `UML-EMPTY` row).
     Empty,
-    /// The declared intent that the core does not compare: no model decides the run.
-    NotCompared {
-        /// How many entities the target declares.
-        entities: usize,
-        /// How many relationships the target declares.
-        relationships: usize,
-        /// How many scopes the target declares.
-        scopes: usize,
-    },
     /// The targets of the tree contradict each other or leave a mount (AD-526): the reason.
     Nested(String),
     /// The target gives no assessment that the core can make.
@@ -211,15 +200,6 @@ impl fmt::Display for UmlGap {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             UmlGap::Empty => formatter.write_str("it declares no entity, relationship or scope"),
-            UmlGap::NotCompared {
-                entities,
-                relationships,
-                scopes,
-            } => write!(
-                formatter,
-                "the core does not compare {entities} entities, {relationships} relationships \
-                 and {scopes} scopes with the source facts"
-            ),
             UmlGap::Nested(reason) => formatter.write_str(reason),
             UmlGap::NothingCompared => {
                 formatter.write_str("the target gives no assessment that the core can make")
@@ -270,8 +250,6 @@ pub enum Refusal {
     StandardLibrary(&'static str),
     /// The scan roots are not the scope labels that the collector wrote (AD-384).
     ScanRoots,
-    /// The provenance of the compiler type-reach facts does not hold (AD-1116).
-    TypeReach(&'static str),
 }
 
 impl fmt::Display for Refusal {
@@ -289,9 +267,6 @@ impl fmt::Display for Refusal {
             Refusal::ScanRoots => {
                 formatter.write_str("the scan roots of the settings are not the scope of the reply")
             }
-            Refusal::TypeReach(rule) => {
-                formatter.write_str(&["the type-reach facts of the reply have ", rule].concat())
-            }
         }
     }
 }
@@ -300,15 +275,6 @@ impl fmt::Display for Unsupported {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Unsupported::ScopeProof(part) => write!(formatter, "the scope proof: {part}"),
-            Unsupported::Section(section) => {
-                let by = match section.porting() {
-                    Porting::Slice(slice) => format!("slice {slice:?} ports it"),
-                    Porting::Store => "the store writes it; the core does not yet".to_owned(),
-                    Porting::RuleFamilies => "the slice of each rule family ports it".to_owned(),
-                    Porting::Unowned(needs) => format!("no slice owns it yet; {needs}"),
-                };
-                write!(formatter, "section {}: {by}", section.name())
-            }
             Unsupported::Rule(kind) => {
                 write!(
                     formatter,
@@ -389,6 +355,7 @@ impl fmt::Display for Reason {
             Reason::NoSubjects => formatter
                 .write_str("the rule selects no module of the reply: no evaluator receipt exists"),
             Reason::Refused(refusal) => write!(formatter, "refused settings: {refusal}"),
+            Reason::NotComplete(Cause::InputHold(_, detail)) => formatter.write_str(detail),
             Reason::NotComplete(cause) => write!(formatter, "incomplete scope: {cause}"),
             Reason::Interface(hold) => write!(formatter, "incomplete scope: {hold}"),
             Reason::Hygiene(found) => {

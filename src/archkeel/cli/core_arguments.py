@@ -134,9 +134,9 @@ class Options(argparse.Namespace):
     system_href: str | None = None
     port: int = 0
     no_open: bool = False
-    scip_index: Path | None = None
-    no_scip: bool = False
     explorer: bool = False
+    discovery: bool = False
+    target: bool = False
     preset: Preset | None = None
     layers: tuple[str, ...] = ()
     adapters: tuple[str, ...] = ()
@@ -150,7 +150,7 @@ class Options(argparse.Namespace):
         return Shape(self.preset, self.layers, self.adapters)
 
 
-class Parser(argparse.ArgumentParser):
+class _Parser(argparse.ArgumentParser):
     """An argument parser that raises `ValueError` and never exits or prints."""
 
     def error(self, message: str) -> NoReturn:
@@ -279,7 +279,7 @@ def _add_preset_arguments(parser: argparse.ArgumentParser) -> None:
 def parse(argv: Sequence[str]) -> Options:
     """The options of a served command. Each other argument is refused by name."""
     command = command_of(argv)
-    parser = Parser(prog=f"archkeel {command}", add_help=False, allow_abbrev=False)
+    parser = _Parser(prog=f"archkeel {command}", add_help=False, allow_abbrev=False)
     form = parser.add_mutually_exclusive_group()
     for flag in (
         ("json", "text")
@@ -306,8 +306,9 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
             parser.add_argument("--no-open", action="store_true")
-            parser.add_argument("--scip", type=Path, dest="scip_index")
-            parser.add_argument("--no-scip", action="store_true")
+            architecture = parser.add_mutually_exclusive_group()
+            architecture.add_argument("--discovery", action="store_true")
+            architecture.add_argument("--target", action="store_true")
         if command in {Command.VALIDATE, Command.REPORT}:
             parser.add_argument("--no-init", action="store_true")
             parser.add_argument("--timings", type=partial(_new_file_path, "--timings"))
@@ -337,8 +338,6 @@ def parse(argv: Sequence[str]) -> Options:
         if options.root is not None:
             raise ValueError("use either a project path or --root, not both")
         options.root = options.project
-    if options.scip_index is not None and options.no_scip:
-        raise ValueError("use either --scip or --no-scip, not both")
     if options.baseline is not None and options.baseline == options.write_baseline:
         raise ValueError(
             "--baseline and --write-baseline name the same file; "
@@ -357,4 +356,6 @@ def parse(argv: Sequence[str]) -> Options:
         options.topology = True  # the guide is the topology section of the core frame
     options.shape()
     options.config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    if options.target and options.config_given:
+        raise ValueError("--target reads the contract tree; omit --config")
     return options

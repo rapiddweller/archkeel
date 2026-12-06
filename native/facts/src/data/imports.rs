@@ -21,8 +21,10 @@ facts_data! {
         /// The package that the import reaches.
         [read] target_package: PackageName,
         /// The imported name.
+        #[schemars(with = "Nullable<String>")]
         [read required] symbol: Option<String>,
         /// The name that the import binds.
+        #[schemars(with = "Nullable<String>")]
         [read required] binding: Option<String>,
         /// True when the collector reads the imported names.
         [read] symbols_known: bool,
@@ -50,6 +52,10 @@ facts_data! {
         /// The hops of the route that the collector could not prove, through each re-export
         /// (also under another name): the names that the held route may reach (#2203).
         [live never] route_withheld_hops: Option<Vec<String>>,
+        /// Whether the linked collector resolves the written entry in its named module.
+        [live never] written_binding: Option<bool>,
+        /// Whether a literal export list covers the written name. Absent for an unread list.
+        [live never] written_exposure: Option<bool>,
         /// `false` when the collector proves only the first hops of `reexport_chain`: a later
         /// hop may follow (AD-604). Absent: the route is complete, or there is none.
         [read skip] route_complete: Option<bool>,
@@ -62,8 +68,6 @@ facts_data! {
         [read skip] other_crate: Option<bool>,
         /// True when a dot call's symbol names its inferred receiver type, not a written path.
         [live never] inferred_receiver: bool,
-        /// The sole public root name of a compiler-selected receiver, for the usage check.
-        [live never] receiver_publication: Option<String>,
         /// True when `__all__` lists the name.
         [read skip] declared_in_all: Option<bool>,
         /// True when the target is an ordinary module.
@@ -136,10 +140,11 @@ impl ImportData {
             route_withheld: None,
             route_withheld_at: None,
             route_withheld_hops: None,
+            written_binding: None,
+            written_exposure: None,
             published_as: None,
             other_crate: None,
             inferred_receiver: false,
-            receiver_publication: None,
             declared_in_all: None,
             ordinary_module: None,
             origin_binding_unique: None,

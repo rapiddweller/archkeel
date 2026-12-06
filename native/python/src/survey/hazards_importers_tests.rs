@@ -8,9 +8,83 @@
 //! `tests/test_collector_false_pass_python_stdlib_importers.py`.
 
 use super::*;
+use crate::survey::hazards_split::split_for_tests;
 
 fn details(source: &str) -> Vec<String> {
     clear_details(source)
+}
+
+#[test]
+fn file_config_import_is_a_door_but_its_use_is_a_window() {
+    for (import, callee) in [
+        ("from logging.config import fileConfig\n", "fileConfig"),
+        ("from logging.config import fileConfig as apply\n", "apply"),
+    ] {
+        assert!(details(import).is_empty(), "{import}");
+        assert_eq!(
+            details(&format!("{import}{callee}(config.config_file_name)\n")),
+            vec!["logging.config.fileConfig"]
+        );
+    }
+}
+
+#[test]
+fn a_reexported_file_config_call_is_a_window_at_the_call() {
+    let sources = [
+        (
+            "app/config.py",
+            "app.config",
+            "from logging.config import fileConfig as load\n",
+        ),
+        (
+            "app/facade.py",
+            "app.facade",
+            "from .config import load as configure\n",
+        ),
+        (
+            "app/use.py",
+            "app.use",
+            "from app.facade import configure as run\nrun('x.ini')\n",
+        ),
+    ];
+    let modules: Vec<_> = sources
+        .iter()
+        .map(|(path, name, source)| {
+            let tree = crate::test_tree(source, 14).expect("valid probe");
+            Module::new((*path).into(), (*name).into(), (*source).into(), tree)
+        })
+        .collect();
+    let binders: Vec<_> = modules
+        .iter()
+        .map(|module| Binders::of(&module.tree))
+        .collect();
+    let (_, found) = split_for_tests(&modules, &binders);
+    let locations: Vec<_> = found
+        .iter()
+        .map(|(index, site)| {
+            (
+                *index,
+                modules[*index].location(&site.range).line,
+                site.kind,
+            )
+        })
+        .collect();
+    assert_eq!(locations, vec![(2, 2, DYNAMIC)]);
+}
+
+#[test]
+fn an_unresolved_logging_configuration_call_keeps_its_gap() {
+    for source in [
+        "def configure(module):\n    module.fileConfig('x.ini')\n",
+        "from provider import fileConfig as configure\nconfigure('x.ini')\n",
+    ] {
+        assert_eq!(
+            details(source),
+            vec!["unresolved logging configuration call"],
+            "{source}"
+        );
+    }
+    assert!(details("def fileConfig(value):\n    return value\nfileConfig(1)\n").is_empty());
 }
 
 #[test]

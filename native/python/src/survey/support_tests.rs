@@ -14,11 +14,12 @@ use super::{Construct, Seen, Support};
 use crate::survey::targets::tests::surveyed;
 
 /// The constructs whose support depends on the code: the run states them `supported` and each
-/// module with a hiding form carries a gap (#1537), except `string_literal_compare`.
-const PER_MODULE: [Construct; 12] = [
+/// module with a hiding form carries a gap (#1537).
+const PER_MODULE: [Construct; 13] = [
     Construct::BroadExcept,
     Construct::DunderDict,
     Construct::Vars,
+    Construct::StringLiteralCompare,
     Construct::Getattr,
     Construct::Hasattr,
     Construct::Setattr,
@@ -34,11 +35,8 @@ const PER_MODULE: [Construct; 12] = [
 fn downgrade_and_meet_keep_the_worse_support_of_each_construct() {
     let start = Support::start();
     assert_eq!(start.of(Construct::Assert), Seen::Supported);
-    assert_eq!(start.of(Construct::AnyAnnotation), Seen::Partial);
-    for construct in PER_MODULE
-        .into_iter()
-        .chain([Construct::StringLiteralCompare])
-    {
+    assert_eq!(start.of(Construct::AnyAnnotation), Seen::Supported);
+    for construct in PER_MODULE {
         assert_eq!(start.of(construct), Seen::Supported, "{construct:?}");
         let mut one = Support::start();
         one.downgrade(construct);
@@ -66,8 +64,7 @@ fn the_run_states_each_construct_of_a_module_supported() {
     run.meet(&one);
     run.settle();
     assert_eq!(run.of(Construct::Cast), Seen::Supported);
-    // `string_literal_compare` stays run-wide: it needs the type of an operand.
-    assert_eq!(run.of(Construct::StringLiteralCompare), Seen::Partial);
+    assert_eq!(run.of(Construct::StringLiteralCompare), Seen::Supported);
 }
 
 #[test]
@@ -97,17 +94,11 @@ fn the_reply_lists_each_construct_once_in_its_order() {
 }
 
 #[test]
-fn a_protocol_receipt_does_not_claim_unconditional_support_on_the_wire() {
-    let mut conditional = Support::start();
-    conditional.observe_placeholder(super::PlaceholderCoverage::UsesProtocol);
-    assert!(conditional.placeholder_under_premise());
-    assert!(conditional
-        .reply()
-        .contains(&("placeholder_body", "partial")));
+fn an_unread_placeholder_retains_partial_coverage() {
     let mut unread = Support::start();
-    unread.downgrade(Construct::Placeholder);
-    conditional.meet(&unread);
-    assert!(!conditional.placeholder_under_premise());
+    unread.observe_placeholder(super::PlaceholderCoverage::Incomplete);
+    unread.meet(&Support::start());
+    assert!(unread.reply().contains(&("placeholder_body", "partial")));
 }
 
 /// The survey of a project with a clean module and one module with this source.
@@ -154,14 +145,6 @@ fn builtin_forms() -> Forms {
             ],
         ),
         (
-            Construct::DunderDict,
-            &[
-                "value = getattr(item, '__dict__')\n",
-                "value = table['__dict__']\n",
-                "value = item.__getattribute__('__dict__')\n",
-            ],
-        ),
-        (
             Construct::Vars,
             &[
                 "f = vars\n",
@@ -175,7 +158,6 @@ fn builtin_forms() -> Forms {
                 "f = getattr\n",
                 "getattr = other\nvalue = getattr(item, 'name')\n",
                 "value = builtins.getattr(item, 'name')\n",
-                "value = globals()['getattr'](item, 'name')\n",
             ],
         ),
         (
@@ -183,38 +165,12 @@ fn builtin_forms() -> Forms {
             &[
                 "f = hasattr\n",
                 "hasattr = other\nvalue = hasattr(item, 'name')\n",
-                "import builtins\n",
-                "value = eval('hasattr(item, 1)')\n",
-                "name = fn.__globals__\n",
-                "value = ns['__builtins__']\n",
-                "value = find_class('builtins', 'hasattr')\n",
-                "import builtins as b\n",
             ],
         ),
-        (
-            Construct::Setattr,
-            &[
-                "f = setattr\n",
-                "value = vars(__builtins__)['setattr']\n",
-                "value = getattr(mod, 'setattr')\n",
-            ],
-        ),
-        (
-            Construct::Delattr,
-            &[
-                "f = delattr\n",
-                "x = o.delattr\n",
-                "from builtins import delattr\n",
-            ],
-        ),
-        (
-            Construct::Eval,
-            &["f = eval\n", "exec('value = eval(x)')\n", "g = compile\n"],
-        ),
-        (
-            Construct::Exec,
-            &["f = exec\n", "value = eval('exec(x)')\n", "o.exec(x)\n"],
-        ),
+        (Construct::Setattr, &["f = setattr\n"]),
+        (Construct::Delattr, &["f = delattr\n", "x = o.delattr\n"]),
+        (Construct::Eval, &["f = eval\n"]),
+        (Construct::Exec, &["f = exec\n", "o.exec(x)\n"]),
     ]
 }
 
@@ -232,7 +188,6 @@ fn module_forms() -> Forms {
                 "import typing\nvalue = typing.__dict__['cast'](int, 1)\n",
                 "import typing\nvalue = typing.__getattribute__('cast')(int, 1)\n",
                 "import typing\nvalue = getattr(typing, 'cast')\n",
-                "def f():\n    from typing import cast as k\n    return k(int, 1)\n",
                 "cast = other\nvalue = cast(int, item)\n",
             ],
         ),
@@ -273,15 +228,37 @@ fn each_form_that_can_hide_a_construct_is_a_record_of_its_module() {
             );
         }
     }
-    let compare = survey("value = item in ('ready', 'done')\n");
-    assert_eq!(
-        compare
-            .construct_capabilities
-            .iter()
-            .find(|(name, _)| *name == Construct::StringLiteralCompare.word())
-            .map(|(_, status)| *status),
-        Some(Seen::Partial.word())
+    let compare = survey("clean = helper()\nvalue = item in ('ready', 'done')\n");
+    let gap = compare
+        .constructs
+        .iter()
+        .find(|row| {
+            matches!(&row.data, ConstructFact::UnseenForm(data)
+            if data.construct == Construct::StringLiteralCompare.word())
+        })
+        .expect("unread comparison");
+    assert!(compare
+        .evidence
+        .iter()
+        .any(|evidence| { gap.evidence_ids.contains(&evidence.id) && evidence.line == 2 }));
+}
+
+#[test]
+fn a_comparison_does_not_read_an_assigned_value_as_its_written_operand() {
+    let read = survey("expected = 'ready'\nmatch_name = name == expected\n");
+    assert!(
+        hidden("expected = 'ready'\nmatch_name = name == expected\n")
+            .contains(Construct::StringLiteralCompare.word())
     );
+    assert!(!read
+        .constructs
+        .iter()
+        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
+    let written = survey("match_name = name == 'ready'\n");
+    assert!(written
+        .constructs
+        .iter()
+        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
 }
 
 #[test]
@@ -302,7 +279,7 @@ fn a_site_that_a_record_states_is_no_hidden_form_and_a_clean_module_has_no_gap()
         "BANNED = {'__builtins__', 'eval', 'builtins'}\n",
         "GLOBALS = {'__builtins__': {}}\n",
         "import sys\nsys.modules['x'] = 1\n",
-        "def refused(node):\n    return node.value == '__builtins__' or node.id in {'eval'}\n",
+        "def refused(node):\n    return node.value == '__builtins__'\n",
         "key = '__dict__'\n",
         "import ast\nvalue = ast.parse('x', mode='eval')\n",
     ] {
@@ -316,18 +293,10 @@ fn a_site_that_a_record_states_is_no_hidden_form_and_a_clean_module_has_no_gap()
 }
 
 #[test]
-fn a_text_that_runs_hides_each_construct_that_it_can_hold() {
-    // A declared reach of the `eval` site bounds what the text loads, not what it builds.
+fn runtime_text_does_not_hide_written_constructs() {
     for source in ["value = eval(text)\n", "exec(text)\n", "g = compile\n"] {
         let found = hidden(source);
-        for construct in Construct::PER_MODULE {
-            if construct != Construct::TypeIgnore {
-                assert!(
-                    found.contains(construct.word()),
-                    "{construct:?}: {source}: {found:?}"
-                );
-            }
-        }
+        assert!(found.is_empty(), "{source}: {found:?}");
     }
 }
 

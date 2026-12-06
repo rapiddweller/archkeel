@@ -63,7 +63,7 @@ fn no_level_of_the_explorer_holds_more_boxes_than_stay_readable() {
                 c["label"]
             );
         }
-        // Every real component is still in the tree, and the gap shows on its group.
+        // Every real component is still in the tree without a derived group verdict.
         let all = data["atlas"]["components"].as_array().unwrap();
         let real = all
             .iter()
@@ -71,10 +71,7 @@ fn no_level_of_the_explorer_holds_more_boxes_than_stay_readable() {
             .count();
         assert_eq!(real, size);
         let top: Vec<&Value> = all.iter().filter(|c| c["parent_id"].is_null()).collect();
-        assert!(
-            top.iter().any(|c| c["status"] == "UNKNOWN"),
-            "{size}: no box shows the gap"
-        );
+        assert!(top.iter().all(|c| c.get("status").is_none()), "{size}");
     }
 }
 
@@ -103,52 +100,22 @@ fn architecture_links_to_a_gap_with_no_component() {
         .contains("See <a href=\"#unknown\">Unknown</a> for 1 gap with no component."));
 }
 
-/// The status of each component of the Explorer data, by its id.
-fn statuses(data: &Value) -> Vec<(String, String)> {
-    data["atlas"]["components"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| {
-            (
-                c["id"].as_str().unwrap().to_owned(),
-                c["status"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect()
-}
-
-// AD-606: a gap that no component owns may hold any component, so none shows PASS beside it.
 #[test]
-fn a_gap_that_names_no_owned_module_holds_every_component() {
+fn gaps_do_not_create_component_verdicts() {
     for subjects in [json!([]), json!(["outside.module"])] {
         let mut frame = json!({"status": "UNKNOWN", "topology": components(3, &[(0, 1)]),
             "collection_gaps": [{"kind": "collection_gap", "subjects": subjects, "reason": "macro"}]});
-        let found = statuses(&payload(&document(&frame)));
-        assert_eq!(found.len(), 3);
-        assert!(
-            found.iter().all(|(_, status)| status == "UNKNOWN"),
-            "{found:?}"
-        );
-        // A gap inside one component holds that component only. The run is UNKNOWN, so the other
-        // components show no PASS either; their reason says that no gap of their own holds them
-        // (AD-730).
-        frame["collection_gaps"][0]["subjects"] = json!(["m1"]);
-        let data = payload(&document(&frame));
-        let found = statuses(&data);
-        assert_eq!(found[0].1, "UNKNOWN", "{found:?}");
-        assert_eq!(found[1].1, "UNKNOWN", "{found:?}");
-        let reason = |i: usize| {
-            let at = data["atlas"]["components"][i]["reason_ref"]
-                .as_u64()
-                .unwrap() as usize;
-            data["atlas"]["reference_ids"][at]
-                .as_str()
-                .unwrap()
-                .to_owned()
-        };
-        assert!(reason(0).contains("no gap inside, but the run is not decided"));
-        assert!(reason(1).contains("1 gaps name a module inside"));
+        for scoped in [false, true] {
+            if scoped {
+                frame["collection_gaps"][0]["subjects"] = json!(["m1"]);
+            }
+            let data = payload(&document(&frame));
+            let found = data["atlas"]["components"].as_array().unwrap();
+            assert_eq!(found.len(), 3);
+            assert!(found
+                .iter()
+                .all(|component| component.get("status").is_none()));
+        }
     }
 }
 
@@ -218,6 +185,15 @@ fn a_rule_has_plain_words_for_its_findings() {
         .find(|r| r["plain_one"].as_str().unwrap().contains("other kind"))
         .unwrap();
     assert_eq!(other["plain_many"], "findings of other kind");
+}
+
+#[test]
+fn an_obsolete_declaration_is_not_a_rule_verdict() {
+    let frame = json!({"status": "PASS", "topology": components(2, &[]),
+        "rules": {"ALLOW": ["allowed_dependency", "DECLARATION"]}});
+    let data = payload(&document(&frame));
+    let rules = data["atlas"]["rule_assessments"].as_array().unwrap();
+    assert!(rules.is_empty());
 }
 
 // #1441: a component that is also a layer shows its own contract facts; the box of a layer that

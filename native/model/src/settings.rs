@@ -33,8 +33,6 @@ use std::sync::Arc;
 
 use archkeel_contract::BudgetName;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
-use archkeel_facts::envelope::{Facts, TypeReach};
-use archkeel_facts::type_reach::Config;
 
 use crate::ownership::in_scope;
 use crate::reason::Refusal;
@@ -54,7 +52,6 @@ pub struct Settings {
     contract_source: Option<ContractSource>,
     roots: Option<Vec<String>>,
     door_rules: bool,
-    pub(crate) pattern_inputs: std::collections::BTreeMap<String, Option<String>>,
     file_sizes: Arc<FileSizeInventory>,
     /// The declared budgets that a checked baseline compares in this run: each has a value in the file and in the run.
     compared_budgets: Vec<BudgetName>,
@@ -89,7 +86,6 @@ impl Settings {
             contract_source: None,
             roots: None,
             door_rules: false,
-            pattern_inputs: std::collections::BTreeMap::new(),
             file_sizes: Default::default(),
             compared_budgets: Vec::new(),
         }
@@ -104,7 +100,8 @@ impl Settings {
         }
     }
 
-    pub(crate) fn compared_budgets(&self) -> &[BudgetName] {
+    /// The budgets for which the shell supplies a comparison.
+    pub fn compared_budgets(&self) -> &[BudgetName] {
         &self.compared_budgets
     }
 
@@ -115,17 +112,6 @@ impl Settings {
 
     pub(crate) fn door_rules(&self) -> bool {
         self.door_rules && self.producer == Producer::Trusted
-    }
-
-    /// The digests of inputs of window patterns, read by the host from the repository.
-    pub fn with_pattern_inputs(
-        self,
-        pattern_inputs: std::collections::BTreeMap<String, Option<String>>,
-    ) -> Self {
-        Self {
-            pattern_inputs,
-            ..self
-        }
     }
 
     /// The physical line counts read by the host for each file size rule.
@@ -151,7 +137,7 @@ impl Settings {
 
     /// The scan roots, when the shell sent them and they agree with the reply (`Graph::derive`
     /// refuses the settings otherwise).
-    pub(crate) fn roots(&self) -> Option<&[String]> {
+    pub fn roots(&self) -> Option<&[String]> {
         self.roots.as_deref()
     }
 
@@ -162,14 +148,7 @@ impl Settings {
         let Some(roots) = &self.roots else {
             return Ok(());
         };
-        let fits = |(root, label): (&String, &String)| {
-            // A root with `*` could read as a label of another root, so it is refused.
-            !root.is_empty()
-                && !root.contains(['\0', '*'])
-                && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
-        };
-        // One root for each label: the reply bounds the number of roots.
-        if roots.len() != scope.len() || !roots.iter().zip(scope).all(fits) {
+        if !archkeel_facts::request::Scope::matches_labels(roots, scope) {
             return Err(Refusal::ScanRoots);
         }
         Ok(())
@@ -278,51 +257,6 @@ impl Settings {
             Err(Refusal::OutsideNamespace(module.to_owned()))
         }
     }
-}
-
-/// The provenance of the type-reach facts of a reply, refused by name unless it is complete (AD-1116): a
-/// rustc text, a target, two SHA-256 hashes, each configuration of the matrix and at least one member.
-pub(crate) fn check_reach(facts: &Facts) -> Result<(), Refusal> {
-    facts.type_reach.as_ref().map_or(Ok(()), provenance)
-}
-
-fn provenance(fact: &TypeReach) -> Result<(), Refusal> {
-    let sha = |text: &str| text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit());
-    if !fact.rustc.starts_with("rustc ") {
-        return Err(Refusal::TypeReach("no rustc version text"));
-    }
-    if fact.target_triple.is_empty() {
-        return Err(Refusal::TypeReach("no target triple"));
-    }
-    if !sha(&fact.driver_sha256) || !sha(&fact.cargo_lock_sha256) {
-        return Err(Refusal::TypeReach("a hash that is not a SHA-256"));
-    }
-    if fact.members.is_empty()
-        || fact
-            .members
-            .iter()
-            .any(|dir| !dir.is_empty() && !dir.ends_with('/'))
-    {
-        return Err(Refusal::TypeReach(
-            "no workspace member, or a member that is neither the root nor ends with a slash",
-        ));
-    }
-    if fact
-        .configs
-        .iter()
-        .any(|name| Config::named(name).is_none())
-    {
-        return Err(Refusal::TypeReach(
-            "a configuration that the matrix does not know",
-        ));
-    }
-    let covers = |config: Config| fact.configs.contains(&config.cfg_name());
-    if !archkeel_facts::type_reach::matrix().into_iter().all(covers) {
-        return Err(Refusal::TypeReach(
-            "a matrix that misses a fixed configuration",
-        ));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

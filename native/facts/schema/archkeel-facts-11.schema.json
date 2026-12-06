@@ -380,11 +380,17 @@
           "description": "The package that the import reaches."
         },
         "symbol": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The imported name."
         },
         "binding": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The name that the import binds."
         },
         "symbols_known": {
@@ -915,22 +921,12 @@
           ],
           "description": "The kind of the class."
         },
-        "class_members": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string"
-          },
-          "description": "The names of the members of the class."
-        },
         "declared_in_all": {
           "type": [
             "boolean",
             "null"
           ],
-          "description": "True when `__all__` lists the name."
+          "description": "The names of the members of the class.\nTrue when `__all__` lists the name."
         },
         "decorator_evidence_ids": {
           "type": [
@@ -1045,7 +1041,14 @@
           "description": "The instance members that the class writes."
         },
         "lexical_parent_id": {
-          "type": "string",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "The id of the symbol that holds it in the source text."
         },
         "member_inventories": {
@@ -1099,7 +1102,10 @@
           "description": "The package that holds the module."
         },
         "parent": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The qualified name of the parent symbol."
         },
         "property_members": {
@@ -1203,7 +1209,10 @@
       "additionalProperties": false,
       "properties": {
         "annotation": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The annotation as written."
         },
         "constant": {
@@ -1564,7 +1573,10 @@
           "description": "The kind of the members."
         },
         "reason": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Why the collector does not prove it."
         },
         "schema_version": {
@@ -1738,7 +1750,14 @@
           "description": "The places where the definition is made."
         },
         "lexical_parent_id": {
-          "type": "string",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FactId"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "The id of the symbol that holds it in the source text."
         },
         "method_kind": {
@@ -1807,7 +1826,10 @@
           "description": "True when the collector reads each parameter."
         },
         "parent": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The qualified name of the parent symbol."
         },
         "property_binding": {
@@ -1833,7 +1855,10 @@
           "description": "The parameter that holds the receiver."
         },
         "returns": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The return annotation as written."
         },
         "returns_shape": {
@@ -2119,11 +2144,17 @@
       "additionalProperties": false,
       "properties": {
         "annotation": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The annotation as written."
         },
         "default": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The default value as written."
         },
         "default_known": {
@@ -2808,7 +2839,10 @@
           "description": "The parameters, when the value is a callable type."
         },
         "parent": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The qualified name of the parent symbol."
         },
         "qualified_name": {
@@ -3196,7 +3230,10 @@
           "description": "The ids of the evidence records that back the value."
         },
         "keyword": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The keyword of the argument, when it has one."
         },
         "kind": {
@@ -3204,7 +3241,10 @@
           "description": "The kind of the value, as a closed word."
         },
         "value": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The argument as written."
         },
         "value_kind": {
@@ -3414,7 +3454,10 @@
           "description": "The evidence of the condition."
         },
         "condition_value": {
-          "type": "boolean",
+          "type": [
+            "boolean",
+            "null"
+          ],
           "description": "The value of the condition, when the collector proves it."
         },
         "effect_binding_evidence_ids": {
@@ -3439,7 +3482,10 @@
           "description": "The evidence of the path to the effect."
         },
         "unknown_reason": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Why the condition is not proven."
         }
       },
@@ -3484,7 +3530,10 @@
       "additionalProperties": false,
       "properties": {
         "annotation": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The annotation as written."
         },
         "definition_contexts": {
@@ -4912,11 +4961,17 @@
           "description": "The proof of the value."
         },
         "subject": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The subject of the operand."
         },
         "value": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "int64",
           "description": "The value as written."
         }
@@ -5553,6 +5608,47 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "runtime_site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The exact runtime site, when the collector can identify it."
+        },
+        "runtime_site_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeSiteKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The typed runtime window kind of the site."
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasonCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The closed code of the reason."
+        },
+        "runtime_hazard": {
+          "type": "boolean",
+          "description": "A linked collector observed a runtime hazard at this site."
+        },
+        "window_inventory_incomplete": {
+          "type": "boolean",
+          "description": "The gap can hide a runtime window."
+        },
         "reason": {
           "type": [
             "string",
@@ -5681,6 +5777,215 @@
         }
       },
       "description": "An UNKNOWN gap of the coverage or of the `unknowns` section."
+    },
+    "RuntimeSite": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The repository-relative path."
+        },
+        "caller": {
+          "type": "string",
+          "description": "The enclosing callable or source module that owns the site."
+        },
+        "witness": {
+          "$ref": "#/$defs/RuntimeWitness",
+          "description": "The measured effect of the site."
+        },
+        "ambiguous": {
+          "type": "boolean",
+          "description": "More than one observed source site has this operation anchor."
+        }
+      },
+      "required": [
+        "path",
+        "caller",
+        "witness"
+      ],
+      "description": "Identity and source witness for a runtime site."
+    },
+    "RuntimeWitness": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "exact_operation": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor of the observed operation.",
+                  "type": "string"
+                },
+                "digest": {
+                  "description": "The digest of the normalized operation.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "anchor",
+                "digest"
+              ]
+            }
+          },
+          "required": [
+            "exact_operation"
+          ],
+          "additionalProperties": false,
+          "description": "One observed operation. Its witness says nothing about a run-time target."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "python_writer": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor of the writer.",
+                  "type": "string"
+                },
+                "statement": {
+                  "description": "The token-normalized statement at the writer.",
+                  "type": "string"
+                },
+                "modules": {
+                  "description": "The sorted unique modules whose symbols the writer can change.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "anchor",
+                "statement",
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "python_writer"
+          ],
+          "additionalProperties": false,
+          "description": "One observed Python writer and the modules it names, if known."
+        }
+      ],
+      "description": "A typed fact that identifies a runtime effect."
+    },
+    "RuntimeSiteKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "A run-time loader with no proved fixed target."
+        },
+        {
+          "type": "string",
+          "const": "python_runtime",
+          "description": "A Python run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "typescript_runtime",
+          "description": "A TypeScript run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "dart_mirror",
+          "description": "A Dart mirror operation."
+        },
+        {
+          "type": "string",
+          "const": "dart_isolate",
+          "description": "A Dart isolate operation."
+        },
+        {
+          "type": "string",
+          "const": "rust_dispatch",
+          "description": "A compiler-observed Rust indirect call or callback handover."
+        },
+        {
+          "type": "string",
+          "const": "python_import_system",
+          "description": "A Python runtime effect."
+        },
+        {
+          "type": "string",
+          "const": "python_writer",
+          "description": "A written Python module namespace change."
+        },
+        {
+          "type": "string",
+          "const": "typescript_outside_script",
+          "description": "A TypeScript outside-script global write."
+        }
+      ],
+      "description": "The runtime window kind stated by the collector."
+    },
+    "ReasonCode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "syntax_error",
+          "description": "The parser cannot read a construct of the file."
+        },
+        {
+          "type": "string",
+          "const": "analyzer_exception",
+          "description": "The analyzer stopped on the file with an exception (`ExceptionGap`)."
+        },
+        {
+          "type": "string",
+          "const": "unreadable_source",
+          "description": "The file cannot be read, or it is over the size limit."
+        },
+        {
+          "type": "string",
+          "const": "no_module_identity",
+          "description": "The path of the file gives no module identity."
+        },
+        {
+          "type": "string",
+          "const": "unresolved_module",
+          "description": "The specifier resolves to no file and no package."
+        },
+        {
+          "type": "string",
+          "const": "computed_specifier",
+          "description": "The specifier is computed, so it cannot be resolved."
+        },
+        {
+          "type": "string",
+          "const": "unobserved_setting",
+          "description": "A setting that decides resolution is not observed."
+        },
+        {
+          "type": "string",
+          "const": "unobserved_package_metadata",
+          "description": "Package metadata that decides resolution is not observed."
+        },
+        {
+          "type": "string",
+          "const": "unproven_runtime_target",
+          "description": "The file that the runtime loads is not proven."
+        },
+        {
+          "type": "string",
+          "const": "unproven_require",
+          "description": "A `require` call is shadowed or not proven."
+        },
+        {
+          "type": "string",
+          "const": "outside_scope",
+          "description": "The target is outside the selected source scope, or it is an excluded test source."
+        },
+        {
+          "type": "string",
+          "const": "not_examined",
+          "description": "The collector does not examine this kind of dependency, for example script globals."
+        }
+      ],
+      "description": "Why a fact is UNKNOWN. One code covers one cause; the message names the file or the value."
     },
     "ResolutionDimension": {
       "oneOf": [
@@ -6231,71 +6536,6 @@
         }
       ],
       "description": "The kind of a record. The section of the record decides its data type (`sections`).\n`ExceptionGap` replaces the open kind of protocol 9: there, the kind of an analyzer failure\nis the name of the exception class (`SyntaxError`). The name is a field of the record."
-    },
-    "ReasonCode": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "syntax_error",
-          "description": "The parser cannot read a construct of the file."
-        },
-        {
-          "type": "string",
-          "const": "analyzer_exception",
-          "description": "The analyzer stopped on the file with an exception (`ExceptionGap`)."
-        },
-        {
-          "type": "string",
-          "const": "unreadable_source",
-          "description": "The file cannot be read, or it is over the size limit."
-        },
-        {
-          "type": "string",
-          "const": "no_module_identity",
-          "description": "The path of the file gives no module identity."
-        },
-        {
-          "type": "string",
-          "const": "unresolved_module",
-          "description": "The specifier resolves to no file and no package."
-        },
-        {
-          "type": "string",
-          "const": "computed_specifier",
-          "description": "The specifier is computed, so it cannot be resolved."
-        },
-        {
-          "type": "string",
-          "const": "unobserved_setting",
-          "description": "A setting that decides resolution is not observed."
-        },
-        {
-          "type": "string",
-          "const": "unobserved_package_metadata",
-          "description": "Package metadata that decides resolution is not observed."
-        },
-        {
-          "type": "string",
-          "const": "unproven_runtime_target",
-          "description": "The file that the runtime loads is not proven."
-        },
-        {
-          "type": "string",
-          "const": "unproven_require",
-          "description": "A `require` call is shadowed or not proven."
-        },
-        {
-          "type": "string",
-          "const": "outside_scope",
-          "description": "The target is outside the selected source scope, or it is an excluded test source."
-        },
-        {
-          "type": "string",
-          "const": "not_examined",
-          "description": "The collector does not examine this kind of dependency, for example script globals."
-        }
-      ],
-      "description": "Why a fact is UNKNOWN. One code covers one cause; the message names the file or the value."
     },
     "Runtime": {
       "type": "object",

@@ -4,7 +4,6 @@
     {
       "id": "article-http",
       "label": "Article and comment HTTP contracts",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.article.article_x2e_controller_x2e_ts",
@@ -50,7 +49,6 @@
     {
       "id": "article-service",
       "label": "Article application service",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.article.article_x2e_service_x2e_ts"
@@ -104,7 +102,6 @@
     {
       "id": "article-model",
       "label": "Article and comment models",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.article.article_x2e_entity_x2e_ts",
@@ -127,7 +124,6 @@
     {
       "id": "article-module",
       "label": "Article module wiring",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.article.article_x2e_module_x2e_ts"

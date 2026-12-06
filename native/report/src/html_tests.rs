@@ -10,8 +10,7 @@ use super::markup::escape;
 use super::*;
 
 fn document(frame: &Value) -> String {
-    let rendered = render(frame.as_object().unwrap()).unwrap();
-    rendered["document"].as_str().unwrap().to_owned()
+    render(frame.as_object().unwrap()).document
 }
 
 #[test]

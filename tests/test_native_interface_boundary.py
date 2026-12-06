@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from core_support import EMPTY_GRAPH
 from rust_repository import repository
+from test_cli_core_only_scan import command
 
 
 def scan(
@@ -92,7 +93,8 @@ def scan(
 def run_core(built: Path, root: Path) -> dict[str, Any]:
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     request = {
-        "protocol": "archkeel-core-scan-1",
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
         "root": str(root),
         "config": "archkeel.toml",
         "git_head": head,
@@ -106,7 +108,7 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         check=False,
     )
     assert done.returncode in (0, 3), done.stderr
-    frame = json.loads(done.stdout)
+    frame = json.loads(done.stdout)["frame"]
     assert "INTERFACE" in frame["rules"], frame
     return frame
 
@@ -118,7 +120,7 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         ('import "./api";', "app.api", None, "PASS"),
         ('import "./impl";', "app.api", "app.client", "PASS"),
         ('import { _private } from "./api";', "app.api", None, "FAIL"),
-        ('import { Published } from "./api";', "app.api:Other", None, "FAIL"),
+        ('import { Published } from "./api";', "app.impl", None, "FAIL"),
         ('import "./impl";', "app.api", None, "FAIL"),
         ('import "./impl";', "app.api", "app.other", "FAIL"),
         ('import { Secret } from "./impl";', "app.api", "app.client", "FAIL"),
@@ -129,6 +131,23 @@ def test_direct_imports_and_exact_module_object_grants(
 ) -> None:
     frame = scan(built, tmp_path, source, public=public, grant=grant)
     assert frame["rules"]["INTERFACE"][1] == expected, frame
+
+
+@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
+def test_typescript_unpublished_provider_fails(
+    built: Path, tmp_path: Path, publication: list[str] | None
+) -> None:
+    scan(built, tmp_path, 'import { Published } from "./api";')
+    path = tmp_path / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    provider = contract["components"][1]
+    if publication is None:
+        provider.pop("public")
+    else:
+        provider["public"] = publication
+    path.write_text(json.dumps(contract))
+    frame = run_core(built, tmp_path)
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
 
 
 @pytest.mark.parametrize(
@@ -157,24 +176,24 @@ def test_an_unproved_crossing_never_passes(built: Path, tmp_path: Path, source: 
         "export class Published {} export namespace Published {}",
     ],
 )
-def test_a_public_barrel_needs_a_witness(built: Path, tmp_path: Path, publication: str) -> None:
+def test_a_public_barrel_publishes_what_it_writes(
+    built: Path, tmp_path: Path, publication: str
+) -> None:
+    # AD-2390: an export statement is import-level syntax. The re-export is a door inside the
+    # component of the barrel; the client crosses only through the public module.
     scan(built, tmp_path, 'import { Published } from "./api";')
     (tmp_path / "src/api.ts").write_text(publication)
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] != "PASS", frame
-    assert "unread import binding" in json.dumps(frame), frame
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert "unread import binding" not in json.dumps(frame), frame
 
 
-def test_a_hold_names_the_import_and_its_form(built: Path, tmp_path: Path) -> None:
+def test_an_export_star_holds_nothing_beside_a_public_import(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
     (tmp_path / "src/api.ts").write_text('export * from "./impl";')
     frame = run_core(built, tmp_path)
-    assert frame["explained"]["INTERFACE"] == (
-        "incomplete scope: interface_boundary: unread import binding: 1 import: "
-        "app.src.client_x2e_ts -> app.src.api_x2e_ts:Published (unread import binding)"
-    ), frame
-    # The key of the baseline stays the gap word: it holds no import.
-    assert "INTERFACE" in frame["unknown_kinds"], frame
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert "INTERFACE" not in frame["unknown_kinds"], frame
 
 
 def test_fail_retains_import_evidence_beside_a_gap(built: Path, tmp_path: Path) -> None:
@@ -288,27 +307,64 @@ def test_a_path_alias_does_not_publish_a_private_name(built: Path, tmp_path: Pat
 
 
 @pytest.mark.parametrize(
-    ("implementation", "source"),
+    ("implementation", "source", "expected"),
     [
+        # A module object of `impl` is a door to its whole export set; the grant covers it.
+        # `import x = require("m")` is a declaration, a written door like `import ... from`.
         (
             "const hidden = { Secret: 1 }; export = hidden;",
             'import hidden = require("./impl"); hidden.Secret;',
+            "PASS",
         ),
-        ("export class Secret {} export namespace Secret {}", 'import { Secret } from "./impl";'),
+        # A named import is a symbol door; a module-object grant never covers it.
+        (
+            "export class Secret {} export namespace Secret {}",
+            'import { Secret } from "./impl";',
+            "FAIL",
+        ),
     ],
 )
-def test_an_unproved_export_cannot_use_a_module_object_grant(
-    built: Path, tmp_path: Path, implementation: str, source: str
+def test_a_module_object_grant_covers_only_the_module_object(
+    built: Path, tmp_path: Path, implementation: str, source: str, expected: str
 ) -> None:
     scan(built, tmp_path, source, grant="app.client")
     (tmp_path / "src/impl.ts").write_text(implementation)
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "unread import binding" in frame["explained"]["INTERFACE"], frame
+    assert frame["rules"]["INTERFACE"][1] == expected, frame
+    assert "unread import binding" not in json.dumps(frame), frame
 
 
-def test_a_symbol_selector_cannot_hide_a_forbidden_side_effect_import(
+def test_import_equals_to_a_private_component_fails_without_a_grant(
     built: Path, tmp_path: Path
+) -> None:
+    frame = scan(built, tmp_path, 'import hidden = require("./impl"); hidden.Secret;')
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+
+
+def test_import_equals_to_a_forbidden_component_fails(built: Path, tmp_path: Path) -> None:
+    scan(built, tmp_path, 'import hidden = require("./impl");', grant="app.client")
+    path = tmp_path / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    grant = contract["rules"][0].pop("module_object_grants")
+    contract["rules"].append(
+        {
+            **contract["rules"][0],
+            "id": "FORBID",
+            "kind": "forbidden_dependency",
+            "source": "app.src.client_x2e_ts",
+            "target": "app.src.impl_x2e_ts",
+            "include_type_checking": True,
+        }
+    )
+    contract["rules"][0]["module_object_grants"] = grant
+    path.write_text(json.dumps(contract))
+    frame = run_core(built, tmp_path)
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert frame["rules"]["FORBID"][1] == "FAIL", frame
+
+
+def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_is_refused(
+    built: Path, release_core: Path, tmp_path: Path
 ) -> None:
     scan(built, tmp_path, 'import "./impl"; import { Published } from "./api";')
     path = tmp_path / "architecture-contract.json"
@@ -321,19 +377,27 @@ def test_a_symbol_selector_cannot_hide_a_forbidden_side_effect_import(
         "target": "app.src.impl_x2e_ts",
         "include_type_checking": True,
     }
-    contract["rules"].extend([forbidden, {**forbidden, "id": "SYMBOL", "target_symbol": "Secret"}])
+    contract["rules"].append(forbidden)
     path.write_text(json.dumps(contract))
     frame = run_core(built, tmp_path)
     assert frame["scope"] == "complete", frame
-    assert frame["rules"]["SYMBOL"][1] == "PASS", frame
     assert frame["rules"]["FORBID"][1] == "FAIL", frame
     assert frame["status"] == "FAIL", frame
+    # AD-2390: a rule that needs a symbol fact is refused at load, so it cannot hide the import.
+    contract["rules"].append({**forbidden, "id": "SYMBOL", "target_symbol": "Secret"})
+    path.write_text(json.dumps(contract))
+    # The shell maps the refusal of the one capability check to exit 2, as for Rust and Dart.
+    done = command(release_core, tmp_path, "--json")
+    assert done.returncode == 2, done.stdout
+    assert "TypeScript is supported at import level in 5.0" in done.stdout, done.stdout
+    assert "SYMBOL" in done.stdout, done.stdout
 
 
 def test_rust_decides_the_rule_and_names_a_component_without_public(
-    built: Path, tmp_path: Path
+    built: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = repository(tmp_path / "project", built / "archkeel-core")
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    root = repository(tmp_path / "project", built / "archkeel-core", type_reach=True)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["rules"] = [
@@ -348,18 +412,56 @@ def test_rust_decides_the_rule_and_names_a_component_without_public(
     path.write_text(json.dumps(contract))
     (root / "p").write_text(EMPTY_GRAPH)
     frame = run_core(built, root)
-    # AD-604: the Rust collector states its publication surface, so the rule is decided. A
-    # component without `public` is no subject; the hygiene names it and holds the run.
-    # AD-1048: no component declares `public`, so the rule examines nothing: UNKNOWN, not PASS.
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "interface.undeclared" in json.dumps(frame), frame
-    assert frame["status"] != "PASS", frame
+    # AD-2260 rule 4: a component without `public` publishes nothing to its callers.
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+    details = frame["details"]["INTERFACE"]
+    assert any(row["target"] == "native.base_crate:make" for row in details), details
+
+
+@pytest.mark.parametrize(
+    ("publication", "crossing", "expected"),
+    [
+        (None, True, "FAIL"),
+        ([], True, "FAIL"),
+        (None, False, "PASS"),
+        ([], False, "PASS"),
+        (["native.base_crate:make"], True, "PASS"),
+    ],
+)
+def test_rust_publication_controls(
+    built: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    publication: list[str] | None,
+    crossing: bool,
+    expected: str,
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    files = {} if crossing else {"crates/app/src/lib.rs": "pub fn run() {}\n"}
+    root = repository(tmp_path / "project", built / "archkeel-core", files=files, type_reach=True)
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["rules"] = [
+        {
+            "id": "INTERFACE",
+            "kind": "interface_boundary",
+            "rationale": "Use the public interface.",
+            "provenance": ["p"],
+            "decided_by": "architect",
+        }
+    ]
+    if publication is not None:
+        contract["components"][0]["public"] = publication
+    path.write_text(json.dumps(contract))
+    (root / "p").write_text(EMPTY_GRAPH)
+    frame = run_core(built, root)
+    assert frame["rules"]["INTERFACE"][1] == expected, frame
 
 
 @pytest.mark.parametrize(
     "case", ["no_public", "same_component", "unowned_source", "unowned_target"]
 )
-def test_non_subject_imports_do_not_fail(built: Path, tmp_path: Path, case: str) -> None:
+def test_unpublished_and_non_subject_imports(built: Path, tmp_path: Path, case: str) -> None:
     scan(built, tmp_path, 'import "./impl";')
     path = tmp_path / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -374,8 +476,7 @@ def test_non_subject_imports_do_not_fail(built: Path, tmp_path: Path, case: str)
     else:
         contract["components"] = [client]
     path.write_text(json.dumps(contract))
-    # AD-1048: with no `public` entry anywhere the rule examines nothing.
-    expected = "PASS" if case == "same_component" else "UNKNOWN"
+    expected = {"no_public": "FAIL", "same_component": "PASS"}.get(case, "UNKNOWN")
     assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == expected
 
 

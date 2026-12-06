@@ -80,6 +80,9 @@ record!(
         item_kinds: Vec<PublicItemKind>,
         /// The items that a consumer outside the scan uses, each with its reason.
         external_users: Vec<ExternalUser>,
+        /// Whether the source states the external users list.
+        #[serde(skip)]
+        external_users_present: bool,
     }
 );
 
@@ -119,6 +122,7 @@ pub(crate) fn unused_public(raw: &Json, label: &str) -> Parsed<UnusedPublic> {
         source: nonempty_field(item, "source", label)?,
         item_kinds,
         external_users,
+        external_users_present: crate::json::has(item, "external_users"),
     })
 }
 

@@ -4,7 +4,22 @@
 
 //! Evaluated violations with stable identities and evidence.
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Import, Module, ModuleId, UnassignedModule};
+use archkeel_model::{Import, Module, ModuleId, Reason};
+
+#[derive(Default)]
+pub(crate) struct Check {
+    pub(crate) violations: Vec<Violation>,
+    pub(crate) holds: Vec<Reason>,
+}
+
+impl From<Vec<Violation>> for Check {
+    fn from(violations: Vec<Violation>) -> Self {
+        Self {
+            violations,
+            holds: Vec::new(),
+        }
+    }
+}
 
 /// One violation of a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,10 +136,6 @@ pub enum Violation {
     Cycle(Box<Cyclic>),
     /// A forbidden construct, with the original observation's identity and evidence.
     Construct(Box<ConstructViolation>),
-    /// `boundary_types`: a written type of a public position that breaks the rule (AD-550).
-    BoundaryType(Box<BoundaryViolation>),
-    /// A selected member does not name the canonical protocol.
-    ProtocolDeclaration(Box<BoundaryViolation>),
     /// An import outside the target component's public interface.
     PrivateImport {
         /// The id of the violation record.
@@ -145,40 +156,6 @@ pub enum Violation {
     Publication(Box<Published>),
     /// `unused_public`: a public item that no other component uses (AD-670).
     UnusedPublic(Box<UnusedItem>),
-    /// A proven class declared outside the permitted modules.
-    SymbolPlacement(Box<crate::placement_row::PlacedClass>),
-    /// A proved function call outside its permitted scope.
-    CallOwner {
-        /// The identity of the violation.
-        id: String,
-        /// The rule that prohibits the call.
-        rule: String,
-        /// The identity of the call fact.
-        fact: String,
-        /// The lexical scope of the call.
-        source: String,
-        /// The exact target of the call.
-        target: String,
-        /// The source evidence of the call.
-        evidence: Vec<String>,
-    },
-    /// A written literal bound to a restricted formal.
-    ForbiddenArgument {
-        /// The identity of the violation.
-        id: String,
-        /// The rule that prohibits the call.
-        rule: String,
-        /// The identity of the call fact.
-        fact: String,
-        /// The lexical scope of the call.
-        source: String,
-        /// The exact target of the call.
-        target: String,
-        /// The selected formal parameter.
-        parameter: String,
-        /// The source evidence of the call.
-        evidence: Vec<String>,
-    },
 }
 
 /// A public item that no other component uses (AD-670).
@@ -194,6 +171,8 @@ pub struct UnusedItem {
     pub name: String,
     /// The kind of the item, as the symbol facts name it.
     pub kind: &'static str,
+    /// The original symbol fact.
+    pub fact_id: String,
     /// The evidence rows of its definition.
     pub evidence: Vec<String>,
 }
@@ -211,27 +190,6 @@ pub struct Published {
     pub name: String,
     /// The component that publishes it.
     pub component: String,
-}
-
-/// The record of one position that breaks `boundary_types` (AD-550).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BoundaryViolation {
-    /// The id of the violation record.
-    pub id: String,
-    /// The id of the rule that the violation breaks.
-    pub rule: String,
-    /// `<facade name>:<position>`.
-    pub subject: String,
-    /// The qualified name of the symbol.
-    pub qualified_name: String,
-    /// The parameter name, or `return`.
-    pub position: String,
-    /// The written type.
-    pub text: String,
-    /// One reason for each leaf that breaks the rule.
-    pub reasons: Vec<String>,
-    /// The evidence rows that back the violation.
-    pub evidence: Vec<String>,
 }
 
 /// The row data of a forbidden construct, without a verdict or a scope claim.
@@ -276,6 +234,41 @@ pub struct Cyclic {
     /// One closed path through the members, in order (AD-484): empty only when the members have
     /// no closed path of imports.
     pub path: Vec<CycleStep>,
+}
+
+/// What supports a cycle's cited closed path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EvidenceOrigin {
+    /// Each hop has an observed import.
+    Observed,
+    /// At least one hop needs a declared possible import.
+    Declared,
+    /// The cited path is absent, open, or lacks source evidence.
+    Unspecified,
+}
+
+impl Cyclic {
+    /// Classify the cited proof independently of the verdict.
+    pub fn evidence_origin(&self) -> EvidenceOrigin {
+        let closed = self
+            .path
+            .first()
+            .zip(self.path.last())
+            .is_some_and(|(first, last)| first.from == last.to)
+            && self.path.windows(2).all(|pair| pair[0].to == pair[1].from);
+        if !closed
+            || self
+                .path
+                .iter()
+                .any(|step| step.imports.is_empty() || step.evidence.is_empty())
+        {
+            EvidenceOrigin::Unspecified
+        } else if self.path.iter().any(|step| step.possible) {
+            EvidenceOrigin::Declared
+        } else {
+            EvidenceOrigin::Observed
+        }
+    }
 }
 
 /// One step of the path of a cycle: two members and the imports that make the step.
@@ -333,6 +326,10 @@ pub struct Cited {
     pub source_module: String,
     /// The module that the import reaches.
     pub target_module: String,
+    /// The contract ID assigned to the source module in the evaluated model.
+    pub source_component: Option<String>,
+    /// The contract ID assigned to the target module in the evaluated model.
+    pub target_component: Option<String>,
     /// The evidence rows that back the violation.
     pub evidence: Vec<String>,
 }
@@ -346,6 +343,8 @@ impl Cited {
             import: import.id().to_owned(),
             source_module: import.source_module().to_owned(),
             target_module: import.target_module().to_owned(),
+            source_component: None,
+            target_component: None,
             evidence: import.evidence().to_vec(),
         };
         (id, rule.to_owned(), cited)
@@ -360,15 +359,17 @@ impl Violation {
             false => "undeclared component dependency",
         }
     }
-    pub(crate) fn unassigned(rule: &str, source: &str, row: UnassignedModule<'_>) -> Self {
+    pub(crate) fn unassigned(rule: &str, source: &str, module: ModuleId, row: &Module) -> Self {
+        // Keep the existing finding ID when its citation uses the original file record.
+        let subject = stable_id("MOD", &[Part::Text(row.name())]);
         Violation::Unassigned {
-            id: stable_id("VIO", &[Part::Text(rule), Part::Text(row.fact_id)]),
+            id: stable_id("VIO", &[Part::Text(rule), Part::Text(&subject)]),
             rule: rule.to_owned(),
             source: source.to_owned(),
-            module: row.module,
-            name: row.name.to_owned(),
-            fact_id: row.fact_id.to_owned(),
-            evidence: row.evidence.to_owned(),
+            module,
+            name: row.name().to_owned(),
+            fact_id: row.fact_id().to_owned(),
+            evidence: row.evidence().to_owned(),
         }
     }
 
@@ -482,19 +483,13 @@ impl Violation {
             | Violation::Forbidden { id, rule, .. }
             | Violation::Peer { id, rule, .. }
             | Violation::Unrequired { id, rule, .. }
-            | Violation::PrivateImport { id, rule, .. }
-            | Violation::CallOwner { id, rule, .. }
-            | Violation::ForbiddenArgument { id, rule, .. } => [id, rule],
+            | Violation::PrivateImport { id, rule, .. } => [id, rule],
             Violation::FileSize(row) => [&row.id, &row.rule],
             Violation::Publication(found) => [&found.id, &found.rule],
             Violation::OuterLayer(layered) => [&layered.id, &layered.rule],
             Violation::Cycle(cyclic) => [&cyclic.id, &cyclic.rule],
             Violation::Construct(row) => [&row.id, &row.rule],
-            Violation::BoundaryType(row) | Violation::ProtocolDeclaration(row) => {
-                [&row.id, &row.rule]
-            }
             Violation::UnusedPublic(row) => [&row.id, &row.rule],
-            Violation::SymbolPlacement(row) => [&row.id, &row.rule],
         }
     }
 }

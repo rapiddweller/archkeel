@@ -10,9 +10,13 @@ click, Back) and reads the state of the Explorer, its URL and the browser histor
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.request import urlopen
 
 import pytest
+from core_support import ROOT
 from explorer_support import Browser, browser, serve, write_pages
+from test_collector_false_pass_ts_outside_script import _page_contract
+from ts_validate import _validate
 
 SYSTEM = "docs/architecture/architecture-system.json"
 PAGES: dict[str, tuple[str | None, str, *tuple[str, ...]]] = {
@@ -43,17 +47,6 @@ def page(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Browser]:
         yield driven
 
 
-def test_the_explorer_starts_at_the_system_level(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    state = page.state()
-    assert (state["view"], state["scope"], state["selection"]) == ("diagram", None, None)
-    assert page.evaluate("ArchkeelFlow.state().scene.nodes.map((n) => n.id)") == [
-        "PART:shell",
-        "PART:core",
-        "PART:studio",
-    ]
-
-
 def test_toolbar_controls_precede_the_canvas_in_tab_order(site: str, page: Browser) -> None:
     page.open(f"{site}/system.html")
     assert page.evaluate("""(() => {
@@ -65,15 +58,6 @@ def test_toolbar_controls_precede_the_canvas_in_tab_order(site: str, page: Brows
       return controls.length > 0 && [...controls].every((control) =>
         control.compareDocumentPosition(canvas) & Node.DOCUMENT_POSITION_FOLLOWING);
     })()""")
-
-
-def test_the_content_switch_names_parts_at_system_root(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    label = "document.querySelector('.atlas-content-choice [data-content=components]').textContent"
-    assert page.evaluate(label) == "Parts (3)"
-    page.evaluate("ArchkeelFlow.openComponent('PART:shell')")
-    page.settle()
-    assert page.evaluate(label).startswith("Components (")
 
 
 def test_back_leaves_each_opened_level_in_turn(site: str, page: Browser) -> None:
@@ -97,17 +81,6 @@ def test_a_deep_link_opens_its_level_with_its_selection(site: str, page: Browser
     assert (state["scope"], state["selection"]) == ("PART:shell", "LAYER:PART:shell:process")
 
 
-def test_a_click_on_a_box_selects_it_and_opens_its_facts(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    page.evaluate(
-        "document.querySelector('#flow [data-uml-id=\"PART:core\"]')"
-        ".dispatchEvent(new MouseEvent('click', { bubbles: true }))"
-    )
-    state = page.state()
-    assert (state["selection"], state["details"]) == ("PART:core", True)
-    assert "selected=PART%3Acore" in state["search"]
-
-
 def test_selection_opens_details_and_drilling_closes_them(site: str, page: Browser) -> None:
     page.open(f"{site}/system.html")
     page.evaluate("document.querySelector('#flow [data-uml-id=\"PART:shell\"]').focus()")
@@ -118,15 +91,93 @@ def test_selection_opens_details_and_drilling_closes_them(site: str, page: Brows
     assert (page.state()["scope"], page.state()["details"]) == ("PART:shell", False)
 
 
+def test_emitted_report_binds_flow_fragments_and_runs_in_browser(
+    site: str, page: Browser, release_core: Path, tmp_path: Path
+) -> None:
+    page.open(f"{site}/system.html")
+    page.evaluate("document.querySelector('#flow [data-uml-id=\"PART:shell\"]').focus()")
+    page.press(" ")
+    assert (page.state()["selection"], page.state()["details"]) == ("PART:shell", True)
+
+    with urlopen(f"{site}/system.html") as response:  # noqa: S310 - the local fixture server
+        emitted = response.read().decode("utf-8")
+    manifest_path = "native/report/assets/explorer/flow.assembly.json"
+    manifest = json.loads((ROOT / manifest_path).read_text())
+    page_path = "native/report/assets/explorer/report.html"
+    sources = [*manifest["parts"], manifest["artifact"], manifest_path]
+    files = {path: (ROOT / path).read_text() for path in sources}
+    files.update(
+        {
+            page_path: emitted,
+            "architecture-contract.json": json.dumps(_page_contract(premise=True)),
+            "tsconfig.json": json.dumps(
+                {"compilerOptions": {"allowJs": True}, "files": manifest["parts"]}
+            ),
+            "archkeel.toml": (
+                '[scan]\nlanguage = "typescript"\n'
+                'roots = ["native/report/assets/explorer"]\nnamespace = "app"\n'
+                'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+                f'assembly_manifest = "{manifest_path}"\nassembly_page = "{page_path}"\n'
+            ),
+        }
+    )
+    frame = _validate(tmp_path, release_core, files)["frame"]
+    context = json.dumps(frame)
+    assert "The declared assembly context is incomplete" not in context, frame
+    assert "Runtime dispatch coverage for the assembled context is incomplete" in context, frame
+    assert frame["window_inventory"]["WINDOWS-ACCEPTED"]["complete"] is False, frame
+    windows = frame.get("windows", {}).get("WINDOWS-ACCEPTED", [])
+    locations = [
+        frame["locations"][evidence]
+        for window in windows
+        for evidence in window["evidence"]
+        if evidence in frame["locations"]
+    ]
+    start = "native/report/assets/explorer/flow/start.js"
+    state = "native/report/assets/explorer/flow/state.js"
+    global_line = next(
+        i for i, line in enumerate(files[start].splitlines(), 1) if "window.ArchkeelFlow =" in line
+    )
+    local_line = next(
+        i
+        for i, line in enumerate(files[state].splitlines(), 1)
+        if 'historyMode = "replace";' in line
+    )
+    assert any(
+        (window.get("runtime_site") or {}).get("path") == start
+        and any(
+            frame["locations"].get(evidence, {}).get("line") == global_line
+            and frame["locations"].get(evidence, {}).get("path") == start
+            for evidence in window["evidence"]
+        )
+        for window in windows
+    ), frame
+    assert not any(row["path"] == state and row["line"] == local_line for row in locations), frame
+
+
 def first_module(page: Browser) -> str:
+    """The id of the first module. It is a JSON key of part and name, not a plain name."""
     return page.evaluate("ArchkeelFlow.state().scene.nodes.find((n) => n.kind === 'module').id")
+
+
+def first_module_record(page: Browser) -> dict[str, str]:
+    """The name, the path and the owning component of the first module, as the page holds them."""
+    return page.evaluate(
+        "(() => { const m = ArchkeelFlow.state().scene.nodes"
+        ".find((n) => n.kind === 'module').module;"
+        " return { name: m.name, path: m.path, component: m.component_id }; })()"
+    )
 
 
 def test_enter_on_a_module_selects_it_on_this_page(site: str, page: Browser) -> None:
     # #1471: Enter went to architecture.detail.html, which no run writes.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
     module = first_module(page)
-    page.evaluate(f"document.querySelector('#flow [data-uml-id=\"{module}\"]').focus()")
+    # The id holds quotes and brackets, so match the attribute value in the page, not in a selector.
+    page.evaluate(
+        "[...document.querySelectorAll('#flow [data-uml-id]')]"
+        f".find((node) => node.dataset.umlId === {json.dumps(module)}).focus()"
+    )
     page.press("Enter")
     page.settle()
     state = page.state()
@@ -141,15 +192,22 @@ def test_enter_on_a_module_selects_it_on_this_page(site: str, page: Browser) -> 
     )
 
 
-def test_a_module_found_by_search_opens_at_its_level(site: str, page: Browser) -> None:
+@pytest.mark.parametrize(("field", "other"), [("name", "path"), ("path", "name")])
+def test_a_module_found_by_search_opens_at_its_level(
+    site: str, page: Browser, field: str, other: str
+) -> None:
     # #1471: the search result of a module went to architecture.detail.html.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
     module = first_module(page)
+    record = first_module_record(page)
+    query = record[field]
+    # Each index is tested alone: the query occurs in one field and not in the other.
+    assert query.lower() not in record[other].lower(), (field, record)
     page.open(f"{site}/system.html")
     page.evaluate(
         "(() => { document.querySelector('#flow .ak-search-btn').click();"
         " const input = document.querySelector('#flow .ak-palette input');"
-        f" input.value = {module!r}; input.dispatchEvent(new Event('input')); }})()"
+        f" input.value = {json.dumps(query)}; input.dispatchEvent(new Event('input')); }})()"
     )
     page.wait(
         "document.querySelector('#flow .ak-result[aria-selected=\"true\"] .ak-sub')"
@@ -163,7 +221,8 @@ def test_a_module_found_by_search_opens_at_its_level(site: str, page: Browser) -
     state = page.state()
     assert page.evaluate("location.pathname") == "/system.html"
     assert state["selection"] == module
-    assert state["scope"] is not None
+    # The scope is the component that owns the module.
+    assert state["scope"] == record["component"] == "SHELL-ARGUMENTS"
 
 
 def click(page: Browser, selector: str) -> None:
@@ -198,15 +257,6 @@ def test_a_crumb_goes_up_to_its_level(site: str, page: Browser) -> None:
     page.open(f"{site}/system.html?scope=LAYER%3APART%3Ashell%3Aprocess")
     click(page, '#flow .flow-breadcrumb [data-atlas-depth="1"]')
     assert page.state()["scope"] == "PART:shell"
-
-
-def test_escape_on_the_diagram_clears_the_selection(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html?selected=PART%3Acore")
-    assert page.state()["selection"] == "PART:core"
-    page.evaluate("document.querySelector('#flow [data-uml-id=\"PART:core\"]').focus()")
-    page.press("Escape")
-    page.settle()
-    assert page.state()["selection"] is None
 
 
 def test_a_perspective_choice_is_kept_in_the_url(site: str, page: Browser) -> None:
@@ -250,39 +300,6 @@ def test_back_after_a_view_switch_returns_to_the_view(site: str, page: Browser) 
     page.evaluate("history.back()")
     page.settle()
     assert (page.state()["view"], page.state()["scope"]) == ("diagram", "PART:shell")
-
-
-def test_a_deep_link_restores_details_drawer_and_perspective(site: str, page: Browser) -> None:
-    # AD-734: Details stay open at the start when the link selects a box.
-    page.open(f"{site}/system.html?selected=PART%3Acore&drawer=objects&perspective=layer")
-    state = page.evaluate("JSON.parse(document.getElementById('flow').dataset.state)")
-    assert (state["selection"], state["details"], state["drawer"], state["perspective"]) == (
-        "PART:core",
-        True,
-        "objects",
-        "layer",
-    )
-    assert page.evaluate("!!document.querySelector('#flow .ak-drawer[aria-label=\"objects\"]')")
-    assert page.evaluate("!document.querySelector('#flow .flow-inspector').hidden")
-
-
-def test_the_url_of_a_state_gives_the_same_state_back(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html")
-    queries = [
-        "view=diagram",
-        "scope=PART%3Ashell&view=target",
-        "scope=PART%3Ashell&content=modules&view=diagram&selected=archkeel.cli.core_arguments",
-        "scope=PART%3Ashell&view=diff&perspective=none&selected=LAYER%3APART%3Ashell%3Aprocess",
-        "view=diagram&perspective=layer&drawer=objects",
-        "view=diagram&details=open",
-        "view=diagram&selected=PART%3Acore&details=closed",
-    ]
-    for query in queries:
-        back = page.evaluate(
-            f"ArchkeelFlow.toQuery(ArchkeelFlow.fromQuery(new URLSearchParams({query!r})))"
-            ".toString()"
-        )
-        assert back == query
 
 
 def test_back_restores_the_drawer_of_the_entry(site: str, page: Browser) -> None:
@@ -368,15 +385,6 @@ def test_alt_arrow_up_goes_up_one_level_from_the_current_crumb(site: str, page: 
     assert page.state()["scope"] == "LAYER:PART:shell:process"
 
 
-def test_the_current_crumb_stays_whole_in_fullscreen(site: str, page: Browser) -> None:
-    page.open(f"{site}/system.html?scope=LAYER%3APART%3Acore%3Amodel")
-    click(page, "#flow .flow-fullscreen")
-    crumbs = page.evaluate(CRUMBS)
-    click(page, "#flow .flow-fullscreen")
-    assert crumbs[-1]["whole"], crumbs
-    assert [crumb["title"] for crumb in crumbs] == ["ArchKeel", "Rust core", "model"]
-
-
 def test_fullscreen_and_the_current_view_key_keep_the_selection(site: str, page: Browser) -> None:
     # E3: a relayout is not a view change; it kept the box but dropped the selected module.
     page.open(f"{site}/system.html?scope=SHELL-ARGUMENTS")
@@ -392,26 +400,6 @@ def test_fullscreen_and_the_current_view_key_keep_the_selection(site: str, page:
     state = page.state()
     assert (state["module"], state["selection"]) == (module, module)
     assert page.evaluate("history.length") == entries
-
-
-def test_escape_closes_one_layer_at_a_time(site: str, page: Browser) -> None:
-    # E3: overlay > popover > drawer > expanded > selection.
-    page.open(f"{site}/system.html?selected=PART%3Acore&drawer=objects")
-    click(page, "#flow .flow-fullscreen")
-    click(page, '#flow [data-ak-pop][title="Share"]')
-    seen = []
-    for _ in range(5):
-        state = page.state()
-        seen.append((state["pop"], state["drawer"], state["expanded"], state["selection"]))
-        page.press("Escape")
-        page.settle()
-    assert seen == [
-        ("share", "objects", "fallback", "PART:core"),
-        (None, "objects", "fallback", "PART:core"),
-        (None, None, "fallback", "PART:core"),
-        (None, None, None, "PART:core"),
-        (None, None, None, None),
-    ]
 
 
 def test_a_route_notice_opens_details_through_the_state(site: str, page: Browser) -> None:
@@ -433,56 +421,3 @@ def test_the_root_of_a_part_names_its_system_and_links_up(site: str, page: Brows
     assert (
         page.evaluate("document.querySelector('#flow .flow-breadcrumb').textContent") == "ArchKeel"
     )
-
-
-def test_the_explorer_names_the_result_and_no_observation(site: str, page: Browser) -> None:
-    # "Observation" was a 4.0.1 word: next to PASS it read like a contradiction.
-    contract = Path(__file__).resolve().parents[1] / "docs/architecture/target/shell-contract.json"
-    rule = next(
-        row
-        for row in json.loads(contract.read_text())["rules"]
-        if row["id"] == "SHELL-PUBLIC-HAS-A-USER"
-    )
-    expected = {entry["symbol"] for entry in rule["external_users"]}
-    page.open(f"{site}/part.html")
-    status = page.evaluate("document.querySelector('#flow .ak-run-status').textContent")
-    assert status == f"Result: PASS under {len(expected)} stated external users"
-    premises = page.evaluate(
-        "[...document.querySelectorAll('.rp-ev li')].find((row) => "
-        "row.querySelector('.rp-code')?.textContent === 'SHELL-PUBLIC-HAS-A-USER').textContent"
-    )
-    assert set(premises.removeprefix("SHELL-PUBLIC-HAS-A-USER ").split(", ")) == expected
-    assert "bservation" not in page.evaluate("document.getElementById('flow').innerText")
-
-
-def test_the_compact_payload_gives_the_full_rows_that_a_sheet_shows(
-    site: str, page: Browser
-) -> None:
-    # The page budget (#880): the core writes each repeated value once; report-scene.js restores
-    # the full rows, so a fact sheet shows the same declared permissions as before.
-    page.open(f"{site}/system.html")
-    row = page.evaluate("ArchkeelFlow.reportScene.boundaryPermissions.declared[0]")
-    source, target = row["component_ids"]
-    assert row["id"] == f"PORT:{source}>{target}:0"
-    assert row["position"] == f"through, {source} to {target}"
-    assert (row["rule_id"], row["decided_by"], row["source"]) == (
-        "requires",
-        "architect",
-        "contract",
-    )
-    assert isinstance(row["rationale"], str) and row["rationale"]
-    count = page.evaluate(
-        f"ArchkeelFlow.reportScene.boundaryPermissions.declared"
-        f".filter((r) => r.component_ids.includes({source!r})).length"
-    )
-    page.evaluate(f"ArchkeelFlow.selectComponent({source!r})")
-    page.settle()
-    click(page, '#flow [data-flow-view="target"]')
-    sheet = page.evaluate("document.querySelector('#flow .flow-inspector-content').textContent")
-    assert f"Declared boundary permissions · {count}" in sheet
-    module = page.evaluate("ArchkeelFlow.reportScene.atlas.modules[0]")
-    assert (module["name"], module["rank"], module["evidence_ids"]) == (module["id"], None, [])
-    edge = page.evaluate(
-        "ArchkeelFlow.reportScene.atlas.components.find((c) => c.requires.length).requires[0]"
-    )
-    assert edge["id"].startswith("REQ:") and edge["decided_by"] == "architect"

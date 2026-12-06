@@ -11,12 +11,17 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+test-rule-count = []
+
 # AD-359: eval uses the model and the contract; it reads the record identity of the typed facts.
 # It names no language.
 [dependencies]
 archkeel-contract = { path = "../contract" }
 archkeel-facts.workspace = true
 archkeel-model = { path = "../model" }
+schemars.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 archkeel-store = { path = "../store" }

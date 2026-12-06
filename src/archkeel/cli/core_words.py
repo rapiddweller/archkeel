@@ -102,11 +102,9 @@ class _RefusedPart(StrEnum):
     PROFILE = "profile"
     REQUEST = "request"
     ROOT = "root"
-    RUST_WORKER = "rust worker"
     SCAN = "scan"
     SYSTEM = "system"
     TYPE_REACH = "type reach"
-    TYPESCRIPT_WORKER = "typescript worker"
     WORK_BUDGET = "work budget"
 
 
@@ -127,11 +125,7 @@ PART_FIXES: Final = {
         "check `contract` under [scan] in archkeel.toml and that the file exists."
     ),
     _RefusedPart.SYSTEM: "check the system document that --config names, and its parts.",
-    _RefusedPart.RUST_WORKER: "check that the installed Rust worker matches the core and can run.",
     _RefusedPart.TYPE_REACH: "set ARCHKEEL_FACTS_CACHE to a directory that the scan can write.",
-    _RefusedPart.TYPESCRIPT_WORKER: (
-        "check that the installed TypeScript worker matches the core and can run."
-    ),
 }
 #: What to do for a refused configuration, by the words of its cause (#1708, first match wins).
 _CONFIG_FIXES: Final = (

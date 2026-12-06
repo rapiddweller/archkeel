@@ -14,7 +14,9 @@ from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
 from archkeel.explorer_agent import _create_story
+from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
+from archkeel.explorer_store import SnapshotIdentity
 from archkeel.explorer_stories import list_stories, read_story
 
 from .core_frame import CoreError
@@ -22,24 +24,12 @@ from .core_frame import CoreError
 _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
+    "/explorer-app.js": ("explorer-app.js", "text/javascript; charset=utf-8"),
+    "/explorer-app.css": ("explorer-app.css", "text/css; charset=utf-8"),
     "/studio-api.js": ("studio-api.js", "text/javascript; charset=utf-8"),
-    "/studio-dom.js": ("studio-dom.js", "text/javascript; charset=utf-8"),
-    "/studio-state.js": ("studio-state.js", "text/javascript; charset=utf-8"),
-    "/explorer.js": ("explorer.js", "text/javascript; charset=utf-8"),
-    "/explorer-startup.js": ("explorer-startup.js", "text/javascript; charset=utf-8"),
-    "/explorer-navigation.js": ("explorer-navigation.js", "text/javascript; charset=utf-8"),
-    "/explorer-uml.js": ("explorer-uml.js", "text/javascript; charset=utf-8"),
-    "/explorer-tree.js": ("explorer-tree.js", "text/javascript; charset=utf-8"),
-    "/explorer-story.js": ("explorer-story.js", "text/javascript; charset=utf-8"),
-    "/explorer-scip.js": ("explorer-scip.js", "text/javascript; charset=utf-8"),
-    "/explorer-story-loading.js": ("explorer-story-loading.js", "text/javascript; charset=utf-8"),
-    "/explorer-story-routes.js": ("explorer-story-routes.js", "text/javascript; charset=utf-8"),
+    "/studio-api-source.js": ("studio-api-source.js", "text/javascript; charset=utf-8"),
+    "/type-shape.js": ("type-shape.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
-    "/explorer-map.js": ("explorer-map.js", "text/javascript; charset=utf-8"),
-    "/explorer-map-view.js": ("explorer-map-view.js", "text/javascript; charset=utf-8"),
-    "/explorer-map.css": ("explorer-map.css", "text/css; charset=utf-8"),
-    "/explorer-map-layout.js": ("explorer-map-layout.js", "text/javascript; charset=utf-8"),
-    "/report-layout.js": ("report-layout.js", "text/javascript; charset=utf-8"),
     "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
     "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),
     "/explorer.css": ("explorer.css", "text/css; charset=utf-8"),
@@ -54,9 +44,12 @@ _OPERATIONS = frozenset(
         "source",
         "story",
         "map",
-        "call_resolution",
         "rules",
+        "findings",
+        "verdict",
+        "verify",
         "unknowns",
+        "windows",
     }
 )
 _CSP = (
@@ -76,11 +69,14 @@ class _ExplorerServer(ThreadingHTTPServer):
         report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
         port: int,
         confirm: Callable[[], None] | None = None,
+        fingerprint: Callable[[], SnapshotIdentity | None] | None = None,
     ) -> None:
         self.snapshot = path
+        self.map_pages = MapScopePages()
         self.root = root
         self.report = report
         self.confirm = confirm
+        self.fingerprint = fingerprint
         self.chat_lock = Lock()
         self.report_lock = Lock()
         tokens = _ASSETS / "explorer-tokens.css"
@@ -92,7 +88,6 @@ class _ExplorerServer(ThreadingHTTPServer):
         for route, (file, content) in _ROUTES.items():
             asset = _ASSETS / file
             if not asset.is_file() and file in {
-                "report-layout.js",
                 "report-placement.js",
                 "elkjs-0.12.0.bundled.js",
             }:
@@ -270,7 +265,21 @@ class _Browse(BaseHTTPRequestHandler):
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
         try:
-            result = query(self.server.snapshot, self.server.root, operation, arguments)
+            if operation in {"verdict", "verify", "findings", "unknowns", "rules", "windows"}:
+                current = self.server.fingerprint() if self.server.fingerprint else None
+                result = query(
+                    self.server.snapshot, self.server.root, operation, arguments, current=current
+                )
+            elif operation == "map":
+                result = query(
+                    self.server.snapshot,
+                    self.server.root,
+                    operation,
+                    arguments,
+                    map_pages=self.server.map_pages,
+                )
+            else:
+                result = query(self.server.snapshot, self.server.root, operation, arguments)
         except (OSError, ValueError, sqlite3.Error) as error:
             if operation == "source":
                 reason = str(error) if isinstance(error, ValueError) else "source cannot be read"

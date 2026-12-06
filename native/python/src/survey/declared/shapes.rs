@@ -16,8 +16,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unreadable};
 use archkeel_facts::{ImportFact, Record, SymbolFact};
-use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, Number, Operator, Stmt, UnaryOp};
+use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
 use super::found::{Found, Source};
 use super::scope::type_names;
@@ -73,31 +72,6 @@ const COLLECTIONS: &[(&str, Family)] = &[
     ("typing_extensions.Mapping", Family::Mapping),
     ("typing_extensions.Iterable", Family::Sequence),
 ];
-
-/// The qualified names of the collections, for the names of the standard library (AD-782).
-pub(crate) fn collection_names() -> Vec<&'static str> {
-    COLLECTIONS.iter().map(|(name, _)| *name).collect()
-}
-
-/// The special forms of `typing` that the shape reader normalizes (#1718): a union, an optional,
-/// a literal and an annotation. They hold no data of their own; their arguments decide.
-pub(crate) const FORMS: [&str; 8] = [
-    "typing.Optional",
-    "typing.Union",
-    "typing.Literal",
-    "typing.Annotated",
-    "typing_extensions.Optional",
-    "typing_extensions.Union",
-    "typing_extensions.Literal",
-    "typing_extensions.Annotated",
-];
-
-/// True for a collection or a special form that the shape reader reads by its qualified name: the
-/// premise must hold for it (#1718). A builtin of the language has no module and is not one.
-pub(super) fn read_by_name(target: &str) -> bool {
-    FORMS.contains(&target)
-        || (target.contains('.') && COLLECTIONS.iter().any(|(name, _)| *name == target))
-}
 
 /// The special forms of `typing` that the shape normalizes.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -325,7 +299,7 @@ fn collection_shape(
     text: String,
     (family, name): (Family, String),
     args: &[&Expr],
-    shapes: &dyn Fn(&[&Expr]) -> Vec<TypeShape>,
+    shapes: &impl Fn(&[&Expr]) -> Vec<TypeShape>,
 ) -> TypeShape {
     let open_end = family == Family::Sequence
         && name.eq_ignore_ascii_case("tuple")
@@ -404,12 +378,13 @@ pub(super) fn imports_by_module(
 pub(super) fn module_names<'a>(
     module: &'a Module,
     binders: &'a Binders,
+    bound: &'a crate::survey::bound::Bound,
     by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
     sets: (&HashSet<String>, &HashSet<String>),
 ) -> Names<'a> {
     let own = HashMap::get(by_module, String::as_str(&module.name));
     let records = own.map_or(&[][..], Vec::as_slice);
-    Names::of((&module.name, &module.tree), binders, records, sets)
+    Names::of((&module.name, bound), binders, records, sets)
 }
 
 impl<'a> Shaper<'a> {
@@ -426,7 +401,7 @@ impl<'a> Shaper<'a> {
 /// shapes as not written.
 pub(crate) fn attach(
     found: &mut [Found<'_>],
-    (modules, binders): (&[Module], &[Binders]),
+    (modules, binders, bounds): (&[Module], &[Binders], &[crate::survey::bound::Bound]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     lazy: Option<&ClassWrites>,
@@ -434,7 +409,13 @@ pub(crate) fn attach(
     let by_module = imports_by_module(imports);
     for item in found {
         let module = &modules[item.index];
-        let names = module_names(module, &binders[item.index], &by_module, sets);
+        let names = module_names(
+            module,
+            &binders[item.index],
+            &bounds[item.index],
+            &by_module,
+            sets,
+        );
         let shaper = Shaper::of(&names, lazy, module);
         let at: HashMap<&str, usize> = item
             .records
@@ -468,22 +449,3 @@ pub(crate) fn attach(
 #[cfg(test)]
 #[path = "shapes_tests.rs"]
 mod tests;
-
-#[derive(Default)]
-struct ClassWalk(bool);
-
-impl<'a> Visitor<'a> for ClassWalk {
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if matches!(stmt, Stmt::ClassDef(_)) {
-            self.0 = true;
-        } else {
-            visitor::walk_stmt(self, stmt);
-        }
-    }
-}
-
-pub(super) fn no_nested_classes(body: &[Stmt]) -> bool {
-    let mut walk = ClassWalk::default();
-    walk.visit_body(body);
-    !walk.0
-}

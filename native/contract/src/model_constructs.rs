@@ -44,6 +44,13 @@ closed_enum!(
     }
 );
 
+impl ConstructKind {
+    /// The contract word for this construct.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
 record!(
     pub(crate),
     /// One allowed suppression: its scope, line, statement and exact tag.
@@ -87,6 +94,13 @@ closed_enum!(
     }
 );
 
+impl SelectorRole {
+    /// The contract word for this selector role.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
 record!(
     pub(crate),
     /// One nominal receiver and member, with an optional literal operand.
@@ -101,6 +115,12 @@ record!(
         /// The literal that the selector reads.
         #[serde(skip_serializing_if = "Option::is_none")]
         literal: Option<String>,
+        /// The presence of the optional member field.
+        #[serde(skip)]
+        member_presence: crate::FieldPresence,
+        /// The presence of the optional literal field.
+        #[serde(skip)]
+        literal_presence: crate::FieldPresence,
     }
 );
 
@@ -124,5 +144,11 @@ record!(
         /// The selector of a construct on a receiver.
         #[serde(skip_serializing_if = "Option::is_none")]
         selector: Option<ConstructSelector>,
+        /// Whether the optional source lists were written.
+        #[serde(skip)]
+        sources_presence: crate::model::SourceListsPresence,
+        /// Whether the allowed type ignore list was written.
+        #[serde(skip)]
+        type_ignores_present: bool,
     }
 );

@@ -71,7 +71,7 @@ def test_a_pub_use_that_a_macro_writes_never_passes(
     files = {"lib.rs": LIB, "b.rs": B, "x.rs": GLOB_X, "y.rs": "", "z.rs": "", **CASES[name]}
     sources = {SRC + path: text for path, text in files.items()}
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
-    root = repository(tmp_path, core_binary, {**DEP, **sources}, rules=rules)
+    root = repository(tmp_path, core_binary, {**DEP, **sources}, rules=rules, type_reach=True)
     _rustc_accepts(root)
     result = validate(root, capsys)
 

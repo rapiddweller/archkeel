@@ -18,11 +18,24 @@ pub struct Refusal {
     pub kind: RefusalKind,
 }
 
+impl Refusal {
+    /// The scan cannot use its contract.
+    pub fn contract(reason: impl Into<String>) -> Self {
+        Self {
+            part: "contract",
+            reason: reason.into(),
+            kind: RefusalKind::Contract,
+        }
+    }
+}
+
 /// Whether the shell can use its stage 1 path, or must stop without an artifact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RefusalKind {
     /// The input uses a feature that this binary does not support.
     Unsupported,
+    /// The scan cannot proceed with its contract input.
+    Contract,
     /// The parse of the input exceeds the work limit.
     ParseWork,
 }
@@ -31,7 +44,7 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.kind {
             RefusalKind::ParseWork => write!(out, "{REFUSED}: {}", self.reason),
-            RefusalKind::Unsupported => write!(
+            RefusalKind::Unsupported | RefusalKind::Contract => write!(
                 out,
                 "{REFUSED}: unsupported: {}: {}",
                 self.part, self.reason

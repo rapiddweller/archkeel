@@ -20,7 +20,7 @@ use crate::vocab::{InventoryStatus, MemberKind, RelationshipKind, Status};
 pub struct AttributeDeclaration {
     /// The annotation as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
     /// The value of a constant attribute, when it is one.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
@@ -97,13 +97,13 @@ pub struct CallArgument {
     pub evidence_ids: Vec<EvidenceId>,
     /// The keyword of the argument, when it has one.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub keyword: Option<String>,
     /// The kind of the value, as a closed word.
     pub kind: String,
     /// The argument as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub value: Option<String>,
     /// The kind of the value of the argument.
     pub value_kind: String,
@@ -212,7 +212,7 @@ pub struct GuardedEffect {
     pub condition_evidence_ids: Vec<EvidenceId>,
     /// The value of the condition, when the collector proves it.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<bool>")]
     pub condition_value: Option<bool>,
     /// The evidence of the bindings that the effect makes.
     pub effect_binding_evidence_ids: Vec<EvidenceId>,
@@ -222,7 +222,7 @@ pub struct GuardedEffect {
     pub path_evidence_ids: Vec<EvidenceId>,
     /// Why the condition is not proven.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub unknown_reason: Option<String>,
 }
 
@@ -236,7 +236,7 @@ pub struct MemberInventory {
     pub kind: MemberKind,
     /// Why the collector does not prove it.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub reason: Option<String>,
     /// The version of the inventory format.
     pub schema_version: String,
@@ -250,11 +250,27 @@ pub struct MemberInventory {
 pub struct Parameter {
     /// The annotation as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
+    /// Evidence of the written type tokens.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::envelope::present"
+    )]
+    #[schemars(with = "EvidenceId")]
+    pub annotation_evidence_id: Option<EvidenceId>,
+    /// Evidence of the whole parameter.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::envelope::present"
+    )]
+    #[schemars(with = "EvidenceId")]
+    pub position_evidence_id: Option<EvidenceId>,
     /// The default value as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub default: Option<String>,
     /// True when the collector reads the default.
     pub default_known: bool,
@@ -299,7 +315,7 @@ pub struct ReceiverBinding {
 pub struct ResultBinding {
     /// The annotation as written.
     #[serde(deserialize_with = "crate::nullable::required")]
-    #[schemars(required)]
+    #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
     /// The static type spelling proven by the linked collector for an untyped local.
     #[serde(skip)]
@@ -439,13 +455,36 @@ pub struct EffectiveReturn {
     pub wrapper: String,
 }
 
-/// One explicit actual: an optional keyword and whether the source writes a string literal.
-pub type WrittenActual = (Option<String>, bool);
-/// A live call site, its exact declaration, optional import and actuals when bindable.
-pub type DirectCall = (FactId, FactId, Option<FactId>, Option<Vec<WrittenActual>>);
+/// A live call site, its exact declaration and the import that binds it, if any.
+pub type DirectCall = (FactId, FactId, Option<FactId>);
+
+/// A producer's direct target bound to a written operation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WrittenCallTarget {
+    /// The declaration chosen for this operation.
+    pub definition_id: FactId,
+    /// The exact callee text, including the receiver for a method call.
+    pub expression_evidence_id: EvidenceId,
+    /// The measured root of the source target used to qualify the written path.
+    pub source_root: ModuleName,
+    /// The kind of source proof that identifies the callee.
+    pub operation: CallOperation,
+}
+
+closed! {
+    /// The written operation that supports a direct target.
+    pub enum CallOperation {
+        /// A written path to a function.
+        FunctionPath = "function_path",
+        /// A call on a written `self` with a proven inherent method.
+        SelfReceiver = "self_receiver",
+    }
+}
 
 /// A written callee and its matching declaration. These locations provide source navigation only.
-#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SourceCallCandidate {
     /// Module containing the call.
     pub source_module: String,
@@ -459,42 +498,43 @@ pub struct SourceCallCandidate {
     pub call_evidence: EvidenceId,
     /// Location of the name in the class or function definition.
     pub declaration_evidence: EvidenceId,
+    /// The observed call record at the written site.
+    pub call_id: FactId,
+    /// The declaration record chosen by the producer.
+    pub declaration_id: FactId,
+    /// The producer's binding witness. This does not claim a runtime callee.
+    pub binding: NavigationBinding,
+    /// An archive cannot carry the linked producer's authority.
+    #[serde(default)]
+    #[schemars(!default)]
+    pub trust: NavigationTrust,
 }
 
-/// The declarations and sites that the linked Python collector proves.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ConstructedCalls {
-    /// Direct methods of classes with default allocation and lookup.
-    pub targets: Vec<FactId>,
-    /// Calls on freshly constructed instances of those classes.
-    pub calls: Vec<ConstructedCall>,
+/// Whether the producer accompanies this source navigation observation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NavigationTrust {
+    /// An archive has no linked producer.
+    #[default]
+    Unverified,
+    /// The in-process producer checked the binding.
+    Linked,
 }
 
-/// The linked producer's witness for one call on a freshly constructed instance.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConstructedCall {
-    /// The method call site.
-    pub call: FactId,
-    /// The constructor call site in the same callable.
-    pub constructor: FactId,
-    /// The member that the call names or resolves.
-    pub member: ConstructedMember,
-    /// The single local result binding, when the call does not use the instance directly.
-    pub binding: Option<FactId>,
-    /// The direct import that binds the class in a different module.
-    pub import: Option<FactId>,
-}
-
-/// The strength of a linked call witness.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ConstructedMember {
-    /// An instance method and its proved runtime binding.
-    Exact(FactId),
-    /// The class declaration and member spelling, for an ownership violation only.
-    Written {
-        /// The sole declaration of the class named by the constructor.
-        class: FactId,
-        /// The member name in the call expression.
-        name: String,
+/// The Python producer's measured binding, not a runtime-callee claim.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NavigationBinding {
+    /// A declaration in the caller's module scope.
+    Module,
+    /// A resolved import binds the written name or attribute.
+    Import {
+        /// The observed import record.
+        import_id: FactId,
+    },
+    /// The call reads a method of its containing class.
+    Receiver {
+        /// The class declaration of the caller and target method.
+        class_id: FactId,
     },
 }

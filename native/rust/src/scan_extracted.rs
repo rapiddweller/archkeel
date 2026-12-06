@@ -27,8 +27,6 @@ pub(crate) struct Tally {
     pub unseen: usize,
     /// Calls that the scan reads in the tokens of a macro call: they are no node of the tree.
     pub hidden: usize,
-    /// Method calls that the scan reads in the tokens of a macro call: they are no node either.
-    pub hidden_methods: usize,
 }
 
 impl Tally {
@@ -113,18 +111,6 @@ impl<'ast> Visit<'ast> for Nodes {
     fn visit_path(&mut self, path: &'ast syn::Path) {
         self.found += usize::from(path.segments.len() > 1);
         visit::visit_path(self, path);
-    }
-
-    /// `x.m(..)` and `<T>::m(..)` are method calls of the scan (#953).
-    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        self.found += 1;
-        visit::visit_expr_method_call(self, node);
-    }
-
-    fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
-        self.found += usize::from(node.qself.is_some() && !node.path.segments.is_empty());
-        self.found += usize::from(super::receivers::self_member(node).is_some());
-        visit::visit_expr_path(self, node);
     }
 
     fn visit_macro(&mut self, node: &'ast Macro) {

@@ -10,33 +10,18 @@
 
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::ModModule;
-use ruff_text_size::Ranged;
 
+#[cfg(test)]
 use super::binders::Binders;
-pub(super) use super::hazards_names::{hazard, DYNAMIC, IMPORT_SYSTEM, LITERAL};
+use super::bound::Bound;
+pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL};
 use super::literal::Proof;
-use super::syspath;
 use walk::Walk;
 
-pub(super) use bind::{bindings, exposed};
+pub(super) use bind::exposed;
 pub(super) use comprehension::trojans as comprehension_trojans;
 pub(super) use reexport::{table, Reexports};
 pub(super) use trojan_horse::Site;
-
-pub(super) const BUILTINS: [&str; 12] = [
-    "isinstance",
-    "globals",
-    "getattr",
-    "setattr",
-    "delattr",
-    "vars",
-    "set",
-    "sorted",
-    "list",
-    "tuple",
-    "frozenset",
-    "len",
-];
 
 #[path = "hazards_annotation.rs"]
 mod annotation;
@@ -58,21 +43,38 @@ mod trojan_horse;
 mod walk;
 
 /// The sites of a module, in source order.
-pub(super) fn sites(
+#[cfg(test)]
+pub(super) fn sites(source: &str, minor: u32, use_loader_proof: bool) -> Vec<Site> {
+    let module = crate::test_module(source, minor);
+    let tree = &module.tree;
+    let body = Bound::of(&tree.body);
+    let binders = Binders::of(tree);
+    let mut imports = super::imports::collect_for_hazard_tests((
+        std::slice::from_ref(&module),
+        &[binders],
+        std::slice::from_ref(&body),
+    ))
+    .pop()
+    .expect("one module");
+    reflect::aliases(tree, &mut imports.origins);
+    let proof = if use_loader_proof {
+        imports.proof
+    } else {
+        Proof::default()
+    };
+    sites_with_bindings(tree, proof, &Reexports::new(), (&imports.origins, &body))
+}
+
+/// Reuse the import bindings that feed the re-export table.
+pub(super) fn sites_with_bindings(
     tree: &ModModule,
     proof: Proof,
-    binders: &Binders,
     reexports: &Reexports,
+    (bound, module_bindings): (&std::collections::HashMap<String, Vec<String>>, &Bound),
 ) -> Vec<Site> {
-    let mut walk = Walk::new(tree, proof, reexports);
+    let mut walk = Walk::new(tree, proof, reexports, bound, module_bindings);
     for stmt in &tree.body {
-        match syspath::levels(stmt, tree, binders) {
-            Some(_) => {
-                let site = Site::plain(IMPORT_SYSTEM, "sys.path", stmt.range());
-                walk.found.push(site);
-            }
-            None => walk.visit_stmt(stmt),
-        }
+        walk.visit_stmt(stmt);
     }
     walk.found
 }

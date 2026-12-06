@@ -12,10 +12,12 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::{stable_id, Part};
 
 use crate::edges::{Edge, Level};
 use crate::ids::{ModuleId, PackageId, Table};
+use crate::imports::Import;
 use crate::modules::{Module, Package};
 use crate::topology::Measured;
 
@@ -26,6 +28,7 @@ pub struct Cycle {
     level: Level,
     members: Vec<String>,
     internal_edges: Vec<String>,
+    imports: Vec<String>,
     backed_by: Option<Vec<String>>,
 }
 
@@ -50,6 +53,11 @@ impl Cycle {
         &self.internal_edges
     }
 
+    /// The imports that prove the cycle in one configuration.
+    pub fn imports(&self) -> &[String] {
+        &self.imports
+    }
+
     /// For a package cycle, the ids of the module cycles that back it, sorted; `None` for a
     /// module cycle.
     pub fn backed_by(&self) -> Option<&[String]> {
@@ -59,6 +67,25 @@ impl Cycle {
 
 /// The edges and the measured condensation of one level.
 pub(crate) type LevelGraph<'a> = (&'a Measured, &'a [Edge]);
+
+pub(crate) fn compiled<'a>(
+    modules: &Table<ModuleId, Module>,
+    packages: &Table<PackageId, Package>,
+    files: &[FileFact],
+    namespace: &str,
+    configurations: impl Iterator<Item = &'a [Import]>,
+) -> Vec<Cycle> {
+    let mut found = Vec::new();
+    for imports in configurations {
+        let (me, pe) = crate::edges::both(files, imports, namespace);
+        let mm = crate::topology::modules(modules, &me, &[]);
+        let pm = crate::topology::packages(packages, &pe);
+        found.extend(cycles(modules, packages, (&mm, &me), (&pm, &pe)));
+    }
+    found.sort_by(|a, b| a.id.cmp(&b.id));
+    found.dedup_by(|a, b| a.id == b.id);
+    found
+}
 
 /// The module cycles and the package cycles, sorted by id.
 pub(crate) fn cycles(
@@ -103,6 +130,11 @@ fn of_level(level: Level, names: &[&str], (measured, edges): LevelGraph<'_>) -> 
                 .filter(|edge| inside.contains(edge.source()) && inside.contains(edge.target()))
                 .map(|edge| edge.id().to_owned())
                 .collect();
+            let imports = edges
+                .iter()
+                .filter(|edge| inside.contains(edge.source()) && inside.contains(edge.target()))
+                .flat_map(|edge| edge.imports().iter().cloned())
+                .collect();
             let mut parts = vec![Part::Text(level.name())];
             parts.extend(members.iter().map(|member| Part::Text(member)));
             Cycle {
@@ -110,6 +142,7 @@ fn of_level(level: Level, names: &[&str], (measured, edges): LevelGraph<'_>) -> 
                 level,
                 members,
                 internal_edges,
+                imports,
                 backed_by: None,
             }
         })

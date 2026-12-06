@@ -1,0 +1,198 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Select a linked language producer and set its measured scope states.
+
+use crate::config::Config;
+use crate::repository::Root;
+use crate::rustc_facts_preparation::{RustInputs, RustPlan};
+use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
+use archkeel_facts::page_load::PageLoadTarget;
+use archkeel_facts::protocol::reply_version;
+use archkeel_facts::request::Request;
+use archkeel_facts::{CallFact, CommonData, GapFact, IntoSection, Section};
+
+/// Producer-owned preparation, before a collector starts.
+pub(crate) struct Plan {
+    rust: Option<RustPlan>,
+}
+
+impl Plan {
+    pub(crate) fn new(config: &Config) -> Self {
+        Self {
+            rust: (config.profile == Profile::Rust).then(|| RustPlan::new(config.rust_type_reach)),
+        }
+    }
+
+    pub(crate) fn bind(&mut self, premise: bool, requirements: &[String]) -> Result<(), String> {
+        if let Some(plan) = &mut self.rust {
+            plan.bind(premise, requirements)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn prepare(self, root: &Root, config: &Config) -> Ready {
+        Ready {
+            rust: self
+                .rust
+                .map(|plan| plan.prepare(root, &config.roots, config.exclude_test_sources)),
+        }
+    }
+}
+
+/// Inputs prepared by the selected producer, kept opaque to the scan orchestration.
+#[derive(Default)]
+pub(crate) struct Ready {
+    rust: Option<RustInputs>,
+}
+
+impl Ready {
+    pub(crate) fn language(
+        self,
+        profile: Profile,
+        request: Request,
+        explorer: bool,
+    ) -> Result<Reply, String> {
+        let (mut reply, producer_windows, source_calls) = self.raw(profile, request, explorer)?;
+        let incomplete_windows = mark_ambiguity(&mut reply.facts);
+        let facts = &mut reply.facts;
+        let source = if facts.coverage.full_scope {
+            CollectionState::Complete
+        } else {
+            CollectionState::Partial
+        };
+        let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
+        let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
+            || facts.coverage.files_read != facts.coverage.files_parsed;
+        let windows = match producer_windows {
+            Some(
+                state @ (CollectionState::NotRequested
+                | CollectionState::Unsupported
+                | CollectionState::Partial),
+            ) => state,
+            _ if incomplete_windows || unread_source => CollectionState::Partial,
+            _ => CollectionState::Complete,
+        };
+        facts.coverage.scope_states = Some(ScopeStates {
+            source,
+            windows,
+            source_calls,
+        });
+        Ok(reply)
+    }
+
+    pub(crate) fn raw(
+        self,
+        profile: Profile,
+        request: Request,
+        explorer: bool,
+    ) -> Result<(Reply, Option<CollectionState>, CollectionState), String> {
+        request.validate()?;
+        let version = reply_version(request.protocol_version);
+        let no_navigation = if explorer {
+            CollectionState::Unsupported
+        } else {
+            CollectionState::NotRequested
+        };
+        match profile {
+            Profile::Python => {
+                let request = request.python()?;
+                let build = &archkeel_python_collector::BUILD;
+                archkeel_python_collector::typed_reply_with_navigation(&request, build, explorer)
+                    .map(|(reply, navigation)| (reply, None, navigation))
+            }
+            Profile::Dart => archkeel_dart_collector::typed_reply(
+                &request.dart()?,
+                archkeel_dart_collector::provenance(),
+                version,
+            )
+            .map(|reply| (reply, None, no_navigation)),
+            Profile::Rust => self
+                .rust
+                .unwrap_or_default()
+                .collect(&request.rust()?, version)
+                .map(|(reply, state)| (reply, Some(state), no_navigation)),
+            Profile::TypeScript => archkeel_typescript_collector::typed_reply(
+                &request.typescript()?,
+                archkeel_typescript_collector::provenance(),
+                version,
+            )
+            .map(|reply| (reply, None, no_navigation)),
+        }
+    }
+}
+
+/// Run the checks that only the collector of the reply profile knows (AD-688).
+pub fn check(facts: &Facts) -> Result<(), String> {
+    check_at(facts, None)
+}
+
+pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool)>) -> Result<(), String> {
+    if facts.profile != Profile::Rust
+        && facts
+            .sections
+            .iter()
+            .filter_map(CallFact::records)
+            .flatten()
+            .any(|row| row.data.data().written_target.is_some())
+    {
+        return Err("unregistered written call target".to_owned());
+    }
+    match facts.profile {
+        Profile::Python => archkeel_python_collector::check(facts),
+        Profile::Dart => archkeel_dart_collector::check(facts),
+        Profile::Rust => archkeel_rust_collector::check(facts, snapshot),
+        Profile::TypeScript => Ok(()),
+    }
+}
+
+fn mark_ambiguity(facts: &mut Facts) -> bool {
+    let gaps = facts
+        .coverage
+        .gaps
+        .iter_mut()
+        .chain(facts.sections.iter_mut().flat_map(|section| match section {
+            Section::Unknowns(gaps) => gaps.as_mut_slice(),
+            _ => &mut [],
+        }));
+    let mut incomplete = false;
+    RuntimeSite::mark_copies(gaps.filter_map(|gap| {
+        let data = match &mut gap.data {
+            GapFact::CollectionGap(data)
+            | GapFact::SourceResolutionGap(data)
+            | GapFact::DynamicImportLimit(data)
+            | GapFact::PrivateAttributeAccessLimit(data)
+            | GapFact::ExceptionGap { data, .. } => data,
+        };
+        incomplete |= data.window_inventory_incomplete;
+        Some((
+            gap.evidence_ids
+                .first()
+                .map_or_else(|| gap.id.as_str(), |id| id.as_str()),
+            data.runtime_site_kind?,
+            data.runtime_site.as_mut()?,
+        ))
+    }));
+    let page_writes = facts.page_loads.iter_mut().flatten().flat_map(|load| {
+        let writes = match &mut load.target {
+            PageLoadTarget::File { outside_writes, .. } => outside_writes.as_mut_slice(),
+            PageLoadTarget::Inline { writes } => writes.as_mut_slice(),
+            PageLoadTarget::Unresolved(_) => {
+                incomplete = true;
+                &mut []
+            }
+        };
+        incomplete |= writes.iter().any(|write| write.site.is_none());
+        writes
+    });
+    RuntimeSite::mark_copies(page_writes.filter_map(|write| {
+        Some((
+            write.id.as_str(),
+            RuntimeSiteKind::TypescriptOutsideScript,
+            write.site.as_mut()?,
+        ))
+    }));
+    incomplete
+}

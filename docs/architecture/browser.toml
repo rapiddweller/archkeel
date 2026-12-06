@@ -6,8 +6,9 @@ namespace = "browser"
 contract = "docs/architecture/target/browser-contract.json"
 tsconfig = "docs/architecture/browser.tsconfig.json"
 roots = [
-  # The Explorer runs flow.runtime.js: tools/browser_runtime.py joins the parts of flow/ into it.
-  "native/report/assets/explorer/flow.runtime.js",
+  # flow.runtime.js is generated from these editable sources.
+  "native/report/assets/explorer/flow",
+  "native/report/assets/archkeel-theme.js",
   "native/report/assets/explorer/report-canvas.js",
   "native/report/assets/explorer/report-presentation.js",
   "native/report/assets/explorer/report-scene.js",

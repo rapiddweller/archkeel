@@ -30,7 +30,7 @@
 
 
   const atlasOwnerPalette = ["var(--line-strong)", "var(--ink-subtle)", "var(--ink-muted)", "var(--line-strong)", "var(--ink-subtle)", "var(--ink-muted)"];
-  const atlasComponentIds = ATLAS.components.map((item) => item.id).sort();
+  const atlasComponentIds = REPORT_SCENE.atlasNodes.map((item) => item.id).sort();
   function atlasOwnerColor(componentId) {
     const index = atlasComponentIds.indexOf(componentId);
     return index < 0 ? null : { index, color: atlasOwnerPalette[index % atlasOwnerPalette.length] };
@@ -86,7 +86,7 @@
 
   async function layoutAtlasScene(scene, level) {
     const layoutEdges = scene.componentOverview ? scene.layoutEdges : scene.edges;
-    const componentsById = new Map(ATLAS.components.map((component) => [component.id, component]));
+    const componentsById = new Map(REPORT_SCENE.atlasNodes.map((component) => [component.id, component]));
     const result = await REPORT_LAYOUT.layoutAtlas({
       componentOverview: scene.componentOverview,
       parentId: level.parent_id,
@@ -94,7 +94,7 @@
         label: node.module?.path || node.module?.name || node.label })),
       edges: layoutEdges.map((edge) => ({ id: edge.id, layoutId: edge.layoutId || edge.id,
         source: edge.source, target: edge.target, label: edge.label || "" })),
-      components: ATLAS.components.map((component) => ({
+      components: REPORT_SCENE.atlasNodes.map((component) => ({
         id: component.id, parentId: atlasFrameParentId(component, componentsById), label: component.label,
       })),
       cardWidth: CARD.w,
@@ -141,7 +141,7 @@
     const content = level.component_ids.length ? S.content === "modules" && modules.length ? "modules" : "components" : "modules";
     root.dataset.content = content;
     choice.hidden = !atlasHasChoice(level);
-    const componentLabel = !level.parent_id && level.component_ids.every((id) => id.startsWith("PART:"))
+    const componentLabel = !level.parent_id && level.component_ids.every((id) => REPORT_SCENE.atlasComponent(id)?.system_part)
       ? "Parts" : "Components";
     choice.innerHTML = [["components", level.component_ids.length, componentLabel], ["modules", modules.length, "Modules"]].map(([kind, count, label]) =>
       `<button type="button" class="flow-fit" data-content="${kind}" aria-pressed="${content === kind}">${label} (${count})</button>`).join("");
@@ -301,13 +301,12 @@
           last.textContent = last.textContent.trimEnd().slice(0, -1) + "…";
         }
         if (S.view !== "target") {
-          if (node.component) group.dataset.assessmentStatus = node.component.status;
           if (node.inventory) group.appendChild(createWrappedText(node.inventory,
             { class: "atlas-weight", x: "16", y: "129" }, CARD.w - 32, `11px ${monoFontFamily}`, 14));
         }
         if (S.view !== "target" && !scene.moduleOverview && node.component) {
           const findingCount = atlasComponentFindingCount(node.id);
-          const chipText = window.ArchkeelReportScene.deviationChipText(node.component.status, atlasInsideDeviations(node.id));
+          const chipText = window.ArchkeelReportScene.deviationChipText(atlasInsideDeviations(node.id));
           // Each chip, and each part of the deviation chip, has its own line inside the box (issue 1694).
           const lines = [
             ...(findingCount ? [["atlas-finding-chip", `${REPORT_SCENE.countLabel(findingCount, "finding")} inside`]] : []),

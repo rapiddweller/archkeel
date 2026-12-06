@@ -12,15 +12,15 @@ use archkeel_facts::{ConstructFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextSize};
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use crate::module::{EvidenceMap, Module};
-use crate::survey::support::{PlaceholderCoverage as Coverage, PlaceholderDecision as Decision};
+use crate::survey::support::PlaceholderCoverage as Coverage;
 
 pub(super) fn collect(
     module: &Module,
     evidence: &mut EvidenceMap,
-    decisions: &HashMap<TextSize, Decision>,
+    unread: &HashSet<TextSize>,
 ) -> (Vec<Record<ConstructFact>>, Coverage) {
     if module.rel.ends_with(".pyi") {
         return (Vec::new(), Coverage::Complete);
@@ -28,7 +28,7 @@ pub(super) fn collect(
     let mut walk = Placeholders {
         module,
         evidence,
-        decisions,
+        unread,
         coverage: Coverage::Complete,
         owner: module.name.clone(),
         found: Vec::new(),
@@ -40,7 +40,7 @@ pub(super) fn collect(
 struct Placeholders<'a> {
     module: &'a Module,
     evidence: &'a mut EvidenceMap,
-    decisions: &'a HashMap<TextSize, Decision>,
+    unread: &'a HashSet<TextSize>,
     coverage: Coverage,
     owner: String,
     found: Vec<Record<ConstructFact>>,
@@ -80,17 +80,13 @@ impl Placeholders<'_> {
         };
         if let Some((statement, only)) = statement {
             let empty = empty(statement) || (only && doc(statement));
-            match (empty, self.decisions.get(&node.start()), self.coverage) {
-                (true, Some(Decision::Declaration), Coverage::Complete) => {
-                    self.coverage = Coverage::UsesProtocol;
-                }
-                (true, Some(Decision::Declaration), _) => {}
-                (true, Some(Decision::Unread), _) => self.coverage = Coverage::Incomplete,
-                (true, None, _) => self.record(stmt),
-                (false, _, _) if matches!(statement, Stmt::Raise(_)) => {
+            match (empty, self.unread.contains(&node.start())) {
+                (true, true) => self.coverage = Coverage::Incomplete,
+                (true, false) => self.record(stmt),
+                (false, _) if matches!(statement, Stmt::Raise(_)) => {
                     self.coverage = Coverage::Incomplete;
                 }
-                (false, _, _) => {}
+                (false, _) => {}
             }
         }
     }

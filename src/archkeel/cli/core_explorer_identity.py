@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Bind an Explorer snapshot to its source files and executables."""
+"""Bind an Explorer snapshot to its source files and the core."""
 
 import hashlib
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from archkeel.explorer_store import SnapshotIdentity
 
-from .core_binary import collector_workers
+from .core_binary import locate_core
 from .core_binding import ProjectRoot
 from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
@@ -40,13 +40,14 @@ def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
         return digest
 
 
-def _fingerprint(project: ProjectRoot, binary: Path) -> tuple[SnapshotIdentity, dict[str, str]]:
-    # Saving a checked story or local SCIP index does not change the architecture it describes.
+def _fingerprint(
+    project: ProjectRoot, binary: Path, *, discovery: bool = False
+) -> tuple[SnapshotIdentity, dict[str, str]]:
+    # Saving a checked story does not change the architecture it describes.
     inputs = (
         "--",
         ".",
         ":(exclude,glob).archkeel/stories/*.story.json",
-        ":(exclude,glob).archkeel/scip/*",
     )
     state = identity(project.path, pathspec=inputs)
     if state is None:
@@ -77,9 +78,25 @@ def _fingerprint(project: ProjectRoot, binary: Path) -> tuple[SnapshotIdentity, 
         else:
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
-    executables = [
-        (_file_digest(path) if path.exists() else "missing")
-        for path in (binary, *collector_workers(binary))
-    ]
-    contract = hashlib.sha256(json.dumps([project.config, executables]).encode()).hexdigest()
+    contract = hashlib.sha256(
+        json.dumps([project.config, _file_digest(binary), discovery]).encode()
+    ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
+
+
+def current_identity(
+    project: ProjectRoot, binary: Path, *, discovery: bool = False
+) -> SnapshotIdentity | None:
+    """Recompute the snapshot identity, or make no freshness claim."""
+    try:
+        return _fingerprint(project, binary, discovery=discovery)[0]
+    except (CoreError, OSError, ValueError):
+        return None
+
+
+def configured_identity(root: Path, config: str | None) -> SnapshotIdentity | None:
+    """Recompute the identity for an MCP session bound to a configuration."""
+    try:
+        return current_identity(ProjectRoot.of(root, config), locate_core())
+    except (CoreError, OSError, ValueError):
+        return None

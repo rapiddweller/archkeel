@@ -83,4 +83,7 @@ def test_the_text_of_a_cycle_shows_the_closed_path_with_one_site_for_each_step(
     done = command(release_core, plant(tmp_path), "--text")
     expected = f"CYCLES: contract graph cycle: {' -> '.join(PATH)} ({', '.join(SITES)})"
     assert expected in done.stdout, done.stdout
-    assert "argument_markers -> build_tools" not in done.stdout
+    violation = next(
+        line for line in done.stdout.splitlines() if line.strip().startswith("CYCLES:")
+    )
+    assert "argument_markers -> build_tools" not in violation

@@ -18,7 +18,6 @@ fn component(label: &str, inside: Option<&str>) -> Value {
     let mut item = json!({
         "id": format!("C-{label}"),
         "label": label,
-        "role": "component",
         "packages": [format!("p.{label}")],
         "responsibilities": ["Own it."],
         "forbidden_responsibilities": [],
@@ -75,6 +74,30 @@ fn leaf(label: &str) -> Value {
         "decided_by": "architect",
     }]);
     leaf
+}
+
+#[test]
+fn a_reader_loads_each_path_once_even_when_a_mount_is_invalid() {
+    let root = contract(vec![
+        component("a", Some("outer.json")),
+        component("b", Some("nested.json")),
+    ]);
+    let outer = one_mount("nested.json");
+    let mut reads = Vec::new();
+    let result = super::assemble_tree_from(ROOT, parse(&bytes(&root)).unwrap(), |path| {
+        reads.push(path.to_owned());
+        let body = if path == "outer.json" {
+            bytes(&outer)
+        } else {
+            b"{".to_vec()
+        };
+        Some((path.to_owned(), body))
+    });
+    assert_eq!(reads, ["outer.json", "nested.json"]);
+    assert!(matches!(
+        kinds(result).as_slice(),
+        [IssueKind::Contract(_), IssueKind::DuplicateMount]
+    ));
 }
 
 #[test]
@@ -175,11 +198,10 @@ fn an_invalid_inside_contract_is_an_issue_with_its_parse_kind() {
 #[test]
 fn root_only_declarations_in_an_inside_are_an_issue() {
     let mut inside = leaf("x");
-    inside["declarations"] =
-        json!({"context_roots": ["src"], "context_roots_provenance": ["d.md"]});
+    inside["declarations"] = json!({"public_api": ["src.x"], "public_api_provenance": ["d.md"]});
     let issues = issues(run(&one_mount("a.json"), &[("a.json", inside)]));
     assert_eq!(*issues[0].kind(), IssueKind::UnsupportedDeclarations);
-    let reason = "unsupported non-empty declarations: context_roots, context_roots_provenance";
+    let reason = "unsupported non-empty declarations: public_api, public_api_provenance";
     assert_eq!(issues[0].reason(), reason);
 }
 
@@ -224,20 +246,6 @@ fn one_parent_key_at_two_places_is_a_collision() {
         issues[0].pointer(),
         "/components/0/inside/components/1/inside"
     );
-}
-
-#[test]
-fn one_module_target_in_two_contracts_is_an_issue() {
-    let module = json!({"modules": [{"path": "src/a.py", "responsibility": "Own a."}]});
-    let mut root = one_mount("a.json");
-    root["declarations"] = module.clone();
-    let mut inside = leaf("x");
-    inside["declarations"] = module;
-    let issues = issues(run(&root, &[("a.json", inside)]));
-    assert_eq!(*issues[0].kind(), IssueKind::DuplicateModuleTarget);
-    let reason = "duplicate module target path 'src/a.py' in 'a.json'; already declared in \
-                  'architecture-contract.json'";
-    assert_eq!(issues[0].reason(), reason);
 }
 
 #[test]

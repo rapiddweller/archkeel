@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::type_shape::{Binding, Unproven};
 use archkeel_facts::{ImportFact, Record};
-use ruff_python_ast::{Expr, ModModule};
+use ruff_python_ast::Expr;
 
 use crate::module::first_part;
 use crate::survey::binders::Binders;
@@ -63,7 +63,7 @@ enum Import {
 /// The bindings of one module body.
 pub(in crate::survey) struct Names<'a> {
     module: &'a str,
-    bound: Bound,
+    bound: &'a Bound,
     names: HashSet<String>,
     binders: &'a Binders,
     imports: HashMap<String, Import>,
@@ -72,12 +72,11 @@ pub(in crate::survey) struct Names<'a> {
 impl<'a> Names<'a> {
     /// The bindings of `tree`, with the plain imports of `records` that the survey calls sole.
     pub(in crate::survey) fn of(
-        (module, tree): (&'a str, &ModModule),
+        (module, bound): (&'a str, &'a Bound),
         binders: &'a Binders,
         records: &[&Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
     ) -> Self {
-        let bound = Bound::of(&tree.body);
         let names = bound.names();
         let mut imports = HashMap::new();
         for record in records {
@@ -146,13 +145,9 @@ impl<'a> Names<'a> {
         }
         match self.bound.kind(name) {
             Some(
-                Kind::Callable
-                | Kind::Value
-                | Kind::BuiltinGeneric(_)
-                | Kind::Call
-                | Kind::Derived
-                | Kind::Other,
+                Kind::Callable | Kind::Value | Kind::BuiltinGeneric(_) | Kind::Call | Kind::Other,
             ) => Binding::Defined {
+                definition_id: None,
                 target: format!("{}.{name}", self.module),
             },
             Some(Kind::Import) => match self.imports.get(name) {
@@ -200,14 +195,15 @@ mod tests {
     use ruff_python_ast::Expr;
     use std::collections::HashSet;
 
-    use super::Names;
+    use super::{Bound, Names};
     use crate::survey::binders::Binders;
 
     fn binding_of(source: &str, name: &str) -> Binding {
         let module = crate::test_module(source, 14);
         let binders = Binders::of(&module.tree);
+        let bound = Bound::of(&module.tree.body);
         let names = Names::of(
-            ("app.probe", &module.tree),
+            ("app.probe", &bound),
             &binders,
             &[],
             (&HashSet::new(), &HashSet::new()),

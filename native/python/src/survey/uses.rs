@@ -6,325 +6,210 @@
 //! uses of a module binding, with a closed list of harmless uses.
 //!
 //! A route through a module is proven only for the namespace that the module's own statements
-//! build. A name that an import binds to a module of the scan (or to an imported name of unknown
-//! kind) *escapes* in each use but one: a direct attribute load `name.attr`, and a call
+//! build. A name that an import binds to a module of the scan *escapes* in each use but one: a direct attribute load `name.attr`, and a call
 //! `name.attr(...)`, when `attr` is no namespace (`__dict__`, `__all__`, `__setattr__`,
 //! `__delattr__`) and no child module. Each other use is an escape, so the visitor fails closed:
 //! an attribute store, `+=`, `del`, a call that passes the name (`setattr`, `getattr`, `vars`,
 //! `patch(lib)`), an assignment of the bare name, a container, a conditional, a return, a
 //! comprehension target, and an import of `__dict__` or `__all__` from the module. An escaped
-//! module and each module below it withhold every route through them.
+//! module and each module below it remain open to runtime changes.
 //!
-//! An imported name is harmless when its origin is a `def`, a `class`, a literal or a display.
-//! These values are not modules, so their use cannot directly change a module namespace.
+//! The walk does not guess a receiver's runtime value (AD-2260 rules 6 and 10). A write to an
+//! unbounded value is a window at the write, without a claim about the affected module.
 //! A write through `sys.modules`, a computed import, `globals()` of another module, a writer
 //! outside the scan roots and a C extension are not seen here: the first two are survey gaps
 //! (AD-450); the rest is listed in `docs/known-limits.md`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use archkeel_facts::vocab::RouteWithheld;
 
 use archkeel_facts::{ImportFact, Record};
-use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, Stmt};
+use ruff_python_ast::visitor::Visitor;
+use ruff_python_ast::{Comprehension, Expr};
 
+use super::binders::Binders;
 use super::bound::Bound;
-use super::bound_kind::Kind;
-use super::uses_scan::{class_patch, Scan};
+use super::imports::Collected;
+use super::module_scopes::{Kind, Scope};
+use super::uses_scan::{Origin, Scan};
 pub(crate) use visit::Escapes;
-use visit::{Binding, Uses, NAMESPACE};
+use visit::{Binding, Site, Uses, NAMESPACE};
 
 #[path = "uses_visit.rs"]
 mod visit;
 use crate::module::Module;
 
-/// The modules that a use of a module binding in `modules` can change.
-pub(super) fn escaped(modules: &[Module], imports: &[Record<ImportFact>]) -> Escapes {
-    let binders: Vec<_> = modules
-        .iter()
-        .map(|module| super::binders::Binders::of(&module.tree))
-        .collect();
-    let (_, sites) = super::hazards_split::split(modules, &binders, (&[], &[]), false);
-    let mut scan = Scan {
+impl Uses<'_, '_> {
+    fn comprehension<'a>(
+        &mut self,
+        generators: &'a [Comprehension],
+        values: [Option<&'a Expr>; 2],
+    ) {
+        let Some((first, rest)) = generators.split_first() else {
+            return;
+        };
+        self.visit_expr(&first.iter);
+        self.scopes.push(Scope::comprehension(generators));
+        self.visit_expr(&first.target);
+        for test in &first.ifs {
+            self.visit_expr(test);
+        }
+        for generator in rest {
+            self.visit_comprehension(generator);
+        }
+        for value in values.into_iter().flatten() {
+            self.visit_expr(value);
+        }
+        self.scopes.pop();
+    }
+}
+
+/// Read each source against the same scanned import and package facts.
+pub(super) fn escaped(
+    (modules, binders, imports): Sources<'_>,
+    (outside, outside_binders, outside_imports): Sources<'_>,
+    bounds: &[Bound],
+) -> (Escapes, Vec<Escapes>) {
+    let scan = Scan {
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
-        hazardous: sites
-            .iter()
-            .filter(|(_, site)| namespace_hazard(&site.detail))
-            .map(|(index, _)| modules[*index].name.as_str())
-            .collect(),
-        typing_values: HashSet::new(),
-        class_patch: false,
         bounds: modules
             .iter()
-            .map(|module| (module.name.as_str(), Bound::of(&module.tree.body)))
+            .zip(bounds)
+            .map(|(module, bound)| (module.name.as_str(), bound))
             .collect(),
-        imports: HashMap::new(),
+        imports: origins(imports),
     };
-    let mut bindings: HashMap<&str, HashMap<&str, Vec<Binding>>> = HashMap::new();
-    let mut found = Escapes::new();
-    for record in imports {
+    let mut found = Escapes::default();
+    let inside_imports = by_source(&imports.records);
+    for (module, binders) in modules.iter().zip(binders) {
+        read(
+            module,
+            binders,
+            &scan,
+            inside_imports.get(module.name.as_str()),
+            imports,
+            &mut found,
+        );
+    }
+    let sources = by_source(&outside_imports.records);
+    let outside = outside
+        .iter()
+        .zip(outside_binders)
+        .map(|(module, binders)| {
+            let mut found = Escapes::default();
+            read(
+                module,
+                binders,
+                &scan,
+                sources.get(module.name.as_str()),
+                outside_imports,
+                &mut found,
+            );
+            found
+        });
+    (found, outside.collect())
+}
+
+type Sources<'a> = (&'a [Module], &'a [Binders], &'a Collected);
+
+fn origins_of<'a>(
+    imports: &'a Collected,
+    record: &'a Record<ImportFact>,
+) -> impl Iterator<Item = Origin<'a>> {
+    let data = record.data.data();
+    imports
+        .bound_modules(record)
+        .map(|target| (target, data.symbol.as_deref()))
+}
+
+fn origins(imports: &Collected) -> HashMap<(&str, &str), Vec<Origin<'_>>> {
+    let mut origins: HashMap<_, Vec<_>> = HashMap::new();
+    for record in &imports.records {
         let data = record.data.data();
-        let source = data.source_module.as_str();
+        if let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") {
+            origins
+                .entry((data.source_module.as_str(), binding))
+                .or_default()
+                .extend(origins_of(imports, record));
+        }
+    }
+    origins
+}
+
+fn by_source(imports: &[Record<ImportFact>]) -> HashMap<&str, Vec<&Record<ImportFact>>> {
+    let mut sources: HashMap<_, Vec<_>> = HashMap::new();
+    for record in imports {
+        sources
+            .entry(record.data.data().source_module.as_str())
+            .or_default()
+            .push(record);
+    }
+    sources
+}
+
+fn read(
+    module: &Module,
+    binders: &Binders,
+    scan: &Scan<'_>,
+    source: Option<&Vec<&Record<ImportFact>>>,
+    imports: &Collected,
+    found: &mut Escapes,
+) {
+    let mut bindings: HashMap<&str, Vec<Binding<'_>>> = HashMap::new();
+    for record in source.into_iter().flatten() {
+        let data = record.data.data();
         let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") else {
             continue;
         };
-        let (target, symbol) = (data.target_module.as_str(), data.symbol.as_deref());
-        scan.imports
-            .entry((source, binding))
-            .or_default()
-            .push((target, symbol));
-        if symbol.is_some_and(|name| NAMESPACE.contains(&name)) {
-            let rel = (modules.iter()).find(|module| module.name == source);
-            let place = rel.map_or(source, |module| module.rel.as_str());
-            let name = symbol.unwrap_or_default();
-            let at = format!("{target} <- {place} (import of {name})");
-            let use_of = (RouteWithheld::EscapedNamespace, at);
-            for module in scan.below(target) {
-                found.entry(module).or_insert_with(|| use_of.clone());
-            }
+        let target = data.target_module.as_str();
+        let symbol = data.symbol.as_deref();
+        if let Some(id) = record
+            .evidence_ids
+            .first()
+            .filter(|_| symbol.is_some_and(|name| NAMESPACE.contains(&name)))
+        {
+            found.record(
+                &module.name,
+                Site {
+                    id: id.as_str().to_owned(),
+                    span: None,
+                    operation: None,
+                },
+                RouteWithheld::EscapedNamespace,
+                scan.below(target),
+            );
         }
-        let kind = match symbol {
-            None if binding == target.split('.').next().unwrap_or(target) => {
-                Binding::Module(binding.to_owned())
-            }
-            None => Binding::Module(target.to_owned()),
-            Some(name) => Binding::Attribute(target.to_owned(), name.to_owned()),
-        };
         bindings
-            .entry(source)
-            .or_default()
             .entry(binding)
             .or_default()
-            .push(kind);
+            .extend(
+                origins_of(imports, record).map(|(target, symbol)| match symbol {
+                    None => Binding::Module(target),
+                    Some(name) => Binding::Attribute(target, name),
+                }),
+            );
     }
-    scan.class_patch = class_patch(&scan, modules);
-    scan.typing_values = typing_values(modules, imports, &scan);
-    for module in modules {
-        let mut walk = Uses {
-            module,
-            scan: &scan,
-            names: bindings.get(module.name.as_str()),
-            found: &mut found,
-        };
-        walk.visit_body(&module.tree.body);
+    Uses {
+        module,
+        scan,
+        names: &bindings,
+        binders,
+        found,
+        statement: None,
+        item: Default::default(),
+        local: HashMap::new(),
+        in_class: false,
+        scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
+        assignment_target: None,
     }
-    found
-}
-
-fn namespace_hazard(detail: &str) -> bool {
-    matches!(
-        detail,
-        "globals"
-            | "locals"
-            | "vars"
-            | "exec"
-            | "eval"
-            | "compile"
-            | "__globals__"
-            | "__builtins__"
-            | "sys.__dict__"
-    ) || detail == "builtins"
-        || detail.starts_with("builtins.")
-        || detail == "sys.modules"
-        || detail.starts_with("sys.modules.")
-}
-
-/// A typing factory that is referenced only as a factory cannot be patched by a scanned use.
-type Factory = (String, String);
-
-fn typing_factory(scan: &Scan<'_>, module: &str, name: &str, depth: usize) -> Option<Factory> {
-    let bound = scan.bounds.get(module)?;
-    if depth >= 8
-        || bound.getattr
-        || bound.attribute_write
-        || scan.hazardous.contains(module)
-        || scan.modules.contains(format!("{module}.{name}").as_str())
-        || bound.kind(name) != Some(Kind::Import)
-    {
-        return None;
-    }
-    let [(target, Some(symbol))] = scan.imports.get(&(module, name))?.as_slice() else {
-        return None;
-    };
-    if matches!(*target, "typing" | "typing_extensions") && factory_form(symbol).is_some() {
-        return Some(((*target).to_owned(), (*symbol).to_owned()));
-    }
-    typing_factory(scan, target, symbol, depth + 1)
-}
-
-/// The factories whose subscript gives an alias object whatever its arguments are: `Annotated`
-/// always, `Optional[X]` is `Union[X, None]` and `Literal[...]` keeps its values. `Union[X]` is
-/// `X` and `Union[X, X]` is `X`, so `Union` needs literal arguments.
-fn any_argument(name: &str) -> bool {
-    matches!(name, "Annotated" | "Optional" | "Literal")
-}
-
-fn factory_form(name: &str) -> Option<bool> {
-    match name {
-        "Annotated" | "Union" | "Optional" | "Literal" => Some(true),
-        "TypeVar" | "NewType" => Some(false),
-        _ => None,
-    }
-}
-
-fn typing_values(
-    modules: &[Module],
-    imports: &[Record<ImportFact>],
-    scan: &Scan<'_>,
-) -> HashSet<(String, String)> {
-    let mut aliases = HashMap::new();
-    let mut blocked = HashSet::new();
-    let mut blocked_modules = HashSet::new();
-    let class_write = scan.bounds.values().any(|bound| bound.attribute_write)
-        || super::uses_typing_guard::withheld(modules);
-    for record in imports {
-        let data = record.data.data();
-        let target = data.target_module.as_str();
-        if !matches!(target, "typing" | "typing_extensions") {
-            continue;
-        }
-        if data.symbol.as_deref().is_none_or(|symbol| symbol == "*") {
-            blocked_modules.insert(target.to_owned());
-            continue;
-        }
-        let (Some(symbol), Some(binding)) = (data.symbol.as_deref(), data.binding.as_deref())
-        else {
-            continue;
-        };
-        if factory_form(symbol).is_some()
-            && scan
-                .bounds
-                .get(data.source_module.as_str())
-                .and_then(|b| b.kind(binding))
-                != Some(Kind::Import)
-        {
-            blocked.insert((target.to_owned(), symbol.to_owned()));
-        }
-    }
-    for (module, name) in scan.imports.keys() {
-        if let Some(factory) = typing_factory(scan, module, name, 0) {
-            aliases.insert(((*module).to_owned(), (*name).to_owned()), factory);
-        }
-    }
-    for module in modules {
-        let names = aliases
-            .iter()
-            .filter_map(|((owner, name), factory)| {
-                (owner == &module.name).then_some((name.as_str(), factory))
-            })
-            .collect();
-        let mut watch = TypingWatch {
-            names,
-            blocked: &mut blocked,
-        };
-        watch.visit_body(&module.tree.body);
-    }
-    let mut values = HashSet::new();
-    for module in modules {
-        let Some(bound) = scan.bounds.get(module.name.as_str()) else {
-            continue;
-        };
-        for (name, head, form, inert) in module
-            .tree
-            .body
-            .iter()
-            .flat_map(|stmt| typing_candidates(stmt, bound))
-        {
-            let key = (module.name.clone(), head.to_owned());
-            let Some(factory) = aliases.get(&key) else {
-                continue;
-            };
-            if factory_form(&factory.1) == Some(form)
-                && (inert || any_argument(&factory.1))
-                && !blocked.iter().any(|(_, name)| name == &factory.1)
-                && blocked_modules.is_empty()
-                && !class_write
-            {
-                values.insert((module.name.clone(), name.to_owned()));
-            }
-        }
-    }
-    values
-}
-
-/// A typing alias candidate: its name, the head name, the form (subscript or call) and whether
-/// each argument is a literal or an unbound builtin type.
-type Candidate<'a> = (&'a str, &'a str, bool, bool);
-
-fn typing_candidates<'a>(stmt: &'a Stmt, bound: &Bound) -> Vec<Candidate<'a>> {
-    let (targets, value): (Vec<&Expr>, &Expr) = match stmt {
-        Stmt::Assign(node) => (node.targets.iter().collect(), &node.value),
-        Stmt::AnnAssign(node) => match &node.value {
-            Some(value) => (vec![&node.target], value),
-            None => return Vec::new(),
-        },
-        _ => return Vec::new(),
-    };
-    let (head, form, inert) = match value {
-        Expr::Subscript(node) => (&*node.value, true, bound.inert_typing_arg(&node.slice)),
-        Expr::Call(node) => {
-            let inert = node.arguments.keywords.is_empty()
-                && node
-                    .arguments
-                    .args
-                    .iter()
-                    .all(|arg| bound.inert_typing_arg(arg));
-            if !inert {
-                return Vec::new();
-            }
-            (&*node.func, false, true)
-        }
-        _ => return Vec::new(),
-    };
-    let Expr::Name(head) = head else {
-        return Vec::new();
-    };
-    targets
-        .into_iter()
-        .filter_map(|target| match target {
-            Expr::Name(name) => Some((name.id.as_str(), head.id.as_str(), form, inert)),
-            _ => None,
-        })
-        .collect()
-}
-
-struct TypingWatch<'a> {
-    names: HashMap<&'a str, &'a Factory>,
-    blocked: &'a mut HashSet<Factory>,
-}
-
-impl<'a> Visitor<'a> for TypingWatch<'_> {
-    fn visit_expr(&mut self, expr: &'a Expr) {
-        match expr {
-            Expr::Subscript(node) if self.factory(&node.value, true) => {
-                self.visit_expr(&node.slice);
-                return;
-            }
-            Expr::Call(node) if self.factory(&node.func, false) => {
-                self.visit_arguments(&node.arguments);
-                return;
-            }
-            Expr::Name(name) => {
-                if let Some(factory) = self.names.get(name.id.as_str()) {
-                    self.blocked.insert((*factory).clone());
-                }
-            }
-            _ => {}
-        }
-        visitor::walk_expr(self, expr);
-    }
-}
-
-impl TypingWatch<'_> {
-    fn factory(&self, expr: &Expr, form: bool) -> bool {
-        let Expr::Name(name) = expr else { return false };
-        self.names
-            .get(name.id.as_str())
-            .is_some_and(|factory| factory_form(&factory.1) == Some(form))
-    }
+    .visit_body(&module.tree.body);
 }
 
 #[cfg(test)]
 #[path = "uses_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "uses_scope_tests.rs"]
+mod scope_tests;

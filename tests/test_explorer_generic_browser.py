@@ -1,0 +1,252 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""One Studio code path draws any published dataset, whatever its layers and size."""
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+from explorer_support import Browser
+from studio_dataset import open_scope, open_studio, publish, studio, topology
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
+DATASETS = {
+    "two-layers": dict(layers=["Hazel", "Cedar"], per_layer=3),
+    "five-layers": dict(layers=["Workroom", "Workshop", "Depot", "Street", "Garden"], per_layer=2),
+    "no-layers-no-contract": dict(layers=[], per_layer=6, requires=False),
+    "eighty-components": dict(layers=["Roof", "Wall", "Floor", "Cellar"], per_layer=20),
+}
+
+REACT_GEOMETRY = """(relations => {
+  const flow = document.querySelector('.studio-whiteboard .react-flow');
+  const viewport = flow.querySelector('.react-flow__viewport');
+  const room = flow.getBoundingClientRect();
+  const frame = viewport.getBoundingClientRect();
+  const zoom = new DOMMatrix(getComputedStyle(viewport).transform).a;
+  const rel = (r) => {
+    const round = n => Math.round(n * 100) / 100;
+    return {left: round((r.left - frame.left) / zoom), right: round((r.right - frame.left) / zoom),
+      top: round((r.top - frame.top) / zoom), bottom: round((r.bottom - frame.top) / zoom)};
+  };
+  const boxes = selector => [...flow.querySelectorAll(selector)];
+  const tiles = boxes('.react-flow__node-card').map(
+    node => ({id: node.dataset.id, ...rel(node.getBoundingClientRect())}));
+  const groups = boxes('.react-flow__node-scopeGroup');
+  const frames = groups.map(node => ({id: node.dataset.id, ...rel(node.getBoundingClientRect())}));
+  const edges = boxes('.react-flow__edge').map(node => {
+    // A bundle ID identifies a drawn line between groups, not a published relation.
+    const relation = relations[node.dataset.id];
+    const path = node.querySelector('.react-flow__edge-path');
+    const start = path.getPointAtLength(0);
+    const end = path.getPointAtLength(path.getTotalLength());
+    return {from: relation?.source, to: relation?.target,
+      start: [start.x, start.y], end: [end.x, end.y],
+      path: path.getAttribute('d'), hasMarker: path.hasAttribute('marker-end'),
+      bounds: rel(path.getBoundingClientRect())};
+  });
+  const labels = boxes('.ak-wb-name').map(
+    (node) => ({text: node.textContent.trim(),
+      cut: node.scrollWidth > node.clientWidth + 1, ...rel(node.getBoundingClientRect())}));
+  const borders = groups.map(node => getComputedStyle(node).borderTopWidth);
+  const within = boxes('.react-flow__node, .react-flow__edge-path').every(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.left >= room.left - 1 && rect.right <= room.right + 1
+      && rect.top >= room.top - 1 && rect.bottom <= room.bottom + 1;
+  });
+  return {zoom, tiles, frames, edges, labels, borders, within,
+    layers: groups.map(node => node.querySelector('.ak-wb-name').textContent)};
+})"""
+
+
+def overlap(a: dict, b: dict) -> bool:
+    return (
+        a["left"] < b["right"] - 1
+        and b["left"] < a["right"] - 1
+        and (a["top"] < b["bottom"] - 1 and b["top"] < a["bottom"] - 1)
+    )
+
+
+def distance_to_border(point: Sequence[float], box: dict) -> float:
+    x, y = point
+    outside_x = max(box["left"] - x, 0, x - box["right"])
+    outside_y = max(box["top"] - y, 0, y - box["bottom"])
+    if outside_x or outside_y:
+        return (outside_x**2 + outside_y**2) ** 0.5
+    return min(x - box["left"], box["right"] - x, y - box["top"], box["bottom"] - y)
+
+
+def measure_diagram(page: Browser, parent: str) -> dict:
+    published = page.evaluate(
+        "fetch('/api/v1/map?' + new URLSearchParams("
+        f"{{parent: {json.dumps(parent)}, view: 'components', limit: '200'}}))"
+        ".then(r => r.json())"
+    )
+    relations = {edge["id"]: edge for edge in published["edges"]}
+    page.wait("!!document.querySelector('.studio-whiteboard .react-flow__node')")
+    page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    return page.evaluate(f"{REACT_GEOMETRY}({json.dumps(relations)})")
+
+
+def measure(tmp_path: Path, name: str, facet: str | None = None) -> dict:
+    data = topology(**DATASETS[name])
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        open_scope(page, "part:main", "main")
+        if facet:
+            page.evaluate(f"document.querySelector('[data-facet=\"{facet}\"]').click()")
+        return measure_diagram(page, "part:main")
+
+
+@pytest.mark.parametrize("name", DATASETS)
+def test_any_dataset_fits_without_overlap_or_cut_labels(tmp_path: Path, name: str) -> None:
+    result = measure(tmp_path, name)
+    assert result["zoom"] >= 0.70 and result["within"], result["zoom"]
+    for index, tile in enumerate(result["tiles"]):
+        assert not any(overlap(tile, other) for other in result["tiles"][index + 1 :]), tile["id"]
+    assert [label["text"] for label in result["labels"] if label["cut"]] == []
+    widths = {round(frame["right"] - frame["left"]) for frame in result["frames"]}
+    assert len(widths) <= 1, widths  # every band is as wide as its container
+    # A border would shift the children of a group away from the layout coordinates.
+    assert set(result["borders"]) <= {"0px"}
+    assert sorted(result["layers"]) == sorted(DATASETS[name]["layers"])
+
+
+def test_eighty_components_collapse_into_bands(tmp_path: Path) -> None:
+    result = measure(tmp_path, "eighty-components")
+    assert len(result["frames"]) == 4
+    assert result["tiles"] == []
+    assert result["zoom"] >= 0.70 and result["within"]
+
+
+@pytest.mark.parametrize("name", ["two-layers", "five-layers"])
+def test_arrowheads_end_on_the_tile_border(tmp_path: Path, name: str) -> None:
+    result = measure(tmp_path, name, "declared")
+    boxes = {tile["id"]: tile for tile in result["tiles"]}
+    assert result["edges"]
+    for edge in result["edges"]:
+        assert edge["hasMarker"], edge
+        assert distance_to_border(edge["end"], boxes[edge["to"]]) <= 1, edge
+        assert distance_to_border(edge["start"], boxes[edge["from"]]) <= 1, edge
+
+
+def test_coordinates_are_the_same_in_two_runs(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    first = measure(tmp_path / "a", "five-layers", "declared")
+    second = measure(tmp_path / "b", "five-layers", "declared")
+    assert first["edges"]
+    assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
+
+
+def test_outside_scope_opens_with_a_mouse(tmp_path: Path) -> None:
+    data = topology(["Hazel"], 1)
+    data["system_parts"].append({"id": "other", "title": "other"})
+    data["components"].append({"id": "outside", "name": "outside", "part": "other", "parent": None})
+    data["requires"].append({"source": "hazel-0", "target": "outside", "through": []})
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        open_scope(page, "part:main", "main")
+        point = page.evaluate("""(() => {
+          const r = document.querySelector('.ak-wb-outside summary').getBoundingClientRect();
+          return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+        })()""")
+        for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", type=kind, **point, button="left", clickCount=1)
+        assert page.evaluate("document.querySelector('.ak-wb-outside').open")
+
+
+def test_interface_route_clears_cards_and_port_badges(tmp_path: Path) -> None:
+    data = {
+        "version": 1,
+        "system_parts": [{"id": name, "title": name} for name in ("left", "middle", "right")],
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "interfaces": [{"id": "link", "source": "right", "target": "left"}],
+    }
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.querySelector('[data-facet=interfaces]').click()")
+        page.wait("document.querySelector('.react-flow__edge-path') !== null")
+        result = measure_diagram(page, "system")
+        [edge] = result["edges"]
+        boxes = {tile["id"]: tile for tile in result["tiles"]}
+        assert edge["hasMarker"]
+        assert (edge["from"], edge["to"]) == ("part:right", "part:left")
+        assert distance_to_border(edge["end"], boxes[edge["to"]]) <= 1
+        assert distance_to_border(edge["start"], boxes[edge["from"]]) <= 1
+        middle = boxes["part:middle"]
+        clearance = {
+            "left": middle["left"] - 8,
+            "right": middle["right"] + 8,
+            "top": middle["top"] - 8,
+            "bottom": middle["bottom"] + 8,
+        }
+        assert not overlap(edge["bounds"], clearance)
+
+
+def test_collapsed_layer_bundle_keeps_every_published_relation(tmp_path: Path) -> None:
+    data = topology(["Hazel", "Cedar"], 21)
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        open_scope(page, "part:main", "main")
+        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        edge = "document.querySelector('.react-flow__edge')"
+        page.wait(edge + " !== null", timeout=5)
+        assert page.evaluate("document.querySelectorAll('.react-flow__edge').length") == 1
+        assert "21" in page.evaluate(edge + ".textContent")
+        page.evaluate(edge + ".dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+        heading = "document.querySelector('#selection-details h2')?.textContent"
+        page.wait(f"{heading} === 'Cedar → Hazel'", timeout=5)
+        details = "document.getElementById('selection-details').innerText"
+        # EdgeBundle keeps the published component relations behind the single layer edge.
+        expected = [f"cedar-{index}" for index in range(21)]
+        names = f"({details}.match(/\\bcedar-\\d+\\b/g) ?? [])"
+        page.wait(f"new Set({names}).size === 21", timeout=5)
+        assert set(page.evaluate(names)) == set(expected)
+        assert "hazel-0" in page.evaluate(details)
+
+
+def test_opposite_layer_bundles_have_separate_paths_and_selections(tmp_path: Path) -> None:
+    data = topology(["Hazel", "Cedar"], 21)
+    data["requires"] = [
+        {"source": "hazel-0", "target": "cedar-0", "through": []},
+        {"source": "hazel-1", "target": "cedar-1", "through": []},
+        {"source": "cedar-1", "target": "hazel-1", "through": []},
+        {"source": "cedar-2", "target": "hazel-2", "through": []},
+    ]
+    snapshot = publish(tmp_path, data)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        open_scope(page, "part:main", "main")
+        page.evaluate("document.querySelector('[data-facet=declared]').click()")
+        edges = "document.querySelectorAll('.react-flow__edge')"
+        page.wait(edges + ".length === 2", timeout=5)
+        points = page.evaluate(f"""[...{edges}].map(edge => {{
+          const path = edge.querySelector('.react-flow__edge-path');
+          const middle = path.getPointAtLength(path.getTotalLength() / 2);
+          return [middle.x, middle.y];
+        }})""")
+        assert points[0] != points[1]
+        details = "document.getElementById('selection-details').innerText"
+        heading = "document.querySelector('#selection-details h2')?.textContent"
+        headings = set()
+        # Each direction has its own EdgeBundle and retains only its own relation rows.
+        for index in range(2):
+            edge = f"{edges}[{index}]"
+            page.evaluate(f"{edge}.dispatchEvent(new MouseEvent('click', {{bubbles: true}}))")
+            page.wait(f"{edge}.classList.contains('ak-wb-edge-focused')", timeout=5)
+            page.wait(f"{details}.includes('hazel-1') && {details}.includes('cedar-1')", timeout=5)
+            text = page.evaluate(details)
+            direction = page.evaluate(heading)
+            assert ("hazel-0" in text) == ("cedar-0" in text) == (direction == "Hazel → Cedar")
+            assert ("hazel-2" in text) == ("cedar-2" in text) == (direction == "Cedar → Hazel")
+            headings.add(direction)
+        assert headings == {"Hazel → Cedar", "Cedar → Hazel"}

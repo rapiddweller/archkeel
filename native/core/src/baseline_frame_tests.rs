@@ -10,8 +10,19 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use crate::scan::tests::{repository, request};
+use crate::scan::tests::{repository as scan_repository, request, Scratch};
 use crate::scan_answer as answer;
+
+fn repository(name: &str) -> Scratch {
+    let root = scan_repository(name);
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    if let Some(declarations) = contract["declarations"].as_object_mut() {
+        declarations.remove("uml");
+    }
+    fs::write(path, serde_json::to_vec(&contract).unwrap()).unwrap();
+    root
+}
 
 fn frame(root: &Path, extra: Value) -> Value {
     let mut request = request(root);
@@ -19,7 +30,7 @@ fn frame(root: &Path, extra: Value) -> Value {
         request[key] = value.clone();
     }
     let answered = answer(request.to_string().as_bytes()).expect("a frame");
-    serde_json::from_slice(&answered.frame).expect("JSON")
+    Value::Object(answered.frame)
 }
 
 fn written(root: &Path) -> String {

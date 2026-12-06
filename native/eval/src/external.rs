@@ -14,8 +14,9 @@
 use std::collections::HashSet;
 
 use archkeel_contract::{ExternalDependencyScope, Rule, SourceRule};
-use archkeel_model::{in_scope, Import, Model, Resolved};
+use archkeel_model::{in_scope, Cause, Import, Model, Reason, Resolved};
 
+use crate::selection::{unused_by_module, UnusedAllowance};
 use crate::violation::Violation;
 
 /// True when the import names `dependency`.
@@ -26,12 +27,28 @@ fn names(import: &Import, dependency: &str) -> bool {
     }
 }
 
+fn named_by<'m>(model: &'m Model, dependency: &'m str) -> impl Iterator<Item = &'m Import> {
+    model
+        .graph()
+        .imports()
+        .iter()
+        .filter(move |import| model.selects(import.source_module()) && names(import, dependency))
+}
+
+/// A typo in the dependency name must not prove absence (AD-1048).
+pub(crate) fn dependency_named(model: &Model, dependency: &str) -> Result<(), Reason> {
+    named_by(model, dependency)
+        .next()
+        .map(|_| ())
+        .ok_or_else(|| Cause::Receipt("the named package matches no import").into())
+}
+
 /// The violations of an `external_dependency_scope` rule.
 pub(crate) fn dependency_scope(
     id: &str,
     rule: &ExternalDependencyScope,
     model: &Model,
-) -> Vec<Violation> {
+) -> (Vec<Violation>, Vec<UnusedAllowance>) {
     let dependency = rule.dependency().as_text();
     let allowed = |source: &str| {
         rule.allowed_sources()
@@ -42,19 +59,22 @@ pub(crate) fn dependency_scope(
                 .iter()
                 .any(|exact| exact.as_text() == source)
     };
-    let mut violations: Vec<Violation> = model
-        .graph()
-        .imports()
+    let imports: Vec<_> = named_by(model, dependency).collect();
+    let mut violations: Vec<Violation> = imports
         .iter()
-        .filter(|import| {
-            model.selects(import.source_module())
-                && names(import, dependency)
-                && !allowed(import.source_module())
-        })
+        .filter(|import| !allowed(import.source_module()))
         .map(|import| Violation::outside_scope(id, dependency, import))
         .collect();
     violations.sort_by(|a, b| a.id().cmp(b.id()));
-    violations
+    violations.dedup_by(|a, b| a.id() == b.id());
+    let modules: Vec<_> = imports.into_iter().map(Import::source_module).collect();
+    let unused = unused_by_module(
+        rule.allowed_sources(),
+        rule.exact_sources(),
+        &modules,
+        |entry| crate::dependency_match::unresolved(model, entry),
+    );
+    (violations, unused)
 }
 
 /// The violations of a `complete_external_scope` rule.
@@ -89,9 +109,15 @@ pub(crate) fn complete_scope(
         let root = match import.resolved() {
             Resolved::External(package) => package.as_str(),
             Resolved::Builtin => continue,
-            Resolved::Local => root_of(import.target_module()),
+            Resolved::Local => {
+                let root = root_of(import.target_module());
+                if internal.contains(root) {
+                    continue;
+                }
+                root
+            }
         };
-        if internal.contains(root) || model.graph().settings().standard(root) {
+        if model.graph().settings().standard(root) {
             continue;
         }
         if declared.iter().any(|dependency| names(import, dependency)) {
@@ -100,6 +126,7 @@ pub(crate) fn complete_scope(
         violations.push(Violation::undeclared(id, source, root, import));
     }
     violations.sort_by(|a, b| a.id().cmp(b.id()));
+    violations.dedup_by(|a, b| a.id() == b.id());
     violations
 }
 

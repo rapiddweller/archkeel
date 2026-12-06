@@ -26,10 +26,10 @@ macro_rules! row {
 row! {
     pub(super),
     Location { path: String, line: i64 }
-    Detail { source: String, target: Option<String>, cause: String, evidence: Vec<String>, misplaced_class_fact: Option<String>, possible: bool, members: Vec<String> }
-    Component { id: String, name: String, parent: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
-    Module { name: String, path: String, component: Option<String>, language: String }
-    Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String> }
+    Detail { source: String, target: Option<String>, cause: String, evidence: Vec<String>, possible: bool, members: Vec<String> }
+    Component { id: String, name: String, parent: Option<String>, part: Option<String>, packages: Vec<String>, layer: Option<String>, public: Vec<String>, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, planned_public: Vec<String>, provenance: Vec<String> }
+    Module { name: String, path: String, component: Option<String>, language: String, part: Option<String>, fact_id: Option<String>, evidence_id: Option<String> }
+    Edge { source: String, target: String, resolution: String, count: usize, evidence: Vec<Location>, evidence_total: usize, rules: Vec<String>, part: Option<String>, target_file: Option<String> }
     Totals { components: usize, modules: usize, component_edges: usize, requires: usize, layers: usize }
     Require { source: String, target: String, imports: usize, rationale: String, through: Vec<String> }
     LayerOrder { rule: String, layers: Vec<String>, part: Option<String> }
@@ -43,9 +43,24 @@ row! {
     CollectionGap { kind: String, subjects: Vec<String>, reason: String, evidence: Vec<String>, detail: Option<String> }
     Holds { rules: BTreeMap<String, RuleHolds> }
     Interface { id: String, source: String, target: String, title: String, schema: String }
-    Part { id: String, status: Option<Status>, rules: Vec<String> }
+    SystemPart { id: String, title: String, responsibilities: Vec<String>, forbidden_responsibilities: Vec<String>, provides: Vec<String>, rules: Vec<String> }
     PremiseRow { kind: String, subject: String }
+    ReachRow { user_code: bool }
+    Note { code: String, text: String }
     Explain { rules: BTreeMap<String, Shape>, cycles: BTreeMap<String, Cycles>, holds: Holds }
+}
+
+pub(super) fn module_key(part: Option<&str>, name: &str) -> String {
+    part.map_or_else(
+        || name.to_owned(),
+        |part| serde_json::json!([part, name]).to_string(),
+    )
+}
+
+impl Module {
+    pub(super) fn key(&self) -> String {
+        module_key(self.part.as_deref(), &self.name)
+    }
 }
 
 /// What names the run: the snapshot, the bound contract and the core.
@@ -55,30 +70,6 @@ pub(super) struct Identity {
     pub(super) contract_digest: String,
     pub(super) contract_files: BTreeMap<String, String>,
     pub(super) engine: String,
-}
-
-/// The rules of the run without a row, as `unsupported.rules` states them (AD-730, #1507).
-#[derive(Clone, Debug, Default)]
-pub(super) enum Unsupported {
-    /// The frame states no list: it proves nothing about the rules without a row.
-    #[default]
-    Absent,
-    /// Each rule or named gap without a row, with its reason. An empty list proves that each rule
-    /// of the contract has a row.
-    Each(BTreeMap<String, String>),
-    /// One reason holds the whole contract.
-    Whole,
-}
-
-/// The typed form of `unsupported.rules`.
-fn rules_without_row(rules: &Value) -> Unsupported {
-    match rules {
-        Value::Object(_) => {
-            serde_json::from_value(rules.clone()).map_or(Unsupported::Absent, Unsupported::Each)
-        }
-        Value::String(_) => Unsupported::Whole,
-        _ => Unsupported::Absent,
-    }
 }
 
 /// The system of the page of a part (E4): an input of the page that the frame does not carry.
@@ -102,10 +93,10 @@ pub(super) struct Frame {
     pub(super) topology: Option<Topology>,
     /// What crosses between the parts of a system: a crossing that is no import.
     pub(super) interfaces: Vec<Interface>,
-    /// The parts of a system, each with its own status and rules (AD-616).
-    pub(super) parts: Vec<Part>,
+    pub(super) system_parts: Vec<SystemPart>,
     /// The title of the system of a system frame, empty for the run of one configuration.
     pub(super) system_title: String,
+    pub(super) rule_parts: BTreeMap<String, String>,
     /// The system that this page is a part of, when the request names one (E4).
     pub(super) part_of: Option<PartOf>,
     pub(super) explain: Explain,
@@ -113,10 +104,6 @@ pub(super) struct Frame {
     pub(super) explained: BTreeMap<String, String>,
     /// The named gaps of the run that are no rule of the contract: an id and its reason.
     pub(super) named: BTreeMap<String, String>,
-    /// The rules without a row, typed: the run-level floor reads it (AD-730, #1507).
-    pub(super) unsupported: Unsupported,
-    /// Whether the frame states its scope `complete`.
-    pub(super) scope_complete: bool,
     pub(super) collection_gaps: Vec<CollectionGap>,
     /// The identity of the run: the digests of the contract, its files and the core.
     pub(super) identity: Identity,
@@ -133,7 +120,9 @@ pub(super) struct Frame {
     pub(super) calls: Option<Calls>,
     /// Each PASS rule that rests on a premise of the contract, with its premises (AD-664, #1549).
     pub(super) premises: BTreeMap<String, Vec<PremiseRow>>,
-    /// The premises of the run in words, as the core writes them (#1549), or `None`.
+    /// Findings that do not change the verdict.
+    pub(super) notes: Vec<Note>,
+    /// The premises of the run in words for the page (#1549), or `None`.
     pub(super) assuming: Option<String>,
 }
 
@@ -161,7 +150,8 @@ impl Frame {
             .take(9)
             .collect();
         let text = |value: &Value| value.as_str().map(str::to_owned);
-        let cause = text(&frame["self_test"]["collect"]["refused"])
+        let cause = text(&frame["reason"])
+            .or_else(|| text(&frame["self_test"]["collect"]["refused"]))
             .or_else(|| text(&frame["unsupported"]["rules"]))
             .or_else(|| text(&frame["scope"]))
             .unwrap_or_default();
@@ -180,20 +170,35 @@ impl Frame {
                 .trim_start_matches("archkeel-core ")
                 .to_owned(),
         };
+        let premises: BTreeMap<String, Vec<PremiseRow>> = field(frame, "premises");
+        let system_parts: Vec<SystemPart> = field(&frame["system"], "parts");
+        let reaches: Vec<ReachRow> = field(frame, "trojan_horse_reach");
+        let used: Option<Vec<_>> = premises
+            .values()
+            .flatten()
+            .map(|row| {
+                archkeel_model::of_kind_word(&row.kind).map(|kind| (kind, row.subject.as_str()))
+            })
+            .collect();
+        let assuming = used.and_then(|used| {
+            archkeel_model::premise_words(
+                reaches.iter().filter(|row| !row.user_code).count(),
+                &used,
+            )
+        });
         Frame {
             identity,
             explained: field(frame, "explained"),
             collection_gaps: field(frame, "collection_gaps"),
             named: serde_json::from_value(frame["unsupported"]["rules"].clone())
                 .unwrap_or_default(),
-            unsupported: rules_without_row(&frame["unsupported"]["rules"]),
-            scope_complete: frame["scope"].as_str() == Some("complete"),
             cause,
             premise: text(&frame["premise"]).unwrap_or_default(),
             excluded_sources: field(frame, "excluded_sources"),
             calls: serde_json::from_value(frame["measures"].clone()).ok(),
-            premises: field(frame, "premises"),
-            assuming: text(&frame["assuming"]),
+            premises,
+            notes: field(frame, "notes"),
+            assuming,
             status: serde_json::from_value(frame["status"].clone()).ok(),
             rules: field(frame, "rules"),
             rule_rationales: field(frame, "rule_rationales"),
@@ -202,7 +207,16 @@ impl Frame {
             topology: serde_json::from_value(frame["topology"].clone()).ok(),
             explain: field(frame, "explain"),
             interfaces: field(&frame["system"], "interfaces"),
-            parts: field(&frame["system"], "parts"),
+            rule_parts: system_parts
+                .iter()
+                .flat_map(|part| {
+                    part.rules
+                        .iter()
+                        .cloned()
+                        .map(move |rule| (rule, part.id.clone()))
+                })
+                .collect(),
+            system_parts,
             system_title: frame["system"]["title"]
                 .as_str()
                 .unwrap_or_default()

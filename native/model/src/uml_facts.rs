@@ -2,60 +2,47 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The facts and the assessments that the comparison of a UML target shares (AD-494).
+//! The facts and coverage of the UML comparison (AD-494).
 
-use crate::reason::AbsentSymbol;
-use archkeel_contract::{Entity, Target, VisibilityKind};
+use archkeel_contract::Entity;
+use archkeel_facts::door::UnresolvedCause;
 
 use crate::graph::Graph;
 use crate::imports::Import;
 use crate::model::Model;
-
-/// One assessment of the target that differs from the facts: the FAIL evidence of the row.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UmlDiff {
-    /// The id of the target element: an entity, a relationship or the entity of a scope.
-    pub subject: String,
-    /// The fact that differs: a module or an import edge `source -> target`.
-    pub fact: String,
-    /// The closed word that names why the fact differs.
-    pub cause: &'static str,
-    /// The evidence rows of the difference.
-    pub evidence: Vec<String>,
-}
-
-/// One assessment.
-pub(crate) enum Assessed {
-    Pass,
-    Fail(UmlDiff),
-    Unknown(String),
-    /// A target symbol that the symbol inventory does not hold (#2089): its qualified name.
-    Absent(AbsentSymbol),
-}
+use crate::reason::AbsentSymbol;
+use crate::symbols::{Entity as SymbolEntity, Symbols};
 
 /// The facts that the comparison reads: the modules, the imports and the symbol table.
-pub(crate) struct Facts<'m> {
-    pub(crate) model: &'m Model,
-    pub(crate) language: &'static str,
-    /// The qualified names of the module entities of the target: the modules that it reads.
-    pub(crate) read: &'m [&'m str],
+pub struct UmlFacts<'m> {
+    model: &'m Model,
+    language: &'static str,
     /// The profile keeps a type namespace apart from a value namespace (AD-512).
-    pub(crate) namespaces: bool,
+    namespaces: bool,
 }
 
-impl<'m> Facts<'m> {
-    pub(crate) fn of(model: &'m Model, read: &'m [&'m str]) -> Self {
+impl<'m> UmlFacts<'m> {
+    /// Bind the evidence to the observed model.
+    pub fn of(model: &'m Model) -> Self {
         let observed = model.graph().observed();
-        Facts {
+        Self {
             model,
             language: observed.analysis.language,
-            read,
             namespaces: observed.analysis.namespaces,
         }
     }
 
-    /// The symbol table of the run, or the cause that it decides nothing (AD-512).
-    pub(crate) fn symbols(&self) -> Result<&'m crate::symbols::Symbols, String> {
+    /// The unresolved written imports in this model's source domain.
+    pub fn unresolved_imports(&self) -> impl Iterator<Item = (UnresolvedCause, &'m Import)> + '_ {
+        self.graph()
+            .written_doors()
+            .into_iter()
+            .flat_map(crate::graph::DoorInventory::unresolved)
+            .filter(|(_, import)| self.model.selects(import.source_module()))
+    }
+
+    /// The admitted symbol table of the run, or the reason that it is unavailable (AD-512).
+    pub fn symbols(&self) -> Result<&'m Symbols, String> {
         if !self.model.graph().observed().analysis.symbol_facts {
             return Err(format!(
                 "the {} collector states no symbol facts",
@@ -71,9 +58,24 @@ impl<'m> Facts<'m> {
         }
     }
 
-    /// The sites of the symbols, or the cause that the collector states none (AD-518): a
-    /// relationship of a target is then undecided, and no class has a base receipt.
-    pub(crate) fn sites(&self) -> Result<(), String> {
+    /// The observed definitions and references that a declared symbol can name.
+    pub fn matching(&self, wanted: &Entity) -> Result<Vec<&'m SymbolEntity>, String> {
+        let table = self.symbols()?;
+        Ok(crate::uml_symbols::matches(
+            table,
+            self.language,
+            self.namespaces,
+            wanted,
+        ))
+    }
+
+    /// The cause the collector states for an absent symbol or its module (#2089).
+    pub fn absent(&self, name: &str) -> AbsentSymbol {
+        crate::uml_symbols::absent(self.model.graph(), name)
+    }
+
+    /// The sites of the symbols, or the reason that the collector states none (AD-518).
+    pub fn sites(&self) -> Result<(), String> {
         if self.model.graph().observed().analysis.symbol_sites {
             return Ok(());
         }
@@ -84,7 +86,7 @@ impl<'m> Facts<'m> {
     }
 
     /// The modules of the reply named `name`, when `language` is the language of the reply.
-    pub(crate) fn modules(&self, name: &str, language: &str) -> Vec<&'m crate::modules::Module> {
+    pub fn modules(&self, name: &str, language: &str) -> Vec<&'m crate::modules::Module> {
         if language != self.language {
             return Vec::new();
         }
@@ -94,20 +96,22 @@ impl<'m> Facts<'m> {
             .collect()
     }
 
-    /// True when the reply has the resolved local import edge `source -> target` that release
-    /// 4.0.1 counts. A call that names its module with no specifier (`importlib.import_module`)
-    /// is not counted there; a call with a specifier (`import("./m")`) is (AD-536).
-    pub(crate) fn has_edge(&self, source: &str, target: &str) -> bool {
-        self.edges(source, target)
-            .any(|import| !import.call_by_name())
+    /// The language of the observations.
+    pub fn language(&self) -> &'static str {
+        self.language
     }
 
-    /// True when the only import edge `source -> target` is a call that names its module.
-    pub(crate) fn has_call_edge(&self, source: &str, target: &str) -> bool {
-        self.edges(source, target).next().is_some() && !self.has_edge(source, target)
+    /// The graph that holds the modules, packages and edges of the run.
+    pub fn graph(&self) -> &'m Graph {
+        self.model.graph()
     }
 
-    fn edges<'a>(&'a self, source: &'a str, target: &'a str) -> impl Iterator<Item = &'a Import> {
+    /// The resolved local imports between these modules.
+    pub fn local_imports<'a>(
+        &'a self,
+        source: &'a str,
+        target: &'a str,
+    ) -> impl Iterator<Item = &'a Import> {
         let imports = self.model.graph().imports().iter();
         imports.filter(move |import| {
             import.resolved == crate::imports::Resolved::Local
@@ -115,29 +119,4 @@ impl<'m> Facts<'m> {
                 && import.target_module == target
         })
     }
-}
-
-/// The entity of the target with the id `id`.
-pub(crate) fn entity<'t>(target: &'t Target, id: &str) -> Option<&'t Entity> {
-    target
-        .entities()
-        .iter()
-        .find(|item| item.id().as_text() == id)
-}
-
-/// True when an entity states no detail that a module fact cannot hold.
-pub(crate) fn plain(entity: &Entity) -> bool {
-    entity.signature().is_none()
-        && *entity.visibility().kind() == VisibilityKind::Unknown
-        && entity.annotation().is_none()
-        && entity.modifiers().is_empty()
-        && entity.initializer().is_none()
-}
-
-/// The word of a closed contract value.
-pub(crate) fn word<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
 }

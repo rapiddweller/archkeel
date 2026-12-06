@@ -16,15 +16,13 @@ use ruff_python_ast::Expr;
 use ruff_text_size::Ranged;
 
 use super::super::support::{Construct, Seen, Support};
-use super::aliases::{Aliases, BUILTIN_CALLS};
+use super::aliases::Aliases;
 use crate::module::{EvidenceMap, Location, Module};
 
 pub(in crate::survey) struct Findings {
     pub records: Vec<Record<ConstructFact>>,
     pub signals: Vec<Record<SignalFact>>,
     pub support: Support,
-    /// The standard Protocol checks before the caller accounts for initialization.
-    pub protocol_if_declared: bool,
     /// The names that the module binds to a construct callable, for its importers: `c` in
     /// `from typing import cast as c`, `get` in `get = getattr`.
     pub exports: BTreeMap<String, BTreeSet<Construct>>,
@@ -56,28 +54,20 @@ impl<'a> Records<'a> {
             records: self.records,
             signals: self.signals,
             support: self.support,
-            protocol_if_declared: false,
             exports,
         }
     }
 
-    /// The imports that hide a construct: `builtins`, and a star import from `typing` or `importlib`.
+    /// Star imports that do not identify their written bindings.
     pub(super) fn hide_by_import(&mut self, aliases: &Aliases) {
-        if let Some(at) = aliases.builtins {
-            self.hide_builtins(&at);
-        }
         if let Some(at) = aliases.typing_star {
             self.hide(Construct::Cast, &at);
         }
         if let Some(at) = aliases.importlib_star {
             self.hide(Construct::DynamicImport, &at);
         }
-    }
-
-    /// Each builtin call that the survey places can hide in this module.
-    pub(super) fn hide_builtins(&mut self, node: &impl Ranged) {
-        for (_, construct) in BUILTIN_CALLS {
-            self.hide(construct, node);
+        if let Some(at) = aliases.operator_star {
+            self.hide(Construct::StringLiteralCompare, &at);
         }
     }
 
@@ -85,21 +75,6 @@ impl<'a> Records<'a> {
     /// is a record: the model reads it as a module in which the absence is not proven (#1537).
     pub(super) fn hide(&mut self, construct: Construct, node: &impl Ranged) {
         self.hide_one(construct, node);
-        // A text that runs (`eval`, `exec`) can hold any construct: a declared reach of the site
-        // bounds what it loads, not what it builds. A type comment is no part of such a text.
-        if matches!(construct, Construct::Eval | Construct::Exec) {
-            self.hide_text_contents(node);
-        }
-    }
-
-    /// Each construct but a type comment, hidden by a text that runs.
-    fn hide_text_contents(&mut self, node: &impl Ranged) {
-        let others = Construct::PER_MODULE
-            .into_iter()
-            .filter(|other| *other != Construct::TypeIgnore);
-        for other in others {
-            self.hide_one(other, node);
-        }
     }
 
     fn hide_one(&mut self, construct: Construct, node: &impl Ranged) {
@@ -130,7 +105,7 @@ impl<'a> Records<'a> {
         kind: &str,
         name: &str,
         signal: Signal,
-        fact: fn(SignalData) -> SignalFact,
+        fact: impl Fn(SignalData) -> SignalFact,
     ) {
         let mut data = self.signal_data(signal, None);
         data.expression =
@@ -174,7 +149,7 @@ impl<'a> Records<'a> {
         node: &impl Ranged,
         kind: &str,
         name: &str,
-        fact: fn(ConstructData) -> ConstructFact,
+        fact: impl Fn(ConstructData) -> ConstructFact,
     ) {
         let place = self.module.location(node);
         let evidence = self.module.evidence(self.evidence, node);

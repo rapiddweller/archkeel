@@ -87,6 +87,32 @@ fn extends_files_and_the_config_directory_select_like_python() {
 }
 
 #[test]
+fn diamond_and_cycle_read_each_config_once() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", r#"{"extends":["./a.json","./b.json"]}"#),
+        ("a.json", r#"{"extends":"./shared.json"}"#),
+        ("b.json", r#"{"extends":"./shared.json"}"#),
+        ("shared.json", r#"{"extends":"./tsconfig.json"}"#),
+    ]);
+    let mut snapshot = Snapshot::new(&tree.path());
+    let mut problems = Vec::new();
+    let mut parsed = BTreeMap::new();
+    let (layer, _) = read_layer(
+        &mut snapshot,
+        "tsconfig.json",
+        ".",
+        &mut problems,
+        &[],
+        &mut parsed,
+    );
+    assert_eq!(parsed.len(), 4);
+    assert!(layer.partial);
+    assert!(problems
+        .iter()
+        .any(|problem| problem.contains("Circularity")));
+}
+
+#[test]
 fn unobserved_settings_are_problems() {
     let loaded = load(&[
         (
@@ -100,7 +126,7 @@ fn unobserved_settings_are_problems() {
     assert_eq!(loaded.files, ["src/a.ts", "src/deep/b.ts"]);
     let expected = [
         "Project references require separately observed projects",
-        "TSConfig extends through a package is not observed: pkg/base",
+        "TSConfig 'tsconfig.json' extends through a package that is not observed: pkg/base",
     ];
     assert_eq!(loaded.problems, expected);
 }

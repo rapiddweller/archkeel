@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::module::Module;
-use crate::survey::hazards_split::split;
+use crate::survey::hazards_split::split_for_tests as split;
 use crate::survey::targets::tests::{reasons, surveyed};
 
 /// The gap kinds that the survey keeps for one module.
@@ -20,7 +20,7 @@ fn kinds_of(source: &str) -> Vec<&'static str> {
         source.to_owned(),
         tree,
     )];
-    let (_, found) = split(&modules, &binders, (&[], &[]), false);
+    let (_, found) = split(&modules, &binders);
     found.iter().map(|(_, site)| site.kind).collect()
 }
 
@@ -175,7 +175,7 @@ fn a_class_attribute_named_code_keeps_the_dynamic_import_gap() {
             .iter()
             .map(|module| Binders::of(&module.tree))
             .collect();
-        let (_, found) = split(&modules, &binders, (&[], &[]), false);
+        let (_, found) = split(&modules, &binders);
         assert!(
             found
                 .iter()

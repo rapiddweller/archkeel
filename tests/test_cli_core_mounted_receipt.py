@@ -18,7 +18,6 @@ import pytest
 from test_cli_core_only_scan import command
 
 COMPONENT = {
-    "role": "component",
     "responsibilities": ["Own."],
     "forbidden_responsibilities": [],
     "provenance": ["README.md"],

@@ -4,11 +4,9 @@
     {
       "id": "demo-component",
       "label": "demo",
-      "role": "component",
       "packages": [
         "demo"
       ],
-      "namespace": "demo",
       "public": [
         "demo.core",
         "demo.app"

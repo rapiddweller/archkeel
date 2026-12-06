@@ -101,12 +101,33 @@ def test_a_clean_dart_project_passes_each_import_rule(
     assert result["status"] == "PASS" and result["exit_code"] == 0
 
 
-def test_an_isolate_import_without_a_uri_loader_does_not_hold_import_rules(
+def test_dart_refuses_symbol_rules(release_core: Path, tmp_path: Path) -> None:
+    root = project(tmp_path, BASE)
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["rules"].append(
+        {**RULE, "id": "TYPES", "kind": "boundary_types", "source": "shop.domain"}
+    )
+    path.write_text(json.dumps(contract))
+    result = command(release_core, root, "--json", verb="validate")
+    assert result.returncode == 2
+    assert "TYPES" in result.stdout
+    assert "Dart is supported at import level in 5.0" in result.stdout
+
+
+def test_an_isolate_import_without_a_uri_loader_is_a_window(
     release_core: Path, tmp_path: Path
 ) -> None:
-    files = {**BASE, "lib/data/x.dart": "import 'dart:isolate';\nvoid f() { ReceivePort(); }\n"}
+    files = {**BASE, "lib/data/x.dart": "import 'dart:isolate';\n"}
     result = verdict(release_core, project(tmp_path, files))
-    assert rows(result) == decided(), result["frame"]["explained"]
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert result["status"] == "FAIL" and result["exit_code"] == 1
+    windows = result["frame"]["windows"]["WINDOWS-ACCEPTED"]
+    window = next(window for window in windows if "dart:isolate" in window["cause"])
+    assert any(
+        result["frame"]["locations"][site] == {"path": "lib/data/x.dart", "line": 1}
+        for site in window["evidence"]
+    )
 
 
 @pytest.mark.parametrize("deferred", [False, True])
@@ -255,9 +276,12 @@ def test_each_survey_gap_holds_each_rule_that_reads_it(
             expected["FORBID"] = "PASS"
         if name in {"DartMirrors", "DartIsolate"}:
             expected.update(dict.fromkeys(("FORBID", "CYCLES", "REQUIRES"), "PASS"))
-            expected["WINDOWS-ACCEPTED"] = "UNKNOWN"
+            expected["WINDOWS-ACCEPTED"] = "FAIL"
         assert rows(result) == expected, result["frame"]["explained"]
-        assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+        if name in {"DartMirrors", "DartIsolate"}:
+            assert result["status"] == "FAIL" and result["exit_code"] == 1
+        else:
+            assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
     else:
         all_unknown(result)
     assert name in json.dumps(result["frame"]["collection_gaps"]), result["frame"]["scope"]

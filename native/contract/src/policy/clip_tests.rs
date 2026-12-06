@@ -12,7 +12,7 @@ use crate::policy::clip_inside;
 
 fn component(label: &str, packages: &[&str], exact: &[&str]) -> Value {
     let mut item = json!({
-        "id": format!("C-{label}"), "label": label, "role": "component", "packages": packages,
+        "id": format!("C-{label}"), "label": label, "packages": packages,
         "responsibilities": ["Own it."], "forbidden_responsibilities": [],
         "provenance": ["docs/a.md"],
     });

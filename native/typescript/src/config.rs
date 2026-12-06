@@ -9,7 +9,7 @@
 //! reports each value that it does not understand as a problem.
 
 use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -23,17 +23,19 @@ use archkeel_snapshot::Snapshot;
 
 use crate::layer::CONFIG_DIRECTORY;
 
+type ConfigDocuments = BTreeMap<String, (Option<Map<String, Value>>, String)>;
+
 /// What the resolver and the collector need from one TSConfig.
 pub(crate) struct Config {
     pub options: Options,
     /// The snapshot-relative files that the config selects inside the requested roots, sorted.
     pub files: Vec<String>,
     pub partial: bool,
+    /// The first configuration problem that makes the settings partial.
+    pub partial_reason: Option<String>,
     /// What the TSConfig reaches in an installed-package directory: each file that it selects
     /// there, which the collector does not read, and what its type options reach (AD-488).
     pub reach: Vec<String>,
-    /// The script host and the vendored libraries that the project declares.
-    pub script: crate::script_environment::ScriptEnvironment,
 }
 
 impl Layer {
@@ -69,19 +71,22 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         "" => ".",
         directory => directory,
     };
-    let layer = read_layer(snapshot, tsconfig, own, &mut problems, &[]);
-    let raw = read_json(snapshot, tsconfig).0;
-    let references = raw
-        .as_ref()
-        .is_some_and(|raw| raw.contains_key("references"));
+    let (layer, references) = read_layer(
+        snapshot,
+        tsconfig,
+        own,
+        &mut problems,
+        &[],
+        &mut BTreeMap::new(),
+    );
+    let layer_reason = problems.first().cloned();
     if references {
         problems.push("Project references require separately observed projects".to_owned());
     }
     let options_before = problems.len();
-    let mut options = options::build(&layer, &mut problems);
-    crate::std_globals::apply(&mut options, &layer.compiler);
-    let script = crate::script_environment::read(raw.as_ref(), &mut problems);
+    let options = options::build(&layer, &mut problems);
     let options_partial = problems.len() > options_before;
+    let partial_reason = layer_reason.or_else(|| problems.get(options_before).cloned());
     let listed = discover(snapshot, &layer, own, &mut problems);
     if listed.is_empty() && !references {
         problems.push("No inputs were found in config file.".to_owned());
@@ -119,8 +124,8 @@ pub(crate) fn load_config(snapshot: &mut Snapshot, tsconfig: &str, roots: &[Stri
         options,
         files: chosen.into_iter().collect(),
         partial: layer.partial || options_partial,
+        partial_reason,
         reach: held,
-        script,
     }
 }
 
@@ -229,8 +234,12 @@ fn read_layer(
     own: &str,
     problems: &mut Vec<String>,
     stack: &[String],
-) -> Layer {
-    let (raw, error) = read_json(snapshot, rel);
+    parsed: &mut ConfigDocuments,
+) -> (Layer, bool) {
+    let (raw, error) = parsed
+        .entry(rel.to_owned())
+        .or_insert_with(|| read_json(snapshot, rel))
+        .clone();
     let directory = match dirname(rel) {
         "" => ".",
         directory => directory,
@@ -238,8 +247,9 @@ fn read_layer(
     .to_owned();
     let Some(raw) = raw else {
         problems.push(error);
-        return Layer::unread(&directory);
+        return (Layer::unread(&directory), false);
     };
+    let references = raw.contains_key("references");
     let mut layer = Layer {
         paths_directory: directory.clone(),
         ..Layer::default()
@@ -312,7 +322,7 @@ fn read_layer(
             inherited = inherited.overlay(Layer::unread(&directory));
             continue;
         };
-        let Some(path) = extended(snapshot, entry, &directory, problems) else {
+        let Some(path) = extended(snapshot, entry, rel, &directory, problems) else {
             inherited = inherited.overlay(Layer::unread(&directory));
             continue;
         };
@@ -323,22 +333,23 @@ fn read_layer(
             inherited = inherited.overlay(Layer::unread(&directory));
             continue;
         }
-        inherited = inherited.overlay(read_layer(snapshot, &path, own, problems, &chain));
+        inherited = inherited.overlay(read_layer(snapshot, &path, own, problems, &chain, parsed).0);
     }
-    inherited.overlay(layer)
+    (inherited.overlay(layer), references)
 }
 
 /// `config._extended`: the TSConfig file an `extends` entry names; a package is not looked up.
 fn extended(
     snapshot: &mut Snapshot,
     entry: &str,
+    config: &str,
     directory: &str,
     problems: &mut Vec<String>,
 ) -> Option<String> {
     let named = entry.replace('\\', "/");
     if !(named.starts_with("./") || named.starts_with("../")) {
         problems.push(format!(
-            "TSConfig extends through a package is not observed: {named}"
+            "TSConfig '{config}' extends through a package that is not observed: {named}"
         ));
         return None;
     }

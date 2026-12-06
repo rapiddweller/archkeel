@@ -1,9 +1,6 @@
 name: Shared area checks
 
 on:
-  pull_request:
-    branches: [main, "ci/**"]
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -34,7 +31,9 @@ jobs:
           - self-check and CI
     runs-on: ubuntu-24.04
     # The native collector suite reached 91% before its 15-minute PR cutoff in run 44550424848.
-    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'native collectors' && 20 || 15) || 40 }}
+    # `CLI and core` took 11.4 to 13.1 minutes of tests plus 1.5 minutes of setup, and hit the 15-minute
+    # cutoff in runs 47663265564, 47665157758 and 47669643558 (annotation: exceeded the maximum time).
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && ((matrix.area == 'native collectors' || matrix.area == 'CLI and core') && 20 || 15) || 40 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,8 +108,6 @@ jobs:
           path: |
             native/target/CACHEDIR.TAG
             native/target/release/archkeel-core
-            native/target/release/archkeel-rust-collector
-            native/target/release/archkeel-typescript-collector
             native/target/release/archkeel-core.tree
           key: core-gate-${{ runner.os }}-${{ steps.native_tree.outputs.hash }}
 
@@ -127,9 +124,9 @@ jobs:
             rust-gate-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-
             rust-gate-pr-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}-
 
-      # AD-1047: the self-check tests of native/ read compiler facts, so this area needs rustc-dev and llvm-tools.
+      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans')
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence')
         run: make type-reach-setup
 
       # AD-1062: the fixture matrix pins the result of two real projects (FastAPI, bazel_worker).
@@ -162,6 +159,10 @@ jobs:
         run: |
           echo "ARCHKEEL_FETCH_SOURCES=1" >> "$GITHUB_ENV"
           echo "ARCHKEEL_SOURCE_CACHE=$GITHUB_WORKSPACE/test-artifacts/source-cache" >> "$GITHUB_ENV"
+
+      - name: Build the Studio assets
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'native collectors')
+        run: make studio-ui-generate
 
       - name: Run the fast tests of this area
         if: steps.select.outputs.selected == 'run'

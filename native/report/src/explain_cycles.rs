@@ -4,8 +4,6 @@
 
 //! Displays the path of each cycle and the declarations behind its steps.
 
-use std::collections::BTreeSet;
-
 use archkeel_eval::{CycleStep, Cyclic};
 use archkeel_model::Applied;
 use serde::Serialize;
@@ -73,14 +71,6 @@ impl Cycles {
             items: items.into_iter().take(MAX_CYCLES).collect(),
         })
     }
-
-    pub(super) fn declarations(&self) -> Vec<String> {
-        let steps = self.items.iter().flat_map(|item| &item.path);
-        let ids: BTreeSet<String> = steps
-            .flat_map(|step| step.declared.iter().map(|edge| edge.declaration.clone()))
-            .collect();
-        ids.into_iter().collect()
-    }
 }
 
 fn cycle_path(index: usize, cycle: &Cyclic, applied: &[Applied]) -> CyclePath {
@@ -97,9 +87,11 @@ fn cycle_path(index: usize, cycle: &Cyclic, applied: &[Applied]) -> CyclePath {
     }
 }
 
-/// The declared edges behind the imports of a step: a declared import has the id that its
-/// declaration gives it, so the join needs no module name.
+/// Copy the suppliers of a step that Eval marks as declared-only (AD-1057).
 fn declared_edges(step: &CycleStep, applied: &[Applied]) -> Vec<DeclaredEdge> {
+    if !step.possible {
+        return Vec::new();
+    }
     let edges = applied
         .iter()
         .flat_map(|site| site.edges.iter().map(move |edge| (site, edge)));

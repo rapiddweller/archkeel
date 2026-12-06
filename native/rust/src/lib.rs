@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The Rust collector library and the subprocess producer share one collection (AD-406).
+//! The Rust collector of ArchKeel (AD-406).
 
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
@@ -12,6 +12,7 @@ mod attribute_gap_tests;
 mod attrs;
 mod builder;
 mod calls;
+mod claims;
 mod collect;
 mod crates;
 mod declared;
@@ -20,8 +21,6 @@ mod derive_identity;
 mod derive_imports;
 mod edges;
 mod edges_extracted;
-mod impl_edges;
-mod impl_globs;
 #[cfg(test)]
 mod known_derive_tests;
 mod macro_identity;
@@ -51,17 +50,16 @@ mod tokens;
 mod toml;
 mod tree;
 pub mod type_reach;
-mod type_reach_artifacts;
 pub mod type_reach_facts;
-pub mod type_reach_filter;
-pub mod type_reach_fold;
-mod type_reach_format;
-pub mod type_reach_model;
 mod type_reach_written;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
 use archkeel_facts::request::RustRequest;
+use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_wire::protocol::Version;
+
+pub use crate::claims::check;
+pub use crate::collect::WorkspaceMembers;
 
 /// Test features read planted faults, so `archkeel-collect` refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(cfg!(feature = "dump"));
@@ -77,7 +75,7 @@ pub fn encoded_reply(
     provenance: Provenance,
     version: Version,
 ) -> Result<Vec<u8>, String> {
-    collect::collect(request, provenance).encode(version)
+    collect::collect(request, provenance, None, None, &[]).encode(version)
 }
 
 /// The same records through the typed sink, without reply bytes from a caller.
@@ -85,6 +83,12 @@ pub fn typed_reply(
     request: &RustRequest,
     provenance: Provenance,
     version: Version,
+    receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
+    members: Option<Result<WorkspaceMembers, String>>,
+    release: &[(
+        archkeel_facts::type_reach::Config,
+        std::collections::BTreeMap<String, String>,
+    )],
 ) -> Result<Reply, String> {
-    collect::collect(request, provenance).typed(version)
+    collect::collect(request, provenance, receipts, members, release).typed(version)
 }

@@ -15,7 +15,7 @@ const ROOT: &str = "architecture-contract.json";
 
 fn mounting(path: Option<&str>) -> Value {
     let mut item = json!({
-        "id": "C-c", "label": "c", "role": "component", "packages": ["p.c"],
+        "id": "C-c", "label": "c", "packages": ["p.c"],
         "responsibilities": ["Own c."], "forbidden_responsibilities": [], "provenance": ["d.md"],
     });
     if let (Some(path), Some(map)) = (path, item.as_object_mut()) {
@@ -85,7 +85,7 @@ fn a_very_deep_chain_is_too_deep_without_an_abort() {
 fn a_link_to_a_mounted_file_is_refused() {
     let root = json!({"schema_version": "3.14.0", "rules": [], "components": [
         mounting(Some("a.json"))["components"][0].clone(),
-        {"id": "C-d", "label": "d", "role": "component", "packages": ["p.d"],
+        {"id": "C-d", "label": "d", "packages": ["p.d"],
          "responsibilities": ["Own d."], "forbidden_responsibilities": [], "provenance": ["d.md"],
          "inside": "alias.json"},
     ]});
@@ -133,7 +133,7 @@ fn an_issue_kind_has_a_stable_serialized_name() {
 fn the_paths_still_needed_are_given_only_when_each_issue_is_missing() {
     let root = json!({"schema_version": "3.14.0", "rules": [], "components": [
         mounting(Some("a.json"))["components"][0].clone(),
-        {"id": "C-d", "label": "d", "role": "component", "packages": ["p.d"],
+        {"id": "C-d", "label": "d", "packages": ["p.d"],
          "responsibilities": ["Own d."], "forbidden_responsibilities": [], "provenance": ["d.md"],
          "inside": "b.json"},
     ]});

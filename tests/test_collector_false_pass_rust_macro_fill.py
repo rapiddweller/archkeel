@@ -113,7 +113,7 @@ CASES = {
             "y.rs": "pub use crate::b;\n",
             "x.rs": "use crate::w::*;\nuse m2::*;\npub fn f() { b::g(); }\n",
         },
-        {"UNKNOWN"},  # one rule: a glob path does not look into globs
+        FAIL,  # Rustc binds the path through both globs (AD-2260).
     ),
     "B4 a one-name glob to an inline module of the file": (
         {
@@ -149,7 +149,9 @@ def run(
         "z.rs": "",
     }
     sources = {SRC + name: text for name, text in {**base, **files}.items()}
-    return validate(repository(tmp_path, core_binary, {**DEP, **sources}, rules=rules), capsys)
+    return validate(
+        repository(tmp_path, core_binary, {**DEP, **sources}, rules=rules, type_reach=True), capsys
+    )
 
 
 @pytest.mark.parametrize(("files", "expected"), CASES.values(), ids=CASES.keys())
@@ -198,7 +200,9 @@ def test_a_cfg_alias_named_like_a_dependency_is_a_named_gap(
         forbid("native.app.x", "native.app.b"),
         forbid("native.app.x", "native.base_crate", "NO-X-TO-BASE"),
     )
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, sources, rules=rules, type_reach=True), capsys
+    )
 
     found = statuses(result)
     assert found.get("NO-X-TO-BASE") in HELD and found.get("NO-X-TO-B") == "UNKNOWN", claims(result)

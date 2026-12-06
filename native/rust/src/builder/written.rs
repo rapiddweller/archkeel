@@ -2,42 +2,289 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_facts::door::WrittenSites;
+use std::collections::BTreeMap;
+
+use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::envelope::Evidence;
+use archkeel_facts::ids::FactId;
+use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
+use archkeel_facts::{FactData, SymbolFact};
 
 use crate::builder::Builder;
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
+use crate::type_reach_written::{CompilerBinding, CompilerShape, TypeLocation, Written};
 
 impl Builder {
-    pub(crate) fn written_sites(&mut self, index: &Index<'_>, modules: &[Module]) -> WrittenSites {
+    pub(crate) fn written_sites(
+        &mut self,
+        index: &Index<'_>,
+        modules: &[Module],
+        orphans: &[String],
+    ) -> (WrittenSites, bool) {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
         let mut result = WrittenSites {
+            unavailable: self.facts_missing,
             complete: !facts.is_empty(),
             configurations: Vec::new(),
+            platform_coverage: Vec::new(),
+        };
+        let mut parsed = Vec::new();
+        let mut cite = |file: &str, line, column, end_line| {
+            self.cite(
+                file,
+                &Site {
+                    line,
+                    column,
+                    end_line,
+                    excerpt: String::new(),
+                },
+            )
         };
         for facts in &mut facts {
-            let (configuration, complete) = std::mem::take(&mut facts.written).resolve(
-                facts.configuration.as_deref().unwrap_or_default(),
-                &selected,
-                |name, file| index.compiler_owner(name, file),
-                |file, line, column, end_line| {
-                    self.cite(
-                        file,
-                        &Site {
-                            line,
-                            column,
-                            end_line,
-                            excerpt: String::new(),
-                        },
-                    )
+            let checked = std::mem::take(&mut facts.written);
+            let linked = facts.linked_written.take();
+            result.complete &= facts.release_matrix_complete && linked.is_some();
+            let config = &facts.configuration;
+            let check = (config.cfg_name(), checked);
+            let release = linked.map(|written| (config.linked_name(), written));
+            for (name, written) in std::iter::once(check).chain(release) {
+                let (mut configuration, complete) = written.resolve(
+                    &name,
+                    &selected,
+                    |name, file| index.compiler_owner(name, file),
+                    &mut cite,
+                );
+                mark_target_uses(index, &mut configuration.sites);
+                result.complete &= complete;
+                result.configurations.push(configuration);
+                parsed.push(written);
+            }
+        }
+        // An item that no configuration builds was not examined (AD-2406). Test code is outside the scope. A
+        // platform condition is listed and holds no rule. Any other condition holds the rules over its module.
+        let (platform, other) = Written::unbuilt(&parsed);
+        result.platform_coverage.extend(
+            platform
+                .into_iter()
+                .filter(|gap| selected.contains(gap.file.as_str())),
+        );
+        for (file, line, column, end_line, cfg) in other {
+            let Some(owner) = modules.iter().find(|module| module.rel == file) else {
+                continue;
+            };
+            let evidence = self.cite(
+                &file,
+                &Site {
+                    line,
+                    column,
+                    end_line,
+                    excerpt: cfg,
                 },
             );
-            result.complete &= complete;
-            result.configurations.push(configuration);
+            if let Some(first) = result.configurations.first_mut() {
+                first.sites.push(archkeel_facts::door::Site {
+                    source: owner.module.clone(),
+                    target_kind: None,
+                    other_crate: false,
+                    evidence,
+                    identity: None,
+                    used: Use::Unresolved(UnresolvedCause::OutsideConfiguration),
+                });
+                first.sites.sort_unstable();
+            }
         }
-        self.type_reach = facts;
-        result
+        // A file in no module tree has no module. Its nearest module by directory holds the rules that
+        // read that scope.
+        for rel in orphans {
+            let nearest = modules
+                .iter()
+                .filter(|module| within(rel, dirname(&module.rel)))
+                .max_by_key(|module| dirname(&module.rel).len());
+            let (Some(owner), Some(first)) = (nearest, result.configurations.first_mut()) else {
+                result.complete = false;
+                continue;
+            };
+            let evidence = self.cite(
+                rel,
+                &Site {
+                    line: 1,
+                    column: 0,
+                    end_line: 1,
+                    excerpt: String::new(),
+                },
+            );
+            first.sites.push(archkeel_facts::door::Site {
+                source: owner.module.clone(),
+                target_kind: None,
+                other_crate: false,
+                evidence,
+                identity: None,
+                used: Use::Unresolved(UnresolvedCause::OutsideModuleTree),
+            });
+            first.sites.sort_unstable();
+        }
+        (result, self.attach_signature_types(index, &parsed))
     }
+
+    fn attach_signature_types(&mut self, index: &Index<'_>, written: &[Written]) -> bool {
+        if self.facts_missing == Some(Unavailability::NotConfigured) {
+            return false;
+        }
+        let mut positions: BTreeMap<_, Option<(&CompilerShape, Option<u8>)>> = BTreeMap::new();
+        for receipt in written.iter().flat_map(|facts| &facts.signature_types) {
+            let Some(module) = index.compiler_owner(&receipt.module, &receipt.at.0) else {
+                continue;
+            };
+            let observation = (&receipt.shape, receipt.error_index);
+            positions
+                .entry((module, receipt.at.clone()))
+                .and_modify(|previous| *previous = previous.filter(|known| *known == observation))
+                .or_insert(Some(observation));
+        }
+        let mut definitions = BTreeMap::new();
+        for row in &self.symbols {
+            let (SymbolFact::Class(_) | SymbolFact::TypeAlias(_)) = &row.data else {
+                continue;
+            };
+            let fields = row.data.fields();
+            let (Some(Some(module)), Some(target), Some(site)) = (
+                fields.module,
+                fields.qualified_name,
+                row.evidence_ids
+                    .first()
+                    .and_then(|id| self.evidence.get(id.as_str())),
+            ) else {
+                continue;
+            };
+            definitions
+                .entry((module.to_owned(), start(site)))
+                .and_modify(|value| *value = None)
+                .or_insert(Some((row.id.clone(), target.to_owned())));
+        }
+        let mut has_shapes = false;
+        for row in &mut self.symbols {
+            let (SymbolFact::Function(call) | SymbolFact::Method(call)) = &mut row.data else {
+                continue;
+            };
+            let at = |id: &archkeel_facts::ids::EvidenceId| {
+                let site = self.evidence.get(id.as_str())?;
+                let observed = positions.get(&(call.module.as_str().to_owned(), start(site)));
+                Some(signature_shape(site, observed, index, &definitions))
+            };
+            for parameter in &mut call.parameters {
+                parameter.shape = parameter
+                    .annotation_evidence_id
+                    .as_ref()
+                    .and_then(at)
+                    .map(|(shape, _)| shape);
+                has_shapes |= parameter.shape.is_some();
+            }
+            if let Some((shape, error)) = call.returns_evidence_id.as_ref().and_then(at) {
+                call.returns_shape = Some(shape);
+                call.returns_error_index = error;
+                has_shapes = true;
+            }
+        }
+        has_shapes
+    }
+}
+
+type Definitions = BTreeMap<(String, TypeLocation), Option<(FactId, String)>>;
+
+fn start(site: &Evidence) -> TypeLocation {
+    (site.file.clone(), site.line, site.column)
+}
+
+fn signature_shape(
+    site: &Evidence,
+    observed: Option<&Option<(&CompilerShape, Option<u8>)>>,
+    index: &Index<'_>,
+    definitions: &Definitions,
+) -> (TypeShape, Option<u8>) {
+    let unknown = |cause| {
+        (
+            TypeShape::Named {
+                text: site.excerpt.clone(),
+                binding: Binding::Unproven { cause },
+            },
+            None,
+        )
+    };
+    let Some(observed) = observed else {
+        return unknown(Unproven::MissingCompilerEvidence);
+    };
+    let Some((shape, error)) = observed else {
+        return unknown(Unproven::NotSole);
+    };
+    let shape = fact_shape(shape, index, definitions);
+    if shape.text() != site.excerpt {
+        return unknown(Unproven::MissingCompilerEvidence);
+    }
+    (shape, *error)
+}
+
+fn fact_shape(shape: &CompilerShape, index: &Index<'_>, definitions: &Definitions) -> TypeShape {
+    match shape {
+        CompilerShape::Applied { text, head, args } => TypeShape::Applied {
+            text: text.clone(),
+            head: Box::new(fact_shape(head, index, definitions)),
+            args: args
+                .iter()
+                .map(|arg| fact_shape(arg, index, definitions))
+                .collect(),
+        },
+        CompilerShape::Named { text, binding } => TypeShape::Named {
+            text: text.clone(),
+            binding: match binding {
+                CompilerBinding::Source { module, at } => {
+                    let target = index
+                        .compiler_owner(module, &at.0)
+                        .and_then(|module| definitions.get(&(module, at.clone())));
+                    match target {
+                        Some(Some((id, target))) => Binding::Defined {
+                            target: target.clone(),
+                            definition_id: Some(id.clone()),
+                        },
+                        Some(None) => Binding::Unproven {
+                            cause: Unproven::NotSole,
+                        },
+                        None => Binding::Unproven {
+                            cause: Unproven::MissingDefinition,
+                        },
+                    }
+                }
+                CompilerBinding::Builtin { target } => Binding::Builtin {
+                    target: target.clone(),
+                },
+                CompilerBinding::Imported { target } => Binding::Imported {
+                    target: target.clone(),
+                },
+                CompilerBinding::Unproven { cause } => Binding::Unproven { cause: *cause },
+            },
+        },
+    }
+}
+
+fn mark_target_uses(index: &Index<'_>, sites: &mut [archkeel_facts::door::Site]) {
+    for site in sites {
+        if let (Some(SourceTarget::Bin | SourceTarget::BuildScript), Use::Entry { module, .. }) =
+            (site.target_kind, &site.used)
+        {
+            site.other_crate = index.different_targets(&site.source, module);
+        }
+    }
+}
+
+fn dirname(path: &str) -> &str {
+    std::path::Path::new(path)
+        .parent()
+        .and_then(std::path::Path::to_str)
+        .unwrap_or_default()
+}
+
+fn within(path: &str, directory: &str) -> bool {
+    directory.is_empty() || path.starts_with(&format!("{directory}/"))
 }

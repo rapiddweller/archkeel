@@ -33,8 +33,9 @@ _COMMON: Final = """\
   --summary       Print at most fifteen lines of text: for a CI log.
   --all           List every violation, rule and gap, not the first few of each group.
   --verbose       Also print the core binary, its engine and its code digest.
-  --no-init       Without archkeel.toml, write nothing (ARCHKEEL_NO_INIT=1 does the same).
-                  To inspect observed structure without a contract, use archkeel studio.
+  --no-init       Accepted for compatibility. Verification never drafts files.
+                  With an existing scan configuration, use archkeel explore --discovery
+                  to inspect observed structure.
   --timings FILE  Write the seconds of the core phases (prepare, collect, validate, evaluate,
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
@@ -53,10 +54,7 @@ options:
 
 {output}
 
-Without archkeel.toml, the command first drafts it, as `archkeel init` does, writes no existing
-file, says what it wrote, then checks with the new files (UNKNOWN with the open decisions is the
-honest first verdict). With --no-init, or ARCHKEEL_NO_INIT=1, or a folder that cannot be written,
-it writes nothing, says what the layout would give, and exits 2.
+Verification requires a contract. Use `archkeel init` to draft it, then review the draft.
 
 exit codes:
 {table}
@@ -77,6 +75,7 @@ usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format ht
                        [--verbose]
 
 Print the frame of the core as a report. With --output, write one file and print one line.
+Verification requires a contract. Use `archkeel init` to draft it, then review the draft.
 
 options:
 {common}
@@ -102,22 +101,21 @@ examples:
   archkeel report --json --topology
 """
 _EXPLORE: Final = """\
-usage: archkeel explore [PATH | --root PATH] [--config PATH] [--port PORT] [--no-open]
-                        [--scip PATH | --no-scip] [--json | --text]
+usage: archkeel explore [PATH | --root PATH] [--config PATH] [--discovery | --target]
+                        [--port PORT] [--no-open] [--json | --text]
 
 Open the architecture whiteboard and native report for the same local snapshot.
 `explore` is a compatibility alias. PATH and --root select the repository; use only one.
-Without a contract configuration, the whiteboard shows observed source and layout groups.
+Discovery requires a scan configuration and shows observed source and layout groups.
 The Explorer binds to 127.0.0.1 and reads a snapshot of the repository.
-When .archkeel/scip/rust.scip exists, Explorer checks and imports it automatically.
 Press Ctrl-C to stop the server.
 
   --root PATH    Read the project at PATH.
   --config PATH  Select a project configuration or system document.
   --port PORT    Use this local port. Default: choose a free port.
   --no-open      Print the local URL without opening a browser.
-  --scip PATH    Store Rust call evidence from a SCIP index in the snapshot (fail closed).
-  --no-scip      Skip automatic SCIP index discovery under .archkeel/scip/.
+  --discovery    Collect observations without reading a contract or giving a verdict.
+  --target       Show the declared contract tree without collecting source or giving a verdict.
   --json         Print one JSON object with the local URL.
 
 The command exits 0 after the Explorer stops, or 2 if it cannot start.
@@ -146,7 +144,8 @@ top-level Python packages (or the subpackages of the one package), the crates of
 the packages of a package.json workspace, a TypeScript or Dart project. A repository with
 several of these gets a system document with one part for each. It replaces no file and
 starts no scan. It prints text; --json prints JSON.
-Before drafting, use `archkeel studio` to inspect the observed structure without a contract.
+If you already have a scan configuration, use `archkeel studio --discovery` to inspect
+the observed structure without a contract.
 
 --preset adds rules of one shape to a draft of one language area. You name the components:
   layered     --layers lists components from the outermost to the innermost layer. An inner layer

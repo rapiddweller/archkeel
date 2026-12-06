@@ -71,7 +71,6 @@ fn unsupported(part: &Unsupported) -> WhyUnknown {
         Unsupported::NoRules => WhyUnknown::NoDecidedRule,
         Unsupported::Rule(_) | Unsupported::InsideRule => WhyUnknown::NoReceipt,
         Unsupported::ScopeProof(_)
-        | Unsupported::Section(_)
         | Unsupported::Report
         | Unsupported::InsideTree
         | Unsupported::Baseline
@@ -84,7 +83,7 @@ fn unsupported(part: &Unsupported) -> WhyUnknown {
 fn not_complete(cause: &Cause) -> WhyUnknown {
     match cause {
         Cause::Undecided(_) | Cause::ItemRoute(_) => WhyUnknown::Undecided,
-        Cause::DynamicImport | Cause::Receipt(_) | Cause::UnseenForm(_) | Cause::ClassSite(_) => {
+        Cause::DynamicImport | Cause::Receipt(_) | Cause::WrittenSites(_) | Cause::FactsFailed(_) | Cause::UnseenForm(_) | Cause::ClassSite(_) => {
             WhyUnknown::NoReceipt
         }
         Cause::PairGaps(_)
@@ -100,7 +99,7 @@ fn not_complete(cause: &Cause) -> WhyUnknown {
         | Cause::InsideSourceDomain(_)
         | Cause::OutsideNamespace(_)
         | Cause::DependencyScopeUnproven
-        | Cause::ContractHold(_)
+        | Cause::InputHold(_, _)
         // A file whose owner has another component than its path (AD-468).
         | Cause::OwnedFileOwner(_) => WhyUnknown::ScopeIncomplete,
     }

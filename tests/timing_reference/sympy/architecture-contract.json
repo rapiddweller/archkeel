@@ -4,7 +4,6 @@
     {
       "id": "COMP-ALGEBRAS",
       "label": "algebras",
-      "role": "component",
       "packages": [
         "sympy.algebras"
       ],
@@ -22,7 +21,6 @@
     {
       "id": "COMP-ASSUMPTIONS",
       "label": "assumptions",
-      "role": "component",
       "packages": [
         "sympy.assumptions"
       ],
@@ -40,7 +38,6 @@
     {
       "id": "COMP-BENCHMARKS",
       "label": "benchmarks",
-      "role": "component",
       "packages": [
         "sympy.benchmarks"
       ],
@@ -58,7 +55,6 @@
     {
       "id": "COMP-CALCULUS",
       "label": "calculus",
-      "role": "component",
       "packages": [
         "sympy.calculus"
       ],
@@ -76,7 +72,6 @@
     {
       "id": "COMP-CATEGORIES",
       "label": "categories",
-      "role": "component",
       "packages": [
         "sympy.categories"
       ],
@@ -94,7 +89,6 @@
     {
       "id": "COMP-CODEGEN",
       "label": "codegen",
-      "role": "component",
       "packages": [
         "sympy.codegen"
       ],
@@ -112,7 +106,6 @@
     {
       "id": "COMP-COMBINATORICS",
       "label": "combinatorics",
-      "role": "component",
       "packages": [
         "sympy.combinatorics"
       ],
@@ -130,7 +123,6 @@
     {
       "id": "COMP-CONCRETE",
       "label": "concrete",
-      "role": "component",
       "packages": [
         "sympy.concrete"
       ],
@@ -148,7 +140,6 @@
     {
       "id": "COMP-CORE",
       "label": "core",
-      "role": "component",
       "packages": [
         "sympy.core"
       ],
@@ -166,7 +157,6 @@
     {
       "id": "COMP-CRYPTO",
       "label": "crypto",
-      "role": "component",
       "packages": [
         "sympy.crypto"
       ],
@@ -184,7 +174,6 @@
     {
       "id": "COMP-DIFFGEOM",
       "label": "diffgeom",
-      "role": "component",
       "packages": [
         "sympy.diffgeom"
       ],
@@ -202,7 +191,6 @@
     {
       "id": "COMP-DISCRETE",
       "label": "discrete",
-      "role": "component",
       "packages": [
         "sympy.discrete"
       ],
@@ -220,7 +208,6 @@
     {
       "id": "COMP-EXTERNAL",
       "label": "external",
-      "role": "component",
       "packages": [
         "sympy.external"
       ],
@@ -238,7 +225,6 @@
     {
       "id": "COMP-FUNCTIONS",
       "label": "functions",
-      "role": "component",
       "packages": [
         "sympy.functions"
       ],
@@ -256,7 +242,6 @@
     {
       "id": "COMP-GEOMETRY",
       "label": "geometry",
-      "role": "component",
       "packages": [
         "sympy.geometry"
       ],
@@ -274,7 +259,6 @@
     {
       "id": "COMP-HOLONOMIC",
       "label": "holonomic",
-      "role": "component",
       "packages": [
         "sympy.holonomic"
       ],
@@ -292,7 +276,6 @@
     {
       "id": "COMP-INTEGRALS",
       "label": "integrals",
-      "role": "component",
       "packages": [
         "sympy.integrals"
       ],
@@ -310,7 +293,6 @@
     {
       "id": "COMP-INTERACTIVE",
       "label": "interactive",
-      "role": "component",
       "packages": [
         "sympy.interactive"
       ],
@@ -328,7 +310,6 @@
     {
       "id": "COMP-LIEALGEBRAS",
       "label": "liealgebras",
-      "role": "component",
       "packages": [
         "sympy.liealgebras"
       ],
@@ -346,7 +327,6 @@
     {
       "id": "COMP-LOGIC",
       "label": "logic",
-      "role": "component",
       "packages": [
         "sympy.logic"
       ],
@@ -364,7 +344,6 @@
     {
       "id": "COMP-MATRICES",
       "label": "matrices",
-      "role": "component",
       "packages": [
         "sympy.matrices"
       ],
@@ -382,7 +361,6 @@
     {
       "id": "COMP-MULTIPLEDISPATCH",
       "label": "multipledispatch",
-      "role": "component",
       "packages": [
         "sympy.multipledispatch"
       ],
@@ -400,7 +378,6 @@
     {
       "id": "COMP-NTHEORY",
       "label": "ntheory",
-      "role": "component",
       "packages": [
         "sympy.ntheory"
       ],
@@ -418,7 +395,6 @@
     {
       "id": "COMP-PARSING",
       "label": "parsing",
-      "role": "component",
       "packages": [
         "sympy.parsing"
       ],
@@ -436,7 +412,6 @@
     {
       "id": "COMP-PHYSICS",
       "label": "physics",
-      "role": "component",
       "packages": [
         "sympy.physics"
       ],
@@ -454,7 +429,6 @@
     {
       "id": "COMP-PLOTTING",
       "label": "plotting",
-      "role": "component",
       "packages": [
         "sympy.plotting"
       ],
@@ -472,7 +446,6 @@
     {
       "id": "COMP-POLYS",
       "label": "polys",
-      "role": "component",
       "packages": [
         "sympy.polys"
       ],
@@ -490,7 +463,6 @@
     {
       "id": "COMP-PRINTING",
       "label": "printing",
-      "role": "component",
       "packages": [
         "sympy.printing"
       ],
@@ -508,7 +480,6 @@
     {
       "id": "COMP-SANDBOX",
       "label": "sandbox",
-      "role": "component",
       "packages": [
         "sympy.sandbox"
       ],
@@ -526,7 +497,6 @@
     {
       "id": "COMP-SERIES",
       "label": "series",
-      "role": "component",
       "packages": [
         "sympy.series"
       ],
@@ -544,7 +514,6 @@
     {
       "id": "COMP-SETS",
       "label": "sets",
-      "role": "component",
       "packages": [
         "sympy.sets"
       ],
@@ -562,7 +531,6 @@
     {
       "id": "COMP-SIMPLIFY",
       "label": "simplify",
-      "role": "component",
       "packages": [
         "sympy.simplify"
       ],
@@ -580,7 +548,6 @@
     {
       "id": "COMP-SOLVERS",
       "label": "solvers",
-      "role": "component",
       "packages": [
         "sympy.solvers"
       ],
@@ -598,7 +565,6 @@
     {
       "id": "COMP-STATS",
       "label": "stats",
-      "role": "component",
       "packages": [
         "sympy.stats"
       ],
@@ -616,7 +582,6 @@
     {
       "id": "COMP-STRATEGIES",
       "label": "strategies",
-      "role": "component",
       "packages": [
         "sympy.strategies"
       ],
@@ -634,7 +599,6 @@
     {
       "id": "COMP-TENSOR",
       "label": "tensor",
-      "role": "component",
       "packages": [
         "sympy.tensor"
       ],
@@ -652,7 +616,6 @@
     {
       "id": "COMP-TESTING",
       "label": "testing",
-      "role": "component",
       "packages": [
         "sympy.testing"
       ],
@@ -670,7 +633,6 @@
     {
       "id": "COMP-UNIFY",
       "label": "unify",
-      "role": "component",
       "packages": [
         "sympy.unify"
       ],
@@ -688,7 +650,6 @@
     {
       "id": "COMP-UTILITIES",
       "label": "utilities",
-      "role": "component",
       "packages": [
         "sympy.utilities"
       ],
@@ -706,7 +667,6 @@
     {
       "id": "COMP-VECTOR",
       "label": "vector",
-      "role": "component",
       "packages": [
         "sympy.vector"
       ],
@@ -724,7 +684,6 @@
     {
       "id": "COMP-ROOT",
       "label": "root",
-      "role": "component",
       "packages": [],
       "exact_modules": [
         "sympy",

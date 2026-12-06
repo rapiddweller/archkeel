@@ -8,7 +8,7 @@
 use super::*;
 
 fn parse(text: &[u8]) -> Syntax {
-    DartParser::new().unwrap().parse(text)
+    DartParser::new().unwrap().directives(text).0
 }
 
 #[test]

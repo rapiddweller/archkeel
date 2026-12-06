@@ -4,13 +4,11 @@
     {
       "id": "controller",
       "label": "controller",
-      "role": "component",
       "packages": [
         "commerce.presentation.controller"
       ],
-      "namespace": "commerce.presentation.controller",
       "public": [
-        "commerce.presentation.controller:CheckoutController"
+        "commerce.presentation.controller"
       ],
       "responsibilities": [
         "Validate request fields and call the checkout service."

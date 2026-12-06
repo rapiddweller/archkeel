@@ -7,7 +7,7 @@
 use super::*;
 
 fn parsed(text: &str) -> Result<Config, Refused> {
-    parse(text.as_bytes(), "archkeel.toml")
+    parse(text.as_bytes(), "archkeel.toml", true).map_err(|error| error.reason)
 }
 
 const BASE: &str = "[scan]\nroots = [\"src\"]\nnamespace = \"app\"\ncontract = \"c.json\"\n";
@@ -24,11 +24,12 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
             profile: archkeel_facts::envelope::Profile::TypeScript,
             roots: vec!["src".to_owned()],
             namespace: "app".to_owned(),
-            contract: "c.json".to_owned(),
+            contract: Some("c.json".to_owned()),
             tsconfig: "tsconfig.json".to_owned(),
             bundler: false,
+            assembly_manifest: None,
+            assembly_page: None,
             exclude_test_sources: false,
-            test_scope_set: false,
             python: None,
             import_roots_ambiguous: false,
             rust_type_reach: false,
@@ -44,6 +45,17 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
 }
 
 #[test]
+fn assembly_context_requires_both_paths() {
+    let set =
+        typescript("assembly_manifest = \"assembly.json\"\nassembly_page = \"src/index.html\"\n")
+            .unwrap();
+    assert_eq!(set.assembly_manifest.as_deref(), Some("assembly.json"));
+    assert_eq!(set.assembly_page.as_deref(), Some("src/index.html"));
+    assert!(typescript("assembly_manifest = \"assembly.json\"\n").is_err());
+    assert!(typescript("assembly_page = \"src/index.html\"\n").is_err());
+}
+
+#[test]
 fn roots_and_contract_take_the_form_of_pure_posix_path() {
     let text = "[scan]\nroots = [\"./src/\", \"lib//a\", \".\"]\nnamespace = \"a\"\n\
                 contract = \"./x//c.json\"\nlanguage = \"typescript\"\n";
@@ -56,8 +68,15 @@ fn roots_and_contract_take_the_form_of_pure_posix_path() {
                 contract = \"./x//c.json\"\nlanguage = \"typescript\"\n";
     let config = parsed(text).unwrap();
     assert_eq!(config.roots, ["src", "lib/a"]);
-    assert_eq!(config.contract, "x/c.json");
+    assert_eq!(config.contract.as_deref(), Some("x/c.json"));
     assert_eq!(posix("."), ".");
+}
+
+#[test]
+fn discovery_does_not_require_a_contract_path() {
+    let text = b"[scan]\nroots = [\"src\"]\nnamespace = \"app\"\n";
+    assert!(parse(text, "archkeel.toml", true).is_err());
+    assert_eq!(parse(text, "archkeel.toml", false).unwrap().contract, None);
 }
 
 #[test]

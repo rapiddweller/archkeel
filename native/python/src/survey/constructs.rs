@@ -9,13 +9,15 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use archkeel_facts::{ImportFact, Record};
 
 use super::binders::Binders;
-use super::class_writes::ClassWrites;
+use super::bound::Bound;
 use super::declared::placeholder as declarations;
 use super::support::{Construct, Support};
 use crate::module::{EvidenceMap, Module};
 
 #[path = "constructs_aliases.rs"]
 mod aliases;
+#[path = "constructs_annotation.rs"]
+mod annotation;
 #[path = "constructs_ignores.rs"]
 mod ignores;
 #[path = "constructs_imports.rs"]
@@ -26,36 +28,31 @@ mod nodes;
 mod placeholder;
 #[path = "constructs_records.rs"]
 mod records;
+#[path = "constructs_walk.rs"]
+mod walk;
 
 use imports::through_imports;
 use records::Findings;
 
 pub(super) fn collect(
-    (modules, binders, imports): (&[Module], &[Binders], &[Record<ImportFact>]),
+    (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+    imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
-    (writes, closed_initialization, all_inputs_read): (&ClassWrites, bool, bool),
-    stdlib: &HashSet<&str>,
+    all_inputs_read: bool,
+    typing_shadowed: bool,
     evidence: &mut EvidenceMap,
 ) -> Findings {
-    // AD-880, AD-1640: no write replaces `typing`. A site that changes the import system or runs a
-    // trojan horse is no part of this fact: the model reads `any_annotation` as supported only when
-    // each such site has a declared reach that changes nothing, and a site without one holds the rule.
-    let typing_unchanged = writes.typing_unchanged();
-    let protocol_if_declared =
-        all_inputs_read && declarations::standard_protocol(modules, imports, stdlib, writes);
-    let protocol_unchanged = closed_initialization && protocol_if_declared;
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
     let by_module = declarations::by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
-    for (module, binders) in modules.iter().zip(binders) {
+    for ((module, binders), bound) in modules.iter().zip(binders).zip(bounds) {
         let source_imports = by_module
             .get(module.name.as_str())
             .map_or(&[][..], Vec::as_slice);
-        let decisions =
-            declarations::decisions(module, binders, source_imports, sets, protocol_unchanged);
-        let mut found = nodes::one(module, binders, typing_unchanged, evidence);
+        let decisions = declarations::decisions(module, binders, bound, source_imports, sets);
+        let mut found = nodes::one(module, binders, typing_shadowed, evidence);
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
         found.support.observe_placeholder(coverage);
@@ -73,7 +70,6 @@ pub(super) fn collect(
         records,
         signals,
         support,
-        protocol_if_declared,
         exports: BTreeMap::new(),
     }
 }

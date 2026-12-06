@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Assemble the tree of a root contract and its inside contracts from Git blobs: the identity
+//! Assemble the tree of a root contract and its inside contracts: the identity
 //! of a mount is its normalized reference. The walk is depth first in the order of the components.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,10 +12,12 @@ use crate::contract::parse_file;
 use crate::document::{Contract, ParsedContract};
 use crate::model::{Component, ContractDigest};
 use crate::policy::issue::{IssueKind, Place, SourceProblem, TreeError, TreeIssue};
-use crate::policy::reference::{identity, python_repr, safe};
+use crate::policy::reference::{identity, safe};
+use crate::policy::revision::ContractRevision;
 use crate::policy::scope::{
     provenance_paths, record_ids, scope_key, scoped_contract, unsupported_fields,
 };
+use crate::Node;
 
 record!(
     pub(crate),
@@ -58,12 +60,18 @@ record!(
         comparison_digest: ContractDigest,
         /// The comparison of the old and the new contract.
         comparison: Contract,
+        /// The revision of the files read for a directory contract tree.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        revision: Option<ContractRevision>,
+        /// The parsed directory nodes, keyed by their repository-relative file paths.
+        #[serde(skip)]
+        directory_nodes: Option<BTreeMap<String, Node>>,
     }
 );
 
-/// The state of one walk. `sources` holds the root too, so that a mount of the root is a cycle.
-struct Walk<'a> {
-    sources: BTreeMap<String, (String, &'a [u8])>,
+/// The state of one walk.
+struct Walk<R> {
+    source: R,
     root_labels: BTreeSet<String>,
     seen: BTreeSet<String>,
     parent_ids: BTreeMap<String, String>,
@@ -76,6 +84,9 @@ struct Walk<'a> {
 /// The deepest mount: the bound of the Dart collector (lead decision L-24). Python stops near
 /// depth 984 with a `RecursionError` and gives no verdict.
 pub(crate) const MAX_DEPTH: usize = 900;
+
+/// The legacy request limit is 1,024 inside files plus the root.
+pub(crate) const MAX_DIRECTORY_FILES: usize = 1025;
 
 /// One level of the walk: the mount whose components it visits (the root when `None`), its scope
 /// key, pointer, depth and identity, and the next component to visit.
@@ -95,7 +106,7 @@ struct Frame {
 /// leaves out the identity; this crate reads no file. An identity that differs from the
 /// normalized reference is a symbolic link: the issue `Linked`. `NeedsTree::mounts` names the
 /// first paths to send; `TreeError::missing_paths` names deeper paths that the shell must add.
-/// This is the only way from `NeedsTree` to a contract that can be used:
+/// Both entry points use the same walk to turn `NeedsTree` into a usable contract:
 ///
 /// ```compile_fail
 /// use archkeel_contract::{Contract, ParsedContract};
@@ -110,7 +121,7 @@ struct Frame {
 /// ```
 /// use archkeel_contract::{parse, policy::assemble_tree};
 /// let root = br#"{"schema_version": "3.14.0", "rules": [], "components": [{"id": "C-a",
-///   "label": "a", "role": "component", "packages": ["p.a"], "responsibilities": ["Own a."],
+///   "label": "a", "packages": ["p.a"], "responsibilities": ["Own a."],
 ///   "forbidden_responsibilities": [], "provenance": ["d.md"], "inside": "a.json"}]}"#;
 /// let inside = br#"{"schema_version": "3.14.0", "components": [], "rules": []}"#;
 /// let parsed = parse(root).unwrap();
@@ -123,14 +134,43 @@ pub fn assemble_tree(
     root: ParsedContract,
     insides: &[(&str, &str, &[u8])],
 ) -> Result<ContractTree, TreeError> {
+    let root_identity = identity(root_path).ok_or(TreeError::UnsafeRootPath)?;
+    let sources = sources(&root_identity, insides)?;
+    let tree = walk_tree(root, &root_identity, |path| sources.get(path).cloned())?;
+    let mut unmounted: BTreeSet<&String> = sources.keys().collect();
+    unmounted.remove(&root_identity);
+    for mount in &tree.mounts {
+        unmounted.remove(&mount.identity);
+    }
+    if !unmounted.is_empty() {
+        let paths = unmounted.into_iter().cloned().collect();
+        return Err(TreeError::Source(SourceProblem::Unmounted, paths));
+    }
+    Ok(tree)
+}
+
+/// Assemble a tree by asking for each inside contract during the walk.
+/// The reader gives its resolved repository identity and bytes, or `None` if it cannot read it.
+pub fn assemble_tree_from(
+    root_path: &str,
+    root: ParsedContract,
+    source: impl FnMut(&str) -> Option<(String, Vec<u8>)>,
+) -> Result<ContractTree, TreeError> {
+    let root_identity = identity(root_path).ok_or(TreeError::UnsafeRootPath)?;
+    walk_tree(root, &root_identity, source)
+}
+
+fn walk_tree<B: AsRef<[u8]>>(
+    root: ParsedContract,
+    root_identity: &str,
+    source: impl FnMut(&str) -> Option<(String, B)>,
+) -> Result<ContractTree, TreeError> {
     let root = match root {
         ParsedContract::Complete(contract) => contract,
         ParsedContract::NeedsTree(tree) => tree.contract,
     };
-    let root_identity = identity(root_path).ok_or(TreeError::UnsafeRootPath)?;
-    let sources = sources(&root_identity, insides)?;
     let mut walk = Walk {
-        sources,
+        source,
         root_labels: root.components.iter().map(|c| c.label.0.clone()).collect(),
         // Python also puts the root in `seen`; `active` always holds it, so a mount of the root is a
         // cycle first.
@@ -141,22 +181,12 @@ pub fn assemble_tree(
         mounts: Vec::new(),
         issues: Vec::new(),
     };
-    walk.paths.insert(root_identity.clone());
-    walk.children(&root, &root_identity);
-    walk.module_targets(&root_identity, &root);
+    walk.paths.insert(root_identity.to_owned());
+    walk.children(&root, root_identity);
     if !walk.issues.is_empty() {
         return Err(TreeError::Issues(walk.issues));
     }
-    let mut unmounted: BTreeSet<&String> = walk.sources.keys().collect();
-    unmounted.remove(&root_identity);
-    for mount in &walk.mounts {
-        unmounted.remove(&mount.identity);
-    }
-    if !unmounted.is_empty() {
-        let paths = unmounted.into_iter().cloned().collect();
-        return Err(TreeError::Source(SourceProblem::Unmounted, paths));
-    }
-    Ok(finish(root, walk.mounts, walk.paths))
+    Ok(finish(root, walk.mounts, walk.paths, None))
 }
 
 /// The inputs by their repository path, with the resolved path that the shell sends. Each path
@@ -209,8 +239,16 @@ fn joined(first: ContractDigest, rest: impl Iterator<Item = ContractDigest>) -> 
     }
 }
 
-fn finish(root: Contract, mounts: Vec<InsideMount>, paths: BTreeSet<String>) -> ContractTree {
-    let digest = joined(root.digest.clone(), mounts.iter().map(|m| m.digest.clone()));
+pub(crate) fn finish(
+    root: Contract,
+    mounts: Vec<InsideMount>,
+    paths: BTreeSet<String>,
+    revision: Option<ContractRevision>,
+) -> ContractTree {
+    let digest = revision.as_ref().map_or_else(
+        || joined(root.digest.clone(), mounts.iter().map(|m| m.digest.clone())),
+        |revision| revision.digest().clone(),
+    );
     let canonical = mounts.iter().map(|m| m.canonical_digest.clone());
     let comparison_digest = joined(canonical_digest(&root), canonical);
     let mut comparison = root.clone();
@@ -229,10 +267,12 @@ fn finish(root: Contract, mounts: Vec<InsideMount>, paths: BTreeSet<String>) -> 
         digest,
         comparison_digest,
         comparison,
+        revision,
+        directory_nodes: None,
     }
 }
 
-impl Walk<'_> {
+impl<B: AsRef<[u8]>, R: FnMut(&str) -> Option<(String, B)>> Walk<R> {
     /// Load inside children with an explicit stack: depth
     /// first in the order of the components, a mount before its own mounts.
     fn children(&mut self, root: &Contract, root_identity: &str) {
@@ -326,7 +366,16 @@ impl Walk<'_> {
         active: &BTreeSet<String>,
     ) -> Option<InsideMount> {
         let key = identity(&place.path)?;
-        let Some((resolved, bytes)) = self.sources.get(&key).cloned() else {
+        if active.contains(&key) || !self.seen.insert(key.clone()) {
+            let (kind, reason) = if active.contains(&key) {
+                (IssueKind::Cycle, "reference cycle")
+            } else {
+                (IssueKind::DuplicateMount, "duplicate mount")
+            };
+            self.issues.push(TreeIssue::new(kind, &place, reason));
+            return None;
+        }
+        let Some((resolved, bytes)) = (self.source)(&key) else {
             let reason = format!("no bytes for {key}");
             self.issues
                 .push(TreeIssue::new(IssueKind::Missing, &place, reason));
@@ -338,15 +387,7 @@ impl Walk<'_> {
                 .push(TreeIssue::new(IssueKind::Linked, &place, reason));
             return None;
         }
-        if active.contains(&key) || self.seen.contains(&key) {
-            let (kind, reason) = if active.contains(&key) {
-                (IssueKind::Cycle, "reference cycle")
-            } else {
-                (IssueKind::DuplicateMount, "duplicate mount")
-            };
-            self.issues.push(TreeIssue::new(kind, &place, reason));
-            return None;
-        }
+        let bytes = bytes.as_ref();
         let contract = match parse_file(bytes) {
             Ok(contract) => contract,
             Err(error) => {
@@ -356,7 +397,6 @@ impl Walk<'_> {
                 return None;
             }
         };
-        self.seen.insert(key.clone());
         self.record_policy(&place, &contract);
         let scoped = scoped_contract(&place.parent_id, &contract);
         let ids = record_ids(&scoped);
@@ -378,7 +418,7 @@ impl Walk<'_> {
             path: place.path,
             identity: key,
             contract: scoped,
-            digest: ContractDigest::of_bytes(bytes),
+            digest: contract.digest.clone(),
             canonical_digest: canonical_digest(&contract),
         })
     }
@@ -396,55 +436,4 @@ impl Walk<'_> {
         }
         self.paths.extend(provenance_paths(contract));
     }
-
-    /// One module target path may occur in one contract only. A
-    /// path that the root declares two times is a parse error of the root, not an issue here.
-    fn module_targets(&mut self, root_path: &str, root: &Contract) {
-        let mut owners: BTreeMap<String, String> = BTreeMap::new();
-        for target in module_paths(root) {
-            owners
-                .entry(target.to_owned())
-                .or_insert_with(|| root_path.to_owned());
-        }
-        let mut issues = Vec::new();
-        let declared = self
-            .mounts
-            .iter()
-            .flat_map(|mount| module_paths(&mount.contract).map(move |target| (mount, target)));
-        for (mount, target) in declared {
-            match owners.get(target) {
-                None => {
-                    owners.insert(target.to_owned(), mount.path.clone());
-                }
-                Some(previous) => issues.push(module_issue(mount, target, previous)),
-            }
-        }
-        self.issues.extend(issues);
-    }
-}
-
-fn module_paths(contract: &Contract) -> impl Iterator<Item = &str> {
-    let targets = contract
-        .declarations
-        .as_ref()
-        .and_then(|d| d.modules.as_ref());
-    targets
-        .into_iter()
-        .flatten()
-        .map(|target| target.path.0.as_str())
-}
-
-fn module_issue(mount: &InsideMount, target: &str, previous: &str) -> TreeIssue {
-    let reason = format!(
-        "duplicate module target path {} in {}; already declared in {}",
-        python_repr(target),
-        python_repr(&mount.path),
-        python_repr(previous)
-    );
-    let place = Place {
-        pointer: mount.pointer.clone(),
-        parent_id: mount.parent_id.clone(),
-        path: mount.path.clone(),
-    };
-    TreeIssue::new(IssueKind::DuplicateModuleTarget, &place, reason)
 }

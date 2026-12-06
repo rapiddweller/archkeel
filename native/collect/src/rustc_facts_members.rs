@@ -5,15 +5,13 @@
 //! The workspace members and the configurations of the matrix (AD-1047).
 
 use crate::outside_reach::{dependents, Runs};
+use crate::rustc_facts_command::{WorkspaceMetadata, KEPT_ENV};
 use archkeel_facts::type_reach::{matrix, Config, Unavailable, MAX_FEATURES};
-use serde_json::{json, Value};
+use archkeel_rust_collector::WorkspaceMembers;
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-/// The only variables that a Cargo run may inherit. `RUSTC`, `RUSTFLAGS`, `CARGO_BUILD_*` and the like
-/// would change the build that the facts claim.
-pub(crate) const KEPT_ENV: [&str; 4] = ["PATH", "HOME", "RUSTUP_HOME", "CARGO_HOME"];
 
 /// The workspace members that `cargo metadata` names: only these crates are workspace code. A path
 /// dependency is no member, wherever its directory is.
@@ -34,6 +32,8 @@ pub(crate) struct Members {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TargetRole {
     Binary,
+    BuildScript,
+    Test,
     Other,
     Ambiguous,
 }
@@ -48,6 +48,8 @@ impl TargetRole {
     fn word(self) -> &'static str {
         match self {
             Self::Binary => "bin",
+            Self::BuildScript => "build_script",
+            Self::Test => "test",
             Self::Other => "other",
             Self::Ambiguous => "ambiguous",
         }
@@ -114,13 +116,13 @@ pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unav
             else {
                 continue;
             };
-            let role = if target["kind"]
-                .as_array()
-                .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"))
-            {
-                TargetRole::Binary
-            } else {
-                TargetRole::Other
+            let role = match target["kind"].as_array().map(Vec::as_slice) {
+                Some([kind]) if kind == "bin" => TargetRole::Binary,
+                Some([kind]) if kind == "custom-build" => TargetRole::BuildScript,
+                Some([kind]) if kind == "test" || kind == "bench" || kind == "example" => {
+                    TargetRole::Test
+                }
+                _ => TargetRole::Other,
             };
             found
                 .roots
@@ -224,21 +226,21 @@ pub(crate) fn set_driver_vars(
     Some(())
 }
 
-// The members of the scan for the Rust worker (#1989, AD-1097): the answer of `cargo metadata` as JSON text.
 /// The members of the workspace of each scan root that has a `Cargo.toml` at or above it. `roots` lists those scan roots and
 /// `members` the directory of each member, relative to the repository root, without a closing slash.
-pub(crate) fn for_worker(repository: &Path, scan_roots: &[String], build: bool) -> String {
-    read(repository, scan_roots, build)
-        .unwrap_or_else(|why| json!({ "unavailable": why }))
-        .to_string()
-}
-
-fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, String> {
+/// A single compiler build matrix can cover only one workspace.
+pub(crate) fn for_scan(
+    repository: &Path,
+    scan_roots: &[String],
+    build: bool,
+    metadata: &mut WorkspaceMetadata<'_>,
+) -> Result<(WorkspaceMembers, bool), String> {
     let real = repository
         .canonicalize()
         .map_err(|why| format!("cannot read the repository root: {why}"))?;
-    let (mut roots, mut found, mut names) = (Vec::new(), Vec::new(), BTreeSet::new());
+    let (mut roots, mut found, mut names) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let mut held = BTreeSet::new();
+    let mut workspaces = BTreeSet::new();
     // A member below no scan root is not read: the scan treats it as code outside.
     let scanned: Vec<String> = (scan_roots.iter())
         .filter_map(|r| real.join(r).canonicalize().ok())
@@ -251,8 +253,8 @@ fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, 
         let manifest = manifest
             .canonicalize()
             .map_err(|why| format!("cannot read {}: {why}", manifest.display()))?;
-        let metadata = metadata(&manifest)?;
-        let all = members(&metadata, &real).map_err(|_| {
+        let answer = metadata.read(&manifest)?;
+        let all = members(answer, &real).map_err(|_| {
             format!(
                 "cargo metadata of {} names no workspace member",
                 manifest.display()
@@ -264,7 +266,7 @@ fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, 
         // The walk lists a file under the path of its scan root. A scan root that is a symlink has another real path
         // than the member directory has, so each member below the real root is also listed under the root path.
         found.extend(listed_under_root(&real, root, all.roots.keys()));
-        let outside = outside_of(&metadata, &all, (&scanned, build));
+        let outside = outside_of(answer, &all, (&scanned, build));
         held.extend(listed_under_root(&real, root, outside.iter()));
         held.extend(outside.iter().filter_map(|dir| {
             let relative = Path::new(dir).strip_prefix(&real).ok()?;
@@ -274,7 +276,7 @@ fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, 
         // A member that is a symlink has two paths: Cargo builds the one it names, and the walk lists the real one.
         for real_dir in all.roots.keys() {
             if let Ok(relative) = Path::new(real_dir).strip_prefix(&real) {
-                found.push(relative.to_string_lossy().replace('\\', "/"));
+                found.insert(relative.to_string_lossy().replace('\\', "/"));
             }
         }
         found.extend(
@@ -282,10 +284,18 @@ fn read(repository: &Path, scan_roots: &[String], build: bool) -> Result<Value, 
                 .iter()
                 .map(|d| d.replace('\\', "/").trim_end_matches('/').to_owned()),
         );
+        workspaces.insert(all.manifests);
     }
-    found.sort();
-    found.dedup();
-    Ok(json!({ "roots": roots, "members": found, "names": names, "held": held }))
+    let single_workspace = workspaces.len() == 1 && roots.len() == scan_roots.len();
+    Ok((
+        WorkspaceMembers {
+            roots,
+            dirs: found,
+            names,
+            held,
+        },
+        single_workspace,
+    ))
 }
 
 /// The `Cargo.toml` in the scan root, else in the nearest directory above it, up to the repository root. A
@@ -340,11 +350,6 @@ fn outside_of(
         .flatten())
     .filter_map(Value::as_str)
     .collect();
-    let runs = Runs {
-        resolve: &resolve_metadata,
-        check: &check_json,
-        build,
-    };
     let below = |dir: &String| {
         scanned
             .iter()
@@ -354,7 +359,12 @@ fn outside_of(
         .filter(|(dir, _)| below(dir))
         .map(|(dir, files)| (dir.clone(), files.keys().cloned().collect()))
         .collect();
-    dependents(&meta, &ids, &dirs, &all.names, &runs)
+    let runs = Runs {
+        resolve: resolve_metadata,
+        check: check_json,
+        build,
+    };
+    dependents(&meta, &ids, &dirs, &all.names, runs)
 }
 
 /// A Cargo command with a clean environment. The `--config` flags beat a config file for a string key, so a config of the
@@ -437,38 +447,4 @@ fn check_json(root: &Path, ids: &[String], target: &Path, release: bool) -> Opti
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// `cargo metadata --no-deps` from a neutral directory, so that neither a `rust-toolchain.toml` nor a
-/// `.cargo/config.toml` of the repository changes the run. It reads manifests only: no build script, no network.
-fn metadata(manifest: &Path) -> Result<Vec<u8>, String> {
-    let mut cmd = Command::new("cargo");
-    cmd.args([
-        "metadata",
-        "--format-version",
-        "1",
-        "--no-deps",
-        "--offline",
-    ])
-    .arg("--manifest-path")
-    .arg(manifest)
-    .current_dir(std::env::temp_dir())
-    .env_clear();
-    for name in KEPT_ENV {
-        if let Some(value) = std::env::var_os(name) {
-            cmd.env(name, value);
-        }
-    }
-    let out = cmd
-        .output()
-        .map_err(|why| format!("cargo metadata did not start: {why}"))?;
-    if out.status.success() {
-        return Ok(out.stdout);
-    }
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let first = stderr.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    Err(format!(
-        "cargo metadata of {} failed: {first}",
-        manifest.display()
-    ))
 }

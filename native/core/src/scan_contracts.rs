@@ -4,17 +4,70 @@
 
 //! Read the inside contracts and checked launch inputs of a scan contract.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
-use archkeel_collect::{Over, Scanned};
-use archkeel_contract::Rule;
+use archkeel_collect::{
+    ContractFiles, Identity, LanguagePrepared, Over, PrepareError, Refusal, RefusalKind, Scanned,
+};
+use archkeel_contract::{declared_premise_id, PremiseName, Rule};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
-use archkeel_facts::identity::sha256_hex;
 
-use crate::contract::{ContractInput, ContractState, InsideFile, Usable, MAX_INSIDE_FILES};
+use crate::contract::{self, Usable, MAX_INSIDE_FILES};
+use crate::refusal::Error;
 
-/// The bounds of the shell on the inside contracts (AD-379).
-const MAX_ROUNDS: usize = 901;
+pub(super) struct PreparedScan {
+    pub(super) collector: LanguagePrepared,
+    pub(super) contracts: (Usable, u64),
+}
+
+/// A part with unavailable preparation inputs can still have an UNKNOWN frame.
+pub(super) type Preflight = Result<PreparedScan, Refusal>;
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CAPABILITY_DECISIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(super) fn preflight(
+    identity: &Identity<'_>,
+    max_bytes: u64,
+    root_only: bool,
+    explorer: bool,
+    clock: Option<&impl Fn() -> Duration>,
+) -> Result<Preflight, Error> {
+    let mut collector = match LanguagePrepared::prepare(identity, Some(max_bytes), clock, explorer)
+    {
+        Ok(prepared) => prepared,
+        Err(PrepareError::Configuration { refusal, contract }) => {
+            if let Some(files) = contract {
+                prepared_tree(&files, max_bytes, root_only)?;
+            }
+            return Err(Error::Refused(refusal));
+        }
+        Err(PrepareError::Input(refusal)) => match refusal.kind {
+            RefusalKind::Contract | RefusalKind::ParseWork => return Err(Error::Refused(refusal)),
+            RefusalKind::Unsupported => return Ok(Err(refusal)),
+        },
+    };
+    let contract = collector
+        .contract
+        .as_ref()
+        .ok_or_else(|| Error::contract("verification requires a contract"))?;
+    let contracts = prepared_tree(contract, max_bytes, root_only)?;
+    let intent = contracts.0.collection_intent();
+    #[cfg(test)]
+    CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
+    let requirements = crate::capability::Capability::requirements(collector.language, &intent)
+        .map_err(Error::contract)?;
+    let premise = declared_premise_id(&contracts.0.root, PremiseName::RustTypeReach).is_some();
+    collector
+        .bind_contract(premise, &requirements)
+        .map_err(Error::contract)?;
+    Ok(Ok(PreparedScan {
+        collector,
+        contracts,
+    }))
+}
 
 pub(crate) fn file_sizes(
     scanned: &Scanned,
@@ -44,101 +97,41 @@ pub(crate) fn file_sizes(
         .collect()
 }
 
-/// Follow the inside contract references until a round adds no file or the tree is complete.
-pub(crate) fn tree(
-    scanned: &Scanned,
+/// Follow the inside contract references before collection.
+fn prepared_tree(
+    files: &ContractFiles,
     max_bytes: u64,
-) -> Result<(Vec<InsideFile>, Option<Usable>), String> {
-    let (path, bytes) = &scanned.contract;
-    let mut sent: Vec<InsideFile> = Vec::new();
-    let mut total: u64 = 0;
-    for _ in 0..MAX_ROUNDS {
-        let input = ContractInput {
-            path: path.clone(),
-            bytes: bytes.clone(),
-            insides: sent.clone(),
-        };
-        let (state, usable) = crate::contract::answer(input);
-        let ContractState::Missing(paths) = state else {
-            return Ok((sent, usable));
-        };
-        let mut added = false;
-        for reference in paths {
-            if sent.iter().any(|file| file.reference == reference) {
-                continue;
-            }
-            if sent.len() >= MAX_INSIDE_FILES {
-                return Err(format!(
-                    "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
-                ));
-            }
-            match scanned.read_inside(&reference, max_bytes.saturating_sub(total)) {
-                Ok(Some((identity, bytes))) => {
-                    total = total.saturating_add(bytes.len() as u64);
-                    sent.push(InsideFile {
-                        reference,
-                        identity,
-                        bytes,
-                    });
-                    added = true;
-                }
-                Ok(None) => {}
-                Err(Over(_)) => {
-                    return Err(format!(
-                        "the inside contracts hold more than {max_bytes} bytes"
-                    ))
-                }
-            }
-        }
-        if !added {
-            return Ok((sent, None));
-        }
-    }
-    Err(format!("the tree needs more than {MAX_ROUNDS} rounds"))
-}
-
-/// The digests and verified absences for the exact paths that approved patterns name.
-pub(crate) fn pattern_inputs(
-    scanned: &Scanned,
-    contract: &Usable,
-    max_bytes: u64,
-) -> BTreeMap<String, Option<String>> {
-    let browsers: Vec<_> = contract
-        .root
-        .declarations()
-        .iter()
-        .flat_map(|declarations| declarations.window_patterns())
-        .filter_map(|pattern| pattern.browser.as_ref())
-        .collect();
-    let paths: BTreeSet<_> = browsers
-        .iter()
-        .flat_map(|browser| browser.inputs.keys())
-        .collect();
-    let absent: BTreeSet<_> = browsers
-        .iter()
-        .flat_map(|browser| &browser.absent_inputs)
-        .collect();
-    let mut remaining = max_bytes;
-    let found = paths.into_iter().filter_map(|path| {
-        let (identity, bytes) = match scanned.read_inside(path, remaining) {
-            Ok(found) => found?,
-            Err(Over(_)) => {
-                remaining = 0;
-                return None;
-            }
-        };
-        remaining = remaining.checked_sub(u64::try_from(bytes.len()).ok()?)?;
-        if &identity != path {
+    root_only: bool,
+) -> Result<(Usable, u64), Error> {
+    let (path, bytes) = &files.file;
+    let (mut count, mut total, mut exceeded) = (0, 0u64, None);
+    let tree = contract::scan_tree(path, bytes, |reference| {
+        if root_only || exceeded.is_some() {
             return None;
         }
-        Some((path.clone(), Some(sha256_hex(&bytes))))
+        if count == MAX_INSIDE_FILES {
+            exceeded = Some(format!(
+                "the tree needs more than {MAX_INSIDE_FILES} inside contracts"
+            ));
+            return None;
+        }
+        match files.read_inside(reference, max_bytes - total) {
+            Ok(Some((identity, bytes))) => {
+                total += bytes.len() as u64;
+                count += 1;
+                Some((identity, bytes))
+            }
+            Ok(None) => None,
+            Err(Over(_)) => {
+                exceeded = Some(format!(
+                    "the inside contracts hold more than {max_bytes} bytes"
+                ));
+                None
+            }
+        }
     });
-    found
-        .chain(
-            absent
-                .into_iter()
-                .filter(|path| scanned.absent_input(path))
-                .map(|path| (path.clone(), None)),
-        )
-        .collect()
+    match exceeded {
+        Some(reason) => Err(Error::contract(reason)),
+        None => tree.map(|tree| (tree, total)).map_err(Error::contract),
+    }
 }

@@ -16,9 +16,6 @@ use super::literal::{self, ALL_QUOTES, MULTI_QUOTES};
 use super::outcome::TextFailure as Failure;
 use super::writer::{legacy, Writer};
 
-/// The text of an expression of a field, written by the expression writer.
-pub(super) type Render<'a> = &'a dyn Fn(&Expr) -> Result<String, Failure>;
-
 /// The quotes that a field part leaves: a newline needs triple quotes, and a quote that the field
 /// uses is out unless no quote is left.
 fn field_quotes(value: &str, mut quotes: Vec<&'static str>) -> Vec<&'static str> {
@@ -42,7 +39,7 @@ impl Writer<'_> {
         &mut self,
         pieces: &[Piece<'_>],
         prefix: &str,
-        render: Render<'_>,
+        render: &impl Fn(&Expr) -> Result<String, Failure>,
     ) -> Result<(), Failure> {
         self.write(prefix);
         let mut parts: Vec<(String, bool)> = Vec::with_capacity(pieces.len());
@@ -66,7 +63,7 @@ impl Writer<'_> {
     fn inner_piece(
         &self,
         piece: &Piece<'_>,
-        (spec, render): (bool, Render<'_>),
+        (spec, render): (bool, &impl Fn(&Expr) -> Result<String, Failure>),
         out: &mut String,
     ) -> Result<(), Failure> {
         match piece {
@@ -113,7 +110,7 @@ impl Writer<'_> {
     fn spec_pieces(
         &self,
         pieces: &[Piece<'_>],
-        render: Render<'_>,
+        render: &impl Fn(&Expr) -> Result<String, Failure>,
         out: &mut String,
     ) -> Result<(), Failure> {
         for piece in pieces {

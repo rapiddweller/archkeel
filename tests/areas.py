@@ -3,7 +3,10 @@
 # SPDX-License-Identifier: MIT
 """Test areas. Each CI test job runs one area."""
 
+import json
+import subprocess
 from fnmatch import fnmatchcase
+from pathlib import Path
 
 # The first area with a matching pattern owns a file, so a specific name comes before its prefix.
 # A PR job must take at most about 7 minutes on the slowest runner (AD-341). The same tests took
@@ -25,6 +28,8 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_false_pass_rust_window_effect.py",  # Needs rustc-dev.
         "test_core_guide.py",
         "test_explorer_*.py",
+        "test_studio_*.py",  # The Studio contract, vocabulary and TypeScript tests.
+        "test_design_inspector.py",
         "test_native_interface_boundary.py",
         "test_project_demo_snapshots.py",
     ),
@@ -41,6 +46,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     ),
     "native collectors": ("test_collector_native_*.py",),
     "collectors": (
+        "test_dart_grammar_parity.py",
         "test_typescript_*.py",
         "test_collector_*.py",
         "test_parallel_execution.py",
@@ -52,6 +58,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_pr_report.py",
         "test_timeout_support.py",
         "test_core_cache.py",
+        "test_decision_index.py",
         "test_doc_migration_guide.py",
         "test_fetch_history.py",
         "test_make_gate.py",
@@ -96,7 +103,6 @@ SLOW_FILES = frozenset(
     {
         "test_collector_native_scaling.py",
         "test_collector_native_scaling_sites.py",
-        "test_collector_native_script_scaling.py",
         "test_collector_native_rust_scaling.py",
         "test_cli_native_core_scan_large.py",
         "test_cli_native_core_scan_rust.py",
@@ -111,11 +117,9 @@ SLOW_FILES = frozenset(
 HEAVY_FILES = frozenset(
     {
         "test_cli_baseline.py",
-        "test_cli_boundary_types.py",
         "test_cli_core_contract_hygiene.py",
         "test_cli_core_inside_trees.py",
         "test_cli_core_ts_config_dropped.py",
-        "test_cli_core_uml_symbols.py",
         "test_cli_installed_wheel.py",
         "test_cli_native_core_scan_work.py",
         "test_cli_native_dart_imports.py",
@@ -149,32 +153,29 @@ HEAVY_FILES = frozenset(
         "test_collector_native_rust_impl_oracle.py",
         "test_collector_native_rust_module_oracle.py",
         "test_collector_native_rust_oracle.py",
-        "test_collector_native_rust_receivers_compiled.py",
         "test_collector_native_rust_unextracted.py",
         "test_native_report.py",
-        "test_native_self_core_rows.py",
         "test_parallel_execution.py",
     }
 )
 
 # AD-674: the PR tier runs the fast tests of the areas that a change can reach. The first matching
 # pattern wins; a changed path that matches no pattern selects every area, so a new directory can
-# never run no test. A changed test file always selects its own area (`area_of`).
+# never run no test. Every Python file change selects every area.
 ALL = "all"
 TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tests/test_*.py", ()),
-    ("native/report/*", ("core scans", "CLI and core", "reports")),
     ("studio/*", ("core scans", "CLI and core", "reports", "self-check and CI")),
-    ("native/*", ALL),
     ("src/archkeel/cli/*", ALL),
     ("src/*", ("core scans", "CLI and core", "self-check and CI")),
     ("schema/*", ("core scans", "CLI and core", "self-check and CI")),
     ("fixtures/*", ("core scans", "CLI and core", "collectors")),
-    ("tools/*", ("self-check and CI", "reports")),
     # AD-736: a shared helper of the tests and the area table can change any area.
     ("tests/conftest.py", ALL),
     ("tests/areas.py", ALL),
     ("tools/select_areas.py", ALL),
+    ("tools/rustc-facts/*", ALL),
+    ("tools/*", ("self-check and CI", "reports")),
     (".github/workflows/area-checks.yml", ALL),
     (".github/workflows/ci.yml", ALL),
     (".github/workflows/pr-gate.yml", ALL),
@@ -184,13 +185,32 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     (".github/*", ("self-check and CI",)),
     ("docs/*", ("self-check and CI",)),
     ("skills/*", ("self-check and CI",)),
-    ("*.md", ("self-check and CI",)),
     ("Makefile", ALL),
     ("pyproject.toml", ALL),
     ("uv.lock", ALL),
-    ("*.toml", ("self-check and CI",)),
-    ("*.json", ("self-check and CI",)),
 )
+
+# The fast gate excludes slow and native_wheel tests. Cargo tracks the linked collectors.
+# None marks a direct read of the whole workspace.
+CORE = frozenset({"archkeel-core"})
+NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
+    "core scans": CORE,
+    "CLI and core": CORE,
+    "native impl oracle": frozenset(),  # The fast area runs only the text-difference tests.
+    "native collector evidence": None,  # The Rust oracle scans native/ itself.
+    "native collectors": None,  # The build-digest tests read the whole native tree.
+    "collectors": CORE,
+    "reports": CORE | {"archkeel-report"},  # Also reads the report assets.
+    "self-check and CI": CORE
+    | {
+        "archkeel-build-support",
+        "archkeel-facts",
+        "archkeel-model",
+        "archkeel-eval",
+        "archkeel-report",
+    },
+}
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def is_slow(file_name: str) -> bool:
@@ -201,21 +221,94 @@ def is_heavy(file_name: str) -> bool:
     return file_name in HEAVY_FILES
 
 
-def areas_of_change(paths: list[str]) -> list[str]:
+def _native_areas(paths: list[str], root: Path) -> set[str]:
+    # A manifest edit can remove an edge from the current graph.
+    if any(Path(path).name == "Cargo.toml" for path in paths):
+        return set(AREAS)
+    if NATIVE_OBSERVERS.keys() != AREAS.keys():
+        return set(AREAS)
+    try:
+        root = root.resolve()
+        # Select before installing the pinned compiler. Use the runner's default Cargo.
+        metadata = json.loads(
+            subprocess.run(
+                [
+                    "cargo",
+                    "metadata",
+                    "--offline",
+                    "--locked",
+                    "--no-deps",
+                    "--format-version",
+                    "1",
+                    "--manifest-path",
+                    "native/Cargo.toml",
+                ],
+                cwd=root,
+                capture_output=True,
+                check=True,
+                timeout=10,
+            ).stdout
+        )
+        packages = metadata["packages"]
+        if {package["id"] for package in packages} != set(metadata["workspace_members"]):
+            return set(AREAS)
+        directories = {
+            Path(package["manifest_path"]).parent.relative_to(root).as_posix(): package["name"]
+            for package in packages
+        }
+        impacted: set[str] = set()
+        for path in paths:
+            owners = [
+                name for directory, name in directories.items() if path.startswith(directory + "/")
+            ]
+            if len(owners) != 1:
+                return set(AREAS)
+            impacted.add(owners[0])
+
+        crates = set(directories.values())
+        users: dict[str, set[str]] = {crate: set() for crate in crates}
+        for package in packages:
+            for dependency in package["dependencies"]:
+                if "path" in dependency:
+                    directory = Path(dependency["path"]).relative_to(root).as_posix()
+                    users[directories[directory]].add(package["name"])
+                elif dependency["name"] in crates:
+                    users[dependency["name"]].add(package["name"])
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+        return set(AREAS)
+
+    pending = list(impacted)
+    while pending:
+        more = users[pending.pop()] - impacted
+        impacted.update(more)
+        pending.extend(more)
+    if any(
+        observed is not None and not observed <= crates for observed in NATIVE_OBSERVERS.values()
+    ):
+        return set(AREAS)
+    return {
+        area
+        for area, observed in NATIVE_OBSERVERS.items()
+        if observed is None or observed & impacted
+    }
+
+
+def areas_of_change(paths: list[str], *, root: Path = ROOT) -> list[str]:
     """The areas that the changed paths select, in the order of AREAS (AD-674)."""
     chosen: set[str] = set()
+    native = []
     for path in paths:
-        name = path.rsplit("/", 1)[-1]
-        if path.startswith("tests/test_") and path.endswith(".py"):
-            area = area_of(name)
-            if area is None:
-                return list(AREAS)
-            chosen.add(area)
+        if path.startswith("native/"):
+            native.append(path)
             continue
+        if path.endswith(".py"):
+            return list(AREAS)
         rule = next((areas for pattern, areas in TOUCHES if fnmatchcase(path, pattern)), ALL)
         if rule == ALL:
             return list(AREAS)
         chosen.update(rule)
+    if native:
+        chosen.update(_native_areas(native, root))
     return [area for area in AREAS if area in chosen]
 
 
@@ -232,7 +325,9 @@ GATE_FILES = frozenset(
 
 
 def rust_checks(paths: list[str]) -> bool:
-    return any(path.startswith("native/") or path in GATE_FILES for path in paths)
+    return any(
+        path.startswith(("native/", "tools/rustc-facts/")) or path in GATE_FILES for path in paths
+    )
 
 
 # AD-1062: a change to these paths can change the result of a real project, so the PR gate fetches
@@ -250,7 +345,10 @@ FETCH_FILES = frozenset(
 
 
 def fetch_sources(paths: list[str]) -> bool:
-    return any(path.startswith(("native/", "fixtures/")) or path in FETCH_FILES for path in paths)
+    return any(
+        path.startswith(("native/", "fixtures/", "tools/rustc-facts/")) or path in FETCH_FILES
+        for path in paths
+    )
 
 
 def parallel_areas(paths: list[str]) -> list[str]:

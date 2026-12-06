@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 use archkeel_model::Producer;
 
 use super::{answer, stage_one_shell_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
-use crate::engine::tests::{golden_reply, native_rule_count, NATIVE_CONTRACT};
+use crate::engine::import_level::{import_level_contract, import_level_rule_count};
+use crate::engine::tests::golden_reply;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -35,7 +36,7 @@ fn reply_with(name: Option<&str>, digest: &str) -> Vec<u8> {
 fn request(reply: Option<&[u8]>) -> Value {
     json!({
         "protocol": "archkeel-core-check-2",
-        "contract": {"path": "architecture-contract.json", "hex": hex(NATIVE_CONTRACT.as_bytes())},
+        "contract": {"path": "architecture-contract.json", "hex": hex(import_level_contract().as_bytes())},
         "insides": [],
         "reply": reply.map(|bytes| json!({"hex": hex(bytes)})),
         "roots": [],
@@ -52,10 +53,7 @@ const HYGIENE: fn() -> Value = || {
 
 fn frame(value: &Value) -> (Value, bool) {
     match answer(value.to_string().as_bytes()) {
-        Ok(answered) => (
-            serde_json::from_slice(&answered.frame).unwrap_or(Value::Null),
-            answered.names_a_gap,
-        ),
+        Ok(answered) => (Value::Object(answered.frame), answered.names_a_gap),
         Err(message) => (json!({ "error": message }), true),
     }
 }
@@ -71,16 +69,20 @@ fn a_reply_of_the_collector_of_this_build_is_decided_without_a_gap() {
     assert_eq!(got["unsupported"]["report"], Value::Null);
     assert_eq!(
         got["rules"].as_object().map_or(0, |rules| rules.len()),
-        native_rule_count()
+        import_level_rule_count()
     );
     // The contract does not fit this reply: each rule is a decided UNKNOWN with its reason.
     assert_eq!(got["status"], "UNKNOWN");
 }
 
 #[test]
-fn a_reply_with_another_code_digest_names_the_whole_contract() {
-    let (got, names_a_gap) = frame(&request(Some(&golden_reply())));
-    let reason = got["unsupported"]["rules"].as_str().unwrap_or_default();
+fn an_unverified_reply_cannot_prove_a_violation() {
+    let mut broken = request(Some(&golden_reply()));
+    broken["contract"]["hex"] = json!(hex(&crate::engine::tests::unowned_contract()));
+    let (got, names_a_gap) = frame(&broken);
+    let reason = got["unsupported"]["rules"]["ASSIGNMENT"]
+        .as_str()
+        .unwrap_or_default();
     assert!(reason.starts_with(PRODUCER_NOT_VERIFIED), "{got}");
     assert!(names_a_gap);
     assert_eq!(got["rules"], json!({}));
@@ -90,7 +92,7 @@ fn a_reply_with_another_code_digest_names_the_whole_contract() {
 #[test]
 fn a_reply_of_another_adapter_with_the_digest_of_this_build_is_not_verified() {
     let (got, names_a_gap) = frame(&request(Some(&reply_with(Some("other"), CODE_DIGEST))));
-    let reason = got["unsupported"]["rules"].as_str().unwrap_or_default();
+    let reason = got["scope"].as_str().unwrap_or_default();
     assert!(reason.starts_with(PRODUCER_NOT_VERIFIED), "{got}");
     assert!(names_a_gap);
 }

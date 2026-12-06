@@ -8,8 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_cli_boundary_types import use_standard_library_premise
-from test_cli_native_python_imports import project, rows, verdict
+from test_cli_native_python_imports import project, rows, use_standard_library_premise, verdict
 from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
 
 PLACEHOLDER = {**CONSTRUCT, "id": "NO-PLACEHOLDER", "constructs": ["placeholder_body"]}

@@ -1,6 +1,8 @@
 # AD-396 The native Python binding dump stops before import convergence
 
 **Status.** Accepted. Part of #880. Stacked on #1091.
+
+**Superseded** by the owner decision of 2026-12-01 (see AD-377): the binding dump and its code are deleted.
 **Number.** The lead reserves 396 after the open-PR number check. PR #1098 uses 394.
 This record takes the highest observed number plus two: AD-396.
 

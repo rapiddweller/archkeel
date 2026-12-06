@@ -7,18 +7,20 @@
 use std::collections::BTreeSet;
 
 use proc_macro2::Span;
+use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
-use super::receivers::{exact_path, inert, kind_of, module_inert};
-use super::state::Walker;
+use super::gates::{exact_path, inert, kind_of, module_inert};
 use crate::attrs::{is_test_attributes, item_attributes, statement_attributes};
 use crate::definitions::{Call, Calls, SelfKind, SelfMethod};
+use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;
 
-pub(super) fn read(walker: &Walker<'_>, file: &syn::File) -> Calls {
+pub(super) fn read(lines: &[&str], exclude_tests: bool, file: &syn::File) -> Calls {
     let mut reader = Reader {
-        walker,
+        lines,
+        exclude_tests,
         scope: Vec::new(),
         gated: !module_inert(&file.attrs),
         out: Calls::default(),
@@ -28,7 +30,8 @@ pub(super) fn read(walker: &Walker<'_>, file: &syn::File) -> Calls {
 }
 
 struct Reader<'a, 'text> {
-    walker: &'a Walker<'text>,
+    lines: &'a [&'text str],
+    exclude_tests: bool,
     scope: Vec<String>,
     gated: bool,
     out: Calls,
@@ -43,7 +46,7 @@ impl Reader<'_, '_> {
 
     fn item(&mut self, item: &Item) {
         let attrs = item_attributes(item);
-        if self.walker.exclude_tests && is_test_attributes(attrs) {
+        if self.exclude_tests && is_test_attributes(attrs) {
             return;
         }
         if let Item::Mod(module) = item {
@@ -53,7 +56,7 @@ impl Reader<'_, '_> {
             return;
         }
         let mut body = Body {
-            exclude_tests: self.walker.exclude_tests,
+            exclude_tests: self.exclude_tests,
             gated: self.gated || !inert(attrs),
             ..Body::default()
         };
@@ -96,7 +99,7 @@ impl Reader<'_, '_> {
         };
         for member in &item.items {
             let mut body = Body {
-                exclude_tests: self.walker.exclude_tests,
+                exclude_tests: self.exclude_tests,
                 impl_member: true,
                 ..Body::default()
             };
@@ -127,8 +130,8 @@ impl Reader<'_, '_> {
                 let target = same_receiver(item, &site.expression, kind, arity)?;
                 Some(SelfMethod {
                     type_name: ty.to_owned(),
-                    source: self.walker.site(source.sig.ident.span()),
-                    target: self.walker.site(target.sig.ident.span()),
+                    source: Site::preview(self.lines, source.sig.ident.span()),
+                    target: Site::preview(self.lines, target.sig.ident.span()),
                 })
             });
             let reason = if self_method.is_some() {
@@ -138,13 +141,15 @@ impl Reader<'_, '_> {
                     .or(impl_reason)
                     .or_else(|| body.limit(owner.is_some(), &site.path))
             };
+            let (anchor, callee) = site.locations(self.lines);
             self.out.sites.push(Call {
                 scope: self.scope.clone(),
                 owner: owner.clone(),
                 path: site.path.clone(),
                 expression: site.expression.clone(),
-                site: self.walker.site(site.span),
+                site: anchor,
                 end_column: i64::try_from(site.span.end().column).unwrap_or(i64::MAX),
+                callee,
                 reason,
                 self_method,
             });
@@ -199,10 +204,32 @@ fn plain_self(expr: &Expr) -> bool {
 
 struct Written {
     span: Span,
+    callee: Option<Span>,
     expression: String,
     path: Vec<String>,
     reason: Option<&'static str>,
     self_arity: Option<usize>,
+}
+
+impl Written {
+    fn locations(&self, lines: &[&str]) -> (Site, Option<Site>) {
+        let mut anchor = Site::preview(lines, self.span);
+        let callee = self
+            .callee
+            .filter(|span| span.byte_range().len() <= MAX_CALL_LINE_BYTES)
+            .and_then(Site::exact);
+        let line = self.span.start().line.saturating_sub(1);
+        if let (Some(callee), Some(raw)) = (
+            callee,
+            lines
+                .get(line)
+                .filter(|line| line.len() <= MAX_CALL_LINE_BYTES),
+        ) {
+            anchor.excerpt = (*raw).to_owned();
+            return (anchor, Some(callee));
+        }
+        (anchor, None)
+    }
 }
 
 #[derive(Default)]
@@ -235,7 +262,7 @@ impl Body {
 
     fn site(
         &mut self,
-        span: Span,
+        (span, callee): (Span, Option<Span>),
         expression: String,
         path: Vec<String>,
         reason: Option<&'static str>,
@@ -246,6 +273,7 @@ impl Body {
             .then_some("The call is in a nested callable or item");
         self.sites.push(Written {
             span,
+            callee,
             expression,
             path,
             reason: reason.or(deferred),
@@ -325,7 +353,10 @@ impl<'ast> Visit<'ast> for Body {
             ),
         };
         self.site(
-            call.paren_token.span.join(),
+            (
+                call.paren_token.span.join(),
+                call.func.span().join(call.paren_token.span.open()),
+            ),
             callee.0,
             callee.1,
             callee.2,
@@ -336,7 +367,10 @@ impl<'ast> Visit<'ast> for Body {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         self.site(
-            call.method.span(),
+            (
+                call.method.span(),
+                call.receiver.span().join(call.method.span()),
+            ),
             plain(&call.method),
             Vec::new(),
             Some("Method dispatch is outside local function resolution"),
@@ -354,7 +388,7 @@ impl<'ast> Visit<'ast> for Body {
     fn visit_macro(&mut self, call: &'ast syn::Macro) {
         let path: Vec<_> = call.path.segments.iter().map(|s| plain(&s.ident)).collect();
         self.site(
-            call.delimiter.span().join(),
+            (call.delimiter.span().join(), None),
             format!("{}!", path.join("::")),
             Vec::new(),
             Some("Macro expansion can contain calls that are not read"),

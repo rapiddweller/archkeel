@@ -2,14 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_model::{Model, Verdict};
+use crate::Verdict;
+use archkeel_model::Model;
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply_or_refusal, shop_settings};
 
 const OWNER: &str = "shop.src.data.local_x2e_ts";
 
-fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate::Outcome, String> {
+fn run_fixture(options: Value, records: usize, gap: bool) -> Result<crate::Outcome, String> {
     let mut bytes = Vec::new();
     let parsed = contract(|c| {
         c["schema_version"] = json!("3.14.0");
@@ -33,7 +34,6 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
         }
     };
     let reply = reply_or_refusal(|v| {
-        assert_eq!(support, "partial");
         let evidence = v["facts"]["files"][0]["evidence_id"].clone();
         let record = json!({"id": "CONSTRUCT-site", "evidence_class": "FACT", "area": "constructs",
             "kind": "string_literal_compare", "title": "original", "subjects": [OWNER],
@@ -41,14 +41,20 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
             "data": {"owner": OWNER, "construct": "string_literal_compare"}});
         let mut duplicate = record.clone();
         duplicate["id"] = json!("CONSTRUCT-neighbor");
-        let records = if records {
-            json!([record, duplicate])
-        } else {
-            json!([])
-        };
+        let records: Vec<_> = (0..records)
+            .map(|index| match index {
+                0 => record.clone(),
+                1 => duplicate.clone(),
+                _ => {
+                    let mut record = record.clone();
+                    record["id"] = json!(format!("CONSTRUCT-extra-{index}"));
+                    record
+                }
+            })
+            .collect();
         for section in v["facts"]["sections"].as_array_mut().into_iter().flatten() {
             if section["name"] == "constructs" {
-                section["records"] = records.clone();
+                section["records"] = json!(records);
             }
         }
         if gap {
@@ -62,32 +68,49 @@ fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate:
         }
     })?;
     let model = Model::derive(&contract, &reply, shop_settings()).map_err(|r| r.to_string())?;
-    crate::evaluate(&model)
+    crate::evaluate(&model, None)
         .into_iter()
         .next()
         .ok_or("no outcome".to_owned())
+}
+
+fn run(options: Value, records: bool, support: &str, gap: bool) -> Result<crate::Outcome, String> {
+    assert_eq!(support, "partial");
+    run_fixture(options, if records { 2 } else { 0 }, gap)
+}
+
+#[test]
+fn a_construct_violation_survives_exhaustion_of_the_matching_budget() -> Result<(), String> {
+    let allowances: Vec<_> = (0..3_000)
+        .map(|index| format!("unrelated.m{index}"))
+        .collect();
+    let outcome = run_fixture(json!({"allowed_sources": allowances}), 1_400, false)?;
+    assert!(matches!(outcome.decision().verdict(), Verdict::Fail));
+    assert_eq!(outcome.violations().len(), 1);
+    assert!(outcome
+        .result()
+        .holds()
+        .contains(&archkeel_model::Reason::TooManyRows("construct work")));
+    Ok(())
 }
 
 #[test]
 fn construct_absence_needs_the_receipt_and_a_complete_scope() -> Result<(), String> {
     let pass = run(json!({}), false, "partial", false)?;
     assert!(
-        matches!(pass.decision().map(|d| d.verdict()), Some(Verdict::Unknown)),
+        matches!(pass.decision().verdict(), Verdict::Unknown),
         "{:?}",
         pass.decision()
     );
     let gap = run(json!({}), false, "partial", true)?;
     assert!(
-        matches!(gap.decision().map(|d| d.verdict()), Some(Verdict::Unknown)),
+        matches!(gap.decision().verdict(), Verdict::Unknown),
         "{:?}",
         gap.decision()
     );
     let empty = run(json!({"source": "missing"}), false, "partial", false)?;
     assert!(
-        matches!(
-            empty.decision().map(|d| d.verdict()),
-            Some(Verdict::Unknown)
-        ),
+        matches!(empty.decision().verdict(), Verdict::Unknown),
         "{:?}",
         empty.decision()
     );
@@ -99,7 +122,7 @@ fn construct_fail_comes_before_a_gap_and_exemptions_do_not_drop_neighbors() -> R
     for gap in [false, true] {
         let fail = run(json!({}), true, "partial", gap)?;
         assert!(
-            matches!(fail.decision().map(|d| d.verdict()), Some(Verdict::Fail)),
+            matches!(fail.decision().verdict(), Verdict::Fail),
             "{:?}",
             fail.decision()
         );
@@ -121,7 +144,7 @@ fn construct_fail_comes_before_a_gap_and_exemptions_do_not_drop_neighbors() -> R
     for key in ["allowed_sources", "exact_sources"] {
         let pass = run(json!({key: [OWNER]}), true, "partial", false)?;
         assert!(
-            matches!(pass.decision().map(|d| d.verdict()), Some(Verdict::Unknown)),
+            matches!(pass.decision().verdict(), Verdict::Unknown),
             "{:?}",
             pass.decision()
         );
@@ -132,16 +155,13 @@ fn construct_fail_comes_before_a_gap_and_exemptions_do_not_drop_neighbors() -> R
             false,
         )?;
         assert!(
-            matches!(fail.decision().map(|d| d.verdict()), Some(Verdict::Fail)),
+            matches!(fail.decision().verdict(), Verdict::Fail),
             "{:?}",
             fail.decision()
         );
         let unknown = run(json!({key: [OWNER]}), true, "partial", true)?;
         assert!(
-            matches!(
-                unknown.decision().map(|d| d.verdict()),
-                Some(Verdict::Unknown)
-            ),
+            matches!(unknown.decision().verdict(), Verdict::Unknown),
             "{:?}",
             unknown.decision()
         );
@@ -154,14 +174,11 @@ fn a_partial_or_unsupported_inventory_never_proves_absence() -> Result<(), Strin
     for constructs in [json!(["string_literal_compare"]), json!(["eval"])] {
         let result = run(json!({"constructs": constructs}), false, "partial", false)?;
         assert!(
-            matches!(
-                result.decision().map(|d| d.verdict()),
-                Some(Verdict::Unknown)
-            ),
+            matches!(result.decision().verdict(), Verdict::Unknown),
             "{:?}",
             result.decision()
         );
-        assert!(result.decision().and_then(|d| d.reason()).is_some());
+        assert!(result.decision().reason().is_some());
     }
     Ok(())
 }

@@ -8,7 +8,8 @@ module `d` comes from a macro expansion that the scan does not read: a procedura
 `macro_rules!` of a crate outside the scan, or a `macro_rules!` that writes a trait impl outside
 the file of its type. rustc is the oracle twice: it accepts the plant, and it rejects `a.rs` when
 `mod d;` is deleted, so the edge `a -> d` is real. `NO-A-TO-D` is then UNKNOWN or FAIL, never PASS.
-The twins call only macros of `std`, whose expansion names no module of the crate: they keep PASS.
+The twins call only standard macros. A qualified invocation can still have an unbound route
+(AD-2550).
 """
 
 from __future__ import annotations
@@ -175,7 +176,7 @@ def _verdict(
             include_type_checking=True,
         ),
     )
-    root = repository(tmp_path, core_binary, files, rules=rules)
+    root = repository(tmp_path, core_binary, files, rules=rules, type_reach=True)
     _rustc_accepts(root)
     return statuses(validate(root, capsys)).get("NO-A-TO-D"), root
 
@@ -191,10 +192,13 @@ def test_an_unread_macro_expansion_gives_a_gap(
     assert found in expected, (name, found)
 
 
-@pytest.mark.parametrize("name", sorted(TWINS))
-def test_a_std_macro_keeps_the_pass(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], name: str
+@pytest.mark.parametrize(
+    ("name", "expected"), [("std macros in a fn body", "PASS"), ("std macros by path", "UNKNOWN")]
+)
+def test_a_std_macro_needs_a_bound_written_path(
+    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], name: str, expected: str
 ) -> None:
     found, _ = _verdict(tmp_path, core_binary, capsys, _files(TWINS[name], D, proc=False))
 
-    assert found == "PASS", (name, found)
+    # AD-2550: the definition in the expansion does not prove a qualified written crate.
+    assert found == expected, (name, found)

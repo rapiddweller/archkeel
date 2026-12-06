@@ -21,6 +21,7 @@ from archkeel.cli import core_explorer, core_only
     ("folder", "caller", "library"),
     [("src", "orders", "ledger"), ("packages", "garden", "seeds")],
 )
+@pytest.mark.usefixtures("studio_assets")
 def test_follow_package_import_from_map_to_source(
     tmp_path: Path,
     built: Path,
@@ -39,6 +40,8 @@ def test_follow_package_import_from_map_to_source(
     (repo / module).write_text(f"# start\n{statement}\n")
     (repo / folder / library / "values.py").write_text("value = 1\n")
     (repo / "pyproject.toml").write_text(f'[tool.setuptools.packages.find]\nwhere = ["{folder}"]\n')
+    config = f'[scan]\nlanguage = "python"\nroots = ["{folder}"]\nnamespace = ""\n'
+    (repo / "archkeel.toml").write_text(config)
     commit_tree(repo)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(core_only, "locate_core", lambda: built / "archkeel-core")
@@ -72,8 +75,9 @@ def test_follow_package_import_from_map_to_source(
                 (edge,) = [
                     e
                     for e in board["edges"]
-                    if e["kind"] == "import"
-                    and (e["source"], e["target"]) == (groups[caller], groups[library])
+                    if e["kind"] == "import_site"
+                    and (e["source"], e["target"])
+                    == (groups[f"{caller}.start"], groups[f"{library}.values"])
                 ]
                 rows = both("relations", aggregate=edge["aggregate_id"])["items"]
                 (relation,) = [
@@ -89,13 +93,22 @@ def test_follow_package_import_from_map_to_source(
                     2,
                     [statement],
                 )
-                snapshots.append((server.snapshot, server.snapshot.stat().st_mtime_ns, board, site))
+                snapshots.append(
+                    (
+                        server.snapshot,
+                        {key: value for key, value in board.items() if key != "snapshot"},
+                        site,
+                    )
+                )
             finally:
                 server.shutdown()
                 live.result(timeout=3)
 
     monkeypatch.setattr(core_explorer._ExplorerServer, "serve_forever", probe)
     for _ in range(2):
-        assert core_only.run(["explore", str(repo), "--no-open", "--json"]) == 0
-    assert len(snapshots) == 2 and snapshots[0] == snapshots[1]
-    assert not (repo / "archkeel.toml").exists()
+        assert core_only.run(["explore", str(repo), "--discovery", "--no-open", "--json"]) == 0
+    assert len(snapshots) == 2
+    assert snapshots[0][0] != snapshots[1][0]
+    assert snapshots[0][1:] == snapshots[1][1:]
+    assert (repo / "archkeel.toml").read_text() == config
+    assert not (repo / "architecture-contract.json").exists()

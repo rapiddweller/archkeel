@@ -4,7 +4,6 @@
     {
       "id": "domain-models",
       "label": "Travel and identity domain models",
-      "role": "component",
       "packages": [
         "compass.domain.models"
       ],
@@ -26,7 +25,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.domain.models",
       "exact_modules": [
         "compass.domain.models.activity.activity",
         "compass.domain.models.booking.booking",
@@ -40,7 +38,6 @@
     {
       "id": "domain-use-cases",
       "label": "Booking domain operations",
-      "role": "component",
       "packages": [
         "compass.domain.use_cases.booking"
       ],
@@ -69,7 +66,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.domain.use_cases.booking",
       "exact_modules": [
         "compass.domain.use_cases.booking.booking_create_use_case",
         "compass.domain.use_cases.booking.booking_share_use_case"

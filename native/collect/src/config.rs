@@ -7,21 +7,23 @@
 //!
 //! Each check of the Python parser that decides a field of the collection request is here, with
 //! the same result. A configuration that the Python parser refuses is refused here too, by name.
-//! A configuration that the in-process path cannot run yet (another profile, a configured
-//! collector) is an `Unsupported` part, so the shell keeps its stage 1 path for it.
+//! A rejection keeps the contract path when it can be read from the configuration.
 
 use archkeel_facts::envelope::Profile;
 use toml::{Table, Value};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
-const REQUIRED: [&str; 3] = ["roots", "namespace", "contract"];
-const OPTIONAL: [&str; 11] = [
+const REQUIRED: [&str; 2] = ["roots", "namespace"];
+const OPTIONAL: [&str; 14] = [
+    "contract",
     "language",
     "tsconfig",
     "collector_argv",
     "collector_output_limit_bytes",
     "collector_timeout_seconds",
     "bundler",
+    "assembly_manifest",
+    "assembly_page",
     "exclude_test_sources",
     "python",
     "import_roots_ambiguous",
@@ -38,12 +40,27 @@ const TIMEOUT_MAX: i64 = 9_223_372_036;
 const MAX_RESPONSE_LIMIT_BYTES: i64 = 1 << 32;
 
 /// Why the configuration gives no collection request.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
     /// The Python parser refuses it too.
     Invalid(String),
     /// Valid, but the in-process path does not run it yet: the part and why.
     Unsupported(&'static str, String),
+}
+
+#[derive(Debug)]
+pub(crate) struct Rejected {
+    pub(crate) reason: Refused,
+    pub(crate) contract: Option<String>,
+}
+
+impl From<Refused> for Rejected {
+    fn from(reason: Refused) -> Self {
+        Self {
+            reason,
+            contract: None,
+        }
+    }
 }
 
 /// The settings of a linked scan, as `ScanConfig` holds them.
@@ -52,12 +69,12 @@ pub(crate) struct Config {
     pub profile: Profile,
     pub roots: Vec<String>,
     pub namespace: String,
-    pub contract: String,
+    pub contract: Option<String>,
     pub tsconfig: String,
     pub bundler: bool,
+    pub assembly_manifest: Option<String>,
+    pub assembly_page: Option<String>,
     pub exclude_test_sources: bool,
-    /// The config states `exclude_test_sources`, true or false: the Explorer default then does not apply.
-    pub test_scope_set: bool,
     pub python: Option<String>,
     pub import_roots_ambiguous: bool,
     pub rust_type_reach: bool,
@@ -68,22 +85,50 @@ fn invalid(text: &str) -> Refused {
 }
 
 /// Parse and check the configuration bytes. `name` is the file in the messages.
-pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Refused> {
+pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Config, Rejected> {
     let text = std::str::from_utf8(payload)
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
     let raw = text
         .parse::<Table>()
         .map_err(|error| Refused::Invalid(format!("invalid {name}: {error}")))?;
-    let scan = match (raw.len(), raw.get("scan")) {
-        (1, Some(Value::Table(scan))) => scan,
-        _ => return Err(invalid("configuration must contain only [scan]")),
+    let Some(Value::Table(scan)) = raw.get("scan") else {
+        return Err(invalid("configuration must contain only [scan]").into());
     };
+    let contract = verification
+        .then(|| {
+            safe_path(
+                scan.get("contract").unwrap_or(&Value::Boolean(false)),
+                "scan.contract",
+                false,
+            )
+            .map(|path| posix(&path))
+        })
+        .transpose();
+    settings(scan, raw.len() == 1, &contract, verification).map_err(|reason| Rejected {
+        reason,
+        contract: contract.ok().flatten(),
+    })
+}
+
+fn settings(
+    scan: &Table,
+    only_scan: bool,
+    contract: &Result<Option<String>, Refused>,
+    verification: bool,
+) -> Result<Config, Refused> {
+    if !only_scan {
+        return Err(invalid("configuration must contain only [scan]"));
+    }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
-    if !REQUIRED.iter().all(|key| scan.contains_key(*key)) || !scan.keys().all(known) {
+    if !REQUIRED.iter().all(|key| scan.contains_key(*key))
+        || (verification && !scan.contains_key("contract"))
+        || !scan.keys().all(known)
+    {
         return Err(invalid(
             "[scan] requires roots, namespace, and contract; language, tsconfig, \
              collector_argv, collector_output_limit_bytes, collector_timeout_seconds, \
-             bundler, exclude_test_sources, python, import_roots_ambiguous and root are optional",
+             bundler, assembly_manifest, assembly_page, exclude_test_sources, python, \
+             import_roots_ambiguous and root are optional",
         ));
     }
     stated_root(scan)?;
@@ -112,15 +157,12 @@ pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Refused> {
             "scan.bundler is only valid when scan.language is typescript",
         ));
     }
+    let (assembly_manifest, assembly_page) = assembly_paths(scan, language)?;
     collector_limits(scan)?;
     let roots = roots(scan)?;
     let namespace = namespace(scan, language == "python")?;
     let import_roots_ambiguous = ambiguous_roots(scan, language, &namespace)?;
-    let contract = posix(&safe_path(
-        scan.get("contract").unwrap_or(&Value::Boolean(false)),
-        "scan.contract",
-        false,
-    )?);
+    let contract = contract.clone()?;
     let rust_type_reach = type_reach_flag(scan, language)?;
     let exclude_test_sources = flag(
         scan,
@@ -157,12 +199,33 @@ pub(crate) fn parse(payload: &[u8], name: &str) -> Result<Config, Refused> {
         contract,
         tsconfig,
         bundler,
+        assembly_manifest,
+        assembly_page,
         exclude_test_sources,
-        test_scope_set: scan.contains_key("exclude_test_sources"),
         python,
         import_roots_ambiguous,
         rust_type_reach,
     })
+}
+
+fn assembly_paths(
+    scan: &Table,
+    language: &str,
+) -> Result<(Option<String>, Option<String>), Refused> {
+    let manifest = scan
+        .get("assembly_manifest")
+        .map(|value| safe_path(value, "scan.assembly_manifest", false))
+        .transpose()?;
+    let page = scan
+        .get("assembly_page")
+        .map(|value| safe_path(value, "scan.assembly_page", false))
+        .transpose()?;
+    if manifest.is_some() != page.is_some() || (manifest.is_some() && language != "typescript") {
+        return Err(invalid(
+            "scan.assembly_manifest and scan.assembly_page require a TypeScript scan",
+        ));
+    }
+    Ok((manifest, page))
 }
 
 fn type_reach_flag(scan: &Table, language: &str) -> Result<bool, Refused> {

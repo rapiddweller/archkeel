@@ -20,7 +20,9 @@ use crate::version::{supports, ContractVersion, Feature};
 
 /// A premise that a contract can declare by name. A new premise is a new variant, with its word
 /// here and the place that reads it in the model.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum PremiseName {
     /// No code of the run changes a module of the standard library of the language (#1538).
@@ -31,13 +33,16 @@ pub enum PremiseName {
     /// adds no product edge and changes no product module, no `sys.modules` entry, no import hook
     /// and no builtin (#2239, AD-1620).
     UserCodeOutsideProduct,
+    /// Each scanned HTML page is served statically from its own directory.
+    StaticPagesServedFromTheirDirectory,
 }
 
 /// Each premise name, in the order of the frame.
-pub const PREMISE_NAMES: [PremiseName; 3] = [
+pub const PREMISE_NAMES: [PremiseName; 4] = [
     PremiseName::StandardLibraryUnchanged,
     PremiseName::RustTypeReach,
     PremiseName::UserCodeOutsideProduct,
+    PremiseName::StaticPagesServedFromTheirDirectory,
 ];
 
 /// The word of a premise in the contract and in the frame.
@@ -46,6 +51,9 @@ pub fn premise_word(name: PremiseName) -> &'static str {
         PremiseName::StandardLibraryUnchanged => "standard_library_unchanged",
         PremiseName::RustTypeReach => "rust_type_reach",
         PremiseName::UserCodeOutsideProduct => "user_code_outside_product",
+        PremiseName::StaticPagesServedFromTheirDirectory => {
+            "static_pages_served_from_their_directory"
+        }
     }
 }
 
@@ -61,7 +69,12 @@ pub fn assumption_words(name: PremiseName) -> &'static str {
              no sys.modules entry, no import hook and no builtin"
         }
         PremiseName::RustTypeReach => {
-            "rust_type_reach: the compiler type reach of the pinned rustc holds: the facts are of these files, this Cargo.lock and this target, in the dev profile and the feature matrix (default, none, all, each alone), the workspace is the whole program (a library function that only a downstream crate calls is not seen, and state that a dependency holds for the workspace is not charged), and the scanned repository is trusted to build"
+            "rust_type_reach: the pinned compiler supplies the written Rust inventory for these \
+             files, this Cargo.lock and this target. The workspace is the whole program. The \
+             inventory covers the checked feature configurations. The operator permits the build."
+        }
+        PremiseName::StaticPagesServedFromTheirDirectory => {
+            "the scanned HTML pages are served statically from their own directories"
         }
     }
 }

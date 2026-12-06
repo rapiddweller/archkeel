@@ -17,8 +17,7 @@ use crate::module::Module;
 /// (AD-53). Since AD-504 the names come from `bound.rs`: each statement of the module scope at any
 /// depth, so `try: from . import _a as name` binds `name` too. `__getattr__` or a star import
 /// empties the set. A plain `from . import name` binds the submodule itself and is no shadow.
-pub(super) fn shadowing_names(module: &Module) -> HashSet<String> {
-    let bound = Bound::of(&module.tree.body);
+fn shadowed(module: &Module, bound: &Bound) -> HashSet<String> {
     if bound.getattr || bound.opaque {
         return HashSet::new();
     }
@@ -63,13 +62,6 @@ pub(super) fn own_submodules(module: &Module) -> HashSet<String> {
     found
 }
 
-/// A package body that can give any name: any binder of `__getattr__` (a def, an assignment, an
-/// import, a walrus, a `global` write; at any depth) or a star import (`bound.rs`).
-pub(super) fn open_body(module: &Module) -> bool {
-    let bound = Bound::of(&module.tree.body);
-    bound.getattr || bound.opaque
-}
-
 /// `importlib.util.resolve_name` for a name of `level` dots and then `name`. Each failure of it
 /// on CPython 3.11 to 3.14 is an `ImportError`.
 pub(super) fn resolve(level: u32, name: &str, package: &str) -> Option<String> {
@@ -96,12 +88,62 @@ pub(super) fn anchor(node: &StmtImportFrom, package: &str) -> Option<String> {
     resolve(node.level, name, package)
 }
 
-/// `collect_package_bindings`: for each package, the names that its body binds ahead of a
-/// submodule. A later module of the same name replaces an earlier one, as in the Python dict.
-pub(super) fn package_bindings(modules: &[Module]) -> HashMap<&str, HashSet<String>> {
-    modules
-        .iter()
-        .filter(|module| module.is_init())
-        .map(|module| (module.name.as_str(), shadowing_names(module)))
-        .collect()
+/// The package facts used to resolve imports and reads of module attributes.
+#[derive(Default)]
+pub(super) struct Lookup<'a> {
+    pub(super) names: HashSet<&'a str>,
+    directories: HashSet<&'a str>,
+    pub(super) bindings: HashMap<&'a str, HashSet<String>>,
+    open: HashMap<&'a str, HashSet<String>>,
+}
+
+impl<'a> Lookup<'a> {
+    pub(super) fn scope_names(&self) -> (&HashSet<&'a str>, &HashSet<&'a str>) {
+        (&self.names, &self.directories)
+    }
+
+    pub(super) fn of(
+        modules: &'a [Module],
+        bounds: &[Bound],
+        (names, directories): (HashSet<&'a str>, HashSet<&'a str>),
+    ) -> Self {
+        let packages = modules
+            .iter()
+            .zip(bounds)
+            .filter(|(module, _)| module.is_init());
+        let mut lookup = Self {
+            names,
+            directories,
+            ..Self::default()
+        };
+        for (module, bound) in packages {
+            lookup
+                .bindings
+                .insert(&module.name, shadowed(module, bound));
+            if bound.getattr || bound.opaque {
+                lookup.open.insert(&module.name, own_submodules(module));
+            }
+        }
+        lookup
+    }
+
+    /// Resolve the written target and report whether the package can give a different value.
+    pub(super) fn resolve(&self, anchor: &str, name: &str) -> (String, bool, bool) {
+        let submodule = if anchor.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{anchor}.{name}")
+        };
+        let shadowed = self
+            .bindings
+            .get(anchor)
+            .is_some_and(|names| names.contains(name));
+        let exists = self.names.contains(submodule.as_str())
+            || self.directories.contains(submodule.as_str());
+        let open = self
+            .open
+            .get(anchor)
+            .is_some_and(|own| !own.contains(&submodule));
+        (submodule, !shadowed && exists, exists && (shadowed || open))
+    }
 }

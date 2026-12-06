@@ -24,15 +24,100 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, Facts, ProfileLimits, RequirementState, Role, Runtime as RuntimeFact,
-    TargetSource,
+    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState, Role,
+    Runtime as RuntimeFact, ScopeStates, TargetSource,
 };
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
 use archkeel_facts::{GapFact, Section};
 
 use crate::coverage::data_of;
-use crate::gap_class::{self, Class, EffectGap};
+use crate::gap_class::{Class, EffectGap};
+impl Observed {
+    /// The analysis capabilities of the collector for these facts.
+    pub fn analysis(&self) -> &AnalysisCapabilities {
+        &self.analysis
+    }
+
+    /// The features that the linked collector supports, when stated.
+    pub fn profile_limits(&self) -> Option<ProfileLimits> {
+        self.profile_limits
+    }
+
+    /// Whether the producer reports a symbol resolution feature.
+    pub fn symbol_feature(&self) -> bool {
+        self.symbol_feature
+    }
+
+    /// The construct kinds that the collector examines.
+    pub fn construct_kinds(&self) -> &[String] {
+        &self.constructs
+    }
+
+    /// Whether the collector reports support for the construct selector inventory.
+    pub fn construct_selectors(&self) -> bool {
+        self.construct_selectors
+    }
+
+    /// Whether the collector could read the repository state.
+    pub fn git_unknown(&self) -> bool {
+        self.git_unknown
+    }
+
+    /// The producer runtime compared with its stated requirement.
+    pub fn runtime_requirement(&self) -> Runtime {
+        self.runtime
+    }
+
+    /// The path, its module name and the owning module of each file without its own module.
+    pub fn owned_files(&self) -> &[(String, String, String)] {
+        &self.owned_files
+    }
+
+    /// The namespace packages the scan records.
+    pub fn namespace_packages(&self) -> &[String] {
+        &self.namespace_packages
+    }
+
+    /// Whether the producer read each selected file.
+    pub fn inventory_complete(&self) -> bool {
+        self.inventory_complete
+    }
+
+    /// The observed unresolved dynamic imports.
+    pub fn dynamic_imports(&self) -> &[Dynamic] {
+        &self.dynamic_imports
+    }
+
+    /// The observed source, target and gap ID of each unresolved pair.
+    pub fn observed_pairs(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.pair_gaps
+            .iter()
+            .map(|gap| (gap.source.as_str(), gap.target.as_str(), gap.id.as_str()))
+    }
+
+    /// Whether each observed site of a pair has no open written route.
+    pub fn named_sites(&self) -> &BTreeMap<(String, String), bool> {
+        &self.named_sites
+    }
+
+    /// Whether the producer states a dependency scope receipt.
+    pub fn scope_receipt(&self) -> bool {
+        self.scope_receipt
+    }
+
+    /// An explicitly incomplete compiler inventory of indirect calls.
+    pub fn indirect_inventory_incomplete(&self) -> bool {
+        self.rust_indirect_calls
+            .as_ref()
+            .is_some_and(|inventory| !inventory.complete)
+    }
+
+    /// The gap IDs of unresolved loader sites.
+    pub fn runtime_load_gaps(&self) -> &[String] {
+        &self.runtime_load_gaps
+    }
+}
 
 /// The resolution feature after which the reference engine reads symbol-level selectors of one
 /// profile (`evaluate_source`: `dependency_symbols=True`). The core does not know the profile,
@@ -41,7 +126,7 @@ const SYMBOL_FEATURE: &str = "script-globals-v1";
 
 /// How the collector runtime holds against its declared requirement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Runtime {
+pub enum Runtime {
     /// The version satisfies a `>=` requirement of numeric releases.
     Satisfied,
     /// The requirement is absent or the version is below it: a runtime diagnostic.
@@ -52,14 +137,15 @@ pub(crate) enum Runtime {
 
 /// The scope facts of one reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Observed {
+pub struct Observed {
     /// The linked collector's typed profile statements, absent for a wire reply.
     pub(crate) profile_limits: Option<ProfileLimits>,
     /// The linked collector's stated assumption (AD-540), absent for a wire reply.
     pub(crate) scope_premise: Option<String>,
-    /// The provenance of the type-reach facts that the scan used, checked by `admitted` (AD-1116).
-    pub(crate) type_reach: Option<archkeel_facts::envelope::TypeReach>,
-    pub(crate) excluded_sources: Vec<String>,
+    pub(crate) page_loads: Option<Vec<archkeel_facts::page_load::PageLoad>>,
+    pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
+    pub(crate) excluded_sources: Vec<ExcludedSource>,
+    pub(crate) namespace_packages: Vec<String>,
     /// Each pair's source, target, dispatch flag, two scope proofs and gap identity.
     pub(crate) pair_gaps: Vec<ObservedPairGap>,
     /// Whether every separate site for a pair leaves no written route open.
@@ -84,6 +170,7 @@ pub(crate) struct Observed {
     /// The collector read and parsed each selected file, and the selected inputs are the
     /// selected files (`evaluate.py` `_source_inventory_complete`; slice S7).
     pub(crate) inventory_complete: bool,
+    pub(crate) scope_states: Option<ScopeStates>,
     /// Fixed capabilities supplied with the checked facts.
     pub(crate) analysis: AnalysisCapabilities,
     /// The host can accept a dependency scope proof from the runtime of the reply (AD-418).
@@ -100,13 +187,16 @@ pub(crate) struct ObservedPairGap {
     pub(crate) execution: bool,
     pub(crate) no_name_route: bool,
     pub(crate) id: String,
+    pub(crate) module_cycle: Option<std::sync::Arc<[String]>>,
 }
 
 /// One dynamic import limit of the `unknowns` section (`dynamic_dependency_limits`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Dynamic {
-    pub(crate) id: String,
-    pub(crate) source: Option<String>,
+pub struct Dynamic {
+    /// The observed gap ID.
+    pub id: String,
+    /// The module that contains the import, when known.
+    pub source: Option<String>,
     pub(crate) type_checking: Option<bool>,
 }
 
@@ -114,7 +204,7 @@ impl Dynamic {
     /// True when a rule that leaves out type-only imports does not see this limit. The
     /// reference engine reads the flag of the record; a record without it stops that engine,
     /// so the limit reaches every rule (fail closed).
-    pub(crate) fn type_only(&self) -> bool {
+    pub fn type_only(&self) -> bool {
         self.type_checking == Some(true)
     }
 }
@@ -126,25 +216,6 @@ pub(crate) fn observed(
     classes: &[Class],
     live_target: Option<TargetSource>,
 ) -> Observed {
-    // A gap between two modules that states an effect is not a pair gap (`gap_class::Class`).
-    let pair_gaps = facts
-        .coverage
-        .gaps
-        .iter()
-        .zip(classes)
-        .filter(|(_, class)| **class == Class::Pair)
-        .filter_map(|(gap, _)| {
-            let data = data_of(&gap.data);
-            Some(ObservedPairGap {
-                source: data.source_module.as_ref()?.as_str().to_owned(),
-                target: data.module.as_ref()?.as_str().to_owned(),
-                dispatch: data.dispatch,
-                execution: execution_only(&gap.data),
-                no_name_route: data.no_name_route,
-                id: gap.id.as_str().to_owned(),
-            })
-        })
-        .collect();
     let unknowns = || {
         facts
             .sections
@@ -173,10 +244,12 @@ pub(crate) fn observed(
         profile_limits: facts.profile_limits,
         named_sites: named_sites(unknowns().map(|gap| &gap.data)),
         scope_premise: facts.scope_premise.clone(),
-        type_reach: facts.type_reach.clone(),
+        page_loads: facts.page_loads.clone(),
+        rust_indirect_calls: facts.indirect_calls.clone(),
         excluded_sources: facts.excluded_sources.clone(),
-        pair_gaps,
-        effect_gaps: gap_class::effect_gaps(&facts.coverage, classes),
+        namespace_packages: facts.namespace_packages.clone(),
+        pair_gaps: pair_gaps(facts, classes),
+        effect_gaps: crate::gaps::effects(facts, classes),
         git_unknown: facts.source.git_head == "unknown"
             || matches!(facts.source.dirty, Dirty::Unknown(_)),
         runtime: reply_runtime(&facts.runtime, live_target),
@@ -210,6 +283,7 @@ pub(crate) fn observed(
             .iter()
             .any(|feature| feature == SYMBOL_FEATURE),
         inventory_complete: inventory_complete(facts),
+        scope_states: facts.coverage.scope_states,
         analysis,
         scope_receipt: facts.runtime.carries_scope_proof(),
         owned_files: facts
@@ -225,6 +299,29 @@ pub(crate) fn observed(
             })
             .collect(),
     }
+}
+
+fn pair_gaps(facts: &Facts, classes: &[Class]) -> Vec<ObservedPairGap> {
+    // A gap between two modules that states an effect is not a pair gap (`gap_class::Class`).
+    facts
+        .coverage
+        .gaps
+        .iter()
+        .zip(classes)
+        .filter(|(_, class)| **class == Class::Pair)
+        .filter_map(|(gap, _)| {
+            let data = data_of(&gap.data);
+            Some(ObservedPairGap {
+                source: data.source_module.as_ref()?.as_str().to_owned(),
+                target: data.module.as_ref()?.as_str().to_owned(),
+                dispatch: data.dispatch,
+                execution: execution_only(&gap.data),
+                no_name_route: data.no_name_route,
+                id: gap.id.as_str().to_owned(),
+                module_cycle: None,
+            })
+        })
+        .collect()
 }
 
 fn named_sites<'a>(gaps: impl Iterator<Item = &'a GapFact>) -> BTreeMap<(String, String), bool> {

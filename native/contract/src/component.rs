@@ -7,31 +7,29 @@
 use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
 use crate::model::{
-    wrap_all, Component, ComponentLabel, ItemId, Lifecycle, Package, Requirement, Selector,
+    wrap_all, Component, ComponentLabel, Lifecycle, Package, Requirement, Selector,
 };
 use crate::names::{dotted_name, public_entry};
+use crate::node::{node_fields, NodeObject};
 use crate::read::{
-    contract_strings, decided_by, fields, given, nonempty, nonempty_field, object,
-    optional_nonempty, present, record, strings_field, text,
+    contract_strings, decided_by, given, nonempty, nonempty_field, object, optional_nonempty,
+    record, strings_field, text,
 };
 use crate::version::{supports, ContractVersion, Feature};
 use crate::words::value_of;
 
-const REQUIRED: [&str; 5] = [
+const REQUIRED: [&str; 4] = [
     "label",
-    "role",
     "packages",
     "responsibilities",
     "forbidden_responsibilities",
 ];
-const OPTIONAL: [&str; 10] = [
-    "capability_id",
+const OPTIONAL: [&str; 8] = [
     "decided_by",
     "inside",
     "planned",
     "public",
     "requires",
-    "namespace",
     "exact_modules",
     "layer",
     "lifecycle",
@@ -54,8 +52,6 @@ pub(crate) fn parse_component(
         )));
     }
     let (item, id, provenance) = record(raw, &REQUIRED, &OPTIONAL, label)?;
-    let role_text = text(present(item, "role", label)?, &format!("{label}.role"))?;
-    let role = value_of(role_text).ok_or_else(|| invalid(format!("{label}.role is invalid")))?;
     let lifecycle = lifecycle(item, label)?;
     let public = public_entries(item, "public", label)?;
     let planned = public_entries(item, "planned", label)?;
@@ -67,23 +63,9 @@ pub(crate) fn parse_component(
     }
     let requires = requires(item, label)?;
     let (packages, exact_modules) = owned_names(item, label, planned_owner)?;
-    let namespace: Option<Package> = optional_nonempty(item, "namespace", label)?;
-    if let Some(name) = &namespace {
-        if !dotted_name(&name.0) {
-            return Err(invalid(format!(
-                "{label}.namespace must be a dotted Python package"
-            )));
-        }
-        if !packages.contains(name) {
-            return Err(invalid(format!(
-                "{label}.namespace must name one of {label}.packages"
-            )));
-        }
-    }
     Ok(Component {
         id,
         label: ComponentLabel(nonempty_field(item, "label", label)?),
-        role,
         packages,
         responsibilities: strings_field(item, "responsibilities", label, false)?,
         forbidden_responsibilities: strings_field(
@@ -93,23 +75,23 @@ pub(crate) fn parse_component(
             false,
         )?,
         provenance,
-        capability_id: optional_nonempty(item, "capability_id", label)?.map(ItemId),
         requires,
         inside: optional_nonempty(item, "inside", label)?,
         public,
         planned,
         decided_by: optional_decided_by(item, label)?,
-        namespace,
         exact_modules,
         layer: match field(item, "layer") {
             Some(value) => Some(nonempty(value, &format!("{label}.layer"))?),
             None => None,
         },
         lifecycle,
+        path: None,
+        scan: None,
     })
 }
 
-fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
+pub(crate) fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
     let Some(raw) = field(item, "lifecycle") else {
         return Ok(None);
     };
@@ -119,14 +101,21 @@ fn lifecycle(item: &Object, label: &str) -> Parsed<Option<Lifecycle>> {
         .ok_or_else(|| invalid(format!("{value:?} is not a valid ComponentLifecycle")))
 }
 
-fn optional_decided_by(item: &Object, label: &str) -> Parsed<Option<crate::model::DecidedBy>> {
+pub(crate) fn optional_decided_by(
+    item: &Object,
+    label: &str,
+) -> Parsed<Option<crate::model::DecidedBy>> {
     given(item, "decided_by")
         .map(|value| decided_by(value, &format!("{label}.decided_by")))
         .transpose()
 }
 
 /// `_public_entries`: `None` when absent or `null`, else entries of the `pkg.module[:Name]` form.
-fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Selector>>> {
+pub(crate) fn public_entries(
+    item: &Object,
+    key: &str,
+    label: &str,
+) -> Parsed<Option<Vec<Selector>>> {
     let Some(raw) = given(item, key) else {
         return Ok(None);
     };
@@ -139,7 +128,7 @@ fn public_entries(item: &Object, key: &str, label: &str) -> Parsed<Option<Vec<Se
     }
 }
 
-fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
+pub(crate) fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
     let entries = match given(item, "requires") {
         None => return Ok(None),
         Some(Json::Array(entries)) => entries,
@@ -154,12 +143,7 @@ fn requires(item: &Object, label: &str) -> Parsed<Option<Vec<Requirement>>> {
 }
 
 fn requirement(raw: &Json, label: &str) -> Parsed<Requirement> {
-    let item = fields(
-        raw,
-        &["component", "rationale"],
-        &["through", "decided_by"],
-        label,
-    )?;
+    let item = node_fields(raw, NodeObject::Requirement, false, label)?;
     let through = match field(item, "through") {
         Some(value) => contract_strings(value, &format!("{label}.through"), false)?,
         None => Vec::new(),

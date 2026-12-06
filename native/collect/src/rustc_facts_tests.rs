@@ -10,6 +10,66 @@ use archkeel_facts::type_reach::{Config, Field, Unavailable};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+#[test]
+fn driver_revisions_build_in_parallel_and_the_same_revision_waits() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let _fake_tool_guard = FAKE_TOOL_LOCK.lock().unwrap();
+    let dir = scratch("driver-build-concurrency");
+    let fake = dir.join("rustup");
+    std::fs::write(
+        &fake,
+        r#"#!/bin/sh
+mkdir -p "$CARGO_TARGET_DIR/release"
+echo build >> "$CARGO_TARGET_DIR/started"
+while [ ! -f "$(dirname "$0")/release" ]; do sleep 0.02; done
+printf complete > "$CARGO_TARGET_DIR/release/archkeel-rustc-facts"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cache = dir.join("cache");
+    let (sent, received) = mpsc::channel();
+    let mut threads = Vec::new();
+    for sha in ["first", "first", "second"] {
+        let fake = fake.clone();
+        let cache = cache.clone();
+        let sent = sent.clone();
+        threads.push(std::thread::spawn(move || {
+            let result = crate::rustc_facts::ensure(&fake, "channel", sha, &cache);
+            sent.send(result).unwrap();
+        }));
+    }
+    let first = cache.join("channel-first/driver-target/started");
+    let second = cache.join("channel-second/driver-target/started");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while (!first.is_file() || !second.is_file()) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let parallel = first.is_file() && second.is_file();
+    let unpublished = !cache
+        .join("channel-first/target/release/archkeel-rustc-facts")
+        .exists();
+    let waiting = received.try_recv().is_err();
+    std::fs::write(dir.join("release"), b"").unwrap();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    assert!(parallel, "different revisions did not build in parallel");
+    assert!(
+        unpublished && waiting,
+        "a driver was published before its build finished"
+    );
+    assert_eq!(std::fs::read_to_string(first).unwrap(), "build\n");
+    for result in received.try_iter() {
+        let binary = result.map_err(|error| diagnostic(&error)).unwrap();
+        assert_eq!(std::fs::read(binary).unwrap(), b"complete");
+    }
+}
+
 // A child forked during a fake script write can keep its write handle and cause Linux exec to fail with ETXTBSY.
 #[cfg(unix)]
 static FAKE_TOOL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -37,85 +97,17 @@ fn project(dir: &Path) -> (PathBuf, PathBuf) {
     (dir.join("Cargo.toml"), dir.join("cache"))
 }
 
-#[cfg(unix)]
-#[test]
-fn work_cache_keeps_only_three_recent_paths() {
-    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
-    let dir = scratch("cache-bound");
-    let cache = dir.join("cache");
-    let tools = fake(&dir, &WORKS);
-    for n in 0..4 {
-        let root = dir.join(format!("project-{n}"));
-        std::fs::create_dir(&root).unwrap();
-        let (manifest, _) = project(&root);
-        tools
-            .produce(&root, &manifest, &cache)
-            .map_err(|e| diagnostic(&e))
-            .unwrap();
-    }
-    assert!(std::fs::read_dir(cache.join("work")).unwrap().count() <= 3);
-}
-
-#[test]
-fn work_cache_evicts_the_oldest_unused_path() {
-    let dir = scratch("cache-lru");
-    let paths: Vec<_> = (0..4).map(|n| dir.join(format!("{n}"))).collect();
-    for (index, path) in paths.iter().take(3).enumerate() {
-        std::fs::create_dir(path).unwrap();
-        let file = std::fs::File::create(path.join("last-used")).unwrap();
-        let time = std::time::SystemTime::UNIX_EPOCH
-            + std::time::Duration::from_secs(u64::try_from(index).unwrap() + 1);
-        file.set_times(std::fs::FileTimes::new().set_modified(time))
-            .unwrap();
-    }
-    super::cache::prune_work(&paths[0]);
-    super::cache::prune_work(&paths[3]);
-    assert!(paths[0].exists());
-    assert!(!paths[1].exists());
-    assert!(paths[2].exists());
-    assert!(paths[3].exists());
-}
-
-#[cfg(unix)]
-#[test]
-fn another_driver_reuses_dependencies_after_cleaning_the_workspace() {
-    let _guard = FAKE_TOOL_LOCK.lock().unwrap();
-    let dir = scratch("new-driver");
-    let (manifest, cache) = project(&dir);
-    let tools = fake(&dir, &WORKS);
-    let before = tools
-        .produce(&dir, &manifest, &cache)
-        .map_err(|error| error.describe())
-        .unwrap();
-    let work = before.runs[0].dir.parent().unwrap().parent().unwrap();
-    let scope = work
-        .file_name()
+pub(super) fn work_dirs(cache: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(cache.join(super::cache::WORK_DIR))
         .unwrap()
-        .to_str()
-        .unwrap()
-        .rsplit('-')
-        .next()
-        .unwrap();
-    let donor = work.with_file_name(format!("{}-0000000000000000-{scope}", channel().unwrap()));
-    let target = work.join("default/target");
-    std::fs::create_dir_all(&target).unwrap();
-    std::fs::write(target.join("workspace-unit"), b"old Cargo output").unwrap();
-    std::fs::write(target.join("dependency"), b"cached dependency").unwrap();
-    std::fs::write(work.join("default/raw/old.jsonl"), b"old receipt").unwrap();
-    std::fs::rename(work, &donor).unwrap();
-
-    let after = tools
-        .produce(&dir, &manifest, &cache)
-        .map_err(|error| error.describe())
-        .unwrap();
-    assert_eq!(
-        std::fs::read(target.join("dependency")).unwrap(),
-        b"cached dependency"
-    );
-    assert!(!target.join("workspace-unit").exists());
-    assert!(!work.join("default/raw/old.jsonl").exists());
-    assert!(after.runs[0].dir.join("t-abc.jsonl").is_file());
+        .map(Result::unwrap)
+        .filter(|entry| entry.file_type().unwrap().is_dir())
+        .map(|entry| entry.path())
+        .collect()
 }
+
+#[path = "rustc_facts_cache_tests.rs"]
+mod cache_tests;
 
 /// The behaviour of the fake `rustup`: each field is the exit status of one command.
 struct Fake {
@@ -450,7 +442,7 @@ fn more_features_than_the_cap_refuse_and_a_failed_metadata_refuses() {
 
 fn artifact(manifest: &str, kind: &str, file: &str, test: bool) -> String {
     format!(
-        "{{\"reason\":\"compiler-artifact\",\"manifest_path\":\"{manifest}\",\"target\":{{\"kind\":[\"{kind}\"]}},\"profile\":{{\"test\":{test}}},\"filenames\":[\"{file}\"]}}\n"
+        "{{\"reason\":\"compiler-artifact\",\"manifest_path\":\"{manifest}\",\"target\":{{\"kind\":[\"{kind}\"],\"name\":\"build-script-build\"}},\"profile\":{{\"test\":{test}}},\"filenames\":[\"{file}\"]}}\n"
     )
 }
 
@@ -464,7 +456,7 @@ fn the_units_are_the_artifacts_of_the_workspace_with_the_hash_of_their_rmeta_fil
         artifact(
             inside,
             "custom-build",
-            "/t/build/build_script_build-77.rmeta",
+            "/t/build/foo_bar-77/build-script-build",
             false,
         ),
         artifact(outside, "lib", "/t/deps/libdep-55.rmeta", false),
@@ -472,9 +464,9 @@ fn the_units_are_the_artifacts_of_the_workspace_with_the_hash_of_their_rmeta_fil
         "not json\n".to_string(),
     ]
     .concat();
-    let members: BTreeSet<String> = [inside.to_string()].into();
-    let units: Vec<String> = units_of(&text, &members).into_iter().collect();
-    assert_eq!(units, ["foo_bar-1a2b", "foo_bar-9f9f-test"]);
+    let units: BTreeSet<_> = units_of(&text, &[inside.to_owned()].into()).unwrap();
+    let expected = ["build_script_build-77", "foo_bar-1a2b", "foo_bar-9f9f-test"];
+    assert_eq!(units, expected.map(str::to_owned).into());
 }
 
 #[path = "rustc_facts_real_tests.rs"]
@@ -482,7 +474,7 @@ mod real;
 
 #[test]
 fn the_sealed_cargo_run_cannot_inherit_the_operator_permission() {
-    assert!(!crate::rustc_facts_members::KEPT_ENV.contains(&crate::ALLOW_BUILD));
+    assert!(!crate::rustc_facts_command::KEPT_ENV.contains(&crate::ALLOW_BUILD));
 }
 
 #[test]

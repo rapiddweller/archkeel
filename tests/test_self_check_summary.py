@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1088: `make self-check` prints at most 40 lines from the results of `make self-validate`."""
+"""AD-1088: `make self-check` prints at most 40 lines from the system result."""
 
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def test_the_text_stays_within_40_lines_for_the_largest_input(tmp_path: Path) ->
     assert any("70 files at 450 to 500 lines; 70 at 500: src/near0.py" in line for line in lines)
     assert any(" and 40 more" in line for line in lines)
     assert any("cycle: system R-CYCLES: 2 members" in line for line in lines)
-    assert lines[-1] == "self-validate exit 1 (the gate); full output: x.log"
+    assert lines[-1] == "self-check gate exit 1; full output: x.log"
 
 
 def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None:
@@ -121,6 +121,38 @@ def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None
     assert lines[0] == "self-check: system UNKNOWN (exit 2)"
 
 
+def test_a_written_site_read_by_two_rules_counts_once(tmp_path: Path) -> None:
+    inner = frame(status="FAIL")
+    rows = [
+        {"rule": rule, "blocker": "w", "evidence": evidence, "written_cause": cause}
+        for rule in ("R1", "R2")
+        for evidence, cause in (
+            (["EVD-1"], "no_typeck"),
+            (["EVD-2"], "no_typeck"),
+            (["EVD-3"], "x"),
+        )
+    ]
+    inner["explain"] = {"audit": {"total": 7, "pages": [[*rows, {"rule": "R1", "blocker": "w"}]]}}
+    write(tmp_path, "system", inner)
+    lines = tool.summary(tmp_path, 1, "x.log")
+    assert (
+        "unresolved written sites (measured, 3 distinct): no_typeck 2, x 1 (6 rule rows)" in lines
+    )
+    write(tmp_path, "system", frame(status="PASS"))
+    found = tool.summary(tmp_path, 0, "x")
+    assert "unresolved written sites (measured, 0 distinct): none (0 rule rows)" in found
+
+
+def test_unlocated_written_sites_can_share_module_evidence() -> None:
+    rows = [
+        {"rule": "R", "id": site, "evidence": ["EVD-module"], "written_cause": "unlocated_span"}
+        for site in ("SITE-1", "SITE-2")
+    ]
+    assert tool.written_sites({"system": {"explain": {"audit": {"pages": [rows]}}}}) == [
+        "unresolved written sites (measured, 2 distinct): unlocated_span 2 (2 rule rows)"
+    ]
+
+
 def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) -> None:
     inner = frame(status="UNKNOWN")
     inner["collection_gaps"] = [
@@ -131,7 +163,7 @@ def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) 
     lines = tool.summary(tmp_path, 1, "x.log")
     assert "  1 x no place (first: no subject)" in lines
     assert "  1 x has place (first: native/a/src/lib.rs:7)" in lines
-    assert lines[-1] == "self-validate exit 1 (the gate); full output: x.log"
+    assert lines[-1] == "self-check gate exit 1; full output: x.log"
 
 
 def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> None:

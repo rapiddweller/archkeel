@@ -15,24 +15,23 @@
 //!    (`_inside_source_domain`), and the claims of the inside contract are clipped to the parent
 //!    (`archkeel_contract::policy::clip_inside`).
 //!
-//! Each contract of the tree has a model of its own, with its own brand and serial: a PASS of a
-//! rule needs the scope proof of the model whose contract holds the rule. The models share the
-//! reply part and one scope state: a coverage failure of any mount (a cut claim, a profile limit,
-//! a rule without subjects) is a failure of the whole run in the reference engine.
+//! Each contract of the tree has a model with its own serial and source domain.
+//! The models share the observed graph. Eval decides which coverage holds the tree.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use archkeel_contract::policy::{clip_inside, ContractTree, InsideMount};
 use archkeel_contract::{Component, Contract, Package};
+use archkeel_facts::envelope::{Facts, Target};
 
-use crate::causes::Part;
+use crate::causes::Cause;
 use crate::domain::Domain;
 use crate::graph::Graph;
 use crate::ids::ModuleId;
+use crate::imports::{Import, Resolved};
 use crate::model::Model;
 use crate::ownership::in_scope;
-use crate::proof::{self, MountFacts, State};
 use crate::reason::Reason;
 
 /// The models of one run: the model of the root contract, and the model of each inside contract
@@ -41,6 +40,28 @@ use crate::reason::Reason;
 pub struct ModelTree {
     root: Model,
     mounts: Vec<Model>,
+    missing_parent: Option<String>,
+}
+
+/// Observed local imports between two owned components, before publication limits.
+pub struct ComponentRelationship<'a> {
+    /// The source component ID.
+    pub source: &'a str,
+    /// The target component ID.
+    pub target: &'a str,
+    /// The original imports, including all configuration evidence.
+    pub imports: Vec<&'a Import>,
+}
+
+impl ComponentRelationship<'_> {
+    /// The number of distinct import or written-site IDs.
+    pub fn count(&self) -> usize {
+        self.imports
+            .iter()
+            .map(|import| import.id())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    }
 }
 
 /// One mount after its clip: the clipped contract, whether the clip cut a claim, and its domain.
@@ -52,18 +73,35 @@ struct Clip {
 
 impl ModelTree {
     /// The models of a contract without mounts: the root model alone.
-    pub fn of(contract: &Contract, graph: Graph) -> Result<ModelTree, Box<(Graph, Reason)>> {
-        Model::of(contract, graph).map(|root| ModelTree {
+    pub fn of(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+    ) -> Result<ModelTree, Box<(Graph, Reason)>> {
+        Model::of(contract, graph, static_serving).map(|root| ModelTree {
             root,
             mounts: Vec::new(),
+            missing_parent: None,
         })
     }
 
-    /// The models of an assembled tree over the reply part of the run. A contract with too many
-    /// components gives the reply part back.
-    pub fn tree(tree: &ContractTree, graph: Graph) -> Result<ModelTree, Box<(Graph, Reason)>> {
+    /// Build a model for each contract in the tree. If the root graph applies Reach, the mounts
+    /// must receive an observed graph from the same reply without that projection.
+    pub fn tree(
+        tree: &ContractTree,
+        graph: Graph,
+        mounted_graph: Option<Graph>,
+        static_serving: impl for<'a> Fn(&'a Contract) -> Option<&'a str>,
+    ) -> Result<ModelTree, Box<(Graph, Reason)>> {
         let root = tree.root();
-        let (clips, missing) = clips(root, tree.mounts(), &graph);
+        let observed = mounted_graph.as_ref().unwrap_or(&graph);
+        if !tree.mounts().is_empty() && !observed.trojan_horses().applied().is_empty() {
+            return Err(Box::new((
+                graph,
+                Cause::Receipt("a mounted rule has no isolated reach evidence").into(),
+            )));
+        }
+        let (clips, missing) = clips(root, tree.mounts(), observed);
         let mut tables = Vec::with_capacity(clips.len() + 1);
         for contract in std::iter::once(root).chain(clips.iter().map(|clip| &clip.contract)) {
             match Model::components_of(contract) {
@@ -75,47 +113,47 @@ impl ModelTree {
         let Some(root_table) = tables.next() else {
             return Err(Box::new((graph, Reason::TooManyRows("components"))));
         };
-        let state = {
-            let facts: Vec<MountFacts<'_>> = clips
-                .iter()
-                .zip(tree.mounts())
-                .map(|(clip, mount)| MountFacts {
-                    contract: &clip.contract,
-                    outside: clip.outside,
-                    parent_id: mount.parent_id(),
-                    domain: clip.domain.names().map(String::as_str).collect(),
-                })
-                .collect();
-            let state = proof::state(root, &graph, Some(&facts));
-            let layout = proof::layout_state(root, &graph, Some(&facts), &state);
-            let unread = |state: State| match (state, &missing) {
-                (State::Complete, Some(parent)) => State::Unread(Part::MountParent(parent.clone())),
-                (state, _) => state,
-            };
-            (unread(state), unread(layout))
-        };
         let graph = Arc::new(graph);
+        let observed = mounted_graph.map_or_else(|| Arc::clone(&graph), Arc::new);
         let mounts = clips
             .into_iter()
             .zip(tables)
-            .map(|(clip, table)| {
-                let shared = Arc::clone(&graph);
+            .zip(tree.mounts())
+            .map(|((clip, table), mount)| {
+                let shared = Arc::clone(&observed);
                 Model::made(
                     clip.contract,
                     table,
                     shared,
-                    state.clone(),
+                    clip.outside.then(|| mount.parent_id().clone()),
                     Some(clip.domain),
+                    static_serving(mount.contract()),
                 )
             })
             .collect();
-        let root = Model::made(root.clone(), root_table, graph, state, None);
-        Ok(ModelTree { root, mounts })
+        let root = Model::made(
+            root.clone(),
+            root_table,
+            graph,
+            None,
+            None,
+            static_serving(root),
+        );
+        Ok(ModelTree {
+            root,
+            mounts,
+            missing_parent: missing,
+        })
     }
 
     /// The model of the root contract.
     pub fn root(&self) -> &Model {
         &self.root
+    }
+
+    /// The graph from which the tree reads shared coverage.
+    pub fn observed_graph(&self) -> &Graph {
+        self.mounts.first().unwrap_or(&self.root).graph()
     }
 
     /// True when the root contract spells its trojan horse key or field with the deprecated word
@@ -131,7 +169,10 @@ impl ModelTree {
     /// The exclusions of the shared observation of every model of the tree.
     pub fn excluded_sources(&self) -> Vec<String> {
         let root: &Model = &self.root;
-        root.excluded_sources().to_vec()
+        root.excluded_sources()
+            .iter()
+            .map(|file| file.path.clone())
+            .collect()
     }
 
     /// The model of each inside contract, in the order of the walk.
@@ -139,9 +180,118 @@ impl ModelTree {
         &self.mounts
     }
 
+    /// The first mount whose parent is absent from the clipped owner.
+    pub fn missing_parent(&self) -> Option<&str> {
+        self.missing_parent.as_deref()
+    }
+
     /// The model of each contract of the tree: the root first.
     pub fn models(&self) -> impl Iterator<Item = &Model> {
         std::iter::once(&self.root).chain(&self.mounts)
+    }
+
+    /// Group observed local imports by the owners of their source and resolved target.
+    pub fn observed_component_relationships<'a>(
+        &'a self,
+        facts: &Facts,
+    ) -> Vec<ComponentRelationship<'a>> {
+        let mut modules: Vec<_> = self.root.graph().module_rows().collect();
+        modules.sort_by(|(_, a), (_, b)| (a.file(), a.name()).cmp(&(b.file(), b.name())));
+        let mut owners = BTreeMap::new();
+        for (id, module) in modules {
+            let model = self
+                .mounts
+                .iter()
+                .rev()
+                .find(|model| model.holds(id))
+                .unwrap_or(&self.root);
+            if let Some(component) = model
+                .owner(id)
+                .and_then(|owner| model.component_by_id(owner))
+            {
+                owners.insert(module.name(), component.id().as_text());
+            }
+        }
+        let targets: HashMap<_, _> = facts
+            .imports
+            .iter()
+            .map(|target| (target.import_id().as_str(), target))
+            .collect();
+        let written = facts.analysis_capabilities().written_sites_required;
+        let mut pairs: BTreeMap<(&str, &str), Vec<&Import>> = BTreeMap::new();
+        for import in self
+            .root
+            .graph()
+            .imports()
+            .iter()
+            .filter(|import| !import.declared())
+        {
+            let target = if written {
+                match import.resolved() {
+                    Resolved::Local => import.target_module(),
+                    Resolved::External(_) | Resolved::Builtin => continue,
+                }
+            } else {
+                match targets.get(import.id()) {
+                    Some(Target::Local { module, .. }) => module.as_str(),
+                    _ => continue,
+                }
+            };
+            if let (Some(&source), Some(&target)) =
+                (owners.get(import.source_module()), owners.get(target))
+            {
+                pairs.entry((source, target)).or_default().push(import);
+            }
+        }
+        pairs
+            .into_iter()
+            .map(|((source, target), imports)| ComponentRelationship {
+                source,
+                target,
+                imports,
+            })
+            .collect()
+    }
+
+    /// The parent component of each component in an inside contract.
+    pub fn component_parents(&self) -> BTreeMap<&str, &str> {
+        let mut keys = BTreeMap::new();
+        let mut parents = BTreeMap::new();
+        for model in self.models() {
+            let mount = model.contract().mount();
+            let parent = mount.as_ref().and_then(|key| keys.get(key)).copied();
+            for component in model.component_rows() {
+                let id = component.id().as_text();
+                let name = component.label().as_text();
+                let key = mount
+                    .as_ref()
+                    .map_or_else(|| name.to_owned(), |key| format!("{key}:{name}"));
+                keys.insert(key, id);
+                parents.extend(parent.map(|parent| (id, parent)));
+            }
+        }
+        parents
+    }
+
+    /// Count observed imports for each component pair and its distinct ancestor pairs.
+    pub fn observed_component_relationship_counts<'a>(
+        &'a self,
+        relationships: &[ComponentRelationship<'a>],
+    ) -> BTreeMap<(&'a str, &'a str), usize> {
+        let parents = self.component_parents();
+        let chain =
+            |start: &'a str| std::iter::successors(Some(start), |id| parents.get(id).copied());
+        let mut counts = BTreeMap::new();
+        for relationship in relationships {
+            let count = relationship.count();
+            let pairs = chain(relationship.source)
+                .flat_map(|source| chain(relationship.target).map(move |target| (source, target)))
+                .filter(|(source, target)| source != target);
+            for pair in pairs {
+                *counts.entry(pair).or_default() += count;
+            }
+        }
+        counts
     }
 }
 
@@ -201,3 +351,7 @@ fn clips(root: &Contract, mounts: &[InsideMount], graph: &Graph) -> (Vec<Clip>, 
     }
     (clips, missing)
 }
+
+#[cfg(test)]
+#[path = "tree_tests.rs"]
+mod tests;

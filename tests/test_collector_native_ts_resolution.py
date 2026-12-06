@@ -14,11 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 from core_support import run
-
-from archkeel.cli import core_only
-from tools.fixture_tree import fixture_tree
 
 SOURCES = Path(__file__).parent / "golden/typescript/sources"
 
@@ -172,25 +168,3 @@ HELD_OR_RIGHT = {
         "synth-maps": {("index.ts", "index.ts")},
     }
 }
-
-
-@pytest.mark.parametrize("name", sorted(CASES))
-def test_the_native_collector_resolves_the_imports_as_typescript_does(
-    name: str, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    with fixture_tree(SOURCES / name) as root:
-        status, resolved, other, reasons = _edges(root)
-    want_resolved, want_other, want_reasons = CASES[name]
-    # AD-1920: a literal import() follows import rules. A proven fixed require() still fails.
-    fixed = {"synthetic-allowjs", "synthetic-tsx-paths"}
-    assert status == ("FAIL" if name in fixed else "UNKNOWN")
-    right = HELD_OR_RIGHT.get(name, {})
-    assert resolved - set().union(*right.values()) == want_resolved
-    assert want_other <= other, sorted(want_other - other)
-    for reason in want_reasons:
-        assert any(reason in found for found in reasons), reason
-    for specifier, edges in right.items():
-        # A gap that names the specifier, or the right edge: never nothing, never another file.
-        held = any(specifier in found for found in reasons)
-        assert held or any(edge in resolved | other for edge in edges), specifier

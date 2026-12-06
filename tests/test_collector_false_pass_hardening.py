@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from core_support import runtime_status
 from corpus_support import commit_tree
-from test_cli_native_python_imports import verdict
+from test_cli_native_python_imports import command, verdict
 
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 CYCLE_GRAPH = GRAPH.replace("a --> b\n", "a --> b\n    b --> a\n")
@@ -60,7 +60,6 @@ def component(label: str, prefix: str, *, public: list[str] | None = None, needs
     found = {
         "id": f"COMP-{label.upper()}",
         "label": label,
-        "role": "component",
         "packages": [f"{prefix}.{label}"],
         "responsibilities": [label],
         "forbidden_responsibilities": [],
@@ -191,7 +190,11 @@ def test_a_hidden_typescript_edge_is_never_pass(
         files["src/b/y.ts"] += WRITES_ANY_GLOBAL
     root = scan(tmp_path, TS, files, [{**NO_A_TO_B, "source": "app.src.a", "target": "app.src.b"}])
     assert STAMP in node(root, "src/main.ts"), "node must load b: the edge is real"
-    assert never_pass(root, release_core, "A-NO-B") in {"FAIL", "UNKNOWN"}
+    if name == "global-write":
+        frame = verdict(release_core, root)["frame"]
+        assert runtime_status(frame, "WINDOWS-ACCEPTED") == "FAIL", frame
+    else:
+        assert never_pass(root, release_core, "A-NO-B") in {"FAIL", "UNKNOWN"}
 
 
 TS_CONSTRUCTS = {
@@ -220,7 +223,10 @@ def test_a_forbidden_typescript_construct_is_never_pass(
     }
     root = scan(tmp_path, TS, files, [rule_])
     node(root, "src/a/x.ts")
-    assert never_pass(root, release_core, "CONSTRUCT") in {"FAIL", "UNKNOWN"}
+    done = command(release_core, root, "--json", verb="validate")
+    assert done.returncode == 2, done.stdout
+    assert "TypeScript is supported at import level in 5.0" in done.stdout, done.stdout
+    assert "CONSTRUCT" in done.stdout, done.stdout
 
 
 @needs_node

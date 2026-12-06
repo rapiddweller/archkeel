@@ -7,21 +7,11 @@
 
 use super::*;
 
-/// The sites of a tree with no name that another module re-exports.
-fn sites_of(tree: &ModModule, proof: Proof, binders: &Binders) -> Vec<Site> {
-    sites(tree, proof, binders, &Reexports::new())
-}
-
 fn kinds(source: &str) -> Vec<&'static str> {
-    let tree = crate::test_tree(source, 14).expect("valid probe");
-    sites_of(
-        &tree,
-        super::super::literal::Proof::default(),
-        &super::super::binders::Binders::of(&tree),
-    )
-    .into_iter()
-    .map(|site| site.kind)
-    .collect()
+    sites(source, 14, false)
+        .into_iter()
+        .map(|site| site.kind)
+        .collect()
 }
 
 fn has(source: &str, kind: &str) -> bool {
@@ -54,8 +44,7 @@ fn runtime_attribute_loads_keep_their_extra_gap() {
         ("import pickle\nraise pickle.PickleError('bad')\n", "pickle"),
         ("import pickle\nx = pickle.HIGHEST_PROTOCOL\n", "pickle"),
     ] {
-        let tree = crate::test_tree(source, 14).expect("valid probe");
-        let found = sites_of(&tree, Proof::default(), &Binders::of(&tree));
+        let found = sites(source, 14, false);
         assert!(found.iter().any(|site| site.detail == import), "{source}");
         assert_eq!(
             found.iter().filter(|site| site.kind == DYNAMIC).count(),
@@ -76,8 +65,7 @@ fn runtime_attribute_loads_keep_their_extra_gap() {
         "import pickle\npickle.Unpickler\n",
         "import pickle\npickle.loads(data)\n",
     ] {
-        let tree = crate::test_tree(source, 14).expect("valid probe");
-        let found = sites_of(&tree, Proof::default(), &Binders::of(&tree));
+        let found = sites(source, 14, false);
         assert!(found.len() >= 2, "{source}");
     }
 }
@@ -115,8 +103,7 @@ fn the_other_ce_dynamic_import_forms_keep_their_named_gap() {
         ("eval(text)\n", "eval"),
         ("exec(text)\n", "exec"),
     ] {
-        let tree = crate::test_tree(source, 14).expect("valid probe");
-        let found = sites_of(&tree, Proof::default(), &Binders::of(&tree));
+        let found = sites(source, 14, false);
         assert!(
             found
                 .iter()
@@ -167,9 +154,7 @@ fn literal_hazard_import_keeps_both_edge_and_gap() {
         "class C:\n    code = __import__('code')\n    def f(self): return self.code\n",
         "def f():\n    global code\n    code = __import__('code')\n",
     ] {
-        let tree = crate::test_tree(source, 14).expect("valid probe");
-        let binders = Binders::of(&tree);
-        let found = sites_of(&tree, Proof::of(&tree, &binders), &binders);
+        let found = sites(source, 14, true);
         assert!(
             found
                 .iter()
@@ -187,9 +172,7 @@ fn literal_hazard_import_keeps_both_edge_and_gap() {
         ("__import__('pickle')\n", "pickle", DYNAMIC),
         ("__import__('sys.modules')\n", "sys.modules", IMPORT_SYSTEM),
     ] {
-        let tree = crate::test_tree(source, 14).expect("valid probe");
-        let binders = Binders::of(&tree);
-        let found = sites_of(&tree, Proof::of(&tree, &binders), &binders);
+        let found = sites(source, 14, true);
         assert!(found
             .iter()
             .any(|site| site.kind == LITERAL && site.detail == target));

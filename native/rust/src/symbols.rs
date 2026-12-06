@@ -193,7 +193,14 @@ impl Builder {
                 unique: counts.get(at.qualified.as_str()) == Some(&1),
                 visibility: detail(def),
             };
+            let signature = def.signature.as_ref().filter(|_| header.unique);
             let evidence = self.cite(&module.rel, &def.site);
+            let mut data = fact(def, header, methods.get(&index).map_or(&[], Vec::as_slice));
+            if let (Some(signature), SymbolFact::Function(call) | SymbolFact::Method(call)) =
+                (signature, &mut data)
+            {
+                self.write_signature(&module.rel, signature, call);
+            }
             self.symbols.push(Record {
                 id: FactId::new(identity.as_str()),
                 evidence_class: EvidenceClass::Fact,
@@ -202,8 +209,37 @@ impl Builder {
                 subjects: vec![at.qualified.clone()],
                 evidence_ids: vec![EvidenceId::new(evidence)],
                 fact_ids: Vec::new(),
-                data: fact(def, header, methods.get(&index).map_or(&[], Vec::as_slice)),
+                data,
             });
+        }
+    }
+
+    fn write_signature(
+        &mut self,
+        rel: &str,
+        signature: &crate::definitions::Signature,
+        call: &mut CallableData,
+    ) {
+        call.signature_complete = Some(true);
+        call.signature_evidence_id = Some(self.cite_span(rel, &signature.site));
+        call.parameter_list_evidence_id = Some(self.cite_span(rel, &signature.list));
+        call.parameters = signature
+            .parameters
+            .iter()
+            .map(|(name, position, ty)| archkeel_facts::nested::Parameter {
+                name: name.clone(),
+                kind: "positional".to_owned(),
+                annotation: ty.as_ref().map(|site| site.excerpt.clone()),
+                annotation_evidence_id: ty.as_ref().map(|site| self.cite_span(rel, site)),
+                position_evidence_id: Some(self.cite_span(rel, position)),
+                default: None,
+                default_known: true,
+                shape: None,
+            })
+            .collect();
+        if let Some(ty) = &signature.return_type {
+            call.returns = Some(ty.excerpt.clone());
+            call.returns_evidence_id = Some(self.cite_span(rel, ty));
         }
     }
 }
@@ -275,7 +311,7 @@ impl Builder {
                 variants: Vec::new(),
                 receiver: false,
                 is_async: false,
-                ret: crate::definitions::Written::Unknown,
+                signature: None,
             };
             let qualified = item_name(&module.module, &def);
             let mut visibility = detail(&def);

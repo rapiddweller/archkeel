@@ -19,11 +19,8 @@ pub(crate) mod literal;
 mod outcome;
 mod writer;
 
-pub(crate) use hazard::{replaced, string_failure};
 use outcome::Prec;
-pub(crate) use outcome::TextFailure;
 use outcome::TextFailure as Failure;
-pub(crate) use outcome::MAX_DEPTH;
 use writer::Writer;
 
 /// `ast.unparse(expr)` in the Python of `minor`. `source` is the text of the module after
@@ -32,25 +29,6 @@ pub(crate) fn unparse(expr: &Expr, minor: PyMinor, source: &str) -> Result<Strin
     let mut writer = Writer::new(minor, source, false);
     Writer::expr(&mut writer, expr, Prec::Test)?;
     Ok(writer.out)
-}
-
-/// `annotation_text`: the name of a `Name`, `None` without an expression or for `ValueError`.
-pub(crate) fn annotation_text(
-    expr: Option<&Expr>,
-    minor: PyMinor,
-    source: &str,
-) -> Result<Option<String>, Failure> {
-    let Some(expr) = expr else {
-        return Ok(None);
-    };
-    if let Expr::Name(name) = expr {
-        return Ok(Some(name.id.to_string()));
-    }
-    match unparse(expr, minor, source) {
-        Ok(text) => Ok(Some(text)),
-        Err(Failure::Invalid) => Ok(None),
-        Err(failure) => Err(failure),
-    }
 }
 
 #[cfg(test)]

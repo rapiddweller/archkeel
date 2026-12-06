@@ -49,17 +49,16 @@ impl Domain {
         &self.held
     }
 
-    /// The names of the held modules.
-    pub(crate) fn names(&self) -> impl Iterator<Item = &String> {
-        self.names.iter()
-    }
-
     pub(crate) fn holds(&self, module: ModuleId) -> bool {
         self.held.binary_search(&module).is_ok()
     }
 
     pub(crate) fn selects(&self, module: &str) -> bool {
         self.names.contains(module)
+    }
+
+    pub(crate) fn source_scope_contains(&self, module: &str) -> bool {
+        self.below_roots(module) || self.exact.iter().any(|name| name == module)
     }
 
     pub(crate) fn below_roots(&self, package: &str) -> bool {

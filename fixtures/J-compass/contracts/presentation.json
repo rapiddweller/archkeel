@@ -4,7 +4,6 @@
     {
       "id": "presentation-activities",
       "label": "Activity selection",
-      "role": "component",
       "packages": [
         "compass.ui.activities"
       ],
@@ -40,7 +39,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui.activities",
       "exact_modules": [
         "compass.ui.activities.view_models.activities_viewmodel",
         "compass.ui.activities.widgets.activities_header",
@@ -54,7 +52,6 @@
     {
       "id": "presentation-booking",
       "label": "Booking detail/create/share",
-      "role": "component",
       "packages": [
         "compass.ui.booking"
       ],
@@ -88,7 +85,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui.booking",
       "exact_modules": [
         "compass.ui.booking.view_models.booking_viewmodel",
         "compass.ui.booking.widgets.booking_body",
@@ -99,7 +95,6 @@
     {
       "id": "presentation-home",
       "label": "Home and saved bookings",
-      "role": "component",
       "packages": [
         "compass.ui.home"
       ],
@@ -140,7 +135,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui.home",
       "exact_modules": [
         "compass.ui.home.view_models.home_viewmodel",
         "compass.ui.home.widgets.home_screen",
@@ -151,7 +145,6 @@
     {
       "id": "presentation-login",
       "label": "Authentication / login",
-      "role": "component",
       "packages": [
         "compass.ui.auth.login"
       ],
@@ -179,7 +172,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui.auth.login",
       "exact_modules": [
         "compass.ui.auth.login.view_models.login_viewmodel",
         "compass.ui.auth.login.widgets.login_screen",
@@ -189,7 +181,6 @@
     {
       "id": "presentation-logout",
       "label": "Authentication / logout",
-      "role": "component",
       "packages": [
         "compass.ui.auth.logout"
       ],
@@ -216,7 +207,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui.auth.logout",
       "exact_modules": [
         "compass.ui.auth.logout.view_models.logout_viewmodel",
         "compass.ui.auth.logout.widgets.logout_button"
@@ -225,7 +215,6 @@
     {
       "id": "presentation-results",
       "label": "Destination results",
-      "role": "component",
       "packages": [
         "compass.ui.results"
       ],
@@ -256,7 +245,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui.results",
       "exact_modules": [
         "compass.ui.results.view_models.results_viewmodel",
         "compass.ui.results.widgets.result_card",
@@ -266,7 +254,6 @@
     {
       "id": "presentation-search",
       "label": "Search form",
-      "role": "component",
       "packages": [
         "compass.ui.search_form"
       ],
@@ -309,7 +296,6 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "compass.ui.search_form",
       "exact_modules": [
         "compass.ui.search_form.view_models.search_form_viewmodel",
         "compass.ui.search_form.widgets.search_form_continent",
@@ -322,7 +308,6 @@
     {
       "id": "presentation-shared-ui",
       "label": "Shared interface, theme, localization",
-      "role": "component",
       "packages": [
         "compass.ui.core"
       ],
@@ -350,7 +335,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "compass.ui.core",
       "exact_modules": [
         "compass.ui.core.localization.applocalization",
         "compass.ui.core.themes.colors",

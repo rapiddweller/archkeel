@@ -102,8 +102,10 @@ facts_data! {
         /// The proof of the value.
         [read] proof: Proof,
         /// The subject of the operand.
+        #[schemars(with = "crate::nullable::Nullable<String>")]
         [read required] subject: Option<String>,
         /// The value as written.
+        #[schemars(with = "crate::nullable::Nullable<i64>")]
         [read required] value: Option<i64>,
     }
 }

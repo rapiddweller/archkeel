@@ -13,7 +13,7 @@ use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Decorator, Expr, Stmt};
+use ruff_python_ast::{Decorator, Expr};
 
 use super::binders::Binders;
 use crate::module::Module;
@@ -92,7 +92,6 @@ pub(super) fn count(
     binders: &Binders,
     calls: &[Record<CallFact>],
     context: &Context,
-    function_call_counts: &mut Vec<(String, u64)>,
 ) -> FileMeasures {
     let sites: HashMap<&str, &Record<CallFact>> = calls
         .iter()
@@ -110,16 +109,7 @@ pub(super) fn count(
             ..FileMeasures::default()
         },
     };
-    for statement in &module.tree.body {
-        let before = walk.row.calls_total;
-        walk.visit_stmt(statement);
-        if let Stmt::FunctionDef(function) = statement {
-            function_call_counts.push((
-                format!("{}.{}", module.name, function.name),
-                walk.row.calls_total.saturating_sub(before),
-            ));
-        }
-    }
+    walk.visit_body(&module.tree.body);
     walk.row
 }
 

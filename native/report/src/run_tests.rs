@@ -7,7 +7,7 @@
 use std::io::{Read, Write};
 
 use archkeel_contract::{Contract, ParsedContract};
-use archkeel_model::{Graph, ModelTree, Producer, Settings};
+use archkeel_model::{Graph, ModelTree, Producer, Reason, Settings};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
@@ -97,7 +97,12 @@ pub(crate) fn model_of(
     } else {
         settings
     };
-    ModelTree::of(contract, Graph::derive(reply, settings).unwrap()).unwrap()
+    ModelTree::of(
+        contract,
+        Graph::derive(reply, settings).unwrap(),
+        archkeel_eval::static_serving(contract),
+    )
+    .unwrap()
 }
 
 /// Point the first import of `shop.src.domain` at the undeclared package `transport.client`
@@ -126,9 +131,21 @@ pub(crate) fn undeclared_import(value: &mut Value) {
         }
     }
 }
+use crate::{build_error::BuildError, render_ruling, Named, Ruling};
 
-pub(crate) fn allow() -> Value {
-    json!({"id": "ALLOW", "kind": "allowed_dependency", "source": "shop.src.data",
-        "target": "shop.src.domain", "rationale": "data reads the domain values",
-        "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"})
+pub(crate) fn rule(
+    models: Result<&ModelTree, &Reason>,
+    named: Named,
+) -> Result<Ruling, BuildError> {
+    let rows = archkeel_eval::evaluate_verification(
+        models,
+        named.hold.as_ref(),
+        None,
+        named.uml.as_ref().map(|(id, target)| (id.clone(), target)),
+        named.fixed_runtime_load.as_ref(),
+    );
+    let evaluated =
+        archkeel_eval::decide_run(rows, models, named.contract.is_some(), &named.rules, None)
+            .expect("passing fixtures have a run proof");
+    render_ruling(models.ok(), named, evaluated, false).map(|(ruling, _)| ruling)
 }

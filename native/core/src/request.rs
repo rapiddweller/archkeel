@@ -6,16 +6,19 @@
 //! system: it sends bytes, and the core reads no file. The scan request (AD-406) is the one
 //! exception: `archkeel-collect` reads the repository for it, and the core still reads no file.
 
-use archkeel_model::{Section, Settings};
-use archkeel_report::Named;
+use archkeel_model::Settings;
+#[cfg(any(test, feature = "harness"))]
+use archkeel_report::Section;
 use archkeel_store::Ingested;
 
+#[cfg(test)]
 use crate::contract::ContractInput;
 
 /// One request to the core.
 #[derive(Debug)]
 pub(crate) enum Request {
     /// The root contract at its path and the inside contracts that the shell read (AD-379).
+    #[cfg(test)]
     Contract(ContractInput),
     /// The compressed collector reply (protocol 8 or 9), with the decompressed size limit.
     #[cfg(any(test, feature = "harness"))]
@@ -25,10 +28,6 @@ pub(crate) enum Request {
     Collected(Collected),
     /// What the shell read from the configuration and its profile table (AD-372).
     Settings(Settings),
-    /// The rows of these sections (the dual run and the 2.9 writer).
-    Sections(Vec<Section>),
-    /// The ruling of the report over the model, with the gaps that the request names.
-    Rules(Named),
     /// The report v2 payload.
     Report,
 }

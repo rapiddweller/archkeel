@@ -23,10 +23,11 @@ from typing import Any
 
 import pytest
 import rust_repository
-from core_support import NATIVE, ROOT, SUFFIX, case_root, run
+from core_support import HONEST, NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
 
-from archkeel.cli import core_only
+from archkeel.cli.native_scan import SCAN_PROTOCOL, identity
+from tools.fixture_tree import fixture_tree
 
 NAME = f"archkeel-core{SUFFIX}"
 WINDOWS = os.name == "nt"
@@ -56,16 +57,17 @@ def reference(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathF
     # A copy under the build lock: a build of another test session can replace the file.
     with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
         directory = tmp_path_factory.mktemp("core")
-        for language in ("rust", "typescript"):
-            shutil.copy2(built.with_name(f"archkeel-{language}-collector{SUFFIX}"), directory)
         return Path(shutil.copy2(built, directory / NAME))
 
 
 @pytest.fixture(scope="module")
-def wheel(reference: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+def wheel(
+    reference: Path, tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+) -> Path:
     given = os.environ.get("ARCHKEEL_NATIVE_WHEEL")
     if given:
         return Path(given).resolve()
+    request.getfixturevalue("studio_assets")
     output = tmp_path_factory.mktemp("wheel")
     source = tmp_path_factory.mktemp("wheel-source")
     for name in ("src", "schema", "skills", "native/report/assets"):
@@ -130,13 +132,14 @@ class Installed:
         return self.run("validate", "--root", str(root), form, cwd=cwd, path=path)
 
     def refusal(self, root: Path) -> dict[str, Any]:
-        """The typed refusal of `validate`: exit 2, UNKNOWN, no frame and no verdict."""
+        """The typed refusal of `validate`: exit 2, null status, and no frame."""
         done = self.validate(root)
         assert done.returncode == 2, (done.stdout, done.stderr)
         assert "Traceback" not in done.stderr, done.stderr
         result = json.loads(done.stdout)
         assert set(result) == {"command", "outcome", "status", "exit_code", "refusal"}, result
-        assert result["status"] == "UNKNOWN" and result["exit_code"] == 2, result
+        assert result["command"] == "validate" and result["outcome"] == "command_refused", result
+        assert result["status"] is None and result["exit_code"] == 2, result
         text = self.validate(root, "--text")
         assert text.returncode == 2, (text.stdout, text.stderr)
         assert "REFUSED -> exit 2" in text.stdout.splitlines()[0], text.stdout
@@ -188,17 +191,10 @@ def project(
         yield _broken_crate(reference, tmp_path / "crate"), verdict
 
 
-def _of_the_checkout(reference: Path, root: Path) -> tuple[int, dict[str, Any]]:
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(core_only, "locate_core", lambda: reference)
-        return run("validate", "--root", str(root))
-
-
 def test_the_installed_core_has_the_digest_that_the_wheel_records(
     wheel: Path, installed: Installed
 ) -> None:
-    # The bytes of a later build of the checkout can differ, so the test reads only the wheel.
-    # The verdict test compares the code digest and the frame with the core of the checkout.
+    # A later checkout build can differ, so compare only the bytes carried by the wheel.
     carried = hashlib.sha256(installed.core.read_bytes()).hexdigest()
     assert installed.digest.read_text(encoding="ascii") == carried
     assert WINDOWS or os.access(installed.core, os.X_OK)
@@ -206,6 +202,95 @@ def test_the_installed_core_has_the_digest_that_the_wheel_records(
     assert version.returncode == 0, version.stderr
     assert version.stdout.strip() == f"archkeel {wheel.name.split('-')[1]}", version
     assert not (installed.core.parents[1] / "_version.py").exists()
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "page"),
+    [
+        ("PASS", 0, None),
+        ("FAIL", 1, "import app.service.model as model\nimport app.service.secret\n"),
+        ("UNKNOWN", 2, "import app.service.model as model\nimport app.missing\n"),
+        ("FAIL", 1, "import app.service.model as model\n"),
+    ],
+)
+def test_the_installed_wheel_gives_its_cores_verdict_and_report(
+    installed: Installed, tmp_path: Path, status: str, code: int, page: str | None
+) -> None:
+    if page is None:
+        with case_root(HONEST) as root:
+            _compare_wheel_and_core(installed, root, tmp_path, status, code)
+    else:
+        edit = {
+            "path": "src/app/client/page.py",
+            "old": "import app.service.model as model\n",
+            "new": page,
+        }
+        edits = [edit]
+        if status == "UNKNOWN":
+            edits.append(
+                {
+                    "path": "src/app/service/model.py",
+                    "old": "secret.VALUE = value",
+                    "new": "return value",
+                }
+            )
+        with fixture_tree(ROOT / "fixtures/Q-approved-window", edits) as root:
+            _compare_wheel_and_core(installed, root, tmp_path, status, code)
+
+
+def _compare_wheel_and_core(
+    installed: Installed, root: Path, tmp_path: Path, status: str, code: int
+) -> None:
+    request: dict[str, object] = {
+        "protocol": SCAN_PROTOCOL,
+        "mode": "verification",
+        "root": str(root.resolve()),
+        "config": "archkeel.toml",
+        "discover_root": False,
+    }
+    claim = identity(root)
+    assert claim is not None
+    request["git_head"], request["dirty"] = claim
+    core = subprocess.run(
+        [str(installed.core), "scan"],
+        input=json.dumps(request),
+        cwd=root,
+        env=installed.environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert core.stdout, core.stderr
+    response = json.loads(core.stdout)
+    assert set(response) == {"frame"}, response
+    frame = response["frame"]
+    done = installed.validate(root)
+    result = json.loads(done.stdout)
+    assert (frame["status"], result["status"], done.returncode, result["exit_code"]) == (
+        status,
+        status,
+        code,
+        code,
+    ), (core.stderr, result, done.stderr)
+    assert result["frame"] == frame
+    if status == "FAIL":
+        rule = "WINDOWS-ACCEPTED"
+        assert frame["rules"][rule][1] == "FAIL"
+        [window] = frame["windows"][rule]
+        assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
+    target = tmp_path / "report.json"
+    report = installed.run(
+        "report", "--root", str(root), "--output", str(target), "--format", "json", "--json"
+    )
+    report_result = json.loads(report.stdout)
+    assert (report_result["status"], report.returncode, report_result["exit_code"]) == (
+        status,
+        code,
+        code,
+    ), (report_result, report.stderr)
+    assert report_result["frame"] == frame
+    assert json.loads(target.read_text(encoding="utf-8")) == frame
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows redirected output")
@@ -217,62 +302,6 @@ def test_windows_redirected_text_is_utf8(
     done = installed.validate(crate, "--text")
     assert done.returncode == 0, (done.stdout, done.stderr)
     assert " · " in done.stdout
-
-
-def test_the_installed_wheel_gives_the_verdict_of_its_core(
-    installed: Installed, reference: Path, project: tuple[Path, str]
-) -> None:
-    root, verdict = project
-    done = installed.validate(root)
-    result = json.loads(done.stdout)
-    code, checkout = _of_the_checkout(reference, root)
-    statuses = {row[1] for row in result.get("frame", {}).get("rules", {}).values()}
-
-    assert result["exit_code"] == done.returncode == code, (result, done.stderr)
-    assert result["status"] == checkout["status"]
-    # Each platform decides (AD-442): the installed wheel equals the core of the checkout.
-    # The installed shell ran the binary of its own package, never the core of the checkout.
-    assert Path(result["core"]["path"]) == installed.core, result["core"]
-    assert result["core"]["code_digest"] == checkout["core"]["code_digest"]
-    assert result["frame"] == checkout["frame"]
-    assert (result["status"], code) == (verdict, {"PASS": 0, "FAIL": 1, "UNKNOWN": 2}[verdict])
-    assert "refusal" not in result, result
-    expected = {"PASS": {"PASS"}, "FAIL": {"PASS", "FAIL"}}.get(verdict)
-    assert statuses == expected if expected else "PASS" in statuses, result
-
-
-@pytest.mark.parametrize("form", ["json", "html"])
-def test_the_installed_wheel_writes_a_report_file_of_its_core(
-    installed: Installed, reference: Path, crate: Path, form: str, tmp_path: Path
-) -> None:
-    """AD-440: the report file of the installed core keeps the ruling of the frame.
-
-    Windows has no directory handles, so it refuses file output with a typed reason and writes no
-    file; the frame stays the one of the checkout core (known limit, AD-440).
-    """
-    target = tmp_path / f"report.{form}"
-    done = installed.run(
-        *("report", "--root", str(crate), "--output", str(target), "--format", form, "--json")
-    )
-    result = json.loads(done.stdout)
-    if WINDOWS:
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(core_only, "locate_core", lambda: reference)
-            _, checkout = run("report", "--root", str(crate))
-        assert done.returncode == result["exit_code"] == 2, (done.stdout, done.stderr)
-        assert result["status"] == "PASS" and result["frame"] == checkout["frame"], result
-        assert result["refusal"]["kind"] == "io_error", result
-        assert result["refusal"]["message"].endswith(
-            "atomic report output needs directory handles on this platform; "
-            "no report file was written"
-        ), result
-        assert not target.exists()
-        return
-    assert done.returncode == 0 and result["status"] == "PASS", (done.stdout, done.stderr)
-    if form == "json":
-        assert json.loads(target.read_bytes()) == result["frame"]
-    else:
-        assert "<h1>Verdict: PASS</h1>" in target.read_text()
 
 
 def test_a_wheel_without_its_binary_or_digest_refuses(changed: Installed, crate: Path) -> None:
@@ -301,33 +330,6 @@ def test_a_wheel_with_a_wrong_digest_refuses(changed: Installed, crate: Path) ->
     assert refusal["kind"] == "core_error" and "digest does not match" in refusal["message"]
 
 
-@pytest.mark.parametrize("worker", ["missing", "wrong-profile"])
-def test_a_wheel_with_a_missing_or_wrong_typescript_worker_refuses(
-    changed: Installed, worker: str
-) -> None:
-    ts = changed.core.with_name(f"archkeel-typescript-collector{SUFFIX}")
-    if worker == "missing":
-        ts.rename(ts.with_suffix(".set-aside"))
-    else:
-        rust = ts.with_name(f"archkeel-rust-collector{SUFFIX}")
-        shutil.copyfile(rust, ts)
-        ts.with_name(ts.name + ".sha256").write_text(
-            hashlib.sha256(ts.read_bytes()).hexdigest(), encoding="ascii"
-        )
-    with case_root("fixture/H-typescript") as root:
-        done = changed.validate(root)
-    result = json.loads(done.stdout)
-    assert done.returncode == result["exit_code"] == 2
-    assert result["status"] == "UNKNOWN"
-    assert not result.get("frame", {}).get("rules")
-    refusal = result["refusal"]
-    if worker == "missing":
-        assert refusal["kind"] == "core_binary_not_found"
-    else:
-        assert refusal["kind"] == "collection_refused"
-        assert "TypeScript worker" in refusal["message"]
-
-
 @pytest.mark.skipif(WINDOWS, reason="Windows has no executable bit")
 def test_a_wheel_with_a_binary_that_cannot_start_refuses(changed: Installed, crate: Path) -> None:
     changed.core.chmod(0o644)
@@ -352,6 +354,10 @@ def test_the_lookup_never_runs_a_binary_of_the_project_the_directory_or_the_path
     (crate / "native/core/Cargo.toml").write_text('[package]\nname = "archkeel-core"\n')
     places = (crate, crate / "_native", crate / "archkeel/_native", crate / "native/target/release")
     _plant(reference, *places, cwd, cwd / "_native", tools)
+    contract = crate / "architecture-contract.json"
+    data = json.loads(contract.read_text())
+    data["rules"] = []
+    contract.write_text(json.dumps(data))
     rust_repository.commit_tree(crate)
 
     done = changed.validate(crate, cwd=cwd, path=tools)

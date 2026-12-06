@@ -11,7 +11,6 @@ the core writes. A hit needs the same static inputs and the same documents. Any 
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +19,6 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
-from self_scan_cache import PRELOAD_PREFIXES  # noqa: E402
 
 TOOL = Path(__file__).parents[1] / "tools/self_scan_cache.py"
 FILES = {
@@ -288,12 +286,6 @@ def test_a_preload_configuration_counts_whatever_its_suffix(repo: Path, name: st
     directory = saved(repo)
     (repo / name).write_text("module.exports = { setupFiles: ['missing-preload'] };\n")
     assert reuse(repo, directory).returncode == 1
-
-
-def test_the_preload_prefixes_are_those_of_the_typescript_collector() -> None:
-    source = (Path(__file__).parents[1] / "native/typescript/src/preloads.rs").read_text()
-    block = source[source.index("const CONFIGS") : source.index("matches!(")]
-    assert set(re.findall(r'"([a-z.]+\.)"', block)) <= set(PRELOAD_PREFIXES)
 
 
 def test_a_submodule_refuses(repo: Path) -> None:

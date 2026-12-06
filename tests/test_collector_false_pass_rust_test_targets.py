@@ -1,11 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#880: the Rust collector reads test targets and the macros of function bodies, and hides no edge.
+"""Check test target scope and macros in production function bodies.
 
-Consumer: `archkeel validate`. A forbidden edge in an integration test, a bench or an example
-is FAIL, or the request leaves the target out and says so. A forbidden path in a macro of a
-function body is FAIL. A call that sees two macros of one name is never PASS.
+Consumer: `archkeel validate`. AD-2570 keeps test targets out of the checked compiler inventory.
+A forbidden path in a production macro of a function body is still a violation.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ MODULE_OF = {
 
 
 def _files(path: str) -> dict[str, str]:
-    files = {path: USE_BASE}
+    files = {path: USE_BASE + ("fn main() {}\n" if "/examples/" in path else "")}
     if path.endswith("helper.rs"):
         files["crates/app/tests/it/main.rs"] = "mod helper;\n"
     return files
@@ -53,20 +52,24 @@ def _exclude_tests(root: Path) -> None:
 
 
 @pytest.mark.parametrize("path", TEST_TARGETS.values(), ids=TEST_TARGETS.keys())
-def test_a_forbidden_edge_in_a_test_target_is_fail(
+def test_a_test_target_does_not_add_a_production_door(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], path: str
 ) -> None:
-    forbidden = rule(
-        NO_BASE,
-        "forbidden_dependency",
-        source=MODULE_OF[path],
-        target="native.base_crate",
-        include_type_checking=True,
+    unused = rule("UNUSED", "unused_public", source="native.base_crate")
+    root = repository(
+        tmp_path,
+        core_binary,
+        {**_files(path), "crates/app/src/lib.rs": ""},
+        rules=(unused,),
+        drawn="",
+        type_reach=True,
     )
-    root = repository(tmp_path, core_binary, _files(path), rules=(*CRATE_RULES, forbidden))
     result = validate(root, capsys)
 
-    assert statuses(result).get(NO_BASE) == "FAIL", claims(result)
+    assert statuses(result)["UNUSED"] == "FAIL", claims(result)
+    assert [row["target"] for row in result["frame"]["details"]["UNUSED"]] == [
+        "native.base_crate:make"
+    ]
     reasons = [gap["reason"] for gap in result["frame"]["collection_gaps"]]
     assert not [reason for reason in reasons if "no module tree" in reason], reasons
 
@@ -82,12 +85,14 @@ def test_a_request_that_excludes_tests_leaves_a_test_target_out_without_a_gap(
         target="native.base_crate",
         include_type_checking=True,
     )
-    root = repository(tmp_path, core_binary, _files(path), rules=(*CRATE_RULES, forbidden))
+    root = repository(
+        tmp_path, core_binary, _files(path), rules=(*CRATE_RULES, forbidden), type_reach=True
+    )
     _exclude_tests(root)
     result = validate(root, capsys)
 
     # The rule names a module that the request left out: the core decides nothing, never PASS.
-    assert set(statuses(result).values()) == {"UNKNOWN"}
+    assert statuses(result)[NO_BASE] == "UNKNOWN"
     assert f"{NO_BASE}: incomplete scope: the rule {NO_BASE} selects no module" in claims(result)
     reasons = [gap["reason"] for gap in result["frame"]["collection_gaps"]]
     assert not [reason for reason in reasons if "no module tree" in reason], reasons
@@ -161,7 +166,9 @@ def test_a_macro_of_a_function_body_never_hides_its_path(
         target="native.app.b",
         include_type_checking=True,
     )
-    root = repository(tmp_path, core_binary, sources, rules=(*CRATE_RULES, forbidden))
+    root = repository(
+        tmp_path, core_binary, sources, rules=(*CRATE_RULES, forbidden), type_reach=True
+    )
     result = validate(root, capsys)
 
     status = statuses(result).get(NO_B)
@@ -176,7 +183,7 @@ TWO_MODULES = "is the file of two modules"
 def test_a_test_target_that_the_request_leaves_out_is_no_second_owner_of_a_production_file(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    root = repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC)
+    root = repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC, type_reach=True)
     _exclude_tests(root)
     result = validate(root, capsys)
 
@@ -187,7 +194,9 @@ def test_a_test_target_that_the_request_leaves_out_is_no_second_owner_of_a_produ
 def test_a_test_target_that_the_request_keeps_is_still_a_second_owner_of_a_production_file(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    result = validate(repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC), capsys)
+    result = validate(
+        repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC, type_reach=True), capsys
+    )
 
     assert [c for c in claims(result) if TWO_MODULES in c], claims(result)
     assert result["status"] == "UNKNOWN"

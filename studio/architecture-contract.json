@@ -2,139 +2,18 @@
   "schema_version": "3.26.0",
   "components": [
     {
-      "id": "STUDIO-NAVIGATION",
-      "label": "navigation",
-      "role": "component",
-      "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2e_ts",
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-        "studio.studio.src.explorer_x2d_scip_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts:createNavigation",
-        "studio.studio.src.explorer_x2e_ts:createExplorer",
-        "studio.studio.src.explorer_x2e_ts:showRules"
-      ],
-      "responsibilities": [
-        "Navigate scopes and inspect selections, evidence and source."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "api",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "map",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "STUDIO-MAP",
-      "label": "map",
-      "role": "component",
-      "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2d_map_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
-        "studio.studio.src.explorer_x2d_tree_x2e_ts",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:inspector",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:layoutMap",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:mapPage",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts:zoomMap",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:derivedMapGroup",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapEdgeName",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:mapView",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationDirection",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts:relationLabel",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:MapActions",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:appendSelectionNotes",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:bindMap",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:focusMap",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:loadMapFocus",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:mapParents",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:mapScope",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:mapSearchArgs",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:setMapControls",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:setMapTree",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:setStoryLink",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:showMapResponse",
-        "studio.studio.src.explorer_x2d_map_x2e_ts:unknownCalls",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts:canOpenScope",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts:itemKind",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts:paintCards"
-      ],
-      "responsibilities": [
-        "Present the system map, structure tree and UML views."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "api",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "STUDIO-STORY",
       "label": "story",
-      "role": "component",
       "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2d_story_x2e_ts",
-        "studio.studio.src.explorer_x2d_story_x2d_loading_x2e_ts",
-        "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts"
+      "packages": [
+        "studio.studio.src.story"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_story_x2e_ts:createStory"
+        "studio.studio.src.story.StoryScreen_x2e_tsx",
+        "studio.studio.src.story.use_x2d_story_x2e_ts"
       ],
       "responsibilities": [
-        "Load, present and play checked stories."
+        "Present checked stories: the library, the board with its steps, the source view and the draft chat. Own the Story state: the open screen, playback, the step selection, local evidence and its requests."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -148,53 +27,12 @@
           "rationale": "Use the declared Studio boundary."
         },
         {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "map",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
           "component": "model",
           "rationale": "Use the declared Studio boundary."
         },
         {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "STUDIO-STATE",
-      "label": "state",
-      "role": "component",
-      "layer": "foundation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.studio_x2d_state_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.studio_x2d_state_x2e_ts:known",
-        "studio.studio.src.studio_x2d_state_x2e_ts:label",
-        "studio.studio.src.studio_x2d_state_x2e_ts:pageTrails",
-        "studio.studio.src.studio_x2d_state_x2e_ts:state",
-        "studio.studio.src.studio_x2d_state_x2e_ts:system"
-      ],
-      "responsibilities": [
-        "Hold the current navigation and selection state."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
+          "component": "inspector",
+          "rationale": "Show source with the one source excerpt of the Inspector."
         }
       ],
       "decided_by": "architect"
@@ -202,26 +40,17 @@
     {
       "id": "STUDIO-MODEL",
       "label": "model",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
         "studio.studio.src.studio_x2d_model_x2e_ts",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts"
+        "studio.studio.src.story_x2d_model_x2e_ts",
+        "studio.studio.src.type_x2d_shape_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:CallStoryHop",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:CheckedStory",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StoryDisplayStep",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StoryExternal",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StoryHop",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StorySite",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts:StorySummary",
-        "studio.studio.src.studio_x2d_model_x2e_ts:MapResponse",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioCoverage",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioEdge",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioEntryPoint",
-        "studio.studio.src.studio_x2d_model_x2e_ts:StudioItem"
+        "studio.studio.src.story_x2d_model_x2e_ts",
+        "studio.studio.src.studio_x2d_model_x2e_ts",
+        "studio.studio.src.type_x2d_shape_x2e_ts"
       ],
       "responsibilities": [
         "Define the Studio model and story data."
@@ -238,17 +67,16 @@
     {
       "id": "STUDIO-API",
       "label": "api",
-      "role": "component",
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.studio_x2d_api_x2e_ts"
+        "studio.studio.src.app.contract_x2d_overview_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2d_source_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.studio_x2d_api_x2e_ts:Page",
-        "studio.studio.src.studio_x2d_api_x2e_ts:api",
-        "studio.studio.src.studio_x2d_api_x2e_ts:draftStory",
-        "studio.studio.src.studio_x2d_api_x2e_ts:fetchSource"
+        "studio.studio.src.app.contract_x2d_overview_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2e_ts"
       ],
       "responsibilities": [
         "Request data from the local Studio server."
@@ -261,6 +89,10 @@
       ],
       "requires": [
         {
+          "component": "design-model",
+          "rationale": "Check the parsed contract node at the query boundary."
+        },
+        {
           "component": "model",
           "rationale": "Use the declared Studio boundary."
         }
@@ -268,1139 +100,373 @@
       "decided_by": "architect"
     },
     {
-      "id": "STUDIO-DOM",
-      "label": "dom",
-      "role": "component",
-      "layer": "foundation",
+      "id": "STUDIO-APPLICATION",
+      "label": "application",
+      "layer": "startup",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.studio_x2d_dom_x2e_ts"
+        "studio.studio.src.app.App_x2e_tsx",
+        "studio.studio.src.app.RulesPanel_x2e_tsx",
+        "studio.studio.src.app.Search_x2e_tsx",
+        "studio.studio.src.app.main_x2e_tsx"
       ],
-      "public": [
-        "studio.studio.src.studio_x2d_dom_x2e_ts:breakPath",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:button",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:canvas",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:cards",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:details",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:element",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:get",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:notice",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:selectionHeading",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:showError",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:svgElement",
-        "studio.studio.src.studio_x2d_dom_x2e_ts:viewport"
-      ],
+      "public": [],
       "responsibilities": [
-        "Create and access page elements. Begin a new inspector view when the heading changes."
+        "Mount Studio. Connect the Workspace, Whiteboard, Inspector and Story to page controls."
       ],
       "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
+        "Resolve relationships, calculate layout or decide a verdict."
       ],
       "provenance": [
         "studio/architecture.md"
       ],
       "requires": [
         {
-          "component": "state",
-          "rationale": "Advance the inspector view so its pending replies do not replace a new selection."
+          "component": "api",
+          "rationale": "Read the artifact and search published structure."
+        },
+        {
+          "component": "model",
+          "rationale": "Present typed artifact and search records."
+        },
+        {
+          "component": "workspace",
+          "rationale": "Send scope, facet and selection actions to the Workspace."
+        },
+        {
+          "component": "studio-shell",
+          "rationale": "Mount the panels and controls of the Studio shell."
+        },
+        {
+          "component": "design-inspector",
+          "rationale": "Present the selected Target component and its parsed contract node."
+        },
+        {
+          "component": "whiteboard",
+          "rationale": "Draw the active scope on the Whiteboard."
+        },
+        {
+          "component": "inspector",
+          "rationale": "Show the selection in the Inspector."
+        },
+        {
+          "component": "story",
+          "rationale": "Mount checked Story playback in the legacy host."
         }
       ],
       "decided_by": "architect"
     },
     {
-      "id": "STUDIO-STARTUP",
-      "label": "startup",
-      "role": "component",
-      "layer": "startup",
+      "id": "STUDIO-WORKSPACE",
+      "label": "workspace",
+      "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.explorer_x2d_startup_x2e_ts"
+        "studio.studio.src.app.architecture_x2d_tree_x2e_ts",
+        "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.design_x2d_navigation_x2e_ts",
+        "studio.studio.src.app.map_x2d_scope_x2e_ts",
+        "studio.studio.src.app.workspace_x2d_state_x2e_ts",
+        "studio.studio.src.app.workspace_x2e_ts",
+        "studio.studio.src.app.design_x2d_data_x2e_ts"
       ],
-      "public": [],
+      "public": [
+        "studio.studio.src.app.architecture_x2d_tree_x2e_ts",
+        "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.design_x2d_navigation_x2e_ts",
+        "studio.studio.src.app.workspace_x2d_state_x2e_ts",
+        "studio.studio.src.app.workspace_x2e_ts"
+      ],
       "responsibilities": [
-        "Wire the Studio page and open its first view."
+        "Load the architecture tree, all map pages and the Target design data for a scope. Own the mode, navigation, selection, facet, revision, card positions and request order."
       ],
       "forbidden_responsibilities": [
-        "Implement navigation, map or story operations."
+        "Render a view, resolve a relationship or decide a verdict."
       ],
       "provenance": [
         "studio/architecture.md"
       ],
       "requires": [
         {
-          "component": "dom",
-          "rationale": "Bind page events and report startup errors."
+          "component": "api",
+          "rationale": "Read map pages through the typed Architecture Client."
         },
         {
-          "component": "map",
-          "rationale": "Bind the map and route search and zoom controls."
+          "component": "design-model",
+          "rationale": "Keep the selected UML view with its scope."
         },
         {
-          "component": "navigation",
-          "rationale": "Connect scope, selection, evidence, source and rule verdict operations."
+          "component": "model",
+          "rationale": "Keep published map records through navigation."
         },
         {
-          "component": "state",
-          "rationale": "Read the active scope and open the system map."
+          "component": "design-interface",
+          "rationale": "Project the published Target scope and its interface set. The Workspace calls scopeFromPublished, interfacesForScope and contractExport of design/design-scope.ts at app/design-data.ts:9. Authorized by the owner, decision D8, 2026-12-06."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-SHELL",
+      "label": "studio-shell",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.shell"
+      ],
+      "public": [
+        "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
+        "studio.studio.src.shell.DesignCanvas_x2e_tsx",
+        "studio.studio.src.shell.InspectorPanel_x2e_tsx",
+        "studio.studio.src.shell.ScopeBar_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Present the page chrome from the Workspace data (architecture tree, scope bar, Inspector tabs) and host the Design board. Own no request."
+      ],
+      "forbidden_responsibilities": [
+        "Author contracts, collect source facts or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Build the scope that the UML board and inspector read."
         },
         {
-          "component": "story",
-          "rationale": "Connect story controls and open a story from the page URL."
+          "component": "uml",
+          "rationale": "Draw the Target UML on the one shared board."
+        },
+        {
+          "component": "design-interface",
+          "rationale": "Project the declared UML and the requires edges into the interfaces of the scope."
+        },
+        {
+          "component": "model",
+          "rationale": "Project typed component and dependency records."
+        },
+        {
+          "component": "workspace",
+          "rationale": "Present the Workspace state and pass user actions back to the Workspace."
+        }
+      ],
+      "decided_by": "architect",
+      "exact_modules": []
+    },
+    {
+      "id": "STUDIO-DESIGN-MODEL",
+      "label": "design-model",
+      "layer": "foundation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.design.contracts_x2e_ts"
+      ],
+      "public": [
+        "studio.studio.src.design.contracts_x2e_ts"
+      ],
+      "responsibilities": [
+        "Define the data and interfaces of the Target design views."
+      ],
+      "forbidden_responsibilities": [
+        "Read source or own the selected scope."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "model",
+          "rationale": "Retain the published Studio node and relation records."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-INTERFACE",
+      "label": "design-interface",
+      "layer": "foundation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.design.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design.design_x2d_scope_x2e_ts"
+      ],
+      "public": [
+        "studio.studio.src.design.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design.design_x2d_scope_x2e_ts"
+      ],
+      "responsibilities": [
+        "Project published declared UML, components and requires edges into the typed interface model."
+      ],
+      "forbidden_responsibilities": [
+        "Request data, own the selected scope or add an interface that is not published."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Build the interface records that the design views read."
+        },
+        {
+          "component": "model",
+          "rationale": "Read the published UML and component records."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-UML",
+      "label": "uml",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.uml"
+      ],
+      "public": [
+        "studio.studio.src.uml.UmlBoard_x2e_tsx",
+        "studio.studio.src.uml.declared_x2d_drawing_x2e_ts",
+        "studio.studio.src.uml.placement_x2e_ts",
+        "studio.studio.src.uml.use_x2d_placement_x2e_ts"
+      ],
+      "responsibilities": [
+        "Draw every UML diagram of Studio on one shared board with one ELK layout: measured, declared and Target data. Place the cards with `window.ArchkeelReportPlacement.layout`, a technical dependency: a script that `explorer.html` loads, served by the Shell."
+      ],
+      "forbidden_responsibilities": [
+        "Request data, edit contracts or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md",
+        "native/report/assets/explorer/report-placement.js"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Read the Target scope and the interface set that the board draws."
+        },
+        {
+          "component": "model",
+          "rationale": "Use the declared Studio boundary."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-DESIGN-INSPECTOR",
+      "label": "design-inspector",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.inspector.design"
+      ],
+      "public": [
+        "studio.studio.src.inspector.design.DesignInspector_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Present the selected Target component or dependency and its parsed contract node."
+      ],
+      "forbidden_responsibilities": [
+        "Edit contracts or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "design-model",
+          "rationale": "Read the projected scope and selection through the design interface."
+        },
+        {
+          "component": "model",
+          "rationale": "Use the declared Studio boundary."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-WHITEBOARD",
+      "label": "whiteboard",
+      "layer": "presentation",
+      "packages": [
+        "studio.studio.src.whiteboard"
+      ],
+      "public": [
+        "studio.studio.src.whiteboard.index_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Lay out published map records and draw the selected facet."
+      ],
+      "forbidden_responsibilities": [
+        "Fetch evidence, own the active scope or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "workspace",
+          "rationale": "Accept the published Whiteboard props and actions."
+        },
+        {
+          "component": "model",
+          "rationale": "Draw the published map and UML records."
+        },
+        {
+          "component": "uml",
+          "rationale": "Draw the declared UML of the measured map on the one shared board."
+        }
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-INSPECTOR",
+      "label": "inspector",
+      "layer": "presentation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.inspector.Bundle_x2e_tsx",
+        "studio.studio.src.inspector.BrokenPath_x2e_tsx",
+        "studio.studio.src.inspector.Edge_x2e_tsx",
+        "studio.studio.src.inspector.EvidenceSites_x2e_tsx",
+        "studio.studio.src.inspector.ObservedSurface_x2e_tsx",
+        "studio.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
+        "studio.studio.src.inspector.Relations_x2e_tsx",
+        "studio.studio.src.inspector.SignatureType_x2e_tsx",
+        "studio.studio.src.inspector.Source_x2e_tsx",
+        "studio.studio.src.inspector.SourceExcerpt_x2e_tsx",
+        "studio.studio.src.inspector.Surface_x2e_tsx",
+        "studio.studio.src.inspector.index_x2e_tsx",
+        "studio.studio.src.inspector.view_x2d_model_x2e_ts"
+      ],
+      "public": [
+        "studio.studio.src.inspector.index_x2e_tsx",
+        "studio.studio.src.inspector.BrokenPath_x2e_tsx",
+        "studio.studio.src.inspector.SourceExcerpt_x2e_tsx"
+      ],
+      "responsibilities": [
+        "Present one selection and its published evidence, and emit the intent to open another item. Own the source excerpt and the path text that other views reuse."
+      ],
+      "forbidden_responsibilities": [
+        "Lay out the Whiteboard, own the active scope, request items to select or decide a verdict."
+      ],
+      "provenance": [
+        "studio/architecture.md"
+      ],
+      "requires": [
+        {
+          "component": "workspace",
+          "rationale": "Accept the published Inspector props and actions."
+        },
+        {
+          "component": "api",
+          "rationale": "Read published relations, source and evidence."
+        },
+        {
+          "component": "model",
+          "rationale": "Present typed selection and relation records."
         }
       ],
       "decided_by": "architect"
     }
   ],
-  "declarations": {
-    "window_patterns": [
-      {
-        "id": "STUDIO-PAGE-GLOBALS",
-        "premise_id": "P-STUDIO-PAGE-GLOBALS",
-        "window_kind": "typescript_platform_global_rebinding",
-        "bound": {
-          "modules": [
-            "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
-            "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-            "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "studio.studio.src.explorer_x2e_ts",
-            "studio.studio.src.studio_x2d_api_x2e_ts",
-            "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "studio.studio.src.studio_x2d_state_x2e_ts"
-          ]
-        },
-        "browser": {
-          "entry": "src/archkeel/cli/assets/explorer.html",
-          "inputs": {
-            "native/report/assets/explorer/elkjs-0.12.0.bundled.js": "1222e44f953ce7746af23801e723708f8e6f436b8b377a6a5fc7552f34a307b3",
-            "native/report/assets/explorer/report-layout.js": "5c8f767e3fd51f07b2b932e3aa3eb963661c4c72b8d5c915e662b82131cb017e",
-            "native/report/assets/explorer/report-placement.js": "ebbfa95f46e282f0383f951a4ba108f3711e7775ee0d7908a970c5efd740b3cd",
-            "src/archkeel/cli/assets/explorer-map-layout.js": "7c30b39a997d7bbbc8de900bbdf205b5d7f945b2cf4a6905670e8315fb7c5244",
-            "src/archkeel/cli/assets/explorer-map-view.js": "e0aa7eb79eb5a3a773117ed60f7273c02ef356c1d19f1e4d39c86b62d74346cc",
-            "src/archkeel/cli/assets/explorer-map.js": "863b91c05f5b7a39803d4c182f78429224549c78b697987d70a4833987d14fcd",
-            "src/archkeel/cli/assets/explorer-navigation.js": "b7b08a2fb9ddb185e790996f3efab42879fc68c492812b30bbc68ba60703b71a",
-            "src/archkeel/cli/assets/explorer-scip.js": "258321ce69a81b713b5f0c70b2460a3158baba48499a90bd5b641b2664706428",
-            "src/archkeel/cli/assets/explorer-startup.js": "8dd3f2f01a33f036a196671c551099405586d056b6f263bb47cc1df1ddced367",
-            "src/archkeel/cli/assets/explorer-story-loading.js": "cba7e810939dcd5d902cec902124318f5122b68591b223be0b37e98d833f9a31",
-            "src/archkeel/cli/assets/explorer-story-routes.js": "95d88c0d37ae284852b24374a672b565cc9bef3b4304be98cf132346062cf1b9",
-            "src/archkeel/cli/assets/explorer-story.js": "59a9fb6953568422ce9ef0bd4b9910ea81322d5284c93334e44d68c7ae78dbd8",
-            "src/archkeel/cli/assets/explorer-tree.js": "c7ae104798d5069dc4c05169f0348c508890832c7185cce1d53b90da674503ff",
-            "src/archkeel/cli/assets/explorer-uml.js": "02fc856fc0de6704f6003cf11388d72b6f6681c9d22edea6c26a92a0024ae3e1",
-            "src/archkeel/cli/assets/explorer.html": "4135e4d81528fbdbd7505c31fefdf4017a88bf9018b699e750c3d28e6e498775",
-            "src/archkeel/cli/assets/explorer.js": "91092364831866925ce645c855f10b291c0cea6d9f55ec5e0d649f78038a8401",
-            "src/archkeel/cli/assets/studio-api.js": "8baf17f40dfbdbe6d0ccc0769954faff6dfb1f052aafc9f0e469b770126c60b9",
-            "src/archkeel/cli/assets/studio-dom.js": "e29d6d20a897c40f2fbfbea0d17de0320aeab6b703eb9e7bf1e568056eca5d33",
-            "src/archkeel/cli/assets/studio-state.js": "789aa22491234a7434683db57b8064678b6ed43cd706c59da44d2c87cc77ceb6",
-            "src/archkeel/cli/core_explorer.py": "42406ae77aa88ef5b7e3d8977ba92645b6c41b58673f0e858077a522d3ceba0c",
-            "src/archkeel/cli/core_explorer_http.py": "ecb8a4a513576829291b237436c9ab2cc81f4461f68b70d22faecfa2275fb49d",
-            "studio/tsconfig.json": "a3ae488e4c901590586acd63ecaefc481b1177ab82c39d656236ad79ed4d767c"
-          },
-          "absent_inputs": [
-            "src/archkeel/cli/assets/elkjs-0.12.0.bundled.js",
-            "src/archkeel/cli/assets/report-layout.js",
-            "src/archkeel/cli/assets/report-placement.js"
-          ],
-          "pages_digest": "13d6ad64bb73875e732b01d233639b1f98cfcfe69e1bc1b3c93d4ad3356137ee",
-          "globals": [
-            "Array",
-            "Boolean",
-            "Element",
-            "Error",
-            "Intl",
-            "JSON",
-            "Map",
-            "Math",
-            "Number",
-            "Object",
-            "Promise",
-            "ResizeObserver",
-            "Set",
-            "String",
-            "URL",
-            "URLSearchParams",
-            "clearInterval",
-            "clearTimeout",
-            "document",
-            "fetch",
-            "getComputedStyle",
-            "history",
-            "location",
-            "matchMedia",
-            "parseFloat",
-            "queueMicrotask",
-            "setInterval",
-            "setTimeout"
-          ]
-        },
-        "members": [
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "0019b762b57e042f822ec1637db0f9c6d2c4ad1c052cb1c6c4c743b3e84b0d93",
-            "witness": "cb3bf21b6fa494e89c6ab5777932c493be422cc23ac1313143af12d6b7c82c9b"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "066f98377537663a7464c22d3d910022c3563bade4da14d2442892d5ff5e99d9",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "0cabdd10982549c47886528b8ccc0c5bf92ccbb04879e6df9cda92cefb15006a",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "181495e062dd0f77fdf60f8adce29b4d3e153ae6354f2574c4c0bcf7b7150ff6",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "1dd5b6516d39b51f46e3ba6d90fa21b7397224b341d93feba3ebfa435f4d85c8",
-            "witness": "5d57bce594f2ad5e214f169fdd2ad8896273114034bc710cf0f8d7bccbb409b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "275c6c38a0daf3d78c19800c07fc6bd0fabf9b3b438fcd855988c9d093adbe17",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "2fcf153856ae0586166f8331ce8be16f38e8d4090675ce82b8f8d00b4debcf69",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "317c496dc1543a69bcfa45431f517e1438a630e898959bd85b14b65ac5e7434a",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "3592a7588e6bf22cc2ba99da5c25d26d357c1ac96f4ee760565d0cf506fb10d2",
-            "witness": "2ce16536d4dd6d731a430e8636634bfdc41a39651e5af096b88b9dcfa0353749"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "3616f2bca2a68ced56890967a5aea464588774e62f5a14022262ef0f601aab7a",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "36770756b0ed1839938c8e7424f3095b6e91e531a3d3020fd68ead3156b77efd",
-            "witness": "36afacf091bdc0f733bbe618eaea6e5448e82ed2fb282edd10a58eff1105eb54"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "43ce4d1d15862cacff8a8ef6624251ce5f4fb199dd817471abdcc6088dff9f3c",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "4942ee0bb10a83acf3a268ac077f010aa11799fae6fc169e33ad013fa679cfd5",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "58e3d72ab8cfcee56a409b11b4b8fb78c41328bd973c65bc58b128f55c222bc0",
-            "witness": "36afacf091bdc0f733bbe618eaea6e5448e82ed2fb282edd10a58eff1105eb54"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "5bc8097159decc8503160bc7feb7bfe02fd1d0f0a6a1d4c8be33ad61539aa073",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "6f2c09a1d45bc892022daf240e5133791a09facde68bfbe3e10c6a9d76ca2111",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "7a39731dbe7a217445cc1b9f33fcb4e1874975375932a65d29f60e8ab031d431",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "7af904faad82a3db2665feec9402638ec3262a538641c7a2a8a547ae7ea9199d",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "7deb7c48a06fcc3005444763cec289ae8da46c7004946fda1e0725cdf1cc3753",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "891ad31d9cb4c6180af890007240b1e823d013b46c59b9dfa19ab9d46763ac0b",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "8a0500fd2a78dd01ff507e87681bc2a659558eec5d9048b8f9b302d21c8ee4d7",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "8a344b5317efceca0e56e0c6e3514610e5011d252084afc26e8aac71f94fdf5f",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "99380f32ca18a06587d9f6cb6d58af62695653f9af6d9645ed22b698f24cb9f3",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "a7c083c57c5a512cd87f52e8d9f835d39f47aa2515ebfc006f3143de1f6b2787",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "b022bce0a6e4c905b0c2cf0bb7a6b0b8f03a3e1f4ab2f040dd62d9c3b67edc64",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "c00457dfd9123a39071cecd37bcf274a56e99810f524515813d8ddc7ba8e75ea",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "c701a8e0e5a25738b67454cd155c82b64fc1f66088a491e563d446138badafdc",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "c7092c22ff2ec327d8f493fe79b11215ff0000c0f45f9a51b752a8cc18718eb4",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "c80877f4891a26553e3543f5ea15190344be5310f60b2ba2470b8e81b9acc45b",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "cd6063c1bff9c4ca65e5630965f6edc33959aec91be42895cc87140de8437e3e",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "d12d3e62792ff07337e4d653adb8103607bf2ff0e3185d19c60486c8fca73555",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "db1164e6a754501ddf506b2c88af264bef1a80813c7fe18d69b73c5ccb734d5b",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "de0abe2285ab8b0739819543ab4736450ab071818d6d6c510f1a3e63c40046d0",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-            "path": "studio/src/explorer-map-layout.ts",
-            "anchor": "e0cc4e050fc7c201b52d1684f445643edc82a0565a846a061baef9d9f823d781",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "161252d993573b4cc5ff7ef4adb83ee820e99de9587faacfc012650ff4371b91",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "17bfd808b91e83ce6b6e7492f7bb0b68fb8abdd84eb3ee4b7b7f47d94d18a9bb",
-            "witness": "96d1388fdb852383367101a7c679ab1df82effaca8d1c5338dd560515a40e9a3"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "24ae297547f4dde996cda35eb47099b78ab52baeb5f3c0606466933633c7e8be",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "3148e45a217cf9bd9e9d44ff6428560bc5c285beca677468707df9b18570beab",
-            "witness": "376fa4b14cda11576d832acf9830b4c881c1501a842f5178973173a8d554e0d8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "334f1c8d4f56c67295f618601da420254cb6efeb3888cec609651b3e57692996",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "3a6c682303911b1e32c56a9c549dd92208067fc47663e259f8eadbcb5c28c34d",
-            "witness": "cb3bf21b6fa494e89c6ab5777932c493be422cc23ac1313143af12d6b7c82c9b"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "4c75f0a0825ccc4df7b7ce2c2c1df5df67f8d1c692ad86468195b9e301f3bfa0",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "4da839223725e3a6ae6de767e1135c41880f93844dd1e484f37ce395c4b95c73",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "678413d7821a41a91240a0e4147d8956514f153888f5f9c4a0720673adbd5f42",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "72855a32df20753bb9df50dc5f5a4389a72f0e5e100baef6ac144751689d894d",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "74c2a3559921427923b3ad75a3244131dec62573616ede260fd791160851aced",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "7bef5e1a2ebf0f1416e0b964f8d065761fc8ee44d1b3a1dd23f6677a1b595dfa",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "91ca8864073ee12f0b815069c70a774751a4c2bdbb890d46356c6d3db7ca9fe6",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "954b4069f4d4f5c8e7e2ca3a226d64e1a70bc2733cfad8a92d1dd3c309f5b7bf",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "95e5b742eab3046369341d73199fffe2c27642b87f441b65395a0afd8628b755",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "9c90eda80a9fe4d9432b4faaf7e1d17777131008026c437b9e313e973e43c59e",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "c2edda29ecf23f3f5fece023a38cd07dc7ac017f943854016f8f601afd6cadcd",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "c407eea3942e271fb87a19af12045aa9ab9299f8e04da93fd7161c752d867979",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "d0f9f791b1c0fae6458a24e2f8f0a64eb7f646df1a80a5bd216d74509b56a3bc",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "d867dfe6c788c49f04e1315e41993ea0520edd741af7682e683490b516d95644",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "eb06719fae74e8a1b18372e472e2383732596e396a772d87e999debc8822c256",
-            "witness": "e5bbe27a2a98e1a693b2d8b2b156e0477c74a60bc281c2daac8bcf48ead3ce00"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "f95b02e42dfb36fd8de46861063c93cd5d924ff4d5df8809c17c595df31d9247",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_map_x2e_ts",
-            "path": "studio/src/explorer-map.ts",
-            "anchor": "fb822ea6dcecb6ce8faaf2ff5c22165d4043690b1d38c5d98b150fa1f79e6d5a",
-            "witness": "96d1388fdb852383367101a7c679ab1df82effaca8d1c5338dd560515a40e9a3"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-            "path": "studio/src/explorer-navigation.ts",
-            "anchor": "8978ceaa57a09eb91eb480dc56596f45346b836f15edc829d4a264775e199802",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "path": "studio/src/explorer-startup.ts",
-            "anchor": "15e8d3838cf32c2d096e9192ed87e4725b6e322a9be6c3c53b531fc308c9408c",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "path": "studio/src/explorer-startup.ts",
-            "anchor": "29bee8a42e4b742af024a113a2e8bb6947e02b811fe335aae5d0ba59b2b63d02",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "path": "studio/src/explorer-startup.ts",
-            "anchor": "7b4b6a3825c005c92a28081761164f38ea53fa3700f1389e8944ea15820991c0",
-            "witness": "96d1388fdb852383367101a7c679ab1df82effaca8d1c5338dd560515a40e9a3"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "path": "studio/src/explorer-startup.ts",
-            "anchor": "9837a4c368825a6545def4ce1f7c2761a21147e9a2dab2e54cc9b6cd6adc4acc",
-            "witness": "9b181d31d3ba54eaa8cd0c971cfab1dc60e322067e5712348eb09e9681970e17"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "path": "studio/src/explorer-startup.ts",
-            "anchor": "a4ba6641ab9e9176ba581448e62b0a48c688129499162132e33a36433183b47e",
-            "witness": "8dc84b76d2455da1ae17c26bcf0dbf9a69058723a12b0b9882eb91acf37c6acb"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "path": "studio/src/explorer-startup.ts",
-            "anchor": "c9cf4ea2d1d9bbfab2dfbba1115ad45b3debd62a9d322c9c7d73a8bb21845b36",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_startup_x2e_ts",
-            "path": "studio/src/explorer-startup.ts",
-            "anchor": "e04230865efb3b146d1f3e45fab0748e1450b6a439bc4574f6c01ca5fa409d5f",
-            "witness": "cb3bf21b6fa494e89c6ab5777932c493be422cc23ac1313143af12d6b7c82c9b"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "081c6bc976dc947c88bd49cf3013a4efd6c21767fac7e402bf9c1861a1fa3e50",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "0c9a43ca81d83bf5067f534d5f984fd6e41eba87e47c3504dddcc93eb0874b6e",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "1f52ec6c26722ae9d144a6759af5a8b0d423f9ca99fad28d1e5377e1fe1079b5",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "2034ae35684b20e8cf85eac925e59ccba872b7c004bd0f6bfe7618eae16f6070",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "26eeb63e2e053ef61430fe3486c23c67e21c9b1c165bcd94ccef74cd894fbfe1",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "3a7079482af93fed4a79ffeb040b2558aea6b5ea57fa4335d4b54145cb91738f",
-            "witness": "5d57bce594f2ad5e214f169fdd2ad8896273114034bc710cf0f8d7bccbb409b8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "6cd8bccb81545ea40b798a584fb20f59c34c3234516248e86d2aef0f7e2b0971",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "d0e15572850c2bc7f3764dbe2aba67ad553b3b89a2ad64f0a57515713b31b425",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2d_routes_x2e_ts",
-            "path": "studio/src/explorer-story-routes.ts",
-            "anchor": "e28c997f3d2f4d11e4dd763f7591a3f9482650d96f0d48ca887971a033ae527f",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "044dd4d3fa6f4a4fda3361a776700b4b5684f4f265973c87e9b22fe930aa2b4c",
-            "witness": "9b181d31d3ba54eaa8cd0c971cfab1dc60e322067e5712348eb09e9681970e17"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "067b373d113a15b3f3421421617846f24a5098039ddd820d1b4f2bfeb1988fa6",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "0d7346b7dc6c555de38cc9bd711c7c2a4fb49b3c35e28911e2dbf0df72d5e500",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "1239076836190b9ecfb6c22ca7ca10c73f52bad829299c9685538212bf7dd2ec",
-            "witness": "c7ff45a0ef40caf6acbb690305850c58a0db8cfbd861bb50498a7129f2c5837c"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "17c736a50beb164b128f7a6556cf8697609bf964de9a9b2fc93641dd738a6434",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "2834fffca18ec47959359675e888c948cbe3973de683e3ce014b6307331afbe7",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "283751615ffcd481a8d35a621e9b8d077715c7325c7c403ab6002e2dab762d21",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "354570b21903411df7b1a9efaf7e413ee5ac51b3d2cb2fec50e4223940423aea",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "3774b31002b94a8337c10b514103bf28f7f2e6b1eacc3bff1d3ace8934a2bc17",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "476376db1061791ebb38b245b7f7a73ee511500d0da0dddcb838541b04d3d99b",
-            "witness": "ca44e2ddd65e71d352e9661e5cabb284a960ea1b10fddcbbf21bdb96e3b1e5d9"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "516919d18ec5dd7c71716b76efd32ec88acb3eb9dcb22a3e5a44e8ecf08dc9e7",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "695d3acb862939cfdd47df94caf8748e98f08c92635a91d88f0ec2f77a98e0f6",
-            "witness": "2320a40b6edcc2ad3128c2055744c14e6e2a6a774edb478b3985edfce1026a2c"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "6d46d2fe4ae586d3d19f65a5e7d2a4b37cc6e46e20c0d5c1140e238891b7ebad",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "82c18c7d929f5d2691baab321ecd60d786ba0a5ba6d92c7b8dc12b07c2b8cdae",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "90709ad444de74b47c78af02b6ff44eeee5520c86f95048da42bce53c59b93ab",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "9fb9639ce7d4b3806f1b27f6c1438afef70c372f205da6de99c2c760d0398859",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "a6e7cb1b270abfe8d38c6e64671c002d46a4d51440b9ede6c1064d2be11d201e",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "aa0abbadf36e428c5e183faefc12dc9498ee31fbc298ec210cd79aa5d7075504",
-            "witness": "e3e9de089f209d9e78779d786eba726b40c97bb14ada290ce67732918bdcdde1"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "ada7f9e5d8424c2432a2951672cec759bd5c2c3faeef3cfa2d06fc59fc0e7626",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "be471f7359f654afee22cd65201ae5d06fc7c6c9fc2af6fbb842da4b7964ce1b",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "d0f9b8978990a9b6fb7736ee2cb54ba508941e856981b214e8873af1e4ae20c2",
-            "witness": "cb3bf21b6fa494e89c6ab5777932c493be422cc23ac1313143af12d6b7c82c9b"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "d94203cb4e983d075767c16729ce5932da3c6d7716d49c032f65662029bec9e5",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "ea6e734bec909b993ebf5edc864877b7e9e3f268fb3f8f68cdb12b43656915a9",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_story_x2e_ts",
-            "path": "studio/src/explorer-story.ts",
-            "anchor": "ff346a622c18f059ce21cda847e4d7664575b358e0f67f50e588cc22ab15fd24",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "1dca5f2dc8320060316adaa51a2467344be2149944ac469aaa93c93d8b894fb3",
-            "witness": "4e59da7bab64f698d32b28414a216c0cb38143a93c1ca1b795eb0679ff3fc795"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "3abf9ceb565fba3fb3a26219cfe5795244cd108ab0a8d884ac8eba22e3f6af15",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "3c5f58ae20a72f8cf0033937d4baed1c5378095044202613225819eb528176fc",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "41e3fdaff9b428b5c847a55e8785a68225fb3a11570a63dc7cfede910de8b3d3",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "550722689eccf26d7fdcf0149027d01686a985f391629093271b4ec61bf74e39",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "7d84bc5af346df5a3f6509d1f356be149b3e4bbef98d236ec3e9b409e9b7e114",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "acd5be53a9aad18d9ed89fab326d5e35e709fd9fa1de5349e811ad9aa5f0c382",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "ae29f5ffbb5e7d8e92e664fa5670e7590522f029c9895805a02ba4a8cc56ae89",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "d65b6ac18fad6db52df5546f26bda2e2d68d21a5f15daa2fc3036a1157cec669",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_tree_x2e_ts",
-            "path": "studio/src/explorer-tree.ts",
-            "anchor": "f73b523f4026e74638150d5f0fc40ffa7af93bec101717456d511ed8dbdbfec8",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "17ca986a027cd4cc8e2b1489de28c9278137a8d52ced97adef0324f2f2af6ea5",
-            "witness": "3e1776b5098fbe648120c95d77bbd683debb360b4a70319f594709de4fcae3f0"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "41ea19a4b8e1a45135a20069a1f7ec55aa2e954c31586af4623b2f6fee1b669e",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "48f92f681b056d48db170b9408161a374a04da42f8a2b609619d485a0fed6432",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "6c567fbd32fabad9d04167d16dd16f206a9b90b5f9128b4e08406b8592cc21b6",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "975b5284bff10feb4f262615ecb376d55fd3d1f9fbd951dd8aeedf9d6fc3cab0",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "a15dbd7e160b6841dd069deb0867219d953195c3935106f081fadf0360b32fc8",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "af563566ccf20a02c87c97d25a80641793b0a97cab3d565305963ff29315c167",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2d_uml_x2e_ts",
-            "path": "studio/src/explorer-uml.ts",
-            "anchor": "ffc9fd889d6208323ce57e9aff12935e694ef0415207f311ba942bc569ddd652",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "07a40691ddbd6372a49bb97019a9aecd4bf4dc49775b26532dcec67739d3d545",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "1477f2a76dbefef6bc1f158d00228ff0241b65bac90077fa27746b02571bff5d",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "2593f38d31013959a2e925efb6329017a265a756c194b9461c2dc1a1a0d2c71c",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "331a801f994369d6ed81082c2edc059c0dcc9e9cbddd53faf3e38650bde5f846",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "41acc6a2d4f3fccf76343fc0225add1d36875b68ab89cb8cbea0063de246f418",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "446c7c3ba6160dff9052e68b1e403abe8c080b9ad42cb7fbebc043c4bdd24b84",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "60a1346d7e5c8055f1353197610ce49c3ae017ee29557587c45b1dda4c1ed8b1",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "619c9cfc9766b567865da94e0de0d9b65f1dc2b9fdabfdc430d452407ab560b9",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "6257cd1c3bdb528a55e2349c8dfa6f06908c4b3b5e03e02f70994c3055a7e758",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "6371bb0e0fcbb450e02c5e2b8b164c552a2e0272c8a5fc53e06509c1c12d0ae0",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "68120781847845d9cfa04f83bd95d874f6de1fa46e7b6aaf107bb296d96a75a6",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "7f9a90da8d2596fe20ef51fabb588286fc11a419247ff74825ece93f1477c488",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "807c61ef156a28edd7c0c9d32544f7722b1ca79326959e5cbc664c2fb27bc82e",
-            "witness": "d5fa2b85504f899060e1bab5c68c9a9f0c40a0074b27d20d1616cf43e6419642"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "b9b74ba50a1327587370e57cbe20f7702eaaed5606b41802b8d1121e927e144b",
-            "witness": "2fa6d8d73278973339334aa13b1b675e686f6cbd1c8315df64276b5d6834c0ac"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "c7853a6b28c9dee8f544e60c489eb7790092a09fb0d41426d7065a97a841ffac",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "e07378e4db85dd861b6f6477dfb21d2432e2944406f72b513aa745d1696a4218",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "e43ef37fc7b0890cc5d7df076d598e3f18b5d1ce41e032dd46d9a313e65657b1",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "e9076fbff970b5d19e246111dc022df02839e983db264e0fbe3e3f6075a4ef47",
-            "witness": "42fc9123d6f1b51d3aaffb986d5806c90b509b79f2bf574aa14695825aab286e"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "e931a75a9e21f3d9ae2d36c3be1d5a24984eb80657629a3eaa5fea16930fa00d",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "ecec0bae34babfd16e854a78dc6332a6c59a45c6d6933d589285740b6cf44aff",
-            "witness": "2fe24c359fe367df90cf48dd8e55b3b8043312da6250390772029d55062c89fc"
-          },
-          {
-            "module": "studio.studio.src.explorer_x2e_ts",
-            "path": "studio/src/explorer.ts",
-            "anchor": "f998f51c28658146872562ac798784bbd42cbbc99bfdfe9df9803028fa8e5f0f",
-            "witness": "79bca481931bd30ac17f363615342d12c71f6d8a6804f0a7ae30f1a32585914d"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "1462c6e130c4478d9b274a76d05586d4ba0099bc5457f18f5db8870c7dd402c3",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "18b945027eb0494496e1dee02e0d73f1274fea120417afdc38a2dfbc53d271b7",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "46d6bce9066cd4df7f67b6ce1b14d9b39c530c8a74593972fd09bab04213f2d1",
-            "witness": "e18592fbda6175bd236b668f8b025a503a0cb8572c712f1ff79be709836c5bc2"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "4ad4d51aa110adcf7287a7615cde9643d97ceae46f122755fd228e41e5622f67",
-            "witness": "8dc84b76d2455da1ae17c26bcf0dbf9a69058723a12b0b9882eb91acf37c6acb"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "4dd3bb00ed9874c291971dc6c3fa9a5bea02dfcfcbfc2946e93284c0be4efc15",
-            "witness": "2fa6d8d73278973339334aa13b1b675e686f6cbd1c8315df64276b5d6834c0ac"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "593e87179042c7e9ed85a3adb77d15ebee1104a382fa419f8bb7b5754d1f7c05",
-            "witness": "d2891011cffcf51f423b7a0e2f35f19a25b68fd71910e993f519a61d06696cf8"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "91183ee7f21db77011732a208ef21339c1e88ff9538834052809afa0ea3c2504",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "b95be3c4af5b84e893466e43056699873fe544c382cf88b429b69a6cca490797",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "d73cfae8a099e2d939fb23a57828ab088adead7bcd1cf782157f3b983ebf0f87",
-            "witness": "ca961e975256ca2d67f6be0c4acd4b1f946965f187ae00dcfff141f5241b3ed4"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "edb1ca749d6e7fc1f6388b86960f41eff7bc168b443fa2755fee97ac56c90019",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_api_x2e_ts",
-            "path": "studio/src/studio-api.ts",
-            "anchor": "ef49ae16bd276ec4d397bc9132c53ac3f0dbba70a336cdb6a4eedbe79970d4d8",
-            "witness": "d2891011cffcf51f423b7a0e2f35f19a25b68fd71910e993f519a61d06696cf8"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "0753388b737f4790a2fc90d5be4080fa353a81feb69d5699077a887201ad6cac",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "10ae345abd8e2a6bb2c90b9806363a0983d8fb5af1630422a36c3db9138788e3",
-            "witness": "0433e22f79ae91759238431d1cf24514a93ad710c7de62c062fb76027b094631"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "12e325b346119ad0cd1e39623610b40447373201f6d211c93d5ac27a4475c9c1",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "402d42507477f65e69dcfec69235174c3ea60952885a579474107ac12e877263",
-            "witness": "d5fa2b85504f899060e1bab5c68c9a9f0c40a0074b27d20d1616cf43e6419642"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "4dd819892ed83a212ac06feca700364edf76c781e4ae045908282324936a79ed",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "54fc183eaf827a60aff0fa108abd1fc31c261dc8b04f5bd363dc0c2e88677820",
-            "witness": "a217903a584d2caa6b510a19185c680af8a57a9bb3b183f3fc2f9746a8eb05b8"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "9d141803b14ccec8220cf027c62cb6f4690044c1be19e304ae09ea9a65afff89",
-            "witness": "389ba5e4448b8e8e17897de97736a4c02c0336e25fbe32883fef635258c4df19"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "c33c0012f23fac3e5053ae569c6d1014e6eeba6bcf91e759b4b140b0f58986f4",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_dom_x2e_ts",
-            "path": "studio/src/studio-dom.ts",
-            "anchor": "dbb0715d38f4a3a5f125fd77aba8113626e6be6e2920a85a371e1fd5d7046e02",
-            "witness": "1f7ee274c5b15a08f3529addc69f98b8fd1a1ff9ed474d01784c08972a18a8be"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_state_x2e_ts",
-            "path": "studio/src/studio-state.ts",
-            "anchor": "9ecff2441d3057fd2e410d2a0d0910dba05b1c48f17fe9655e61bb0170c17ebe",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          },
-          {
-            "module": "studio.studio.src.studio_x2d_state_x2e_ts",
-            "path": "studio/src/studio-state.ts",
-            "anchor": "f45855a77fbfd7d8b1c8dc7fda2f6261b29362a0b57a37e964dfbf7d683b2e68",
-            "witness": "f55480f09d8f0f2ee6f9aef4bdda1736257318d81d725ddd35b26d5216f9dfb8"
-          }
-        ],
-        "authored_by": "agent",
-        "decided_by": "agent",
-        "approved_by": "lead",
-        "rationale": "The Studio page loads only its own bundled scripts. Standard platform globals are not rebound by project code.",
-        "entry_digest": "cffb5abdb52891b5198dcf9695b32b77f2136536320462b109184bbfd726d6bb"
-      }
-    ]
-  },
   "rules": [
     {
       "id": "STUDIO-ASSIGNMENT-COMPLETE",
@@ -1448,7 +514,7 @@
       "id": "STUDIO-INTERFACE-BOUNDARY",
       "kind": "interface_boundary",
       "include_type_checking": true,
-      "rationale": "Studio components import only the published names of another component.",
+      "rationale": "Studio components import only published modules. TypeScript controls exports; this contract does not restrict future exports of a published module.",
       "provenance": [
         "studio/architecture.md"
       ],
@@ -1470,7 +536,9 @@
       },
       "max_lines": 500,
       "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",
-      "provenance": ["docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
+      "provenance": [
+        "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"
+      ],
       "decided_by": "architect"
     }
   ]

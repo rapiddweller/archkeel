@@ -4,7 +4,8 @@
 
 //! The external rule kinds of S2 over the frozen H-typescript reply with retargeted imports.
 
-use archkeel_model::{Decision, Incomplete, Model, Reason, RunGap, Settings, Verdict};
+use crate::{Decision, RunGap, Verdict};
+use archkeel_model::{Incomplete, Model, Reason, Settings};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, reply, shop_profile, shop_settings};
@@ -66,7 +67,7 @@ fn run(
     let Ok(model) = Model::derive(&contract, &reply, settings) else {
         return Vec::new();
     };
-    evaluate(&model)
+    evaluate(&model, None)
         .into_iter()
         .filter(|outcome| outcome.rule().starts_with("EXTERNAL-"))
         .collect()
@@ -84,7 +85,7 @@ fn decision<'a>(outcomes: &'a [Outcome], rule: &str) -> Option<&'a Decision> {
     outcomes
         .iter()
         .find(|o| o.rule() == rule)
-        .and_then(Outcome::decision)
+        .map(Outcome::decision)
 }
 
 fn dependencies(violations: &[&Violation]) -> Vec<String> {
@@ -106,7 +107,7 @@ fn the_clean_reply_has_no_external_violation_and_passes_with_the_scope_proof() {
     assert!(outcomes.iter().all(|o| o.violations().is_empty()));
     assert!(outcomes
         .iter()
-        .all(|o| matches!(o.decision().unwrap().verdict(), Verdict::Pass(_))));
+        .all(|o| matches!(o.decision().verdict(), Verdict::Pass(_))));
 }
 
 /// The frozen reply imports no external package, and a PASS of `EXTERNAL-SHOP` needs one import of
@@ -367,11 +368,11 @@ fn a_sibling_rule_comes_only_from_the_contract_of_the_model() {
     let reply = reply(external(DOMAIN, "transport.client")).unwrap();
     let model = Model::derive(&own, &reply, shop_settings()).unwrap();
     let complete = |outcomes: &[Outcome]| decision(outcomes, "EXTERNAL-COMPLETE").cloned();
-    assert_eq!(complete(&evaluate(&model)), Some(Decision::fail()));
+    assert_eq!(complete(&evaluate(&model, None)), Some(Decision::fail()));
     let other = Model::derive(&forged, &reply, shop_settings()).unwrap();
-    let pass = complete(&evaluate(&other)).unwrap();
+    let pass = complete(&evaluate(&other, None)).unwrap();
     assert!(pass.passes(&other, "EXTERNAL-COMPLETE"));
     assert!(!pass.passes(&model, "EXTERNAL-COMPLETE"));
-    let run = model.scope(|s| s.run_complete([&pass]).map(|p| s.pass_run(p)));
+    let run = crate::run_proof::run_proof(&model, &[&pass]);
     assert_eq!(run.err(), Some(RunGap::NotPass(0)));
 }

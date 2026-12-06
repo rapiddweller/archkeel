@@ -1,0 +1,35 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "assembly",
+  "responsibilities": [
+    "Assign source owners and topology."
+  ],
+  "forbidden_responsibilities": [],
+  "public": [
+    "assemble",
+    "owner_of"
+  ],
+  "requires": [
+    {
+      "component": "inventory",
+      "rationale": "Read observation inventory.",
+      "through": [
+        "inventory"
+      ]
+    },
+    {
+      "component": "coverage",
+      "rationale": "Preserve collection coverage.",
+      "through": [
+        "coverage"
+      ]
+    },
+    {
+      "component": "contract",
+      "rationale": "Use validated architecture intent.",
+      "through": [
+        "read"
+      ]
+    }
+  ]
+}

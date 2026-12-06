@@ -12,7 +12,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::envelope::Dirty;
+use crate::envelope::source::Dirty;
+pub use crate::envelope::source::SourceKind;
 use crate::identity::{inside, is_identifier};
 use crate::protocol::Version;
 use crate::pyminor::PythonVersion;
@@ -21,14 +22,14 @@ use crate::pyminor::PythonVersion;
 /// has it, or the settings of one language after the collector has chosen it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Request<R = Resolver> {
+pub struct Request<R = Resolver, S = Scope> {
     /// The protocol version that the reply must use.
     #[serde(deserialize_with = "version")]
     pub protocol_version: Version,
     /// The tree that the collector reads.
     pub snapshot: Snapshot,
     /// The files that the collector reads.
-    pub scope: Scope,
+    pub scope: S,
     /// The resolver settings of the language.
     pub resolver: R,
 }
@@ -69,6 +70,28 @@ pub struct Scope {
     pub exclude_test_sources: Option<bool>,
 }
 
+/// Paths in a selected source that need no language namespace.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SourceScope {
+    /// Nonempty repository-relative paths that do not overlap.
+    pub roots: Vec<String>,
+}
+
+impl Request<SourceKind, SourceScope> {
+    /// Validate source paths without applying language namespace rules.
+    pub fn validate(&self) -> Result<(), String> {
+        self.snapshot.check()?;
+        if self.protocol_version.is_python() {
+            return Err("protocol 10.0.0 requires the Python resolver".to_owned());
+        }
+        if self.scope.roots.is_empty() {
+            return Err("scope.roots must be a nonempty array".to_owned());
+        }
+        check_roots(&self.scope.roots)
+    }
+}
+
 /// The settings of one language. The tag is the language that the collector reads.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "language", deny_unknown_fields)]
@@ -101,6 +124,19 @@ pub struct TypeScriptSettings {
     )]
     #[schemars(schema_with = "always_true")]
     pub bundler: bool,
+    /// The manifest and selected page that establish one assembled script context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembly: Option<TypeScriptAssembly>,
+}
+
+/// Inputs that identify an assembled script in a selected HTML page.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TypeScriptAssembly {
+    /// The ordered assembly manifest, relative to the snapshot.
+    pub manifest: String,
+    /// The emitted HTML page, relative to the snapshot.
+    pub page: String,
 }
 
 /// The Rust collector has no settings: its resolver is `{"language": "rust"}`.
@@ -282,6 +318,16 @@ impl Snapshot {
 }
 
 impl Scope {
+    /// Whether ordered scan roots match the language collector's scope labels.
+    pub fn matches_labels(roots: &[String], labels: &[String]) -> bool {
+        roots.len() == labels.len()
+            && roots.iter().zip(labels).all(|(root, label)| {
+                !root.is_empty()
+                    && !root.contains(['\0', '*'])
+                    && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
+            })
+    }
+
     fn check(&self, version: Version) -> Result<(), String> {
         if self.exclude_test_sources.is_some() != version.has_test_scope() {
             return Err("scope fields mismatch".to_owned());
@@ -329,9 +375,27 @@ fn nested(left: &[&str], right: &[&str]) -> bool {
 }
 
 impl Resolver {
+    /// The language named by the resolver configuration.
+    pub fn language(&self) -> crate::language::Language {
+        use crate::language::Language;
+        match self {
+            Self::TypeScript(_) => Language::TypeScript,
+            Self::Rust(_) => Language::Rust,
+            Self::Python(_) => Language::Python,
+            Self::Dart(_) => Language::Dart,
+        }
+    }
+
     pub(crate) fn check(&self) -> Result<(), String> {
         match self {
-            Resolver::TypeScript(settings) => relative(&settings.tsconfig, "resolver.tsconfig"),
+            Resolver::TypeScript(settings) => {
+                relative(&settings.tsconfig, "resolver.tsconfig")?;
+                if let Some(assembly) = &settings.assembly {
+                    relative(&assembly.manifest, "resolver.assembly.manifest")?;
+                    relative(&assembly.page, "resolver.assembly.page")?;
+                }
+                Ok(())
+            }
             Resolver::Rust(_) | Resolver::Dart(_) => Ok(()),
             Resolver::Python(settings)
                 if settings.python.is_some() && settings.interpreter.is_some() =>

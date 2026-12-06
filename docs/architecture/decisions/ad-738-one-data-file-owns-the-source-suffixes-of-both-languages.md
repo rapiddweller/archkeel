@@ -1,6 +1,7 @@
 # AD-738 One data file owns the source suffixes of both languages
 
 **Status.** Accepted. Part of #880 and #1390; owner-approved 2026-11-17. Done in #1452.
+AD-2470 removes module targets and their contract parser. The shell still reads the suffix file.
 
 **Context.** The same source suffixes were written twice, in Rust and in Python:
 `SOURCE_SUFFIXES` in `native/contract/src/paths.rs` (a UML target path must end in a source

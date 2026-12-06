@@ -5,7 +5,8 @@
 //! The receipt and the rule check of `Scope::complete` (slice S4, AD-378): a proof is only for a
 //! rule of the contract of the model, of a kind whose receipt the model knows.
 
-use archkeel_model::{Decision, Model, Part, Reason, Unsupported, Verdict};
+use crate::{Decision, Verdict};
+use archkeel_model::{Model, Part, Reason, Unsupported};
 use serde_json::{json, Value};
 
 use crate::tests::{contract, decision, reply, set_component, set_rule, shop_settings};
@@ -14,6 +15,50 @@ fn unchanged(_: &mut Value) {}
 
 fn unread(part: Part) -> Reason {
     Reason::Unsupported(Unsupported::ScopeProof(part))
+}
+
+#[test]
+fn a_partial_file_listing_keeps_every_unread_file_and_a_measured_violation() {
+    use archkeel_facts::data::file_sizes::FileSizes;
+    use std::collections::BTreeMap;
+
+    let contract = contract(|contract| {
+        contract["schema_version"] = json!("3.26.0");
+        contract["rules"] = json!([{
+            "id": "SIZE", "kind": "file_size", "source": {"include": ["src/**"]},
+            "max_lines": 1, "rationale": "Limit the source file size.",
+            "provenance": ["docs/a.md"], "decided_by": "architect",
+        }]);
+    })
+    .unwrap();
+    let reply = reply(unchanged).unwrap();
+    let unreadable: Vec<_> = (0..24)
+        .map(|id| format!("src/unreadable-{id:02}.ts"))
+        .collect();
+    let settings = shop_settings().with_file_sizes(BTreeMap::from([(
+        "SIZE".to_owned(),
+        FileSizes {
+            max_lines: 1,
+            lines: BTreeMap::from([("src/oversize.ts".to_owned(), 2)]),
+            listing_error: Some("Git could not list every source file".to_owned()),
+            unreadable: unreadable.clone(),
+        },
+    )]));
+    let model = Model::derive(&contract, &reply, settings).unwrap();
+    let outcomes = crate::evaluate(&model, None);
+    let result = outcomes[0].result();
+    assert_eq!(result.conformity(), crate::Conformity::Fail);
+    assert_eq!(outcomes[0].violations().len(), 1);
+    assert_eq!(result.holds().len(), 25);
+    assert_eq!(
+        result.holds()[0],
+        Reason::MissingSource("Git could not list every source file".to_owned())
+    );
+    for path in unreadable {
+        assert!(result
+            .holds()
+            .contains(&Reason::MissingSource(format!("read {path} as UTF-8"))));
+    }
 }
 
 #[test]
@@ -45,10 +90,12 @@ fn a_rule_of_another_contract_gets_no_proof() {
         return assert_eq!("the model derives", "");
     };
     let rule = &other.rules()[1];
-    let reason = model.scope(|scope| scope.complete(rule).err());
+    let reason = crate::scope_order::rule_causes(&model, rule, false)
+        .into_iter()
+        .next();
     assert_eq!(reason, Some(unread(Part::ForeignRule)));
     let own_rule = &own.rules()[1];
-    assert!(model.scope(|scope| scope.complete(own_rule).is_ok()));
+    assert!(crate::scope_order::rule_causes(&model, own_rule, false).is_empty());
 }
 
 #[test]
@@ -61,7 +108,9 @@ fn a_kind_whose_receipt_the_model_does_not_know_gets_no_proof() {
     };
     for rule in own.rules() {
         let kind = archkeel_contract::kind_of(rule);
-        let reason = model.scope(|scope| scope.complete(rule).err());
+        let reason = crate::scope_order::rule_causes(&model, rule, false)
+            .into_iter()
+            .next();
         use archkeel_contract::RuleKind as K;
         let expected = match kind {
             K::CompleteAssignment
@@ -110,12 +159,10 @@ fn a_pass_names_its_rule_and_its_model() {
     ) else {
         return assert_eq!("the models derive", "");
     };
-    let rule = &own.rules()[1];
-    let pass = a.scope(|scope| scope.complete(rule).ok().map(|proof| scope.pass(proof)));
-    let Some(pass) = pass else {
-        return assert_eq!("the rule passes", "");
-    };
+    let outcomes = crate::evaluate(&a, None);
+    let pass = decision(&outcomes, "ASSIGNMENT").expect("assignment decision");
     assert!(pass.passes(&a, "ASSIGNMENT"));
+    assert_eq!(pass.reason(), None);
     assert!(!pass.passes(&b, "ASSIGNMENT"));
     assert!(!pass.passes(&a, "LAYOUT"));
     assert!(!Decision::fail().passes(&a, "ASSIGNMENT"));

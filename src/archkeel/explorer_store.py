@@ -8,16 +8,17 @@ import json
 import os
 import re
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-_FORMAT = 9
-_READABLE_FORMATS = {3, 4, 5, 6, 7, 8, _FORMAT}
+_FORMAT = 20
+_READABLE_FORMATS = frozenset({18, 19, _FORMAT})
 _PAGE = 4096
 CACHE_BYTES = 1024**3
 _KEY = re.compile(r"[0-9a-f]{64}")
+_SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
 
 
 @dataclass(frozen=True)
@@ -70,11 +71,18 @@ def repository_writer(path: Path) -> Iterator[None]:
 
 
 @contextmanager
+def snapshot_lease(path: Path) -> Iterator[None]:
+    """Keep one snapshot generation from eviction."""
+    with _lock(_lease(path), exclusive=False, timeout=5):
+        yield
+
+
+@contextmanager
 def open_snapshot(
     path: Path, identity: SnapshotIdentity | None = None
 ) -> Iterator[sqlite3.Connection]:
     """Pin a published snapshot and verify its format and optional expected identity."""
-    with _lock(_lease(path), exclusive=False, timeout=5):
+    with snapshot_lease(path):
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
             connection.row_factory = sqlite3.Row
@@ -87,11 +95,21 @@ def open_snapshot(
             if row is None or not row["coverage"]:
                 raise ValueError("incomplete Explorer snapshot")
             actual = SnapshotIdentity(row["revision"], row["contract"], row["source"])
+            named = _SNAPSHOT.fullmatch(path.stem)
             if (identity is not None and identity != actual) or (
-                _KEY.fullmatch(path.stem) and path.stem != actual.key(version)
+                named is not None and named.group(1) != actual.key(version)
             ):
                 raise ValueError("Explorer snapshot identity mismatch")
             yield connection
+
+
+def read_system_map(db: sqlite3.Connection) -> list[str] | None:
+    """Read the published system edge rows, if the snapshot has the optional table."""
+    if not db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='system_map_edge'"
+    ).fetchone():
+        return None
+    return [body for (body,) in db.execute("SELECT body FROM system_map_edge ORDER BY rowid")]
 
 
 def _usage(root: Path) -> int:
@@ -102,7 +120,7 @@ def _evict(root: Path, keep: Path, needed: int) -> int:
     candidates = [
         item
         for item in root.glob("*/*.sqlite3")
-        if item != keep and _KEY.fullmatch(item.parent.name) and _KEY.fullmatch(item.stem)
+        if item != keep and _KEY.fullmatch(item.parent.name) and _SNAPSHOT.fullmatch(item.stem)
     ]
     ordered = sorted((item.stat().st_mtime_ns, item) for item in candidates)
     # Keep this repository usable if a larger replacement still exceeds the budget.
@@ -130,6 +148,7 @@ def _build(
     populate: Callable[[sqlite3.Connection], None],
     coverage: str,
     available: int,
+    system_edges: Callable[[sqlite3.Connection], Iterable[str]] | None,
 ) -> None:
     if available < _PAGE:
         raise ValueError("Explorer snapshot cache budget exhausted")
@@ -141,6 +160,12 @@ def _build(
         connection.execute("PRAGMA temp_store=MEMORY")
         connection.execute("BEGIN")
         populate(connection)
+        if system_edges is not None:
+            connection.execute("CREATE TABLE system_map_edge(body TEXT NOT NULL)")
+            connection.executemany(
+                "INSERT INTO system_map_edge VALUES (?)",
+                ((body,) for body in system_edges(connection)),
+            )
         connection.execute(
             "CREATE TABLE snapshot(revision TEXT,contract TEXT,source TEXT,coverage TEXT,"
             "complete INTEGER)"
@@ -160,11 +185,13 @@ def publish_snapshot(
     coverage: str,
     *,
     max_bytes: int = CACHE_BYTES,
+    system_edges: Callable[[sqlite3.Connection], Iterable[str]] | None = None,
 ) -> None:
-    """Reuse a matching snapshot or publish a completed private build within the global cap."""
+    """Publish a completed private build within the global cap."""
     if not coverage or max_bytes < _PAGE:
         raise ValueError("missing coverage or invalid Explorer snapshot cache budget")
-    if _KEY.fullmatch(path.stem) and path.stem != identity.key():
+    named = _SNAPSHOT.fullmatch(path.stem)
+    if named is not None and named.group(1) != identity.key():
         raise ValueError("Explorer snapshot path and identity mismatch")
     root = _root(path)
     root.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -172,14 +199,11 @@ def publish_snapshot(
     with _lock(root / ".publisher", exclusive=True, timeout=30):
         temp = root / ".building.sqlite3"
         temp.unlink(missing_ok=True)
-        if path.is_file():
-            with open_snapshot(path, identity):
-                return
         available = max_bytes - _usage(root)
         try:
             while True:
                 try:
-                    _build(temp, identity, populate, coverage, available)
+                    _build(temp, identity, populate, coverage, available, system_edges)
                     break
                 except (ValueError, sqlite3.OperationalError) as exc:
                     full = available < _PAGE or (
@@ -194,6 +218,10 @@ def publish_snapshot(
                     if not reclaimed:
                         raise
                     available += reclaimed
-            temp.replace(path)
+            if path.exists():
+                with _lock(_lease(path), exclusive=True, timeout=30):
+                    temp.replace(path)
+            else:
+                temp.replace(path)
         finally:
             temp.unlink(missing_ok=True)

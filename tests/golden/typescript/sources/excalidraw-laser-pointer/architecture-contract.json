@@ -4,7 +4,6 @@
     {
       "id": "COMP-APP",
       "label": "app",
-      "role": "component",
       "packages": ["excalidraw.laserpointer.src"],
       "public": ["excalidraw.laserpointer.src"],
       "responsibilities": ["Compose the order flow."],

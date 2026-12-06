@@ -124,15 +124,14 @@ def test_a_target_symbol_that_the_source_imports_still_fails(
     assert rows(result) == {"R": "FAIL", "FIXED-RUNTIME-LOAD": "PASS", "WINDOWS-ACCEPTED": "PASS"}
 
 
-def test_an_interface_boundary_without_a_public_entry_is_not_pass(
+def test_an_interface_boundary_without_a_public_entry_fails_on_a_crossing(
     release_core: Path, tmp_path: Path
 ) -> None:
     rule = {**RULE, "id": "R", "kind": "interface_boundary"}
     files = {**BASE, "src/app/client.py": "import app.service\n"}
     result = verdict(release_core, project(tmp_path, files, contract_rules=[rule]))
     assert rows(result) == {
-        "R": "UNKNOWN",
+        "R": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",
     }
-    assert "no component declares a public interface" in str(result), result["frame"]

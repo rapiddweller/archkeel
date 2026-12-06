@@ -91,6 +91,20 @@ closed_enum!(
     }
 );
 
+impl EntityKind {
+    /// The spelling used by the contract and its evidence rows.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
+impl RelationshipKind {
+    /// The spelling used by the contract and its evidence rows.
+    pub fn word(self) -> String {
+        crate::words::spelling(&self)
+    }
+}
+
 closed_enum!(
     /// How visible an element is.
     VisibilityKind {
@@ -400,3 +414,10 @@ record!(
         schema_version: GraphSchemaVersion,
     }
 );
+
+impl Target {
+    /// The declared entity with this ID.
+    pub fn entity(&self, id: &ItemId) -> Option<&Entity> {
+        self.entities().iter().find(|item| item.id() == id)
+    }
+}

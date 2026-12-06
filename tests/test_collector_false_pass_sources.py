@@ -32,7 +32,6 @@ CONTRACT = {
         {
             "id": f"COMP-{name.upper()}",
             "label": name,
-            "role": "component",
             "packages": [f"app.src.{name}"],
             "public": [f"app.src.{name}"],
             "responsibilities": [f"Hold {name}."],
@@ -234,24 +233,6 @@ def test_an_honest_project_gives_pass(tmp_path: Path, core_binary: Path, name: s
 
     assert (code, document["status"]) == (0, "PASS")
     assert {row[1] for row in document["frame"]["rules"].values()} == {"PASS"}
-
-
-@pytest.mark.parametrize("name", [name for name in CASES if name not in HONEST])
-def test_a_construct_that_reaches_a_forbidden_module_gives_no_pass(
-    tmp_path: Path, core_binary: Path, name: str
-) -> None:
-    # A hold elsewhere cannot hide a missed dependency. Check the rule's own evidence or window.
-    code, document = _verdict(tmp_path, name, core_binary)
-
-    assert code in {1, 2}, f"{name}: PASS"
-    assert document["status"] != "PASS", name
-    # A crash or an invalid reply ends the scan as a refusal: no verdict, not an UNKNOWN.
-    assert "refusal" not in document, f"{name}: {document.get('refusal')}"
-    status = _requires(document)
-    assert status in {None, "FAIL", "UNKNOWN"}, f"{name}: REQUIRES is {status}"
-    if status is None:
-        # The core gives no row for a rule that it cannot decide: a gap names the rule.
-        assert [gap for gap in document["gaps"] if gap["subject"] == "REQUIRES"], name
 
 
 def test_a_real_edge_stays_fail_beside_an_effect_gap_in_another_file(

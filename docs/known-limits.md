@@ -2,6 +2,10 @@
 
 Every false-PASS fix PR updates its row in this file in the same PR.
 
+| Limit | Evidence | Owner |
+|---|---|---|
+| Python fixed-load detection leaves non-empty `fromlist` and nonzero `level` calls as windows. These forms can load more modules or need package context. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
+
 ## Supported projects on main
 
 What each language decides on main. The README quotes this block, and `tests/test_readme_showcase.py` keeps the two equal.
@@ -180,8 +184,8 @@ are a gap of each module whose import reaches that file. So the plant
 `src/b/node_modules/local/index.ts` with `import { a } from '../../../a/a'`, imported as `local`
 from `src/b/t.ts`, gives UNKNOWN. Release 4.0.1 gives PASS. A loader with an unknown target in a
 runtime file of the closure (a computed `require` or `import()`, a call of `createRequire`) is a
-reach too (AD-812, #1749). A preload that a repository data file names is read with the AD-788
-writer guard. A preload that patches the module loader withholds every route (AD-845, #1750).
+reach too (AD-812, #1749). Repository data files do not establish a Node launch. The collector
+does not yet report a Node launch written inside a scanned source file as a runtime window.
 A closure of more than 20 000 installed files is a gap of each importer.
 The Rust core is the only decision path (AD-432). There is no Python fallback.
 Saved results do not carry host verification; dependency scope proofs replay as UNKNOWN with `dependency_scope_runtime_unverified`.
@@ -307,10 +311,9 @@ comprehension, or as a subscript read, is no gap. Comparisons keep the gap (AD-8
 
 A use of a name through a module object (`import app.lib` then `app.lib._priv.secret()`) is the
 import of that name: each attribute load through a module binding, and through each child module of
-a chain, is a record of its own (AD-708). A module object that escapes (a bare load, an assignment,
-an argument, a namespace attribute, a store) leaves the names of its import unread: the rule is
-UNKNOWN for it. A name is read in its scope: a parameter or another local binding of the spelling is
-another value (#1506), and a name that an import and another binding share may be the module.
+a chain, is a record of its own (AD-708). An escape of a module object leaves a runtime window
+(AD-2210). The written check still needs a unique binding. A parameter or a local binding can
+shadow a module name (#1506).
 
 The core gives PASS where Python binds something else at import time only under the stated
 premise. 4.0.1 gives PASS for these forms too. Plants: `tests/python_interface_plants.py`,
@@ -318,7 +321,7 @@ premise. 4.0.1 gives PASS for these forms too. Plants: `tests/python_interface_p
 
 - A write to a package that the repository does not show, after its statements ran. The survey
   reads the code of the repository outside the scan roots (AD-770): a script or an extension source
-  that writes a module of the scan, or names it beside a trojan horse, withholds its routes (UNKNOWN). A test
+  that can write a module of the scan leaves a runtime window. A test
   file (`test_*.py`, `*_test.py`, a file below `test/` or `tests/`), a name built at run time from
   data and code outside the repository (`sitecustomize`, an installed package, a `.pth` file) are
   the stated premise of the run: "Code outside the scan roots, including test code, hands in no

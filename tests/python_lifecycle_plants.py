@@ -164,6 +164,7 @@ def lifecycles() -> list[Lifecycle]:
                 },
             ),
             clear,
-            clear,
+            frozenset({"interface.usage_unknown"}),
+            "a signature does not prove a use of the entry",
         ),
     ]

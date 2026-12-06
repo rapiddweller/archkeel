@@ -21,15 +21,8 @@ pub(crate) fn head_mut(rule: &mut Rule) -> &mut RuleHead {
     head_mut!(
         rule,
         FileSize,
-        CallOwner,
-        ForbiddenCallArgument,
-        CatalogArgument,
-        CatalogUse,
-        ForbiddenEffectUnderCondition,
         ForbiddenDependency,
-        AllowedDependency,
         ForbiddenConstruct,
-        SourceOwnership,
         ExternalDependencyScope,
         CompleteAssignment,
         RootLayout,
@@ -39,10 +32,6 @@ pub(crate) fn head_mut(rule: &mut Rule) -> &mut RuleHead {
         NoComponentCycles,
         InterfaceBoundary,
         SiblingIsolation,
-        SymbolPlacement,
-        BoundaryTypes,
-        BoundedNumericOperand,
-        ProtocolDeclarations,
         UnusedPublic,
     )
 }

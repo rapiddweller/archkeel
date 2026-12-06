@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Project the core's rule catalog into the contract schemas and docs/rules.md."""
+"""Project the core's rule catalog into the current contract schema and docs/rules.md."""
 
 import argparse
 import json
@@ -50,6 +50,7 @@ class FieldVersion(TypedDict):
 
 class Catalog(TypedDict):
     languages: list[str]
+    contract_limits: dict[str, list[str]]
     contract_versions: list[str]
     rule_field_versions: list[FieldVersion]
     rules: list[Form]
@@ -87,12 +88,21 @@ def _words(values: list[str]) -> str:
 def _table(catalog: Catalog) -> str:
     languages = catalog["languages"]
     common = set.intersection(*(set(rule["required"]) for rule in catalog["rules"]))
+    limits = [
+        f"- **{language}**: {', '.join(limit.replace('_', ' ') for limit in restrictions)}."
+        for language, restrictions in catalog["contract_limits"].items()
+        if restrictions
+    ]
     lines = [
         BEGIN,
         "",
         "Regenerate this section with `uv run --locked python tools/rule_catalog.py --write`.",
         "",
         f"Every contract rule requires {_words(sorted(common))}.",
+        "",
+        "Limits on contract declarations:",
+        "",
+        *limits,
         "",
         "| Rule kind | Need | Since | "
         + " | ".join(languages)
@@ -163,10 +173,13 @@ def schema_with_catalog(source: str, catalog: Catalog) -> str:
         rule["kind"]: rule for rule in catalog["rules"] if versions.index(rule["since"]) <= last
     }
     references = {}
-    for name, definition in schema["$defs"].items():
+    for name, definition in list(schema["$defs"].items()):
         properties = definition.get("properties", {})
         kind = _kind(properties.get("kind", {}))
+        if kind is None:
+            continue
         if kind not in forms:
+            del schema["$defs"][name]
             continue
         rule = forms.pop(kind)
         fields = set(rule["required"]) | {
@@ -194,12 +207,12 @@ def schema_with_catalog(source: str, catalog: Catalog) -> str:
 
 
 def artifacts(catalog: Catalog) -> Iterator[tuple[Path, str]]:
-    """Yield each schema and the docs with the core's rule surface applied."""
-    for path in sorted((ROOT / "schema").glob("architecture-contract*.schema.json")):
-        try:
-            yield path, schema_with_catalog(path.read_text(encoding="utf-8"), catalog)
-        except ValueError as error:
-            raise ValueError(f"{path.name}: {error}") from error
+    """Yield the current schema and docs with the core's rule surface applied."""
+    path = ROOT / "schema" / "architecture-contract.schema.json"
+    try:
+        yield path, schema_with_catalog(path.read_text(encoding="utf-8"), catalog)
+    except ValueError as error:
+        raise ValueError(f"{path.name}: {error}") from error
     path = ROOT / "docs/rules.md"
     before, found, rest = path.read_text(encoding="utf-8").partition(BEGIN)
     _, end, after = rest.partition(END)

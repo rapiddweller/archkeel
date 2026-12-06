@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 
 use super::frame::Frame;
 use super::markup::{count, escape};
-use crate::head::RuleVerdict;
+use super::status::run_word;
+use crate::head::{RuleVerdict, Status};
 
 fn group(frame: &Frame, verdict: RuleVerdict) -> BTreeMap<String, Vec<String>> {
     let mut kinds: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -45,25 +46,23 @@ fn fold(heading: &str, kinds: &BTreeMap<String, Vec<String>>) -> String {
     html
 }
 
-/// `PASS under <the premises of the run>`, in the words of the core (#1549), or `None` for a
-/// run with no stated premise.
+/// The passing run's recorded status and premises (#1549).
 pub(super) fn qualifier(frame: &Frame) -> Option<String> {
-    frame
-        .assuming
-        .as_ref()
-        .map(|words| format!("PASS under {words}"))
+    match (frame.status, frame.assuming.as_ref()) {
+        (status @ Some(Status::Pass | Status::ConditionalPass), Some(words)) => {
+            Some(format!("{} under {words}", run_word(status)))
+        }
+        _ => None,
+    }
 }
 
 /// The rules that hold only under a premise of the contract (AD-664, #1549), each with its
 /// premises: the trojan horse sites and the stated external users.
-fn assumed(frame: &Frame) -> String {
-    let Some(heading) = qualifier(frame).filter(|_| !frame.premises.is_empty()) else {
-        return String::new();
-    };
-    let heading = heading.to_uppercase();
+fn assumed(frame: &Frame, verdict: RuleVerdict, word: &str) -> String {
     let lines: String = frame
         .premises
         .iter()
+        .filter(|(id, _)| frame.rules.get(*id).is_some_and(|row| row.1 == verdict))
         .map(|(id, premises)| {
             let subjects: Vec<&str> = premises.iter().map(|p| p.subject.as_str()).collect();
             format!(
@@ -73,38 +72,42 @@ fn assumed(frame: &Frame) -> String {
             )
         })
         .collect();
-    format!("<h3 class=\"caption rp-group\">{heading}</h3><ul class=\"rp-ev\">{lines}</ul>")
+    if lines.is_empty() {
+        return lines;
+    }
+    format!(
+        "<h3 class=\"caption rp-group\">{word} UNDER PREMISES</h3><ul class=\"rp-ev\">{lines}</ul>"
+    )
 }
 
 /// The section of the rules that hold, or nothing when there are none.
 pub(super) fn section(frame: &Frame) -> String {
-    let (pass, declarations) = (
-        group(frame, RuleVerdict::Pass),
-        group(frame, RuleVerdict::Declaration),
-    );
-    let (held, declared) = (
-        frame.rules_with(RuleVerdict::Pass),
-        frame.rules_with(RuleVerdict::Declaration),
-    );
-    if held + declared == 0 {
+    let pass = group(frame, RuleVerdict::Pass);
+    let held = frame.rules_with(RuleVerdict::Pass) + frame.rules_with(RuleVerdict::ConditionalPass);
+    if held == 0 {
         return String::new();
     }
     let mut html = format!(
         "<section class=\"rp-sec\" aria-labelledby=\"rules\"><h2 class=\"h2\" id=\"rules\">Rules</h2>\
-<p class=\"body-sm rp-lede\">{} hold, {} declare a permission, {} fail, {} are unknown.</p>\
+<p class=\"body-sm rp-lede\">{} hold, {} fail, {} are unknown.</p>\
 <details class=\"rp-fold\"><summary class=\"caption\">The rules that hold, by kind: one line each</summary>",
         count(held, "rule"),
-        count(declared, "rule"),
         frame.rules_with(RuleVerdict::Fail),
         frame.rules_with(RuleVerdict::Unknown)
     );
     if !pass.is_empty() {
         html.push_str(&fold("RULES THAT HOLD", &pass));
     }
-    html.push_str(&assumed(frame));
-    if declared > 0 {
-        html.push_str(&fold("PERMISSION DECLARATIONS: NO VERDICT", &declarations));
-    }
+    html.push_str(&assumed(
+        frame,
+        RuleVerdict::Pass,
+        run_word(Some(Status::Pass)),
+    ));
+    html.push_str(&assumed(
+        frame,
+        RuleVerdict::ConditionalPass,
+        run_word(Some(Status::ConditionalPass)),
+    ));
     html.push_str("</details></section>\n");
     html
 }

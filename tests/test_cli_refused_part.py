@@ -9,13 +9,96 @@ exit codes of the core in one module. The typed refusal `parse_work_limit` has i
 """
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, core_schema
 from archkeel.cli.core_frame import CoreError, Gap, GapKind
+from archkeel.cli.core_frame_gaps import _core_gaps
 from archkeel.cli.core_words import _refused_part, _RefusedPart, fix_for
+
+
+def test_a_removed_stale_window_approval_gap_is_refused() -> None:
+    row = {"kind": "window.approval_stale", "subject": "R", "reason": "stale"}
+    with pytest.raises(CoreError, match="unknown word"):
+        _core_gaps({"gaps": [row]}, {"R": "stale"}, {})
+
+
+def test_an_unknown_gap_kind_is_refused() -> None:
+    row = {"kind": "unknown.kind", "subject": "R", "reason": "unknown"}
+    with pytest.raises(CoreError, match="unknown word"):
+        _core_gaps({"gaps": [row]}, {"R": "unknown"}, {})
+
+
+@pytest.mark.parametrize(
+    "kind", ["baseline", "unused_public_undecided", "unused_public_missing_item"]
+)
+def test_a_kind_that_the_core_produces_is_read_without_renaming(kind: str) -> None:
+    row = {"kind": kind, "subject": "R", "reason": "reason"}
+    [gap] = _core_gaps({"gaps": [row]}, {"R": "reason"}, {})
+    assert str(gap.kind) == kind
+
+
+def test_mixed_system_gaps_keep_their_parts() -> None:
+    rows = [
+        {"kind": "other", "subject": "R", "reason": "rule gap"},
+        {
+            "kind": "contract_refused",
+            "subject": "the whole contract",
+            "reason": "bad",
+            "part": "one",
+        },
+        {
+            "kind": "contract_refused",
+            "subject": "the whole contract",
+            "reason": "bad",
+            "part": "two",
+        },
+    ]
+    gaps = _core_gaps({"gaps": rows}, {"R": "rule gap"}, {"one": "bad", "two": "bad"})
+    assert [gap.part for gap in gaps] == [None, "one", "two"]
+    with pytest.raises(CoreError):
+        _core_gaps({"gaps": rows[:-1]}, {"R": "rule gap"}, {"one": "bad", "two": "bad"})
+
+
+def test_the_shell_gap_words_equal_the_core_schema() -> None:
+    assert {kind.value for kind in GapKind} == set(core_schema.frame_variants("GapKind"))
+
+
+@pytest.mark.parametrize("difference", ["missing", "extra"])
+@pytest.mark.parametrize("vocabulary", ["GapKind", "Conformity"])
+def test_a_mismatched_frame_vocabulary_is_refused_at_load(vocabulary: str, difference: str) -> None:
+    script = """
+import sys
+from archkeel.cli import core_schema
+read = core_schema.frame_variants
+vocabulary, difference = sys.argv[1:]
+words = read(vocabulary)
+changed = words[:-1] if difference == "missing" else (*words, "UNKNOWN_TO_SHELL")
+core_schema.frame_variants = lambda name: changed if name == vocabulary else read(name)
+from archkeel.cli import core_frame
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", script, vocabulary, difference],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode != 0
+    expected = "gap kinds" if vocabulary == "GapKind" else "verdict words"
+    assert f"the frame schema and the shell {expected} differ" in done.stderr
+
+
+@pytest.mark.parametrize("words", [[], ["other", "other"], [""], [3]])
+def test_an_invalid_gap_schema_vocabulary_is_refused(
+    monkeypatch: pytest.MonkeyPatch, words: list[object]
+) -> None:
+    monkeypatch.setattr(core_schema, "_schema", lambda _: {"$defs": {"GapKind": {"enum": words}}})
+    with pytest.raises(CoreError):
+        core_schema.frame_variants("GapKind")
 
 
 @pytest.mark.parametrize(

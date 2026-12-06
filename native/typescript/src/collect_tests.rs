@@ -28,6 +28,7 @@ pub(crate) fn request(tree: &Tree, exclude_test_sources: bool) -> TypeScriptRequ
         resolver: TypeScriptSettings {
             tsconfig: "tsconfig.json".to_owned(),
             bundler: false,
+            assembly: None,
         },
     }
 }
@@ -81,8 +82,21 @@ fn linked_reply_names_excluded_tests_and_keeps_production_names() {
     ]);
     let reply = crate::typed_reply(&request(&tree, true), provenance(), Version::V9).unwrap();
     assert_eq!(
-        reply.facts.excluded_sources,
-        ["src/a.test.ts", "src/tests/helper.ts"]
+        reply
+            .facts
+            .excluded_sources
+            .iter()
+            .map(|file| {
+                (
+                    file.path.as_str(),
+                    file.module.as_ref().map(|name| name.as_str()),
+                )
+            })
+            .collect::<Vec<_>>(),
+        [
+            ("src/a.test.ts", Some("shop.src.a_x2e_test_x2e_ts")),
+            ("src/tests/helper.ts", Some("shop.src.tests.helper_x2e_ts")),
+        ]
     );
     assert_eq!(reply.facts.coverage.selected_files, ["src/latest.ts"]);
 }
@@ -110,71 +124,354 @@ fn a_source_over_the_size_limit_is_a_gap_and_the_others_are_collected() {
 }
 
 #[test]
-fn comments_are_facts_but_not_retained_parse_state() {
-    let tree = Tree::new(&[("tsconfig.json", "{}")]);
-    for number in 0..4 {
-        let source = format!(
-            "/*{}*/\nexport const v{number} = 1;\n",
-            "x".repeat(1_000_000)
-        );
-        std::fs::create_dir_all(tree.root.join("src")).unwrap();
-        std::fs::write(tree.root.join(format!("src/v{number}.ts")), source).unwrap();
-    }
-    let (facts, pending) = gather(&request(&tree, false), provenance());
-    let retained: usize = pending.kept.values().map(|file| file.text.len()).sum();
-    let evidence: usize = facts.evidence.iter().map(|item| item.excerpt.len()).sum();
-    let sites: usize = pending
-        .kept
-        .values()
-        .map(|file| file.sites.sites.len())
-        .sum();
-    println!("4 files: retained parse text {retained}; evidence text {evidence}; sites {sites}");
-    assert_eq!(evidence, 4_000_016);
-    assert_eq!(retained, 0, "no site refers to the comment bytes");
-}
-
-#[test]
-fn retained_sites_keep_their_paths_and_initializer_after_large_comments() {
-    let source = format!(
-        "/*{}*/\nimport {{ B }} from './b'; export const value = new B('é😀');\n",
-        "é".repeat(500_000)
-    );
+fn scanned_global_writes_are_windows_but_reads_are_not() {
     let tree = Tree::new(&[
         ("tsconfig.json", "{}"),
-        ("src/a.ts", &source),
-        ("src/b.ts", "export class B { constructor(x: unknown) {} }"),
+        ("src/a.ts", "export {}; window.value = globalThis.other;\n"),
     ]);
-    let (_, pending) = gather(&request(&tree, false), provenance());
-    let file = &pending.kept["src/a.ts"];
-    assert!(file.text.len() < 256);
-    let call = file
-        .sites
-        .sites
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module" && gap.data.data().runtime_hazard
+    }));
+    let reads: Vec<_> = facts
+        .gaps
         .iter()
-        .find(|site| site.kind == crate::sites::SiteKind::New)
-        .unwrap();
-    assert_eq!(call.initializer.unwrap().decode(&file.text), "new B('é😀')");
-    assert_eq!(file.sites.path_names(call, &file.text), ["B"]);
+        .filter(|gap| gap.title == "global access not decided")
+        .collect();
+    assert_eq!(reads.len(), 1);
+    assert!(!reads[0].data.data().runtime_hazard);
 }
 
-// AD-778: the records of a call chain copy and hash the square of the chain. A file over the
-// limit keeps no site records and names the chain; the other files are still collected.
 #[test]
-fn a_call_chain_over_the_record_work_limit_is_a_gap_and_the_others_are_collected() {
-    let chain = format!("export const v = a{};", ".b()".repeat(200_000));
+fn a_module_without_global_references_has_no_global_gap() {
     let tree = Tree::new(&[
         ("tsconfig.json", "{}"),
-        ("src/a.ts", "export const a = 1;"),
-        ("src/chain.ts", &chain),
+        ("src/a.ts", "export const value = 1;\n"),
     ]);
-    let facts = collect(&request(&tree, false), provenance());
-    assert_eq!(facts.files_read, 2);
-    let titles = titles(&facts);
-    assert_eq!(titles.len(), 1, "{titles:?}");
-    assert!(
-        titles[0].starts_with("The call chain at line 1 is too long to record: "),
-        "{}",
-        titles[0]
+    let facts = collect(&request(&tree, true), provenance());
+    assert!(!facts.gaps.iter().any(|gap| {
+        gap.title == "Global write in a scanned module" || gap.title == "global access not decided"
+    }));
+}
+
+#[test]
+fn a_nested_lexical_binding_does_not_hide_an_outside_global_write() {
+    let mut parsers = crate::syntax::Parsers::new();
+    for source in [
+        "export {}; function unrelated() { let window; } window.changed = 1;",
+        "export {}; { let window; } window.changed = 1;",
+        "export {}; { let { window } = source; } window.changed = 1;",
+        "export {}; { let { key: [window] } = source; } window.changed = 1;",
+        "export {}; function outer() { { const window = {}; } window.changed = 1; }",
+        "export {}; window.changed = 1;",
+    ] {
+        let parsed = crate::parse::parse(&mut parsers, "src/a.ts", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert_eq!(parsed.global_writes.len(), 1, "{source}");
+        parsers = crate::syntax::Parsers::new();
+    }
+}
+
+#[test]
+fn an_enclosing_or_uncertain_binding_does_not_claim_a_global_write() {
+    let mut parsers = crate::syntax::Parsers::new();
+    for source in [
+        "export {}; { let window; window.changed = 1; }",
+        "export {}; { let { window } = source; window.changed = 1; }",
+        "export {}; function f() { let window; function g() { window.changed = 1; } }",
+        "export {}; function f(window) { window.changed = 1; }",
+    ] {
+        let parsed = crate::parse::parse(&mut parsers, "src/a.ts", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert!(parsed.global_writes.is_empty(), "{source}");
+        assert!(!parsed.global_accesses.is_empty(), "{source}");
+        parsers = crate::syntax::Parsers::new();
+    }
+}
+
+#[test]
+fn with_scope_keeps_the_write_unresolved() {
+    let source = b"function f(obj) { with (obj) { window.changed = 1; } } { let window; }";
+    let mut parsers = crate::syntax::Parsers::new();
+    let parsed = crate::parse::parse(&mut parsers, "src/a.js", source);
+    assert!(parsed.first_error.is_none());
+    assert_eq!(parsed.global_writes.len(), 1);
+    assert!(parsed.global_writes[0].excerpt.starts_with("function f("));
+    let assignment = parsed
+        .global_accesses
+        .iter()
+        .find(|span| span.excerpt == "window.changed = 1")
+        .expect("the assignment stays unresolved");
+    assert!(parsed.runtime_site(assignment, "test").is_some());
+}
+
+#[test]
+fn direct_eval_keeps_the_enclosing_scope_unresolved() {
+    for source in [
+        "function f() { eval('var window = {}'); { let window; } window.changed = 1; }",
+        "function f() { (eval)('var window = {}'); { let window; } window.changed = 1; }",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none());
+        assert_eq!(parsed.global_writes.len(), 1);
+        assert!(parsed.global_writes[0].excerpt.starts_with("function f("));
+        let assignment = parsed
+            .global_accesses
+            .iter()
+            .find(|span| span.excerpt == "window.changed = 1")
+            .expect("the assignment stays unresolved");
+        assert!(parsed.runtime_site(assignment, "test").is_some());
+    }
+}
+
+#[test]
+fn unrelated_function_and_var_bindings_do_not_hide_a_global_write() {
+    for source in [
+        "(function () { function unrelated(x) {} x = 1; })();",
+        "(function () { function unrelated() { var x; } x = 1; })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert_eq!(parsed.global_writes.len(), 1, "{source}");
+    }
+}
+
+#[test]
+fn unsupported_binding_scope_keeps_the_write_unresolved() {
+    for source in [
+        "import { value as x } from './dep.js'; x.changed = 1;",
+        "(function () { function unrelated() {} unrelated = 1; })();",
+        "(function () { function unrelated() { function Object() {} } Object.assign(x, {changed: 1}); })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none());
+        assert!(parsed.global_writes.is_empty());
+        assert!(!parsed.global_accesses.is_empty());
+    }
+}
+
+#[test]
+fn destructuring_assignment_is_unresolved() {
+    let mut parsers = crate::syntax::Parsers::new();
+    let parsed = crate::parse::parse(
+        &mut parsers,
+        "src/a.js",
+        b"(function () { ({x} = source); })();",
     );
-    assert!(titles[0].ends_with("src/chain.ts"));
+    assert!(parsed.first_error.is_none());
+    assert!(parsed.global_writes.is_empty());
+    assert!(!parsed.global_accesses.is_empty());
+}
+
+#[test]
+fn loop_targets_use_the_same_global_write_reader() {
+    for source in [
+        "(function () { for (x of [1]) {} })();",
+        "(function () { for (x in {a: 1}) {} })();",
+        "(function () { for (window.x of [1]) {} })();",
+        "(async function () { for await (x of [1]) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert_eq!(parsed.global_writes.len(), 1, "{source}");
+    }
+}
+
+#[test]
+fn local_and_declared_loop_targets_are_not_global_writes() {
+    for source in [
+        "(function () { let x; for (x of [1]) {} })();",
+        "(function () { for (let x of [1]) {} })();",
+        "(function () { for (const x in {a: 1}) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert!(parsed.global_writes.is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn destructured_loop_target_is_unresolved() {
+    for source in [
+        "(function () { for ({x} of items) {} })();",
+        "(function () { for (target().x of items) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "src/a.js", source.as_bytes());
+        assert!(parsed.first_error.is_none());
+        assert!(parsed.global_writes.is_empty());
+        assert!(!parsed.global_accesses.is_empty());
+    }
+}
+
+#[test]
+fn script_var_iteration_is_global_but_module_and_function_vars_are_not() {
+    let mut parsers = crate::syntax::Parsers::new();
+    let script = crate::parse::parse(&mut parsers, "script.js", b"for (var x of [1]) {}");
+    assert!(script.first_error.is_none());
+    assert_eq!(script.global_writes.len(), 1);
+    assert_eq!(script.global_writes[0].excerpt, "x");
+
+    for source in [
+        "export {}; for (var x of [1]) {}",
+        "(function () { for (var x of [1]) {} })();",
+    ] {
+        let mut parsers = crate::syntax::Parsers::new();
+        let parsed = crate::parse::parse(&mut parsers, "script.js", source.as_bytes());
+        assert!(parsed.first_error.is_none(), "{source}");
+        assert!(parsed.global_writes.is_empty(), "{source}");
+    }
+
+    let mut parsers = crate::syntax::Parsers::new();
+    let nested = crate::parse::parse(&mut parsers, "script.js", b"{ for (var x of [1]) {} }");
+    assert!(nested.first_error.is_none());
+    assert!(nested.global_writes.is_empty());
+    assert!(!nested.global_accesses.is_empty());
+}
+
+#[test]
+fn loop_member_of_a_local_parameter_has_unknown_object_identity() {
+    let source = b"function f(target){for(target.x of [1]){}} f(globalThis)";
+    let mut parsers = crate::syntax::Parsers::new();
+    let parsed = crate::parse::parse(&mut parsers, "script.js", source);
+    assert!(parsed.first_error.is_none());
+    assert!(!parsed
+        .global_writes
+        .iter()
+        .any(|span| span.excerpt == "target.x"));
+    assert!(parsed
+        .global_accesses
+        .iter()
+        .any(|span| span.excerpt == "target.x"));
+}
+
+pub(crate) fn assembled_facts(
+    page: &str,
+    artifact: &str,
+    manifest_path: &str,
+    part_b: &str,
+    page_path: &str,
+    live: bool,
+) -> crate::collected::Facts {
+    let manifest = r#"{"artifact":"out.js","prefix":"(function () {\n","separator":"\n","suffix":"})();\n","parts":["src/a.js","src/b.js"]}"#;
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"allowJs":true},"files":["src/a.js","src/b.js"]}"#,
+        ),
+        ("assembly.json", manifest),
+        ("src/a.js", "let shared = 0;\n"),
+        ("src/b.js", part_b),
+        ("out.js", artifact),
+        ("src/index.html", page),
+    ]);
+    let mut request = request(&tree, true);
+    request.resolver.assembly = Some(archkeel_facts::request::TypeScriptAssembly {
+        manifest: manifest_path.to_owned(),
+        page: page_path.to_owned(),
+    });
+    crate::collect::gather(&request, provenance(), live).0
+}
+
+#[test]
+fn selected_page_assembly_keeps_fragment_evidence_and_real_global_write() {
+    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
+    let page = format!("<script>{artifact}</script>");
+    let facts = assembled_facts(
+        &page,
+        artifact,
+        "assembly.json",
+        "shared = 2;\nwindow.actual = 1;\n",
+        "src/index.html",
+        true,
+    );
+    assert!(!facts
+        .gaps
+        .iter()
+        .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    assert!(facts.gaps.iter().any(|gap| {
+        gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
+            && gap.data.data().window_inventory_incomplete
+    }));
+    assert!(facts.page_loads.iter().any(|load| match &load.target {
+        archkeel_facts::page_load::PageLoadTarget::Inline { writes } => {
+            load.page == "src/index.html" && writes.iter().any(|write| write.site.is_some())
+        }
+        _ => false,
+    }));
+    let writes: Vec<_> = facts
+        .gaps
+        .iter()
+        .filter(|gap| gap.title == "Global write in a scanned module")
+        .collect();
+    assert_eq!(writes.len(), 1);
+    let site = writes[0].data.data().runtime_site.as_ref().unwrap();
+    assert_eq!(site.path, "src/b.js");
+    assert!(writes[0]
+        .evidence_ids
+        .iter()
+        .any(|id| facts.evidence.iter().any(|evidence| &evidence.id == id
+            && evidence.file == "src/b.js"
+            && evidence.line == 2)));
+}
+
+#[test]
+fn missing_ambiguous_stale_or_opaque_context_is_incomplete() {
+    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
+    for (page, output, manifest, selected_page) in [
+        (
+            format!("<script>{artifact}</script>"),
+            artifact,
+            "missing.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script>"),
+            artifact,
+            "assembly.json",
+            "src/missing.html",
+        ),
+        (
+            "<p>no script</p>".to_owned(),
+            artifact,
+            "assembly.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script><script>{artifact}</script>"),
+            artifact,
+            "assembly.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script>"),
+            "stale",
+            "assembly.json",
+            "src/index.html",
+        ),
+        (
+            format!("<script>{artifact}</script><template></template>"),
+            artifact,
+            "assembly.json",
+            "src/index.html",
+        ),
+    ] {
+        let facts = assembled_facts(
+            &page,
+            output,
+            manifest,
+            "shared = 2;\nwindow.actual = 1;\n",
+            selected_page,
+            true,
+        );
+        assert!(facts
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    }
 }

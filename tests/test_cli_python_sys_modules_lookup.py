@@ -74,7 +74,7 @@ def test_a_lookup_that_is_only_compared_or_tested_keeps_the_window(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     found, site = probe(release_core, tmp_path, READ[name])
-    assert "UNKNOWN" in found.values()
+    assert {"FAIL", "UNKNOWN"} & set(found.values())
     assert site
 
 
@@ -83,4 +83,4 @@ def test_each_other_use_of_the_table_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     found, _ = probe(release_core, tmp_path, HELD[name])
-    assert "UNKNOWN" in found.values(), found
+    assert {"FAIL", "UNKNOWN"} & set(found.values()), found

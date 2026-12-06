@@ -44,6 +44,14 @@ pub fn stable_id(prefix: &str, parts: &[Part<'_>]) -> String {
     format!("{prefix}-{}", &digest[..16])
 }
 
+/// The identity of one operation in a loaded script.
+pub fn outside_script_id(path: &str, position: &str) -> String {
+    stable_id(
+        "UNKNOWN_OUTSIDE_SCRIPT",
+        &[Part::Text(path), Part::Text(position)],
+    )
+}
+
 /// `archkeel.ir.source_records.evidence_id`: the identity of one source location.
 pub fn evidence_id(rel_path: &str, line: i64, end_line: i64, column: i64) -> String {
     stable_id(

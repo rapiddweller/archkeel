@@ -21,7 +21,7 @@ def _plant_runs() -> list[dict]:
 
 def _failing_plants() -> list[dict]:
     """A plant that breaks a rule names the rule, the source and the target of its finding."""
-    return [run for run in _plant_runs() if run["intent"] == "FAIL"]
+    return [run for run in _plant_runs() if run["intent"] == "FAIL" and "rule" in run["plant"]]
 
 
 def test_the_matrix_plants_one_violation_for_each_kind_the_reviewer_named() -> None:
@@ -58,6 +58,22 @@ def test_each_plant_names_a_rule_of_its_contract_and_its_line_is_in_the_planted_
     assert run["plant"]["line"] in text
     # The fixture itself never holds the planted line.
     assert run["plant"]["line"] not in (source / run["plant"]["where"]).read_text()
+
+
+@pytest.mark.parametrize(
+    "run",
+    [run for run in _plant_runs() if "rule" not in run["plant"]],
+    ids=lambda run: run["name"],
+)
+def test_each_unattributed_plant_applies_its_edits(run: dict) -> None:
+    source = report_gallery.ROOT / "fixtures" / run["root"]
+    with fixture_tree.fixture_tree(source, run["plant"]["edits"]) as tree:
+        for edit in run["plant"]["edits"]:
+            text = (tree / edit["path"]).read_text()
+            if "new" in edit:
+                assert edit["new"] in text
+            elif "append" in edit:
+                assert text.endswith(edit["append"])
 
 
 def test_a_planted_edit_that_does_not_fit_its_fixture_fails_loudly(tmp_path: Path) -> None:
@@ -225,7 +241,7 @@ def test_a_plant_that_does_not_fail_is_a_scenario_not_met() -> None:
 
 FAIL_SUMMARY = {
     "status": "FAIL",
-    "counts": {"PASS": 0, "FAIL": 1, "UNKNOWN": 0},
+    "counts": {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 1, "UNKNOWN": 0},
     "gaps": {},
     "refusal": None,
 }

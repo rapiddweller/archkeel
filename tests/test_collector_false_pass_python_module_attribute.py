@@ -269,8 +269,6 @@ PLANTS = {
     ),
 }
 CONTROLS = {
-    "setattr of the name": (IMPORT, "setattr(util, 'cp', 1)", UTIL, ""),
-    "delattr of the name": (IMPORT, "delattr(util, 'cp')", UTIL, ""),
     "store through vars": (IMPORT, "vars(util)['cp'] = 1", UTIL, ""),
     "getattr of a number": (IMPORT, "getattr(util, 'value')", UTIL, ""),
     "attribute read of a number": (IMPORT, "n = util.value", UTIL, ""),
@@ -285,6 +283,8 @@ CONTROLS = {
     ),
 }
 OPEN_CONTROLS = {
+    "setattr of the name": (IMPORT, "setattr(util, 'cp', 1)", UTIL, ""),
+    "delattr of the name": (IMPORT, "delattr(util, 'cp')", UTIL, ""),
     "local that holds a string": (
         IMPORT,
         "def f():\n            x = 'a'\n            return x.cp\n        f()",
@@ -329,8 +329,8 @@ def test_a_module_read_as_an_attribute_of_a_project_module_is_never_pass(
     status = runtime_status(frame, "NO-LIB")
     assert status in {"FAIL", "UNKNOWN"}, frame
     if status == "UNKNOWN":
-        assert frame["status"] == "UNKNOWN"
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        assert frame["status"] == "FAIL"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
         links = frame["rule_windows"]["NO-LIB"]["ids"]
         assert any(
             window["id"] in links and window["diagnosis"] == "runtime_selection"

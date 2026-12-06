@@ -33,7 +33,7 @@ DART = (
 )
 RUST = (
     '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "ws"\n'
-    'contract = "architecture-contract.json"\n'
+    'contract = "architecture-contract.json"\nrust_type_reach = true\n'
 )
 TS_FILES = {
     "tsconfig.json": '{"compilerOptions": {"strict": true}}\n',
@@ -118,7 +118,6 @@ def component(name: str, packages: list[str], requires: tuple[str, ...] = ()) ->
     return {
         "id": name.upper(),
         "label": name,
-        "role": "component",
         "packages": packages,
         "responsibilities": ["Own."],
         "forbidden_responsibilities": [],
@@ -238,15 +237,38 @@ PLANTS: dict[str, tuple[tuple, str | None, str]] = {
         None,
         "FAIL",
     ),
-    # A method call may reach `ws.a.b`: the dropped pair gap holds the row (no false FAIL) ...
+    # AD-2260: the compiler resolves the method's type and implementation as written doors.
     "b4-rust-gap-missing-edge": (
         (RUST, rust_files(GAP_X, GAP_B), RUST_ONE, uml(RUST_X_B, [imports("x", "b")])),
         None,
-        "UNKNOWN",
+        "PASS",
     ),
-    # ... and holds a PASS of a target that names a module of the gap.
+    # The same compiler receipt proves the written type door.
     "b4-rust-gap-pass": (
         (RUST, rust_files(GAP_X, GAP_B), RUST_ONE, uml(RUST_X_C, [imports("x", "c")])),
+        None,
+        "PASS",
+    ),
+    # Open (UML follow-up): a window in another module must not hold the target. Today the result is
+    # UNKNOWN: "module entity without one module".
+    "w1-python-window-elsewhere": (
+        (
+            PY,
+            {**PY_FILES, "app/a/other.py": "import importlib\nimportlib.import_module(input())\n"},
+            two("app"),
+            uml(PY_MODULES, [imports("one", "t")], [scope("one", ["imports"])]),
+        ),
+        None,
+        "UNKNOWN",
+    ),
+    # AD-2260: a script that withholds the symbols of a target module still holds the target.
+    "w2-python-withheld-symbols-in-target": (
+        (
+            PY,
+            {**PY_FILES, "scripts/tool.py": "import app.b.t\ngetattr(app.b.t, 'f')\n"},
+            two("app"),
+            uml(PY_MODULES, [imports("one", "t")], [scope("one", ["imports"])]),
+        ),
         None,
         "UNKNOWN",
     ),
@@ -318,11 +340,20 @@ def project(root: Path, plant: tuple, rules: list[dict] | None = None) -> Path:
         (root / name).write_text(text)
     (root / "archkeel.toml").write_text(configuration)
     contract = {
-        "schema_version": "2.2.0",
+        "schema_version": "3.22.0" if rust else "2.2.0",
         "components": components,
         "rules": [] if rust else (RULE if rules is None else rules),
         "declarations": {"uml": target},
     }
+    if rust:
+        contract["declarations"]["premises"] = [
+            {
+                "id": "RUST-FACTS",
+                "name": "rust_type_reach",
+                "rationale": "The fixture builds with its selected Rust toolchain.",
+                "provenance": PROVENANCE,
+            }
+        ]
     (root / "architecture-contract.json").write_text(json.dumps(contract))
     env = {
         **os.environ,
@@ -338,16 +369,39 @@ def project(root: Path, plant: tuple, rules: list[dict] | None = None) -> Path:
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_review_forms_give_the_release_row_or_a_stricter_or_ruled_row(
-    release_core: Path, tmp_path: Path, name: str
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     plant, _, expected = PLANTS[name]
-    done = command(release_core, project(tmp_path, plant), "--json")
+    if name.startswith("b4-rust-"):
+        monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    done = command(release_core, project(tmp_path, plant), "--json", timeout=900)
     result = json.loads(done.stdout)
+    if name in {
+        "b1-interface-source",
+        "b1-class-endpoints",
+        "b1-class-endpoints-missing-edge",
+        "b1-function-endpoints",
+    }:
+        assert done.returncode == 2 and "frame" not in result
+        assert "symbol-level UML target" in result["refusal"]["message"]
+        return
     assert "refusal" not in result, result
     frame = result["frame"]
+    assert ROW in frame["rules"], result
     assert frame["rules"][ROW] == ["uml_target", expected], frame.get("explained")
     if expected == "FAIL":
         assert frame["details"][ROW], frame
+
+
+@pytest.mark.parametrize("replacement", ["fn", "42"])
+def test_a_decorated_function_has_unknown_runtime_kind(
+    release_core: Path, tmp_path: Path, replacement: str
+) -> None:
+    source = f"def decorate(fn): return {replacement}\n@decorate\ndef f(): pass\n"
+    target = uml([entity("f", "app.a.one.f", "python", "function")], [])
+    plant = (PY, {**PY_FILES, "app/a/one.py": source}, two("app"), target)
+    result = json.loads(command(release_core, project(tmp_path, plant), "--json").stdout)
+    assert result["frame"]["rules"][ROW] == ["uml_target", "UNKNOWN"], result
 
 
 @pytest.mark.parametrize(
@@ -376,6 +430,6 @@ def test_a_component_entity_in_the_target_refuses_the_contract(
         release_core, project(tmp_path, (TS, TS_FILES, two("app.src"), target)), "--json"
     )
     result = json.loads(done.stdout)
-    refusal = json.dumps(result["frame"]["unsupported"])
-    assert "UML cannot redeclare an existing component owner" in refusal, result["frame"]
+    assert "frame" not in result, result
+    assert "UML cannot redeclare an existing component owner" in result["refusal"]["message"]
     assert done.returncode == 2

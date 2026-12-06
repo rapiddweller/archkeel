@@ -1,11 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The line of a box about the deviations inside follows the status of the box (S1, AD-730).
-
-"Violation" is for a FAIL box. An UNKNOWN box says "open gap": the run has not decided there. An
-allowed but unused dependency is no violation in any box.
-"""
+"""A box describes deviations without deriving a verdict."""
 
 import json
 import os
@@ -20,21 +16,21 @@ SCRIPT = """
 const vm = require("node:vm");
 const window = {};
 vm.runInNewContext(require("node:fs").readFileSync(process.argv[1], "utf8"), { window });
-const [status, rows] = JSON.parse(process.argv[2]);
-console.log(window.ArchkeelReportScene.deviationChipText(status, rows));
+const rows = JSON.parse(process.argv[2]);
+console.log(window.ArchkeelReportScene.deviationChipText(rows));
 """
 UNDECLARED = {"kind": "undeclared"}
 UNUSED = {"kind": "allowed_unused"}
 
 
-def chip(status: str, rows: list[dict[str, str]]) -> str:
+def chip(rows: list[dict[str, str]]) -> str:
     node = shutil.which("node")
     if node is None:
         if os.environ.get("CI"):
             pytest.fail("no node on this runner")
         pytest.skip("no node on this machine")
     done = subprocess.run(
-        [node, "-e", SCRIPT, str(SCENE), json.dumps([status, rows])],
+        [node, "-e", SCRIPT, str(SCENE), json.dumps(rows)],
         capture_output=True,
         text=True,
         check=True,
@@ -44,19 +40,14 @@ def chip(status: str, rows: list[dict[str, str]]) -> str:
 
 
 @pytest.mark.parametrize(
-    ("status", "rows", "text"),
+    ("rows", "text"),
     [
-        ("FAIL", [UNDECLARED], "1 violation inside"),
-        ("FAIL", [UNDECLARED, UNDECLARED], "2 violations inside"),
-        ("UNKNOWN", [UNDECLARED], "1 open gap inside"),
-        ("UNKNOWN", [UNDECLARED, UNDECLARED], "2 open gaps inside"),
-        ("PASS", [UNUSED], "1 unused permission inside"),
-        ("UNKNOWN", [UNUSED], "1 unused permission inside"),
-        ("UNKNOWN", [UNDECLARED, UNUSED], "1 open gap · 1 unused permission inside"),
-        ("PASS", [], ""),
+        ([UNDECLARED], "1 undeclared dependency inside"),
+        ([UNDECLARED, UNDECLARED], "2 undeclared dependencies inside"),
+        ([UNUSED], "1 unused permission inside"),
+        ([UNDECLARED, UNUSED], "1 undeclared dependency · 1 unused permission inside"),
+        ([], ""),
     ],
 )
-def test_the_words_follow_the_status_of_the_box(
-    status: str, rows: list[dict[str, str]], text: str
-) -> None:
-    assert chip(status, rows) == text
+def test_the_words_describe_the_deviations(rows: list[dict[str, str]], text: str) -> None:
+    assert chip(rows) == text

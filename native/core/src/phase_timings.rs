@@ -7,10 +7,10 @@
 use std::time::Duration;
 
 // The wall-clock seconds of the phases of one scan (#659, AD-878): `prepare` (configuration, Git
-// state, survey, inside contracts, provenance documents), `collect` (the linked collector),
+// state, survey, inside contracts, provenance documents and compiler preparation), `collect` (the linked collector),
 // `validate` (the store validates the reply once), `evaluate` (rules, topology, explaining rows)
-// and `render` (the frame bytes, with the page when one is asked for). A system run adds `join`:
-// the frames of the parts become one frame, with the page of the system. The collector hands its
+// and `render` (the document, any requested page, and the final JSON encoding). A system run
+// adds `join`: the part documents become one frame with the system page. The collector hands its
 // typed reply to the core in the same process (AD-406), so there is no encode or decode step. When
 // the scan request sets `timings`, the core writes exactly one JSON line to standard error: the
 // seconds, or `refused` for a scan that was refused in whole or in a part. The frame does not

@@ -4,7 +4,8 @@
 
 //! Static presentation of the frame assembled from one typed ruling. No verdict is inferred here.
 
-use serde_json::{json, Map, Value};
+use serde::Serialize;
+use serde_json::{Map, Value};
 
 #[path = "html_arch.rs"]
 mod arch;
@@ -49,9 +50,18 @@ mod unknown;
 #[path = "html_verdict.rs"]
 mod verdict;
 
-pub(super) fn render(frame: &Map<String, Value>) -> Result<Value, serde_json::Error> {
+/// A presentation of the corresponding frame, carried beside it in the scan response.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HtmlPage {
+    protocol: &'static str,
+    /// The verdict that the frame supplies, if any.
+    pub status: Option<crate::head::Status>,
+    /// The complete HTML document.
+    pub document: String,
+}
+
+pub(super) fn render(frame: &Map<String, Value>) -> HtmlPage {
     let value = Value::Object(frame.clone());
-    let status = &value["status"];
     let view = frame::Frame::of(&value);
     let places = places::Places::of(&view);
     let names = cases::Names::of(&view);
@@ -72,11 +82,26 @@ pub(super) fn render(frame: &Map<String, Value>) -> Result<Value, serde_json::Er
     page.push_str(&arch::section(&view, &places, &names));
     page.push_str(&cases::section(&view, &places, &names));
     page.push_str(&unknown::section(&view, &names));
+    if !view.notes.is_empty() {
+        page.push_str("<section class=\"rp-sec\"><h2>Notes</h2><ul>");
+        for note in &view.notes {
+            page.push_str(&format!(
+                "<li><strong>{}</strong>: {}</li>",
+                markup::escape(&note.code),
+                markup::escape(&note.text)
+            ));
+        }
+        page.push_str("</ul></section>");
+    }
     page.push_str(&components::section(&view, &places, &names));
     page.push_str(&rules::section(&view));
     page.push_str(&footer::section(&view));
     page.push_str(shell::END);
-    Ok(json!({"protocol": "archkeel-core-html-1", "status": status, "document": page}))
+    HtmlPage {
+        protocol: "archkeel-core-html-1",
+        status: view.status,
+        document: page,
+    }
 }
 
 #[cfg(test)]

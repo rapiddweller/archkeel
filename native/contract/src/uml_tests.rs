@@ -6,7 +6,7 @@ use crate::canonical::canonical_bytes;
 use crate::contract::parse_file as parse;
 use crate::error::ErrorKind;
 
-const COMPONENT: &str = r#"{"id": "C-A", "label": "a", "role": "component", "packages": ["p.a"],
+const COMPONENT: &str = r#"{"id": "C-A", "label": "a", "packages": ["p.a"],
   "responsibilities": ["Own a."], "forbidden_responsibilities": [], "provenance": ["d.md"]}"#;
 
 fn with_uml(entities: &str) -> String {
@@ -28,7 +28,6 @@ fn a_uml_target_parses_and_keeps_its_nulls_in_the_canonical_bytes() -> Result<()
     let contract = parse(with_uml(&class("E-K", "planned")).as_bytes()).map_err(|e| e.message)?;
     let written = String::from_utf8_lossy(&canonical_bytes(&contract)).into_owned();
     assert!(written.contains(r#""parent_id": null"#), "{written}");
-    assert!(written.contains(r#""capabilities": []"#), "{written}");
     assert!(!written.contains("facade_budgets"), "{written}");
     Ok(())
 }

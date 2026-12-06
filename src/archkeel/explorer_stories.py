@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 """Store view-spec stories and check each step against the selected snapshot."""
 
-import ast
 import hashlib
 import json
 import os
@@ -16,6 +15,7 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 from .cli.core_output import write_new_at
+from .explorer_queries import query
 from .explorer_store import open_snapshot
 from .explorer_story_evidence import _Location, _relation
 from .explorer_story_external import _external, _ExternalRow
@@ -39,6 +39,7 @@ class _CheckedStep(TypedDict):
     status: str
     reason: str
     evidence: list[_Location]
+    calls: list[dict[str, object]]
 
 
 class _CheckedStory(TypedDict):
@@ -105,6 +106,8 @@ def _identity(db: sqlite3.Connection, root: Path) -> tuple[_StorySnapshot, dict[
     stored, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
     if Path(stored) != root.resolve():
         raise ValueError("snapshot belongs to another repository")
+    if coverage is None:
+        raise ValueError("stories are not available without collected evidence")
     identity = db.execute("SELECT source,contract FROM snapshot WHERE complete=1").fetchone()
     data: object = json.loads(coverage)
     if not isinstance(data, dict):
@@ -144,125 +147,77 @@ def _location(db: sqlite3.Connection, root: Path, reference: object) -> _Locatio
     return {"path": row[0], "line": row[1], "reference": reference}
 
 
-def _module(db: sqlite3.Connection, parent: str) -> tuple[str, str] | None:
-    seen: set[str] = set()
-    while parent and parent != "system" and parent not in seen and len(seen) < 32:
-        seen.add(parent)
-        row = db.execute("SELECT name,kind,parent FROM element WHERE id=?", (parent,)).fetchone()
-        if row is None:
-            break
-        if row[1] == "module":
-            return parent, str(row[0])
-        parent = row[2]
-    return None
-
-
-def _call_evidence(db: sqlite3.Connection, root: Path, source: str, target: str) -> list[_Location]:
+def _call_evidence(
+    db: sqlite3.Connection, root: Path, snapshot: Path, source: str, target: str
+) -> tuple[list[_Location], list[dict[str, object]]]:
     evidence: list[_Location] = []
-    for relation in db.execute(
-        "SELECT body FROM relation WHERE source=? AND target=? AND kind='call'", (source, target)
-    ):
-        data = _relation(relation[0])
-        if data.get("resolution") != "resolved":
-            continue
-        sites = [
-            _location(db, root, site.get("reference"))
-            for site in data.get("evidence", [])
-            if site.get("role") != "declaration"
-        ]
-        if sites and all(sites):
-            evidence.extend(site for site in sites if site is not None)
-    return evidence
-
-
-def _pipe_site(root: Path, site: _Location, transition: str) -> bool:
-    try:
-        source = root / site["path"]
-        if source.stat().st_size > 2_000_000:
-            return False
-        tree = ast.parse(source.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, SyntaxError):
-        return False
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or node.lineno != site["line"]:
-            continue
-        if not isinstance(node.func, ast.Attribute) or node.func.attr != "run":
-            continue
-        if not isinstance(node.func.value, ast.Name) or node.func.value.id != "subprocess":
-            continue
-        if transition == "process_request":
-            return any(
-                arg.arg == "input"
-                and not (isinstance(arg.value, ast.Constant) and arg.value.value is None)
-                for arg in node.keywords
-            )
-        return any(
-            arg.arg == "capture_output"
-            and isinstance(arg.value, ast.Constant)
-            and arg.value.value is True
-            for arg in node.keywords
+    calls: list[dict[str, object]] = []
+    cursor = ""
+    while True:
+        page = query(
+            snapshot,
+            root,
+            "relations",
+            {"element": source, "direction": "out", "kind": "call", "cursor": cursor, "limit": 200},
         )
-    return False
-
-
-def _process_evidence(
-    db: sqlite3.Connection, root: Path, function: str, transition: str
-) -> list[_Location]:
-    evidence: list[_Location] = []
-    for relation in db.execute(
-        "SELECT body FROM relation WHERE source=? AND kind='call'", (function,)
-    ):
-        data = _relation(relation[0])
-        if data.get("expression") != "subprocess.run":
-            continue
-        for item in data.get("evidence", []):
-            reference = item.get("reference")
-            if (site := _location(db, root, reference)) and _pipe_site(root, site, transition):
-                if _location(db, root, reference) is not None:
-                    evidence.append(site)
-    return evidence
+        items = page["items"]
+        if not isinstance(items, list):
+            raise ValueError("invalid shared relation page")
+        for relation in items:
+            if not isinstance(relation, dict):
+                raise ValueError("invalid shared call relation")
+            data = _relation(json.dumps(relation))
+            if data.get("target") != target or data.get("resolution") != "resolved":
+                continue
+            sites = [
+                _location(db, root, site.get("reference"))
+                for site in data.get("evidence", [])
+                if site.get("role") != "declaration"
+            ]
+            if sites and all(sites):
+                evidence.extend(site for site in sites if site is not None)
+                calls.append(relation)
+        next_cursor = page["next_cursor"]
+        if not isinstance(next_cursor, str):
+            break
+        cursor = next_cursor
+    return evidence, calls
 
 
 def _step_evidence(
     db: sqlite3.Connection,
     root: Path,
+    snapshot: Path,
     step: _Step,
     node: str | None,
     location: _Location | None,
     previous: str | None,
     first: bool,
-) -> tuple[str, str, list[_Location]]:
+) -> tuple[str, str, list[_Location], list[dict[str, object]]]:
     evidence: list[_Location] = []
+    calls: list[dict[str, object]] = []
     transition = step.get("transition", "call")
     status, reason = "unknown", "Definition or call evidence is unavailable."
     if node and location and previous is None and first:
-        status, reason = "proven", "The definition is present in the snapshot."
+        status, reason = "recorded", "The definition is present in the snapshot."
     elif step.get("claim"):
         status, reason = "claim", "The author claims this step."
     elif transition == "return" and node and location and previous:
-        evidence = _call_evidence(db, root, node, previous)
+        evidence, calls = _call_evidence(db, root, snapshot, node, previous)
         reason = (
             "The caller-to-callee call is recorded; the runtime return is not observed."
             if evidence
             else "The caller-to-callee call and runtime return are not verified."
         )
     elif transition in ("process_request", "process_response") and node and location and previous:
-        function = previous if transition == "process_request" else node
-        evidence = _process_evidence(db, root, function, transition)
-        reason = (
-            "The source passes subprocess input; the process target and runtime are unverified."
-            if evidence and transition == "process_request"
-            else "The source captures subprocess output; its target and runtime are unverified."
-            if evidence
-            else "The subprocess boundary and runtime are not fully resolved."
-        )
+        reason = "The snapshot does not record this subprocess boundary."
     elif step.get("kind") not in (None, "calls"):
         reason = "This relationship kind is not checked by the Explorer."
     elif node and location and previous and step.get("kind") in (None, "calls"):
-        evidence = _call_evidence(db, root, previous, node)
+        evidence, calls = _call_evidence(db, root, snapshot, previous, node)
         if evidence:
-            status, reason = "proven", "The snapshot records a resolved call."
-    return status, reason, evidence
+            status, reason = "resolved", "The snapshot records a resolved call."
+    return status, reason, evidence, calls
 
 
 def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec) -> _CheckedStory:
@@ -270,21 +225,42 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
     checked: list[_CheckedStep] = []
     previous = None
     for step in spec.get("steps", []):
-        rows = db.execute(
-            "SELECT id,parent,body FROM element "
-            "WHERE name=? AND kind IN ('function','method') LIMIT 2",
-            (step["node"],),
-        ).fetchall()
-        row = rows[0] if len(rows) == 1 else None
-        node: str | None = row[0] if row else None
-        body: object = json.loads(row[2]) if row else {}
-        if not isinstance(body, dict):
+        cursor = ""
+        matches: list[dict[str, object]] = []
+        while len(matches) < 2:
+            page = query(
+                snapshot, root, "search", {"text": step["node"], "cursor": cursor, "limit": 200}
+            )
+            items = page["items"]
+            if not isinstance(items, list):
+                raise ValueError("invalid shared search page")
+            matches.extend(
+                item
+                for item in items
+                if isinstance(item, dict)
+                and item.get("name") == step["node"]
+                and item.get("kind") in ("function", "method")
+            )
+            next_cursor = page["next_cursor"]
+            if not isinstance(next_cursor, str):
+                break
+            cursor = next_cursor
+        row = matches[0] if len(matches) == 1 else None
+        node = row.get("id") if row else None
+        parent = row.get("parent") if row else None
+        if node is not None and not isinstance(node, str):
             raise ValueError("invalid story definition in snapshot")
-        location = _location(db, root, body.get("source"))
-        module = _module(db, row[1]) if row else None
+        location = _location(db, root, row.get("source") if row else None)
+        module = (
+            query(snapshot, root, "containing_module", {"parent": parent})["module"]
+            if isinstance(parent, str)
+            else None
+        )
+        if module is not None and not isinstance(module, str):
+            raise ValueError("invalid story module in snapshot")
         transition = step.get("transition", "call")
-        status, reason, evidence = _step_evidence(
-            db, root, step, node, location, previous, not checked
+        status, reason, evidence, calls = _step_evidence(
+            db, root, snapshot, step, node, location, previous, not checked
         )
         checked.append(
             {
@@ -295,21 +271,14 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
                 "text_status": "claim",
                 "transition": transition,
                 "chapter": step.get("chapter"),
-                "external": _external(
-                    db,
-                    root,
-                    module[0] if module else None,
-                    node,
-                    step.get("external", []),
-                    location,
-                    lambda ref: _location(db, root, ref),
-                ),
-                "lane": module[1] if module else None,
+                "external": _external(step.get("external", [])),
+                "lane": module,
                 "function": step["node"].rsplit(".", 1)[-1],
                 "defined_at": location,
                 "status": status,
                 "reason": reason,
                 "evidence": evidence,
+                "calls": calls,
             }
         )
         previous = node if location else None

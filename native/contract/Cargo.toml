@@ -11,8 +11,13 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The core's scan tests count calls at the parser entry, including calls for mounts.
+test-parse-count = []
+
 # AD-359: the crate does not depend on archkeel-facts, so a Target id can never be a source id.
 [dependencies]
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

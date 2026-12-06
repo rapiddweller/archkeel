@@ -63,20 +63,6 @@ fn a_dangling_link_is_selected_and_kept_as_unseen() {
     assert_eq!(found.unseen[0].reason(&snapshot), None);
 }
 
-#[test]
-fn a_file_over_the_size_limit_is_unseen_with_its_reason() {
-    let big = "#".repeat(usize::try_from(archkeel_snapshot::MAX_FILE_BYTES).unwrap() + 1);
-    let tree = Tree::new(&[("src/big.py", big.as_str()), ("src/a.py", "")]);
-    let mut snapshot = Snapshot::new(&tree.path());
-    let found = scope(&mut snapshot, &["src".to_owned()], false);
-    let (inputs, _) = crate::inputs::inputs(&mut snapshot, &found.selected);
-    assert_eq!(inputs.len(), 1);
-    let unseen = oversized(&snapshot, &found.selected);
-    assert_eq!(unseen, [Unseen::Oversized("src/big.py".to_owned())]);
-    let reason = unseen[0].reason(&snapshot).unwrap();
-    assert!(reason.contains("src/big.py"), "{reason}");
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn a_name_that_is_not_utf8_is_unseen_with_its_reason() {

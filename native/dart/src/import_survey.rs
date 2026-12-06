@@ -26,7 +26,9 @@ pub(crate) mod uri;
 mod workspace;
 
 use archkeel_facts::envelope::{Coverage, Evidence, FileFact, Input, Target};
-use archkeel_facts::ids::{FactId, ModuleName};
+#[cfg(any(test, feature = "dump"))]
+use archkeel_facts::ids::FactId;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{GapFact, ImportFact, Record};
 use archkeel_snapshot::Snapshot;
@@ -37,7 +39,9 @@ use crate::pytext::is_blank;
 use crate::records::{discovery_gaps, file_evidence, inputs, parse_gaps};
 use crate::syntax::DirectiveKind;
 use index::{Index, Kind};
-use names::{GapName, Gaps, NamedGap, Place};
+#[cfg(any(test, feature = "dump"))]
+use names::NamedGap;
+use names::{GapName, Gaps, Place};
 
 #[cfg(test)]
 use budget::PARSE_BUDGET_BYTES;
@@ -71,21 +75,12 @@ pub(crate) struct Survey {
     /// Sorted by id.
     pub unknowns: Vec<Record<GapFact>>,
     /// The survey gaps of `unknowns` with their names, sorted by id.
-    #[cfg_attr(
-        not(any(test, feature = "dump")),
-        expect(dead_code, reason = "the survey tests read the gap names")
-    )]
+    #[cfg(any(test, feature = "dump"))]
     pub named: Vec<NamedGap>,
     /// The coverage of the survey, with its gaps.
     pub coverage: Coverage,
     /// Sorted by id.
     pub evidence: Vec<Evidence>,
-    /// The symbol records of the libraries and parts (AD-796), sorted by id.
-    pub symbols: Vec<Record<archkeel_facts::SymbolFact>>,
-    /// The call records of the sites (AD-796 S3), sorted by id.
-    pub calls: Vec<Record<archkeel_facts::CallFact>>,
-    /// The reference records of the sites (AD-796 S3), sorted by id.
-    pub references: Vec<Record<archkeel_facts::ReferenceFact>>,
 }
 
 /// The survey of `request`. An error is a refusal of the whole request, never a partial survey.
@@ -118,14 +113,9 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
     index.packages = map;
     let owners = parts::owners(&mut snapshot, &index, &mut gaps);
     let built = edges::edges(&mut snapshot, &index, &owners, &mut gaps);
+    parts::bind_runtime_owners(&mut gaps, &index, &owners);
     let files = file_facts(&index, &mut gaps);
     let inputs = with_config(inputs(&found), config, packages);
-    let collected = crate::symbol_survey::collect(request, &found, &index, &owners, &inputs)?;
-    for evidence in collected.evidence {
-        gaps.evidence
-            .entry(evidence.id.as_str().to_owned())
-            .or_insert(evidence);
-    }
     let parts: Vec<PartOwner> = owners
         .iter()
         .map(|(part, library)| PartOwner {
@@ -135,6 +125,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         })
         .collect();
     let unknowns: Vec<Record<GapFact>> = gaps.records.into_values().collect();
+    #[cfg(any(test, feature = "dump"))]
     let named = gaps
         .named
         .into_iter()
@@ -161,11 +152,9 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         imports: built.imports,
         targets: built.targets,
         unknowns,
+        #[cfg(any(test, feature = "dump"))]
         named,
         evidence: gaps.evidence.into_values().collect(),
-        symbols: collected.symbols,
-        calls: collected.calls,
-        references: collected.references,
     })
 }
 
@@ -190,10 +179,8 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
         .collect();
     let mut syntax = Vec::with_capacity(found.sources.len());
     let mut kinds = Vec::with_capacity(found.sources.len());
-    let mut isolate_loader = false;
     for source in &found.sources {
         if let Err(reason) = budget.charge(&source.content) {
-            isolate_loader = true;
             let message = format!("{reason}; it is not parsed");
             gaps.named(
                 GapName::ParseBudget,
@@ -205,29 +192,20 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
             continue;
         }
         let (parsed, loader, mirrors) = parser.directives(&source.content);
-        if let Some(span) = loader.as_ref() {
+        for operation in &loader {
             gaps.named(
                 GapName::Isolate,
-                Place::Span(source, span),
+                Place::Operation(source, operation),
                 "spawnUri can run another library",
             );
         }
-        if let Some(span) = mirrors.as_ref() {
+        for operation in &mirrors {
             gaps.named(
                 GapName::Mirrors,
-                Place::Span(source, span),
+                Place::Operation(source, operation),
                 "mirror access can reach code without an import",
             );
         }
-        isolate_loader |= mirrors.is_some() || parsed.first_error.is_some();
-        isolate_loader |= parsed.directives.iter().any(|directive| {
-            directive
-                .target
-                .as_deref()
-                .into_iter()
-                .chain(directive.alternatives.iter().map(|(_, uri)| uri.as_str()))
-                .any(|uri| uri.eq_ignore_ascii_case("dart:mirrors"))
-        });
         for (span, kind, message) in parse_gaps(&parsed) {
             if kind == archkeel_facts::vocab::ExceptionName::DirectiveError {
                 gaps.named(GapName::UriNotLiteral, Place::Span(source, span), message);
@@ -268,7 +246,6 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
             .collect(),
         syntax,
         kinds,
-        isolate_loader,
         packages: package_map::PackageMap::default(),
     })
 }

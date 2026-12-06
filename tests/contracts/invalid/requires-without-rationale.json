@@ -4,7 +4,6 @@
     {
       "id": "COMP-CLI",
       "label": "cli",
-      "role": "component",
       "packages": ["sample.cli"],
       "responsibilities": [],
       "forbidden_responsibilities": [],

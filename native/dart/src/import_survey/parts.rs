@@ -8,12 +8,43 @@
 
 use std::collections::BTreeMap;
 
+use archkeel_facts::GapFact;
 use archkeel_snapshot::Snapshot;
 
 use super::index::{Index, Kind, Located, Owners};
-use super::names::{GapName, Gaps, Place};
+use super::names::{module_effect, GapName, Gaps, Place};
 use super::uri::{generated, Uri};
 use crate::syntax::{Directive, DirectiveKind};
+
+/// A part has a physical site, but its runtime effect belongs to its library.
+pub(crate) fn bind_runtime_owners(gaps: &mut Gaps, index: &Index<'_>, owners: &Owners) {
+    for record in gaps.records.values_mut() {
+        let GapFact::ExceptionGap { data, .. } = &mut record.data else {
+            continue;
+        };
+        let Some(site) = &mut data.runtime_site else {
+            continue;
+        };
+        let owner = index
+            .by_rel
+            .get(site.path.as_str())
+            .and_then(|at| match index.kinds[*at] {
+                Kind::Library => Some(*at),
+                Kind::Part => owners.get(at).copied(),
+                Kind::Unknown => None,
+            });
+        if let Some(owner) = owner {
+            let module = &index.sources[owner].module;
+            site.caller.clone_from(module);
+            data.effect = Some(module_effect(module));
+        } else {
+            data.runtime_site = None;
+            data.runtime_site_kind = None;
+            data.runtime_hazard = false;
+            data.window_inventory_incomplete = true;
+        }
+    }
+}
 
 /// The owner of each part that has one. The claims of the libraries are read first.
 pub(crate) fn owners(snapshot: &mut Snapshot, index: &Index<'_>, gaps: &mut Gaps) -> Owners {

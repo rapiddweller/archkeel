@@ -10,9 +10,70 @@ use std::io::Read;
 use std::path::Path;
 
 use flate2::read::ZlibDecoder;
+use serde_json::Value;
 
 use super::*;
 use crate::repository::tests::scratch;
+
+#[test]
+fn each_collector_profile_names_its_language() {
+    use archkeel_facts::language::Language;
+    assert_eq!(language(Profile::Python), Language::Python);
+    assert_eq!(language(Profile::Dart), Language::Dart);
+    assert_eq!(language(Profile::TypeScript), Language::TypeScript);
+    assert_eq!(language(Profile::Rust), Language::Rust);
+}
+
+#[test]
+fn request_version_and_test_scope_match_the_profile() {
+    let snapshot = Snapshot {
+        root: "/repo".to_owned(),
+        git_head: "fixture".to_owned(),
+        dirty: Dirty::Known(false),
+    };
+    for profile in [
+        Profile::Python,
+        Profile::Dart,
+        Profile::Rust,
+        Profile::TypeScript,
+    ] {
+        for excluded in [false, true] {
+            let config = config::Config {
+                profile,
+                roots: vec!["src".to_owned()],
+                namespace: "app".to_owned(),
+                contract: Some("contract.json".to_owned()),
+                tsconfig: "tsconfig.json".to_owned(),
+                bundler: false,
+                assembly_manifest: None,
+                assembly_page: None,
+                exclude_test_sources: excluded,
+                python: None,
+                import_roots_ambiguous: false,
+                rust_type_reach: false,
+            };
+            let request = serde_json::to_value(request(snapshot.clone(), &config)).unwrap();
+            if profile == Profile::Python {
+                assert_eq!(
+                    request["resolver"],
+                    serde_json::json!({"language": "python", "phase": "imports"})
+                );
+            }
+            let expected = match (profile, excluded) {
+                (Profile::Python, _) => "10.0.0",
+                (_, true) => "9.0.0",
+                (_, false) => "8.0.0",
+            };
+            assert_eq!(request["protocol_version"], expected);
+            let scope = request["scope"].get("exclude_test_sources");
+            if profile == Profile::Python || excluded {
+                assert_eq!(scope, Some(&Value::Bool(excluded)));
+            } else {
+                assert!(scope.is_none());
+            }
+        }
+    }
+}
 
 /// The TypeScript fixtures of the repository with a scan configuration.
 const FIXTURES: [&str; 4] = [
@@ -79,39 +140,63 @@ pub(super) fn identity(root: &str) -> Identity<'_> {
     }
 }
 
+pub(super) fn scan(identity: &Identity<'_>, budget: u64) -> Result<Scanned, Refusal> {
+    scan_with_options(identity, budget, None::<&fn() -> Duration>, false)
+}
+
+fn scan_with_options(
+    identity: &Identity<'_>,
+    budget: u64,
+    clock: Option<&impl Fn() -> Duration>,
+    explorer: bool,
+) -> Result<Scanned, Refusal> {
+    LanguagePrepared::prepare(identity, Some(budget), clock, explorer)
+        .map_err(|error| match error {
+            PrepareError::Input(refusal) | PrepareError::Configuration { refusal, .. } => refusal,
+        })?
+        .collect(clock, explorer)
+}
+
 fn refusal(root: &Path) -> Refusal {
     scan(&identity(root.to_str().unwrap()), 1 << 26)
         .err()
         .expect("the scan is refused")
 }
 
-/// The reply of the producer of the binary (`reply`), decoded, as JSON bytes.
-pub(super) fn binary_bytes(request: &[u8]) -> Vec<u8> {
-    let wire = public_output(crate::worker::Worker::TypeScript, request);
+/// The byte entry scans the source. It does not ask for the linked page inventory.
+pub(super) fn check_typescript_source_facts(
+    request: &[u8],
+    reply: &archkeel_facts::envelope::Reply,
+) {
+    let request: Request = serde_json::from_slice(request).unwrap();
+    request.validate().unwrap();
+    let request = request.typescript().unwrap();
+    let mut wire = Vec::new();
+    archkeel_typescript_collector::reply(
+        &request,
+        archkeel_typescript_collector::provenance(),
+        archkeel_facts::protocol::reply_version(request.protocol_version),
+        &mut wire,
+    )
+    .unwrap();
     let mut plain = Vec::new();
     ZlibDecoder::new(wire.as_slice())
         .read_to_end(&mut plain)
         .unwrap();
-    let reply: archkeel_facts::envelope::Reply = serde_json::from_slice(&plain).unwrap();
-    serde_json::to_vec(&reply).unwrap()
-}
-
-pub(super) fn public_output(worker: crate::worker::Worker, request: &[u8]) -> Vec<u8> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let mut child = Command::new(crate::worker::executable(&worker).unwrap())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(request).unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(out.status.success());
-    out.stdout
+    let archived: archkeel_facts::envelope::Reply = serde_json::from_slice(&plain).unwrap();
+    assert!(archived.facts.page_loads.is_none());
+    assert!(archived.facts.coverage.scope_states.is_none());
+    let mut source = reply.clone();
+    assert!(source.facts.page_loads.take().is_some());
+    assert!(source.facts.coverage.scope_states.take().is_some());
+    assert_eq!(
+        serde_json::to_vec(&archived).unwrap(),
+        serde_json::to_vec(&source).unwrap(),
+    );
 }
 
 #[test]
-fn each_fixture_scans_in_the_worker_and_equals_the_public_reply() {
+fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
     for fixture in FIXTURES {
         let root = repository(fixture);
         let text = root.to_str().unwrap();
@@ -119,18 +204,88 @@ fn each_fixture_scans_in_the_worker_and_equals_the_public_reply() {
             .map_err(|refusal| format!("{fixture}: {refusal}"))
             .unwrap();
         assert_eq!(scanned.profile, Profile::TypeScript);
-        assert_eq!(scanned.request["snapshot"]["root"], text);
-        assert_eq!(scanned.request["resolver"]["language"], "typescript");
+        assert_eq!(scanned.request.snapshot.root, text);
+        assert!(matches!(scanned.request.resolver, Resolver::TypeScript(_)));
         let bytes = serde_json::to_vec(&scanned.request).unwrap();
-        let typed = serde_json::to_vec(&reply_of(scanned.profile, &bytes).unwrap()).unwrap();
-        assert_eq!(typed, binary_bytes(&bytes), "{fixture}");
-        assert_eq!(
-            serde_json::to_vec(scanned.reply.reply()).unwrap(),
-            typed,
-            "{fixture}: the store keeps the typed reply as it is"
-        );
-        assert!(!scanned.contract.1.is_empty());
+        check_typescript_source_facts(&bytes, scanned.reply.reply());
+        assert!(scanned.reply.reply().facts.profile_limits.is_some());
+        assert!(scanned.reply.reply().facts.scope_premise.is_some());
+        assert!(!scanned.contract.as_ref().unwrap().1.is_empty());
     }
+}
+
+#[test]
+fn language_reply_must_name_and_stay_within_the_requested_scope() {
+    let root = repository("H-typescript");
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let request = scanned.request;
+    let reply = scanned.reply.reply().clone();
+    let mut alternate = reply.clone();
+    alternate.facts.source.scope = vec!["other/**".to_owned()];
+    let error = Prepared::new(request.clone())
+        .collect(
+            None::<&fn() -> Duration>,
+            move |_| Ok(alternate),
+            |_| Ok(()),
+        )
+        .err()
+        .expect("another scope must be refused");
+    assert!(error.reason.contains("scope"));
+    let mut resolution = reply.clone();
+    let mut input = resolution.facts.inputs[0].clone();
+    input.path = "outside-resolution.json".to_owned();
+    input.role = archkeel_facts::envelope::Role::Resolution;
+    resolution.facts.inputs.push(input);
+    let mut site = resolution.facts.evidence[0].clone();
+    site.id = archkeel_facts::ids::EvidenceId::new("EVD-outside-resolution");
+    site.file = "outside-resolution.json".to_owned();
+    resolution.facts.evidence.push(site);
+    Prepared::new(request.clone())
+        .collect(
+            None::<&fn() -> Duration>,
+            move |_| Ok(resolution),
+            |_| Ok(()),
+        )
+        .expect("language resolution evidence outside the roots remains valid");
+    let mut outside = reply;
+    outside
+        .facts
+        .coverage
+        .selected_files
+        .push("other/file.ts".to_owned());
+    let error = Prepared::new(request)
+        .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
+        .err()
+        .expect("an outside selected file must be refused");
+    assert!(error.reason.contains("scope"));
+}
+
+#[test]
+fn discovery_collects_when_the_configured_contract_is_missing() {
+    use archkeel_facts::envelope::CollectionState;
+
+    let root = repository("H-typescript");
+    let config = root.join("archkeel.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(
+        &config,
+        text.replace("architecture-contract.json", "absent.json"),
+    )
+    .unwrap();
+    let input = identity(root.to_str().unwrap());
+    let clock = None::<&fn() -> Duration>;
+    assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
+    let scanned = LanguagePrepared::prepare(&input, None, clock, true)
+        .unwrap()
+        .collect(clock, true)
+        .unwrap();
+    assert!(scanned.contract.is_none());
+    let facts = &scanned.reply.reply().facts;
+    assert!(!facts.files.is_empty());
+    assert_eq!(
+        facts.coverage.scope_states.unwrap().source_calls,
+        CollectionState::Unsupported,
+    );
 }
 
 #[test]
@@ -210,14 +365,10 @@ fn a_build_with_a_test_feature_and_a_panic_of_the_collector_are_refusals() {
     assert_eq!(built(&[]), Ok(()));
     assert_eq!(built(&["dump"]).unwrap_err().part, "build");
     let planted: Option<u8> = std::hint::black_box(None);
-    let panicked = run::isolated(move || planted.expect("planted"));
-    assert_eq!(
-        panicked,
-        Err(refused(
-            "collector",
-            "the collector stopped with a panic: planted"
-        ))
-    );
+    let refusal = run::isolated(move || planted.expect("planted")).unwrap_err();
+    assert_eq!(refusal.part, "collector");
+    assert_eq!(refusal.kind, RefusalKind::Unsupported);
+    assert!(!refusal.reason.contains("planted"));
 }
 
 #[test]
@@ -264,7 +415,7 @@ fn a_contract_over_its_budget_is_refused() {
 }
 
 #[test]
-fn the_profile_selects_its_strict_decoder_and_refuses_unlinked_collectors() {
+fn the_profile_refuses_a_request_for_another_resolver() {
     let root = repository("H-typescript");
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let request = serde_json::to_vec(&scanned.request).unwrap();
@@ -299,51 +450,41 @@ fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_col
     }
 }
 
-// AD-1119: the Explorer leaves test sources out of a Python or TypeScript scan unless the config
-// states the scope. `validate` and `report` keep the tests.
-fn test_scope(root: &Path, explorer: bool) -> serde_json::Value {
-    let text = root.to_str().unwrap();
-    let scanned = scan_with_options(
-        &identity(text),
-        1 << 26,
-        None::<&fn() -> Duration>,
-        explorer,
-    )
-    .unwrap();
-    scanned.request["scope"]["exclude_test_sources"].clone()
-}
-
 #[test]
-fn the_explorer_excludes_test_sources_by_default_and_the_config_decides_otherwise() {
+fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_flag() {
     let root = repository("H-typescript");
-    assert_eq!(test_scope(&root, false), serde_json::Value::Null);
-    assert_eq!(test_scope(&root, true), serde_json::Value::Bool(true));
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();
-    fs::write(&config, format!("{text}exclude_test_sources = false\n")).unwrap();
-    commit(&root);
-    assert_eq!(test_scope(&root, true), serde_json::Value::Null);
-    fs::write(&config, format!("{text}exclude_test_sources = true\n")).unwrap();
-    commit(&root);
-    assert_eq!(test_scope(&root, false), serde_json::Value::Bool(true));
-    // A removed file with an implicit scope holds the verdict; a stated scope does not (AD-1119).
-    fs::write(&config, &text).unwrap();
     fs::write(root.join("src/x.test.ts"), "export const x = 1;\n").unwrap();
     commit(&root);
-    let hold = |explorer| {
-        let text = root.to_str().unwrap();
-        scan_with_options(
-            &identity(text),
-            1 << 26,
-            None::<&fn() -> Duration>,
-            explorer,
-        )
-        .unwrap()
-        .test_scope_hold()
-    };
-    assert!(hold(true).is_some_and(|why| why.contains("src/x.test.ts")));
-    assert!(hold(false).is_none());
-    fs::write(&config, format!("{text}exclude_test_sources = true\n")).unwrap();
-    commit(&root);
-    assert!(hold(true).is_none());
+    for (setting, expected) in [(None, None), (Some(false), None), (Some(true), Some(true))] {
+        if let Some(excluded) = setting {
+            fs::write(
+                &config,
+                format!("{text}exclude_test_sources = {excluded}\n"),
+            )
+            .unwrap();
+            commit(&root);
+        }
+        let scans: Vec<_> = [false, true]
+            .into_iter()
+            .map(|explorer| {
+                scan_with_options(
+                    &identity(root.to_str().unwrap()),
+                    1 << 26,
+                    None::<&fn() -> Duration>,
+                    explorer,
+                )
+                .unwrap()
+            })
+            .collect();
+        for scanned in &scans {
+            assert_eq!(scanned.request.scope.exclude_test_sources, expected);
+            assert!(scanned.test_scope_hold().is_none());
+        }
+        assert_eq!(
+            scans[0].reply.reply().facts.coverage.selected_files,
+            scans[1].reply.reply().facts.coverage.selected_files
+        );
+    }
 }

@@ -9,36 +9,10 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, case_root
-from rust_repository import repository
 from test_cli_core_inside_trees import tree
 from test_cli_core_only_scan import command
 
 from archkeel.cli.core_frame import CoreError, read_frame
-
-
-def test_small_rust_topology(release_core: Path, tmp_path: Path) -> None:
-    root = repository(tmp_path / "project", release_core)
-    done = command(release_core, root, "--json", "--topology", verb="report")
-    assert done.returncode == 0, done.stdout + done.stderr
-    topology = json.loads(done.stdout)["frame"]["topology"]
-    assert topology["version"] == 1 and topology["complete"]
-    assert [(c["id"], c["name"], c["parent"]) for c in topology["components"]] == [
-        ("COMP-APP", "app", None),
-        ("COMP-BASE", "base", None),
-    ]
-    assert [(m["path"], m["component"]) for m in topology["modules"]] == [
-        ("crates/app/Cargo.toml", "COMP-APP"),
-        ("crates/app/src/lib.rs", "COMP-APP"),
-        ("crates/base/Cargo.toml", "COMP-BASE"),
-        ("crates/base/src/lib.rs", "COMP-BASE"),
-    ]
-    assert [(e["source"], e["target"], e["resolution"], e["count"]) for e in topology["edges"]] == [
-        ("native.app", "native.base_crate", "resolved", 1),
-        ("native.app.cargo_toml", "native.base_crate", "resolved", 1),
-    ]
-    assert [(e["source"], e["target"], e["count"]) for e in topology["component_edges"]] == [
-        ("COMP-APP", "COMP-BASE", 2)
-    ]
 
 
 def test_small_typescript_topology_links_the_existing_fail(release_core: Path) -> None:
@@ -213,7 +187,6 @@ def planned_owner(root: Path, document: dict) -> None:
         {
             "id": "COMP-P",
             "label": "p",
-            "role": "component",
             "lifecycle": "planned",
             "packages": [],
             "planned": ["app.src.p"],

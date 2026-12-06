@@ -6,9 +6,41 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
 from explorer_support import browser
+from studio_dataset import READY, open_story
 
 from archkeel.cli import core_explorer_http
+from archkeel.explorer_queries import populate, query
+from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
+
+def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
+    return {
+        "snapshot": "story-fixture",
+        "parent": "system",
+        "view": "components",
+        "coverage": {},
+        "items": items,
+        "groups": [],
+        "scope_chain": [],
+        "stubs": [],
+        "edges": [],
+        "scope_counts": {
+            "internal": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "boundary": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "external": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            "untargeted": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+        },
+        "total": len(items),
+        "next_cursor": None,
+        "group_total": 0,
+        "stub_total": 0,
+        "edge_total": 0,
+        "scope_complete": True,
+    }
 
 
 def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatch) -> None:
@@ -51,16 +83,9 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args: {
-            "coverage": {},
-            "items": [],
-            "groups": [],
-            "edges": [],
-            "total": 0,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        },
+        lambda *args, **options: (
+            _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
+        ),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -73,7 +98,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
                     )
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     page.wait("document.querySelector('#story:enabled') !== null")
-                    page.evaluate("document.getElementById('story').click()")
+                    open_story(page)
                     page.wait("document.querySelector('.story-library button') !== null")
                     page.evaluate("document.querySelector('.story-library button').click()")
                     page.wait("document.querySelectorAll('.story-node').length === 2")
@@ -182,28 +207,62 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
 
 
 def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch) -> None:
+    source = "#" + "x" * 4095
+    (tmp_path / "app.py").write_text(source + "!\ndef first():\n")
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [{"name": "app", "component": None, "path": "app.py"}],
+        "edges": [],
+    }
+    snapshot = tmp_path / "snapshot.sqlite"
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    reference = query(snapshot, tmp_path, "children", {})["items"][0]["source"]
     story = {
         "id": "example",
         "title": "Example",
+        "chapters": [],
+        "coverage": {},
         "steps": [
             {
                 "node": "app.first",
                 "status": "proven",
-                "defined_at": {"path": "app.py", "line": 3, "reference": "source-id"},
+                "defined_at": {"path": "app.py", "line": 1, "reference": reference},
             }
         ],
     }
-    valid = {"path": "app.py", "start": 2, "line": 3, "lines": ["", "def first():"]}
-    replies = iter([dict(valid, lines=[42]), valid])
+    reply_fields = iter(
+        [
+            {"lines": [42]},
+            {"truncated_lines": [3]},
+            {"truncated_lines": None},
+            {"start": 2},
+            {"lines": ["x"] * 33},
+            {"truncated_lines": [1, 1]},
+            None,
+        ]
+    )
 
-    def query(_path, _root, operation, arguments):
+    def source_reply(path, root, operation, arguments):
+        if operation == "overview":
+            return query(path, root, operation, arguments)
         assert operation == "source"
-        assert arguments["reference"] == "source-id"
-        return next(replies)
+        assert arguments["reference"] == reference
+        reply = query(path, root, operation, arguments)
+        fields = next(reply_fields, {})
+        if fields is None:
+            del reply["truncated_lines"]
+            return reply
+        return reply | fields
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
-    monkeypatch.setattr(core_explorer_http, "query", query)
-    with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
+    monkeypatch.setattr(core_explorer_http, "query", source_reply)
+    with core_explorer_http._ExplorerServer(snapshot, tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -211,22 +270,48 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
                     page.send(
                         "Page.navigate", url=f"http://127.0.0.1:{server.server_port}/?story=example"
                     )
-                    link = "document.querySelector('#details button[title=\"app.py:3\"]')"
+                    link = "document.querySelector('#details button[title=\"app.py:1\"]')"
                     page.wait(link + " !== null")
-                    page.evaluate(link + ".click()")
-                    page.wait(
+                    invalid = (
                         "document.getElementById('notice').textContent === 'Invalid source reply.'"
                     )
-                    assert page.evaluate("document.querySelector('.story-board') !== null")
+                    for _ in range(6):
+                        page.evaluate("document.getElementById('notice').replaceChildren()")
+                        page.evaluate(link + ".click()")
+                        page.wait(invalid)
+                        assert page.evaluate("document.querySelector('.story-board') !== null")
                     page.evaluate(link + ".click()")
-                    page.wait("document.querySelector('.source .marked') !== null")
-                    assert page.evaluate(
-                        "document.querySelector('.source .marked').textContent"
-                    ) == ("   3  def first():")
-                    page.evaluate(
+                    page.wait(
+                        "document.querySelector('.source .unknown')?.textContent"
+                        " === 'Source truncation is unknown.'"
+                    )
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked').textContent")
+                        == "   1  " + source
+                    )
+                    back = (
                         "[...document.querySelectorAll('#details button')]"
                         ".find(button => button.textContent === 'Back to Story').click()"
                     )
+                    page.evaluate(back)
+                    page.wait(link + " !== null")
+                    page.evaluate(link + ".click()")
+                    page.wait("document.querySelector('.source .marked') !== null")
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked').textContent")
+                        == "   1  [Line truncated]  " + source
+                    )
+                    assert page.evaluate("""(() => {
+                      const pre = document.querySelector('.source pre');
+                      const marker = pre.querySelector('.marked span');
+                      return marker.getBoundingClientRect().right
+                        <= pre.getBoundingClientRect().right;
+                    })()""")
+                    assert (
+                        page.evaluate("document.querySelector('.source .marked + div').textContent")
+                        == "   2  def first():"
+                    )
+                    page.evaluate(back)
                     page.wait("document.querySelector('.story-board') !== null")
             finally:
                 server.shutdown()
@@ -242,17 +327,10 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
             raise ValueError("story storage unavailable")
         return [{"id": "example", "title": "Example"}]
 
-    def query(path, root, operation, args):
-        return {
-            "coverage": {},
-            "items": [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}],
-            "groups": [],
-            "edges": [],
-            "total": 1,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        }
+    def query(path, root, operation, args, **options):
+        if operation == "overview":
+            return {"artifact": {"kind": "verification"}}
+        return _map_reply([{"id": "part", "name": "Part", "kind": "component", "parent": "system"}])
 
     monkeypatch.setattr(core_explorer_http, "list_stories", stories)
     monkeypatch.setattr(core_explorer_http, "query", query)
@@ -262,18 +340,20 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
             try:
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('.map-plane') !== null")
-                    page.evaluate("document.getElementById('story').click()")
-                    page.wait("document.querySelector('#notice button') !== null")
+                    page.wait(READY)
+                    open_story(page)
+                    page.wait("document.querySelector('#story-startup-error button') !== null")
                     assert "story storage unavailable" in page.evaluate(
-                        "document.getElementById('notice').innerText"
+                        "document.getElementById('story-startup-error').innerText"
                     )
-                    assert page.evaluate("document.querySelector('.map-plane') !== null")
+                    assert page.evaluate(
+                        "document.querySelector('.studio-whiteboard').checkVisibility()"
+                    )
                     assert (
-                        page.evaluate("document.getElementById('map').getAttribute('aria-pressed')")
+                        page.evaluate("document.getElementById('mode-explore').ariaPressed")
                         == "true"
                     )
-                    page.evaluate("document.querySelector('#notice button').click()")
+                    page.evaluate("document.querySelector('#story-startup-error button').click()")
                     page.wait("document.querySelector('.story-library button') !== null")
                     assert (
                         page.evaluate(
@@ -304,16 +384,9 @@ def test_late_story_response_does_not_replace_newer_architecture(
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args: {
-            "coverage": {},
-            "items": [],
-            "groups": [],
-            "edges": [],
-            "total": 0,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        },
+        lambda *args, **options: (
+            _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
+        ),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -321,17 +394,15 @@ def test_late_story_response_does_not_replace_newer_architecture(
             try:
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait(
-                        "document.getElementById('map').getAttribute('aria-pressed') === 'true'"
-                    )
-                    page.evaluate("document.getElementById('story').click()")
+                    page.wait("document.getElementById('mode-explore').ariaPressed === 'true'")
+                    open_story(page)
                     assert entered.wait(3)
-                    page.evaluate("document.getElementById('map').click()")
+                    page.evaluate("document.getElementById('mode-explore').click()")
                     release.set()
                     assert finished.wait(3)
                     page.evaluate("new Promise(resolve => setTimeout(resolve, 100))")
                     assert (
-                        page.evaluate("document.getElementById('map').getAttribute('aria-pressed')")
+                        page.evaluate("document.getElementById('mode-explore').ariaPressed")
                         == "true"
                     )
                     assert page.evaluate("document.querySelector('.story-library') === null")
@@ -351,19 +422,14 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
         "steps": [{"node": "app.first", "lane": "app", "function": "first", "status": "claim"}],
     }
 
-    def query(path, root, operation, args):
-        return {
-            "coverage": {},
-            "items": [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}]
+    def query(path, root, operation, args, **options):
+        if operation == "overview":
+            return {"artifact": {"kind": "verification"}}
+        return _map_reply(
+            [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}]
             if operation == "map"
-            else [],
-            "groups": [],
-            "edges": [],
-            "total": 1,
-            "next_cursor": None,
-            "edge_total": 0,
-            "edges_truncated": False,
-        }
+            else []
+        )
 
     def draft(root, snapshot, prompt, element, story_id, *, confirm):
         sent.append((prompt, element, story_id))
@@ -381,10 +447,13 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
             try:
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('[data-element=part]') !== null")
-                    page.evaluate("document.querySelector('[data-element=part]').click()")
-                    page.wait("document.querySelector('#details h2')?.textContent === 'Part'")
-                    page.evaluate("document.getElementById('story').click()")
+                    node = "document.querySelector('.react-flow__node[data-id=part]')"
+                    page.wait(node + " !== null")
+                    page.evaluate(node + ".click()")
+                    page.wait(
+                        "document.querySelector('#selection-details h2')?.textContent === 'Part'"
+                    )
+                    open_story(page)
                     page.wait("document.querySelector('.story-library button') !== null")
                     page.evaluate("document.querySelector('.story-library button').click()")
                     page.wait("document.querySelector('.story-node') !== null")
@@ -400,16 +469,11 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
                         "document.querySelector('#details [role=status]').textContent"
                         " === 'captured'"
                     )
-                    page.evaluate("document.getElementById('map').click()")
-                    page.wait("document.querySelector('[data-element=part]') !== null")
-                    assert (
-                        page.evaluate(
-                            "document.querySelector('[data-element=part]').getAttribute('aria-pressed')"
-                        )
-                        == "false"
-                    )
-                    page.evaluate("document.getElementById('story').click()")
-                    page.wait("document.querySelector('.story-library button') !== null")
+                    page.evaluate("document.getElementById('mode-explore').click()")
+                    page.wait(node + " !== null && " + READY)
+                    assert page.evaluate("!" + node + ".classList.contains('selected')")
+                    open_story(page)
+                    page.wait("document.querySelector('.story-library button')?.checkVisibility()")
                     assert "Draft a story" in page.evaluate(
                         "document.querySelector('#details summary').textContent"
                     )

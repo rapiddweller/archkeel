@@ -5,7 +5,9 @@
 //! The data of the calls, references and bindings sections.
 
 use crate::ids::{EvidenceId, FactId, ModuleName};
-use crate::nested::{CallArgument, CallBinding, Construction, GuardedEffect, ResultBinding};
+use crate::nested::{
+    CallArgument, CallBinding, Construction, GuardedEffect, ResultBinding, WrittenCallTarget,
+};
 use crate::nullable::{Literal, Nullable};
 use crate::vocab::{ExpressionKind, ReferenceContext, Role, Status, TransferKind, Use};
 
@@ -44,6 +46,10 @@ facts_data! {
         [read skip] target_evidence_ids: Option<Vec<EvidenceId>>,
         /// The qualified names that it resolves to.
         [read] targets: Vec<String>,
+        /// The exact target of the written operation when the producer proves it.
+        #[serde(deserialize_with = "crate::envelope::present")]
+        #[schemars(with = "WrittenCallTarget")]
+        [read skip] written_target: Option<WrittenCallTarget>,
     }
 }
 
@@ -73,6 +79,7 @@ impl CallData {
             status,
             target_evidence_ids: None,
             targets,
+            written_target: None,
         }
     }
 }

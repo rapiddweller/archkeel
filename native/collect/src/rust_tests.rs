@@ -8,8 +8,15 @@ use std::fs;
 use std::path::Path;
 
 use super::*;
-use crate::tests::{commit, copy, identity};
-use archkeel_facts::envelope::LimitSupport;
+use crate::tests::{commit, copy, identity, scan};
+use archkeel_facts::envelope::{CollectionState, LimitSupport};
+use serde_json::Value;
+
+#[path = "rust_signature_tests.rs"]
+mod signatures;
+
+#[path = "rust_witness_tests.rs"]
+mod witnesses;
 
 pub(super) fn repository() -> crate::repository::tests::Scratch {
     let root = crate::repository::tests::scratch("rust");
@@ -27,16 +34,28 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
 }
 
 pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
-    let bytes = crate::tests::public_output(crate::worker::Worker::Rust, request);
+    let request: Request = serde_json::from_slice(request).unwrap();
+    request.validate().unwrap();
+    let request = request.rust().unwrap();
+    let bytes = run::isolated(move || {
+        archkeel_rust_collector::encoded_reply(
+            &request,
+            archkeel_rust_collector::provenance(),
+            archkeel_facts::protocol::reply_version(request.protocol_version),
+        )
+    })
+    .unwrap()
+    .unwrap();
     archkeel_store::ingest_reply(&bytes, 1 << 30).unwrap()
 }
 
 fn equal(request: &[u8]) {
     let binary = public_reply(request);
     let linked = run::collect(Profile::Rust, request).unwrap();
-    // AD-604: only the linked reply states its routes (as the Python survey of AD-504); each
-    // record and every other fact of both doors is the same.
+    // Linked-only route and scope states have no archive witness; all other facts remain equal.
     let mut stated = linked.reply().clone();
+    let states = stated.facts.coverage.scope_states.take().unwrap();
+    assert_eq!(states.source, CollectionState::Complete);
     let limits = stated.facts.profile_limits.take().unwrap();
     assert_eq!(limits.interface_boundary, LimitSupport::Supported);
     assert_eq!(limits.dependency_symbols, LimitSupport::Supported);
@@ -60,9 +79,169 @@ fn the_rust_fixtures_use_the_same_validated_facts_and_request() {
         }
         let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
         assert_eq!(scanned.profile, Profile::Rust);
-        assert_eq!(scanned.request["resolver"], json!({"language": "rust"}));
+        assert!(matches!(scanned.request.resolver, Resolver::Rust(_)));
         equal(&serde_json::to_vec(&scanned.request).unwrap());
     }
+}
+
+#[test]
+fn a_saved_rust_reply_keeps_its_written_inventory_without_live_authority() {
+    let root = repository();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let live = &scanned.reply;
+    assert!(live.linked());
+    let written = live.reply().facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+
+    let bytes = archkeel_store::save_reply(live).unwrap();
+    let saved = archkeel_store::ingest_reply(&bytes, 1 << 26).unwrap();
+    assert!(!saved.linked());
+    assert_eq!(saved.reply().facts.written_sites.as_ref(), Some(written));
+    assert_eq!(
+        saved.reply().facts.scope_premise,
+        live.reply().facts.scope_premise
+    );
+    assert_eq!(
+        saved.reply().protocol_version,
+        archkeel_facts::envelope::ProtocolVersion::V14
+    );
+}
+
+#[test]
+fn reads_a_version_12_archive_written_by_the_previous_tool() {
+    use archkeel_facts::envelope::ProtocolVersion;
+    use archkeel_facts::vocab::Status;
+    use archkeel_facts::{CommonData, Section};
+
+    // The Rust collector and Store writer at ec7c2c372 captured functions, methods, and calls.
+    let bytes = include_bytes!("../tests/fixtures/rust-v12.zlib");
+    let saved = archkeel_store::ingest_reply(bytes, 1 << 26).unwrap();
+    assert!(!saved.linked());
+    let reply = saved.reply();
+    assert_eq!(reply.protocol_version, ProtocolVersion::V12);
+    run::check(&reply.facts).unwrap();
+    assert!(reply.facts.written_sites.is_some());
+    assert!(reply.facts.scope_premise.is_some());
+    let calls = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| match section {
+            Section::Calls(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(calls.len(), 4);
+    assert!(calls
+        .iter()
+        .any(|row| row.data.data().status == Status::Resolved));
+    assert!(calls
+        .iter()
+        .all(|row| row.data.data().written_target.is_none()));
+}
+
+#[test]
+fn rust_archive_reads_current_replies_and_rejects_a_damaged_inventory() {
+    use std::io::Read;
+
+    let root = repository();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let live = &scanned.reply;
+    let compressed = |value: &Value| {
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        serde_json::to_writer(&mut encoder, value).unwrap();
+        encoder.finish().unwrap()
+    };
+    let legacy = serde_json::to_value(live.reply()).unwrap();
+    let old = archkeel_store::ingest_reply(&compressed(&legacy), 1 << 26).unwrap();
+    assert!(!old.linked());
+    assert!(old.reply().facts.written_sites.is_none());
+
+    let saved = archkeel_store::save_reply(live).unwrap();
+    let mut json = String::new();
+    flate2::read::ZlibDecoder::new(saved.as_slice())
+        .read_to_string(&mut json)
+        .unwrap();
+    let mut damaged: Value = serde_json::from_str(&json).unwrap();
+    let mut missing = damaged.clone();
+    missing["facts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("written_sites");
+    missing["facts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("scope_premise");
+    let missing = archkeel_store::ingest_reply(&compressed(&missing), 1 << 26).unwrap();
+    assert!(!missing.linked());
+    assert!(missing.reply().facts.written_sites.is_none());
+    assert!(missing.reply().facts.scope_premise.is_none());
+    let mut bad_scope = damaged.clone();
+    bad_scope["facts"]["scope_premise"] = serde_json::json!(42);
+    assert!(archkeel_store::ingest_reply(&compressed(&bad_scope), 1 << 26).is_err());
+    damaged["facts"]["written_sites"] = serde_json::json!({
+        "complete": true,
+        "configurations": [{"name": "default", "bindings": [], "sites": [{"source": 42}]}]
+    });
+    assert!(archkeel_store::ingest_reply(&compressed(&damaged), 1 << 26).is_err());
+    damaged["protocol_version"] = serde_json::json!("11.0.0");
+    damaged["facts"]["written_sites"] =
+        serde_json::to_value(live.reply().facts.written_sites.as_ref().unwrap()).unwrap();
+    assert!(archkeel_store::ingest_reply(&compressed(&damaged), 1 << 26).is_err());
+    let mut old_extra = legacy;
+    old_extra["facts"]["written_sites"] = Value::Null;
+    assert!(archkeel_store::ingest_reply(&compressed(&old_extra), 1 << 26).is_err());
+}
+
+#[test]
+fn written_sites_must_cite_existing_evidence_in_both_store_doors() {
+    let root = repository();
+    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
+    let mut reply = scanned.reply.reply().clone();
+    let evidence = reply.facts.evidence.first().unwrap().id.as_str().to_owned();
+    let site = archkeel_facts::door::Site {
+        source: "app.example".to_owned(),
+        target_kind: None,
+        other_crate: false,
+        evidence,
+        identity: None,
+        used: archkeel_facts::door::Use::Unresolved(
+            archkeel_facts::door::UnresolvedCause::GenericOrVirtual,
+        ),
+    };
+    reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {
+        complete: false,
+        configurations: vec![archkeel_facts::door::Configuration {
+            sites: vec![site],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let valid = archkeel_store::ingest_typed(reply.clone()).unwrap();
+    let saved = archkeel_store::ingest_reply(&archkeel_store::save_reply(&valid).unwrap(), 1 << 26)
+        .unwrap();
+    assert!(!saved.linked());
+    assert!(!saved.reply().facts.written_sites.as_ref().unwrap().complete);
+    assert_eq!(
+        saved.reply().facts.written_sites,
+        valid.reply().facts.written_sites
+    );
+    reply.facts.written_sites.as_mut().unwrap().configurations[0].sites[0].evidence =
+        "EVD-not-present".to_owned();
+    let archived = serde_json::to_value(archkeel_facts::envelope::SavedReply::new(&reply)).unwrap();
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, &archived).unwrap();
+    let expected = "dangling source evidence reference: EVD-not-present";
+    assert_eq!(
+        archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 26)
+            .err()
+            .as_deref(),
+        Some(expected)
+    );
+    assert_eq!(
+        archkeel_store::ingest_typed(reply).err().as_deref(),
+        Some(expected)
+    );
 }
 
 #[test]
@@ -89,17 +268,12 @@ fn the_native_workspace_collects_without_a_shell_reply() {
     };
     let scanned = scan(&identity, 1 << 26).unwrap();
     assert_eq!(scanned.profile, Profile::Rust);
-    // The public encoding omits both; only the private worker frame carries them (AD-881).
+    // Missing compiler facts leave a typed inventory gap.
     let facts = &scanned.reply.reply().facts;
     assert!(facts.scope_premise.is_some());
-    assert!(
-        facts
-            .coverage
-            .gaps
-            .iter()
-            .any(|gap| gap.data.data().dispatch),
-        "no dispatch flag crossed the worker boundary"
-    );
+    let written = facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+    assert!(written.unavailable.is_some());
     assert!(
         scanned.reply.reply().facts.files.len() > 200,
         "{} files",
@@ -125,9 +299,14 @@ fn the_rust_corpus_uses_byte_equal_facts_through_both_store_doors() {
 
 fn hostile_gap(text: &str, reason: &str) {
     let root = repository();
-    let config = fs::read(root.join("archkeel.toml")).unwrap();
-    let config = config::parse(&config, "archkeel.toml").unwrap();
-    let request = request(&identity(root.to_str().unwrap()), &config);
+    let prepared = LanguagePrepared::prepare(
+        &identity(root.to_str().unwrap()),
+        Some(1 << 26),
+        None::<&fn() -> Duration>,
+        false,
+    )
+    .unwrap();
+    let request = prepared.request.request;
     let payload = serde_json::to_vec(&request).unwrap();
     let source = root.join("src/lib.rs");
     fs::write(&source, text).unwrap();

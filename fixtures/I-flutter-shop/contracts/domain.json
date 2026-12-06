@@ -4,7 +4,6 @@
     {
       "id": "domain-catalog",
       "label": "catalog",
-      "role": "component",
       "packages": [
         "shop.domain.catalog"
       ],
@@ -20,13 +19,11 @@
         "docs/target.md"
       ],
       "decided_by": "agent",
-      "requires": [],
-      "namespace": "shop.domain.catalog"
+      "requires": []
     },
     {
       "id": "domain-cart",
       "label": "cart",
-      "role": "component",
       "packages": [
         "shop.domain.cart"
       ],
@@ -50,13 +47,11 @@
           "rationale": "Cart lines contain catalog products.",
           "decided_by": "agent"
         }
-      ],
-      "namespace": "shop.domain.cart"
+      ]
     },
     {
       "id": "domain-orders",
       "label": "orders",
-      "role": "component",
       "packages": [
         "shop.domain.orders"
       ],
@@ -81,13 +76,11 @@
           "rationale": "Create an order snapshot from cart lines.",
           "decided_by": "agent"
         }
-      ],
-      "namespace": "shop.domain.orders"
+      ]
     },
     {
       "id": "domain-checkout",
       "label": "checkout",
-      "role": "component",
       "packages": [
         "shop.domain.checkout"
       ],
@@ -121,8 +114,7 @@
           "rationale": "Assign order identity and persist the placed order.",
           "decided_by": "agent"
         }
-      ],
-      "namespace": "shop.domain.checkout"
+      ]
     }
   ],
   "rules": [

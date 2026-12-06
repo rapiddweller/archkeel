@@ -59,7 +59,7 @@ def module_objects() -> list[Plant]:
             "public name used through the module object",
             "import app.lib\napp.lib.f()\n",
             ("app.lib",),
-            {LIB: DEFINES},
+            {LIB: DEFINES + "__all__ = ['f']\n"},
         ),
         p(
             "module object that escapes",

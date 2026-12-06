@@ -71,8 +71,8 @@ P = {
         "'logging.StreamHandler', 'stream': 'ext://app.lib.X'}}})",
     ),
     "logging.config fileConfig": guarded(
-        "import io\nimport logging.config\n",
-        f"logging.config.fileConfig(io.StringIO('{INI}'))",
+        "import io\nfrom logging.config import fileConfig as configure\n",
+        f"configure(io.StringIO('{INI}'))",
     ),
     "logging.config DictConfigurator": guarded(
         "import logging.config\n",

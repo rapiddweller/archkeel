@@ -5,8 +5,6 @@
 //! The data of a gap of the coverage or of the `unknowns` section. It has a file of its own, with
 //! no macro call at module level, so the scan of the Rust collector places the type.
 
-use std::collections::BTreeSet;
-
 use crate::data::gap_effect::GapEffect;
 use crate::data::trojan_horse::TrojanHorseSite;
 use crate::ids::ModuleName;
@@ -17,8 +15,14 @@ use crate::vocab::{ResolutionDimension, SiteNamespace};
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GapData {
+    /// The exact runtime site, when the collector can identify it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_site: Option<RuntimeSite>,
+    /// The typed runtime window kind of the site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_site_kind: Option<RuntimeSiteKind>,
     /// The closed code of the reason.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<ReasonCode>,
     /// The gap is an unresolved dispatch to an internal module in a linked collector reply.
     #[serde(skip)]
@@ -31,8 +35,11 @@ pub struct GapData {
     #[serde(skip)]
     pub import_system: bool,
     /// A linked collector observed a runtime hazard at this site.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub runtime_hazard: bool,
+    /// The gap can hide a runtime window.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub window_inventory_incomplete: bool,
     /// The names that the call of an `eval` or `exec` site hands to the code that it runs (#2239).
     /// It is not on the wire: only the live collector states it.
     #[serde(skip)]
@@ -84,33 +91,159 @@ pub struct GapData {
     /// (AD-664). A stored facts 11 file spells the key `door`; it reads as an alias (AD-1054).
     #[serde(default, alias = "door", skip_serializing_if = "Option::is_none")]
     pub trojan_horse: Option<TrojanHorseSite>,
-    /// Compiler evidence that explains a retained Rust pair. It does not affect the decision.
-    #[serde(skip)]
-    pub rust_dispatch: Option<Box<DispatchHold>>,
-    /// A linked collector's typed witness for a window pattern. Saved facts carry no authority.
-    #[serde(skip)]
-    pub platform_global: Option<Box<PlatformGlobalRead>>,
 }
 
-/// A standard platform name held only by writes outside the scanned source.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PlatformGlobalRead {
-    /// The standard name.
-    pub global: String,
-    /// The path of the read.
+/// Identity and source witness for a runtime site.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+pub struct RuntimeSite {
+    /// The repository-relative path.
     pub path: String,
-    /// The line-independent anchor of the read.
-    pub anchor: String,
-    /// All inputs that the guard found can rebind this name.
-    pub writers: BTreeSet<String>,
-    /// Outside files that write this exact name.
-    pub named_writers: BTreeSet<String>,
-    /// Scanned inputs with a write that the collector cannot bound to a name.
-    pub source_blockers: BTreeSet<String>,
+    /// The enclosing callable or source module that owns the site.
+    pub caller: String,
+    /// The measured effect of the site.
+    pub witness: RuntimeWitness,
+    /// More than one observed source site has this operation anchor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ambiguous: bool,
 }
 
-/// The first compiler result that keeps a Rust module pair.
+impl RuntimeSite {
+    /// Mark operations with the same anchor at different source sites.
+    pub fn mark_copies<'a, Id: Copy + PartialEq>(
+        sites: impl Iterator<Item = (Id, RuntimeSiteKind, &'a mut Self)>,
+    ) {
+        let mut anchors = std::collections::BTreeMap::new();
+        let mut observed = Vec::new();
+        for (id, kind, site) in sites {
+            let key = (
+                kind,
+                site.path.clone(),
+                site.caller.clone(),
+                site.witness.anchor().to_owned(),
+            );
+            let first = anchors.entry(key.clone()).or_insert(Some(id));
+            if first.is_some_and(|first| first != id) {
+                *first = None;
+            }
+            observed.push((key, site));
+        }
+        for (key, site) in observed {
+            site.ambiguous = anchors.get(&key).is_some_and(Option::is_none);
+        }
+    }
+
+    /// Bind an anchored operation to the evidence that describes its effect.
+    pub fn exact(
+        path: &str,
+        caller: &str,
+        anchor: OperationAnchor,
+        evidence: &str,
+    ) -> Option<Self> {
+        use crate::identity::sha256_hex;
+
+        if evidence.is_empty() {
+            return None;
+        }
+        Some(Self {
+            path: path.to_owned(),
+            caller: caller.to_owned(),
+            witness: RuntimeWitness::ExactOperation {
+                digest: sha256_hex(evidence.as_bytes()),
+                anchor: anchor.0,
+            },
+            ambiguous: false,
+        })
+    }
+
+    /// Bind one observed Python writer and its measured module set.
+    pub fn writer(
+        path: &str,
+        caller: &str,
+        anchor: OperationAnchor,
+        statement: String,
+        modules: Vec<String>,
+    ) -> Self {
+        Self {
+            path: path.to_owned(),
+            caller: caller.to_owned(),
+            witness: RuntimeWitness::PythonWriter {
+                anchor: anchor.0,
+                statement,
+                modules,
+            },
+            ambiguous: false,
+        }
+    }
+}
+
+/// The content identity of an operation within its enclosing item.
+pub struct OperationAnchor(String);
+
+impl OperationAnchor {
+    /// Bind the enclosing item and operation text without using source positions.
+    pub fn of(item: &str, expression: &str) -> Option<Self> {
+        if expression.is_empty() {
+            return None;
+        }
+        use crate::identity::sha256_hex;
+        Some(Self(sha256_hex(
+            &serde_json::to_vec(&(item, expression)).ok()?,
+        )))
+    }
+}
+
+/// A typed fact that identifies a runtime effect.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RuntimeWitness {
+    /// One observed operation. Its witness says nothing about a run-time target.
+    ExactOperation {
+        /// The content anchor of the observed operation.
+        anchor: String,
+        /// The digest of the normalized operation.
+        digest: String,
+    },
+    /// One observed Python writer and the modules it names, if known.
+    PythonWriter {
+        /// The content anchor of the writer.
+        anchor: String,
+        /// The token-normalized statement at the writer.
+        statement: String,
+        /// The sorted unique modules whose symbols the writer can change.
+        modules: Vec<String>,
+    },
+}
+
+impl RuntimeWitness {
+    /// The position-independent anchor. Copies of an operation share this anchor.
+    pub fn anchor(&self) -> &str {
+        match self {
+            Self::ExactOperation { anchor, .. } | Self::PythonWriter { anchor, .. } => anchor,
+        }
+    }
+}
+
+/// The runtime window kind stated by the collector.
 #[derive(
     Clone,
     Copy,
@@ -123,51 +256,25 @@ pub struct PlatformGlobalRead {
     serde::Deserialize,
     schemars::JsonSchema,
 )]
-pub enum DispatchCause {
-    /// The configuration has no facts for the caller.
-    NoFacts,
-    /// The configuration does not prove a pool of runnable impls.
-    NoImpl,
-    /// A runnable impl has no named data type in its self type.
-    NonAdtSelf,
-    /// The caller can hold a type from an impl's self type.
-    Reached,
-    /// A compiler module has no written owner.
-    Incomplete,
-}
-
-/// A source file and its line when the evidence locates a specific place.
-#[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
-)]
-pub struct DispatchSite {
-    /// The file that contains the site.
-    pub file: String,
-    /// The source line, counted from 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<i64>,
-}
-
-/// The compiler configuration and available sites of a retained pair.
-#[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
-)]
-pub struct DispatchHold {
-    /// The caller module.
-    pub source: String,
-    /// The implementation module.
-    pub target: String,
-    /// The first cause that prevents exclusion.
-    pub cause: DispatchCause,
-    /// The verified configuration that keeps the pair.
-    pub configuration: String,
-    /// The unbound module or the first open Debug hop, when the compiler names one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-    /// The written caller site, or its module file when no call is known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub caller: Option<DispatchSite>,
-    /// The compiler impl site, or the syntax candidate when there is no compiler witness.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub implementation: Option<DispatchSite>,
+#[serde(rename_all = "snake_case")]
+pub enum RuntimeSiteKind {
+    /// A run-time loader with no proved fixed target.
+    DynamicImport,
+    /// A Python run-time operation other than a loader.
+    PythonRuntime,
+    /// A TypeScript run-time operation other than a loader.
+    TypescriptRuntime,
+    /// A Dart mirror operation.
+    DartMirror,
+    /// A Dart isolate operation.
+    DartIsolate,
+    /// A compiler-observed Rust indirect call or callback handover.
+    RustDispatch,
+    /// A Python runtime effect.
+    PythonImportSystem,
+    /// A written Python module namespace change.
+    PythonWriter,
+    /// A TypeScript outside-script global write.
+    #[serde(alias = "type_script_outside_script")]
+    TypescriptOutsideScript,
 }

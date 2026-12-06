@@ -28,7 +28,7 @@ pub(crate) fn python_identifier(value: &str) -> bool {
 }
 
 /// `[A-Za-z_][A-Za-z0-9_]*`.
-fn ascii_identifier(value: &str) -> bool {
+pub(crate) fn ascii_identifier(value: &str) -> bool {
     let mut characters = value.chars();
     match characters.next() {
         Some(first) if first == '_' || first.is_ascii_alphabetic() => {
@@ -58,6 +58,14 @@ pub(crate) fn qualified_identifier(value: &str) -> bool {
 
 fn package_character(character: char) -> bool {
     character.is_ascii_lowercase() || character.is_ascii_digit()
+}
+
+/// An unscoped component ID. It starts with a lower-case letter or digit.
+pub(crate) fn component_slug(value: &str) -> bool {
+    let mut characters = value.chars();
+    characters.next().is_some_and(package_character)
+        && characters
+            .all(|character| package_character(character) || matches!(character, '-' | '_'))
 }
 
 /// `(?:@[a-z0-9_-]+/)?[a-z0-9][a-z0-9._-]*`: a package identity with an optional scope.

@@ -7,8 +7,166 @@
 use super::*;
 
 #[test]
+#[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
+fn compiler_written_site_keeps_its_topology_edge_and_evidence() -> Result<(), String> {
+    let root = fixture_repository("compiler-topology", "P-rust-story");
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let components = contract["components"].as_array_mut().unwrap();
+    components[0]["packages"] = json!([]);
+    components[0]["exact_modules"] =
+        json!(["inventory.inventory", "inventory.inventory.reservation"]);
+    let mut stock = components[0].clone();
+    stock["id"] = json!("COMP-STOCK");
+    stock["label"] = json!("stock");
+    stock["exact_modules"] = json!(["inventory.inventory.stock"]);
+    stock["public"] = json!([]);
+    components.push(stock);
+    fs::write(path, contract.to_string()).unwrap();
+
+    let mut request = request(&root);
+    request["topology"] = json!(true);
+    let (frame, _) = frame(&request);
+    let rule = "RESERVATION-NO-STOCK";
+    assert_eq!(frame["rules"][rule][1], "FAIL", "{frame}");
+    let finding = &frame["details"][rule][0];
+    let site = &finding["fact_ids"][0];
+    let evidence = &finding["evidence"][0];
+    assert!(site.as_str().unwrap().starts_with("SITE-"));
+    let topology = &frame["topology"];
+    assert_eq!(topology["complete"], true);
+    assert_eq!(topology["truncated"], false);
+    for (level, source, target) in [
+        ("edges", &finding["source"], &finding["target"]),
+        (
+            "component_edges",
+            &finding["source_component"],
+            &finding["target_component"],
+        ),
+    ] {
+        let edge = topology[level]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|edge| edge["source"] == *source && edge["target"] == *target)
+            .ok_or_else(|| format!("missing {level} for {site}: {topology}"))?;
+        assert_eq!(edge["resolution"], "resolved");
+        assert!(edge["facts"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"id": site})));
+        assert!(edge["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["evidence_id"] == *evidence));
+        assert!(edge["rules"].as_array().unwrap().contains(&json!(rule)));
+    }
+    Ok(())
+}
+
+#[test]
+fn published_windows_keep_the_model_assignment_and_rejected_approval() {
+    let root = fixture_repository("publication-window", "Q-approved-window");
+    let request = request(&root);
+    let (approved, _) = frame(&request);
+    let inventory = &approved["windows"]["WINDOWS-ACCEPTED"][0];
+    assert_eq!(approved["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
+    assert_eq!(inventory["component"]["kind"], "assigned");
+    assert_eq!(inventory["component"]["component_id"], "COMP-SERVICE");
+    assert!(inventory.get("approval").is_none());
+    assert_eq!(
+        inventory["rejected_approvals"][0],
+        json!({"approval_id": "REVIEW-WRITER", "reason": "human_authorization_missing"})
+    );
+    let origin = &inventory["origin"];
+    assert_eq!(origin["kind"], "gap");
+    assert!(approved["collection_gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|gap| gap["id"] == origin["id"]));
+
+    let path = root.join("architecture-contract.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    contract["declarations"]["window_patterns"][0]["entry_digest"] = json!("0".repeat(64));
+    fs::write(&path, contract.to_string()).unwrap();
+    let (rejected, _) = frame(&request);
+    let inventory = &rejected["windows"]["WINDOWS-ACCEPTED"][0];
+    let finding = &rejected["details"]["WINDOWS-ACCEPTED"][0];
+    assert_eq!(rejected["rules"]["WINDOWS-ACCEPTED"][1], "FAIL");
+    assert_eq!(finding["window_id"], inventory["id"]);
+    assert_eq!(finding["source_component"], "COMP-SERVICE");
+    assert_eq!(
+        finding["source_component"],
+        inventory["component"]["component_id"]
+    );
+    assert!(finding["target_component"].is_null());
+    assert!(inventory.get("approval").is_none());
+    assert_eq!(
+        inventory["rejected_approvals"][0],
+        json!({"approval_id": "REVIEW-WRITER", "reason": "digest_changed"})
+    );
+}
+
+#[test]
+fn a_real_violation_resolves_to_the_same_import_observed_in_discovery() {
+    use archkeel_facts::identity::{stable_id, Part};
+    let root = fixture_repository("violation-reference", "Q-approved-window");
+    fs::write(
+        root.join("src/app/client/page.py"),
+        "import app.service.secret\n",
+    )
+    .unwrap();
+    let mut request = request(&root);
+    request["topology"] = json!(true);
+    let (verification, _) = frame(&request);
+    request["mode"] = json!("discovery");
+    let (discovery, _) = frame(&request);
+    let rule = "CLIENT-NO-SECRET";
+    let detail = &verification["details"][rule][0];
+    let id = detail["fact_ids"][0].as_str().unwrap();
+    assert_eq!(
+        detail["id"],
+        stable_id("VIO", &[Part::Text(rule), Part::Text(id)])
+    );
+    assert_eq!(detail["evidence_origin"], "observed");
+    let source = &verification["coverage"][0]["source_observations"];
+    let records = source["cited_records"].as_array().unwrap();
+    let observed = records
+        .iter()
+        .flat_map(|section| section["records"].as_array().unwrap())
+        .find(|row| row["id"] == id)
+        .unwrap();
+    assert_eq!(observed["evidence_ids"], detail["evidence"]);
+    assert!(detail["evidence"].as_array().unwrap().iter().all(|id| {
+        verification["locations"]
+            .get(id.as_str().unwrap())
+            .is_some()
+    }));
+    let discovery_imports = discovery["explorer"][0]["imports"].as_array().unwrap();
+    let discovery_import = discovery_imports
+        .iter()
+        .find(|row| row["id"] == id)
+        .unwrap();
+    assert_eq!(discovery_import["evidence_ids"], detail["evidence"]);
+    assert_eq!(
+        source["files"],
+        discovery["coverage"][0]["source_observations"]["files"]
+    );
+    let source_file = &discovery_import["source_file"];
+    assert_eq!(source_file["kind"], "observed");
+    assert!(source["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|file| file["id"] == source_file["id"]));
+}
+
+#[test]
 fn explorer_projects_the_same_scan_without_changing_its_ruling() {
     let root = repository("explorer-facts");
+    import_only(&root);
     // The config states the test scope: the Explorer default (AD-1119) then leaves the scan as it is.
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();
@@ -19,7 +177,7 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
     )
     .unwrap();
     let mut request = request(&root);
-    let (expected, expected_gap) = frame(&request);
+    let (mut expected, expected_gap) = frame(&request);
     assert!(expected.get("explorer").is_none());
     request["explorer"] = json!(true);
     let (mut detailed, actual_gap) = frame(&request);
@@ -28,6 +186,13 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
         .unwrap()
         .remove("explorer")
         .unwrap();
+    // Explorer requests navigation, so only the navigation stream can change with that flag.
+    for frame in [&mut detailed, &mut expected] {
+        frame["coverage"][0]["states"]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_calls");
+    }
     assert_eq!((detailed.clone(), actual_gap), (expected, expected_gap));
     let part = &parts[0];
     assert_eq!(part["language"], "typescript");
@@ -39,30 +204,22 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
             assert!(detailed["locations"][id.as_str().unwrap()]["path"].is_string());
         }
     }
-    let symbols = part["symbols"].as_array().unwrap();
-    let invoice = symbols
-        .iter()
-        .find(|row| {
-            row["qualified_name"]
-                .as_str()
-                .is_some_and(|n| n.ends_with(".Invoice"))
-        })
-        .unwrap();
-    let method = symbols
-        .iter()
-        .find(|row| row["lexical_parent_id"] == invoice["id"])
-        .unwrap();
-    assert_eq!(method["method_kind"], "static");
-    let attr = &invoice["attributes"][0];
-    assert_eq!(attr["name"], "amount");
-    assert!(detailed["locations"][attr["evidence_ids"][0].as_str().unwrap()]["path"].is_string());
-    assert!(invoice["member_inventories"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|i| i["kind"] == "attribute"
-            && i["status"] == "complete"
-            && i.get("reason") == Some(&Value::Null)
-            && i["definition_ids"][0] == attr["definition_id"]));
+    // TypeScript is import level in 5.0: the part states imports and files, and no symbols.
+    assert!(part["symbols"].as_array().is_none_or(Vec::is_empty));
     assert!(!part["files"].as_array().unwrap().is_empty());
+}
+
+#[test]
+#[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
+fn an_observed_rust_failure_does_not_publish_a_pass_premise() {
+    let root = fixture_repository("compiler-premise", "P-rust-story");
+    let (frame, _) = frame(&request(&root));
+    let rule = "RESERVATION-NO-STOCK";
+    assert_eq!(frame["rules"][rule][1], "FAIL", "{frame}");
+    let finding = &frame["details"][rule][0];
+    assert_eq!(finding["id"], "VIO-ec309fc5dc2fed4b");
+    assert_eq!(finding["fact_ids"], json!(["SITE-12b092a0fa92d7ce"]));
+    assert_eq!(finding["evidence"], json!(["EVD-16509ae02c1b203b"]));
+    assert_eq!(finding["evidence_origin"], "observed");
+    assert!(frame["premises"].get(rule).is_none());
 }

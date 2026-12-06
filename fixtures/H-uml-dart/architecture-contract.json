@@ -4,11 +4,9 @@
     {
       "id": "presentation",
       "label": "presentation",
-      "role": "component",
       "packages": [
         "commerce.presentation"
       ],
-      "namespace": "commerce.presentation",
       "public": [
         "commerce.presentation.controller"
       ],
@@ -36,11 +34,9 @@
     {
       "id": "ordering",
       "label": "ordering",
-      "role": "component",
       "packages": [
         "commerce.ordering"
       ],
-      "namespace": "commerce.ordering",
       "public": [
         "commerce.ordering.application",
         "commerce.ordering.ports",
@@ -60,11 +56,9 @@
     {
       "id": "adapters",
       "label": "adapters",
-      "role": "component",
       "packages": [
         "commerce.adapters"
       ],
-      "namespace": "commerce.adapters",
       "public": [
         "commerce.adapters.memory",
         "commerce.adapters.diagnostics"
@@ -93,7 +87,6 @@
     {
       "id": "composition",
       "label": "composition",
-      "role": "component",
       "packages": [],
       "public": [
         "commerce.main"

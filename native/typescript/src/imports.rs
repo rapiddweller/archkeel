@@ -7,10 +7,11 @@
 //! A reference that cannot be proven is an UNKNOWN gap, never a PASS: a computed specifier, a
 //! setting that is not observed, a target that no rule covers.
 
+use archkeel_facts::data::RuntimeSite;
+
 use crate::collection::{Collection, GapKind};
 use crate::installed::in_node_modules;
 use crate::kept::Kept;
-use crate::kept_script::ScriptFile;
 use crate::manifest::Lookup;
 use crate::options::ModuleKind;
 use crate::parse::{parse_for, Parsed};
@@ -18,9 +19,11 @@ use crate::references::{Form, Reference};
 use crate::resolve::format_of;
 use crate::source_input::{classify_file, classify_specifier, ModuleFormat, SourceKind};
 
-fn runtime_gap(reference: &Reference, shadowed: bool) -> GapKind {
+fn runtime_gap(reference: &Reference, shadowed: bool, site: Option<RuntimeSite>) -> GapKind {
     match (reference.form, u32::try_from(reference.span.line), shadowed) {
-        (Form::DynamicImport | Form::Require, Ok(line), false) => GapKind::ComputedImport(line),
+        (Form::DynamicImport | Form::Require, Ok(line), false) => {
+            GapKind::ComputedImport(line, site)
+        }
         _ => GapKind::Resolution,
     }
 }
@@ -30,12 +33,21 @@ impl Collection<'_> {
     pub(super) fn references(&mut self, rel: &str, module: &str, file_evidence: &str, text: &str) {
         let mut reach = self.resolver.options.reach();
         reach.own_package = self.resolver.own_package(&mut self.snapshot, rel);
+        let real = self.snapshot.real(rel);
+        let assembly = self.assembly.get(rel).or_else(|| {
+            real.as_ref()
+                .and_then(|real| self.assembly.values().find(|file| &file.real == real))
+        });
         let mut parsed = parse_for(
             &mut self.parsers,
             rel,
             text.as_bytes(),
             reach,
             archkeel_snapshot::work::depth_limit(),
+            assembly.map_or(
+                self.request.resolver.assembly.is_none() || self.assembly_complete,
+                |file| file.standalone,
+            ),
         );
         if parsed.depth_limited {
             archkeel_snapshot::work::refuse_depth(rel);
@@ -54,38 +66,35 @@ impl Collection<'_> {
                 GapKind::Collection,
             );
         }
+        self.assembly_effects(rel, module);
+        self.standalone_effects(rel, module, &parsed);
+        for span in &parsed.syntax.exports.runtime_exports {
+            let evidence = self.cite(rel, span);
+            let site = parsed.runtime_site(span, module);
+            self.gap(
+                "Runtime export value is not bounded",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
         let format = format_of(&mut self.resolver, &mut self.snapshot, rel);
         let explicit = self.resolver.options.module;
-        // `collect._global_dependency_scope`: a file that is neither a declaration nor CommonJS.
         let suffix = classify_file(rel);
-        let global_scope = suffix.is_some_and(|suffix| {
-            suffix.source_kind() != Some(SourceKind::Declaration)
-                && suffix.format_hint() != Some(ModuleFormat::Cjs)
-        }) && matches!(format, Lookup::Missing | Lookup::Hit(ModuleFormat::Esm));
-        let format_known = !matches!(format, Lookup::Missing);
-        let script = ScriptFile::take(&mut parsed, format_known, global_scope);
-        self.script_file_effects(rel, module, &script);
-        let kept = Kept::from_parsed(module, &mut parsed, text, script);
-        if let Some((reason, span)) = &kept.record_refusal {
-            let evidence = self.cite(rel, span);
-            let reason = format!("{reason}: {rel}");
-            self.gap(&reason, Some(&evidence), module, GapKind::Collection);
-        }
         self.order.push(rel.to_owned());
-        self.kept.insert(rel.to_owned(), kept);
+        self.kept
+            .insert(rel.to_owned(), Kept::from_parsed(&mut parsed));
         let cjs = suffix.and_then(|suffix| suffix.format_hint()) == Some(ModuleFormat::Cjs)
             || explicit == Some(ModuleKind::CommonJs)
             || (format == Lookup::Hit(ModuleFormat::Cjs)
                 && matches!(explicit, Some(ModuleKind::NodeNext | ModuleKind::Node16)));
         let mut handled = 0usize;
-        for (index, reference) in parsed.references.iter().enumerate() {
-            if planted_skip(rel, index) {
-                continue;
-            }
+        for reference in &parsed.references {
             let evidence = self.cite(rel, &reference.span);
+            let site = || parsed.runtime_site(&reference.span, module);
             if reference.form == Form::Require && (!cjs || parsed.shadows_require) {
                 let reason = "Unproven or shadowed require call";
-                let kind = runtime_gap(reference, parsed.shadows_require);
+                let kind = runtime_gap(reference, parsed.shadows_require, site());
                 self.gap(reason, Some(&evidence), module, kind);
             } else if reference.specifier.is_none() {
                 let reason = format!("Computed {} cannot be resolved", reference.form.as_str());
@@ -93,7 +102,7 @@ impl Collection<'_> {
                     &reason,
                     Some(&evidence),
                     module,
-                    runtime_gap(reference, false),
+                    runtime_gap(reference, false, site()),
                 );
             } else {
                 self.import(rel, module, reference, &evidence, &format);
@@ -102,6 +111,47 @@ impl Collection<'_> {
         }
         self.check_extracted(&parsed, handled, (rel, module, file_evidence));
         self.type_directives(&parsed, (rel, module), &format);
+    }
+
+    fn assembly_effects(&mut self, rel: &str, module: &str) {
+        let Some(assembly) = self.assembly.get(rel).cloned() else {
+            return;
+        };
+        for (span, site) in assembly.writes {
+            let evidence = self.cite(rel, &span);
+            let site = site.map(|mut site| {
+                site.caller = module.to_owned();
+                site
+            });
+            self.gap(
+                "Global write in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
+        for (span, site) in assembly.dynamic {
+            let evidence = self.cite(rel, &span);
+            let site = site.map(|mut site| {
+                site.caller = module.to_owned();
+                site
+            });
+            self.gap(
+                "Unbounded runtime operation in a scanned module",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(site),
+            );
+        }
+        for span in assembly.unresolved {
+            let evidence = self.cite(rel, &span);
+            self.gap(
+                "global access not decided",
+                Some(&evidence),
+                module,
+                GapKind::RuntimeExport(None),
+            );
+        }
     }
 
     /// A leading `/// <reference types="name" />` that the compiler honors (#686). The compiler
@@ -198,17 +248,4 @@ impl Collection<'_> {
             self.gap(&reason, Some(evidence), module, GapKind::Collection);
         }
     }
-}
-
-/// Whether the dump build skips reference `index` of `rel`, as the `ARCHKEEL_PLANT_SKIP` setting
-/// `rel:index` asks. The normal build never skips.
-#[cfg(feature = "dump")]
-fn planted_skip(rel: &str, index: usize) -> bool {
-    std::env::var("ARCHKEEL_PLANT_SKIP").is_ok_and(|planted| planted == format!("{rel}:{index}"))
-}
-
-/// The normal build never skips a reference.
-#[cfg(not(feature = "dump"))]
-fn planted_skip(_rel: &str, _index: usize) -> bool {
-    false
 }

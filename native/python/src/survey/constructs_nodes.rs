@@ -6,36 +6,57 @@
 
 use archkeel_facts::data::PlainConstructData;
 use archkeel_facts::sections::SignalFact;
-use archkeel_facts::vocab::{ConstructForm, Signal};
+use archkeel_facts::vocab::Signal;
 use archkeel_facts::ConstructFact;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{CmpOp, ExceptHandler, Expr, Parameter, Stmt};
+use ruff_python_ast::{ExceptHandler, Expr, Parameter, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 use std::collections::HashSet;
 
-use super::super::binders::{named_call, Binders};
+use super::super::binders::Binders;
 use super::super::support::Construct;
-use super::aliases::{builtin_construct, named_calls, Aliases, NamedCalls};
+use super::aliases::{builtin_construct, named_calls, Aliases};
 use super::ignores;
 use super::records::{Findings, Records};
+use super::walk::Walk;
 use crate::module::{EvidenceMap, Module};
+
+#[path = "constructs_calls.rs"]
+mod calls;
+#[path = "constructs_comparisons.rs"]
+mod comparisons;
 
 pub(super) fn one(
     module: &Module,
     binders: &Binders,
-    typing_unchanged: bool,
+    typing_shadowed: bool,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut walk = Walk {
         rows: Records::new(module, evidence),
         binders,
-        typing_unchanged,
+        typing_shadowed,
         calls: named_calls(module, binders),
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
         comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
     };
     walk.rows.hide_by_import(&walk.aliases);
+    for comment in crate::parse::comments(module.text()) {
+        let text = module.text()[comment.clone()]
+            .strip_prefix('#')
+            .map(str::trim_start)
+            .and_then(|text| text.strip_prefix("type:"))
+            .map(str::trim_start);
+        if text.is_some_and(|text| text != "ignore" && !text.starts_with("ignore[")) {
+            let start = ruff_text_size::TextSize::try_from(comment.start);
+            let end = ruff_text_size::TextSize::try_from(comment.end);
+            if let (Ok(start), Ok(end)) = (start, end) {
+                walk.rows
+                    .hide(Construct::AnyAnnotation, &TextRange::new(start, end));
+            }
+        }
+    }
     walk.visit_body(&module.tree.body);
     if !walk.comments.complete() {
         // A module of comments only has no statement: the comment range stands for the module.
@@ -49,30 +70,6 @@ pub(super) fn one(
     walk.rows.finish(walk.aliases.exports(module, binders))
 }
 
-struct Walk<'a> {
-    rows: Records<'a>,
-    binders: &'a Binders,
-    typing_unchanged: bool,
-    calls: NamedCalls,
-    aliases: Aliases,
-    /// The callee of each recorded site has no hidden use (#1537).
-    consumed: HashSet<(usize, usize)>,
-    comments: ignores::Comments,
-}
-
-/// A name that reaches the mapping of the builtins, or text that can write any call: a lookup by
-/// string can then name each builtin function, so each of them can hide in the module.
-const BUILTINS_DOORS: [&str; 5] = ["__builtins__", "builtins", "globals", "locals", "compile"];
-/// An attribute that reaches the module or the mapping of the builtins from a function or a frame.
-const BUILTINS_ATTRIBUTES: [&str; 6] = [
-    "__builtins__",
-    "f_builtins",
-    "__self__",
-    "__globals__",
-    "f_globals",
-    "f_locals",
-];
-
 fn span(node: &impl Ranged) -> (usize, usize) {
     (node.start().to_usize(), node.end().to_usize())
 }
@@ -80,7 +77,7 @@ fn span(node: &impl Ranged) -> (usize, usize) {
 impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if matches!(stmt, Stmt::Match(_)) {
-            self.rows.support.downgrade(Construct::StringLiteralCompare);
+            self.rows.hide(Construct::StringLiteralCompare, stmt);
         }
         if matches!(stmt, Stmt::Assert(_)) {
             let place = self.rows.module.location(stmt);
@@ -120,7 +117,10 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             _ => {}
         }
-        visitor::walk_stmt(self, stmt);
+        match stmt {
+            Stmt::FunctionDef(node) => self.function(node),
+            _ => visitor::walk_stmt(self, stmt),
+        }
         self.rows.owner.truncate(length);
     }
 
@@ -155,45 +155,17 @@ impl<'a> Visitor<'a> for Walk<'_> {
         match expr {
             Expr::Name(name) => self.name(expr, name.id.as_str()),
             Expr::Attribute(node) => self.attribute(expr, node),
-            Expr::Subscript(node) => self.lookup(&node.slice),
             _ => {}
         }
         if let Expr::Call(call) = expr {
             self.call(expr, call);
-            self.argument_strings(call);
         }
         if let Expr::Compare(node) = expr {
-            self.rows.support.downgrade(Construct::StringLiteralCompare);
-            let literal =
-                |value: &Expr| matches!(value, Expr::StringLiteral(_) | Expr::BytesLiteral(_));
-            let found = node
-                .ops
-                .iter()
-                .zip(node.operands.windows(2))
-                .any(|(op, pair)| {
-                    matches!(op, CmpOp::Eq | CmpOp::NotEq)
-                        && (literal(&pair[0]) || literal(&pair[1]))
-                });
-            if found {
-                let place = self.rows.module.location(expr);
-                let evidence = self.rows.module.evidence(self.rows.evidence, expr);
-                let mut data = self.rows.data("string_literal_compare");
-                data.form = Some(ConstructForm::Compare);
-                self.rows.record(
-                    place,
-                    evidence,
-                    "string_literal_compare",
-                    "string_literal_compare",
-                    ConstructFact::StringLiteralCompare(data),
-                );
-            }
+            self.comparison(node);
         }
         if let Expr::Attribute(node) = expr {
-            if matches!(
-                node.attr.as_str(),
-                "startswith" | "endswith" | "__eq__" | "__ne__" | "__contains__"
-            ) {
-                self.rows.support.downgrade(Construct::StringLiteralCompare);
+            if self.aliases.comparison_attribute(node) {
+                self.rows.hide(Construct::StringLiteralCompare, expr);
             }
             if node.attr.as_str() == "__dict__" {
                 let place = self.rows.module.location(&node.attr);
@@ -215,6 +187,20 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn function(&mut self, node: &ruff_python_ast::StmtFunctionDef) {
+        node.decorator_list
+            .iter()
+            .for_each(|item| self.visit_decorator(item));
+        node.type_params
+            .iter()
+            .for_each(|item| self.visit_type_params(item));
+        self.visit_parameters(&node.parameters);
+        node.returns
+            .iter()
+            .for_each(|item| self.visit_annotation(item));
+        self.visit_body(&node.body);
+    }
+
     fn type_ignore(&mut self, stmt: &Stmt) {
         let start = stmt.start().to_usize();
         let end = stmt.end().to_usize();
@@ -238,7 +224,23 @@ impl Walk<'_> {
     }
 
     fn annotation(&mut self, annotation: &Expr) {
-        if !(self.typing_unchanged && self.binders.names_any(annotation)) {
+        let owner = self
+            .rows
+            .owner
+            .split(':')
+            .next()
+            .unwrap_or(&self.rows.owner);
+        let result = super::annotation::inspect(
+            annotation,
+            owner,
+            &self.rows.module.name,
+            &self.aliases,
+            self.binders,
+        );
+        if result.unread || self.typing_shadowed {
+            self.rows.hide(Construct::AnyAnnotation, annotation);
+        }
+        if !result.found || self.typing_shadowed {
             return;
         }
         let text =
@@ -252,16 +254,8 @@ impl Walk<'_> {
     }
 
     fn call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
-        self.rows.support.downgrade(Construct::StringLiteralCompare);
-        let loader = matches!(&*call.func, Expr::Name(name)
-            if name.id.as_str() == "__import__" && self.binders.builtin_visible("__import__"))
-            || named_call(
-                &call.func,
-                &self.calls.loaders,
-                &self.calls.importlibs,
-                "import_module",
-            );
-        if loader {
+        let imported = self.imported_callable(expr, call);
+        if self.is_loader(call, imported) {
             self.consumed.insert(span(&*call.func));
             self.rows.call_signal(
                 expr,
@@ -272,12 +266,7 @@ impl Walk<'_> {
                 SignalFact::DynamicImport,
             );
         }
-        if named_call(
-            &call.func,
-            &self.calls.casts,
-            &self.calls.typing_modules,
-            "cast",
-        ) {
+        if self.is_cast(call, imported) {
             self.consumed.insert(span(&*call.func));
             self.rows.call_signal(
                 expr,
@@ -288,16 +277,23 @@ impl Walk<'_> {
                 SignalFact::CastCall,
             );
         }
-        let Expr::Name(callee) = &*call.func else {
+        let Some(builtin) = self
+            .builtin_callee(call, imported)
+            .filter(|construct| *construct != Construct::StringLiteralCompare)
+        else {
             return;
         };
-        let Some(builtin) = builtin_construct(callee.id.as_str()) else {
-            return;
-        };
-        if !self.binders.builtin_visible(callee.id.as_str()) {
-            return;
-        }
         self.consumed.insert(span(&*call.func));
+        if matches!(
+            builtin,
+            Construct::Getattr | Construct::Setattr | Construct::Delattr
+        ) {
+            self.dunder_dict_argument(call);
+        }
+        self.builtin_site(expr, builtin);
+    }
+
+    fn builtin_site(&mut self, expr: &Expr, builtin: Construct) {
         match builtin {
             Construct::Vars => {
                 self.rows
@@ -332,10 +328,6 @@ impl Walk<'_> {
             ),
             _ => {}
         }
-        // A text that runs can call any builtin: no other site is proven absent from it.
-        if matches!(builtin, Construct::Eval | Construct::Exec) {
-            self.rows.hide_builtins(expr);
-        }
     }
 
     /// A name that is no callee of a recorded site. A form that binds the name again, or passes it
@@ -347,8 +339,14 @@ impl Walk<'_> {
         if let Some(construct) = builtin_construct(id) {
             self.rows.hide(construct, expr);
         }
-        if BUILTINS_DOORS.contains(&id) {
-            self.rows.hide_builtins(expr);
+        let aliases: Vec<_> = self
+            .aliases
+            .callable_names
+            .iter()
+            .filter_map(|(name, construct, _, _)| (name == id).then_some(*construct))
+            .collect();
+        for construct in aliases {
+            self.rows.hide(construct, expr);
         }
         if id == "__dict__" {
             self.rows.hide(Construct::DunderDict, expr);
@@ -386,49 +384,10 @@ impl Walk<'_> {
                 self.rows.hide(Construct::DynamicImport, expr);
             }
         }
-        if let Some(construct) = builtin_construct(attr) {
-            self.rows.hide(construct, expr);
-        }
-        if BUILTINS_ATTRIBUTES.contains(&attr) {
-            self.rows.hide_builtins(expr);
-        }
-    }
-
-    /// A string that a call or a subscript reads: it names a builtin, the builtins or the dict of an
-    /// object, so a lookup by that string hides a site. A name in a table, a comparison or an
-    /// assignment is data until such a lookup reads it (a name that a variable holds is dynamic code).
-    fn lookup(&mut self, expr: &Expr) {
-        let Expr::StringLiteral(text) = expr else {
-            return;
-        };
-        match text.value.to_str() {
-            "__dict__" => self.rows.hide(Construct::DunderDict, expr),
-            "builtins" | "__builtins__" => self.rows.hide_builtins(expr),
-            "cast" => self.rows.hide(Construct::Cast, expr),
-            "import_module" | "__import__" => self.rows.hide(Construct::DynamicImport, expr),
-            other => {
-                if let Some(construct) = builtin_construct(other) {
-                    self.rows.hide(construct, expr);
-                }
+        if !self.consumed.contains(&span(expr)) {
+            if let Some(construct) = builtin_construct(attr) {
+                self.rows.hide(construct, expr);
             }
-        }
-    }
-
-    /// A string that a call reads is a name that a lookup can resolve; a keyword `mode` is the mode
-    /// of `ast.parse` and `compile`, no lookup.
-    fn argument_strings(&mut self, call: &ruff_python_ast::ExprCall) {
-        for argument in &call.arguments.args {
-            self.lookup(argument);
-        }
-        let named = call.arguments.keywords.iter();
-        let values = named.filter(|keyword| {
-            keyword
-                .arg
-                .as_ref()
-                .is_none_or(|name| name.as_str() != "mode")
-        });
-        for value in values.map(|keyword| &keyword.value) {
-            self.lookup(value);
         }
     }
 

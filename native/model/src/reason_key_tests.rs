@@ -67,10 +67,10 @@ fn a_scope_proof_part_and_a_rule_kind_have_their_own_code() {
         ("scope_proof", "scoped_requires")
     );
     let rule = stable(&Reason::Unsupported(Unsupported::Rule(
-        RuleKind::BoundaryTypes,
+        RuleKind::NoComponentCycles,
     )));
     assert_eq!(rule[0].kind, "rule_kind_not_ported");
-    assert_eq!(rule[0].reason, "BoundaryTypes");
+    assert_eq!(rule[0].reason, "NoComponentCycles");
     assert_eq!(rule[0].subject, None);
 }
 
@@ -79,7 +79,7 @@ fn a_hygiene_row_has_the_file_as_subject_and_ignores_the_pointer_in_its_text() {
     let make = |pointer: &str| {
         let detail = format!("c.json{pointer} entry: claim 3");
         Reason::Hygiene(Hygiene::keyed(
-            "graph.drift",
+            archkeel_facts::reason::GapKind::GraphDrift,
             detail,
             "c.json",
             vec!["entry".to_owned()],
@@ -97,7 +97,7 @@ fn a_hygiene_row_has_the_file_as_subject_and_ignores_the_pointer_in_its_text() {
 
 #[test]
 fn the_shell_kinds_are_the_words_that_the_text_prefixes_gave() {
-    let kind = |reason: Reason| gap_kind(&reason);
+    let kind = |reason: Reason| gap_kind(&reason).as_str();
     assert_eq!(
         kind(Reason::Unsupported(Unsupported::ScopeProof(
             Part::ForeignRule
@@ -106,7 +106,7 @@ fn the_shell_kinds_are_the_words_that_the_text_prefixes_gave() {
     );
     assert_eq!(
         kind(Reason::Unsupported(Unsupported::Rule(
-            RuleKind::BoundaryTypes
+            RuleKind::NoComponentCycles
         ))),
         "rule_kind_not_ported"
     );
@@ -123,7 +123,10 @@ fn the_shell_kinds_are_the_words_that_the_text_prefixes_gave() {
         "contract_hygiene_not_read"
     );
     assert_eq!(
-        kind(Reason::Hygiene(Hygiene::new("graph.drift", String::new()))),
+        kind(Reason::Hygiene(Hygiene::new(
+            archkeel_facts::reason::GapKind::GraphDrift,
+            String::new(),
+        ))),
         "graph.drift"
     );
     assert_eq!(kind(Reason::NoSubjects), "other");

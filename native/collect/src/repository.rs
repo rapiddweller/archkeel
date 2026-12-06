@@ -15,6 +15,11 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+#[cfg_attr(unix, path = "repository_directory_unix.rs")]
+#[cfg_attr(not(unix), path = "repository_directory.rs")]
+mod directory;
+pub use directory::{ContractDirectories, DirectoryReadError};
+
 /// The largest configuration file that the core reads.
 pub(crate) const MAX_CONFIG_BYTES: u64 = 1 << 20;
 /// The work budget of the survey: the most directory entries below the root (AD-406, #1099).
@@ -27,8 +32,53 @@ const MAX_DEPTH: usize = 256;
 const MAX_TOTAL_BYTES: u64 = 1 << 30;
 
 /// The repository root: a canonical absolute directory.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Root(PathBuf);
+
+/// Root contract bytes and the repository boundary for its mounts.
+#[derive(Debug)]
+pub struct ContractFiles {
+    pub(crate) root: Root,
+    /// The repository path and bytes of the root contract.
+    pub file: (String, Vec<u8>),
+}
+
+impl ContractFiles {
+    /// Open the repository boundary for a directory walk without reading a root contract first.
+    pub fn directory(
+        identity: &crate::Identity<'_>,
+        budget: u64,
+    ) -> Result<ContractDirectories, Refusal> {
+        let root = crate::root_of(identity)?;
+        ContractDirectories::new(root, budget)
+            .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
+    }
+
+    pub(crate) fn read(root: Root, path: String, budget: u64) -> Result<Self, Refusal> {
+        let bytes = match root.read(&path, budget) {
+            Ok(Some((_, bytes))) => bytes,
+            Ok(None) => {
+                return Err(Refusal::contract(format!(
+                    "the core cannot read the contract {path}"
+                )))
+            }
+            Err(Over(path)) => {
+                return Err(Refusal::contract(format!(
+                    "{path} holds more than {budget} bytes"
+                )))
+            }
+        };
+        Ok(Self {
+            root,
+            file: (path, bytes),
+        })
+    }
+
+    /// Read a mount through the same bounded repository reader as the root contract.
+    pub fn read_inside(&self, path: &str, budget: u64) -> Result<Option<(String, Vec<u8>)>, Over> {
+        self.root.read(path, budget)
+    }
+}
 
 /// Only disk paths with ordinary Win32 names can lose their verbatim prefix (AD-442).
 #[cfg(any(windows, test))]

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from corpus_support import commit_tree
-from rust_repository import component, repository
+from rust_repository import repository
 from test_cli_core_only_scan import command
 
 from archkeel.cli.core_binding import resolve_root
@@ -30,23 +30,6 @@ def test_windows_redirected_output_uses_utf8(monkeypatch: pytest.MonkeyPatch) ->
         patch.setattr("archkeel.cli.core_only.run", lambda _: print(" · 漢") or 0)
         assert main([]) == 0
     assert output.getvalue().decode("utf-8").splitlines() == [" · 漢"]
-
-
-def test_the_release_core_proves_a_disk_pass_and_failure(
-    release_core: Path, tmp_path: Path
-) -> None:
-    for name, components, code, status in [
-        ("pass", (component("base", "base_crate"), component("app", "app", ("base",))), 0, "PASS"),
-        ("fail", (component("base", "base_crate"), component("app", "app")), 1, "FAIL"),
-    ]:
-        root = repository(tmp_path / name, release_core, components=components)
-        done = command(release_core, root, "--json")
-        assert done.returncode == code, done.stdout + done.stderr
-        result = json.loads(done.stdout)
-        assert result["status"] == status
-        assert result["frame"]["self_test"]["collect"]["request"]["snapshot"]["root"] == str(
-            resolve_root(root)
-        )
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows long disk paths")
@@ -149,7 +132,8 @@ def test_windows_network_and_device_roots_refuse(release_core: Path, text: str) 
         [str(release_core), "scan"],
         input=json.dumps(
             {
-                "protocol": "archkeel-core-scan-1",
+                "protocol": "archkeel-core-scan-2",
+                "mode": "verification",
                 "root": text,
                 "config": "archkeel.toml",
                 "root_only": True,
@@ -161,9 +145,10 @@ def test_windows_network_and_device_roots_refuse(release_core: Path, text: str) 
         timeout=10,
     )
     assert refused.returncode == 3, refused.stdout + refused.stderr
-    frame = json.loads(refused.stdout)
-    assert frame["status"] == "UNKNOWN"
-    assert "root" in frame["self_test"]["collect"]["refused"]
+    frame = json.loads(refused.stdout)["frame"]
+    assert frame["outcome"] == "refused"
+    assert "status" not in frame
+    assert "root" in frame["reason"]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows junction containment")

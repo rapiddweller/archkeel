@@ -54,3 +54,19 @@ def test_the_share_menu_copies_the_diagram_as_mermaid(site: str, page: Browser) 
     page.wait("Boolean(document.querySelector('#flow dialog textarea'))")
     copied = page.evaluate("document.querySelector('#flow dialog textarea').value")
     assert copied.startswith("flowchart LR") and "Python shell" in copied
+
+
+def test_the_rule_summary_counts_every_frame_status(site: str, page: Browser) -> None:
+    page.open(f"{site}/system.html")
+    page.evaluate("""(() => {
+      const atlas = ArchkeelFlow.reportScene.atlas;
+      const first = atlas.rule_assessments[0];
+      atlas.rule_assessments = ['PASS', 'CONDITIONAL_PASS', 'UNKNOWN', 'FAIL']
+        .map((status) => ({...first, status}));
+      ArchkeelFlow.dispatch({type: 'clearSelection'});
+    })()""")
+    summary = page.evaluate(
+        "document.querySelector('#flow .atlas-rule-assessments summary').textContent"
+    )
+    for count in ("PASS 1", "CONDITIONAL PASS 1", "UNKNOWN 1", "FAIL 1"):
+        assert count in summary

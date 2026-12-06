@@ -47,12 +47,11 @@ const BUILTIN_BASES: [&str; 12] = [
 /// The classes of `enum` whose subclass is an enum.
 const ENUM_BASES: [&str; 5] = ["Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"];
 
-/// A class of the module body with a record: its kind, and whether `A()` gives an instance of it
-/// (no enum, no protocol, no `__new__` in it or in a local base).
+/// A class of the module body with a record.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Local {
     pub kind: Kind,
-    pub constructible: bool,
+    pub kind_known: bool,
     /// The class, or a local base of it, has a base of another module (#2129): the members are withheld.
     pub foreign: bool,
 }
@@ -72,8 +71,6 @@ pub(super) struct Class<'a> {
     pub foreign: bool,
     pub kind: Kind,
     pub bases: Vec<BaseSite<'a>>,
-    /// Each base lets `A()` give an instance of `A`.
-    pub constructible: bool,
 }
 
 /// The classes with a proven kind of the admitted modules of the scan, and the plain imports that
@@ -120,6 +117,7 @@ impl Project {
 pub(crate) fn project(
     modules: &[Module],
     binders: &[Binders],
+    bounds: &[Bound],
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Project {
     let mut table = Project::empty();
@@ -130,25 +128,19 @@ pub(crate) fn project(
         .map(|(_, module)| module.name.as_str())
         .filter(|name| !matches!(*name, "typing" | "typing_extensions" | "enum" | "abc"))
         .collect();
-    let bounds: Vec<Option<Bound>> = modules
-        .iter()
-        .map(|module| {
-            names
-                .contains(module.name.as_str())
-                .then(|| Bound::of(&module.tree.body))
-        })
-        .collect();
     for (module, bound) in modules
         .iter()
-        .zip(&bounds)
-        .filter_map(|(m, b)| Some((m, b.as_ref()?)))
+        .zip(bounds)
+        .filter(|(module, _)| names.contains(module.name.as_str()))
     {
         table.routes.extend(plain_imports(module, bound, &names));
     }
     for _ in 0..ROUNDS {
         let mut grew = false;
-        let each = modules.iter().zip(binders).zip(&bounds);
-        for ((module, binders), bound) in each.filter_map(|(m, b)| Some((m, b.as_ref()?))) {
+        let each = modules.iter().zip(binders).zip(bounds);
+        for ((module, binders), bound) in
+            each.filter(|((module, _), _)| names.contains(module.name.as_str()))
+        {
             grew |= add_classes(&mut table, (module, binders), bound);
         }
         if !grew {
@@ -204,12 +196,12 @@ fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), boun
         let Some(class) = found else {
             continue;
         };
-        let (kind, constructible, foreign) = (class.kind, class.constructible, class.foreign);
+        let (kind, foreign) = (class.kind, class.foreign);
         local.insert(
             name.to_owned(),
             Local {
                 kind,
-                constructible,
+                kind_known: true,
                 foreign,
             },
         );
@@ -317,7 +309,6 @@ struct Found {
     is: Is,
     target: String,
     protocol: bool,
-    constructible: bool,
     foreign: bool,
 }
 
@@ -330,8 +321,7 @@ pub(super) fn of<'a>(node: &'a StmtClassDef, reading: &Reading<'_>) -> Option<Cl
     if arguments.is_some_and(|arguments| !arguments.keywords.is_empty()) {
         return None;
     }
-    let (mut protocol, mut enumeration, mut constructible, mut foreign) =
-        (false, false, true, false);
+    let (mut protocol, mut enumeration, mut foreign) = (false, false, false);
     let mut bases = Vec::new();
     for base in arguments.map_or(&[][..], |arguments| &arguments.args) {
         let found = classify(base, reading)?;
@@ -340,7 +330,6 @@ pub(super) fn of<'a>(node: &'a StmtClassDef, reading: &Reading<'_>) -> Option<Cl
             Is::Protocol => protocol = true,
             Is::Enum => enumeration = true,
         }
-        constructible &= found.constructible;
         foreign |= found.foreign;
         bases.push(BaseSite {
             expr: base,
@@ -358,7 +347,6 @@ pub(super) fn of<'a>(node: &'a StmtClassDef, reading: &Reading<'_>) -> Option<Cl
         foreign,
         kind,
         bases,
-        constructible,
     })
 }
 
@@ -374,7 +362,7 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
         if let Some(local) = reading
             .local
             .get(name)
-            .filter(|_| reading.enclosing.is_none())
+            .filter(|local| local.kind_known && reading.enclosing.is_none())
         {
             // A class that derives from a protocol class is no protocol itself.
             return Some(Found {
@@ -384,7 +372,6 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
                 },
                 target: format!("{}.{name}", reading.module),
                 protocol: local.kind == Kind::Protocol,
-                constructible: local.constructible,
                 foreign: local.foreign,
             });
         }
@@ -393,14 +380,12 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
                 is: Is::Plain,
                 target: format!("builtins.{name}"),
                 protocol: false,
-                constructible: true,
                 foreign: false,
             });
         }
     }
     let (module, symbol) = imported(base, reading)?;
     if let Some((defined, class, kind)) = reading.project.class(&module, &symbol) {
-        // The class of another module: no `__new__` is known for it, so no `A()` instance is claimed.
         return Some(Found {
             is: match kind {
                 Kind::Enum => Is::Enum,
@@ -408,7 +393,6 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
             },
             target: format!("{defined}.{class}"),
             protocol: kind == Kind::Protocol,
-            constructible: false,
             foreign: true,
         });
     }
@@ -423,7 +407,6 @@ fn classify(base: &Expr, reading: &Reading<'_>) -> Option<Found> {
         is,
         target: format!("{module}.{symbol}"),
         protocol: false,
-        constructible: false,
         foreign: false,
     })
 }

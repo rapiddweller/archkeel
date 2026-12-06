@@ -13,23 +13,18 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 
-use archkeel_facts::envelope::{FileFact, Input, Provenance, Role};
+use archkeel_facts::envelope::{ExcludedSource, FileFact, Input, Provenance, Role};
 use archkeel_facts::identity::module_identity;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record, Section};
 
 use crate::collected::Facts;
-#[cfg(any(test, feature = "dump"))]
-use crate::collected::Records;
 use crate::collection::{Collection, GapKind};
 use crate::config::load_config;
 use crate::kept::Pending;
 use crate::options::Resolution;
 use crate::records::write_reply;
-#[cfg(any(test, feature = "dump"))]
-use crate::records_lists::listed;
-#[cfg(any(test, feature = "dump"))]
-use crate::records_lists::records_of;
 use crate::resolver::Resolver;
 use crate::syntax::Parsers;
 use crate::test_sources::NO_PRODUCTION_SOURCE;
@@ -59,32 +54,23 @@ pub fn reply(
     version: archkeel_wire::protocol::Version,
     out: impl Write,
 ) -> Result<(), String> {
-    let (facts, pending) = gather(request, provenance);
+    let (facts, pending) = gather(request, provenance, false);
     let done = write_reply(version, facts, &pending, out);
     drop(pending);
     done
 }
 
-/// The same facts with every section in a list, for the unit tests: the producer of `reply`.
+/// The facts of a request for the unit tests: the targets, the gaps and the evidence.
 #[cfg(test)]
 pub(crate) fn collect(request: &TypeScriptRequest, provenance: Provenance) -> Facts {
-    let (facts, pending) = gather(request, provenance);
-    listed(facts, &pending).unwrap().0
+    gather(request, provenance, false).0
 }
 
-/// The facts as `collect` gives them and the records by the names of the tests and the dump.
-#[cfg(any(test, feature = "dump"))]
-pub(crate) fn records(
+pub(crate) fn gather(
     request: &TypeScriptRequest,
     provenance: Provenance,
-) -> Result<(Facts, Records), String> {
-    let (facts, pending) = gather(request, provenance);
-    let (facts, touched) = listed(facts, &pending)?;
-    let records = records_of(&facts, touched);
-    Ok((facts, records))
-}
-
-pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Facts, Pending) {
+    live: bool,
+) -> (Facts, Pending) {
     let roots: Vec<String> = request
         .scope
         .roots
@@ -93,13 +79,17 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         .collect();
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let config = load_config(&mut snapshot, &request.resolver.tsconfig, &roots);
-    let resolver = Resolver::new(config.options, config.partial);
+    let mut resolver = Resolver::new(config.options, config.partial);
+    if config.partial && resolver.options.unmodeled.is_empty() {
+        if let Some(reason) = config.partial_reason {
+            resolver.blocked = Some(crate::manifest::Unknown::new(reason));
+        }
+    }
     let bundler = request.resolver.bundler
         && resolver.blocked.is_none()
         && resolver.options.resolution() == Resolution::Bundler;
     let partial = config.partial;
     let reach = config.reach;
-    let script = config.script;
     let listed = config.files;
     let mut collection = Collection {
         request,
@@ -108,11 +98,16 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         snapshot,
         resolver,
         parsers: Parsers::new(),
+        assembly: BTreeMap::new(),
+        assembly_page: None,
+        assembly_complete: false,
         bundler,
         queue: Vec::new(),
         queued: HashSet::new(),
         excluded: Default::default(),
         gaps: BTreeMap::new(),
+        page_loads: Vec::new(),
+        page_scripts: BTreeMap::new(),
         reach: reach.into_iter().collect(),
         evidence: BTreeMap::new(),
         files: Vec::new(),
@@ -122,10 +117,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         kept: BTreeMap::new(),
         order: Vec::new(),
         sites: HashMap::new(),
-        script,
-        pending_effects: Vec::new(),
         installed: Vec::new(),
-        preload_files: Vec::new(),
     };
     collection.queue = listed
         .iter()
@@ -133,6 +125,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         .cloned()
         .collect();
     collection.queued = collection.queue.iter().cloned().collect();
+    collection.configure_assembly(live);
     for rel in &listed {
         if collection.excluded_test(rel) {
             collection.excluded.insert(rel.clone());
@@ -159,8 +152,7 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         index += 1;
     }
     Collection::package_closure(&mut collection);
-    collection.unselected();
-    let (script, dependency_scope) = Collection::script_dependencies(&mut collection, partial);
+    collection.unselected(live);
     let problems: Vec<String> = collection.snapshot.problems.iter().cloned().collect();
     for problem in problems {
         collection.gap(&problem, None, "", GapKind::Collection);
@@ -183,19 +175,14 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
     let mut imports = collection.imports;
     imports.sort_by(|left, right| left.id.cmp(&right.id));
     let mut features = FEATURES.to_vec();
-    // The records of the inner-UML capability come after the four features of the imports.
-    features.insert(FEATURES.len(), "inner-uml-v1");
     if collection.bundler {
         features.push("bundler-mode-v1");
     }
     let pending = Pending {
         kept: collection.kept,
-        order: collection.order,
         sites: collection.sites,
         bundler: collection.bundler,
         partial,
-        script,
-        dependency_scope,
     };
     let facts = Facts {
         provenance,
@@ -213,23 +200,101 @@ pub(crate) fn gather(request: &TypeScriptRequest, provenance: Provenance) -> (Fa
         files,
         imports: collection.targets,
         selected_files,
-        excluded_sources: collection.excluded.into_iter().collect(),
+        excluded_sources: collection
+            .excluded
+            .into_iter()
+            .map(|path| ExcludedSource {
+                module: module_identity(collection.namespace, &path)
+                    .ok()
+                    .map(ModuleName::new),
+                path,
+            })
+            .collect(),
         files_read: collection.read,
         gaps,
+        page_loads: collection.page_loads,
         evidence: collection.evidence.into_values().collect(),
     };
     (facts, pending)
 }
 
 impl Collection<'_> {
+    fn configure_assembly(&mut self, live: bool) {
+        let Some(assembly) = self.request.resolver.assembly.clone() else {
+            return;
+        };
+        let context = live
+            .then(|| {
+                crate::assembly::read(
+                    &mut self.snapshot,
+                    &mut self.parsers,
+                    &assembly,
+                    &self.roots,
+                    &self.queue,
+                )
+            })
+            .flatten();
+        let (reason, page) = if let Some(context) = context {
+            let complete = context.complete;
+            self.assembly_complete = complete;
+            self.assembly = context.files;
+            self.assembly_page = Some((assembly.page.clone(), context.page));
+            (
+                if complete {
+                    "Runtime dispatch coverage for the assembled context is incomplete"
+                } else {
+                    "The declared assembly context is incomplete"
+                },
+                true,
+            )
+        } else {
+            ("The declared assembly context is incomplete", false)
+        };
+        for rel in self.queue.iter().filter(|_| !self.assembly_complete) {
+            if self.assembly.contains_key(rel) {
+                continue;
+            }
+            if let (Some(real), Some(bytes)) = (self.snapshot.real(rel), self.snapshot.capture(rel))
+            {
+                self.assembly.insert(
+                    rel.clone(),
+                    crate::assembly::File {
+                        bytes,
+                        real,
+                        writes: Vec::new(),
+                        dynamic: Vec::new(),
+                        unresolved: Vec::new(),
+                        standalone: false,
+                    },
+                );
+            }
+        }
+        if page {
+            self.page_loads(&assembly.page);
+        }
+        self.gap(reason, None, "", GapKind::RuntimeExport(None));
+    }
+
     /// AD-488: each project source under the scan roots that the collection did not read is a
     /// coverage gap. The TSConfig can drop a file that holds an import, so silence could pass a
     /// rule. A test source that a 9.0.0 request removes is not a gap (AD-313). `reach` makes a
     /// package of an installed-package directory project source.
-    fn unselected(&mut self) {
+    fn unselected(&mut self, live: bool) {
         let roots = self.roots.clone();
         let reach = std::mem::take(&mut self.reach);
         for rel in crate::unselected::project_sources(&mut self.snapshot, &roots, &reach) {
+            if live
+                && crate::outside_page::is_html(&rel)
+                && self
+                    .assembly_page
+                    .as_ref()
+                    .is_none_or(|(page, _)| page != &rel)
+            {
+                self.page_loads(&rel);
+            }
+            if live && crate::outside_page::is_html(&rel) {
+                continue;
+            }
             if self.queued.contains(&rel) {
                 continue;
             }
@@ -252,15 +317,20 @@ impl Collection<'_> {
             return Some(format!("{UNSELECTED}: {rel}"));
         };
         let silent = crate::unselected::is_page(rel)
-            && !self
+            && self
                 .snapshot
                 .read(rel)
-                .is_some_and(|text| crate::unselected::page_with_code(&text));
+                .is_some_and(|text| !crate::unselected::page_with_code(&text));
         (!silent).then(|| format!("{UNREAD}: {rel}: {form}"))
     }
 
     fn file(&mut self, rel: &str) {
-        let Some(content) = self.snapshot.read(rel) else {
+        let content = self
+            .assembly
+            .get(rel)
+            .map(|file| file.bytes.clone())
+            .or_else(|| self.snapshot.read(rel));
+        let Some(content) = content else {
             let reason = self
                 .snapshot
                 .size_gap(rel)
@@ -309,12 +379,6 @@ mod imports;
 
 #[path = "package_closure.rs"]
 mod package_closure;
-
-#[path = "preloads.rs"]
-mod preloads;
-
-#[path = "script_run.rs"]
-mod script_run;
 
 #[cfg(test)]
 #[path = "collect_tests.rs"]

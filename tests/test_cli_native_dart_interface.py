@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from test_cli_native_dart_imports import PUBSPEC, project
-from test_cli_native_python_imports import RULE, component, rows, verdict
+from test_cli_native_python_imports import RULE, command, component, rows, verdict
 
 MODEL = "class Public {}\nclass Secret {}\n"
 BOUNDARY = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
@@ -196,14 +196,6 @@ PLANTS: dict[str, tuple[dict[str, str], list[str], str, list[dict[str, Any]], st
         [],
         "UNKNOWN",
     ),
-    # A `target_symbol` verdict reads every dependency name, so it still holds the rule.
-    "target-symbol-holds": (
-        {"lib/data/repo.dart": use("import 'package:shop/domain/model.dart' show Public;")},
-        ["shop.domain.model:Public"],
-        "shop.domain",
-        [SYMBOL],
-        "UNKNOWN",
-    ),
 }
 
 
@@ -223,6 +215,24 @@ def _recommit(root: Path) -> None:
         subprocess.run(["git", "-C", str(root), *step], check=True, env=env)
 
 
+@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
+def test_dart_unpublished_provider_fails(
+    release_core: Path, tmp_path: Path, publication: list[str] | None
+) -> None:
+    root = project(tmp_path, files("show-public"))
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    domain = component("domain", ["shop.domain"])
+    if publication is not None:
+        domain["public"] = publication
+    contract["components"] = [domain, component("data", ["shop.data"], ["domain"])]
+    contract["rules"] = [BOUNDARY]
+    path.write_text(json.dumps(contract))
+    _recommit(root)
+    result = verdict(release_core, root)
+    assert rows(result)["BOUNDARY"] == "FAIL", result["frame"]
+
+
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_dart_interface_rule_reads_the_publication_surface(
     release_core: Path, tmp_path: Path, name: str
@@ -238,5 +248,29 @@ def test_the_dart_interface_rule_reads_the_publication_surface(
     contract["rules"] = [BOUNDARY, *extra]
     path.write_text(json.dumps(contract))
     _recommit(root)
+    if any(":" in entry for entry in public):
+        result = command(release_core, root, "--json", verb="validate")
+        assert result.returncode == 2, result.stdout
+        assert "BOUNDARY" in result.stdout, result.stdout
+        assert all(entry in result.stdout for entry in public if ":" in entry), result.stdout
+        return
     result = verdict(release_core, root)
     assert rows(result)["BOUNDARY"] == expected, result["frame"]["explained"]
+
+
+def test_dart_refuses_a_target_symbol_rule_at_load(release_core: Path, tmp_path: Path) -> None:
+    """AD-2390: Dart is import level only, so a rule that needs a symbol fact is refused."""
+    root = project(tmp_path, files("publication-in-src"))
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["components"] = [
+        {**component("domain", ["shop.src.domain"]), "public": ["shop.src.domain.model:Public"]},
+        component("data", ["shop.data"], ["domain"]),
+    ]
+    contract["rules"] = [BOUNDARY, SYMBOL]
+    path.write_text(json.dumps(contract))
+    _recommit(root)
+    result = command(release_core, root, "--json", verb="validate")
+    assert result.returncode == 2, result.stdout
+    assert "Dart is supported at import level in 5.0" in result.stdout, result.stdout
+    assert "SYMBOL" in result.stdout, result.stdout

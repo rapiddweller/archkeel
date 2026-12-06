@@ -22,16 +22,26 @@ from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus, Status
 #: The meaning of each exit code. The word is the one that a header prints for that code.
 EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
     0: (
-        "PASS",
-        "every rule is decided and passes (with a baseline: nothing differs, nothing UNKNOWN)",
+        Status.PASS.value,
+        "every rule is decided and passes, or passes under approved premises: read `status` for"
+        " PASS or CONDITIONAL PASS (with a baseline: nothing differs, nothing UNKNOWN)",
     ),
     1: (
-        "FAIL",
+        Status.FAIL.value,
         "a rule is violated (with a baseline: the run differs, or it did not run or write a file)",
     ),
-    2: ("UNKNOWN", "something is not decided (UNKNOWN is not PASS), or the command could not run"),
+    2: (
+        Status.UNKNOWN.value,
+        "something is not decided (UNKNOWN is not PASS), or the command could not run",
+    ),
 }
-_STATUS_EXIT: Final[Mapping[Status, int]] = {Status.PASS: 0, Status.FAIL: 1, Status.UNKNOWN: 2}
+STATUS_EXIT: Final[Mapping[Status, int]] = {
+    Status.PASS: 0,
+    Status.CONDITIONAL_PASS: 0,
+    Status.FAIL: 1,
+    Status.UNKNOWN: 2,
+}
+ACCEPTED_STATUSES = frozenset(status.value for status, code in STATUS_EXIT.items() if code == 0)
 
 
 class Outcome(StrEnum):
@@ -72,7 +82,7 @@ def verdict_code(frame: CoreFrame) -> int:
     """The exit code of the verdict of the frame. With a baseline part, the core decided it."""
     if frame.baseline is not None:
         return frame.baseline.exit_code
-    return _STATUS_EXIT[frame.status]
+    return STATUS_EXIT[frame.status]
 
 
 def exit_for(outcome: Outcome, frame: CoreFrame | None, *, baseline: bool) -> int:
@@ -88,7 +98,7 @@ def exit_for(outcome: Outcome, frame: CoreFrame | None, *, baseline: bool) -> in
             return 0
 
 
-class VerdictView(TypedDict):
+class _VerdictView(TypedDict):
     """The status and its public qualification from the core frame."""
 
     status: Status | RuleStatus
@@ -96,7 +106,7 @@ class VerdictView(TypedDict):
     premise_ids: tuple[str, ...]
 
 
-class RuleView(VerdictView):
+class _RuleView(_VerdictView):
     """One rule and the number of windows that the core links to it."""
 
     rule: str
@@ -107,8 +117,8 @@ class RuleView(VerdictView):
 
 def _view(
     status: Status | RuleStatus, ids: tuple[str, ...] = (), other: str | None = None
-) -> VerdictView:
-    label = status.value
+) -> _VerdictView:
+    label = status.word
     if ids:
         label += " under premise " + ", ".join(ids)
     if other:
@@ -116,9 +126,9 @@ def _view(
     return {"status": status, "label": label, "premise_ids": ids}
 
 
-def verdict_view(frame: CoreFrame) -> VerdictView:
+def verdict_view(frame: CoreFrame) -> _VerdictView:
     """Project the run verdict without making a new decision."""
-    if frame.status is not Status.PASS:
+    if frame.status not in {Status.PASS, Status.CONDITIONAL_PASS}:
         return _view(frame.status)
     ids = tuple(
         sorted(
@@ -136,9 +146,9 @@ def verdict_view(frame: CoreFrame) -> VerdictView:
     return _view(frame.status, ids, other)
 
 
-def rule_views(frame: CoreFrame) -> list[RuleView]:
+def rule_views(frame: CoreFrame) -> list[_RuleView]:
     """Project the rule rows and keep the exact premise IDs."""
-    rows: list[RuleView] = []
+    rows: list[_RuleView] = []
     open_windows = {
         window.id: window
         for windows in frame.windows.values()
@@ -154,7 +164,7 @@ def rule_views(frame: CoreFrame) -> list[RuleView]:
             if rule in frame.windows
             else [open_windows[key] for key in frame.window_links.get(rule, ())]
         )
-        row: RuleView = {
+        row: _RuleView = {
             "status": view["status"],
             "label": view["label"],
             "premise_ids": view["premise_ids"],
@@ -162,7 +172,10 @@ def rule_views(frame: CoreFrame) -> list[RuleView]:
             "kind": verdict.kind,
             "windows": len(linked),
         }
-        if verdict.status is RuleStatus.UNKNOWN and linked:
+        if linked and (
+            verdict.status is RuleStatus.UNKNOWN
+            or (verdict.status is RuleStatus.FAIL and rule in frame.windows)
+        ):
             row["reason"] = " ".join(sorted({window.action for window in linked}))
         rows.append(row)
     return rows
@@ -180,10 +193,10 @@ def envelope(
     result: dict[str, object] = {
         "command": command,
         "outcome": outcome,
-        "status": status,
+        "status": status if outcome is Outcome.VERDICT else None,
         "exit_code": code,
     }
-    if frame is not None:
+    if outcome is Outcome.VERDICT and frame is not None:
         result.update(verdict_view(frame), rule_verdicts=rule_views(frame))
     return result
 

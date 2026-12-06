@@ -1,28 +1,23 @@
 // Archkeel
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
-//! The closed envelope of a protocol 11 reply (AD-346).
+//! The closed envelope of a collector reply (AD-346).
 use crate::door::WrittenSites;
 pub use crate::envelope_vocab::{
     ConstructSupport, Profile, ProtocolVersion, RequirementState, Role, SectionName,
 };
 use crate::identity::sha256_hex;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use crate::measures::FileMeasures;
-use crate::record::Record;
-use crate::sections::{GapFact, Section};
-use crate::standard::StandardFacts;
+use crate::indirect_calls::IndirectCalls;
+use crate::page_load::PageLoad;
+use crate::sections::Section;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
 
 mod no_entries;
 pub use no_entries::NoEntries;
 
-pub use crate::nested::{
-    ConstructedCall, ConstructedCalls, ConstructedMember, DirectCall, SourceCallCandidate,
-    WrittenActual,
-};
+pub use crate::nested::{DirectCall, SourceCallCandidate};
 
 /// A closed object of the envelope: an unknown key is a decode error.
 macro_rules! object {
@@ -36,20 +31,84 @@ macro_rules! object {
     };
 }
 
-object! {
-    /// One reply of a collector.
-    pub struct Reply {
-        /// The protocol version of the reply.
-        pub protocol_version: ProtocolVersion,
-        /// Reserved; always empty.
-        pub provider_sources: NoEntries,
-        /// The facts of the reply.
-        pub facts: Facts,
+/// One reply of a collector. The default facts are those of language producers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reply<F = Facts> {
+    /// The protocol version of the reply.
+    pub protocol_version: ProtocolVersion,
+    /// Reserved; always empty.
+    pub provider_sources: NoEntries,
+    /// The facts of the reply.
+    pub facts: F,
+}
+
+/// Protocol 14 or 16 writes a saved observation, not a linked producer.
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SavedReply<'a> {
+    /// The saved reply version.
+    #[schemars(extend("enum" = ["14.0.0", "16.0.0"]))]
+    protocol_version: ProtocolVersion,
+    /// Reserved; always empty.
+    provider_sources: NoEntries,
+    /// The saved facts and their written-site observations.
+    facts: SavedFacts<'a>,
+}
+
+/// The facts that a saved observation holds.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
+pub struct SavedFacts<'a> {
+    /// The common collector facts.
+    #[serde(flatten)]
+    pub facts: &'a Facts,
+    /// The compiler inventory, when the producer supplied one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "WrittenSites")]
+    pub written_sites: &'a Option<WrittenSites>,
+    /// The producer's scope statement, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    pub scope_premise: &'a Option<String>,
+}
+
+impl<'a> SavedReply<'a> {
+    /// Save a reply without making its observations live.
+    pub fn new(reply: &'a Reply) -> Self {
+        Self {
+            protocol_version: if reply.protocol_version.has_rust_signature_types() {
+                ProtocolVersion::V16
+            } else {
+                ProtocolVersion::V14
+            },
+            provider_sources: reply.provider_sources,
+            facts: SavedFacts {
+                facts: &reply.facts,
+                written_sites: &reply.facts.written_sites,
+                scope_premise: &reply.facts.scope_premise,
+            },
+        }
     }
+}
+
+pub(crate) mod source;
+pub use source::{
+    Coverage, Dirty, EntityFact, EntityKind, Evidence, EvidenceFacts, Input, Source,
+    SourceFileFact, UnknownDirty,
+};
+
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 object! {
     /// The facts of a reply.
+    #[derive(schemars::JsonSchema)]
     pub struct Facts {
         /// The profile of the analyzer.
         pub profile: Profile,
@@ -58,36 +117,33 @@ object! {
         /// The linked collector's scope statements. Wire replies carry no live authority.
         #[serde(skip)]
         pub profile_limits: Option<ProfileLimits>,
-        /// Exact calls from the linked producer, never from a saved reply.
-        #[serde(skip)]
+        /// Exact call witnesses, checked against the records on both linked and saved replies.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub direct_calls: Option<Vec<DirectCall>>,
-        /// Live linked constructor-to-method witnesses (AD-1027).
-        #[serde(skip)]
-        pub constructed_calls: Option<ConstructedCalls>,
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
-        #[serde(skip)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pub source_call_candidates: Vec<SourceCallCandidate>,
-        /// Call counts for complete lexical bodies from the linked producer only.
-        #[serde(skip)]
-        pub function_call_counts: Option<Vec<(String, u64)>>,
-        /// The premise of the linked proof, shown with the verdict (AD-540).
-        #[serde(skip)]
+        /// The producer's scope statement. A saved statement is not live authority.
+        #[serde(default, skip_serializing, deserialize_with = "present")]
         pub scope_premise: Option<String>,
         /// Paths intentionally excluded from the linked collector's source scope.
         #[serde(skip)]
-        pub excluded_sources: Vec<String>,
+        pub excluded_sources: Vec<ExcludedSource>,
+        /// Namespace package names found by the linked resolver.
+        #[serde(skip)]
+        pub namespace_packages: Vec<String>,
         /// Files that the linked collector assigns to another module (AD-468).
         #[serde(skip)]
         pub owned_files: Vec<OwnedFile>,
-        /// The linked producer's facts for `standard_library_unchanged` (AD-782).
-        #[serde(skip)]
-        pub standard: Option<StandardFacts>,
-        /// The provenance of the type-reach facts that the linked Rust worker used (AD-1116).
-        #[serde(skip)]
-        pub type_reach: Option<TypeReach>,
-        /// Compiler-resolved written sites, never supplied by a saved reply.
-        #[serde(skip)]
+        /// Observed page loads (AD-2460).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub page_loads: Option<Vec<PageLoad>>,
+        /// Compiler-resolved written sites. A saved inventory is an untrusted observation.
+        #[serde(default, skip_serializing, deserialize_with = "present")]
         pub written_sites: Option<WrittenSites>,
+        /// Compiler-observed indirect calls. An archive carries a claim about these calls.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub indirect_calls: Option<IndirectCalls>,
         /// The adapter that wrote the reply.
         pub adapter: Adapter,
         /// The runtime that ran the adapter.
@@ -121,6 +177,15 @@ object! {
     }
 }
 
+/// An excluded file and the module identity the linked collector assigns to its path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExcludedSource {
+    /// The repository-relative path.
+    pub path: String,
+    /// None when the collector cannot name a module for this path.
+    pub module: Option<ModuleName>,
+}
+
 /// A selected file with no module of its own: its facts belong to `owner` (AD-468).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnedFile {
@@ -135,6 +200,7 @@ pub struct OwnedFile {
 // Keep declaration order for serde to write the same sorted keys as the Python reply.
 object! {
     /// The adapter that wrote the reply.
+    #[derive(schemars::JsonSchema)]
     pub struct Adapter {
         /// The digest of the code of the adapter.
         pub code_digest: String,
@@ -168,7 +234,7 @@ pub struct Runtime {
 mod target_source;
 pub use target_source::TargetSource;
 mod limits;
-pub use limits::{LimitSupport, ProfileLimits, TypeReach};
+pub use limits::{CollectionState, LimitSupport, ProfileLimits, ScopeStates};
 pub mod validation;
 pub use validation::Validation;
 
@@ -184,40 +250,8 @@ impl Runtime {
     }
 }
 
-/// `dirty` is a Boolean, or the text `unknown` when the host could not read the work tree.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(untagged)]
-pub enum Dirty {
-    /// Whether the tree has uncommitted changes.
-    Known(bool),
-    /// The tool could not tell.
-    Unknown(UnknownDirty),
-}
-
-closed! {
-    /// The value of `dirty` when the tool cannot tell.
-    pub enum UnknownDirty {
-        /// The tool could not tell whether the tree is dirty.
-        Unknown = "unknown",
-    }
-}
-
-/// The source that the reply covers: commit, dirty state, scope and digest.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Source {
-    /// Whether the tree has uncommitted changes.
-    pub dirty: Dirty,
-    /// The commit that the tree is at.
-    pub git_head: String,
-    /// The scan roots that the reply covers.
-    pub scope: Vec<String>,
-    /// The digest of the inputs of the reply.
-    pub source_digest: String,
-}
-
 /// What the collector declares that it can read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
     /// The construct kinds that the collector reads, with their support.
@@ -230,6 +264,7 @@ pub struct Capabilities {
 
 object! {
     /// The support of one construct kind.
+    #[derive(schemars::JsonSchema)]
     pub struct ConstructCapability {
         /// The name as written.
         pub name: String,
@@ -238,20 +273,8 @@ object! {
     }
 }
 
-object! {
-    /// One input that the scan digests.
-    pub struct Input {
-        /// The digest of the content.
-        pub digest: String,
-        /// The path of the input.
-        pub path: String,
-        /// The role of the input.
-        pub role: Role,
-    }
-}
-
 /// The facts of one source file.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileFact {
     /// The id of the record.
@@ -270,19 +293,12 @@ pub struct FileFact {
     pub compatibility_logic_free: bool,
     /// The names that one plain statement binds and nothing rebinds.
     pub stable_bindings: Vec<String>,
-    /// Written immutable tuple bindings of a linked collector: name, line and literal members.
-    #[serde(skip)]
-    pub literal_tuples: BTreeMap<String, (u32, Vec<String>)>,
-    /// Eligible linked loader calls: evidence id of the callee and exact text of the call.
-    #[serde(skip)]
-    pub loader_calls: BTreeMap<String, String>,
     /// True when the file has no code.
     pub blank: bool,
-    /// A proof that the file has no class declarations; absence is not such a proof.
+    /// The class inventory flag from an older observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class_inventory_empty: Option<bool>,
-    /// A call of the file that can create a class at run time, as `path:line (callee)`; the file
-    /// then has no class inventory receipt (#1713).
+    /// The class factory site from an older observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class_inventory_site: Option<String>,
     /// The evidence record of the file.
@@ -290,7 +306,7 @@ pub struct FileFact {
 }
 
 /// The typed resolution of one import. `import_id` is the id of its import record.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Target {
     /// An import of a module that the scan holds.
@@ -355,45 +371,8 @@ impl Target {
     }
 }
 
-/// How much of the scope the collection read, and its gaps.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Coverage {
-    /// How many files the collector parsed.
-    pub files_parsed: u64,
-    /// How many files the collector read.
-    pub files_read: u64,
-    /// True when the collection covers the whole scope.
-    pub full_scope: bool,
-    /// The gaps that keep the scope from being complete.
-    pub gaps: Vec<Record<GapFact>>,
-    /// The per-file counts, when the request asks for them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub measures: Option<Vec<FileMeasures>>,
-    /// The paths of the files that the scan selected.
-    pub selected_files: Vec<String>,
-}
-
-/// One place in a source file that a fact cites.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Evidence {
-    /// The id of the evidence record.
-    pub id: EvidenceId,
-    /// The path of the file, relative to the root.
-    pub file: String,
-    /// The line of the place, counted from 1.
-    pub line: i64,
-    /// The last line of the place.
-    pub end_line: i64,
-    /// The column of the place.
-    pub column: i64,
-    /// The text at the place.
-    pub excerpt: String,
-}
-
 /// The state facts of the Python collector. Only an empty state is read yet.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct State {
     /// Reserved for classes that only the Python collector writes; always empty.

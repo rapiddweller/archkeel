@@ -6,12 +6,14 @@
 // planted difference between the reply and the files refuses the reply.
 
 use std::fs;
+use std::time::Duration;
 
 use archkeel_facts::envelope::{Profile, Reply};
 use archkeel_snapshot::test_tree::Tree;
 use serde_json::json;
 
 use super::*;
+use crate::LanguagePrepared;
 
 /// The canonical root of a tree, as the composition requires it.
 fn root(tree: &Tree) -> Root {
@@ -19,14 +21,18 @@ fn root(tree: &Tree) -> Root {
     Root::of(path.to_str().unwrap()).unwrap()
 }
 
-fn reply(tree: &Tree) -> Reply {
-    let request = json!({
+fn request(tree: &Tree) -> String {
+    json!({
         "protocol_version": "10.0.0",
         "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["src"], "namespace": "app", "exclude_test_sources": false},
-        "resolver": resolver(),
-    });
-    crate::run::reply_of(Profile::Python, request.to_string().as_bytes()).unwrap()
+        "resolver": {"language": "python", "phase": "imports"},
+    })
+    .to_string()
+}
+
+fn reply(tree: &Tree) -> Reply {
+    crate::run::reply_of(Profile::Python, request(tree).as_bytes()).unwrap()
 }
 
 fn project() -> Tree {
@@ -44,38 +50,10 @@ fn project() -> Tree {
     ])
 }
 
-#[test]
-fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
-    let tree = Tree::new(&[
-        ("src/app/__init__.py", ""),
-        ("src/app/service.py", "def sink():\n    return 1\n"),
-        (
-            "src/app/client.py",
-            "from app.service import sink\n\ndef run():\n    return sink()\n",
-        ),
-    ]);
-    let original = reply(&tree);
-    let witnesses = original.facts.direct_calls.as_ref().unwrap();
-    assert_eq!(witnesses.len(), 1);
-    assert!(archkeel_store::ingest_typed(original.clone()).is_ok());
-
-    let mut forged = original.clone();
-    forged.facts.direct_calls.as_mut().unwrap()[0].2 = None;
-    assert_eq!(
-        archkeel_store::ingest_typed(forged).err().as_deref(),
-        Some("invalid live direct-call witness")
-    );
-
-    let archived = serde_json::to_vec(&original).unwrap();
-    let decoded: Reply = serde_json::from_slice(&archived).unwrap();
-    assert!(decoded.facts.direct_calls.is_none());
-}
-
-#[test]
-fn the_request_leaves_the_target_to_the_collector() {
-    let request = resolver();
-    assert_eq!(request, json!({"language": "python", "phase": "imports"}));
-}
+#[path = "python_direct_call_tests.rs"]
+mod direct_calls;
+#[path = "python_navigation_tests.rs"]
+mod navigation;
 
 #[test]
 fn a_reply_of_the_snapshot_is_bound_to_it() {
@@ -92,9 +70,8 @@ fn a_reply_of_the_snapshot_is_bound_to_it() {
 }
 
 #[test]
-fn a_live_call_witness_is_bound_and_an_archive_has_no_call_authority() {
-    use archkeel_facts::ids::FactId;
-    use archkeel_store::{ingest_typed, CallOwners, Ingested};
+fn a_constructed_receiver_keeps_its_written_call_without_a_runtime_target() {
+    use archkeel_facts::{CallFact, Section};
 
     let tree = Tree::new(&[
         ("pyproject.toml", "[project]\nrequires-python = \">=3.11\"\n"),
@@ -102,34 +79,104 @@ fn a_live_call_witness_is_bound_and_an_archive_has_no_call_authority() {
         ("src/app/service.py", "class Store:\n    def page(self):\n        return 1\n"),
         ("src/app/client.py", "from app.service import Store\n\ndef run():\n    store = Store()\n    return store.page()\n"),
     ]);
-    let original = reply(&tree);
-    let live = ingest_typed(original.clone()).expect("the linked witness passes the store");
-    let owners = Ingested::call_owners(&live).expect("live call owners");
-    let calls = CallOwners::calls(owners);
-    assert_eq!(calls.len(), 1);
-    let call = &calls[0];
-    assert_eq!(call.scope, "app.client.run");
-    assert_eq!(call.target, "app.service.Store.page");
-    assert!(CallOwners::targets(owners).contains("app.service.Store.page"));
-
-    let bytes = serde_json::to_vec(&original).unwrap();
-    let archived = ingest_typed(serde_json::from_slice(&bytes).unwrap()).unwrap();
-    assert!(Ingested::call_owners(&archived).is_none());
-
-    let mut forged = original.clone();
-    let row = &mut forged.facts.constructed_calls.as_mut().unwrap().calls[0];
-    row.constructor = row.call.clone();
-    assert!(ingest_typed(forged)
-        .err()
+    let reply = reply(&tree);
+    let call = reply
+        .facts
+        .sections
+        .iter()
+        .flat_map(|section| match section {
+            Section::Calls(calls) => calls.as_slice(),
+            _ => &[],
+        })
+        .find_map(|row| match &row.data {
+            CallFact::Calls(data) if data.expression == "store.page" => Some((row, data)),
+            _ => None,
+        })
+        .expect("written call");
+    assert_eq!(call.1.source_scope, "app.client.run");
+    assert!(call.1.targets.is_empty());
+    assert!(!call.0.evidence_ids.is_empty());
+    assert!(reply
+        .facts
+        .direct_calls
+        .as_ref()
         .unwrap()
-        .contains("constructor-to-method"));
+        .iter()
+        .all(|(id, _, _)| id != &call.0.id));
+    assert!(archkeel_store::ingest_typed(reply).is_ok());
+}
 
-    let mut forged = original;
-    forged.facts.constructed_calls.as_mut().unwrap().calls[0].binding = Some(FactId::new("other"));
-    assert!(ingest_typed(forged)
-        .err()
-        .unwrap()
-        .contains("constructor-to-method"));
+#[test]
+fn incomplete_collection_keeps_ambiguous_sites_in_a_saved_reply() {
+    use archkeel_facts::envelope::CollectionState;
+    use flate2::write::ZlibEncoder;
+
+    let tree = Tree::new(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/broken.py", "def broken(\n"),
+        (
+            "src/app/run.py",
+            "def run(code):\n    eval(code)\n    eval(code)\n",
+        ),
+    ]);
+    let live = crate::run::collect(Profile::Python, request(&tree).as_bytes()).unwrap();
+    assert!(live.linked());
+    let facts = &live.reply().facts;
+    let states = facts.coverage.scope_states.unwrap();
+    assert_eq!(states.windows, CollectionState::Partial);
+    assert_eq!(states.source_calls, CollectionState::NotRequested);
+    let sites: Vec<_> = facts
+        .coverage
+        .gaps
+        .iter()
+        .filter_map(|row| {
+            row.data
+                .data()
+                .runtime_site
+                .as_ref()
+                .map(|site| (&row.id, site))
+        })
+        .collect();
+    assert_eq!(sites.len(), 2, "{sites:?}");
+    let (first_id, first) = sites.first().unwrap();
+    let (second_id, second) = sites.last().unwrap();
+    assert_ne!(first_id, second_id);
+    assert_eq!(first.witness, second.witness);
+    assert!(first.ambiguous && second.ambiguous);
+    let mut encoder = ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, live.reply()).unwrap();
+    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    assert!(!saved.linked());
+    assert_eq!(saved.reply().facts.coverage.scope_states, Some(states));
+    for (id, site) in sites {
+        let row = saved
+            .reply()
+            .facts
+            .coverage
+            .gaps
+            .iter()
+            .find(|row| &row.id == id)
+            .unwrap();
+        assert_eq!(row.data.data().runtime_site.as_ref(), Some(site));
+    }
+}
+
+#[test]
+fn complete_collection_can_have_no_windows() {
+    use archkeel_facts::envelope::CollectionState;
+
+    let tree = Tree::new(&[("src/app/__init__.py", "def run():\n    return 0\n")]);
+    let live = crate::run::collect(Profile::Python, request(&tree).as_bytes()).unwrap();
+    let facts = &live.reply().facts;
+    assert_eq!(
+        facts.coverage.scope_states.unwrap().windows,
+        CollectionState::Complete
+    );
+    assert!(facts
+        .coverage
+        .gaps
+        .iter()
+        .all(|row| row.data.data().runtime_site.is_none()));
 }
 
 #[test]

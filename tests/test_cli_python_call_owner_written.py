@@ -3,17 +3,11 @@
 # SPDX-License-Identifier: MIT
 """AD-1780: a written call can violate ownership without resolving its implementation."""
 
-import json
 from pathlib import Path
 
 import pytest
 from test_cli_native_python_imports import verdict
 from test_cli_python_call_owner import STORE, _python, call_owner_project
-
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_frame import CoreCommand
-from archkeel.cli.core_only import _exchange_scan
 
 DIRECT = "from app.service import Store\n\ndef run():\n    return Store().page()\n"
 TARGET = "app.service.Store.page"
@@ -34,43 +28,6 @@ REPLACE = (
     "def replace(cls):\n"
     "    cls.__new__ = lambda _: service.Other()\n"
 )
-
-
-def test_written_member_call_fails_before_the_only_escape(
-    release_core: Path,
-    tmp_path: Path,
-) -> None:
-    root = call_owner_project(tmp_path, STORE + "\n" + OTHER, AFTER, TARGET)
-    _python(
-        root / "src",
-        REPLACE + "assert client.run(replace) == 'store'\nassert client.run(replace) == 'other'",
-    )
-    project = ProjectRoot.of(root, None)
-    frame = json.loads(
-        _exchange_scan(
-            Options(command=CoreCommand.REPORT, config=project.config, explorer=True),
-            project,
-            release_core,
-            [],
-        )[0]
-    )
-    assert frame["rules"]["OWN-PAGE"] == ["call_owner", "FAIL"], frame["explained"]
-    [detail] = frame["details"]["OWN-PAGE"]
-    assert detail["target"] == TARGET
-    assert {"path": "src/app/client.py", "line": 4} in [
-        frame["locations"][site] for site in detail["evidence"]
-    ]
-    [part] = frame["explorer"]
-    [call] = [row for row in part["calls"] if row["expression"] == "Store().page"]
-    assert call["status"] == "unresolved"
-
-    contract = root / "architecture-contract.json"
-    data = json.loads(contract.read_text())
-    rule = next(rule for rule in data["rules"] if rule["id"] == "OWN-PAGE")
-    rule["exact_sources"].append("app.client")
-    contract.write_text(json.dumps(data))
-    allowed = verdict(release_core, root, "report")["frame"]
-    assert allowed["rules"]["OWN-PAGE"] == ["call_owner", "UNKNOWN"]
 
 
 @pytest.mark.parametrize(

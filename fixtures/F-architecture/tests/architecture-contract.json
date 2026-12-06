@@ -5,7 +5,6 @@
     {
       "id": "COMP-TEST-SUPPORT",
       "label": "support",
-      "role": "component",
       "packages": ["tests.support"],
       "exact_modules": ["tests"],
       "responsibilities": ["Shared builders and test package metadata."],
@@ -16,7 +15,6 @@
     {
       "id": "COMP-TEST-UNIT",
       "label": "unit",
-      "role": "component",
       "packages": ["tests.unit"],
       "responsibilities": ["One shop component at a time, without files on disk."],
       "forbidden_responsibilities": ["Shared helpers, and reaching into another suite."],
@@ -32,7 +30,6 @@
     {
       "id": "COMP-TEST-INTEGRATION",
       "label": "integration",
-      "role": "component",
       "packages": ["tests.integration"],
       "responsibilities": ["Use cases against a real store directory."],
       "forbidden_responsibilities": ["Shared helpers, and reaching into another suite."],
@@ -68,16 +65,6 @@
       "id": "TESTS-REQUIRES-COMPLETE",
       "kind": "complete_requires",
       "rationale": "A suite imports another suite only where requires says so; absence forbids.",
-      "provenance": ["docs/architecture/tests.md"],
-      "decided_by": "architect"
-    },
-    {
-      "id": "TESTS-HELPERS-IN-SUPPORT",
-      "kind": "symbol_placement",
-      "source": "tests",
-      "class_kinds": ["class", "dataclass"],
-      "allowed_sources": ["tests.support"],
-      "rationale": "A helper class is shared, so it lives in support, not beside the test that first needed it.",
       "provenance": ["docs/architecture/tests.md"],
       "decided_by": "architect"
     },

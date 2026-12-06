@@ -26,7 +26,6 @@ from test_cli_native_python_imports import rows, verdict
 
 def contract(plant: dict[str, Any]) -> dict[str, Any]:
     base = {
-        "role": "component",
         "responsibilities": ["Own the modules."],
         "forbidden_responsibilities": [],
         "provenance": ["docs/target.md"],
@@ -97,7 +96,22 @@ def test_no_plant_gives_a_pass_that_python_does_not_back(
     plant = PLANTS[name]
     root = tmp_path / "p"
     root.mkdir()
-    row = rows(verdict(release_core, build(root, plant)))["BOUNDARY"]
+    result = verdict(release_core, build(root, plant))
+    row = rows(result)["BOUNDARY"]
+    if name in {"a-control-clean", "a-method-default-walrus", "d-S1-tc-chain"}:
+        assert row == "FAIL", (name, row)
+        assert any(item["target"] == "app.lib:f" for item in result["frame"]["details"]["BOUNDARY"])
+        return
+    if name.startswith("b-all-"):
+        frame = result["frame"]
+        assert row == "PASS", (name, row)
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", (name, frame)
+        assert any(
+            frame["locations"][id_]["path"] == "src/app/lib/_patch.py"
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+            for id_ in window["evidence"]
+        )
+        return
     if name in OPEN:
         assert row == "PASS", (name, row)
     elif plant["truth"] == "FAIL":

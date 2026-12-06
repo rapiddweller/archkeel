@@ -6,12 +6,12 @@
 
 use crate::violation::Violation;
 use archkeel_contract::InterfaceBoundary;
-use archkeel_model::{Judged, Model};
+use archkeel_model::Model;
 
 pub(crate) fn check(id: &str, rule: &InterfaceBoundary, model: &Model) -> Vec<Violation> {
-    let mut rows: Vec<_> = archkeel_model::interface_crossings(model, rule)
+    let mut rows: Vec<_> = crate::provider_door::interface_crossings(model, rule)
         .into_iter()
-        .filter(|c| c.judged == Judged::Fail)
+        .filter(|c| c.permission == Some(false))
         .map(|c| {
             Violation::private_import(
                 id,
@@ -22,9 +22,9 @@ pub(crate) fn check(id: &str, rule: &InterfaceBoundary, model: &Model) -> Vec<Vi
         .collect();
     // AD-608: a name that a re-export publishes outside its package and `public` does not list.
     rows.extend(
-        archkeel_model::interface_publications(model, rule)
+        crate::provider_door::interface_publications(model, rule)
             .into_iter()
-            .filter(|p| p.judged == Judged::Fail)
+            .filter(|p| p.name_known && !p.listed)
             .map(|p| Violation::publication(id, p.component.label().as_text(), p.name, p.import)),
     );
     rows.sort_by(|a, b| a.id().cmp(b.id()));

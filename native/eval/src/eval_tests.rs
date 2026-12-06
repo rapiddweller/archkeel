@@ -6,10 +6,9 @@
 
 use std::io::{Read, Write};
 
+use crate::{Decision, Verdict};
 use archkeel_contract::{Contract, ParsedContract};
-use archkeel_model::{
-    Cause, Decision, Incomplete, Model, Producer, Reason, Settings, Unsupported, Verdict,
-};
+use archkeel_model::{Cause, Incomplete, Model, Producer, Reason, Settings, Unsupported};
 use flate2::read::GzDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
@@ -85,7 +84,7 @@ pub(crate) fn run(
     let Ok(model) = Model::derive(&contract, &reply, shop_settings()) else {
         return Vec::new();
     };
-    evaluate(&model)
+    evaluate(&model, None)
         .into_iter()
         .filter(|outcome| matches!(outcome.rule(), "ASSIGNMENT" | "LAYOUT"))
         .collect()
@@ -96,7 +95,7 @@ fn outcome<'a>(outcomes: &'a [Outcome], rule: &str) -> Option<&'a Outcome> {
 }
 
 pub(crate) fn decision(outcomes: &[Outcome], rule: &str) -> Option<Decision> {
-    outcome(outcomes, rule).and_then(|outcome| outcome.decision().cloned())
+    outcome(outcomes, rule).map(|outcome| outcome.decision().clone())
 }
 
 fn names(outcomes: &[Outcome], rule: &str) -> Vec<String> {
@@ -127,11 +126,7 @@ fn name(violation: &Violation) -> String {
         }
         Violation::Cycle(cyclic) => cyclic.members.join(" <> "),
         Violation::Construct(row) => row.owner.clone(),
-        Violation::BoundaryType(row) | Violation::ProtocolDeclaration(row) => row.subject.clone(),
         Violation::UnusedPublic(row) => format!("{}:{}", row.module, row.name),
-        Violation::SymbolPlacement(row) => row.name.clone(),
-        Violation::CallOwner { source, .. } => source.clone(),
-        Violation::ForbiddenArgument { source, .. } => source.clone(),
     }
 }
 
@@ -169,7 +164,7 @@ fn a_clean_run_passes_with_the_scope_proof() {
     let outcomes = run(unchanged, unchanged);
     assert_eq!(outcomes.len(), 2);
     for outcome in &outcomes {
-        let decision = outcome.decision().unwrap();
+        let decision = outcome.decision();
         assert!(matches!(decision.verdict(), Verdict::Pass(_)));
         assert_eq!(decision.reason(), None);
         assert!(outcome.violations().is_empty());
@@ -200,7 +195,7 @@ fn a_module_without_an_owner_fails_with_the_ids_of_python() {
     };
     // `stable_id("VIO", "ASSIGNMENT", stable_id("MOD", "shop.src.data.local_x2e_ts"))`.
     assert_eq!(id, "VIO-671ede9c9771d825");
-    assert_eq!(fact_id, "MOD-18a1182dc796d79c");
+    assert_eq!(fact_id, "FILE-18a1182dc796d79c");
     assert_eq!(source, "shop");
     let mut found = names(&outcomes, "ASSIGNMENT");
     found.sort();
@@ -309,7 +304,7 @@ fn a_package_child_that_is_not_allowed_cites_the_first_module_of_the_package() {
         return;
     };
     assert_eq!(id, "VIO-bbf16d08d43f196c");
-    assert_eq!(fact_id, "MOD-18a1182dc796d79c");
+    assert_eq!(fact_id, "FILE-18a1182dc796d79c");
     assert_eq!(
         allowed,
         &[
@@ -402,11 +397,11 @@ fn a_cycle_rule_without_the_scan_roots_names_them() {
         fail("the model derives");
         return;
     };
-    let outcomes = evaluate(&model);
+    let outcomes = evaluate(&model, None);
     let cycles = outcomes
         .iter()
         .find(|outcome| outcome.rule() == "MODULE-CYCLES");
-    let reason = cycles.and_then(|outcome| outcome.decision()?.reason().cloned());
+    let reason = cycles.and_then(|outcome| outcome.decision().reason().cloned());
     // Slice S7 decides the kind; its receipt reads the roots, which these settings lack.
     assert_eq!(
         reason,

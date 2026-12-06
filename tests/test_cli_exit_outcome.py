@@ -77,7 +77,7 @@ def _raises(error: Exception) -> Callable[..., tuple[bytes, int]]:
 @pytest.mark.parametrize(
     ("exchange", "kind"),
     [
-        (_raises(CoreError("the core did not answer in 600 s")), "core_error"),
+        (_raises(CoreError("the core did not answer in 1800 s")), "core_error"),
         (_raises(CoreError("the core exits with -11")), "core_error"),
         (_raises(CoreError("the core refused the request (exit 2): bad")), "core_error"),
         (_raises(RequestMismatch("the frame names another root")), "request_mismatch"),
@@ -111,17 +111,16 @@ def test_an_argument_error_under_a_baseline_exits_1(
     assert document["refusal"]["kind"] == "invalid_input"  # type: ignore[index]
 
 
-def test_an_auto_init_stop_under_a_baseline_exits_1(
+def test_missing_configuration_under_a_baseline_exits_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = plant(tmp_path)
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    # AD-735: the core is found before the draft step, so the test names a core path.
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
-    monkeypatch.setenv("ARCHKEEL_NO_INIT", "1")
     code, document, _ = _run("validate", "--root", str(root), "--baseline", "b.json")
     assert code == 1, document
-    assert document["init"] == {"state": "opted_out"}
+    assert document["outcome"] == "command_refused" and document["status"] is None
+    assert "init" not in document
     assert not (root / "archkeel.toml").exists()
 
 
@@ -147,11 +146,43 @@ def test_a_failed_baseline_write_on_a_drifting_run_keeps_exit_1(built: Path) -> 
 
 def test_a_failed_report_write_without_a_baseline_still_exits_2(built: Path) -> None:
     with case_root(HONEST) as root:
+        code, control = _core(built, root)
+        assert code == 0 and control["status"] == "PASS"
         flags = ("--output", "missing/r.json", "--format", "json")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json", *flags, verb="report")
+        text = command(built / f"archkeel-core{SUFFIX}", root, "--text", *flags, verb="report")
     result = json.loads(done.stdout)
     assert done.returncode == 2, result
+    assert result["outcome"] == "delivery_failed"
+    assert result["status"] is None
+    assert "label" not in result and "rule_verdicts" not in result
+    assert text.returncode == 2 and "DELIVERY FAILED" in text.stdout
+    assert "recorded frame status is PASS" in text.stdout
     assert result["refusal"]["kind"] == "io_error"
+
+
+@pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
+def test_failed_delivery_keeps_real_frame_as_diagnostic(built: Path, status: str) -> None:
+    with case_root(HONEST) as root:
+        if status == "FAIL":
+            (root / "src/a/a.ts").write_text(
+                'import type { T } from "../b/t";\nexport const a: T = 1;\n'
+            )
+        else:
+            (root / "src/b/t.ts").write_text(BROKEN)
+        code, control = _core(built, root)
+        assert (code, control["status"]) == (1 if status == "FAIL" else 2, status)
+        binary = built / f"archkeel-core{SUFFIX}"
+        flags = ("--output", "missing/r.json", "--format", "json")
+        machine = command(binary, root, "--json", *flags, verb="report")
+        text = command(binary, root, "--text", *flags, verb="report")
+    result = json.loads(machine.stdout)
+    assert machine.returncode == text.returncode == 2
+    assert result["outcome"] == "delivery_failed" and result["status"] is None
+    assert result["frame"]["status"] == status
+    assert "label" not in result and "rule_verdicts" not in result
+    assert "DELIVERY FAILED" in text.stdout
+    assert f"recorded frame status is {status}" in text.stdout
 
 
 def test_a_refused_run_that_compares_and_writes_exits_1_and_keeps_the_frame(

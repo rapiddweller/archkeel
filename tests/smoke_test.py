@@ -15,9 +15,13 @@ from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from archkeel.cli.core_explorer_http import _ExplorerServer
+
 
 def files_of_the_package() -> None:
     assert not files("archkeel").joinpath("_version.py").is_file()
+    notices = files("archkeel").joinpath("cli", "assets", "explorer-react-flow-licenses.txt")
+    assert notices.read_text(encoding="utf-8").strip()
     scripts = {
         entry.name: entry.value
         for entry in distribution("archkeel").entry_points
@@ -154,7 +158,6 @@ CONTRACT = {
         {
             "id": "COMP-APP",
             "label": "app",
-            "role": "component",
             "packages": ["app.src"],
             "responsibilities": ["Own the source."],
             "forbidden_responsibilities": [],
@@ -204,16 +207,12 @@ def clean_typescript_project(root: Path) -> None:
 def commands() -> None:
     native = Path(str(files("archkeel").joinpath("_native")))
     held = sorted(item.name.replace(".exe", "") for item in native.iterdir())
-    assert held == [
-        "archkeel-core",
-        "archkeel-core.sha256",
-        "archkeel-rust-collector",
-        "archkeel-rust-collector.sha256",
-        "archkeel-typescript-collector",
-        "archkeel-typescript-collector.sha256",
-    ], held
+    assert held == ["archkeel-core", "archkeel-core.sha256"], held
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
+        # Studio reads every static route at startup.
+        with _ExplorerServer(root / "unused.db", root, None, 0) as studio:
+            assert studio.assets["/"][0]
         clean_typescript_project(root)
         version = cli("--version")
         assert version.returncode == 0, version

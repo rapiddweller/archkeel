@@ -19,6 +19,9 @@ record!(
         /// The patterns that remove files from the selected set.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exclude: Vec<String>,
+        /// Whether the source states the exclude list.
+        #[serde(skip)]
+        exclude_present: bool,
     }
 );
 
@@ -66,7 +69,11 @@ pub(crate) fn parse(raw: &Json, label: &str) -> Parsed<FileSize> {
     }
     Ok(FileSize {
         head,
-        source: FileSource { include, exclude },
+        source: FileSource {
+            include,
+            exclude,
+            exclude_present: crate::json::has(source, "exclude"),
+        },
         max_lines,
     })
 }

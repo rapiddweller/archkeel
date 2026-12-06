@@ -25,9 +25,52 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture(autouse=True)
-def no_step_summary(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A test must never append to the CI job summary; CI test jobs showed such rows."""
+def no_machine_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test sees no setting of the machine that runs it.
+
+    It must never append to the CI job summary (CI test jobs showed such rows), and a `make core` it
+    starts must not wait for a slot of the developer's shared build lock.
+    """
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("ARCHKEEL_HEAVY_LOCK", raising=False)
+
+
+STUDIO_TEST_PREFIXES = ("test_explorer_", "test_design_")
+
+
+@pytest.fixture(autouse=True)
+def studio_tests_need_assets(request: pytest.FixtureRequest) -> None:
+    """A Studio test serves or reads the built bundle, so it depends on the asset build.
+
+    A marker added after collection cannot add a fixture, so an autouse fixture asks for it.
+    """
+    if request.path.name.startswith(STUDIO_TEST_PREFIXES):
+        request.getfixturevalue("studio_assets")
+
+
+@pytest.fixture(scope="session")
+def studio_assets() -> None:
+    """Build the Studio assets once, even when pytest starts several workers."""
+    from tools.studio_ui import assets_are_current, toolchain
+
+    try:
+        toolchain()
+    except FileNotFoundError as error:
+        if os.environ.get("CI"):
+            pytest.fail(str(error), pytrace=False)
+        pytest.skip(str(error))
+    artifacts = ROOT / "test-artifacts"
+    artifacts.mkdir(exist_ok=True)
+    with FileLock(str(artifacts / ".pytest-studio-assets.lock")):
+        if assets_are_current():
+            return
+        done = subprocess.run(
+            ["uv", "run", "--locked", "python", "tools/studio_ui.py"],
+            cwd=ROOT,
+            check=False,
+        )
+        if done.returncode:
+            pytest.fail("The Studio asset build failed. See the compiler output.", pytrace=False)
 
 
 def install_rust_toolchain(cargo: str) -> None:
@@ -49,7 +92,9 @@ def build_native_copy(
     factory: pytest.TempPathFactory,
     label: str,
     features: tuple[str, ...] = (),
-    binary: str = "archkeel-typescript-collector",
+    *,
+    binary: str,
+    example: str | None = None,
 ) -> Path:
     """Build the debug collector and copy it for this worker (AD-316).
 
@@ -67,10 +112,15 @@ def build_native_copy(
     native = ROOT / "native"
     target = native / "target"
     command = [cargo, "build", "--manifest-path", str(native / "Cargo.toml"), "--locked"]
+    if example is not None:
+        command += ["-p", binary, "--example", example]
     if features:
         target = target / "dump"
         command += ["--features", ",".join(features), "--target-dir", str(target)]
-    name = binary + (".exe" if os.name == "nt" else "")
+    name = (example or binary) + (".exe" if os.name == "nt" else "")
+    output = target / "debug"
+    if example is not None:
+        output /= "examples"
     copy = factory.mktemp(label) / name
     ensure_target_dir(native)
     with FileLock(str(native / "target" / ".pytest-native-build.lock")):
@@ -85,7 +135,7 @@ def build_native_copy(
             )
             assert built.returncode == 0, built.stderr
             try:
-                shutil.copy2(target / "debug" / name, copy)
+                shutil.copy2(output / name, copy)
             except FileNotFoundError:
                 if attempt == 2:
                     raise
@@ -96,15 +146,13 @@ def build_native_copy(
 
 @pytest.fixture(scope="session")
 def native_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The debug build of the native TypeScript collector (AD-316), copied for its own tests."""
-    return build_native_copy(tmp_path_factory, "native")
-
-
-@pytest.fixture(scope="session")
-def dump_binary(native_binary: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The native TypeScript collector with its test-only syntax dump."""
-    assert native_binary.is_file()
-    return build_native_copy(tmp_path_factory, "native-dump", ("dump",))
+    """The raw facts adapter for the TypeScript oracles."""
+    return build_native_copy(
+        tmp_path_factory,
+        "native",
+        binary="archkeel-typescript-collector",
+        example="typescript-facts-oracle",
+    )
 
 
 @pytest.fixture(scope="session")
@@ -126,8 +174,13 @@ def harness_core(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="session")
 def rust_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The debug build of the native Rust collector (AD-335), copied for its own tests."""
-    return build_native_copy(tmp_path_factory, "native-rust", binary="archkeel-rust-collector")
+    """The raw facts adapter for the Rust oracles."""
+    return build_native_copy(
+        tmp_path_factory,
+        "native-rust",
+        binary="archkeel-rust-collector",
+        example="rust-facts-oracle",
+    )
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -172,7 +225,6 @@ DEBUG_BUILD_FIXTURES = frozenset(
         "built",
         "core_binary",
         "native_binary",
-        "dump_binary",
         "python_dump_binary",
         "harness_core",
         "rust_binary",

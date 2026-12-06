@@ -4,7 +4,6 @@
     {
       "id": "COMP-CORE",
       "label": "core",
-      "role": "component",
       "packages": ["sample.core"],
       "responsibilities": [],
       "forbidden_responsibilities": [],
@@ -14,7 +13,6 @@
     {
       "id": "COMP-CLI",
       "label": "cli",
-      "role": "component",
       "packages": ["sample.cli"],
       "responsibilities": [],
       "forbidden_responsibilities": [],

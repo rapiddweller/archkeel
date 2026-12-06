@@ -8,9 +8,10 @@
 //! `data` import `repository` too. A rule of a mount must read only the imports and the modules
 //! of its domain, the owners of its clipped contract, and the proof of its own model.
 
+use crate::Verdict;
 use archkeel_contract::policy::{assemble_tree, ContractTree};
 use archkeel_contract::ParsedContract;
-use archkeel_model::{Cause, Graph, ModelTree, Reason, Verdict};
+use archkeel_model::{Cause, Graph, ModelTree, Reason};
 use serde_json::{json, Value};
 
 use crate::tests::{reply, shop_settings};
@@ -23,7 +24,7 @@ pub(crate) const INDEX: &str = "shop.src.domain.index_x2e_ts";
 const ROOT: &str = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
 
 pub(crate) fn component(id: &str, packages: &[&str], inside: Option<&str>) -> Value {
-    let mut item = json!({"id": id, "label": id.to_lowercase(), "role": "component",
+    let mut item = json!({"id": id, "label": id.to_lowercase(),
         "packages": packages, "responsibilities": ["Own it."], "forbidden_responsibilities": [],
         "provenance": ["docs/a.md"]});
     if let Some(path) = inside {
@@ -86,7 +87,7 @@ pub(crate) fn tree(mounts: &[(&str, &str)], files: &[(&str, Value)]) -> Option<C
 /// The models of the tree over the reply after `change`.
 pub(crate) fn models(tree: &ContractTree, change: impl FnOnce(&mut Value)) -> Option<ModelTree> {
     let graph = Graph::derive(&reply(change)?, shop_settings()).ok()?;
-    let made = ModelTree::tree(tree, graph);
+    let made = ModelTree::tree(tree, graph, None, crate::static_serving);
     assert!(made.is_ok(), "{:?}", made.as_ref().err().map(|e| &e.1));
     made.ok()
 }
@@ -106,7 +107,7 @@ pub(crate) fn find<'a>(outcomes: &'a [Outcome], rule: &str) -> Option<&'a Outcom
 
 /// The verdict word and the reason of a rule.
 pub(crate) fn verdict(outcomes: &[Outcome], rule: &str) -> (String, Option<Reason>) {
-    let decision = find(outcomes, rule).and_then(Outcome::decision);
+    let decision = find(outcomes, rule).map(Outcome::decision);
     let word = decision.map_or("NONE", |d| match d.verdict() {
         Verdict::Pass(_) => "PASS",
         Verdict::Fail => "FAIL",
@@ -137,11 +138,7 @@ pub(crate) fn rows(outcomes: &[Outcome], rule: &str) -> Vec<String> {
         Violation::OuterLayer(layered) => layered.id.clone(),
         Violation::Cycle(..) => "cycle".to_owned(),
         Violation::Construct(row) => row.owner.clone(),
-        Violation::BoundaryType(row) | Violation::ProtocolDeclaration(row) => row.subject.clone(),
         Violation::UnusedPublic(row) => row.name.clone(),
-        Violation::SymbolPlacement(row) => row.name.clone(),
-        Violation::CallOwner { source, .. } => source.clone(),
-        Violation::ForbiddenArgument { source, .. } => source.clone(),
     };
     find(outcomes, rule).map_or_else(Vec::new, |o| o.violations().iter().map(cite).collect())
 }

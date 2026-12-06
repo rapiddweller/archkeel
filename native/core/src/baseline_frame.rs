@@ -17,7 +17,7 @@ use archkeel_contract::policy::{
     ValidationBaseline,
 };
 use archkeel_contract::BudgetName;
-use archkeel_model::{Graph, Hygiene, Measures, ModelTree, Reason};
+use archkeel_model::{Graph, Hygiene, Measures, Reason};
 use archkeel_report::{RuleReasons, Ruling, Status};
 use archkeel_store::Ingested;
 use serde::Serialize;
@@ -64,19 +64,24 @@ pub(crate) struct Part {
 /// One gap of the result, with the word that the shell reads (AD-546).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct GapRow {
-    kind: &'static str,
-    subject: String,
-    reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) part: Option<String>,
+    pub(crate) kind: archkeel_facts::reason::GapKind,
+    pub(crate) subject: String,
+    pub(crate) reason: String,
     /// What the user can do about the gap, when its kind has more than one answer (#1963).
     #[serde(skip_serializing_if = "Option::is_none")]
-    action: Option<&'static str>,
+    pub(crate) action: Option<&'static str>,
 }
 
 /// The gaps of the rules without a decision, each with its kind from the typed reason.
 pub(crate) fn gap_rows(ruling: &Ruling) -> Vec<GapRow> {
     match ruling.unsupported() {
         RuleReasons::All(text) => vec![GapRow {
-            kind: ruling.contract_kind().unwrap_or("other"),
+            part: None,
+            kind: ruling
+                .contract_kind()
+                .unwrap_or(archkeel_facts::reason::GapKind::Other),
             subject: "the whole contract".to_owned(),
             reason: text.clone(),
             action: None,
@@ -84,10 +89,11 @@ pub(crate) fn gap_rows(ruling: &Ruling) -> Vec<GapRow> {
         RuleReasons::Each(rules) => rules
             .iter()
             .map(|(rule, text)| GapRow {
-                kind: ruling
-                    .causes()
-                    .get(rule)
-                    .map_or("other", archkeel_model::gap_kind),
+                part: None,
+                kind: ruling.causes().get(rule).map_or(
+                    archkeel_facts::reason::GapKind::Other,
+                    archkeel_model::gap_kind,
+                ),
                 subject: rule.clone(),
                 reason: text.clone(),
                 action: action_of(ruling.causes().get(rule)),
@@ -219,11 +225,11 @@ fn violations(ruling: &Ruling) -> BTreeMap<Violation, u64> {
 pub(crate) fn observed(
     ruling: &Ruling,
     reply: Option<&Ingested>,
-    (graph, models): (Option<&Graph>, Option<&ModelTree>),
+    graph: Option<&Graph>,
     refusals: Vec<String>,
     (declared, counts): (&[BudgetName], Option<&Measures>),
 ) -> Observed {
-    let mut gaps = gap_key::of_run(ruling, reply, models);
+    let mut gaps = gap_key::of_run(ruling, reply);
     gaps.unacceptable.extend(refusals);
     if ruling.fixed_runtime_load_failed() {
         gaps.unacceptable

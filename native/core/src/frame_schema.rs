@@ -2,22 +2,24 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The JSON schema of the frame `archkeel-core-frame-1`, generated from the types that write it.
+//! The JSON schema of the frame `archkeel-core-frame-2`, generated from the types that write it.
 //!
 //! The frame is the one interface between the core and the shell. Its keys come from the
 //! `Ruling` of the report and from `Parts` of the core (`engine_frame::write` joins them). This
-//! module takes the object schema of each, joins the properties into one object and adds the two
-//! keys that the join writes itself: `unsupported.rules` and `html`. Each object is closed. The
-//! committed file `schema/archkeel-core-frame-1.schema.json` must equal `schema()`; the shell
+//! module takes the object schema of each, joins the properties and adds `unsupported.rules`.
+//! Each object is closed. The
+//! committed file `schema/archkeel-core-frame-2.schema.json` must equal `schema()`; the shell
 //! reads that file and keeps no list of keys of its own.
 
 use schemars::generate::SchemaSettings;
 use serde_json::{json, Value};
 
-use crate::dual_run::FrameParts as Parts;
+use crate::dual_run::{
+    Discovered, FrameParts as Parts, RunMode, ScopedCoverage, StoppedScan, COMPLETED,
+};
 
 /// The path of the committed schema, relative to the crate.
-pub(crate) const PATH: &str = "../../schema/archkeel-core-frame-1.schema.json";
+pub(crate) const PATH: &str = "../../schema/archkeel-core-frame-2.schema.json";
 
 /// The object schema that `$defs` holds for a type.
 fn definition(definitions: &mut serde_json::Map<String, Value>, name: &str) -> Value {
@@ -40,7 +42,11 @@ fn merged_branch(
     object.insert("properties".to_owned(), Value::Object(properties));
     let mut names = required.to_vec();
     if let Some(Value::Array(found)) = object.get("required") {
-        names.extend(found.iter().cloned());
+        for name in found {
+            if !names.contains(name) {
+                names.push(name.clone());
+            }
+        }
     }
     object.insert("required".to_owned(), Value::Array(names));
     branch
@@ -67,6 +73,10 @@ fn merge_flattened(value: &mut Value) {
                     .collect();
                 map.remove("properties");
                 map.remove("required");
+                // The branches now list the fields. Closing the parent would refuse all of them.
+                if map.get("additionalProperties") == Some(&Value::Bool(false)) {
+                    map.remove("additionalProperties");
+                }
                 map.insert("oneOf".to_owned(), Value::Array(merged));
             }
         }
@@ -97,7 +107,14 @@ pub(crate) fn schema() -> Value {
     generator.subschema_for::<archkeel_report::Ruling>();
     generator.subschema_for::<Parts>();
     let reasons = generator.subschema_for::<archkeel_report::RuleReasons>();
+    let stopped = generator.subschema_for::<StoppedScan>();
+    let discovered = generator.subschema_for::<Discovered>();
+    let coverage = generator.subschema_for::<Vec<ScopedCoverage>>();
     let mut definitions = generator.take_definitions(true);
+    definitions.insert(
+        "GapKind".to_owned(),
+        json!({"type": "string", "enum": archkeel_facts::reason::GapKind::ALL}),
+    );
     let ruling = definition(&mut definitions, "Ruling");
     let parts = definition(&mut definitions, "Parts");
     let mut properties = serde_json::Map::new();
@@ -122,29 +139,21 @@ pub(crate) fn schema() -> Value {
             found.push(Value::String("rules".to_owned()));
         }
     }
-    // The part that `engine_frame::write` renders (`html.rs`): a protocol word, the status and
-    // the one document.
-    properties.insert(
-        "html".to_owned(),
-        json!({
-            "type": "object",
-            "properties": {
-                "protocol": {"const": "archkeel-core-html-1"},
-                "status": {"type": "string"},
-                "document": {"type": "string"},
-            },
-            "required": ["protocol", "status", "document"],
-        }),
-    );
     required.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
     required.dedup();
+    properties.insert("mode".to_owned(), json!({"const": RunMode::Verification}));
+    properties.insert("outcome".to_owned(), json!({"const": COMPLETED}));
+    properties.insert("coverage".to_owned(), coverage.into());
+    required.extend([json!("mode"), json!("outcome"), json!("coverage")]);
     let mut schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "archkeel core frame, protocol archkeel-core-frame-1",
+        "title": "archkeel core frame, protocol archkeel-core-frame-2",
         "description": "The one frame that the core writes and the shell reads. Generated from the types that write it.",
-        "type": "object",
-        "properties": properties,
-        "required": required,
+        "oneOf": [
+            {"type": "object", "properties": properties, "required": required},
+            discovered,
+            stopped,
+        ],
         "$defs": definitions,
     });
     merge_flattened(&mut schema);

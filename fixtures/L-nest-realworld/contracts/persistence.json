@@ -4,7 +4,6 @@
     {
       "id": "orm-registry",
       "label": "ORM registry and configuration",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.entities_x2e_generated_x2e_ts",
@@ -27,7 +26,6 @@
     {
       "id": "migration-history",
       "label": "Migration history",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.migrations.Migration20211219155639_x2e_ts",
@@ -52,7 +50,6 @@
     {
       "id": "development-seed",
       "label": "Development seed",
-      "role": "component",
       "packages": [],
       "public": [
         "nestjs.realworld.src.seeders.test_x2e_seeder_x2e_ts"

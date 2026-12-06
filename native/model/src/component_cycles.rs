@@ -10,10 +10,11 @@
 //! them. A component of the condensation with two or more members is a cycle. The walk is the
 //! explicit stack of `condensation.rs`, so no depth reaches the call stack.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
+use crate::closed_path::Link;
 use crate::condensation::component_members;
-use crate::ids::{ComponentId, Id};
+use crate::ids::{id_of, ComponentId, Id};
 use crate::imports::Import;
 use crate::model::Model;
 
@@ -21,7 +22,7 @@ use crate::model::Model;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ComponentCycle {
     members: Vec<String>,
-    imports: Vec<usize>,
+    links: Vec<Link>,
 }
 
 impl ComponentCycle {
@@ -32,35 +33,16 @@ impl ComponentCycle {
 
     /// The imports between two members with their two member labels: the input of the cycle path
     /// (AD-484). The index is the position of the import in the graph.
-    pub fn links(&self, model: &Model) -> Vec<crate::closed_path::Link> {
-        let label = |module: &str| {
-            let owner = crate::ownership::owner_of(model.components(), module)?;
-            model
-                .components()
-                .iter()
-                .find(|(id, _)| id.index() == owner.index())
-                .map(|(_, component)| component.label().as_text().to_owned())
-        };
-        let all = model.graph().imports();
-        self.imports
-            .iter()
-            .filter_map(|&index| {
-                let import = all.get(index)?;
-                Some((
-                    index,
-                    label(import.source_module())?,
-                    label(import.target_module())?,
-                ))
-            })
-            .collect()
+    pub fn links(&self) -> &[Link] {
+        &self.links
     }
 
     /// The imports between two members, in the order of the reply.
     pub fn imports<'m>(&self, model: &'m Model) -> Vec<&'m Import> {
         let all = model.graph().imports();
-        self.imports
+        self.links
             .iter()
-            .filter_map(|&index| all.get(index))
+            .filter_map(|(index, _, _)| all.get(*index))
             .collect()
     }
 }
@@ -69,15 +51,29 @@ impl ComponentCycle {
 /// function, not a method: the collector cannot place a method of an `impl` block of another
 /// file, so a call of it from another crate would be a pair gap of the self-check (AD-357).
 pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
-    let owner = |module: &str| crate::ownership::owner_of(model.components(), module);
-    let owned: Vec<Option<(ComponentId, ComponentId)>> = model
+    let owners = model.module_owners();
+    let mut found: Vec<_> = model
         .graph()
-        .imports()
+        .import_sets()
+        .flat_map(|(offset, imports)| cycles_in(model, &owners, offset, imports))
+        .collect();
+    found.sort_by(|a, b| a.members.cmp(&b.members));
+    found.dedup_by(|a, b| a.members == b.members);
+    found
+}
+
+fn cycles_in(
+    model: &Model,
+    owners: &HashMap<&str, ComponentId>,
+    offset: usize,
+    imports: &[Import],
+) -> Vec<ComponentCycle> {
+    let owned: Vec<Option<(ComponentId, ComponentId)>> = imports
         .iter()
         .map(|import| {
             let pair = (
-                owner(import.source_module())?,
-                owner(import.target_module())?,
+                *owners.get(import.source_module())?,
+                *owners.get(import.target_module())?,
             );
             (pair.0 != pair.1).then_some(pair)
         })
@@ -89,34 +85,30 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
         .collect();
     let edges: Vec<(usize, usize)> = edges.into_iter().collect();
     let components = component_members(model.components().len(), &edges);
-    let label = |index: usize| {
-        model
-            .components()
-            .iter()
-            .find(|(id, _)| id.index() == index)
-            .map(|(_, component)| component.label().as_text().to_owned())
-    };
-    let mut found: Vec<ComponentCycle> = components
+    let label = |id| Some(model.component_by_id(id)?.label().as_text().to_owned());
+    components
         .iter()
         .filter(|component| component.len() > 1)
         .map(|component| {
             let inside: BTreeSet<usize> = component.iter().copied().collect();
-            let mut members: Vec<String> = component.iter().filter_map(|&i| label(i)).collect();
+            let mut members: Vec<String> =
+                component.iter().filter_map(|&i| label(id_of(i))).collect();
             members.sort();
-            let imports = owned
+            let links = owned
                 .iter()
                 .enumerate()
                 .filter_map(|(index, pair)| {
                     let (source, target) = (*pair)?;
                     let both = inside.contains(&source.index()) && inside.contains(&target.index());
-                    both.then_some(index)
+                    if !both {
+                        return None;
+                    }
+                    Some((offset + index, label(source)?, label(target)?))
                 })
                 .collect();
-            ComponentCycle { members, imports }
+            ComponentCycle { members, links }
         })
-        .collect();
-    found.sort_by(|a, b| a.members.cmp(&b.members));
-    found
+        .collect()
 }
 
 #[cfg(test)]

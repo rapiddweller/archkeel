@@ -7,8 +7,14 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use crate::facts_lock;
+use archkeel_facts::type_reach::{Field, Unavailable};
 
 const WORK_CACHE_LIMIT: usize = 3;
+// Older cores prune `work` without taking a key lock.
+pub(super) const WORK_DIR: &str = "work-v2";
 
 fn previous(work: &Path) -> Vec<PathBuf> {
     let Some(parent) = work.parent() else {
@@ -35,24 +41,51 @@ fn previous(work: &Path) -> Vec<PathBuf> {
     others
 }
 
-pub(super) fn prune_work(work: &Path) {
-    if let Err(error) = std::fs::create_dir_all(work) {
-        eprintln!("rustc facts: cannot prepare work cache: {error}");
-        return;
+pub(super) fn lock_path(work: &Path) -> PathBuf {
+    // Work can be deleted while the lock still names the key.
+    work.with_added_extension("lock")
+}
+
+pub(super) fn prepare_work(work: &Path, identity: &str) -> io::Result<()> {
+    let marker = work.join("identity.sha256");
+    if std::fs::read_to_string(&marker).ok().as_deref() != Some(identity) {
+        if work.try_exists()? {
+            std::fs::remove_dir_all(work)?;
+        }
+        std::fs::create_dir_all(work)?;
+        std::fs::write(marker, identity)?;
     }
     if let Err(error) = std::fs::File::create(work.join("last-used")) {
         eprintln!("rustc facts: cannot update work cache marker: {error}");
     }
+    Ok(())
+}
+
+pub(super) fn prune_work(work: &Path) {
     let others = previous(work);
-    let remove = others.len().saturating_sub(WORK_CACHE_LIMIT - 1);
-    for path in others.into_iter().take(remove) {
-        if let Err(error) = std::fs::remove_dir_all(&path) {
-            eprintln!("rustc facts: cannot remove {}: {error}", path.display());
+    let mut remaining = others.len().saturating_sub(WORK_CACHE_LIMIT - 1);
+    for path in others {
+        if remaining == 0 {
+            break;
+        }
+        match remove_idle(&path) {
+            Ok(removed) => remaining -= usize::from(removed),
+            Err(error) => eprintln!("rustc facts: cannot remove {}: {error}", path.display()),
         }
     }
 }
 
-pub(super) fn donors(work: &Path, channel: &str, scope: &str, identity: &str) -> Vec<PathBuf> {
+fn remove_idle(work: &Path) -> io::Result<bool> {
+    let Some(_guard) = facts_lock::try_acquire(&lock_path(work))? else {
+        return Ok(false);
+    };
+    if work.try_exists()? {
+        std::fs::remove_dir_all(work)?;
+    }
+    Ok(true)
+}
+
+pub(super) fn donors(work: &Path, channel: &str, scope: &str) -> Vec<PathBuf> {
     let prefix = format!("{channel}-");
     let suffix = format!("-{scope}");
     previous(work)
@@ -62,29 +95,71 @@ pub(super) fn donors(work: &Path, channel: &str, scope: &str, identity: &str) ->
             path.file_name()
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(&suffix))
-                && std::fs::read_to_string(path.join("identity.sha256"))
-                    .is_ok_and(|found| found == identity)
         })
         .collect()
 }
 
 pub(super) fn reuse_target(
-    old_target: &Path,
+    donor: &Path,
+    relative_target: &Path,
     target: &Path,
+    identity: &str,
     clean: &mut Command,
-) -> io::Result<()> {
+) -> io::Result<bool> {
     if target.try_exists()? {
-        return Ok(());
+        return Ok(true);
+    }
+    let Some(_guard) = facts_lock::try_acquire(&lock_path(donor))? else {
+        return Ok(false);
+    };
+    let old_target = donor.join(relative_target);
+    if std::fs::read_to_string(donor.join("identity.sha256"))
+        .ok()
+        .as_deref()
+        != Some(identity)
+        || !old_target.is_dir()
+    {
+        return Ok(false);
     }
     // A previous driver can recur. Force Cargo to regenerate its workspace receipts.
     if clean
         .arg("--target-dir")
-        .arg(old_target)
+        .arg(&old_target)
         .output()?
         .status
         .success()
     {
         std::fs::rename(old_target, target)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+pub(super) fn receipt_dir(cache: &Path) -> io::Result<PathBuf> {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let parent = cache.join("descriptors");
+    std::fs::create_dir_all(&parent)?;
+    loop {
+        let unique = COUNT.fetch_add(1, Ordering::Relaxed);
+        let dir = parent.join(format!("{}-{unique}", std::process::id()));
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => (),
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+pub(super) fn copy_units(
+    raw: &Path,
+    published: &Path,
+    units: &[String],
+) -> Result<(), Unavailable> {
+    std::fs::create_dir_all(published).map_err(Unavailable::Cache)?;
+    for unit in units {
+        let file = format!("{unit}.jsonl");
+        std::fs::copy(raw.join(&file), published.join(file))
+            .map_err(|_| Unavailable::BindingMismatch(Field::Unit(unit.clone())))?;
     }
     Ok(())
 }

@@ -81,7 +81,8 @@ def test_a_type_port_covers_the_operation_and_only_its_written_entry(
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
     if expected == "PASS":
-        assert frame["rule_windows"]["REQUIRES"]["ids"]
+        # The compiler resolves the operation to its owner: a door, no window (AD-2260 rule 2).
+        assert not frame.get("rule_windows", {}).get("REQUIRES", {}).get("ids")
     if comparison == "crate::d::Y == Alias":
         [row] = frame["details"]["REQUIRES"]
         [site] = [frame["locations"][key] for key in row["evidence"]]
@@ -409,7 +410,12 @@ def test_a_standard_blanket_impl_does_not_use_its_substituted_type_as_owner(
             "PASS",
             None,
         ),
-        ("pub fn check<T: Clone>(x: &T) -> T { x.clone() }", "UNKNOWN", None),
+        (
+            "pub fn check<T: Iterator>(x: &T::Item) -> T::Item where T::Item: Clone { x.clone() }",
+            "PASS",
+            None,
+        ),
+        ("pub fn check<T: Clone>(x: &T) -> T { x.clone() }", "PASS", None),
     ],
 )
 def test_written_sites_keep_their_own_binding_span_and_configuration(

@@ -34,7 +34,7 @@ fn brief(shape: &TypeShape) -> String {
         TypeShape::Annotated { inner, .. } => format!("annotated({})", brief(inner)),
         TypeShape::Named { binding, .. } => match binding {
             Binding::Builtin { target } => format!("builtin:{target}"),
-            Binding::Defined { target } => format!("defined:{target}"),
+            Binding::Defined { target, .. } => format!("defined:{target}"),
             Binding::Imported { target } => format!("imported:{target}"),
             Binding::Unproven { cause } => format!("unproven:{}", cause.as_str()),
         },
@@ -268,7 +268,7 @@ fn a_class_attribute_with_a_subscript_does_not_withhold_the_module() {
 }
 
 #[test]
-fn a_function_with_an_unwritable_text_still_has_shapes_and_an_incomplete_signature() {
+fn a_function_with_a_complex_signature_keeps_its_written_text_and_shapes() {
     let found = surveyed(&[
         ("src/app/__init__.py", ""),
         (
@@ -284,7 +284,7 @@ fn a_function_with_an_unwritable_text_still_has_shapes_and_an_incomplete_signatu
             _ => None,
         })
         .expect("the function has a record");
-    assert_eq!(record.signature_complete, Some(false));
+    assert_eq!(record.signature_complete, Some(true));
     assert!(record.parameters.iter().all(|item| item.shape.is_some()));
 }
 
@@ -295,18 +295,18 @@ fn a_decorated_function_has_no_record_and_so_no_shape() {
 }
 
 #[test]
-fn a_dataclass_has_no_record_and_so_no_shape_for_its_fields() {
+fn a_dataclass_has_a_written_record() {
     let source = "from dataclasses import dataclass\n\n\n@dataclass\nclass D:\n    x: int\n\n\ndef f(a: D) -> D: ...\n";
     let found = positions(source, "f");
     assert_eq!(found, ["defined:app.m.D", "defined:app.m.D"]);
     let symbols = surveyed(&[("src/app/__init__.py", ""), ("src/app/m.py", source)]).symbols;
     assert!(symbols
         .iter()
-        .all(|record| record.data.fields().qualified_name != Some("app.m.D")));
+        .any(|record| record.data.fields().qualified_name == Some("app.m.D")));
 }
 
 #[test]
-fn an_import_of_a_module_that_another_module_writes_is_not_the_one_binder() {
+fn an_outside_module_write_keeps_the_written_binder_and_the_runtime_window() {
     let found = surveyed(&[
         ("src/app/__init__.py", ""),
         ("src/app/api.py", "from app.inner import f\n"),
@@ -324,8 +324,37 @@ fn an_import_of_a_module_that_another_module_writes_is_not_the_one_binder() {
             .map(|record| record.data.data().source_binding_unique)
             .collect::<Vec<_>>()
     };
-    assert_eq!(unique("app.api"), [Some(false)]);
+    assert_eq!(unique("app.api"), [Some(true)]);
     assert_eq!(unique("app.other"), [Some(true)]);
+    assert!(found.unknowns.iter().any(|record| {
+        matches!(&record.data, archkeel_facts::GapFact::SourceResolutionGap(gap)
+            if gap.runtime_hazard)
+            && found.evidence.iter().any(|site| {
+                record.evidence_ids.contains(&site.id)
+                    && site.file == "src/app/other.py"
+                    && site.line == 3
+            })
+    }));
+    assert!(found
+        .symbols
+        .iter()
+        .any(|record| { record.data.fields().qualified_name == Some("app.inner.f") }));
+}
+
+#[test]
+fn a_runtime_hazard_does_not_hide_a_written_function() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/app/m.py",
+            "import importlib\nname = input()\nimportlib.import_module(name)\ndef f(x: int) -> int: return x\n",
+        ),
+    ]);
+    assert!(found
+        .symbols
+        .iter()
+        .any(|record| { record.data.fields().qualified_name == Some("app.m.f") }));
+    assert!(!found.unknowns.is_empty());
 }
 
 /// #1523: on Python 3.14 (the target of these trees) a method annotation reads the namespace of its

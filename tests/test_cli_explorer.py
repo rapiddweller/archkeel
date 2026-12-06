@@ -4,20 +4,22 @@
 """Exercise the Explorer through its public CLI and localhost HTTP surface."""
 
 import json
+import re
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Barrier
-from types import SimpleNamespace
 
 import pytest
 from corpus_support import commit_tree
 
 from archkeel.cli import core_explorer, core_explorer_http, core_only
-from archkeel.cli.core_arguments import parse
+from archkeel.cli.core_arguments import Options, parse
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_identity import _fingerprint
-from archkeel.cli.core_frame import CoreCommand
+from archkeel.cli.core_frame import CoreCommand, CoreFrame, Status
+from archkeel.cli.core_topology import LIMITS, frame_topology
 
 
 def test_explorer_flags() -> None:
@@ -27,6 +29,12 @@ def test_explorer_flags() -> None:
     assert options.no_open and options.config_given
     with pytest.raises(ValueError, match="port"):
         parse(["explore", "--port", "65536"])
+
+
+@pytest.mark.parametrize("flag", ["--scip", "--no-scip"])
+def test_explorer_rejects_removed_scip_flags(flag: str) -> None:
+    with pytest.raises(ValueError, match="unknown arguments"):
+        parse(["explore", flag])
 
 
 @pytest.mark.parametrize("command", ["explore", "studio"])
@@ -83,40 +91,127 @@ def test_fingerprint_uses_the_selected_project_directory(tmp_path: Path) -> None
     assert _fingerprint(project, binary)[0] != original
 
 
-def test_report_builds_gap_link_only_when_requested(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(
+    ("cache_limit", "changed_file"), [(64 << 20, "app.py"), (0, "architecture-contract.json")]
+)
+@pytest.mark.usefixtures("studio_assets")
+def test_explorer_serves_only_the_published_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache_limit: int, changed_file: str
 ) -> None:
-    (tmp_path / "archkeel.toml").write_text("")
-    document = {"collection_gaps": [{"reason": "missing"}], "locations": {}}
-    calls = []
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "archkeel.toml").write_text("")
+    (root / "architecture-contract.json").write_text("{}")
+    (root / "app.py").write_text("value = 1\n")
+    commit_tree(root)
+    binary = tmp_path / "core"
+    binary.write_text("core")
+    calls: list[dict[str, object]] = []
+    presentations: list[bool] = []
+    present = core_only._explorer_report
+
+    def render(page: str | None, document: Mapping[str, object]) -> tuple[str, tuple[str, bytes]]:
+        presentations.append(True)
+        return present(page, document)
 
     def exchange(
-        options: object, project: object, binary: object, sink: object
-    ) -> tuple[bytes, object]:
-        calls.append(options)
-        frame = SimpleNamespace(
-            html='<section id="gap-records-file">Gap records file unavailable.</section>'
+        options: Options, project: ProjectRoot, _binary: Path, _sink: list[bytes]
+    ) -> tuple[bytes, CoreFrame]:
+        request = core_only._request(options, project)
+        calls.append(request)
+        document = {
+            "scope": "complete",
+            "collection_gaps": [{"reason": f"Scan {len(calls)}"}],
+            "self_test": {"collect": {"contract_files": {"architecture-contract.json": {}}}},
+            "topology": {
+                "version": 1,
+                "complete": True,
+                "truncated": False,
+                "gaps": [],
+                "budgets": dict(LIMITS),
+                "total": {key: 0 for key in LIMITS},
+                "components": [],
+                "modules": [],
+                "edges": [],
+                "component_edges": [],
+                "requires": [],
+                "layers": [],
+            },
+        }
+        html = None
+        if request.get("html"):
+            html = (
+                f"<header>Scan {len(calls)}</header>"
+                '<section id="gap-records-file">Gap records file unavailable.</section>'
+            )
+        return b"", CoreFrame(
+            document=document,
+            engine="core",
+            status=Status.UNKNOWN,
+            scope="complete",
+            rules={},
+            violations={},
+            explained={},
+            beyond={},
+            gaps=(),
+            missing=(),
+            topology=frame_topology(document, {}),
+            html=html,
         )
-        return json.dumps({**document, "html": frame.html}).encode(), frame
 
-    def launch(
-        options: object, mode: object, project: object, binary: object, scan: object, render: object
-    ) -> int:
-        assert not calls
-        assert callable(render)
-        page, (name, content) = render()
-        assert name in page and "1 gap records" in page
-        assert json.loads(content) == document
-        return 0
+    serve = core_explorer_http._ExplorerServer.serve_forever
 
-    monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "core")
+    def exercise(server: core_explorer_http._ExplorerServer) -> None:
+        def fetch(route: str) -> tuple[int, bytes]:
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                connection.request("GET", route)
+                response = connection.getresponse()
+                return response.status, response.read()
+            finally:
+                connection.close()
+
+        assert len(calls) == 1
+        with ThreadPoolExecutor(1) as pool:
+            running = pool.submit(serve, server)
+            try:
+                target = root / changed_file
+                original = target.read_bytes()
+                target.write_text("# Changed after the scan\n")
+                assert fetch("/report")[0] == 409
+                assert not presentations
+                target.write_bytes(original)
+                first = fetch("/report")
+                assert first[0] == 200 and b"<header>Scan 1" in first[1]
+                assert b"1 gap records" in first[1]
+                link = re.search(rb'href="(archkeel-gaps-[^"]+\.json)"', first[1])
+                assert link is not None
+                gap_route = "/" + link[1].decode()
+                code, content = fetch(gap_route)
+                assert code == 200
+                assert json.loads(content)["collection_gaps"] == [{"reason": "Scan 1"}]
+                assert fetch("/report") == first
+                target.write_text("# Changed after the scan\n")
+                assert fetch("/report")[0] == 409
+                assert fetch(gap_route)[0] == 409
+            finally:
+                server.shutdown()
+                running.result(timeout=5)
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
     monkeypatch.setattr(core_only, "_exchange_scan", exchange)
-    monkeypatch.setattr(core_explorer, "launch", launch)
-    assert core_only.run(["explore", "--root", str(tmp_path), "--no-open"]) == 0
+    monkeypatch.setattr(core_only, "_explorer_report", render)
+    monkeypatch.setattr(core_explorer, "_REPORT_CACHE_BYTES", cache_limit)
+    monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", exercise)
+    assert core_only.run(["explore", "--root", str(root), "--no-open", "--port", "0"]) == 0
     assert len(calls) == 1
-    assert not list(tmp_path.glob("archkeel-gaps-*.json"))
+    assert calls[0]["html"] is calls[0]["explorer"] is True
+    assert len(presentations) == (1 if cache_limit else 3)
+    assert not list(root.glob("archkeel-gaps-*.json"))
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_explorer_serves_parallel_browser_assets(tmp_path: Path) -> None:
     routes = list(core_explorer_http._ROUTES)[1:]
     barrier = Barrier(len(routes))
@@ -142,6 +237,7 @@ def test_explorer_serves_parallel_browser_assets(tmp_path: Path) -> None:
                 running.result()
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def query(
         path: Path, root: Path, operation: str, arguments: dict[str, object]
@@ -177,11 +273,11 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
             monkeypatch.setattr(core_explorer_http, "_ASSETS", tmp_path / "after-upgrade")
             code, body = request("/")
-            assert code == 200 and b'type="module" src="/explorer-startup.js"' in body
-            assert request("/explorer-startup.js")[0] == 200
-            assert request("/explorer-story.js")[0] == 200
-            assert request("/studio-state.js")[0] == 200
-            assert request("/explorer-uml.js")[0] == 200
+            assert code == 200 and b'type="module" src="/explorer-app.js"' in body
+            assert request("/explorer-app.js")[0] == 200
+            assert request("/studio-api.js")[0] == 200
+            assert request("/report-placement.js")[0] == 200
+            assert request("/explorer-startup.js")[0] == 404
             assert request("/report")[0] == 200
             assert request("/archkeel-gaps-test.json") == (200, b'{"collection_gaps":[]}')
             assert request("/archkeel-gaps-wrong.json")[0] == 404
@@ -200,59 +296,6 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
         finally:
             server.shutdown()
             running.result(timeout=3)
-
-
-@pytest.mark.parametrize(("limit", "expected_calls"), [(100, 1), (0, 2)])
-def test_report_cache_is_bounded_and_checks_snapshot(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, limit: int, expected_calls: int
-) -> None:
-    from contextlib import nullcontext
-
-    identity = core_explorer.SnapshotIdentity("revision", "contract", "source")
-    changed = core_explorer.SnapshotIdentity("changed", "contract", "source")
-    state = [identity]
-    snapshot_file = tmp_path / "snapshot"
-    snapshot_file.touch()
-    calls = []
-
-    def render() -> tuple[str, tuple[str, bytes]]:
-        calls.append(1)
-        return "page", ("archkeel-gaps-test.json", b"gaps")
-
-    class Server:
-        server_port = 42
-
-        def __init__(
-            self, path: object, root: object, report: object, port: object, confirm: object
-        ) -> None:
-            self.report = report
-
-        def __enter__(self) -> "Server":
-            return self
-
-        def __exit__(self, *args: object) -> None:
-            pass
-
-        def serve_forever(self) -> None:
-            assert callable(self.report)
-            assert self.report() == self.report()
-            assert len(calls) == expected_calls
-            state[0] = changed
-            with pytest.raises(core_explorer.CoreError, match="changed after"):
-                self.report()
-
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path.parent / "archkeel-test-cache"))
-    monkeypatch.setattr(core_explorer, "_REPORT_CACHE_BYTES", limit)
-    monkeypatch.setattr(core_explorer, "_fingerprint", lambda project, binary: (state[0], {}))
-    monkeypatch.setattr(core_explorer, "cache_path", lambda *args: snapshot_file)
-    monkeypatch.setattr(core_explorer, "open_snapshot", lambda *args: nullcontext())
-    monkeypatch.setattr(core_explorer, "_ExplorerServer", Server)
-    options = parse(["explore", "--no-open"])
-    project = core_only.ProjectRoot.of(tmp_path, "archkeel.toml")
-    assert (
-        core_explorer.launch(options, core_only.OutputMode.TEXT, project, tmp_path, None, render)
-        == 0
-    )
 
 
 def test_observed_scan_preserves_names_across_cold_builds(tmp_path: Path) -> None:

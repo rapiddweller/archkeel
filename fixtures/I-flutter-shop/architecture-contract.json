@@ -4,7 +4,6 @@
     {
       "id": "composition",
       "label": "composition",
-      "role": "component",
       "packages": [],
       "public": [
         "shop.main",
@@ -65,7 +64,6 @@
     {
       "id": "presentation",
       "label": "presentation",
-      "role": "component",
       "packages": [
         "shop.presentation"
       ],
@@ -102,13 +100,11 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "shop.presentation",
       "inside": "contracts/presentation.json"
     },
     {
       "id": "domain",
       "label": "domain",
-      "role": "component",
       "packages": [
         "shop.domain"
       ],
@@ -127,13 +123,11 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "shop.domain",
       "inside": "contracts/domain.json"
     },
     {
       "id": "data",
       "label": "data",
-      "role": "component",
       "packages": [
         "shop.data"
       ],
@@ -161,13 +155,11 @@
           "decided_by": "agent"
         }
       ],
-      "namespace": "shop.data",
       "inside": "contracts/data.json"
     },
     {
       "id": "state",
       "label": "state",
-      "role": "component",
       "packages": [
         "shop.state"
       ],
@@ -183,7 +175,6 @@
       ],
       "decided_by": "agent",
       "requires": [],
-      "namespace": "shop.state",
       "inside": "contracts/state.json"
     }
   ],
