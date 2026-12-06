@@ -165,8 +165,10 @@ def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchan
     )
     asked, asked_root = _snapshot(_project(tmp_path, toolchain=False, name="asked"), release_core)
     # The cause is a queryable row of the gaps, named by its code, and it is not in the plain scan.
-    assert "typescript_not_found" in query(asked, asked_root, "unknowns", {})["scope_premise"]
-    assert "typescript_" not in query(plain, plain_root, "unknowns", {})["scope_premise"]
+    assert (
+        "typescript_not_found" in query(asked, asked_root, "unknowns", {})["scope_premise"]["text"]
+    )
+    assert "typescript_" not in query(plain, plain_root, "unknowns", {})["scope_premise"]["text"]
 
     # A gap that states its effect withholds symbols only: the import verdicts do not change.
     def verdict(path: Path, root: Path) -> dict:
@@ -188,10 +190,22 @@ def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
     prepare = project.path / "archkeel.toml"
     assert prepare.is_file()
     path, root = _snapshot(project, release_core)
-    premise = query(path, root, "unknowns", {})["scope_premise"]
+    premise = query(path, root, "unknowns", {})["scope_premise"]["text"]
     assert "typescript_diagnostics" in premise and "TS2322" in premise
     # The declarations that the compiler could read are still published.
     assert [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
+
+
+def _without_symbol_counts(coverage: dict) -> dict:
+    """The counts of published symbols are the one coverage fact that the provider may add."""
+    parts = [
+        {
+            **{k: v for k, v in part.items() if k != "files_with_symbols"},
+            "facts": {k: v for k, v in part["facts"].items() if k != "symbols"},
+        }
+        for part in coverage["parts"]
+    ]
+    return {**coverage, "parts": parts}
 
 
 _IMPORT_SCOPE = ("status", "violations", "rules", "scope_holds", "coverage")
@@ -219,7 +233,7 @@ def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
         with sqlite3.connect(path) as db:
             coverage = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
         frames[name] = (
-            {**_frame(path), "coverage": coverage},
+            {**_frame(path), "coverage": _without_symbol_counts(coverage)},
             {key: reply[key] for key in ("status", "exit_code", "rules_violated")},
             query(path, root, "unknowns", {}),
         )
@@ -233,8 +247,9 @@ def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
     cause = {"no_toolchain": "typescript_not_found", "type_error": "typescript_diagnostics"}.get(
         case
     )
-    assert (cause in asked[2]["scope_premise"]) == (cause is not None)
-    assert "typescript_" not in plain[2]["scope_premise"]
+    premise = asked[2]["scope_premise"]["text"]
+    assert cause in premise if cause else "typescript_not_found" not in premise
+    assert "typescript_" not in plain[2]["scope_premise"]["text"]
 
 
 def test_a_planted_provider_script_is_never_run(
