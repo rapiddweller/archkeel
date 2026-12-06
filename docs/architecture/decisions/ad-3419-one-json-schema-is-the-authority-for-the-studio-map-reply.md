@@ -1,6 +1,16 @@
 # AD-3419: One JSON Schema is the authority for the Studio map reply
 
-**Status.** Proposed by the Data owner for the owner's decision. First instance: the reply of `GET /api/v1/map`.
+**Status.** Accepted for the Python side; **half delivered**. First instance: the reply of `GET /api/v1/map`.
+- Delivered by this change: the schema, the Python projection and the Python tests.
+- Not delivered: the Studio side. Until Studio adopts the schema there are TWO authorities for the map reply:
+  this schema and the hand-written Studio types. The decision is met only when the Studio change lands and the
+  hand-written duplicate is deleted. The Studio owner adopts right after this change merges.
+- The Studio files that change: `studio/src/studio-model.ts` (`MapResponse`, `StudioItem`, `StudioEdge`, `MapEdge`,
+  `ScopeCounts`, `ScopeClass`, `RelationOrigin`, `StudioCoverage`, `DeclaredUml` and its entity types: replaced by
+  the generated types), `studio/src/studio-api.ts` (`isMapPage`, `isItem`, `isEdge`, `isMapEdge`, `isCoverage`:
+  replaced by the generated validator; the request-dependent checks stay), `studio/package.json` and
+  `tools/studio_ui.py` (the dev dependencies `ajv` 8 and `json-schema-to-typescript` 16 and the generate step;
+  the generated files are not versioned, AD-3244).
 
 **Problem.** Three descriptions of the map reply drift apart: the private Python `TypedDict`s, the TypeScript
 interfaces and guards of Studio, and the real reply. On three real replies of the Studio snapshot, Python sent 7 edge
@@ -26,7 +36,13 @@ and `total` was `null` where Python typed `int`.
 repository's `typing.TypedDict` on Python 3.11. The fix would import `typing_extensions` into product code, which has
 no dependencies.
 
-**Keys that Python sent and Studio did not declare: decisions.** No Studio source reads any of them from a map reply.
+**Keys that Python sent and Studio did not declare: decisions.** The 19 keys are 7 edge keys and 12 node keys of
+the three measured replies. Checked at Studio head `e24c0bad5` and at this branch: no Studio source, no MCP or agent
+code and no map test reads any of the removed keys from a map reply. The matches that a text search finds are other
+structures: `external_imports.packages` and `parts[].facts` of the coverage, `declaration_evidence[].evidence_id`,
+`edge.provenance` of an edge (kept in the schema), `identity.contract_digest` of the overview (AD-3418), the
+`relations` and `evidence` operations (they keep `facts`, `facts_truncated`, `rules`, `evidence_id`), and
+`topology["modules"]` of the frame (`ownership`, `component`, `exact_modules`).
 - Published (a Python test or the Python type reads them): `relation_id`, `owner`, `part_ownership`, and in coverage
   `gaps` and `verdict`.
 - Removed from the map reply (the key stays in the stored body and in the `relations`, `evidence` and verdict
