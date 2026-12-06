@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 use archkeel_contract::{kind_of, ConstructKind, CycleLevel, Rule, RuleKind};
 use archkeel_facts::data::GapEffect;
 
+use crate::limits::has_symbol_port;
 use crate::selection::dependency_sides;
 use archkeel_model::{claims, in_scope, owner_of, Applied, Cause, Doubt, Model, Reason, Scoped};
 
@@ -321,8 +322,16 @@ fn read_set(
             let member = rule.members().iter().any(|m| in_scope(name, m.as_text()));
             selects(name) && member
         })),
-        // The `through` ports are members of the modules of each component.
-        Rule::CompleteRequires(_) => read.in_scope(owned),
+        // Only a symbol-level `through` port is a member of a module. Without one the rule reads
+        // the edges only, and a gap that withholds symbols does not hold it (AD-3420).
+        Rule::CompleteRequires(_) => {
+            let scoped = read.in_scope(owned);
+            let ports = model.contract().components().iter().any(has_symbol_port);
+            ReadSet {
+                code: scoped.code && ports,
+                ..scoped
+            }
+        }
         // A publication route can go through any module.
         Rule::InterfaceBoundary(_) => ReadSet {
             edges: owned,

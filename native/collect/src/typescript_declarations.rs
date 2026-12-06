@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use archkeel_facts::data::{Declared, ValueData};
+use archkeel_facts::data::{Declared, GapEffect, ValueData};
 use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::ids::FactId;
@@ -76,11 +76,15 @@ pub(crate) fn augment(reply: &mut Reply, root: &Path, ask: &Ask) {
     }
 }
 
-/// A queryable UNKNOWN row about the declarations of the named modules. It is not a coverage gap:
-/// a coverage gap holds each rule that reads module code, and that includes import rules (AD-3420).
+/// A gap that withholds the symbols of the named modules and nothing else (AD-564). It reaches the
+/// queryable gaps, holds only the rules that read symbols, and leaves the import verdicts alone:
+/// a gap that states no effect would leave the whole scope unknown.
 fn symbol_gap(reply: &mut Reply, reason: &str, modules: Vec<ModuleName>) {
     let first = modules.first().map_or("", ModuleName::as_str).to_owned();
-    let fact = GapFact::collection(reason, &first);
+    let mut fact = GapFact::collection(reason, &first);
+    if let GapFact::CollectionGap(data) = &mut fact {
+        data.effect = Some(GapEffect::Symbols { modules });
+    }
     let (_, record) = Record::unknown_gap(reason, None, &first, fact);
     for section in &mut reply.facts.sections {
         if let Section::Unknowns(rows) = section {
@@ -88,6 +92,16 @@ fn symbol_gap(reply: &mut Reply, reason: &str, modules: Vec<ModuleName>) {
                 rows.push(record.clone());
             }
         }
+    }
+    // The store keeps `full_scope` for a gap that states the effect `Symbols`: the imports stay complete.
+    if !reply
+        .facts
+        .coverage
+        .gaps
+        .iter()
+        .any(|row| row.id == record.id)
+    {
+        reply.facts.coverage.gaps.push(record);
     }
 }
 

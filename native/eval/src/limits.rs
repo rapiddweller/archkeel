@@ -286,7 +286,7 @@ fn has_symbol_public(component: &Component) -> bool {
         .any(|entry| entry.as_text().contains(':'))
 }
 
-fn has_symbol_port(component: &Component) -> bool {
+pub(crate) fn has_symbol_port(component: &Component) -> bool {
     component
         .requires()
         .iter()
