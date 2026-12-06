@@ -317,7 +317,11 @@ def test_isinstance_after_a_local_annotation_keeps_the_runtime_read(
     root = _root(tmp_path, source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") in {"FAIL", "UNKNOWN"}, frame
+    # AD-1800, AD-2280: the door row is PASS; the one open window is linked to it and fails its acceptance rule.
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert frame["rule_windows"]["NO-LIB"]["ids"] == [window["id"]], frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert ("src/app/consumer.py", 5) in {(site["path"], site["line"]) for site in sites}
