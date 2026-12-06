@@ -220,6 +220,7 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
             with browser(tmp_path / "profile", width=width, height=height) as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 page.wait("document.querySelectorAll('.ak-wb-card').length === 2")
+                assert page.evaluate("document.querySelectorAll('.ak-wb-card').length") == 2
                 entry = "document.querySelector('[data-id=\"component:entry\"] .ak-wb-card-button')"
                 assert "1 public" in page.evaluate(entry + ".textContent")
                 assert "app.entry.start" not in page.evaluate(entry + ".textContent")
