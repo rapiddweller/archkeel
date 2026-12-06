@@ -168,9 +168,17 @@ def test_implicit_explorer_scope_holds_pass_but_keeps_fail(
         command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
     )
     _, frame = core_only._exchange_scan(options, target, release_core, [])
-    assert frame.rules[FIXED].status is (RuleStatus.FAIL if observed else RuleStatus.UNKNOWN)
-    if not observed:
-        assert "src/app/test_client.py" in frame.explained[FIXED]
+    # AD-1119 (current scope, which supersedes the implicit exclusion) and AD-1770: Explorer includes test
+    # sources and gives no implicit hold, so the proven load in `test_client.py` is a FAIL in both cases. This is a
+    # stronger verdict than the historical UNKNOWN hold, not a weaker one.
+    assert frame.rules[FIXED].status is RuleStatus.FAIL
+    assert frame.excluded_sources == ()
+    details = {detail.source: detail for detail in frame.details[FIXED]}
+    detail = details["app.test_client"]
+    assert (detail.target, detail.cause) == ("app", "write a plain import")
+    location = frame.locations[detail.evidence[0]]
+    assert (location.path, location.line) == ("src/app/test_client.py", 1)
+    assert ("app.client" in details) is observed
 
 
 def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Path, tmp_path: Path):
