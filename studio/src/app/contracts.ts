@@ -63,6 +63,8 @@ export interface Workspace {
   /** Why the last request to open an item failed, for the selected item. */
   revealError: string | null;
   open(item: StudioItem): void;
+  /** Move the map to a search result: its own scope when it has one, else its owner with the result selected. */
+  showResult(item: StudioItem): void;
   up(index: number): void;
   setFacet(facet: FacetId): void;
   setView(view: UmlView): void;

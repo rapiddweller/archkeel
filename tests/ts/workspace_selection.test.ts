@@ -131,3 +131,22 @@ test("a reply that arrives after the scope change failed is dropped", () => {
   assert.equal(failed.selection?.id, "from");
   assert.equal(failed.revealError, null);
 });
+
+// A search result with no scope of its own opens its owner first and is selected when that scope has loaded.
+test("the item to select waits for the scope that was asked for", () => {
+  const owner = item("owner");
+  const loading = beginScope(initialScope(), owner, undefined, item("result"));
+  assert.equal(loading.selection, null);
+  assert.equal(loading.after?.id, "result");
+  const done = finishScope(loading, loading.request, { ...reply("s1"), scope_chain: [owner] }, owner);
+  assert.equal(done.selection?.id, "result");
+  assert.equal(done.after, null);
+});
+
+test("a newer scope request drops the item that an older one wanted selected", () => {
+  const owner = item("owner");
+  const first = beginScope(initialScope(), owner, undefined, item("result"));
+  const second = beginScope(first, system);
+  assert.equal(second.after, null);
+  assert.equal(finishScope(second, first.request, reply("old")), second);
+});

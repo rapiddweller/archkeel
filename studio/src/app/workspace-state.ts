@@ -61,6 +61,8 @@ interface ScopeState {
   bundle: EdgeBundle | null;
   /** A declared UML entity of the contract. It is no published map element, so it has its own slot in the one selection. */
   entity: DeclaredEntity | null;
+  /** The item to select when the requested scope has loaded: the owner of a search result opens first. */
+  after: StudioItem | null;
   /** A request to select an item that the page does not hold. A new command cancels it. */
   reveal: Reveal | null;
   /** The item to return to after `reveal` opened a type definition. */
@@ -80,14 +82,16 @@ export function initialScope(): ScopeState {
     request: 0, target: system, scope: [system], response: null,
     view: "system", requestedView: "system",
     status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, entity: null,
-    reveal: null, back: null, revealError: null,
+    after: null, reveal: null, back: null, revealError: null,
   };
 }
 
-export function beginScope(state: ScopeState, target: StudioItem, requestedView = state.requestedView): ScopeState {
+export function beginScope(
+  state: ScopeState, target: StudioItem, requestedView = state.requestedView, after: StudioItem | null = null,
+): ScopeState {
   // A pending reveal belongs to the context that this request leaves. Its reply must not select an item while the
   // scope loads, nor after the scope change failed.
-  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, reveal: null, revealError: null };
+  return { ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after, reveal: null, revealError: null };
 }
 
 export function finishScope(
@@ -107,8 +111,8 @@ export function finishScope(
   }
   return {
     ...state, target, scope, response, view: state.requestedView, status: "ready",
-    selection: null, interfaceId: null, edge: null, bundle: null, entity: null, error: null,
-    reveal: null, back: null, revealError: null,
+    selection: state.after, interfaceId: null, edge: null, bundle: null, entity: null, error: null,
+    after: null, reveal: null, back: null, revealError: null,
   };
 }
 

@@ -105,6 +105,27 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
       if (canOpenScope(item)) setState(state => beginScope(state, item));
       else setState(state => choose(state, item));
     },
+    showResult(item) {
+      if (canOpenScope(item) && mode === "explore") {
+        setState(state => beginScope(state, item, undefined, item));
+        return;
+      }
+      if (canOpenScope(item) || !item.parent) {
+        this.open(item);
+        return;
+      }
+      const asked = request;
+      const owner = item.parent;
+      // The reply applies only while no other scope has been asked for since.
+      void fetchSearch({ id: owner, limit: 1 }).then(
+        page => setState(state => {
+          const found = page.items.find(row => row.id === owner && !row.stub);
+          if (state.request !== asked) return state;
+          return found ? beginScope(state, found, undefined, item) : choose(state, item);
+        }),
+        () => setState(state => state.request === asked ? choose(state, item) : state),
+      );
+    },
     up(index) {
       setState(state => {
         const ancestor = state.scope[index];

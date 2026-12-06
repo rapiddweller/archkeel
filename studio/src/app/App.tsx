@@ -161,7 +161,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
         {target ? null : <>
           <ExploreControls workspace={workspace} observedOnly={observedOnly} />
           <Search key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
-            onOpen={open} onSelect={item => { workspace.select(item); setShowInspector(true); }} />
+            onOpen={open} onSelect={item => { workspace.showResult(item); setShowInspector(true); }} />
         </>}
         <button type="button" id="tree-toggle" className="studio-mobile-toggle" aria-pressed={showTree}
           aria-controls="architecture-tree" onClick={() => { setShowTree(!showTree); setShowInspector(false); }}>Tree</button>
