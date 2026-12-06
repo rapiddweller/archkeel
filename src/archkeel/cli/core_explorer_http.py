@@ -24,30 +24,12 @@ from .core_frame import CoreError
 _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
+    "/explorer-app.js": ("explorer-app.js", "text/javascript; charset=utf-8"),
+    "/explorer-app.css": ("explorer-app.css", "text/css; charset=utf-8"),
     "/studio-api.js": ("studio-api.js", "text/javascript; charset=utf-8"),
-    "/studio-dom.js": ("studio-dom.js", "text/javascript; charset=utf-8"),
-    "/studio-state.js": ("studio-state.js", "text/javascript; charset=utf-8"),
-    "/explorer.js": ("explorer.js", "text/javascript; charset=utf-8"),
-    "/explorer-startup.js": ("explorer-startup.js", "text/javascript; charset=utf-8"),
-    "/explorer-navigation.js": ("explorer-navigation.js", "text/javascript; charset=utf-8"),
-    "/explorer-uml.js": ("explorer-uml.js", "text/javascript; charset=utf-8"),
-    "/explorer-tree.js": ("explorer-tree.js", "text/javascript; charset=utf-8"),
-    "/explorer-story.js": ("explorer-story.js", "text/javascript; charset=utf-8"),
-    "/explorer-story-loading.js": ("explorer-story-loading.js", "text/javascript; charset=utf-8"),
-    "/explorer-story-routes.js": ("explorer-story-routes.js", "text/javascript; charset=utf-8"),
+    "/studio-api-source.js": ("studio-api-source.js", "text/javascript; charset=utf-8"),
+    "/type-shape.js": ("type-shape.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
-    "/explorer-map.js": ("explorer-map.js", "text/javascript; charset=utf-8"),
-    "/explorer-react-flow.js": ("explorer-react-flow.js", "text/javascript; charset=utf-8"),
-    "/explorer-react-flow.css": ("explorer-react-flow.css", "text/css; charset=utf-8"),
-    "/explorer-map-view.js": ("explorer-map-view.js", "text/javascript; charset=utf-8"),
-    "/explorer-map.css": ("explorer-map.css", "text/css; charset=utf-8"),
-    "/explorer-map-layout.js": ("explorer-map-layout.js", "text/javascript; charset=utf-8"),
-    "/explorer-map-graph.js": ("explorer-map-graph.js", "text/javascript; charset=utf-8"),
-    "/explorer-map-bands.js": ("explorer-map-bands.js", "text/javascript; charset=utf-8"),
-    "/explorer-map-diagram.js": ("explorer-map-diagram.js", "text/javascript; charset=utf-8"),
-    "/explorer-map-edges.js": ("explorer-map-edges.js", "text/javascript; charset=utf-8"),
-    "/explorer-artifact.js": ("explorer-artifact.js", "text/javascript; charset=utf-8"),
-    "/report-layout.js": ("report-layout.js", "text/javascript; charset=utf-8"),
     "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
     "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),
     "/explorer.css": ("explorer.css", "text/css; charset=utf-8"),
@@ -106,7 +88,6 @@ class _ExplorerServer(ThreadingHTTPServer):
         for route, (file, content) in _ROUTES.items():
             asset = _ASSETS / file
             if not asset.is_file() and file in {
-                "report-layout.js",
                 "report-placement.js",
                 "elkjs-0.12.0.bundled.js",
             }:

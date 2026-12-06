@@ -1,7 +1,6 @@
 import { draftStory, fetchCallStory, fetchRelations, fetchStories, fetchStory } from "./studio-api.js";
-import { breakPath, button, cards, details, element, get, notice, selectionHeading, showError, viewport } from "./studio-dom.js";
+import { breakPath, button, cards, details, element, get, notice, selectionHeading, setStoryLink, viewport } from "./studio-dom.js";
 import { state, known, label } from "./studio-state.js";
-import { setMapControls, setStoryLink } from "./explorer-map.js";
 import { storyChatPanel } from "./explorer-story-loading.js";
 import { paintStoryExternal, paintStoryRoutes, proofMarks, reducedStoryMotion, storyDirection, storyExternalRail, storySystemIcon, svgStoryNode } from "./explorer-story-routes.js";
 import type { CheckedStory, StoryDisplayStep, StoryHop, StorySite } from "./explorer-story-types.js";
@@ -31,12 +30,13 @@ function proof(step: StoryDisplayStep) {
 }
 
 interface StoryActions {
-  drawArrows(): void;
+  enterStory(): void;
+  showError(error: unknown, retry?: () => unknown): void;
   showEvidence(edge: StudioEdge): Promise<void>;
   showSource(reference: string): Promise<void>;
 }
 
-export function createStory({ drawArrows, showEvidence, showSource }: StoryActions) {
+export function createStory({ enterStory, showError, showEvidence, showSource }: StoryActions) {
   const storyView: {
     saved: CheckedStory | null;
     context: string | null;
@@ -45,15 +45,8 @@ export function createStory({ drawArrows, showEvidence, showSource }: StoryActio
 
   function storyMode() {
     ++state.request;
-    state.items = [];
-    state.edges = [];
-    state.selected = null;
-    setMapControls(false);
-    get("map").setAttribute("aria-pressed", "false");
-    get("story").setAttribute("aria-pressed", "true");
-    get("previous").hidden = get("more").hidden = true;
+    enterStory();
     notice.textContent = "";
-    drawArrows();
   }
   function storyHeading(title?: string) {
     get("view-title").textContent = title ?? "Story library";
@@ -299,7 +292,6 @@ export function createStory({ drawArrows, showEvidence, showSource }: StoryActio
     stopStoryPlayback();
     storyView.saved = story;
     setStoryLink(story.id);
-    get("native-report").hidden = Boolean(story.coverage?.observed_only);
     state.hops = story.steps;
     storyHeading(story.title);
     get("breadcrumbs").append(element("span", storyStatus(), "story-status"));
@@ -347,9 +339,6 @@ export function createStory({ drawArrows, showEvidence, showSource }: StoryActio
   }
 
   function bind() {
-    const tab = get("story");
-    tab.addEventListener("click", () => showStories().catch(showError));
-    tab.disabled = false;
     get("story-back").addEventListener("click", () => { stopStoryPlayback(); goToStoryStep(state.storyIndex - 1).catch(showError); });
     get("story-next").addEventListener("click", () => { stopStoryPlayback(); goToStoryStep(state.storyIndex + 1).catch(showError); });
     get("story-play").addEventListener("click", toggleStoryPlayback);
@@ -373,14 +362,12 @@ export function createStory({ drawArrows, showEvidence, showSource }: StoryActio
     });
   }
 
-  async function showStories() {
-    const context = get("map").getAttribute("aria-pressed") === "true"
-      ? state.selected : storyView.context;
+  async function showStories(context = storyView.context) {
     const request = ++state.request;
     stopStoryPlayback();
     let result;
     try { result = await fetchStories(); }
-    catch (error) { if (request === state.request) showError(error, showStories); return; }
+    catch (error) { if (request === state.request) showError(error, () => showStories(context)); return; }
     if (request !== state.request) return;
     storyView.context = context;
     storyMode();
@@ -435,5 +422,5 @@ export function createStory({ drawArrows, showEvidence, showSource }: StoryActio
     return goToStoryStep(index);
   }
 
-  return { bind, loadStory, reopenStory, showStory, stopStoryPlayback, storyChat };
+  return { bind, loadStory, reopenStory, showStories, showStory, stopStoryPlayback, storyChat };
 }

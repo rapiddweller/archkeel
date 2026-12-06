@@ -1,17 +1,23 @@
-import { state } from "./studio-state.js";
 export function get(id) {
     const node = document.getElementById(id);
     if (!node)
         throw new Error("Missing Studio element: " + id);
     return node;
 }
-export const canvas = get("canvas");
 export const viewport = get("viewport");
 export const cards = get("cards");
 export const details = get("details");
 export const notice = get("notice");
+export function setStoryLink(id) {
+    const url = new URL(location.href);
+    if (id)
+        url.searchParams.set("story", id);
+    else
+        url.searchParams.delete("story");
+    if (url.href !== location.href)
+        history.replaceState(null, "", url);
+}
 export function selectionHeading(title, kind) {
-    ++state.view;
     const heading = element("h2", "");
     breakPath(heading, title);
     details.replaceChildren(element("p", kind, "meta"), heading);

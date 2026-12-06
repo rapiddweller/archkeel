@@ -118,25 +118,38 @@ def test_real_local_asset_and_unowned_import_survive_shared_queries(
                 assert response.status == 200 and json.loads(response.read()) == answer
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('.map-plane') !== null")
+                    page.wait("document.querySelector('.studio-whiteboard .react-flow') !== null")
                     assert not page.evaluate(
-                        "document.querySelector('[data-element=\"component:unowned\"]') !== null"
+                        "document.querySelector('[data-id=\"component:unowned\"]') !== null"
                     )
                     page.evaluate(
                         f"document.getElementById('search').value = {json.dumps(asset['source'])}"
                     )
                     page.evaluate("document.getElementById('search-form').requestSubmit()")
-                    selected = f'[data-element="module:{asset["source"]}"]'
+                    selected = f'[data-result-id="module:{asset["source"]}"] button'
                     page.wait(f"document.querySelector({json.dumps(selected)}) !== null")
                     page.evaluate(f"document.querySelector({json.dumps(selected)}).click()")
-                    page.wait(
-                        f"document.getElementById('details').textContent.includes({json.dumps(asset['target'])})"
+                    groups = (
+                        "[...document.querySelectorAll('.inspector-connections > summary')]"
+                        ".filter(row => row.textContent.startsWith('Outgoing Import'))"
                     )
-                    text = page.evaluate("document.getElementById('details').innerText")
-                    assert "imports " + asset["target"] in text
-                    assert "imports " + owned["target"] in text
+                    page.wait(groups + ".length > 0")
+                    page.evaluate(groups + ".forEach(row => row.click())")
+                    asset_relation = (
+                        "document.querySelector('.inspector-relation[data-relation-id=' + "
+                        f"JSON.stringify({json.dumps(relation['id'])}) + '] > summary')"
+                    )
+                    page.wait(asset_relation + " !== null")
+                    text = page.evaluate("document.getElementById('selection-details').innerText")
+                    assert asset["target"] in text
+                    assert owned["target"] in text
+                    page.evaluate(asset_relation + ".click()")
+                    page.wait(
+                        "document.getElementById('selection-details').innerText"
+                        ".includes('src/a/a.ts:1')"
+                    )
                     assert not page.evaluate(
-                        "document.querySelector('[data-element=\"component:unowned\"]') !== null"
+                        "document.querySelector('[data-id=\"component:unowned\"]') !== null"
                     )
             finally:
                 server.shutdown()
@@ -267,15 +280,14 @@ def test_real_rust_compiler_site_survives_shared_relations(
                 )
                 with browser(tmp_path / "rust-profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('.map-plane') !== null")
+                    page.wait("document.querySelector('.studio-whiteboard .react-flow') !== null")
                     page.evaluate(
                         f"document.getElementById('search').value = {json.dumps(edge['source'])}"
                     )
                     page.evaluate("document.getElementById('search-form').requestSubmit()")
-                    selected = f'[data-element="module:{edge["source"]}"]'
+                    selected = f'[data-result-id="module:{edge["source"]}"] button'
                     page.wait(f"document.querySelector({json.dumps(selected)}) !== null")
                     page.evaluate(f"document.querySelector({json.dumps(selected)}).click()")
-                    relation = edge["target"] + " · Import"
                     connections = query(
                         snapshot, root, "relations", {"element": args["element"], "limit": 30}
                     )["items"]
@@ -286,29 +298,39 @@ def test_real_rust_compiler_site_survives_shared_relations(
                         and row["target"] == shared["target"]
                         and row["kind"] in {"import", "import_site"}
                     ]
-                    position = next(i for i, row in enumerate(matches) if row["id"] == shared["id"])
+                    groups = (
+                        "[...document.querySelectorAll('.inspector-connections > summary')]"
+                        ".filter(row => row.textContent.startsWith('Outgoing Import'))"
+                    )
+                    page.wait(groups + ".length >= 2")
+                    page.evaluate(groups + ".forEach(row => row.click())")
+                    relation = edge["target"] + " · Import"
+                    rows = (
+                        "[...document.querySelectorAll('.inspector-relation > summary')]"
+                        f".filter(row => row.textContent.includes({json.dumps(relation)}))"
+                    )
+                    page.wait(rows + f".length === {len(matches)}")
                     button = (
-                        "[...document.querySelectorAll('#details button')]"
-                        f".filter(b => b.textContent.includes({json.dumps(relation)}))"
-                        f"[{position}]"
+                        rows + ".find(row => row.parentElement.dataset.relationId === "
+                        f"{json.dumps(shared['id'])})"
                     )
                     page.wait(f"{button} !== undefined")
                     page.evaluate(f"{button}.click()")
                     page.wait(
-                        "document.getElementById('details').textContent"
+                        "document.getElementById('selection-details').textContent"
                         ".includes('Dependency evidence')"
                     )
                     location = f"{beyond['path']}:{beyond['line']}"
                     evidence_button = (
-                        "[...document.querySelectorAll('#details button')]"
+                        "[...document.querySelectorAll('#selection-details button')]"
                         f".find(b => b.textContent === {json.dumps(location)})"
                     )
                     assert page.evaluate(f"{evidence_button} !== undefined"), page.evaluate(
-                        "document.getElementById('details').textContent"
+                        "document.getElementById('selection-details').textContent"
                     )
                     assert (
                         page.evaluate(
-                            "[...document.querySelectorAll('#details button')]"
+                            "[...document.querySelectorAll('#selection-details button')]"
                             ".filter(b => /^src\\/reservation\\.rs:\\d+$/.test(b.textContent))"
                             ".length"
                         )
@@ -317,7 +339,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
                     page.evaluate(f"{evidence_button}.click()")
                     page.wait("document.querySelector('.source .marked') !== null")
                     marked = page.evaluate("document.querySelector('.source .marked').textContent")
-                    assert int(marked.split()[0]) == beyond["line"]
+                    assert int(marked.partition(":")[0]) == beyond["line"]
                     assert "stock" in marked
             finally:
                 server.shutdown()

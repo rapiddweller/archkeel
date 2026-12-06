@@ -1,0 +1,83 @@
+#studio-app { display: contents; }
+#studio-app main[hidden] { display: none !important; }
+#rule-verdicts[hidden], #selection-details[hidden] { display: none; }
+body:has(.studio-main:not([hidden])) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+.studio-main {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 0 0;
+}
+.studio-main .heading { padding-inline: 12px; }
+.studio-main .heading h1 { font-size: 20px; }
+.arrow-key { color: var(--ink-muted); font-size: 12px; }
+#artifact-banner {
+  margin-bottom: 6px;
+  padding: 4px 10px;
+  color: var(--accent-text);
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+}
+#artifact-banner[hidden] { display: none; }
+#scope-breadcrumbs, .studio-toolbar, #map-facets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#scope-breadcrumbs, .studio-toolbar {
+  min-height: 43px;
+  padding: 6px 12px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+}
+.studio-toolbar { justify-content: space-between; }
+#architecture-notice:not(:empty) { padding: 4px 12px; color: var(--unknown-text); }
+.studio-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; border-radius: 0; }
+.studio-work-area { display: flex; flex: 1; position: relative; min-height: 0; }
+.studio-whiteboard { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#selection-details {
+  width: var(--inspector-width);
+  overflow: auto;
+  padding: 16px;
+  background: var(--surface-1);
+  border-left: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.studio-search, .scope-children { position: relative; }
+.studio-search-results, .scope-children ul {
+  position: absolute;
+  z-index: 6;
+  inset-inline-end: 0;
+  width: min(340px, 85vw);
+  max-height: 50vh;
+  overflow: auto;
+  padding: 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  list-style: none;
+}
+.studio-search-results ul { list-style: none; padding: 0; }
+.studio-search-results li, .scope-children li { display: grid; margin-block: 4px; }
+.scope-children summary { cursor: pointer; }
+@media (max-width: 740px) {
+  #selection-details {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 4;
+    width: auto;
+    max-height: 45%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .studio-search-results { inset-inline: 0 auto; }
+}

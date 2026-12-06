@@ -19,7 +19,7 @@ from corpus_support import commit_tree
 from explorer_support import browser
 
 from archkeel.cli import core_explorer_http
-from archkeel.explorer_queries import populate
+from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
@@ -35,6 +35,9 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
         project,
         ignore=shutil.ignore_patterns("archkeel.toml", "architecture-contract.json"),
     )
+    (project / "scan.toml").write_text(
+        '[scan]\nlanguage = "python"\npython = "3.13"\nroots = ["app"]\nnamespace = "app"\n'
+    )
     commit_tree(project)
     env = {**os.environ, "XDG_CACHE_HOME": str(tmp_path / "cache")}
     command = [
@@ -44,6 +47,9 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
         "studio",
         "--root",
         str(project),
+        "--config",
+        "scan.toml",
+        "--discovery",
         "--no-open",
         "--json",
     ]
@@ -56,13 +62,23 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
             assert select.select([process.stdout], [], [], 120)[0], "Studio did not start"
             result = json.loads(process.stdout.readline())
             assert "url" in result, result
+            scene = query(
+                Path(result["snapshot"]),
+                project,
+                "map",
+                {"parent": "system", "view": "components", "limit": 200},
+            )
+            module_ids = sorted(item["id"] for item in scene["items"] if item["kind"] == "module")
+            assert "module:app.main" in module_ids
             page.send("Page.navigate", url=result["url"])
-            page.wait("document.querySelectorAll('.map-plane .uml-card').length === 7")
+            modules = """[...document.querySelectorAll('.react-flow__node[data-id^="module:"]')]
+                .map(item => item.dataset.id).sort()"""
+            page.wait(f"JSON.stringify({modules}) === JSON.stringify({json.dumps(module_ids)})")
             assert page.evaluate(
                 "[innerWidth, innerHeight, document.documentElement.scrollWidth]"
             ) == [800, 600, 800]
             assert page.evaluate(
-                "[...document.querySelectorAll('.map-plane .uml-name')]"
+                "[...document.querySelectorAll('.studio-whiteboard .ak-wb-name')]"
                 ".every(n => n.textContent.trim() && n.getBoundingClientRect().width > 0)"
             )
             assert not re.search(r"\b(?:PASS|FAIL)\b", page.evaluate("document.body.innerText"))
@@ -94,16 +110,19 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
                 code="Enter",
                 windowsVirtualKeyCode=13,
             )
-            page.wait("document.querySelector('[data-element=\"module:app.main\"]') !== null")
-            page.evaluate("document.querySelector('[data-element=\"module:app.main\"]').click()")
-            page.wait("!document.getElementById('details').hidden")
+            result = """document.querySelector('[data-result-id="module:app.main"] button')"""
+            page.wait(result + " !== null")
+            page.evaluate(result + ".click()")
+            page.wait("!document.getElementById('selection-details').hidden")
             point = page.evaluate("""(() => {
-              const button = [...document.querySelectorAll('#details button')]
+              const button = [...document.querySelectorAll('#selection-details button')]
                 .find(item => item.textContent === 'Open source');
+              if (!button) return null;
               button.scrollIntoView();
               const r = button.getBoundingClientRect();
               return [r.x + r.width / 2, r.y + r.height / 2];
             })()""")
+            assert point is not None, "Module details must offer Open source."
             for action in ("mousePressed", "mouseReleased"):
                 page.send(
                     "Input.dispatchMouseEvent",
@@ -183,15 +202,16 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
             try:
                 with browser(tmp_path / "profile", width=1440, height=900) as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait(
-                        f"document.querySelectorAll('.map-plane .uml-card').length === {components}"
+                    page.wait(f"document.querySelectorAll('.ak-wb-card').length === {components}")
+                    assert page.evaluate(
+                        "document.getElementById('architecture-notice').textContent"
                     )
-                    assert page.evaluate("document.getElementById('notice').textContent")
-                    page.evaluate("document.querySelector('.map-plane .uml-card').click()")
+                    page.evaluate("document.querySelector('.ak-wb-card button').click()")
                     page.evaluate("document.getElementById('inspector-toggle').click()")
-                    page.wait("!document.getElementById('details').hidden")
-                    details = page.evaluate("document.getElementById('details').innerText")
-                    assert "1,234,567" in details
+                    page.wait("!document.getElementById('selection-details').hidden")
+                    details = page.evaluate(
+                        "document.getElementById('selection-details').innerText"
+                    )
                     assert page.evaluate(_MEASURE)["workspace"] == [0, 1440, 900]
                     page.evaluate("document.getElementById('inspector-toggle').click()")
                     page.send(
@@ -201,11 +221,9 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         deviceScaleFactor=1,
                         mobile=False,
                     )
-                    page.wait("document.getElementById('structure-pane').hidden")
+                    page.wait("!document.querySelector('.scope-children').open")
                     page.send("Page.reload")
-                    page.wait(
-                        f"document.querySelectorAll('.map-plane .uml-card').length === {components}"
-                    )
+                    page.wait(f"document.querySelectorAll('.ak-wb-card').length === {components}")
                     assert page.evaluate(_MOBILE_DEFAULTS)
                     page.send(
                         "Emulation.setDeviceMetricsOverride",
@@ -214,17 +232,10 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         deviceScaleFactor=1,
                         mobile=False,
                     )
-                    page.wait("!document.getElementById('structure-pane').hidden")
-                    page.evaluate("document.getElementById('structure-toggle').click()")
-                    for pane, toggle in (
-                        ("structure-pane", "structure-toggle"),
-                        ("details", "inspector-toggle"),
-                    ):
-                        page.evaluate(
-                            f"if (document.getElementById('{pane}').hidden) "
-                            f"document.getElementById('{toggle}').click()"
-                        )
-                        assert not page.evaluate(f"document.getElementById('{pane}').hidden")
+                    page.evaluate("document.querySelector('.scope-children summary').click()")
+                    assert page.evaluate("document.querySelector('.scope-children').open")
+                    page.evaluate("document.getElementById('inspector-toggle').click()")
+                    assert not page.evaluate("document.getElementById('selection-details').hidden")
                     measurements = []
                     for size in [(1440, 900), (3440, 1440), (390, 844)]:
                         page.send(
@@ -236,8 +247,8 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         )
                         page.wait(f"innerWidth === {size[0]} && innerHeight === {size[1]}")
                         measurements.append(("map", size, page.evaluate(_MEASURE)))
-                    assert page.evaluate("!document.getElementById('structure-pane').hidden")
-                    assert page.evaluate("!document.getElementById('details').hidden")
+                    assert page.evaluate("document.querySelector('.scope-children').open")
+                    assert page.evaluate("!document.getElementById('selection-details').hidden")
                     page.evaluate("document.getElementById('inspector-toggle').click()")
                     page.evaluate("document.getElementById('story').click()")
                     page.wait("document.querySelector('.story-library button') !== null")
@@ -256,10 +267,8 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         page.wait(f"innerWidth === {size[0]} && innerHeight === {size[1]}")
                         measurements.append(("story", size, page.evaluate(_MEASURE)))
                     page.evaluate("document.getElementById('map').click()")
-                    page.wait(
-                        f"document.querySelectorAll('.map-plane .uml-card').length === {components}"
-                    )
-                    assert page.evaluate("document.getElementById('details').hidden")
+                    page.wait(f"document.querySelectorAll('.ak-wb-card').length === {components}")
+                    assert page.evaluate("document.getElementById('selection-details').hidden")
                     measurements.append(("returned", (3440, 1440), page.evaluate(_MEASURE)))
                     for mode, (width, height), geometry in measurements:
                         assert geometry["workspace"] == [0, width, height], (mode, geometry)
@@ -268,11 +277,8 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                         left, top, right, bottom = geometry["viewport"]
                         body_left, body_top, body_right, body_bottom = geometry["body"]
                         assert [top, bottom] == [body_top, body_bottom], (mode, geometry)
-                        left_pane = geometry["structure"]
                         right_pane = geometry["details"]
-                        if left_pane and width > 860:
-                            body_left = left_pane[2]
-                        if right_pane and (mode == "map" or width > 740):
+                        if right_pane and width > 740:
                             assert right_pane[2] - right_pane[0] <= 360, geometry
                             body_right = right_pane[0]
                         assert [left, right] == [body_left, body_right], (mode, geometry)
@@ -286,44 +292,51 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                             assert geometry["controls"][1] == bottom, geometry
                         if mode == "map":
                             assert 0 <= geometry["arrowKey"][0] < geometry["arrowKey"][2] <= width
+                    assert "1,234,567" in details
             finally:
                 server.shutdown()
                 running.result()
 
 
 _MEASURE = """(() => {
-  const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+  const main = document.querySelector('main:not([hidden])');
+  const onMap = main.classList.contains('studio-main');
+  const node = selector => main.querySelector(selector);
+  const rect = (selector) => node(selector).getBoundingClientRect();
   const bounds = (selector) => {
     const {left, top, right, bottom} = rect(selector);
     return [left, top, right, bottom];
   };
-  const visible = (selector) => document.querySelector(selector).hidden ? null : bounds(selector);
-  const viewport = document.getElementById('viewport');
+  const visible = selector => node(selector).hidden ? null : bounds(selector);
+  const workArea = onMap ? '.studio-whiteboard' : '.work-area';
+  const view = onMap ? '.studio-whiteboard' : '#viewport';
+  const canvas = onMap ? '.ak-wb' : '#canvas';
+  const viewport = node(view);
   const legend = document.createRange();
-  legend.selectNodeContents(document.querySelector('.arrow-key'));
+  if (onMap) legend.selectNodeContents(node('.arrow-key'));
   const {left, right} = legend.getBoundingClientRect();
   return {
     pageWidth: document.documentElement.scrollWidth,
-    body: bounds('.body-grid'),
+    body: bounds(onMap ? '.studio-work-area' : '.body-grid'),
     workspace: [rect('.workspace').left, rect('.workspace').right, rect('.workspace').bottom],
-    workArea: bounds('.work-area'),
-    viewport: bounds('#viewport'),
+    workArea: bounds(workArea),
+    viewport: bounds(view),
     viewportSize: [viewport.clientWidth, viewport.clientHeight],
-    canvas: [rect('#canvas').width, rect('#canvas').height],
-    details: visible('#details'),
-    structure: visible('#structure-pane'),
-    controls: visible('#story-controls'),
+    canvas: [rect(canvas).width, rect(canvas).height],
+    details: visible(onMap ? '#selection-details' : '#details'),
+    controls: onMap ? null : visible('#story-controls'),
     arrowKey: [left, 0, right],
   };
 })()"""
 
 
 _MOBILE_DEFAULTS = """(() => {
-  if (!document.getElementById('structure-pane').hidden ||
-      !document.getElementById('details').hidden) return false;
-  return ['structure-toggle', 'inspector-toggle'].every((id) => {
-    const rect = document.getElementById(id).getBoundingClientRect();
+  if (document.querySelector('.scope-children').open ||
+      !document.getElementById('selection-details').hidden) return false;
+  return ['.scope-children summary', '#inspector-toggle'].every((selector) => {
+    const control = document.querySelector(selector);
+    const rect = control.getBoundingClientRect();
     return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth &&
-      document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.id === id;
+      document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === control;
   });
 })()"""

@@ -1,0 +1,90 @@
+import type { ArtifactKind, MapEdge, MapResponse, StudioItem } from "../studio-model.js";
+import type { EdgeBundle, FacetId, Workspace } from "./contracts.js";
+
+export const system: StudioItem = { id: "system", name: "System", kind: "system" };
+
+export const facets: readonly { id: FacetId; label: string; kinds: readonly string[] }[] = [
+  { id: "structure", label: "Structure", kinds: [] },
+  { id: "declared", label: "Declared", kinds: ["requires"] },
+  { id: "imports", label: "Imports", kinds: ["import", "import_site"] },
+  { id: "calls", label: "Calls", kinds: ["call", "source_call"] },
+  { id: "interfaces", label: "Interfaces", kinds: ["interface"] },
+  { id: "diff", label: "Diff", kinds: [] },
+];
+
+export function facetRefusal(id: FacetId, artifact: ArtifactKind, observedOnly: boolean): string | null {
+  const noContract = artifact === "discovery" || observedOnly;
+  if (id === "diff" && (artifact !== "verification" || noContract)) {
+    return "Not offered: a Diff needs a contract and a source scan.";
+  }
+  if (artifact === "target" && (id === "imports" || id === "calls")) {
+    return "Not offered: a target has no source scan.";
+  }
+  if (noContract && (id === "declared" || id === "interfaces")) {
+    return "Not offered: Discovery reads no contract.";
+  }
+  return null;
+}
+
+export function visibleFacet(response: MapResponse, artifact: ArtifactKind, chosen: FacetId | null): FacetId {
+  const offered = (id: FacetId) => !facetRefusal(id, artifact, response.coverage?.observed_only === true);
+  if (chosen && offered(chosen)) return chosen;
+  const first = facets.find(({ id, kinds }) => kinds.length && offered(id) && response.edges.some(edge =>
+    edge.drawn && edge.scope_class === "internal" && edge.target !== null &&
+    edge.source !== edge.target && kinds.includes(edge.kind)));
+  return first?.id ?? "structure";
+}
+
+export function canOpenScope(item: StudioItem): boolean {
+  return item.open_target ? item.open_target === "map"
+    : ["part", "component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
+}
+
+export function mapScope(item: StudioItem, tree = false): "components" | "hierarchy" | "contents" {
+  if (item.id === system.id || item.kind === "part") return "components";
+  return tree ? "hierarchy" : "contents";
+}
+
+interface ScopeState {
+  request: number;
+  target: StudioItem;
+  scope: readonly StudioItem[];
+  response: MapResponse | null;
+  status: Workspace["status"];
+  error: string | null;
+  selection: StudioItem | null;
+  edge: MapEdge | null;
+  bundle: EdgeBundle | null;
+}
+
+export function initialScope(): ScopeState {
+  return {
+    request: 0, target: system, scope: [system], response: null,
+    status: "loading", error: null, selection: null, edge: null, bundle: null,
+  };
+}
+
+export function beginScope(state: ScopeState, target: StudioItem): ScopeState {
+  return { ...state, request: state.request + 1, target, status: "loading", error: null };
+}
+
+export function finishScope(state: ScopeState, request: number, response: MapResponse): ScopeState {
+  if (request !== state.request) return state;
+  const published = response.scope_chain;
+  const chain = published[0]?.id === system.id ? published : [system, ...published];
+  const target = state.target;
+  const owner = chain.at(-1)?.id;
+  const publishedGroup = state.response?.groups.some(item => item.id === target.id) ||
+    state.scope.some(item => item.id === target.id);
+  // The map publishes the owner chain for a layout group, without the group itself.
+  const scope = owner === target.id ? chain
+    : publishedGroup && target.parent === owner ? [...chain, target] : null;
+  if (!scope) {
+    return failScope(state, request, "The map does not publish the requested scope chain.");
+  }
+  return { ...state, scope, response, status: "ready", selection: null, edge: null, bundle: null, error: null };
+}
+
+export function failScope(state: ScopeState, request: number, error: string): ScopeState {
+  return request === state.request ? { ...state, status: "error", error } : state;
+}

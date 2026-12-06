@@ -25,7 +25,7 @@ def compile_into(output: Path) -> None:
         [
             "node",
             str(ROOT / "studio/build.mjs"),
-            str(output / "explorer-react-flow.js"),
+            str(output / "explorer-app.js"),
         ],
         check=True,
     )
@@ -45,10 +45,14 @@ def main() -> None:
         output = Path(directory)
         compile_into(output)
         generated = {file.relative_to(output) for file in output.rglob("*.js")}
+        # A folder of studio/src ships as a folder of assets, so the check must read it too.
+        folders = {entry.name for entry in (ROOT / "studio/src").iterdir() if entry.is_dir()}
         shipped = {
             file.relative_to(ASSETS)
-            for prefix in ("explorer", "studio")
-            for file in ASSETS.glob(f"{prefix}*.js")
+            for file in ASSETS.rglob("*.js")
+            if file.relative_to(ASSETS).parts[0] in folders
+            or file.name.startswith(("explorer", "studio"))
+            or file.name == "type-shape.js"
         }
         stale = generated ^ shipped
         stale.update(
@@ -56,7 +60,10 @@ def main() -> None:
             for file in generated & shipped
             if (output / file).read_bytes() != (ASSETS / file).read_bytes()
         )
-        for name in ("explorer-react-flow.css", "explorer-react-flow-licenses.txt"):
+        for name in (
+            "explorer-app.css",
+            "explorer-react-flow-licenses.txt",
+        ):
             if (
                 not (ASSETS / name).is_file()
                 or (output / name).read_bytes() != (ASSETS / name).read_bytes()

@@ -21,7 +21,7 @@ from archkeel.explorer_verdict import VerdictRows
 
 Row = dict[str, Any]
 VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")
-READY = "document.querySelector('#notice')?.dataset.scopeState === 'complete'"
+READY = "document.querySelector('#architecture-notice')?.dataset.scopeState === 'complete'"
 
 
 def topology(
@@ -132,10 +132,14 @@ def open_studio(page: Browser, url: str) -> None:
 
 
 def open_scope(page: Browser, element: str, title: str) -> None:
-    page.evaluate(
-        f"""document.querySelector('.map-plane [data-element="{element}"]')
-        .dispatchEvent(new MouseEvent('dblclick', {{bubbles: true}}))"""
+    node = (
+        "[...document.querySelectorAll('.react-flow__node')]"
+        f".find(node => node.dataset.id === {json.dumps(element)})"
     )
+    page.wait(node + " !== undefined")
+    page.evaluate(node + ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
     page.wait(
-        f"document.querySelector('#breadcrumbs strong')?.textContent === {title!r} && {READY}", 60
+        "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent"
+        f" === {json.dumps(title)} && {READY}",
+        60,
     )

@@ -1,0 +1,51 @@
+import { useState } from "react";
+import "@xyflow/react/dist/style.css";
+import "./whiteboard.css";
+import type { WhiteboardProps } from "../app/contracts.js";
+import { MapDiagram } from "./MapDiagram.js";
+import { RelationLegend } from "./edges.js";
+import { relationSummary } from "./relations.js";
+import { UmlDiagram, type UmlView } from "./uml.js";
+
+type View = "map" | UmlView;
+const views: { id: View; text: string }[] = [
+  { id: "map", text: "Scope map" },
+  { id: "interfaces", text: "UML interfaces" },
+  { id: "classes", text: "UML classes" },
+];
+
+export function Whiteboard(props: WhiteboardProps) {
+  const { response, artifact } = props;
+  const [view, setView] = useState<View>("map");
+  const { scope_counts: counts, declared_uml: uml } = response;
+  const { outside, publisherNotDrawn } = relationSummary(counts);
+  const active = uml ? view : "map";
+  const format = (count: number) => count.toLocaleString();
+  return <section className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
+    {uml && <nav className="ak-wb-views" aria-label="Declared UML views">
+      {views.map(({ id, text }) =>
+        <button key={id} type="button" aria-pressed={active === id} onClick={() => setView(id)}>{text}</button>)}
+      <span>Declared UML · whole contract</span>
+    </nav>}
+    {active === "map" || !uml ? <>
+      <header className="ak-wb-summary">
+        {artifact === "target" && !uml && <span>UML not declared</span>}
+        <RelationLegend />
+        <details className="ak-wb-outside">
+          <summary>Outside scope · {format(outside)}</summary>
+          <dl>
+            <dt>Boundary</dt><dd>{format(counts.boundary.underlying)}</dd>
+            <dt>External</dt><dd>{format(counts.external.underlying)}</dd>
+            <dt>No linked target</dt><dd>{format(counts.untargeted.underlying)}</dd>
+          </dl>
+        </details>
+        <span title="Underlying relations that the publisher does not mark for drawing">
+          {format(publisherNotDrawn)} underlying relations not drawn by the publisher
+        </span>
+        {(!response.scope_complete || response.coverage?.complete === false) &&
+          <strong className="ak-wb-incomplete">Incomplete scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
+      </header>
+      <MapDiagram {...props} observed={artifact === "discovery" || response.coverage?.observed_only === true} />
+    </> : <UmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active} />}
+  </section>;
+}

@@ -1,3 +1,5 @@
+import { decodeSource, isLineNumber } from "./studio-api-source.js";
+import { isTypeShape } from "./type-shape.js";
 async function request(operation, args = {}) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(args)) {
@@ -39,29 +41,6 @@ function isLegacyOverview(value) {
             (typeof value.next_cursor === "string" && value.items.length === 1 &&
                 value.next_cursor === value.items[0]?.id));
 }
-function isLineNumber(value) {
-    return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-function decodeSource(value, limit, requestedStart) {
-    if (typeof value === "object" && value !== null &&
-        "path" in value && typeof value.path === "string" &&
-        "start" in value && isLineNumber(value.start) &&
-        "line" in value && isLineNumber(value.line) &&
-        "lines" in value && Array.isArray(value.lines) &&
-        value.lines.every((line) => typeof line === "string") &&
-        value.lines.length <= limit &&
-        value.start === (requestedStart ?? Math.max(1, value.line - 3))) {
-        const { path, start, line, lines } = value;
-        if (!("truncated_lines" in value)) {
-            return { path, start, line, lines, truncated_lines: null };
-        }
-        if (Array.isArray(value.truncated_lines) &&
-            new Set(value.truncated_lines).size === value.truncated_lines.length && value.truncated_lines.every((number) => isLineNumber(number) && number >= start && number - start < lines.length)) {
-            return { path, start, line, lines, truncated_lines: value.truncated_lines };
-        }
-    }
-    throw new Error("Invalid source reply.");
-}
 export async function fetchSource(reference, limit, start) {
     const value = await request("source", { reference, limit, start });
     return decodeSource(value, limit, start);
@@ -84,7 +63,7 @@ function isEdge(value) {
         typeof value.kind !== "string" || typeof value.resolution !== "string")
         return false;
     return optionalString(value.fact_id) && optionalString(value.title) && optionalString(value.expression) &&
-        optionalString(value.declaration) && optionalString(value.reason) && optionalString(value.rationale) &&
+        optionalString(value.declaration) && (value.reason === null || optionalString(value.reason)) && optionalString(value.rationale) &&
         optionalString(value.schema) && optionalString(value.aggregate_id) && optionalString(value.evidence_class) &&
         (value.provenance === undefined || value.provenance === "observed" || (value.kind === "interface" &&
             value.resolution === "declared" && isRecord(value.provenance) &&
@@ -97,6 +76,8 @@ function isEdge(value) {
         (value.source_name == null || typeof value.source_name === "string") &&
         (value.target_name == null || typeof value.target_name === "string") &&
         (value.binding_import_id == null || typeof value.binding_import_id === "string") &&
+        optionalString(value.binding) && optionalString(value.published_as) && optionalStrings(value.reexport_chain) &&
+        (value.route_complete === undefined || typeof value.route_complete === "boolean") &&
         (value.candidate_count == null || isCount(value.candidate_count)) &&
         (value.count === undefined || isCount(value.count)) &&
         (value.evidence_total === undefined || isCount(value.evidence_total)) &&
@@ -204,7 +185,7 @@ function isItem(value) {
     if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
         typeof value.name !== "string" || typeof value.kind !== "string")
         return false;
-    for (const key of ["path", "display_name", "annotation"]) {
+    for (const key of ["path", "display_name", "annotation", "class_kind"]) {
         if (value[key] !== undefined && typeof value[key] !== "string")
             return false;
     }
@@ -221,7 +202,8 @@ function isItem(value) {
         if (value[key] !== undefined && value[key] !== null && !isCount(value[key]))
             return false;
     }
-    for (const key of ["languages", "responsibilities", "public", "property_names", "evidence_ids"]) {
+    for (const key of ["languages", "responsibilities", "forbidden_responsibilities", "public", "property_names",
+        "evidence_ids", "enum_members"]) {
         if (value[key] !== undefined && (!Array.isArray(value[key]) ||
             !value[key].every(item => typeof item === "string")))
             return false;
@@ -241,7 +223,15 @@ function isItem(value) {
         return false;
     if (value.parameters !== undefined && (!Array.isArray(value.parameters) ||
         !value.parameters.every(item => isRecord(item) && typeof item.name === "string" &&
-            (item.annotation === undefined || item.annotation === null || typeof item.annotation === "string"))))
+            (item.annotation === undefined || item.annotation === null || typeof item.annotation === "string") &&
+            (item.shape === undefined || isTypeShape(item.shape)))))
+        return false;
+    const visibility = value.visibility_detail;
+    if (visibility !== undefined && (!isRecord(visibility) || typeof visibility.kind !== "string" ||
+        typeof visibility.basis !== "string" ||
+        (visibility.spelling !== null && typeof visibility.spelling !== "string")))
+        return false;
+    if (value.returns_shape !== undefined && !isTypeShape(value.returns_shape))
         return false;
     if (value.declaration_evidence !== undefined && (!Array.isArray(value.declaration_evidence) ||
         !value.declaration_evidence.every(item => isRecord(item) && typeof item.path === "string" &&
@@ -310,12 +300,13 @@ export async function fetchSearch(args) {
         ...(value.total !== undefined ? { total: value.total } : {}),
         ...(value.coverage !== undefined ? { coverage: value.coverage } : {}) };
 }
-export async function fetchChildren(parent, limit) {
-    const value = await request("children", { parent, limit });
+export async function fetchChildren(parent, limit, cursor) {
+    const value = await request("children", { parent, limit, cursor });
     if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
         value.items.length > limit ||
         (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
         new Set(value.items.map(item => item.id)).size !== value.items.length ||
+        value.items.some(item => item.id === cursor) ||
         (value.next_cursor !== null && (value.items.length !== limit ||
             value.next_cursor !== value.items.at(-1)?.id)) ||
         (value.total !== undefined && !isCount(value.total)) ||

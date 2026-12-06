@@ -1,3 +1,5 @@
+import type { TypeShape } from "./type-shape.js";
+
 export interface StudioItem {
   system_part?: boolean;
   id: string;
@@ -19,6 +21,7 @@ export interface StudioItem {
   context?: StudioItem[];
   has_children?: boolean;
   responsibilities?: string[];
+  forbidden_responsibilities?: string[];
   public?: string[];
   public_names?: { identity: string; display_name: string }[];
   collapsed?: boolean;
@@ -30,9 +33,13 @@ export interface StudioItem {
   member_coverage?: Record<string, string>;
   members_complete?: boolean;
   annotation?: string;
-  parameters?: { name: string; annotation?: string | null }[];
+  visibility_detail?: { kind: string; basis: string; spelling: string | null };
+  class_kind?: string;
+  enum_members?: string[];
+  parameters?: { name: string; annotation?: string | null; shape?: TypeShape }[];
   signature_complete?: boolean;
   returns?: string | null;
+  returns_shape?: TypeShape;
   evidence_ids?: string[];
   declaration_evidence?: { path: string; line: number; evidence_id: string; reference: string }[];
   open_target?: "map" | "source";
@@ -53,10 +60,15 @@ export interface StudioEdge {
   evidence_class?: string;
   source_file?: { kind: "observed"; id: string } | { kind: "not_observed" | "ambiguous" };
   binding_import_id?: string | null;
+  binding?: string;
+  reexport_chain?: string[];
+  route_complete?: boolean;
+  published_as?: string;
   candidate_count?: number | null;
   candidates_truncated?: boolean;
   declaration?: string;
-  reason?: string;
+  // The server sends null for a relation that needs no reason, such as a resolved call.
+  reason?: string | null;
   rationale?: string;
   through?: string[];
   schema?: string;

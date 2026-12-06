@@ -2,106 +2,6 @@
   "schema_version": "3.26.0",
   "components": [
     {
-      "id": "STUDIO-NAVIGATION",
-      "label": "navigation",
-      "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2e_ts",
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-        "studio.studio.src.explorer_x2d_artifact_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.explorer_x2d_artifact_x2e_ts",
-        "studio.studio.src.explorer_x2d_navigation_x2e_ts",
-        "studio.studio.src.explorer_x2e_ts"
-      ],
-      "responsibilities": [
-        "Navigate scopes and inspect selections, evidence and source."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "api",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "map",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
-      "id": "STUDIO-MAP",
-      "label": "map",
-      "layer": "presentation",
-      "packages": [],
-      "exact_modules": [
-        "studio.studio.src.explorer_x2d_map_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_graph_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_bands_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_diagram_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_edges_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
-        "studio.studio.src.explorer_x2d_react_x2d_flow_x2e_tsx",
-        "studio.studio.src.explorer_x2d_tree_x2e_ts",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts"
-      ],
-      "public": [
-        "studio.studio.src.explorer_x2d_map_x2d_layout_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2d_view_x2e_ts",
-        "studio.studio.src.explorer_x2d_map_x2e_ts",
-        "studio.studio.src.explorer_x2d_uml_x2e_ts"
-      ],
-      "responsibilities": [
-        "Present the system map, structure tree and UML views."
-      ],
-      "forbidden_responsibilities": [
-        "Decide architecture rules or collect source facts."
-      ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
-      "requires": [
-        {
-          "component": "api",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "dom",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "model",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
-          "component": "state",
-          "rationale": "Use the declared Studio boundary."
-        }
-      ],
-      "decided_by": "architect"
-    },
-    {
       "id": "STUDIO-STORY",
       "label": "story",
       "layer": "presentation",
@@ -133,10 +33,6 @@
           "rationale": "Use the declared Studio boundary."
         },
         {
-          "component": "map",
-          "rationale": "Use the declared Studio boundary."
-        },
-        {
           "component": "model",
           "rationale": "Use the declared Studio boundary."
         },
@@ -159,7 +55,7 @@
         "studio.studio.src.studio_x2d_state_x2e_ts"
       ],
       "responsibilities": [
-        "Hold the current navigation and selection state."
+        "Hold Story playback state and the active request number."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -168,6 +64,10 @@
         "studio/architecture.md"
       ],
       "requires": [
+        {
+          "component": "workspace",
+          "rationale": "Use the Workspace identity for the system label in Story."
+        },
         {
           "component": "model",
           "rationale": "Use the declared Studio boundary."
@@ -182,11 +82,13 @@
       "packages": [],
       "exact_modules": [
         "studio.studio.src.studio_x2d_model_x2e_ts",
-        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts"
+        "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts",
+        "studio.studio.src.type_x2d_shape_x2e_ts"
       ],
       "public": [
         "studio.studio.src.explorer_x2d_story_x2d_types_x2e_ts",
-        "studio.studio.src.studio_x2d_model_x2e_ts"
+        "studio.studio.src.studio_x2d_model_x2e_ts",
+        "studio.studio.src.type_x2d_shape_x2e_ts"
       ],
       "responsibilities": [
         "Define the Studio model and story data."
@@ -206,7 +108,8 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.studio_x2d_api_x2e_ts"
+        "studio.studio.src.studio_x2d_api_x2e_ts",
+        "studio.studio.src.studio_x2d_api_x2d_source_x2e_ts"
       ],
       "public": [
         "studio.studio.src.studio_x2d_api_x2e_ts"
@@ -240,7 +143,7 @@
         "studio.studio.src.studio_x2d_dom_x2e_ts"
       ],
       "responsibilities": [
-        "Create and access page elements. Begin a new inspector view when the heading changes."
+        "Create and access the page elements of Story and Rules."
       ],
       "forbidden_responsibilities": [
         "Decide architecture rules or collect source facts."
@@ -248,53 +151,136 @@
       "provenance": [
         "studio/architecture.md"
       ],
+      "requires": [],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-APPLICATION",
+      "label": "application",
+      "layer": "startup",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.app.App_x2e_tsx",
+        "studio.studio.src.app.LegacyViews_x2e_tsx",
+        "studio.studio.src.app.Search_x2e_tsx",
+        "studio.studio.src.app.legacy_x2d_views_x2e_ts",
+        "studio.studio.src.app.main_x2e_tsx"
+      ],
+      "public": [],
+      "responsibilities": [
+        "Mount Studio. Connect the Workspace, Whiteboard, Inspector and the Story and Rules bridge to page controls."
+      ],
+      "forbidden_responsibilities": [
+        "Resolve relationships, calculate layout or decide a verdict."
+      ],
+      "provenance": ["studio/architecture.md"],
       "requires": [
-        {
-          "component": "state",
-          "rationale": "Advance the inspector view so its pending replies do not replace a new selection."
-        }
+        {"component": "api", "rationale": "Read the artifact and search published structure."},
+        {"component": "model", "rationale": "Present typed artifact and search records."},
+        {"component": "workspace", "rationale": "Send scope, facet and selection actions to the Workspace."},
+        {"component": "whiteboard", "rationale": "Draw the active scope on the Whiteboard."},
+        {"component": "inspector", "rationale": "Show the selection in the Inspector."},
+        {"component": "story", "rationale": "Mount checked Story playback in the legacy host."},
+        {"component": "legacy-evidence", "rationale": "Mount the existing Rules view and connect Story evidence."},
+        {"component": "dom", "rationale": "Use the legacy DOM port for the Story host."},
+        {"component": "state", "rationale": "Cancel legacy Story requests when the user leaves Story."}
       ],
       "decided_by": "architect"
     },
     {
-      "id": "STUDIO-STARTUP",
-      "label": "startup",
-      "layer": "startup",
+      "id": "STUDIO-WORKSPACE",
+      "label": "workspace",
+      "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.explorer_x2d_startup_x2e_ts"
+        "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.map_x2d_scope_x2e_ts",
+        "studio.studio.src.app.workspace_x2d_state_x2e_ts",
+        "studio.studio.src.app.workspace_x2e_ts"
       ],
-      "public": [],
+      "public": [
+        "studio.studio.src.app.contracts_x2e_ts",
+        "studio.studio.src.app.map_x2d_scope_x2e_ts",
+        "studio.studio.src.app.workspace_x2d_state_x2e_ts",
+        "studio.studio.src.app.workspace_x2e_ts"
+      ],
       "responsibilities": [
-        "Wire the Studio page and open its first view."
+        "Load all map pages for a scope. Own navigation, selection, facet and request order."
       ],
       "forbidden_responsibilities": [
-        "Implement navigation, map or story operations."
+        "Render a view, resolve a relationship or decide a verdict."
       ],
-      "provenance": [
-        "studio/architecture.md"
-      ],
+      "provenance": ["studio/architecture.md"],
       "requires": [
-        {
-          "component": "dom",
-          "rationale": "Bind page events and report startup errors."
-        },
-        {
-          "component": "map",
-          "rationale": "Bind the map and route search and zoom controls."
-        },
-        {
-          "component": "navigation",
-          "rationale": "Connect scope, selection, evidence, source and rule verdict operations."
-        },
-        {
-          "component": "state",
-          "rationale": "Read the active scope and open the system map."
-        },
-        {
-          "component": "story",
-          "rationale": "Connect story controls and open a story from the page URL."
-        }
+        {"component": "api", "rationale": "Read map pages through the typed Architecture Client."},
+        {"component": "model", "rationale": "Keep published map records through navigation."}
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-WHITEBOARD",
+      "label": "whiteboard",
+      "layer": "presentation",
+      "packages": ["studio.studio.src.whiteboard"],
+      "public": ["studio.studio.src.whiteboard.index_x2e_tsx"],
+      "responsibilities": [
+        "Lay out published map records and draw the selected facet."
+      ],
+      "forbidden_responsibilities": [
+        "Fetch evidence, own the active scope or decide a verdict."
+      ],
+      "provenance": ["studio/architecture.md"],
+      "requires": [
+        {"component": "workspace", "rationale": "Accept the published Whiteboard props and actions."},
+        {"component": "model", "rationale": "Draw the published map and UML records."}
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-INSPECTOR",
+      "label": "inspector",
+      "layer": "presentation",
+      "packages": ["studio.studio.src.inspector"],
+      "public": ["studio.studio.src.inspector.index_x2e_tsx"],
+      "responsibilities": [
+        "Present one selection and its published evidence."
+      ],
+      "forbidden_responsibilities": [
+        "Lay out the Whiteboard, own the active scope or decide a verdict."
+      ],
+      "provenance": ["studio/architecture.md"],
+      "requires": [
+        {"component": "workspace", "rationale": "Accept the published Inspector props and actions."},
+        {"component": "api", "rationale": "Read published relations, source and evidence."},
+        {"component": "model", "rationale": "Present typed selection and relation records."}
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "STUDIO-LEGACY-EVIDENCE",
+      "label": "legacy-evidence",
+      "layer": "presentation",
+      "packages": [],
+      "exact_modules": [
+        "studio.studio.src.explorer_x2d_evidence_x2e_ts",
+        "studio.studio.src.explorer_x2d_rules_x2e_ts"
+      ],
+      "public": [
+        "studio.studio.src.explorer_x2d_evidence_x2e_ts",
+        "studio.studio.src.explorer_x2d_rules_x2e_ts"
+      ],
+      "responsibilities": [
+        "Show Story evidence and source, and present historical rule rows."
+      ],
+      "forbidden_responsibilities": [
+        "Own navigation, render the map or decide a verdict."
+      ],
+      "provenance": ["studio/architecture.md"],
+      "requires": [
+        {"component": "api", "rationale": "Read source, evidence and historical rule rows."},
+        {"component": "dom", "rationale": "Present the legacy views in their hosts."},
+        {"component": "model", "rationale": "Present typed relation records."},
+        {"component": "state", "rationale": "Drop evidence for older Story or selection requests."}
       ],
       "decided_by": "architect"
     }

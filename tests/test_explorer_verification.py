@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from explorer_support import browser
+from studio_dataset import READY
 from test_explorer_verdict import Scan, _rows, _synthetic
 
 from archkeel import explorer_mcp
@@ -115,10 +116,20 @@ def test_studio_rules_mark_a_changed_snapshot_as_history(tmp_path: Path) -> None
                 with browser(tmp_path / "chrome") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     (tmp_path / "scanned.txt").write_text("changed")
-                    page.evaluate("import('/explorer.js').then(m => m.showRules())")
+                    page.wait("document.querySelector('#rule-verdicts summary') !== null")
+                    page.evaluate("document.querySelector('#rule-verdicts summary').click()")
+                    page.wait(
+                        "document.getElementById('rule-summary').textContent.includes('stale')"
+                    )
                     assert page.evaluate("document.getElementById('rule-summary').textContent") == (
                         "Historical: PASS · stale"
                     )
+                    visible = "document.getElementById('rule-summary').checkVisibility()"
+                    assert page.evaluate(visible)
+                    page.evaluate("document.getElementById('map').click()")
+                    page.wait(READY)
+                    assert not page.evaluate("document.getElementById('rule-verdicts').open")
+                    assert not page.evaluate(visible)
             finally:
                 server.shutdown()
                 running.result(timeout=3)

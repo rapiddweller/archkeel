@@ -1,9 +1,5 @@
-import { state } from "./studio-state.js";
+type ButtonId = "story-back" | "story-next" | "story-play" | "story";
 
-type ButtonId = "zoom-in" | "zoom-out" | "story-back" | "story-next" | "story-play" |
-  "inspector-toggle" | "structure-toggle" | "map" | "story" | "more" | "previous";
-
-export function get(id: "search"): HTMLInputElement;
 export function get(id: ButtonId): HTMLButtonElement;
 export function get(id: string): HTMLElement;
 export function get(id: string): HTMLElement {
@@ -11,14 +7,19 @@ export function get(id: string): HTMLElement {
   if (!node) throw new Error("Missing Studio element: " + id);
   return node;
 }
-export const canvas = get("canvas");
 export const viewport = get("viewport");
 export const cards = get("cards");
 export const details = get("details");
 export const notice = get("notice");
 
+export function setStoryLink(id: string | null) {
+  const url = new URL(location.href);
+  if (id) url.searchParams.set("story", id);
+  else url.searchParams.delete("story");
+  if (url.href !== location.href) history.replaceState(null, "", url);
+}
+
 export function selectionHeading(title: string, kind: string) {
-  ++state.view;
   const heading = element("h2", "");
   breakPath(heading, title);
   details.replaceChildren(element("p", kind, "meta"), heading);
