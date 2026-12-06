@@ -128,21 +128,37 @@ fn the_driver_names_generic_self_and_impl_trait_signature_types() {
         for line in text.lines() {
             let record: Value = serde_json::from_str(line).unwrap();
             if record["k"] == "signature_type" {
-                shapes.insert(record["type"]["text"].as_str().unwrap().to_owned(), record["type"].clone());
+                shapes.insert(
+                    record["type"]["text"].as_str().unwrap().to_owned(),
+                    record["type"].clone(),
+                );
             }
         }
     }
     let binding = |shape: &Value| shape["binding"]["binding"].as_str().map(str::to_owned);
     let cause = |shape: &Value| shape["binding"]["cause"].as_str().map(str::to_owned);
     // `Self` in an impl links the struct; `impl Trait` keeps its child.
-    assert_eq!(binding(&shapes["Self"]), Some("source".to_owned()), "{shapes:#?}");
+    assert_eq!(
+        binding(&shapes["Self"]),
+        Some("source".to_owned()),
+        "{shapes:#?}"
+    );
     assert_eq!(binding(&shapes["&Self"]), Some("source".to_owned()));
     let opaque = &shapes["impl IntoIterator<Item = Self>"];
-    assert_eq!(binding(&opaque["args"][0]), Some("source".to_owned()), "{opaque}");
+    assert_eq!(
+        binding(&opaque["args"][0]),
+        Some("source".to_owned()),
+        "{opaque}"
+    );
     // A type parameter, a projection: their own causes, never `hidden`.
     assert_eq!(cause(&shapes["T"]), Some("generic_parameter".to_owned()));
-    assert_eq!(cause(&shapes["I::Item"]), Some("associated_type".to_owned()));
-    assert!(shapes.values().all(|shape| cause(shape).as_deref() != Some("hidden")));
+    assert_eq!(
+        cause(&shapes["I::Item"]),
+        Some("associated_type".to_owned())
+    );
+    assert!(shapes
+        .values()
+        .all(|shape| cause(shape).as_deref() != Some("hidden")));
 }
 
 /// A workspace whose `.cargo/config.toml` adds `--cfg foo` for the build and for the host target.

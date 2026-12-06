@@ -13,8 +13,8 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{
     AmbigArg, AssocItemConstraintKind, Body, Expr, FnDecl, FnRetTy, ForeignItem, ForeignItemKind,
     GenericArg, GenericArgsParentheses, GenericBound, HirId, ImplItem, ImplItemKind, Item,
-    ItemKind, Node, Path, PredicateOrigin, QPath, Term, TraitItem, TraitItemKind, Ty, TyKind, UseKind,
-    WherePredicateKind,
+    ItemKind, Node, Path, PredicateOrigin, QPath, Term, TraitItem, TraitItemKind, Ty, TyKind,
+    UseKind, WherePredicateKind,
 };
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt};
@@ -191,20 +191,21 @@ impl Written<'_, '_> {
                 GenericArg::Type(ty) => Some(ty.as_unambig_ty()),
                 _ => None,
             }));
-            children.extend(args.constraints.iter().filter_map(|constraint| {
-                match constraint.kind {
+            children.extend(args.constraints.iter().filter_map(
+                |constraint| match constraint.kind {
                     AssocItemConstraintKind::Equality { term: Term::Ty(ty) } => Some(ty),
                     _ => None,
-                }
-            }));
+                },
+            ));
         }
         let children = children
             .into_iter()
             .map(|child| {
-                self.signature_shape(child, child.span, depth + 1).or_else(|| {
-                    let text = sm.span_to_snippet(child.span.source_callsite()).ok()?;
-                    Some(unproven(&json::text(&text), "unsupported_form"))
-                })
+                self.signature_shape(child, child.span, depth + 1)
+                    .or_else(|| {
+                        let text = sm.span_to_snippet(child.span.source_callsite()).ok()?;
+                        Some(unproven(&json::text(&text), "unsupported_form"))
+                    })
             })
             .collect::<Option<Vec<_>>>()?;
         Some(format!(
@@ -292,14 +293,18 @@ impl<'tcx> Written<'_, 'tcx> {
     fn impl_trait_bounds(&self, param: DefId) -> Option<&'tcx [GenericBound<'tcx>]> {
         let owner = self.tcx.hir_ty_param_owner(param.as_local()?);
         let generics = self.tcx.hir_get_generics(owner)?;
-        generics.predicates.iter().find_map(|predicate| match predicate.kind {
-            WherePredicateKind::BoundPredicate(bound)
-                if bound.origin == PredicateOrigin::ImplTrait && bound.is_param_bound(param) =>
-            {
-                Some(bound.bounds)
-            }
-            _ => None,
-        })
+        generics
+            .predicates
+            .iter()
+            .find_map(|predicate| match predicate.kind {
+                WherePredicateKind::BoundPredicate(bound)
+                    if bound.origin == PredicateOrigin::ImplTrait
+                        && bound.is_param_bound(param) =>
+                {
+                    Some(bound.bounds)
+                }
+                _ => None,
+            })
     }
 }
 

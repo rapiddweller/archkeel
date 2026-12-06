@@ -95,7 +95,10 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
         receipt(45, named("Outcome", outcome("app::b", 2))),
         receipt(
             57,
-            named("F", json!({"binding":"unproven", "cause":"generic_parameter"})),
+            named(
+                "F",
+                json!({"binding":"unproven", "cause":"generic_parameter"}),
+            ),
         ),
         receipt(
             63,
@@ -208,19 +211,29 @@ impl Model { pub fn many(items: impl IntoIterator<Item = Self>, id: &Self) -> Se
         .facts
         .sections
         .iter_mut()
-        .find_map(|section| if let Section::Symbols(rows) = section { Some(rows) } else { None })
+        .find_map(|section| {
+            if let Section::Symbols(rows) = section {
+                Some(rows)
+            } else {
+                None
+            }
+        })
         .unwrap();
     let model_id = rows
         .iter()
         .find_map(|row| match &row.data {
-            SymbolFact::Class(class) if class.qualified_name == "ns.app.Model" => Some(row.id.clone()),
+            SymbolFact::Class(class) if class.qualified_name == "ns.app.Model" => {
+                Some(row.id.clone())
+            }
             _ => None,
         })
         .unwrap();
     let call = rows
         .iter_mut()
         .find_map(|row| match &mut row.data {
-            SymbolFact::Method(call) | SymbolFact::Function(call) if call.name == "many" => Some(call),
+            SymbolFact::Method(call) | SymbolFact::Function(call) if call.name == "many" => {
+                Some(call)
+            }
             _ => None,
         })
         .unwrap();
@@ -232,7 +245,10 @@ impl Model { pub fn many(items: impl IntoIterator<Item = Self>, id: &Self) -> Se
     let TypeShape::Applied { args, .. } = call.parameters[0].shape.as_ref().unwrap() else {
         panic!("impl Trait is an applied shape");
     };
-    assert!(defined(&args[0]), "the Self inside impl Trait links its type");
+    assert!(
+        defined(&args[0]),
+        "the Self inside impl Trait links its type"
+    );
     assert!(defined(call.parameters[1].shape.as_ref().unwrap()));
     assert!(defined(call.returns_shape.as_ref().unwrap()));
 }

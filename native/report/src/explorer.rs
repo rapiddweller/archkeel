@@ -146,9 +146,13 @@ fn unproven_name(shape: &TypeShape) -> bool {
 }
 
 fn type_resolution(call: &CallableData) -> TypeResolution {
-    let written = |text: &Option<String>, shape: &Option<TypeShape>| text.is_none() || shape.is_some();
+    let written =
+        |text: &Option<String>, shape: &Option<TypeShape>| text.is_none() || shape.is_some();
     let shaped = call.signature_complete == Some(true)
-        && call.parameters.iter().all(|p| written(&p.annotation, &p.shape))
+        && call
+            .parameters
+            .iter()
+            .all(|p| written(&p.annotation, &p.shape))
         && written(&call.returns, &call.returns_shape);
     if !shaped {
         return TypeResolution::Unpublished;

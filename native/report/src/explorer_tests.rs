@@ -57,7 +57,11 @@ fn publishes_written_rust_visibility() {
 
 #[test]
 fn a_non_public_item_is_never_published_as_public() {
-    for (kind, spelling) in [("package", "pub(crate)"), ("private", ""), ("public", "pub")] {
+    for (kind, spelling) in [
+        ("package", "pub(crate)"),
+        ("private", ""),
+        ("public", "pub"),
+    ] {
         let callable = CallableData::declared(declaration(kind, spelling), None);
         let published = published_symbol(SymbolFact::Function(callable));
         assert_eq!(published["visibility_detail"]["kind"], kind);
@@ -116,8 +120,10 @@ fn publishes_the_producers_error_index() {
 #[test]
 fn separates_signature_text_from_type_resolution() {
     let named = |text: &str, binding: Value| {
-        serde_json::from_value::<TypeShape>(json!({"shape": "named", "text": text, "binding": binding}))
-            .unwrap()
+        serde_json::from_value::<TypeShape>(
+            json!({"shape": "named", "text": text, "binding": binding}),
+        )
+        .unwrap()
     };
     let parameter = |name: &str, annotation: Option<&str>, shape: Option<TypeShape>| {
         serde_json::from_value(json!({
@@ -146,7 +152,11 @@ fn separates_signature_text_from_type_resolution() {
     );
 
     let defined = json!({"binding": "imported", "target": "alloc::string::String"});
-    callable.parameters = vec![parameter("value", Some("String"), Some(named("String", defined)))];
+    callable.parameters = vec![parameter(
+        "value",
+        Some("String"),
+        Some(named("String", defined)),
+    )];
     let published = published_symbol(SymbolFact::Function(callable.clone()));
     assert_eq!(published["type_resolution"], "complete");
 
