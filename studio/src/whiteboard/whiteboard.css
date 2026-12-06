@@ -1,0 +1,231 @@
+.ak-wb {
+  --wb-canvas: #101923;
+  --wb-card: #192735;
+  --wb-border: #61798d;
+  --wb-text: #e8f0f7;
+  --wb-muted: #a9bdcc;
+  --wb-focus: #8edace;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+  font: 13px/1.35 system-ui, sans-serif;
+}
+
+.ak-wb button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ak-wb :is(button, summary, select):focus-visible {
+  outline: 2px solid var(--wb-focus);
+  outline-offset: -2px;
+}
+
+.ak-wb-summary, .ak-wb-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  background: var(--wb-card);
+  border-bottom: 1px solid #3c5163;
+}
+
+.ak-wb-summary, .ak-wb-views span, .ak-wb-page-count {
+  color: var(--wb-muted);
+}
+
+.ak-wb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.ak-wb-legend li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.ak-wb-incomplete { color: #ffce8f; }
+.ak-wb-outside { position: relative; }
+.ak-wb summary { cursor: pointer; }
+.ak-wb-outside dl {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 16px;
+  margin-top: 5px;
+  padding: 8px 12px;
+  background: var(--wb-card);
+  border: 1px solid var(--wb-border);
+}
+.ak-wb-outside dd { margin: 0; text-align: right; }
+.ak-wb-page-count { margin: 0; padding: 5px 12px; border-bottom: 1px solid #263a4d; }
+
+.ak-wb-undrawn { display: inline-block; margin-inline-start: 12px; }
+.ak-wb-undrawn dl { z-index: 3; }
+.ak-wb-undrawn dl div { display: contents; }
+.ak-wb-stage {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-width: 0;
+  min-height: 300px;
+}
+.ak-wb-state { margin: 16px; }
+.ak-wb-stage .react-flow { position: absolute; inset: 0; }
+.ak-wb .react-flow__handle { opacity: 0; pointer-events: none; }
+
+.ak-wb-card, .ak-wb-group, .ak-wb-uml-card {
+  box-sizing: border-box;
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  background: var(--wb-card);
+}
+.ak-wb-card, .ak-wb-group { height: 100%; }
+.ak-wb-card.ak-wb-planned, .ak-wb-card.ak-wb-stub { border-style: dashed; }
+.ak-wb .react-flow__node.selected :is(.ak-wb-card, .ak-wb-group) {
+  border-color: var(--wb-focus);
+  box-shadow: 0 0 0 1px var(--wb-focus);
+}
+
+.ak-wb-card-button, .ak-wb-group-name, .ak-wb-uml-head, .ak-wb-uml-member {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.ak-wb-card-button { height: 100%; }
+.ak-wb-stereotype {
+  display: block;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.ak-wb-name {
+  display: block;
+  overflow: hidden;
+  color: var(--wb-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ak-wb-card-button > :is(.ak-wb-stereotype, .ak-wb-name) { padding-inline: 8px; }
+.ak-wb-compartment {
+  display: block;
+  margin-top: 4px;
+  padding: 4px 8px 0;
+  border-top: 1px solid #3c5163;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.ak-wb-signature {
+  overflow-wrap: anywhere;
+  font: 11px/16px ui-monospace, monospace;
+}
+
+.ak-wb-group { background: #20394c62; }
+.ak-wb-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  color: var(--wb-text);
+  background: #23384a;
+  border-radius: 3px 3px 0 0;
+}
+.ak-wb-group-name { min-width: 0; }
+.ak-wb-group-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--wb-muted);
+  white-space: nowrap;
+}
+.ak-wb-group-tools button, .ak-wb-views button, .ak-wb-uml-selection button, .ak-wb-fit-group {
+  padding: 3px 7px;
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+  border: 1px solid #526779;
+  border-radius: 4px;
+}
+.ak-wb-fit-group { font: inherit; }
+.ak-wb-views button[aria-pressed="true"], .ak-wb-group-tools button:hover { border-color: var(--wb-focus); }
+
+.ak-wb-layer .ak-wb-group-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.ak-wb-layer .ak-wb-group-tools {
+  column-gap: 6px;
+  row-gap: 4px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.ak-wb-layer { background: var(--wb-card); }
+.ak-wb-layer .ak-wb-group-head { padding: 4px 8px; gap: 2px; }
+.ak-wb-layer .ak-wb-group-tools span:first-child { font-weight: 600; }
+.ak-wb-internal { padding: 0 6px; }
+.ak-wb-internal button {
+  padding: 1px 3px;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ak-wb-card:has(.ak-wb-internal) .ak-wb-card-button { height: auto; }
+
+.ak-wb-edge-muted .react-flow__edge-path { opacity: 0.21; }
+.ak-wb-edge-muted:not(:hover, :focus-within, .selected) .react-flow__edge-textwrapper { opacity: 0.5; }
+.ak-wb .react-flow__edge:is(:hover, :focus-within, .selected, .ak-wb-edge-focused) .react-flow__edge-path {
+  stroke-width: 2.4;
+  opacity: 1;
+}
+.ak-wb .react-flow__edge-text { fill: var(--wb-text); }
+.ak-wb .react-flow__edge-textbg { fill: var(--wb-card); }
+.ak-wb .react-flow__controls-button {
+  background: var(--wb-card);
+  color: var(--wb-text);
+  fill: var(--wb-text);
+  border-color: #3c5163;
+}
+.ak-wb .react-flow__controls-button:hover { background: #2b465a; }
+.ak-wb .react-flow__minimap { background: var(--wb-card); border: 1px solid var(--wb-border); }
+
+.ak-wb-uml-card { width: 300px; overflow-wrap: anywhere; }
+.ak-wb-uml-card[data-uml-kind="interface"] { border-style: dashed; }
+.ak-wb-uml-card[data-uml-kind="enum"] .ak-wb-uml-head { font-style: italic; }
+.ak-wb-uml-head { padding: 9px 12px; text-align: center; }
+.ak-wb-uml-compartment { padding: 6px 10px; border-top: 1px solid #3c5163; }
+.ak-wb-uml-compartment h3 { margin: 0 0 3px; color: var(--wb-muted); font-weight: 600; font-size: 11px; }
+.ak-wb .ak-wb-uml-member { font: 11px/1.45 ui-monospace, monospace; }
+.ak-wb-uml-member:hover, .ak-wb-uml-head:hover { background: #2b465a; }
+.ak-wb-uml-omitted { max-height: 25vh; overflow: auto; padding: 5px 12px; }
+.ak-wb-uml-selection {
+  position: absolute;
+  z-index: 10;
+  inset: 10px 10px auto auto;
+  max-width: min(440px, 85%);
+  max-height: 75%;
+  overflow: auto;
+  padding: 8px 12px;
+  background: var(--wb-card);
+  border: 1px solid var(--wb-border);
+}
+.ak-wb-uml-selection strong { display: block; margin-top: 5px; }
+.ak-wb-definitions { position: absolute; }

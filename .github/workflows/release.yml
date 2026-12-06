@@ -44,6 +44,14 @@ jobs:
           python-version: "3.11.12"
           version: "0.12.13"
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Build the Studio assets
+        run: make studio-ui-generate
+
       - name: Build distributions after full verification
         run: make sdist
 

@@ -61,9 +61,25 @@ replacement = '\1="https://raw.githubusercontent.com/rapiddweller/archkeel/main/
 pattern = '\]\(((?:docs|fixtures)/[^)]+)\)'
 replacement = '](https://github.com/rapiddweller/archkeel/blob/main/\1)'
 
+[tool.hatch.build]
+# The TypeScript compiler also emits modules for checkout tests. Studio loads the bundle and client.
+exclude = [
+    "/src/archkeel/cli/assets/SKILL.md",
+    "/src/archkeel/cli/assets/**/*.js",
+    "/studio/node_modules",
+]
+# Hatch includes artifacts even when Git or the exclude list ignores them.
+artifacts = [
+    "/src/archkeel/cli/assets/explorer-app.js",
+    "/src/archkeel/cli/assets/explorer-app.css",
+    "/src/archkeel/cli/assets/explorer-react-flow-licenses.txt",
+    "/src/archkeel/cli/assets/studio-api.js",
+    "/src/archkeel/cli/assets/studio-api-source.js",
+    "/src/archkeel/cli/assets/type-shape.js",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/archkeel"]
-exclude = ["src/archkeel/cli/assets/SKILL.md"]
 
 # AD-436: the hook puts the core into each wheel and refuses a wheel without the core.
 [tool.hatch.build.targets.wheel.hooks.custom]

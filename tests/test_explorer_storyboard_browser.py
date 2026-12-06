@@ -6,11 +6,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
 from explorer_support import browser
+from studio_dataset import READY, open_story
 
 from archkeel.cli import core_explorer_http
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
 def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
@@ -79,7 +83,9 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args, **options: _map_reply([]),
+        lambda *args, **options: (
+            _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
+        ),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -92,7 +98,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
                     )
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     page.wait("document.querySelector('#story:enabled') !== null")
-                    page.evaluate("document.getElementById('story').click()")
+                    open_story(page)
                     page.wait("document.querySelector('.story-library button') !== null")
                     page.evaluate("document.querySelector('.story-library button').click()")
                     page.wait("document.querySelectorAll('.story-node').length === 2")
@@ -232,8 +238,13 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
     }
     reply_fields = iter(
         [
-            {"lines": [42]}, {"truncated_lines": [3]}, {"truncated_lines": None},
-            {"start": 2}, {"lines": ["x"] * 33}, {"truncated_lines": [1, 1]}, None,
+            {"lines": [42]},
+            {"truncated_lines": [3]},
+            {"truncated_lines": None},
+            {"start": 2},
+            {"lines": ["x"] * 33},
+            {"truncated_lines": [1, 1]},
+            None,
         ]
     )
 
@@ -317,6 +328,8 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
         return [{"id": "example", "title": "Example"}]
 
     def query(path, root, operation, args, **options):
+        if operation == "overview":
+            return {"artifact": {"kind": "verification"}}
         return _map_reply([{"id": "part", "name": "Part", "kind": "component", "parent": "system"}])
 
     monkeypatch.setattr(core_explorer_http, "list_stories", stories)
@@ -327,18 +340,20 @@ def test_failed_switch_keeps_previous_view_and_retry_succeeds(tmp_path: Path, mo
             try:
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('.map-plane') !== null")
-                    page.evaluate("document.getElementById('story').click()")
-                    page.wait("document.querySelector('#notice button') !== null")
+                    page.wait(READY)
+                    open_story(page)
+                    page.wait("document.querySelector('#story-startup-error button') !== null")
                     assert "story storage unavailable" in page.evaluate(
-                        "document.getElementById('notice').innerText"
+                        "document.getElementById('story-startup-error').innerText"
                     )
-                    assert page.evaluate("document.querySelector('.map-plane') !== null")
+                    assert page.evaluate(
+                        "document.querySelector('.studio-whiteboard').checkVisibility()"
+                    )
                     assert (
-                        page.evaluate("document.getElementById('map').getAttribute('aria-pressed')")
+                        page.evaluate("document.getElementById('mode-explore').ariaPressed")
                         == "true"
                     )
-                    page.evaluate("document.querySelector('#notice button').click()")
+                    page.evaluate("document.querySelector('#story-startup-error button').click()")
                     page.wait("document.querySelector('.story-library button') !== null")
                     assert (
                         page.evaluate(
@@ -369,7 +384,9 @@ def test_late_story_response_does_not_replace_newer_architecture(
     monkeypatch.setattr(
         core_explorer_http,
         "query",
-        lambda *args, **options: _map_reply([]),
+        lambda *args, **options: (
+            _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
+        ),
     )
     with core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0) as server:
         with ThreadPoolExecutor() as pool:
@@ -377,17 +394,15 @@ def test_late_story_response_does_not_replace_newer_architecture(
             try:
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait(
-                        "document.getElementById('map').getAttribute('aria-pressed') === 'true'"
-                    )
-                    page.evaluate("document.getElementById('story').click()")
+                    page.wait("document.getElementById('mode-explore').ariaPressed === 'true'")
+                    open_story(page)
                     assert entered.wait(3)
-                    page.evaluate("document.getElementById('map').click()")
+                    page.evaluate("document.getElementById('mode-explore').click()")
                     release.set()
                     assert finished.wait(3)
                     page.evaluate("new Promise(resolve => setTimeout(resolve, 100))")
                     assert (
-                        page.evaluate("document.getElementById('map').getAttribute('aria-pressed')")
+                        page.evaluate("document.getElementById('mode-explore').ariaPressed")
                         == "true"
                     )
                     assert page.evaluate("document.querySelector('.story-library') === null")
@@ -408,6 +423,8 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
     }
 
     def query(path, root, operation, args, **options):
+        if operation == "overview":
+            return {"artifact": {"kind": "verification"}}
         return _map_reply(
             [{"id": "part", "name": "Part", "kind": "component", "parent": "system"}]
             if operation == "map"
@@ -430,10 +447,13 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
             try:
                 with browser(tmp_path / "profile") as page:
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                    page.wait("document.querySelector('[data-element=part]') !== null")
-                    page.evaluate("document.querySelector('[data-element=part]').click()")
-                    page.wait("document.querySelector('#details h2')?.textContent === 'Part'")
-                    page.evaluate("document.getElementById('story').click()")
+                    node = "document.querySelector('.react-flow__node[data-id=part]')"
+                    page.wait(node + " !== null")
+                    page.evaluate(node + ".click()")
+                    page.wait(
+                        "document.querySelector('#selection-details h2')?.textContent === 'Part'"
+                    )
+                    open_story(page)
                     page.wait("document.querySelector('.story-library button') !== null")
                     page.evaluate("document.querySelector('.story-library button').click()")
                     page.wait("document.querySelector('.story-node') !== null")
@@ -449,16 +469,11 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
                         "document.querySelector('#details [role=status]').textContent"
                         " === 'captured'"
                     )
-                    page.evaluate("document.getElementById('map').click()")
-                    page.wait("document.querySelector('[data-element=part]') !== null")
-                    assert (
-                        page.evaluate(
-                            "document.querySelector('[data-element=part]').getAttribute('aria-pressed')"
-                        )
-                        == "false"
-                    )
-                    page.evaluate("document.getElementById('story').click()")
-                    page.wait("document.querySelector('.story-library button') !== null")
+                    page.evaluate("document.getElementById('mode-explore').click()")
+                    page.wait(node + " !== null && " + READY)
+                    assert page.evaluate("!" + node + ".classList.contains('selected')")
+                    open_story(page)
+                    page.wait("document.querySelector('.story-library button')?.checkVisibility()")
                     assert "Draft a story" in page.evaluate(
                         "document.querySelector('#details summary').textContent"
                     )

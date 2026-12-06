@@ -38,6 +38,7 @@ def _response(url: str, operation: str, **args: str) -> dict:
 
 @pytest.mark.parametrize("command", ["studio", "explore"])
 @pytest.mark.parametrize("name", ["target-shop", "target-empty"])
+@pytest.mark.usefixtures("studio_assets")
 def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name: str) -> None:
     root = _copy(tmp_path, name)
     env = os.environ | {"XDG_CACHE_HOME": str(tmp_path / "cache")}
@@ -249,6 +250,44 @@ def test_real_duplicate_requires_keep_each_declaration(tmp_path: Path, release_c
     assert edge["aggregate"] and edge["count"] == 3
     details = query(paths[0], root, "relations", {"aggregate": edge["aggregate_id"]})
     assert {row["id"] for row in details["items"]} == {row["id"] for row in rows[0]}
+
+
+@pytest.mark.parametrize("with_nodes", [True, False])
+def test_owner_target_publishes_the_scoped_node(
+    tmp_path: Path, release_core: Path, with_nodes: bool
+) -> None:
+    root = _copy(tmp_path, "archkeel-target")
+    contract = core_target.read_contract(root, release_core)
+    if not with_nodes:
+        contract = replace(contract, nodes=None)
+    snapshot = tmp_path / "target.sqlite"
+    core_target.publish_target(snapshot, root, SnapshotIdentity("rev", "policy", "tree"), contract)
+
+    parent = {"parent": "component:model"}
+    overview = query(snapshot, root, "overview", parent)
+    assert overview["artifact"]["contract_revision"] == contract.revision.digest
+    pair = {"contract_path", "contract_node"}
+    assert pair.isdisjoint(query(snapshot, root, "overview", {}))
+    assert pair.isdisjoint(query(snapshot, root, "overview", {"parent": "component:missing"}))
+
+    scene = query(snapshot, root, "map", parent)
+    model = scene["scope_chain"][-1]
+    search = query(snapshot, root, "search", {"text": "model"})
+    assert "contract_node" not in model
+    if with_nodes:
+        path = "core/model/.archkeel.json"
+        assert model["contract_path"] == overview["contract_path"] == path
+        found = next(row for row in search["items"] if row["id"] == model["id"])
+        assert found["contract_path"] == path
+        assert overview["contract_node"] == json.loads((root / path).read_text())
+        assert "through" not in overview["contract_node"]["requires"][0]
+        leaf = query(snapshot, root, "overview", {"parent": "component:inventory"})
+        assert leaf["items"] == []
+        assert leaf["contract_node"]["id"] == "inventory"
+    else:
+        assert pair.isdisjoint(overview)
+        assert pair.isdisjoint(model)
+        assert all(pair.isdisjoint(item) for item in search["items"])
 
 
 def test_real_mcp_target_without_snapshot(tmp_path: Path, release_core: Path, monkeypatch) -> None:

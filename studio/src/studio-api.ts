@@ -1,5 +1,9 @@
-import type { MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem } from "./studio-model.js";
-import type { CallStoryHop, CheckedStory, StorySummary } from "./explorer-story-types.js";
+import type {
+  MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioIdentity, StudioItem,
+} from "./studio-model.js";
+import type { CheckedStory, StorySummary } from "./story-model.js";
+import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
+import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
   items: T[];
@@ -21,6 +25,7 @@ async function request(
   return response.json();
 }
 
+export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 export async function fetchArtifact(): Promise<StudioArtifact> {
   const value = await request("overview", { limit: 1 });
   if (!isRecord(value)) throw new Error("Invalid overview reply.");
@@ -31,13 +36,31 @@ export async function fetchArtifact(): Promise<StudioArtifact> {
   const artifact = value.artifact;
   if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
       (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
-      ("contract_revision" in artifact && typeof artifact.contract_revision !== "string")) {
+      ("contract_revision" in artifact && typeof artifact.contract_revision !== "string") ||
+      (value.identity !== undefined && !isIdentity(value.identity))) {
     throw new Error("Invalid overview reply.");
   }
-  if ("contract_revision" in artifact && typeof artifact.contract_revision === "string") {
-    return { kind: artifact.kind, contract_revision: artifact.contract_revision };
-  }
-  return { kind: artifact.kind };
+  return {
+    kind: artifact.kind,
+    ...("contract_revision" in artifact && typeof artifact.contract_revision === "string"
+      ? { contract_revision: artifact.contract_revision } : {}),
+    ...(isIdentity(value.identity) ? { identity: value.identity } : {}),
+  };
+}
+
+function nullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function nullableBoolean(value: unknown): value is boolean | null {
+  return value === null || typeof value === "boolean";
+}
+
+function isIdentity(value: unknown): value is StudioIdentity {
+  return isRecord(value) && nullableString(value.git_head) && nullableBoolean(value.dirty) &&
+    nullableString(value.contract_digest) && nullableString(value.contract_revision) &&
+    Array.isArray(value.parts) && value.parts.every(part => isRecord(part) && nullableString(part.part) &&
+      nullableString(part.git_head) && nullableBoolean(part.dirty) && nullableString(part.source_digest));
 }
 
 function isLegacyOverview(value: Record<string, unknown>): boolean {
@@ -51,41 +74,7 @@ function isLegacyOverview(value: Record<string, unknown>): boolean {
         value.next_cursor === value.items[0]?.id));
 }
 
-interface SourceExcerpt {
-  path: string;
-  start: number;
-  line: number;
-  lines: string[];
-  truncated_lines: number[] | null;
-}
-
-function isLineNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function decodeSource(value: unknown, limit: number, requestedStart?: number): SourceExcerpt {
-  if (typeof value === "object" && value !== null &&
-      "path" in value && typeof value.path === "string" &&
-      "start" in value && isLineNumber(value.start) &&
-      "line" in value && isLineNumber(value.line) &&
-      "lines" in value && Array.isArray(value.lines) &&
-      value.lines.every((line: unknown) => typeof line === "string") &&
-      value.lines.length <= limit &&
-      value.start === (requestedStart ?? Math.max(1, value.line - 3))) {
-    const { path, start, line, lines } = value;
-    if (!("truncated_lines" in value)) {
-      return { path, start, line, lines, truncated_lines: null };
-    }
-    if (Array.isArray(value.truncated_lines) &&
-        new Set(value.truncated_lines).size === value.truncated_lines.length && value.truncated_lines.every(
-      (number: unknown) => isLineNumber(number) && number >= start && number - start < lines.length)) {
-      return { path, start, line, lines, truncated_lines: value.truncated_lines };
-    }
-  }
-  throw new Error("Invalid source reply.");
-}
-
-export async function fetchSource(reference: string, limit: number, start?: number): Promise<SourceExcerpt> {
+export async function fetchSource(reference: string, limit: number, start?: number) {
   const value = await request("source", { reference, limit, start });
   return decodeSource(value, limit, start);
 }
@@ -107,6 +96,10 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
 function optionalString(value: unknown): boolean {
   return value === undefined || typeof value === "string";
 }
@@ -118,9 +111,9 @@ function optionalStrings(value: unknown): boolean {
 function isEdge(value: unknown): value is StudioEdge {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.source !== "string" || (value.target !== null && typeof value.target !== "string") ||
-      typeof value.kind !== "string" || typeof value.resolution !== "string") return false;
+      !isRelationKind(value.kind) || !isResolution(value.resolution)) return false;
   return optionalString(value.fact_id) && optionalString(value.title) && optionalString(value.expression) &&
-    optionalString(value.declaration) && optionalString(value.reason) && optionalString(value.rationale) &&
+    optionalString(value.declaration) && (value.reason === null || optionalString(value.reason)) && optionalString(value.rationale) &&
     optionalString(value.schema) && optionalString(value.aggregate_id) && optionalString(value.evidence_class) &&
     (value.provenance === undefined || value.provenance === "observed" || (value.kind === "interface" &&
       value.resolution === "declared" && isRecord(value.provenance) &&
@@ -133,6 +126,8 @@ function isEdge(value: unknown): value is StudioEdge {
     (value.source_name == null || typeof value.source_name === "string") &&
     (value.target_name == null || typeof value.target_name === "string") &&
     (value.binding_import_id == null || typeof value.binding_import_id === "string") &&
+    optionalString(value.binding) && optionalString(value.published_as) && optionalStrings(value.reexport_chain) &&
+    (value.route_complete === undefined || typeof value.route_complete === "boolean") &&
     (value.candidate_count == null || isCount(value.candidate_count)) &&
     (value.count === undefined || isCount(value.count)) &&
     (value.evidence_total === undefined || isCount(value.evidence_total)) &&
@@ -242,10 +237,10 @@ export async function fetchEvidence(relation: string, limit: number, cursor?: st
 function isItem(value: unknown): value is StudioItem {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.name !== "string" || typeof value.kind !== "string") return false;
-  for (const key of ["path", "display_name", "annotation"]) {
+  for (const key of ["path", "display_name", "annotation", "class_kind"]) {
     if (value[key] !== undefined && typeof value[key] !== "string") return false;
   }
-  for (const key of ["parent", "language", "layer", "returns", "source"]) {
+  for (const key of ["parent", "module", "language", "layer", "returns", "source"]) {
     if (value[key] !== undefined && value[key] !== null && typeof value[key] !== "string") return false;
   }
   for (const key of ["system_part", "language_unknown", "is_planned", "stub", "has_children",
@@ -255,7 +250,8 @@ function isItem(value: unknown): value is StudioItem {
   for (const key of ["layer_rank", "module_count", "recorded_calls", "unresolved_calls"]) {
     if (value[key] !== undefined && value[key] !== null && !isCount(value[key])) return false;
   }
-  for (const key of ["languages", "responsibilities", "public", "property_names", "evidence_ids"]) {
+  for (const key of ["languages", "responsibilities", "forbidden_responsibilities", "public", "property_names",
+    "evidence_ids", "enum_members"]) {
     if (value[key] !== undefined && (!Array.isArray(value[key]) ||
         !value[key].every(item => typeof item === "string"))) return false;
   }
@@ -270,7 +266,14 @@ function isItem(value: unknown): value is StudioItem {
       !Object.values(value.member_coverage).every(item => typeof item === "string"))) return false;
   if (value.parameters !== undefined && (!Array.isArray(value.parameters) ||
       !value.parameters.every(item => isRecord(item) && typeof item.name === "string" &&
-        (item.annotation === undefined || item.annotation === null || typeof item.annotation === "string")))) return false;
+        (item.annotation === undefined || item.annotation === null || typeof item.annotation === "string") &&
+        (item.shape === undefined || isTypeShape(item.shape))))) return false;
+  const visibility = value.visibility_detail;
+  if (visibility !== undefined && (!isRecord(visibility) || typeof visibility.kind !== "string" ||
+      typeof visibility.basis !== "string" ||
+      (visibility.spelling !== null && typeof visibility.spelling !== "string"))) return false;
+  if (value.returns_shape !== undefined && !isTypeShape(value.returns_shape)) return false;
+  if (value.returns_error_index !== undefined && !errorType(value.returns_shape, value.returns_error_index)) return false;
   if (value.declaration_evidence !== undefined && (!Array.isArray(value.declaration_evidence) ||
       !value.declaration_evidence.every(item => isRecord(item) && typeof item.path === "string" &&
         isLineNumber(item.line) && typeof item.evidence_id === "string" && typeof item.reference === "string"))) return false;
@@ -320,9 +323,8 @@ function isEntryPoint(value: unknown): boolean {
     (value.evidence.key === null || typeof value.evidence.key === "string");
 }
 
-export async function fetchSearch(args: {
-  text: string; parent?: string; limit: number; cursor?: string;
-}): Promise<Page<StudioItem>> {
+export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string } |
+  { id: string; limit: number }): Promise<Page<StudioItem>> {
   const value = await request("search", args);
   if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
       value.items.length > args.limit ||
@@ -339,12 +341,13 @@ export async function fetchSearch(args: {
     ...(value.coverage !== undefined ? { coverage: value.coverage } : {}) };
 }
 
-export async function fetchChildren(parent: string, limit: number): Promise<Page<StudioItem>> {
-  const value = await request("children", { parent, limit });
+export async function fetchChildren(parent: string, limit: number, cursor?: string): Promise<Page<StudioItem>> {
+  const value = await request("children", { parent, limit, cursor });
   if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isItem) ||
       value.items.length > limit ||
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       new Set(value.items.map(item => item.id)).size !== value.items.length ||
+      value.items.some(item => item.id === cursor) ||
       (value.next_cursor !== null && (value.items.length !== limit ||
         value.next_cursor !== value.items.at(-1)?.id)) ||
       (value.total !== undefined && !isCount(value.total)) ||
@@ -405,7 +408,7 @@ export async function fetchMapPage(parent: string, view: string, cursor: string 
   return value;
 }
 
-export interface AggregatePage extends Page<StudioEdge> {
+interface AggregatePage extends Page<StudioEdge> {
   origin_counts: { part: string | null; kind: string; source_kind: string | null; total: number; count: number }[];
 }
 
@@ -434,6 +437,11 @@ export async function fetchAggregate(aggregate: string, limit: number, cursor?: 
 export interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
   verdict: { label: string; reason?: string };
   freshness: "fresh" | "stale" | "unknown";
+  /** Why the verdict is not fresh: the inputs that changed, and what to do. The scan publishes them. */
+  changed_inputs?: string[];
+  changed_inputs_cut?: boolean;
+  freshness_reason?: string;
+  action?: string;
 }
 
 export async function fetchRules(cursor?: string): Promise<RulePage> {
@@ -445,6 +453,8 @@ export async function fetchRules(cursor?: string): Promise<RulePage> {
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       (value.total !== undefined && !isCount(value.total)) ||
       (value.count !== undefined && !isCount(value.count)) ||
+      !optionalStrings(value.changed_inputs) || !optionalString(value.freshness_reason) || !optionalString(value.action) ||
+      (value.changed_inputs_cut !== undefined && typeof value.changed_inputs_cut !== "boolean") ||
       (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
     throw new Error("Invalid rules reply.");
   }
@@ -456,10 +466,28 @@ export async function fetchRules(cursor?: string): Promise<RulePage> {
     items: value.items, next_cursor: value.next_cursor,
     verdict: { label: verdict.label, ...(typeof verdict.reason === "string" ? { reason: verdict.reason } : {}) },
     freshness: value.freshness,
+    ...(isStringList(value.changed_inputs) ? { changed_inputs: value.changed_inputs } : {}),
+    ...(typeof value.changed_inputs_cut === "boolean" ? { changed_inputs_cut: value.changed_inputs_cut } : {}),
+    ...(typeof value.freshness_reason === "string" ? { freshness_reason: value.freshness_reason } : {}),
+    ...(typeof value.action === "string" ? { action: value.action } : {}),
     ...(value.total !== undefined ? { total: value.total } : {}),
     ...(value.count !== undefined ? { count: value.count } : {}),
     ...(value.coverage !== undefined ? { coverage: value.coverage } : {}),
   };
+}
+
+export interface FindingPage extends Page<{ rule: string; subject: string; at?: string }> {}
+
+// The violations of one rule, each with the place where the core found it, when the scan published one.
+export async function fetchFindings(rule: string, cursor?: string): Promise<FindingPage> {
+  const value = await request("findings", { rule, cursor });
+  if (!isRecord(value) || !Array.isArray(value.items) ||
+      !value.items.every(row => isRecord(row) && typeof row.rule === "string" && typeof row.subject === "string" &&
+        optionalString(row.at)) ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor))) {
+    throw new Error("Invalid findings reply.");
+  }
+  return { items: value.items, next_cursor: value.next_cursor };
 }
 
 export async function fetchStories(): Promise<StorySummary[]> {
@@ -491,21 +519,6 @@ function decodeStory(value: unknown, id?: string): CheckedStory {
     id: value.id, title: value.title, chapters: value.chapters,
     steps: value.steps, coverage: value.coverage,
   };
-}
-
-export async function fetchCallStory(id: string): Promise<{ items: CallStoryHop[]; reason?: string }> {
-  const value = await request("story", { id });
-  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isCallStoryHop) ||
-      (value.reason !== undefined && typeof value.reason !== "string")) {
-    throw new Error("Invalid story reply.");
-  }
-  return { items: value.items, ...(value.reason !== undefined ? { reason: value.reason } : {}) };
-}
-
-function isCallStoryHop(value: unknown): value is CallStoryHop {
-  return isRecord(value) && isEdge(value) &&
-    (value.source_owner === undefined || value.source_owner === null || typeof value.source_owner === "string") &&
-    (value.target_owner === undefined || value.target_owner === null || typeof value.target_owner === "string");
 }
 
 export async function draftStory(body: { prompt: string; element?: string; story?: string }): Promise<CheckedStory> {

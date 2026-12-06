@@ -169,11 +169,13 @@ file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`
 
 ## Browser assets
 
-Edit the Studio TypeScript in `studio/src/`. Run `make studio-ui-generate` to build its
-ES modules in `src/archkeel/cli/assets/`. Run `make studio-ui-check` to compare the shipped
-files with the pinned compiler output. The build installs the pinned Studio dependencies.
-After installation, `python tools/studio_ui.py` builds without network access.
-The installed Studio serves these files without Node.js.
+Edit the Studio TypeScript in `studio/src/`. Run `make studio-ui-generate` to build the assets
+in `src/archkeel/cli/assets/`. Git ignores the generated files. Run `make studio-ui-check` to
+type-check Studio and check the assets in a clean build. Both targets install the pinned Studio
+dependencies. After installation, `uv run --locked python tools/studio_ui.py` can build the assets
+without network access when the Python environment is ready.
+Tests build missing or stale assets once. Build the assets before calling `uv build` on a checkout.
+The Make package targets prepare the assets for you. The installed Studio needs no Node.js.
 
 ## Inspect the native self-check
 

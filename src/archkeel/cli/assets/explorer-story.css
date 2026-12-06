@@ -1,8 +1,3 @@
-body:has(#story[aria-pressed="true"]) #overview,
-body:has(#story[aria-pressed="true"]) #search-form,
-body:has(#story[aria-pressed="true"]) .view-tools { display: none; }
-
-#cards:has(.story-board), #cards:has(.story-library) { display: block; }
 .story-scroll-hint { margin: 0 0 6px; color: var(--ink-muted); font: 12px/1.4 var(--font-sans); }
 .story-board { min-width: max(100%, calc(var(--story-lanes) * 172px)); padding-inline: 2px; }
 .story-stage { position: relative; display: flex; align-items: flex-start; gap: 12px; }

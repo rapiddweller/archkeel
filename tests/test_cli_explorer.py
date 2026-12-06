@@ -94,6 +94,7 @@ def test_fingerprint_uses_the_selected_project_directory(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("cache_limit", "changed_file"), [(64 << 20, "app.py"), (0, "architecture-contract.json")]
 )
+@pytest.mark.usefixtures("studio_assets")
 def test_explorer_serves_only_the_published_report(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache_limit: int, changed_file: str
 ) -> None:
@@ -210,6 +211,7 @@ def test_explorer_serves_only_the_published_report(
     assert not list(root.glob("archkeel-gaps-*.json"))
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_explorer_serves_parallel_browser_assets(tmp_path: Path) -> None:
     routes = list(core_explorer_http._ROUTES)[1:]
     barrier = Barrier(len(routes))
@@ -235,6 +237,7 @@ def test_explorer_serves_parallel_browser_assets(tmp_path: Path) -> None:
                 running.result()
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def query(
         path: Path, root: Path, operation: str, arguments: dict[str, object]
@@ -270,11 +273,11 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
             monkeypatch.setattr(core_explorer_http, "_ASSETS", tmp_path / "after-upgrade")
             code, body = request("/")
-            assert code == 200 and b'type="module" src="/explorer-startup.js"' in body
-            assert request("/explorer-startup.js")[0] == 200
-            assert request("/explorer-story.js")[0] == 200
-            assert request("/studio-state.js")[0] == 200
-            assert request("/explorer-uml.js")[0] == 200
+            assert code == 200 and b'type="module" src="/explorer-app.js"' in body
+            assert request("/explorer-app.js")[0] == 200
+            assert request("/studio-api.js")[0] == 200
+            assert request("/report-placement.js")[0] == 200
+            assert request("/explorer-startup.js")[0] == 404
             assert request("/report")[0] == 200
             assert request("/archkeel-gaps-test.json") == (200, b'{"collection_gaps":[]}')
             assert request("/archkeel-gaps-wrong.json")[0] == 404

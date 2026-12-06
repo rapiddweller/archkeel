@@ -28,6 +28,8 @@ from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
 
 @pytest.mark.parametrize(
     "tail",

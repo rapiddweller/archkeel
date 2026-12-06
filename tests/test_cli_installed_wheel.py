@@ -61,10 +61,13 @@ def reference(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathF
 
 
 @pytest.fixture(scope="module")
-def wheel(reference: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+def wheel(
+    reference: Path, tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+) -> Path:
     given = os.environ.get("ARCHKEEL_NATIVE_WHEEL")
     if given:
         return Path(given).resolve()
+    request.getfixturevalue("studio_assets")
     output = tmp_path_factory.mktemp("wheel")
     source = tmp_path_factory.mktemp("wheel-source")
     for name in ("src", "schema", "skills", "native/report/assets"):

@@ -21,6 +21,7 @@ from archkeel.cli import core_explorer, core_only
     ("folder", "caller", "library"),
     [("src", "orders", "ledger"), ("packages", "garden", "seeds")],
 )
+@pytest.mark.usefixtures("studio_assets")
 def test_follow_package_import_from_map_to_source(
     tmp_path: Path,
     built: Path,
