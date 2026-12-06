@@ -4,7 +4,8 @@
 sites and measures the depth of the site walks again.
 
 **Decision.**
-1. `archkeel-pytext` holds `str.splitlines` for the Dart and the TypeScript collector. A
+1. `archkeel-pytext` holds `str.splitlines` for the Dart collector. (The TypeScript collector has its own
+   `pytext` module and does not link `archkeel-pytext`.) A
    collector crate never uses another collector crate (AD-327), so the clone baseline entry goes.
 2. The component `dart-parse` parses each source with `archkeel-dart-grammar` and gives the
    `Syntax` of `analyzer/dart/parse.py` without the sites: the definitions, the directives, the
