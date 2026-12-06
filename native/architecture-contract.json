@@ -3715,10 +3715,6 @@
           "rationale": "Run one collection."
         },
         {
-          "component": "pytext",
-          "rationale": "The manifest declares the shared Python text rules."
-        },
-        {
           "component": "ts-records",
           "rationale": "Give the typed reply from the one producer of the records (AD-406)."
         }
@@ -4150,6 +4146,9 @@
         "native.archkeel_rust_collector.type_reach:Announced",
         "native.archkeel_rust_collector.type_reach:announced",
         "native.archkeel_rust_collector.type_reach_facts:Facts",
+        "native.archkeel_rust_collector.type_reach_written:CompilerBinding",
+        "native.archkeel_rust_collector.type_reach_written:CompilerShape",
+        "native.archkeel_rust_collector.type_reach_written:TypeLocation",
         "native.archkeel_rust_collector.type_reach_written:Written"
       ]
     },

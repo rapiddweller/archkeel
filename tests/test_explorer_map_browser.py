@@ -8,11 +8,13 @@ from pathlib import Path
 
 import pytest
 from explorer_support import browser
+from studio_dataset import READY
 
-from archkeel import explorer_map
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
 def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
@@ -59,20 +61,28 @@ def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
         try:
             with browser(tmp_path / "profile") as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'")
-                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
+                page.wait(READY)
+                tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
+                page.wait(tile + " !== null")
+                page.evaluate(tile + ".click()")
                 page.wait(
-                    "document.querySelector('#details')?.textContent"
+                    "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import · observed, static × 1')"
                 )
                 page.evaluate(
-                    "[...document.querySelectorAll('#details button')]"
+                    "[...document.querySelectorAll('.inspector-connections > summary')]"
                     ".find(e => e.textContent.includes('Outgoing Import · observed, static'))"
                     ".click()"
                 )
-                page.wait("document.querySelectorAll('#details .detail-btn').length > 0")
-                page.evaluate("document.querySelector('#details .detail-btn').click()")
-                page.wait("document.querySelector('#details')?.textContent.includes('a.rs:1')")
+                relation = (
+                    "[...document.querySelectorAll('.inspector-relation > summary')]"
+                    ".find(row => row.textContent.includes('app.a'))"
+                )
+                page.wait(relation + " !== undefined")
+                page.evaluate(relation + ".click()")
+                page.wait(
+                    "document.querySelector('#selection-details').textContent.includes('a.rs:1')"
+                )
         finally:
             server.shutdown()
             running.result(timeout=5)
@@ -133,152 +143,39 @@ def test_overlapping_import_origins_keep_separate_evidence(tmp_path: Path) -> No
         try:
             with browser(tmp_path / "profile") as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('#notice').dataset.scopeState === 'complete'")
-                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
+                page.wait(READY)
+                tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
+                page.wait(tile + " !== null")
+                page.evaluate(tile + ".click()")
                 page.wait(
-                    "document.querySelector('#details')?.textContent"
+                    "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import · observed, static × 2')"
                 )
                 assert page.evaluate(
-                    "document.querySelector('#details').textContent.includes('Outgoing Import × 1')"
+                    "document.querySelector('#selection-details').textContent"
+                    ".includes('Outgoing Import × 1')"
                 )
                 page.evaluate(
-                    "[...document.querySelectorAll('#details button')]"
+                    "[...document.querySelectorAll('.inspector-connections > summary')]"
                     ".find(e => e.textContent.includes('Outgoing Import · observed, static'))"
                     ".click()"
                 )
-                page.wait("document.querySelectorAll('#details .detail-btn').length === 2")
-                page.evaluate("document.querySelector('#details .detail-btn').click()")
-                page.wait("document.querySelector('#details')?.textContent.includes('a.rs:1')")
-        finally:
-            server.shutdown()
-            running.result(timeout=5)
-
-
-def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    projected = []
-    project = explorer_map._map_project
-
-    def count_projection(db, parent, view, focus, stored=None, pages=None):
-        projected.append(parent)
-        return project(db, parent, view, focus, stored, pages)
-
-    monkeypatch.setattr(explorer_map, "_map_project", count_projection)
-    snapshot = tmp_path / "paged.sqlite"
-    topology = {
-        "version": 1,
-        "components": [{"id": name, "name": name, "parent": None} for name in ("A", "B")],
-        "modules": [{"name": name, "component": "A", "path": name + ".rs"} for name in ("a", "b")],
-        "edges": [],
-    }
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
-    with _ExplorerServer(snapshot, tmp_path, None, 0) as server, ThreadPoolExecutor() as pool:
-        running = pool.submit(server.serve_forever)
-        try:
-            with browser(tmp_path / "profile") as page:
-                page.send(
-                    "Page.addScriptToEvaluateOnNewDocument",
-                    source="""(() => {
-                    const fetchPage = window.fetch;
-                    window.fetch = async (input, ...options) => {
-                        const url = new URL(input, location.href);
-                        if (url.pathname !== '/api/v1/map'
-                            || url.searchParams.get('parent') !== 'component:A') {
-                            return fetchPage(input, ...options);
-                        }
-                        const requestedCursor = url.searchParams.get('cursor');
-                        const requestedOffset = requestedCursor
-                            ? Number(requestedCursor.split(':').at(-1)) : 0;
-                        if (requestedCursor) {
-                            url.searchParams.set('cursor', requestedCursor.replace(/:\\d+$/, ':' + requestedOffset / 200));
-                        }
-                        url.searchParams.set('limit', '1');
-                        if (url.searchParams.has('cursor')) {
-                            if (window.holdPage) {
-                                await new Promise(resolve => { window.releasePage = resolve; });
-                            }
-                            if (window.failPage) throw new Error('Second page did not load.');
-                        }
-                        const response = await fetchPage(url, ...options);
-                        if (window.changeSnapshot && requestedCursor) {
-                            const page = await response.json();
-                            page.snapshot += '-changed';
-                            return new Response(JSON.stringify(page), {
-                                headers: {'Content-Type': 'application/json'}
-                            });
-                        }
-                        const page = await response.json();
-                        if (page.next_cursor !== null) {
-                            page.next_cursor = page.next_cursor.replace(/:\\d+$/, ':' + (requestedOffset + 200));
-                        }
-                        return new Response(JSON.stringify(page), {
-                            headers: {'Content-Type': 'application/json'}
-                        });
-                    };
-                })()""",
+                relations = (
+                    "[...document.querySelectorAll('.inspector-relation > summary')]"
+                    ".filter(row => row.textContent.includes('app.a'))"
                 )
-                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                ready = "document.getElementById('notice').dataset.scopeState"
-                open_a = """document.querySelector('[data-element="component:A"]')
-                    .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"""
-                page.wait(ready + " === 'complete'")
-                page.evaluate("window.holdPage = true")
-                page.evaluate(open_a)
-                page.wait("typeof window.releasePage === 'function'")
-                assert page.evaluate(ready) == "loading"
-                assert page.evaluate(
-                    "document.querySelector('[data-element=\"module:a\"]') === null"
+                page.wait(relations + ".length === 2")
+                page.evaluate(relations + "[0].click()")
+                page.wait(
+                    "document.querySelector('#selection-details').textContent.includes('a.rs:1')"
                 )
-                page.evaluate("document.getElementById('map').click()")
-                page.wait(ready + " === 'complete'")
-                page.evaluate(
-                    "window.releasePage(); window.holdPage = false; window.failPage = true"
-                )
-                page.evaluate(open_a)
-                page.wait(ready + " === 'partial'")
-                assert "Partial scope: A" in page.evaluate(
-                    "document.getElementById('notice').textContent"
-                )
-                page.evaluate(
-                    "window.failPage = false; document.querySelector('#notice button').click()"
-                )
-                page.wait(ready + " === 'complete'")
-                assert page.evaluate("""[...document.querySelectorAll('.map-plane .uml-card')]
-                    .map(card => card.dataset.element).sort()""") == ["module:a", "module:b"]
-                assert page.evaluate("document.getElementById('more').hidden")
-                assert projected.count("component:A") == 1
-                page.evaluate("document.getElementById('map').click()")
-                page.wait(ready + " === 'complete'")
-                page.evaluate(open_a)
-                page.wait(ready + " === 'complete'")
-                assert projected.count("component:A") == 2
-                page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait(ready + " === 'complete'")
-                page.evaluate("window.changeSnapshot = true")
-                page.evaluate(open_a)
-                page.wait(ready + " === 'partial'")
-                assert "same snapshot and scope" in page.evaluate(
-                    "document.getElementById('notice').textContent"
-                )
-                page.evaluate(
-                    "window.changeSnapshot = false; document.querySelector('#notice button').click()"
-                )
-                page.wait(ready + " === 'complete'")
         finally:
             server.shutdown()
             running.result(timeout=5)
 
 
 @pytest.mark.parametrize(("width", "height"), [(1440, 900), (3440, 1440)])
-def test_map_keeps_ports_and_tree_navigation_available(
+def test_map_keeps_ports_and_keyboard_navigation_available(
     tmp_path: Path, width: int, height: int
 ) -> None:
     snapshot = tmp_path / "cache" / "sample.sqlite"
@@ -322,66 +219,46 @@ def test_map_keeps_ports_and_tree_navigation_available(
         try:
             with browser(tmp_path / "profile", width=width, height=height) as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('.map-plane [data-element]') !== null")
-                assert page.evaluate("document.getElementById('map-modes').hidden")
+                page.wait("document.querySelectorAll('.ak-wb-card').length === 2")
+                assert page.evaluate("document.querySelectorAll('.ak-wb-card').length") == 2
+                entry = "document.querySelector('[data-id=\"component:entry\"] .ak-wb-card-button')"
+                assert "1 public" in page.evaluate(entry + ".textContent")
+                assert "app.entry.start" not in page.evaluate(entry + ".textContent")
+                page.evaluate(entry + ".click()")
+                page.wait(
+                    "document.querySelector('#selection-details').textContent"
+                    ".includes('app.entry.start')"
+                )
+                page.evaluate(entry + ".focus()")
+                page.press("Enter")
+                page.wait("document.querySelectorAll('.ak-wb-card').length === 40")
+                module = (
+                    "document.querySelector('[data-id=\"module:app.entry.0\"] .ak-wb-card-button')"
+                )
+                page.evaluate(module + ".focus()")
+                page.press(" ")
+                page.wait(
+                    "document.querySelector('#selection-details h2')?.textContent === 'app.entry.0'"
+                )
+                assert "entry0.py" in page.evaluate(
+                    "document.querySelector('#selection-details').innerText"
+                )
+                assert page.evaluate(module + ".getAttribute('aria-pressed')") == "true"
+                # A selected module does not move the scope: the breadcrumb stays on the entry.
                 assert (
                     page.evaluate(
-                        "document.querySelector('.map-plane .map-port-group').textContent"
+                        "document.querySelector('#scope-breadcrumbs [aria-current]').textContent"
                     )
-                    == "1 public"
+                    == "Entry"
                 )
-                assert page.evaluate(
-                    "!document.querySelector('.map-plane').textContent.includes('app.entry.start')"
+                page.press("Enter")
+                page.wait("document.querySelector('.ak-wb-card [aria-label$=function]') !== null")
+                assert "run" in page.evaluate(
+                    "document.querySelector('.studio-whiteboard').innerText"
                 )
-                assert (
-                    page.evaluate("document.querySelectorAll('.map-plane .uml-card').length") == 2
-                )
-                page.evaluate("document.querySelector('.map-port-group').click()")
-                page.wait(
-                    "document.querySelector('#details').textContent.includes('app.entry.start')"
-                )
-                entry = (
-                    "document.querySelector('#structure-tree [data-tree-node=\"component:entry\"]')"
-                )
-                direction = ".dispatchEvent(new KeyboardEvent('keydown',{key:%r,bubbles:true}))"
-                page.evaluate(entry + direction % "ArrowRight")
-                groups = "document.querySelectorAll('#structure-tree .type-file_group').length"
-                page.wait(groups + " === 2")
-                page.evaluate(
-                    "document.querySelector('#structure-tree .type-file_group')"
-                    ".closest('.tree-row').querySelector('.tree-disclosure').click()"
-                )
-                modules = "document.querySelectorAll('#structure-tree .type-module').length"
-                page.wait(modules + " === 36")
-                module = (
-                    "document.querySelector(`#structure-tree "
-                    '[data-tree-node="module:app.entry.0"]`)'
-                )
-                assert page.evaluate(module + ".title") == "entry0.py"
-                hint = page.evaluate(module + ".getAttribute('aria-describedby')")
-                assert page.evaluate(f"document.getElementById({hint!r}).textContent") == (
-                    "Module · Source entry0.py"
-                )
-                page.evaluate(module + ".closest('li').querySelector('.tree-disclosure').click()")
-                page.wait("document.querySelector('#structure-tree .type-function') !== null")
-                assert page.evaluate(
-                    "document.querySelector('#structure-tree .type-function').closest('.tree-row')"
-                    ".querySelector('.tree-leaf-dot') !== null"
-                )
-                page.evaluate(module + ".click()")
-                page.wait("document.querySelector('#details h2')?.textContent === 'app.entry.0'")
-                assert page.evaluate(module + ".getAttribute('aria-pressed')") == "true"
-                context = (
-                    'document.querySelector(\'.map-plane [data-element="component:entry"]'
-                    ".map-context')"
-                )
-                assert page.evaluate(context + " !== null")
-                assert (
-                    page.evaluate("document.getElementById('breadcrumbs').textContent.trim()")
-                    == "System"
-                )
-                page.evaluate(entry + direction % "ArrowLeft")
-                assert page.evaluate(module + ".getClientRects().length") == 0
+                page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
+                page.wait(entry + " !== null")
+                assert page.evaluate(module + " === null")
         finally:
             server.shutdown()
             running.result(timeout=5)
@@ -444,35 +321,43 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
         try:
             with browser(tmp_path / "profile") as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('[data-element=\"component:a\"]') !== null")
-                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
+                tile = "document.querySelector('.react-flow__node[data-id=\"component:a\"] button')"
+                page.wait(tile + " !== null")
+                page.evaluate(tile + ".click()")
                 page.wait(
-                    "document.querySelector('#details')?.textContent"
+                    "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import × 2')"
                 )
-                page.evaluate(
-                    "[...document.querySelectorAll('#details button')]"
-                    ".find(b => b.textContent.includes('Outgoing Import × 2')).click()"
+                groups = "[...document.querySelectorAll('.inspector-connections > summary')]"
+                regular = groups + ".find(row => row.textContent.includes('Outgoing Import × 2'))"
+                static_title = "Outgoing Import · observed, static"
+                static = groups + f".find(row => row.textContent.startsWith('{static_title}'))"
+                relation_rows = ".parentElement.querySelectorAll('.inspector-relation > summary')"
+                page.evaluate(regular + ".click()")
+                relations = regular + relation_rows
+                page.wait(relations + ".length === 2")
+                assert page.evaluate(
+                    f"Array.from({relations}).every(row => row.textContent.includes('b.one'))"
                 )
-                page.wait("document.querySelectorAll('#details .detail-btn').length === 2")
-                assert page.evaluate("document.querySelector('#details .detail-btn wbr') !== null")
-                assert "a.one" in page.evaluate("document.getElementById('details').textContent")
-                assert "a.two" in page.evaluate("document.getElementById('details').textContent")
-                page.evaluate("document.querySelector('#details .detail-btn').click()")
+                assert page.evaluate(relations + "[0].querySelector('wbr') !== null")
+                text = page.evaluate("document.getElementById('selection-details').textContent")
+                assert "a.one" in text and "a.two" in text
+                page.evaluate(relations + "[0].click()")
                 page.wait(
-                    "document.getElementById('details').textContent.includes('Dependency evidence')"
+                    "document.getElementById('selection-details').textContent"
+                    ".includes('Dependency evidence')"
                 )
                 assert "no indexed source location" in page.evaluate(
-                    "document.getElementById('details').textContent"
+                    "document.getElementById('selection-details').textContent"
                 )
-                page.evaluate("document.querySelector('[data-element=\"component:a\"]').click()")
-                page.evaluate(
-                    "[...document.querySelectorAll('#details .detail-btn')]"
-                    ".find(b => b.textContent.includes('observed, static')).click()"
+                page.evaluate(static + ".click()")
+                static_relations = static + relation_rows
+                page.wait(static_relations + ".length > 0")
+                assert "b.one" in page.evaluate(static_relations + "[0].textContent")
+                page.evaluate(static_relations + "[0].click()")
+                page.wait(
+                    "document.querySelector('#selection-details').textContent.includes('a/one.py:1')"
                 )
-                page.wait("document.querySelector('#details .detail-btn') !== null")
-                page.evaluate("document.querySelector('#details .detail-btn').click()")
-                page.wait("document.querySelector('#details')?.textContent.includes('a/one.py:1')")
         finally:
             server.shutdown()
             running.result(timeout=5)
@@ -519,21 +404,35 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
         try:
             with browser(tmp_path / "profile") as page:
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
-                page.wait("document.querySelector('[data-element=\"component:a\"]') !== null")
+                group = """document.querySelector('.react-flow__node[data-id="component:a"]')"""
+                page.wait(group + " !== null")
                 assert (
                     page.evaluate(
-                        'document.querySelector(\'[data-element="component:a"] '
-                        ".uml-stereotype').textContent"
+                        'document.querySelector(\'[data-id="component:a"] '
+                        ".ak-wb-stereotype').textContent"
                     )
                     == "Package group · language unknown"
                 )
                 assert "Package group" in page.evaluate(
-                    "document.querySelector('#structure-tree').textContent"
+                    "document.querySelector('.studio-whiteboard').textContent"
                 )
-                box = page.evaluate(
-                    "(() => { const r = document.querySelector('[data-element=\"component:a\"]')"
-                    ".getBoundingClientRect(); return {x:r.x+r.width/2, y:r.y+r.height/2}; })()"
-                )
+                # React Flow fits the view after the first layout, so the node moves for a short
+                # time. Click only after its rectangle has stayed the same for 12 frames.
+                box = page.wait("""(async () => {
+                    const button = document.querySelector('[data-id="component:a"] button');
+                    const read = () => JSON.stringify(button.getBoundingClientRect());
+                    let last = read();
+                    for (let still = 0; still < 12;) {
+                        await new Promise(requestAnimationFrame);
+                        const now = read();
+                        still = now === last ? still + 1 : 0;
+                        last = now;
+                    }
+                    const r = button.getBoundingClientRect();
+                    const x = r.x + r.width / 2;
+                    const y = r.y + r.height / 2;
+                    return button.contains(document.elementFromPoint(x, y)) && {x, y};
+                })()""")
                 for count in (1, 2):
                     for kind in ("mousePressed", "mouseReleased"):
                         page.send(
@@ -544,17 +443,21 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                             **box,
                         )
                 module = (
-                    """document.querySelector('.map-plane [data-element="module:a.first.one"]')"""
+                    """document.querySelector('[data-id="module:a.first.one"].react-flow__node')"""
                 )
                 page.wait(module + " !== null")
-                assert (
-                    page.evaluate("document.querySelectorAll('.map-plane .map-tile').length") == 15
-                )
-                assert page.evaluate("document.querySelector('.map-plane .map-group') === null")
-                page.evaluate(module + ".click()")
-                page.wait("document.querySelector('#details h2')?.textContent === 'a.first.one'")
+                count = page.evaluate("document.querySelectorAll('.react-flow__node-card').length")
+                assert count == 15
                 assert page.evaluate(
-                    "document.querySelector('#details').textContent.includes('Outgoing Import')"
+                    "document.querySelector('.react-flow__node-scopeGroup') === null"
+                )
+                page.evaluate(module + ".click()")
+                page.wait(
+                    "document.querySelector('#selection-details h2')?.textContent === 'a.first.one'"
+                )
+                assert page.evaluate(
+                    "document.querySelector('#selection-details').textContent"
+                    ".includes('Observed imports')"
                 )
         finally:
             server.shutdown()

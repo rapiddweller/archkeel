@@ -31,7 +31,9 @@ jobs:
           - self-check and CI
     runs-on: ubuntu-24.04
     # The native collector suite reached 91% before its 15-minute PR cutoff in run 44550424848.
-    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'native collectors' && 20 || 15) || 40 }}
+    # `CLI and core` took 11.4 to 13.1 minutes of tests plus 1.5 minutes of setup, and hit the 15-minute
+    # cutoff in runs 47663265564, 47665157758 and 47669643558 (annotation: exceeded the maximum time).
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && ((matrix.area == 'native collectors' || matrix.area == 'CLI and core') && 20 || 15) || 40 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,6 +160,10 @@ jobs:
           echo "ARCHKEEL_FETCH_SOURCES=1" >> "$GITHUB_ENV"
           echo "ARCHKEEL_SOURCE_CACHE=$GITHUB_WORKSPACE/test-artifacts/source-cache" >> "$GITHUB_ENV"
 
+      - name: Build the Studio assets
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'native collectors')
+        run: make studio-ui-generate
+
       - name: Run the fast tests of this area
         if: steps.select.outputs.selected == 'run'
         env:
@@ -248,4 +254,58 @@ jobs:
         with:
           name: verification-logs-native
           path: test-artifacts/native/check.log
+          if-no-files-found: warn
+
+  native-compiler:
+    name: "Native: Rust tests with compiler facts"
+    runs-on: ubuntu-24.04
+    # AD-3421: its own budget. The tests run the compiler facts of the core and the Rust collector on a cold runner.
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # AD-1222: a PR reads the merge base and `origin/main` only. A push to main keeps all branches.
+          fetch-depth: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && 1 || 0 }}
+          persist-credentials: false
+
+      - name: Fetch the history that the selection reads
+        if: (inputs.base || github.event.pull_request.base.sha) != ''
+        env:
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        run: python3 tools/fetch_history.py "$BASE"
+
+      - name: Select native checks
+        id: select
+        env:
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ]; then selected=run; else selected="$(python3 tools/select_areas.py --job native "$BASE")"; fi
+          echo "$selected"
+          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+
+      - name: Install the pinned Rust toolchain
+        if: steps.select.outputs.selected == 'run'
+        working-directory: native
+        run: rustup toolchain install
+
+      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
+      - name: Install the compiler type-reach components
+        if: steps.select.outputs.selected == 'run'
+        run: make type-reach-setup
+
+      - name: Run the native tests with compiler facts
+        if: steps.select.outputs.selected == 'run'
+        run: |
+          set -o pipefail
+          mkdir -p test-artifacts/native
+          make native-test-compiler 2>&1 | tee test-artifacts/native/compiler-tests.log
+
+      - name: Upload the log
+        if: ${{ !cancelled() && steps.select.outputs.selected == 'run' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-logs-native-compiler
+          path: test-artifacts/native/compiler-tests.log
           if-no-files-found: warn

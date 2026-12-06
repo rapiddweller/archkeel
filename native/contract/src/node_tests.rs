@@ -108,21 +108,9 @@ fn directory_rejects_invalid_nested_uml() {
     }
 }
 
-#[test]
-fn directory_roundtrip_preserves_each_uml_optional_field() {
-    let node = json!({
-        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
-        "forbidden_responsibilities": [], "declarations": {"uml": {
-            "schema_version": "1.3.0", "entities": [{
-                "id": "thing", "kind": "class", "qualified_name": "shop.Thing",
-                "language": "python"
-            }],
-            "relationships": [{"id": "rel", "kind": "references", "source_id": "thing"}],
-            "scopes": [{"scope_id": "thing", "mode": "open", "rationale": "Open.",
-                "provenance": ["design.md"]}]
-        }}
-    });
-    for (group, field, values) in [
+// Each optional UML field with values that a roundtrip must keep.
+fn uml_optional_fields() -> Vec<(&'static str, &'static str, Vec<serde_json::Value>)> {
+    let mut fields = vec![
         ("entities", "parent_id", vec![json!(null), json!("parent")]),
         (
             "entities",
@@ -174,6 +162,14 @@ fn directory_roundtrip_preserves_each_uml_optional_field() {
             "file_path",
             vec![json!(null), json!("src/a.py")],
         ),
+    ];
+    fields.extend(uml_optional_link_fields());
+    fields
+}
+
+// The optional relationship and scope fields of a UML declaration.
+fn uml_optional_link_fields() -> Vec<(&'static str, &'static str, Vec<serde_json::Value>)> {
+    vec![
         (
             "relationships",
             "target_id",
@@ -236,7 +232,24 @@ fn directory_roundtrip_preserves_each_uml_optional_field() {
             "relationship_kinds",
             vec![json!([]), json!(["references"])],
         ),
-    ] {
+    ]
+}
+
+#[test]
+fn directory_roundtrip_preserves_each_uml_optional_field() {
+    let node = json!({
+        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+        "forbidden_responsibilities": [], "declarations": {"uml": {
+            "schema_version": "1.3.0", "entities": [{
+                "id": "thing", "kind": "class", "qualified_name": "shop.Thing",
+                "language": "python"
+            }],
+            "relationships": [{"id": "rel", "kind": "references", "source_id": "thing"}],
+            "scopes": [{"scope_id": "thing", "mode": "open", "rationale": "Open.",
+                "provenance": ["design.md"]}]
+        }}
+    });
+    for (group, field, values) in uml_optional_fields() {
         for value in values {
             let mut input = node.clone();
             input["declarations"]["uml"][group][0][field] = value;

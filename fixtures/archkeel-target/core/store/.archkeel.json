@@ -1,0 +1,17 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "store",
+  "responsibilities": [
+    "Admit and bind evidence."
+  ],
+  "forbidden_responsibilities": [],
+  "public": [
+    "admit"
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Validate typed records."
+    }
+  ]
+}

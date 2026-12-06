@@ -22,6 +22,9 @@ use crate::site::{
     signature_text, type_tokens,
 };
 
+mod signature_shapes;
+use signature_shapes::Symbols;
+
 type EvidenceIndex<'a> = HashMap<&'a EvidenceId, &'a Evidence>;
 type Files<'a> = HashMap<&'a str, HashSet<&'a str>>;
 
@@ -35,6 +38,16 @@ pub fn check(facts: &Facts, snapshot: Option<(&str, bool)>) -> Result<(), String
             .or_default()
             .insert(file.rel_path.as_str());
     }
+    let symbols: Symbols<'_> = facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .flatten()
+        .map(|row| (&row.id, row))
+        .collect();
     for section in &facts.sections {
         let Section::Symbols(rows) = section else {
             continue;
@@ -48,12 +61,14 @@ pub fn check(facts: &Facts, snapshot: Option<(&str, bool)>) -> Result<(), String
                 .first()
                 .and_then(|id| evidence.get(id))
                 .copied();
-            if !signature(call, definition, &evidence, &files) {
+            if !signature(call, definition, &evidence, &files)
+                || !signature_shapes::check(call, &symbols)
+            {
                 return Err(format!("invalid Rust signature claim: {}", row.id.as_str()));
             }
         }
     }
-    direct_calls(facts, &evidence, &files, snapshot)
+    direct_calls(facts, &evidence, &files, &symbols, snapshot)
 }
 
 type CallCitations<'a> = (
@@ -67,6 +82,7 @@ fn direct_calls(
     facts: &Facts,
     evidence: &EvidenceIndex<'_>,
     files: &Files<'_>,
+    symbols: &Symbols<'_>,
     snapshot: Option<(&str, bool)>,
 ) -> Result<(), String> {
     if facts
@@ -76,16 +92,6 @@ fn direct_calls(
     {
         return Err("Rust call witnesses need written operation evidence".to_owned());
     }
-    let symbols: Symbols<'_> = facts
-        .sections
-        .iter()
-        .filter_map(|section| match section {
-            Section::Symbols(rows) => Some(rows),
-            _ => None,
-        })
-        .flatten()
-        .map(|row| (&row.id, row))
-        .collect();
     let mut citations: HashMap<&str, Vec<CallCitations<'_>>> = HashMap::new();
     for row in facts
         .sections
@@ -99,7 +105,7 @@ fn direct_calls(
         let Some(target) = &row.data.data().written_target else {
             continue;
         };
-        if !call_matches(row, target, &symbols, evidence, files) {
+        if !call_matches(row, target, symbols, evidence, files) {
             return Err(format!(
                 "invalid Rust direct-call witness: {}",
                 row.id.as_str()
@@ -185,8 +191,6 @@ fn check_source_lines(
     }
     Ok(())
 }
-
-type Symbols<'a> = HashMap<&'a archkeel_facts::ids::FactId, &'a Record<SymbolFact>>;
 
 fn call_matches(
     row: &Record<CallFact>,
@@ -313,9 +317,6 @@ fn signature(
     evidence: &EvidenceIndex<'_>,
     files: &Files<'_>,
 ) -> bool {
-    if call.returns_shape.is_some() || call.parameters.iter().any(|p| p.shape.is_some()) {
-        return false;
-    }
     if call.signature_complete != Some(true) {
         return call.signature_evidence_id.is_none()
             && call.parameter_list_evidence_id.is_none()

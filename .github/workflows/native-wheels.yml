@@ -40,6 +40,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.11.12"
+          version: "0.12.13"
+
+      - name: Build the Studio assets on the runner
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/studio-venv
+        run: make studio-ui-generate
+
       # The image sets the oldest glibc or musl of the wheel. JavaScript actions cannot run in it.
       - name: Build, check, install and run the wheel in the pinned image
         env:
@@ -98,6 +114,14 @@ jobs:
           python-version: "3.11.12"
           version: "0.12.13"
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Build the Studio assets
+        run: make studio-ui-generate
+
       - name: Build, check, install and run the wheel
         env:
           TAG: ${{ matrix.tag }}
@@ -143,6 +167,15 @@ jobs:
           enable-cache: true
           python-version: "3.11.12"
           version: "0.12.13"
+
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Build the Studio assets
+        shell: bash
+        run: make studio-ui-generate SHELL=bash
 
       - name: Build, check, install and run the wheel
         shell: bash

@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "collect",
+  "responsibilities": [
+    "Run the selected language producer."
+  ],
+  "forbidden_responsibilities": [],
+  "public": [
+    "collect"
+  ],
+  "requires": [
+    {
+      "component": "store",
+      "rationale": "Admit producer facts.",
+      "through": [
+        "admit"
+      ]
+    }
+  ]
+}

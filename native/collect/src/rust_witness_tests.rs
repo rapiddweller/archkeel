@@ -327,6 +327,22 @@ fn current_callable_evidence_round_trips_without_granting_archive_authority() {
     }
 }
 
+/// Both files were written by `release/5.0` at `65896d117`, before Facts 15 (see the README next to them).
+#[test]
+fn the_current_reader_reads_frozen_facts_13_and_archive_14() {
+    let facts = include_bytes!("../testdata/frozen/facts-13.reply.zlib");
+    let archive_bytes = include_bytes!("../testdata/frozen/archive-14.bin");
+
+    let reply = archkeel_store::ingest_reply(facts, 1 << 26).unwrap();
+    assert_eq!(reply.reply().protocol_version, ProtocolVersion::V13);
+    assert!(archkeel_store::ingest_typed(reply.reply().clone()).is_ok());
+
+    let archive = archkeel_store::ingest_reply(archive_bytes, 1 << 26).unwrap();
+    assert_eq!(archive.reply().protocol_version, ProtocolVersion::V14);
+    assert!(!archive.linked());
+    assert_eq!(archive.reply().facts.sections, reply.reply().facts.sections);
+}
+
 fn compress(reply: &Reply) -> Vec<u8> {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, reply).unwrap();

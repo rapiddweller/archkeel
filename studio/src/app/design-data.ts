@@ -1,0 +1,119 @@
+import { useEffect, useMemo, useState } from "react";
+import { forEachPublished, type ArchitectureTree } from "./architecture-tree.js";
+import { fetchContractNode } from "./contract-overview.js";
+import type { DesignData, StudioMode } from "./contracts.js";
+import type { ContractNodeView, UmlView } from "../design/contracts.js";
+import type { ProjectionSkipped } from "../design/declared-interface.js";
+import { fetchRelations } from "../studio-api.js";
+import type { MapResponse, StudioEdge, StudioItem } from "../studio-model.js";
+import { contractExport, interfacesForScope, scopeFromPublished, type PublishedScope } from "../design/design-scope.js";
+
+type Contracts = ReadonlyMap<string, ContractNodeView>;
+const noContracts: Contracts = new Map();
+const noComponents: readonly StudioItem[] = [];
+const noSkipped: ProjectionSkipped = { unresolvedComponents: [], unknownReferenceTargets: [] };
+
+// The Workspace owns these requests: the contract nodes and the `requires` relations of the Target scope.
+export function useDesignData(input: {
+  mode: StudioMode; response: MapResponse | null; scope: readonly StudioItem[];
+  tree: ArchitectureTree | null; treeError: string | null; view: UmlView; revision: string | undefined;
+}): DesignData {
+  const { mode, response, scope, tree, treeError, view, revision } = input;
+  const owner = scope.at(-1);
+  const snapshot = response?.snapshot;
+  const [contracts, setContracts] = useState<Contracts | null>(null);
+  const [contractError, setContractError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    response: MapResponse; view: UmlView; projection: PublishedScope;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [request, setRequest] = useState(0);
+  const components = useMemo(() => tree
+    ? [...tree.items.values()].filter(item => item.kind === "component") : noComponents, [tree]);
+
+  useEffect(() => {
+    if (mode !== "design" || !snapshot || !tree) return;
+    let active = true;
+    const records = new Map<string, ContractNodeView>();
+    void forEachPublished(components, () => active, async item => {
+      records.set(item.id, await fetchContractNode(item.id, snapshot, revision));
+    }).then(
+      () => { if (active) setContracts(records); },
+      (error: unknown) => {
+        if (active) setContractError(error instanceof Error ? error.message : "The contract node request failed.");
+        active = false;
+      },
+    );
+    return () => { active = false; };
+  }, [mode, snapshot, tree, components, revision, request]);
+
+  useEffect(() => {
+    if (mode !== "design" || !response || !owner || !tree) return;
+    const members = view === "interface" ? [owner]
+      : response.items.filter(item => item.kind === "component" && item.parent === owner.id);
+    const subjects = [owner, ...members.filter(item => item.id !== owner.id)].filter(item => item.kind === "component");
+    const pages = new Map<string, StudioEdge[]>();
+    let active = true;
+    setError(null);
+    void forEachPublished(subjects, () => active, async item => {
+      pages.set(item.id, await readRequires(item.id, () => active));
+    }).then(
+      () => {
+        if (!active) return;
+        const relations = subjects.flatMap(item => pages.get(item.id) ?? []);
+        setResult({ response, view, projection: scopeFromPublished(view, owner, members, tree.items, relations, noContracts) });
+      },
+      (error: unknown) => {
+        if (active) setError(error instanceof Error ? error.message : "The design scope request failed.");
+        active = false;
+      },
+    );
+    return () => { active = false; };
+  }, [mode, response, owner, tree, view, request]);
+
+  const projection = result?.projection;
+  // Contract nodes name the components in the declared UML, so interfaces wait for them.
+  const published = useMemo(() => {
+    if (!projection || !result) return null;
+    if (!contracts) return { scope: projection.scope, skipped: noSkipped };
+    const scope = { ...projection.scope, contracts };
+    const { interfaces, skipped } = interfacesForScope(scope, result.response.declared_uml, components);
+    return { scope: { ...scope, interfaces }, skipped };
+  }, [projection, result, contracts, components]);
+  const exported = useMemo(() => contracts ? contractExport(contracts, components) : null, [contracts, components]);
+  return {
+    scope: published?.scope ?? null,
+    skipped: published?.skipped ?? noSkipped,
+    dropped: projection?.dropped ?? 0,
+    loading: mode === "design" && !error && !treeError &&
+      (!result || result.response !== response || result.view !== view),
+    error, contractError,
+    exported,
+    exportRefusal: mode !== "design" || contractError || contracts !== null
+      ? "The artifact does not publish a complete contract tree."
+      : "Loading published contract nodes.",
+    retry() {
+      setError(null);
+      setContractError(null);
+      setRequest(count => count + 1);
+    },
+  };
+}
+
+async function readRequires(element: string, active: () => boolean): Promise<StudioEdge[]> {
+  const relations = new Map<string, StudioEdge>();
+  let cursor: string | undefined;
+  do {
+    const page = await fetchRelations({ element, kind: "requires", limit: 100, cursor });
+    if (!active()) return [];
+    for (const edge of page.items) {
+      if (relations.has(edge.id)) throw new Error("The relations pages repeat a dependency.");
+      relations.set(edge.id, edge);
+    }
+    if (page.next_cursor === null && page.total != null && page.total !== relations.size) {
+      throw new Error("The relations pages are missing dependencies.");
+    }
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+  return [...relations.values()];
+}

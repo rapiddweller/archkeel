@@ -39,12 +39,19 @@ fn saved_reply_reads_the_written_site_extension() {
 }
 
 fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Reply {
+    typed_source(announce, "pub fn g() {}")
+}
+
+fn typed_source(
+    announce: crate::type_reach::Announced,
+    source: &str,
+) -> archkeel_facts::envelope::Reply {
     let tree = Tree::new(&[
         ("crates/Cargo.toml", WORKSPACE),
         ("crates/base/Cargo.toml", BASE),
         ("crates/base/src/lib.rs", "pub fn f() {}"),
         ("crates/app/Cargo.toml", APP),
-        ("crates/app/src/lib.rs", "pub fn g() {}"),
+        ("crates/app/src/lib.rs", source),
     ]);
     let request = RustRequest {
         protocol_version: Version::V8,
@@ -64,6 +71,186 @@ fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Re
     crate::collect::collect_with(&request, provenance, None, |_, _| announce)
         .typed(Version::V8)
         .unwrap()
+}
+
+#[test]
+fn signature_shapes_link_only_the_exact_compiler_definition() {
+    use archkeel_facts::ids::FactId;
+    use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
+    use archkeel_facts::{Section, SymbolFact};
+    use serde_json::json;
+
+    let source = "\
+mod a { pub struct Outcome; }
+mod b { pub struct Outcome; }
+pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> { Vec::new() }
+";
+    let receipt = |column, shape| json!({"k":"signature_type", "module":"app", "at":[APP_FILE,3,column], "type":shape});
+    let outcome =
+        |module, line| json!({"binding":"source", "module":module, "at":[APP_FILE,line,19]});
+    let named = |text, binding| json!({"text":text, "binding":binding});
+    let mut records: Vec<_> = [
+        receipt(22, named("&a::Outcome", outcome("app::a", 1))),
+        receipt(45, named("Outcome", outcome("app::a", 1))),
+        receipt(45, named("Outcome", outcome("app::b", 2))),
+        receipt(
+            57,
+            named(
+                "F",
+                json!({"binding":"unproven", "cause":"generic_parameter"}),
+            ),
+        ),
+        receipt(
+            63,
+            json!({
+                "text":"Vec<a::Outcome>",
+                "head":named("Vec", json!({"binding":"imported", "target":"alloc::vec::Vec"})),
+                "args":[named("a::Outcome", outcome("app::a", 1))],
+            }),
+        ),
+    ]
+    .iter()
+    .map(serde_json::Value::to_string)
+    .collect();
+    records.insert(0, BINDING.to_owned());
+    let mut reply = typed_source(reach("app", APP_FILE, &records.join("\n")), source);
+    crate::claims::check(&reply.facts, None).unwrap();
+    let rows = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find_map(|section| {
+            if let Section::Symbols(rows) = section {
+                Some(rows)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let expected = rows
+        .iter()
+        .find_map(|row| match &row.data {
+            SymbolFact::Class(class) if class.qualified_name == "ns.app.a.Outcome" => {
+                Some(row.id.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let call = rows
+        .iter_mut()
+        .find_map(|row| match &mut row.data {
+            SymbolFact::Function(call) if call.name == "find" => Some(call),
+            _ => None,
+        })
+        .unwrap();
+    let links = |shape: &TypeShape| {
+        matches!(shape, TypeShape::Named {
+        binding: Binding::Defined { definition_id: Some(id), .. },
+        ..
+    } if id == &expected)
+    };
+    assert!(links(call.parameters[0].shape.as_ref().unwrap()));
+    for (parameter, expected) in call.parameters[1..]
+        .iter()
+        .zip([Unproven::NotSole, Unproven::GenericParameter])
+    {
+        assert!(matches!(
+            parameter.shape,
+            Some(TypeShape::Named { binding: Binding::Unproven { cause }, .. }) if cause == expected
+        ));
+    }
+    assert!(matches!(
+        &call.returns_shape,
+        Some(TypeShape::Applied { args, .. }) if args.first().is_some_and(links)
+    ));
+    if let Some(TypeShape::Named {
+        binding: Binding::Defined { definition_id, .. },
+        ..
+    }) = &mut call.parameters[0].shape
+    {
+        *definition_id = Some(FactId::new("RSDEF-absent"));
+    }
+    assert!(crate::claims::check(&reply.facts, None)
+        .unwrap_err()
+        .contains("invalid Rust signature claim"));
+}
+
+#[test]
+fn self_links_its_impl_type_and_impl_trait_keeps_its_children() {
+    use archkeel_facts::type_shape::{Binding, TypeShape};
+    use archkeel_facts::{Section, SymbolFact};
+    use serde_json::json;
+
+    let source = "\
+pub struct Model;
+impl Model { pub fn many(items: impl IntoIterator<Item = Self>, id: &Self) -> Self { loop {} } }
+";
+    let line = source.lines().nth(1).unwrap();
+    let col = |needle: &str| i64::try_from(line.find(needle).unwrap()).unwrap();
+    let receipt = |column, shape| json!({"k":"signature_type", "module":"app", "at":[APP_FILE,2,column], "type":shape});
+    let named = |text, binding| json!({"text":text, "binding":binding});
+    let model = || json!({"binding":"source", "module":"app", "at":[APP_FILE,1,11]});
+    let opaque = "impl IntoIterator<Item = Self>";
+    let records = [
+        BINDING.to_owned(),
+        receipt(
+            col(opaque),
+            json!({
+                "text": opaque,
+                "head": named("IntoIterator", json!({"binding":"imported", "target":"core::iter::IntoIterator"})),
+                "args": [named("Self", model())],
+            }),
+        )
+        .to_string(),
+        receipt(col("&Self"), named("&Self", model())).to_string(),
+        receipt(col("-> Self") + 3, named("Self", model())).to_string(),
+    ];
+    let mut reply = typed_source(reach("app", APP_FILE, &records.join("\n")), source);
+    crate::claims::check(&reply.facts, None).unwrap();
+    let rows = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find_map(|section| {
+            if let Section::Symbols(rows) = section {
+                Some(rows)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let model_id = rows
+        .iter()
+        .find_map(|row| match &row.data {
+            SymbolFact::Class(class) if class.qualified_name == "ns.app.Model" => {
+                Some(row.id.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let call = rows
+        .iter_mut()
+        .find_map(|row| match &mut row.data {
+            SymbolFact::Method(call) | SymbolFact::Function(call) if call.name == "many" => {
+                Some(call)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let defined = |shape: &TypeShape| {
+        matches!(shape, TypeShape::Named {
+            binding: Binding::Defined { definition_id: Some(id), .. }, ..
+        } if id == &model_id)
+    };
+    let TypeShape::Applied { args, .. } = call.parameters[0].shape.as_ref().unwrap() else {
+        panic!("impl Trait is an applied shape");
+    };
+    assert!(
+        defined(&args[0]),
+        "the Self inside impl Trait links its type"
+    );
+    assert!(defined(call.parameters[1].shape.as_ref().unwrap()));
+    assert!(defined(call.returns_shape.as_ref().unwrap()));
 }
 
 #[test]
@@ -151,6 +338,58 @@ fn unavailable_facts_name_no_host() {
         "cargo check failed",
     ))));
     assert!(!failed.facts.scope_premise.unwrap().contains("host target"));
+}
+
+#[test]
+fn a_failed_check_keeps_each_written_type_unproven() {
+    use archkeel_facts::door::Unavailability;
+    use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
+    use archkeel_facts::{Section, SymbolFact};
+
+    let failed = FactsRefusal::new(
+        RefusalCause::CargoCheckFailed,
+        "the type path is unresolved",
+    );
+    let reply = typed_source(
+        Some(Err(failed)),
+        "pub struct Outcome;\npub fn read(value: missing::Outcome) -> Outcome { Outcome }\n",
+    );
+    assert_eq!(
+        reply.facts.written_sites.as_ref().unwrap().unavailable,
+        Some(Unavailability::Failed {
+            cause: RefusalCause::CargoCheckFailed,
+        }),
+    );
+    let call = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| {
+            let Section::Symbols(rows) = section else {
+                return None;
+            };
+            rows.iter().find_map(|row| match &row.data {
+                SymbolFact::Function(call) if call.name == "read" => Some(call),
+                _ => None,
+            })
+        })
+        .unwrap();
+    for (shape, text) in [
+        (&call.parameters[0].shape, "missing::Outcome"),
+        (&call.returns_shape, "Outcome"),
+    ] {
+        assert_eq!(
+            shape.as_ref(),
+            Some(&TypeShape::Named {
+                text: text.to_owned(),
+                binding: Binding::Unproven {
+                    cause: Unproven::MissingCompilerEvidence,
+                },
+            })
+        );
+    }
+    assert!(reply.protocol_version.has_rust_signature_types());
+    crate::claims::check(&reply.facts, None).unwrap();
 }
 
 #[test]

@@ -54,16 +54,20 @@ impl Names {
         id
     }
 
+    pub(crate) fn scoped_path(&self, tcx: TyCtxt<'_>, d: DefId) -> String {
+        let path = path(tcx, d);
+        match &self.binary_root {
+            Some(root) if d.is_local() => format!("{root}\0{path}"),
+            _ => path,
+        }
+    }
+
     /// The id of the canonical path of a definition. A cache saves the repeated formatting.
     pub(crate) fn def(&mut self, tcx: TyCtxt<'_>, d: DefId) -> u32 {
         if let Some(id) = self.defs.get(&d) {
             return *id;
         }
-        let path = path(tcx, d);
-        let key = match &self.binary_root {
-            Some(root) if d.is_local() => format!("{root}\0{path}"),
-            _ => path,
-        };
+        let key = self.scoped_path(tcx, d);
         let id = self.text(&key);
         self.defs.insert(d, id);
         id

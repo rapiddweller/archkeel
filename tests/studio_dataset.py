@@ -5,6 +5,7 @@
 
 import json
 import sqlite3
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -21,7 +22,7 @@ from archkeel.explorer_verdict import VerdictRows
 
 Row = dict[str, Any]
 VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")
-READY = "document.querySelector('#notice')?.dataset.scopeState === 'complete'"
+READY = "document.querySelector('#architecture-notice')?.dataset.scopeState === 'complete'"
 
 
 def topology(
@@ -131,11 +132,86 @@ def open_studio(page: Browser, url: str) -> None:
     page.wait(READY, 60)
 
 
+def open_story(page: Browser) -> None:
+    page.evaluate("document.querySelector('#studio-more summary').click()")
+    page.wait("document.getElementById('story')?.checkVisibility()")
+    page.evaluate("document.getElementById('story').click()")
+
+
+def show_measured_fixture(page: Browser) -> None:
+    """Exercise the retained measured renderer with published declaration records."""
+    page.send(
+        "Page.addScriptToEvaluateOnNewDocument",
+        source="""{
+          const fetchArtifact = window.fetch;
+          window.fetch = async (...args) => {
+            const response = await fetchArtifact(...args);
+            const url = new URL(args[0], location.href);
+            if (url.pathname !== '/api/v1/overview' || url.searchParams.has('parent')) {
+              return response;
+            }
+            const data = await response.json();
+            return Response.json({...data, artifact: {kind: 'verification'}});
+          };
+        }""",
+    )
+
+
 def open_scope(page: Browser, element: str, title: str) -> None:
-    page.evaluate(
-        f"""document.querySelector('.map-plane [data-element="{element}"]')
-        .dispatchEvent(new MouseEvent('dblclick', {{bubbles: true}}))"""
+    node = (
+        "[...document.querySelectorAll('.react-flow__node')]"
+        f".find(node => node.dataset.id === {json.dumps(element)})"
     )
+    page.wait(node + " !== undefined")
+    page.evaluate(node + ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
     page.wait(
-        f"document.querySelector('#breadcrumbs strong')?.textContent === {title!r} && {READY}", 60
+        "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent"
+        f" === {json.dumps(title)} && {READY}",
+        60,
     )
+
+
+RECORD_MAP_REPLIES = """(() => {
+    const fetchPage = window.fetch;
+    window.mapReplies = [];
+    window.fetch = async (input, ...options) => {
+        const url = new URL(input, location.href);
+        const reply = await fetchPage(input, ...options);
+        if (url.pathname === '/api/v1/map') {
+            reply.clone().json().then(body => window.mapReplies.push({
+                asked: url.searchParams.get('parent'),
+                parent: body.parent,
+                inside: [...body.items, ...body.groups].map(item => item.id),
+                stubs: body.stubs.map(item => item.id),
+            }));
+        }
+        return reply;
+    };
+})()"""
+
+
+def record_map_replies(page: Browser) -> None:
+    """Record what each map request asked for and what its reply holds. Call before opening."""
+    page.send("Page.addScriptToEvaluateOnNewDocument", source=RECORD_MAP_REPLIES)
+
+
+def assert_scope_shows_reply_for(page: Browser, element: str) -> None:
+    """The last map reply is the one for `element`; the board draws only cards of that reply.
+
+    The board gets a short time to draw, then the check fails with what was asked, held and drawn.
+    """
+    for _ in range(40):
+        last = page.evaluate("window.mapReplies.at(-1)")
+        drawn = page.evaluate(
+            "[...document.querySelectorAll('.react-flow__node')].map(node => node.dataset.id)"
+        )
+        held = {*last["inside"], *last["stubs"]}
+        if (
+            last["asked"] == element
+            and last["parent"] == element
+            and set(drawn) <= held
+            and (drawn or not last["inside"])
+        ):
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"scope {element}: last reply {last}, drawn {sorted(drawn)}")

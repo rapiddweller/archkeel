@@ -173,6 +173,8 @@ facts_data! {
         [read skip] returns_evidence_id: Option<EvidenceId>,
         /// The shape of the written return type.
         [read skip] returns_shape: Option<TypeShape>,
+        /// The zero-based argument index of a proved declared error type.
+        [read skip] returns_error_index: Option<u8>,
         /// The shape of the function body, as a digest text.
         [read skip] shape: Option<String>,
         /// The number of nodes in the shape.
@@ -370,6 +372,7 @@ impl CallableData {
             returns: None,
             returns_evidence_id: None,
             returns_shape: None,
+            returns_error_index: None,
             shape: None,
             shape_nodes: None,
             signature_complete: Some(false),

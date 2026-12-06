@@ -14,6 +14,130 @@ from archkeel.explorer_queries import populate, query, system_map_edges
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 
+def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:
+    visibility = {"kind": "public", "basis": "declared", "spelling": ""}
+    details = {
+        "read": {
+            "visibility_detail": visibility,
+            "returns_shape": {"shape": "primitive", "text": "int", "name": "int"},
+        },
+        "Mode": {
+            "visibility_detail": visibility,
+            "class_kind": "enum",
+            "enum_members": ["Ready"],
+        },
+    }
+    route = {
+        "reexport_chain": ["inner.Mode"],
+        "route_complete": False,
+        "published_as": "Mode",
+        "binding": "Mode",
+    }
+    symbol = {"module": "sample", "evidence_ids": []}
+    site = {
+        "source_module": "sample",
+        "target_module": "inner",
+        "resolution": "external",
+        "evidence_ids": [],
+    }
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [{"name": "sample", "component": None, "path": "sample.py"}],
+        "edges": [],
+        "explorer": [
+            {
+                "language": "python",
+                "symbols": [
+                    dict(
+                        symbol,
+                        id="enum",
+                        qualified_name="sample.Mode",
+                        kind="class",
+                        **details["Mode"],
+                    ),
+                    dict(
+                        symbol,
+                        id="fn",
+                        qualified_name="sample.read",
+                        kind="function",
+                        **details["read"],
+                    ),
+                    dict(symbol, id="old", qualified_name="sample.old", kind="function"),
+                ],
+                "imports": [
+                    dict(site, id="observed", **route),
+                    dict(site, id="old"),
+                ],
+            }
+        ],
+    }
+    path = tmp_path / "observed.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    fields = details["Mode"].keys() | details["read"].keys()
+    parent = {"parent": "module:sample"}
+    for operation, args in (
+        ("search", {"text": "sample."}),
+        ("children", parent),
+        ("map", parent | {"view": "hierarchy"}),
+    ):
+        items = query(path, tmp_path, operation, args)["items"]
+        assert {
+            row["display_name"]: {key: row[key] for key in fields if key in row} for row in items
+        } == details | {"old": {}}
+    relations = query(
+        path, tmp_path, "relations", {"element": "module:sample", "kind": "import_site"}
+    )
+    assert {
+        row["fact_id"]: {key: row[key] for key in route if key in row} for row in relations["items"]
+    } == {"observed": route, "old": {}}
+
+
+def test_a_non_public_item_is_never_published_as_public(tmp_path: Path) -> None:
+    """The public surface is selected from `visibility_detail`, so no stage may widen it."""
+    kinds = {"shown": "public", "crate_only": "package", "hidden": "private"}
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [{"name": "sample", "component": None, "path": "sample.rs"}],
+        "edges": [],
+        "explorer": [
+            {
+                "language": "rust",
+                "symbols": [
+                    {
+                        "id": name,
+                        "module": "sample",
+                        "evidence_ids": [],
+                        "qualified_name": f"sample.{name}",
+                        "kind": "function",
+                        "visibility_detail": {"kind": kind, "basis": "declared", "spelling": kind},
+                    }
+                    for name, kind in kinds.items()
+                ],
+            }
+        ],
+    }
+    path = tmp_path / "visibility.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    for operation, args in (
+        ("children", {"parent": "module:sample"}),
+        ("search", {"text": "sample."}),
+    ):
+        items = query(path, tmp_path, operation, args)["items"]
+        assert {row["display_name"]: row["visibility_detail"]["kind"] for row in items} == kinds
+
+
 def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
     definitions = [
         {

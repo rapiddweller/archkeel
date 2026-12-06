@@ -1,9 +1,12 @@
+import type { TypeShape } from "./type-shape.js";
+
 export interface StudioItem {
   system_part?: boolean;
   id: string;
   name: string;
   kind: string;
   parent?: string | null;
+  module?: string | null;
   path?: string;
   source?: string | null;
   display_name?: string;
@@ -19,6 +22,7 @@ export interface StudioItem {
   context?: StudioItem[];
   has_children?: boolean;
   responsibilities?: string[];
+  forbidden_responsibilities?: string[];
   public?: string[];
   public_names?: { identity: string; display_name: string }[];
   collapsed?: boolean;
@@ -30,13 +34,26 @@ export interface StudioItem {
   member_coverage?: Record<string, string>;
   members_complete?: boolean;
   annotation?: string;
-  parameters?: { name: string; annotation?: string | null }[];
+  visibility_detail?: { kind: string; basis: string; spelling: string | null };
+  class_kind?: string;
+  enum_members?: string[];
+  parameters?: { name: string; annotation?: string | null; shape?: TypeShape }[];
   signature_complete?: boolean;
   returns?: string | null;
+  returns_shape?: TypeShape;
+  returns_error_index?: number;
   evidence_ids?: string[];
   declaration_evidence?: { path: string; line: number; evidence_id: string; reference: string }[];
   open_target?: "map" | "source";
 }
+
+// The relation kinds and resolutions that the publisher writes (`native/facts/src/vocab.rs` Status, `explorer.rs`
+// import resolutions, `explorer_queries.py` kinds). `studio-api.ts` refuses any other value.
+export type RelationKind =
+  "requires" | "interface" | "import" | "import_site" | "call" | "source_call" | "inferred_receiver";
+export type Resolution =
+  | "resolved" | "partially_resolved" | "unresolved" | "unknown" | "decided"
+  | "local" | "external" | "builtin" | "candidate" | "declared";
 
 export interface StudioEdge {
   id: string;
@@ -45,18 +62,23 @@ export interface StudioEdge {
   target: string | null;
   source_name?: string | null;
   target_name?: string | null;
-  kind: string;
-  resolution: string;
+  kind: RelationKind;
+  resolution: Resolution;
   title?: string;
   expression?: string;
   provenance?: "observed" | { kind: "declared"; document: string; contract_digest: string; declaration_id: string };
   evidence_class?: string;
   source_file?: { kind: "observed"; id: string } | { kind: "not_observed" | "ambiguous" };
   binding_import_id?: string | null;
+  binding?: string;
+  reexport_chain?: string[];
+  route_complete?: boolean;
+  published_as?: string;
   candidate_count?: number | null;
   candidates_truncated?: boolean;
   declaration?: string;
-  reason?: string;
+  // The server sends null for a relation that needs no reason, such as a resolved call.
+  reason?: string | null;
   rationale?: string;
   through?: string[];
   schema?: string;
@@ -68,7 +90,7 @@ export interface StudioEdge {
   evidence_ids?: string[];
 }
 
-export interface StudioEntryPoint {
+interface StudioEntryPoint {
   kind: string;
   basis: "declared" | "observed";
   name: string;
@@ -85,19 +107,35 @@ export interface StudioCoverage {
   external_imports?: { total: number; packages: string[] };
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
+// Where a person moved cards, for each drawn page: the page key, then the card id. The Workspace owns it.
+export type CardPositions = ReadonlyMap<string, ReadonlyMap<string, Point>>;
+
 export type ArtifactKind = "target" | "discovery" | "verification";
+/** The identity that the core measured for the snapshot, as the overview publishes it (AD-3418). A value is null when the frame does not state it. */
+export interface StudioIdentity {
+  git_head: string | null;
+  dirty: boolean | null;
+  parts: { part: string | null; git_head: string | null; dirty: boolean | null; source_digest: string | null }[];
+  contract_digest: string | null;
+  contract_revision: string | null;
+}
+
 export interface StudioArtifact {
   kind: ArtifactKind;
   contract_revision?: string;
-}
-export interface StudioOverview {
-  artifact?: StudioArtifact;
+  /** Absent when the server publishes none. */
+  identity?: StudioIdentity;
 }
 
-export type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
+type ScopeClass = "internal" | "boundary" | "external" | "untargeted";
 export type RelationOrigin = "declared" | "observed_static" | "runtime_observed" | "unknown";
 export type MapEdge = StudioEdge & { scope_class: ScopeClass; origin: RelationOrigin; drawn: boolean };
-export interface ScopeCounts {
+interface ScopeCounts {
   drawn: number;
   underlying: number;
   not_drawn: number;
@@ -127,7 +165,6 @@ export interface MapResponse {
 }
 
 export interface DeclaredUml {
-  schema_version: string;
   entities?: DeclaredEntity[];
   relationships?: DeclaredRelationship[];
 }
@@ -136,6 +173,8 @@ export interface DeclaredEntity {
   id: string;
   kind: string;
   qualified_name: string;
+  // `planned` marks a declared entity that the source does not hold yet.
+  presence?: string | null;
   parent_id?: string | null;
   annotation?: string | null;
   visibility?: { kind?: string | null; basis?: string; spelling?: string | null } | null;

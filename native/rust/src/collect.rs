@@ -102,11 +102,12 @@ pub(crate) fn collect_with(
         .into_iter()
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
-    let mut written_sites = builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
-    written_sites.complete &= !workspace.unlisted_root;
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
+    let (mut written_sites, signature_types) =
+        builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
+    written_sites.complete &= !workspace.unlisted_root;
     builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
     builder_ref.check_extracted(&walked.modules);
     builder_ref.calls(&walked.modules);
@@ -136,6 +137,7 @@ pub(crate) fn collect_with(
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
     collected.host_target = host_target.filter(|_| written_sites.complete);
     collected.written_sites = Some(written_sites);
+    collected.signature_types = signature_types;
     collected
 }
 

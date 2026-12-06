@@ -28,6 +28,7 @@ from archkeel.explorer_store import (
 )
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
     release_core: Path, tmp_path: Path, monkeypatch
 ) -> None:
@@ -119,9 +120,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                                 "Page.navigate",
                                 url=f"http://127.0.0.1:{server.server_port}/",
                             )
-                            page.wait(
-                                "document.querySelector('.map-plane [data-element]') !== null"
-                            )
+                            page.wait("document.querySelector('.react-flow__node button') !== null")
                             second = page.evaluate(
                                 "fetch('/api/v1/overview?parent=system')"
                                 ".then(response => response.json()).then(data => data.snapshot)"
@@ -129,9 +128,9 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                             assert published and second == published[0].stem
                             assert second != first.snapshot.stem
                             page.evaluate(
-                                "document.querySelector('.map-plane [data-element]').click()"
+                                "document.querySelector('.react-flow__node button').click()"
                             )
-                            page.wait("document.querySelector('#details h2') !== null")
+                            page.wait("document.querySelector('#selection-details h2') !== null")
                         still_live = await client.call_tool("overview", {"limit": 1})
                         assert not still_live.is_error
                         assert still_live.structured_content == before.structured_content
