@@ -281,7 +281,7 @@ for c in CRATES:
     def at(n):
         sp = d["index"][str(syms[n][1])].get("span") or {}
         return f"native/{sp.get('filename')}:{sp.get('begin', [0])[0]}"
-    row.update({"redundant_at": {n: at(n) for n in redundant}, "test_only_at": {n: at(n) for n in used_test}})
+    row.update({"redundant_at": {n: at(n) for n in sorted(redundant)}, "test_only_at": {n: at(n) for n in sorted(used_test)}})
     row.update({"A_used_in_production_by_other_crates": len(used_prod), "B_used_only_in_tests": len(used_test),
                 "C_unused_but_needed_through_other_types": len(needed_never), "D_redundant_exports": len(redundant),
                 "redundant_names": sorted(redundant), "redundant_functions": sorted(n for n in redundant if syms[n][0] == "function"),

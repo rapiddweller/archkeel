@@ -26,33 +26,33 @@
 | Crate | Candidate | Defined at | Kind |
 |---|---|---|---|
 | `collect` | `check` | `native/collect/src/producer.rs:128` | used only in tests |
-| `contract` | `declared_budgets` | `native/contract/src/policy/scope.rs:49` | redundant candidate |
-| `contract` | `canonical_bytes` | `native/contract/src/canonical.rs:21` | redundant candidate |
-| `contract` | `declared_premises` | `native/contract/src/document.rs:103` | redundant candidate |
 | `contract` | `NodeField` | `native/contract/src/node.rs:140` | redundant candidate |
+| `contract` | `canonical_bytes` | `native/contract/src/canonical.rs:21` | redundant candidate |
+| `contract` | `declared_budgets` | `native/contract/src/policy/scope.rs:49` | redundant candidate |
+| `contract` | `declared_premises` | `native/contract/src/document.rs:103` | redundant candidate |
 | `contract` | `parse_node` | `native/contract/src/node_parse.rs:22` | redundant candidate |
 | `contract` | `serialize_node` | `native/contract/src/node_write.rs:16` | redundant candidate |
-| `contract` | `NodeObject` | `native/contract/src/node.rs:114` | used only in tests |
-| `contract` | `assemble_tree` | `native/contract/src/policy/tree.rs:132` | used only in tests |
-| `contract` | `ProjectionStatus` | `native/contract/src/node.rs:125` | used only in tests |
 | `contract` | `NODE_FIELDS` | `native/contract/src/node.rs:171` | used only in tests |
+| `contract` | `NodeObject` | `native/contract/src/node.rs:114` | used only in tests |
+| `contract` | `ProjectionStatus` | `native/contract/src/node.rs:125` | used only in tests |
+| `contract` | `assemble_tree` | `native/contract/src/policy/tree.rs:132` | used only in tests |
 | `dart-collector` | `decode` | `native/dart/src/import_survey/reply.rs:39` | redundant candidate |
 | `eval` | `evaluate_tree` | `native/eval/src/lib.rs:251` | redundant candidate |
 | `eval` | `evaluate` | `native/eval/src/lib.rs:162` | used only in tests |
 | `facts` | `SavedFacts` | `native/facts/src/envelope.rs:62` | redundant candidate |
-| `facts` | `UnknownDirty` | `native/facts/src/envelope/source.rs:88` | used only in tests |
 | `facts` | `ConstructCapability` | `native/facts/src/envelope.rs:265` | used only in tests |
+| `facts` | `UnknownDirty` | `native/facts/src/envelope/source.rs:88` | used only in tests |
 | `python-collector` | `compressed_reply` | `native/python/src/lib.rs:69` | redundant candidate |
 | `report` | `construct_row` | `native/report/src/construct.rs:11` | redundant candidate |
-| `rust-collector` | `Expected` | `native/rust/src/type_reach.rs:28` | redundant candidate |
 | `rust-collector` | `Announced` | `native/rust/src/type_reach.rs:212` | redundant candidate |
+| `rust-collector` | `Expected` | `native/rust/src/type_reach.rs:28` | redundant candidate |
 | `rust-collector` | `Facts` | `native/rust/src/type_reach_facts.rs:15` | redundant candidate |
 | `rust-collector` | `encoded_reply` | `native/rust/src/lib.rs:73` | used only in tests |
 | `store` | `ingest_reply` | `native/store/src/lib.rs:71` | used only in tests |
 | `store` | `save_reply` | `native/store/src/lib.rs:93` | used only in tests |
 | `typescript-collector` | `reply` | `native/typescript/src/collect.rs:51` | used only in tests |
-| `wire` | `decode_rust` | `native/wire/src/request.rs:18` | used only in tests |
 | `wire` | `decode` | `native/wire/src/request.rs:13` | used only in tests |
+| `wire` | `decode_rust` | `native/wire/src/request.rs:18` | used only in tests |
 
 ### grants without observed use by the source part (level 3 to 4 aggregate)
 

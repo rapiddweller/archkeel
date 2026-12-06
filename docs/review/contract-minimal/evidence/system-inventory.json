@@ -59,18 +59,18 @@
     "trait": 1
    },
    "redundant_at": {
-    "declared_budgets": "native/contract/src/policy/scope.rs:49",
-    "canonical_bytes": "native/contract/src/canonical.rs:21",
-    "declared_premises": "native/contract/src/document.rs:103",
     "NodeField": "native/contract/src/node.rs:140",
+    "canonical_bytes": "native/contract/src/canonical.rs:21",
+    "declared_budgets": "native/contract/src/policy/scope.rs:49",
+    "declared_premises": "native/contract/src/document.rs:103",
     "parse_node": "native/contract/src/node_parse.rs:22",
     "serialize_node": "native/contract/src/node_write.rs:16"
    },
    "test_only_at": {
+    "NODE_FIELDS": "native/contract/src/node.rs:171",
     "NodeObject": "native/contract/src/node.rs:114",
-    "assemble_tree": "native/contract/src/policy/tree.rs:132",
     "ProjectionStatus": "native/contract/src/node.rs:125",
-    "NODE_FIELDS": "native/contract/src/node.rs:171"
+    "assemble_tree": "native/contract/src/policy/tree.rs:132"
    },
    "A_used_in_production_by_other_crates": 89,
    "B_used_only_in_tests": 4,
@@ -226,8 +226,8 @@
     "SavedFacts": "native/facts/src/envelope.rs:62"
    },
    "test_only_at": {
-    "UnknownDirty": "native/facts/src/envelope/source.rs:88",
-    "ConstructCapability": "native/facts/src/envelope.rs:265"
+    "ConstructCapability": "native/facts/src/envelope.rs:265",
+    "UnknownDirty": "native/facts/src/envelope/source.rs:88"
    },
    "A_used_in_production_by_other_crates": 195,
    "B_used_only_in_tests": 2,
@@ -395,8 +395,8 @@
     "constant": 1
    },
    "redundant_at": {
-    "Expected": "native/rust/src/type_reach.rs:28",
     "Announced": "native/rust/src/type_reach.rs:212",
+    "Expected": "native/rust/src/type_reach.rs:28",
     "Facts": "native/rust/src/type_reach_facts.rs:15"
    },
    "test_only_at": {
@@ -509,8 +509,8 @@
    },
    "redundant_at": {},
    "test_only_at": {
-    "decode_rust": "native/wire/src/request.rs:18",
-    "decode": "native/wire/src/request.rs:13"
+    "decode": "native/wire/src/request.rs:13",
+    "decode_rust": "native/wire/src/request.rs:18"
    },
    "A_used_in_production_by_other_crates": 7,
    "B_used_only_in_tests": 2,
