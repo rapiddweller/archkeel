@@ -203,9 +203,14 @@ impl Written<'_, '_> {
 
     /// `Self` inside an impl names the implementing type: link it like a written name.
     fn signature_self_binding(&mut self, implementation: DefId) -> String {
+        let env = ty::TypingEnv::post_analysis(self.tcx, implementation);
         let target = self.tcx.type_of(implementation).instantiate_identity();
-        match target.kind() {
-            ty::Adt(adt, _) => {
+        match self
+            .tcx
+            .try_normalize_erasing_regions(env, target)
+            .map(|ty| *ty.kind())
+        {
+            Ok(ty::Adt(adt, _)) => {
                 let def = adt.did();
                 self.signature_binding(Res::Def(self.tcx.def_kind(def), def))
             }
