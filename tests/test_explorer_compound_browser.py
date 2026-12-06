@@ -9,7 +9,14 @@ from pathlib import Path
 
 import pytest
 from explorer_support import browser
-from studio_dataset import READY, open_scope, open_studio, publish
+from studio_dataset import (
+    READY,
+    assert_scope_shows_reply_for,
+    open_scope,
+    open_studio,
+    publish,
+    record_map_replies,
+)
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import query
@@ -60,6 +67,7 @@ def test_compound_diagram_follows_published_layers(
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:
+                record_map_replies(page)
                 page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                 courier = "document.querySelector('.react-flow__edge[aria-label*=Courier]')"
                 page.wait(courier + " !== null")
@@ -70,9 +78,33 @@ def test_compound_diagram_follows_published_layers(
                     ".map(edge => edge.getAttribute('aria-label'))"
                 )
                 assert len(labels) == 1 and "tower" in labels[0] and "annex" in labels[0], labels
+                # The interface runs from its source (tower) to its target (annex): the path starts
+                # on the tower card and ends on the annex card.
+                ends = page.evaluate(
+                    """(() => {
+                    const path = document.querySelector(
+                        '.react-flow__edge[aria-label*=Courier] .react-flow__edge-path');
+                    const at = length => {
+                        const point = path.getPointAtLength(length);
+                        return new DOMPoint(point.x, point.y).matrixTransform(path.getScreenCTM());
+                    };
+                    const on = (id, point) => {
+                        const r = document.querySelector(`[data-id="${id}"].react-flow__node`)
+                            .getBoundingClientRect();
+                        return point.x >= r.left - 8 && point.x <= r.right + 8
+                            && point.y >= r.top - 8 && point.y <= r.bottom + 8;
+                    };
+                    return {
+                        starts_on_tower: on('part:tower', at(0)),
+                        ends_on_annex: on('part:annex', at(path.getTotalLength())),
+                    };
+                })()"""
+                )
+                assert ends == {"starts_on_tower": True, "ends_on_annex": True}, ends
                 open_scope(page, "part:annex", "annex")
                 bell = """document.querySelector('.react-flow__node[data-id="component:Bell"]')"""
                 page.wait(bell + " !== null")
+                assert_scope_shows_reply_for(page, "part:annex")
                 layout = page.evaluate("""(() => {
                     const boxes = [...document.querySelectorAll('.react-flow__node-card')];
                     const frames = [...document.querySelectorAll('.react-flow__node-scopeGroup')];
@@ -126,6 +158,7 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile", width=1440, height=900) as page:
+                record_map_replies(page)
                 open_studio(page, f"http://127.0.0.1:{server.server_port}/")
                 zooms = {}
 
@@ -165,6 +198,7 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
                           bounded: right - left <= 2 * room.width * zoom &&
                             bottom - top <= 2 * room.height * zoom});
                       })))""")
+                    assert_scope_shows_reply_for(page, key)
                     # The old test read `complete` and the parent of the reply. Studio shows both:
                     # the scope is complete and the breadcrumb ends at the opened scope.
                     assert page.evaluate(READY), key

@@ -168,3 +168,39 @@ def open_scope(page: Browser, element: str, title: str) -> None:
         f" === {json.dumps(title)} && {READY}",
         60,
     )
+
+
+RECORD_MAP_REPLIES = """(() => {
+    const fetchPage = window.fetch;
+    window.mapReplies = [];
+    window.fetch = async (input, ...options) => {
+        const url = new URL(input, location.href);
+        const reply = await fetchPage(input, ...options);
+        if (url.pathname === '/api/v1/map') {
+            reply.clone().json().then(body => window.mapReplies.push({
+                asked: url.searchParams.get('parent'),
+                parent: body.parent,
+                inside: [...body.items, ...body.groups].map(item => item.id),
+                stubs: body.stubs.map(item => item.id),
+            }));
+        }
+        return reply;
+    };
+})()"""
+
+
+def record_map_replies(page: Browser) -> None:
+    """Record what each map request asked for and what its reply holds. Call before opening."""
+    page.send("Page.addScriptToEvaluateOnNewDocument", source=RECORD_MAP_REPLIES)
+
+
+def assert_scope_shows_reply_for(page: Browser, element: str) -> None:
+    """The last map reply is the one for `element`; the board draws only cards of that reply."""
+    last = page.evaluate("window.mapReplies.at(-1)")
+    assert last["asked"] == element and last["parent"] == element, (element, last)
+    drawn = page.evaluate(
+        "[...document.querySelectorAll('.react-flow__node')].map(node => node.dataset.id)"
+    )
+    held = {*last["inside"], *last["stubs"]}
+    assert set(drawn) <= held, (element, sorted(drawn), sorted(held))
+    assert drawn or not last["inside"], (element, last)
