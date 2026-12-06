@@ -61,3 +61,16 @@ holds it. The files and hashes of the review freeze (`068c980f8`):
 | `examples/slice/ (tree)` | `10aaaa25c7b200ed8c4f9b8ac4484963ed3cd52ef380e94001bb18c5625c61c1` |
 | `examples/slice-studio/ (tree)` | `669d864c9ae4890ca5866ea5b2e1ae37260fde575e3a5385740660673d6af2be` |
 | `examples/map-page/ (tree)` | `7bda8429505a5db7d4d95f9e4f2eb5a9a85dc22b79ea3d383109d8eb40f8870b` |
+
+## Which semantic rules each slice enforces
+
+The generated schema carries the rules SM1 to SM19 as text (`x-semantic`). Text is not enforcement. This table says where code checks each rule.
+
+| Rule | Enforced by |
+|---|---|
+| SM7 an operation has `errors` or a `result` return, not both | **S1** (`node6_parse.rs`, `local_semantics`) |
+| SM13 a binding names an item (`module:Name`) | **S1** (the `ItemBinding` predicate) |
+| SM1 unique names, SM2 grants name a declared component once, SM3 `through` names a declared operation | the stacked S2a and S3 change (not S1) |
+| SM14 an operation in `through` needs a binding in M0 | the stacked S2a and S3 change (refusal); derivation is S7 |
+| SM4, SM5 | retired |
+| SM6, SM8, SM9, SM10, SM11, SM12, SM15, SM16, SM17, SM18, SM19 | **not enforced in M0**: S6, S7 and S8. A contract that depends on them is named in the Core result as a hold (the stacked change) |

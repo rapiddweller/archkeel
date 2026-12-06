@@ -118,5 +118,10 @@ pub(crate) fn node6_schema() -> Option<Value> {
     for (name, top) in entries {
         defs.insert(name.into(), top);
     }
-    Some(json!({"$defs": defs, "x-semantic": SEMANTIC}))
+    Some(json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$ref": "#/$defs/ChildNode",
+        "$defs": defs,
+        "x-semantic": SEMANTIC
+    }))
 }

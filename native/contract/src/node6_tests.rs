@@ -219,11 +219,61 @@ fn canonical(value: &Value) -> String {
     }
 }
 
+/// The frozen schema file of the review freeze `068c980f8` (`FREEZE-HASHES.txt`, `contract.schema.json`), unchanged.
+const FROZEN_FILE: &str = include_str!("node6_frozen.schema.json");
+const FROZEN_FILE_SHA256: &str = "fbb5a0da37d0452c028c0deb3856c92c8f7a1df80680805ad1bce16915441dfb";
+
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(FROZEN_FILE.as_bytes())),
+        FROZEN_FILE_SHA256
+    );
+    let frozen: Value = serde_json::from_str(FROZEN_FILE).expect("the frozen file is JSON");
     let schema = node6_schema().expect("the schema is generated");
-    let digest = format!("{:x}", Sha256::digest(canonical(&schema).as_bytes()));
+    let grammar = json!({"$defs": schema["$defs"], "x-semantic": schema["x-semantic"]});
+    let digest = format!("{:x}", Sha256::digest(canonical(&grammar).as_bytes()));
     assert_eq!(digest, FROZEN_GRAMMAR_DIGEST);
+    // The definitions, the semantic rules and the entry are the frozen ones, value for value.
+    for key in ["$defs", "x-semantic", "$schema", "$ref"] {
+        assert_eq!(schema[key], frozen[key], "top-level key {key}");
+    }
+    // The top-level keys: only the review text differs (`$id`, `title`, `description`, `x-generated.from`).
+    let mut frozen_keys: Vec<&String> = frozen.as_object().expect("an object").keys().collect();
+    frozen_keys.sort();
+    assert_eq!(
+        frozen_keys,
+        [
+            "$defs",
+            "$id",
+            "$ref",
+            "$schema",
+            "description",
+            "title",
+            "x-generated",
+            "x-semantic"
+        ]
+    );
+    let mut generated: Vec<String> = schema["$defs"]
+        .as_object()
+        .expect("defs")
+        .keys()
+        .cloned()
+        .collect();
+    generated.sort();
+    let listed: Vec<String> = frozen["x-generated"]["defs"]
+        .as_array()
+        .expect("the frozen list of definitions")
+        .iter()
+        .map(|name| name.as_str().expect("a name").to_owned())
+        .collect();
+    // The frozen list names the generated definitions; the three entry points are added around it.
+    for name in &listed {
+        assert!(
+            generated.contains(name),
+            "frozen definition {name} is not generated"
+        );
+    }
 }
 
 /// The contracts whose rules the marker-6 reader must read to the same typed values as the flat reader.
@@ -239,6 +289,29 @@ const FLAT_CONTRACTS: [&str; 10] = [
     "fixtures/Q-approved-window/architecture-contract.json",
     "fixtures/M-review-workflow/architecture-contract.json",
 ];
+
+/// The written shape of a typed rule: `kind`, then the fields of `value` and of its `head` at one level.
+fn flat_rule(typed: &Value) -> Value {
+    let mut flat = typed["value"].as_object().cloned().unwrap_or_default();
+    if let Some(Value::Object(head)) = flat.remove("head") {
+        flat.extend(head);
+    }
+    flat.insert("kind".into(), typed["kind"].clone());
+    Value::Object(flat)
+}
+
+/// Every key and value that `written` states is in `typed`, and an array keeps its order and length.
+fn holds(written: &Value, typed: &Value) -> bool {
+    match (written, typed) {
+        (Value::Object(w), Value::Object(t)) => w
+            .iter()
+            .all(|(key, inner)| t.get(key).is_some_and(|other| holds(inner, other))),
+        (Value::Array(w), Value::Array(t)) => {
+            w.len() == t.len() && w.iter().zip(t).all(|(a, b)| holds(a, b))
+        }
+        (a, b) => a == b,
+    }
+}
 
 /// The 13 rule kinds keep their meaning: the same rule objects give the same typed rules. Each contract
 /// is read once for each kind that it holds, so a retired kind in the same file cannot hide a kept one.
@@ -281,6 +354,12 @@ fn the_rules_of_the_flat_contracts_read_to_the_same_typed_values() {
             };
             let rules = read.rules.expect("rules").0;
             assert_eq!(rules.as_slice(), flat.rules(), "{path} {kind}");
+            let source = flat_document["rules"].as_array().expect("rules");
+            assert_eq!(rules.len(), source.len(), "{path} {kind}");
+            for (rule, written) in rules.iter().zip(source) {
+                let value = flat_rule(&serde_json::to_value(rule).expect("a rule serializes"));
+                assert!(holds(written, &value), "{path} {kind}: the typed rule lost or changed a written value\n{written}\n{value}");
+            }
             kinds.insert(kind);
             equal += rules.len();
         }
@@ -289,5 +368,64 @@ fn the_rules_of_the_flat_contracts_read_to_the_same_typed_values() {
         kinds.len(),
         13,
         "{kinds:?} ({equal} rules equal, {refused_by_flat} kind groups refused by the flat reader)"
+    );
+}
+
+fn operation_of(child: &mut Value) -> &mut Value {
+    &mut child["provides"][0]["operations"][0]
+}
+
+#[test]
+fn a13_a_failure_is_raised_or_returned_never_both() {
+    // The base child raises `errors` and returns `Outcome`: that is read (see the valid case).
+    let error = refused_child(|v| {
+        operation_of(v)["signature"]["returns"] = json!({"result": ["Outcome", "text"]})
+    });
+    assert!(error.message.contains("SM7"), "{}", error.message);
+}
+
+#[test]
+fn a13_a_result_without_errors_is_read() {
+    let mut node = child();
+    operation_of(&mut node)["signature"]["returns"] = json!({"result": ["Outcome", "text"]});
+    operation_of(&mut node)
+        .as_object_mut()
+        .map(|operation| operation.remove("errors"));
+    assert!(parse_node6(node.to_string().as_bytes(), false).is_ok());
+}
+
+#[test]
+fn a14_planned_is_the_only_lifecycle_and_it_is_read() {
+    let mut node = child();
+    node["lifecycle"] = json!("planned");
+    operation_of(&mut node)["lifecycle"] = json!("planned");
+    assert!(parse_node6(node.to_string().as_bytes(), false).is_ok());
+    for value in [json!("built"), json!("removed"), json!(true), Value::Null] {
+        refused_child(|v| v["lifecycle"] = value.clone());
+    }
+}
+
+#[test]
+fn a17_an_obligation_is_required_and_nothing_else() {
+    let mut node = child();
+    node["requires"][0]["obligation"] = json!("required");
+    assert!(parse_node6(node.to_string().as_bytes(), false).is_ok());
+    for value in [
+        json!("optional"),
+        json!("Required"),
+        json!(true),
+        Value::Null,
+    ] {
+        refused_child(|v| v["requires"][0]["obligation"] = value.clone());
+    }
+}
+
+#[test]
+fn a12_a_grant_holds_no_required_interfaces() {
+    let error = refused_child(|v| v["requires"][0]["required_interfaces"] = json!(["verdicts"]));
+    assert!(
+        error.message.contains("required_interfaces"),
+        "{}",
+        error.message
     );
 }
