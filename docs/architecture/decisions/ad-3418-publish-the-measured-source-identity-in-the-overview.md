@@ -1,4 +1,4 @@
-# AD-3413: Publish the measured source identity in the Explorer overview
+# AD-3418: Publish the measured source identity in the Explorer overview
 
 **Status.** Proposed by the Data owner.
 
