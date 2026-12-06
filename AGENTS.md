@@ -78,6 +78,7 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   our own code completely? Does it keep at least the same guarantees (determinism, evidence, UNKNOWN instead of
   a guess)? Is the total cost lower, with dependencies, packaging and maintenance? If one answer is no, keep the
   existing implementation and say why. Own code needs a documented technical reason and executable evidence.
+  Reuse can keep a thin adapter. A new capability without an existing implementation still needs the decision.
   ArchKeel owns the architecture semantics: FACTS, Model, Contract, Eval, Store. It does not own commodity
   algorithms. An independent tool can serve as a test oracle. It is never a second source of truth.
 - Measure first, guess never. The core decides with evidence. A guess is an UNKNOWN, never a PASS.

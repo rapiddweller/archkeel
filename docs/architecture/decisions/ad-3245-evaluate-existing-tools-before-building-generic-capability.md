@@ -16,6 +16,10 @@ evidence.
    own code completely? Does it keep at least the same guarantees? Is the total cost lower, with dependencies,
    packaging and maintenance?
 3. If one answer is no, the existing implementation stays. The PR text says why.
+   Replacing commodity logic can keep a thin adapter that maps the tool to ArchKeel types. The adapter holds no
+   second copy of the logic.
+   A new capability with no existing implementation still needs a build-or-reuse decision. The PR text states
+   that no implementation exists and how the search was done.
 4. Own code for a generic capability needs a documented technical reason and executable evidence.
 5. ArchKeel owns the architecture semantics. It does not own commodity algorithms.
 6. An independent tool can be a test oracle. It is never a second source of truth.
