@@ -218,6 +218,10 @@ assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2),
 await rejects(() => fetchMapPage("system", "components", null, 2), {
   ...map, edges: [{ ...declared, provenance: { kind: "declared" } }], edge_total: 1,
 });
+// A relation kind outside the closed list is refused at the client, on a map page as on an aggregate page.
+await rejects(() => fetchMapPage("system", "components", null, 2), {
+  ...map, edges: [{ ...declared, kind: "new-kind" }], edge_total: 1,
+});
 // A resolved call publishes reason: null; a number is still refused.
 assert.equal((await accepts(() => fetchAggregate("a", 1), {
   items: [{ ...edge, resolution: "resolved", reason: null }], next_cursor: null, origin_counts: [],
