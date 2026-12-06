@@ -13,7 +13,8 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{
     AmbigArg, AssocItemConstraintKind, Body, Expr, FnDecl, FnRetTy, ForeignItem, ForeignItemKind,
     GenericArg, GenericArgsParentheses, GenericBound, HirId, ImplItem, ImplItemKind, Item,
-    ItemKind, Node, OpaqueTy, Path, QPath, Term, TraitItem, TraitItemKind, Ty, TyKind, UseKind,
+    ItemKind, Node, Path, PredicateOrigin, QPath, Term, TraitItem, TraitItemKind, Ty, TyKind, UseKind,
+    WherePredicateKind,
 };
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::{self, TyCtxt};
@@ -101,10 +102,16 @@ impl Written<'_, '_> {
             TyKind::Ref(_, inner) => self.signature_shape(inner.ty, written, depth + 1),
             TyKind::Slice(inner) => self.signature_shape(inner, written, depth + 1),
             TyKind::Path(QPath::Resolved(None, path)) => {
+                // `impl Trait` in an argument position is an anonymous type parameter.
+                if let Res::Def(DefKind::TyParam, param) = path.res {
+                    if let Some(bounds) = self.impl_trait_bounds(param) {
+                        return self.signature_opaque(bounds, &text, depth);
+                    }
+                }
                 self.signature_path(path, ty.span, &text, depth)
             }
             TyKind::Never => Some(named(&text, r#"{"binding":"builtin","target":"!"}"#)),
-            TyKind::OpaqueDef(opaque) => self.signature_opaque(opaque, &text, depth),
+            TyKind::OpaqueDef(opaque) => self.signature_opaque(opaque.bounds, &text, depth),
             // `Self::Item`, `T::Output` and `<T as Trait>::Output`: the compiler resolves them per use.
             TyKind::Path(QPath::Resolved(Some(_), _) | QPath::TypeRelative(..)) => {
                 Some(unproven(&text, "associated_type"))
@@ -157,8 +164,13 @@ impl Written<'_, '_> {
     /// `impl Trait<A, Assoc = B>` in an argument or return position: the trait is the head, and the
     /// written type arguments and the types of the equality constraints are the children, so that
     /// each linked type inside stays reachable. A bound list with more than one trait is not read.
-    fn signature_opaque(&mut self, opaque: &OpaqueTy<'_>, text: &str, depth: usize) -> Option<String> {
-        let mut traits = opaque.bounds.iter().filter_map(|bound| match bound {
+    fn signature_opaque(
+        &mut self,
+        bounds: &[GenericBound<'_>],
+        text: &str,
+        depth: usize,
+    ) -> Option<String> {
+        let mut traits = bounds.iter().filter_map(|bound| match bound {
             GenericBound::Trait(poly) => Some(poly),
             _ => None,
         });
@@ -272,6 +284,22 @@ impl Written<'_, '_> {
         let file = items::absolute(&start.file.name.prefer_local_unconditionally().to_string());
         let file = json::text(file.strip_prefix(&self.state.root)?);
         Some(format!("[{file},{},{}]", start.line, start.col.0))
+    }
+}
+
+impl<'tcx> Written<'_, 'tcx> {
+    /// The bounds of an argument-position `impl Trait`, which the compiler lowers to a synthetic type parameter.
+    fn impl_trait_bounds(&self, param: DefId) -> Option<&'tcx [GenericBound<'tcx>]> {
+        let owner = self.tcx.hir_ty_param_owner(param.as_local()?);
+        let generics = self.tcx.hir_get_generics(owner)?;
+        generics.predicates.iter().find_map(|predicate| match predicate.kind {
+            WherePredicateKind::BoundPredicate(bound)
+                if bound.origin == PredicateOrigin::ImplTrait && bound.is_param_bound(param) =>
+            {
+                Some(bound.bounds)
+            }
+            _ => None,
+        })
     }
 }
 
