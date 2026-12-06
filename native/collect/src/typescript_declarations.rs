@@ -20,10 +20,12 @@ use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
 use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
 use archkeel_facts::identity::{sha256_hex, stable_id, Part};
 use archkeel_facts::ids::FactId;
-use archkeel_facts::nested::{AttributeDeclaration, Parameter, VisibilityDetail};
+use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::type_shape::TypeShape;
-use archkeel_facts::vocab::{Area, ClassKind, EvidenceClass, SymbolCategory};
+use archkeel_facts::vocab::{
+    Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, SymbolCategory,
+};
 use archkeel_facts::{GapFact, Record, Section, SymbolFact};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -348,7 +350,12 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         Some(Section::Symbols(rows)) => rows.extend(records),
         _ => reply.facts.sections.push(Section::Symbols(records)),
     }
-    if !reply.facts.capabilities.sections.contains(&SectionName::Symbols) {
+    if !reply
+        .facts
+        .capabilities
+        .sections
+        .contains(&SectionName::Symbols)
+    {
         reply.facts.capabilities.sections.push(SectionName::Symbols);
     }
     for found in &document.gaps {
@@ -478,6 +485,22 @@ fn fact(
             };
             let visibility = header.visibility.clone();
             let mut class = ClassData::declared(header, kind);
+            // Both receipts are partial: the fields are published as written declarations, not as
+            // symbols, and the members of a class are not read in this step.
+            let receipt = |kind, reason: &str| MemberInventory {
+                definition_ids: Vec::new(),
+                kind,
+                reason: Some(reason.to_owned()),
+                schema_version: "1.0.0".to_owned(),
+                status: InventoryStatus::Partial,
+            };
+            class.member_inventories = vec![
+                receipt(
+                    MemberKind::Attribute,
+                    "Fields are published as written declarations",
+                ),
+                receipt(MemberKind::Method, "Members of a class are not read"),
+            ];
             class.attribute_declarations = declaration
                 .fields
                 .iter()
