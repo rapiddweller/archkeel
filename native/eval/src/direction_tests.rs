@@ -344,7 +344,7 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check() {
     })
     .unwrap();
     let archkeel_contract::Rule::ForbiddenDependency(rule) = own.rules().last().unwrap() else {
-        panic!("expected a forbidden dependency rule");
+        return assert_eq!("expected a forbidden dependency rule", "");
     };
     for known in [true, false] {
         let reply = crate::tests::reply_or_refusal(|value| {
@@ -392,19 +392,9 @@ fn incomplete_routes_and_unread_names_both_hold_a_forbidden_symbol_rule() {
                     || (extra_route && source == REMOTE.0)
                     || (proven && source == crate::tree_tests::REPO)
             });
-            for row in imports.iter_mut() {
-                let data = &mut row["data"];
-                match data["source_module"].as_str().unwrap() {
-                    source if [crate::gap_scope_tests::PAGE, REMOTE.0].contains(&source) => {
-                        data["route_complete"] = json!(false);
-                    }
-                    source if source == LOCAL.0 => {
-                        data["symbol"] = Value::Null;
-                        data["symbols_known"] = json!(false);
-                    }
-                    _ => {}
-                }
-            }
+            imports
+                .iter_mut()
+                .for_each(|row| open_route_or_name(&mut row["data"]));
             let ids: Vec<_> = imports.iter().map(|row| row["id"].clone()).collect();
             value["facts"]["imports"]
                 .as_array_mut()
@@ -478,4 +468,18 @@ fn a_self_edge_inside_one_member_is_no_peer_import() {
         "shop.src.data.remote_x2e_ts -> shop.src.domain.repository_x2e_ts".to_owned(),
     ];
     assert_eq!(found, expected);
+}
+
+/// The page and the remote route lose route completeness; the local import loses its name.
+fn open_route_or_name(data: &mut Value) {
+    match data["source_module"].as_str().unwrap() {
+        source if [crate::gap_scope_tests::PAGE, REMOTE.0].contains(&source) => {
+            data["route_complete"] = json!(false);
+        }
+        source if source == LOCAL.0 => {
+            data["symbol"] = Value::Null;
+            data["symbols_known"] = json!(false);
+        }
+        _ => {}
+    }
 }

@@ -34,7 +34,7 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
     });
     let observed = [("b".to_owned(), "a".to_owned())].into();
     let Ok(ParsedContract::Complete(contract)) = parse(input.to_string().as_bytes()) else {
-        panic!("complete contract");
+        return assert_eq!("complete contract", "");
     };
     let (open, found) = closed_world(&contract, &observed);
     assert_eq!(
@@ -63,7 +63,7 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
         "provenance": ["d.md"], "decided_by": "architect",
     }]);
     let Ok(ParsedContract::Complete(contract)) = parse(input.to_string().as_bytes()) else {
-        panic!("complete contract");
+        return assert_eq!("complete contract", "");
     };
     let (open, found) = closed_world(&contract, &BTreeSet::new());
     assert!(open.is_none() && found.is_empty());

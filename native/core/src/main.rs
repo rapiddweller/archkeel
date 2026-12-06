@@ -163,7 +163,7 @@ fn write_scan(input: &[u8], out: &mut dyn Write) -> (u8, Option<refusal::Error>)
     let started = std::cell::OnceCell::new();
     let now = || started.get_or_init(std::time::Instant::now).elapsed();
     match scan::operation(input, &now) {
-        Ok(scan::ScanResult::Measured(answer)) => write_response(|_| Ok(answer), input, out),
+        Ok(scan::ScanResult::Measured(answer)) => write_response(|_| Ok(*answer), input, out),
         Ok(scan::ScanResult::Contract(result)) => match serde_json::to_writer(out, &result) {
             Ok(()) => (0, None),
             Err(error) => (1, Some(error.to_string().into())),
@@ -177,7 +177,7 @@ fn scan_answer(input: &[u8]) -> Result<dual_run::Answered, refusal::Error> {
     let started = std::cell::OnceCell::new();
     let now = || started.get_or_init(std::time::Instant::now).elapsed();
     match scan::operation(input, &now)? {
-        scan::ScanResult::Measured(answer) => Ok(answer),
+        scan::ScanResult::Measured(answer) => Ok(*answer),
         scan::ScanResult::Contract(_) => Err("expected a measurement result".to_owned().into()),
     }
 }
