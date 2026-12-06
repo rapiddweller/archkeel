@@ -1,0 +1,12 @@
+part|kind|count(*)
+-|interface|1
+-|requires|468
+core|call|46609
+core|import|5060
+core|import_site|12051
+shell|call|4703
+shell|import|549
+shell|import_site|795
+shell|source_call|321
+studio|import|313
+studio|import_site|555

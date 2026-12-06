@@ -1,0 +1,53 @@
+snapshot 4497b8c6 | items [('module@["studio","studio.studio.src.inspector.SignatureType_x2e_tsx"]', 'module'), ('part:core', 'part'), ('part:report-explorer', 'part'), ('part:shell', 'part'), ('part:studio', 'part')] | groups 0 stubs 0
+map edge rows 71 = edge_total 71 | scope_counts {"internal": {"drawn": 5, "underlying": 16033, "not_drawn": 16016}, "boundary": {"drawn": 0, "underlying": 0, "not_drawn": 0}, "external": {"drawn": 0, "underlying": 344, "not_drawn": 344}, "untargeted": {"drawn": 0, "underlying": 47921, "not_drawn": 47921}}
+underlying 64298 not drawn (publisher) 64281 outside scope 48265
+facet | drawn(rows) | otherFacet(rows) | publisher-not-drawn(rows) | missingEndpoint(rows)   [selectRelations, studio/src/whiteboard/relations.ts:12]
+structure     0   71    0    0
+declared      0   67    4    0
+imports       4   12   55    0
+calls         0   64    7    0
+interfaces    1   70    0    0
+scope_class | kind | resolution | target | drawn | rows | weight
+external | import | builtin | open_module | False | 38 | 342
+external | import | external | open_module | False | 1 | 2
+internal | call | resolved | self | False | 2 | 3509
+internal | import | resolved | cross-part | True | 2 | 8
+internal | import | resolved | self | False | 2 | 869
+internal | import_site | local | cross-part | True | 2 | 8
+internal | import_site | local | self | False | 3 | 10842
+internal | interface | declared | cross-part | True | 1 | 1
+internal | requires | declared | self | False | 4 | 475
+internal | source_call | candidate | self | False | 1 | 321
+untargeted | call | resolved | no target | False | 2 | 1171
+untargeted | call | unresolved | no target | False | 2 | 46632
+untargeted | import | unresolved | open_module | False | 11 | 118
+raw relation rows by kind / source kind / status -> rows, weight
+call | function | resolved | 4302 | 4302
+call | function | unresolved | 32502 | 32502
+call | method | resolved | 378 | 378
+call | method | unresolved | 191 | 191
+call | module | unresolved | 13939 | 13939
+import | component | resolved | 140 | 869
+import | module | builtin | 290 | 342
+import | module | external | 1 | 2
+import | module | resolved | 373 | 877
+import | module | unresolved | 45 | 118
+import_site | module | builtin | 1188 | 1188
+import_site | module | external | 1234 | 1234
+import_site | module | local | 10850 | 10850
+import_site | module | unresolved | 118 | 118
+interface | part | declared | 1 | 1
+requires | component | declared | 475 | 475
+source_call | module | candidate | 321 | 321
+raw weight total 67707
+elements at system level: [('module', 1), ('part', 4)]
+coverage.total {"components": 120, "modules": 765, "edges": 709, "component_edges": 140, "evidence_per_edge": 29, "requires": 475, "layers": 3}
+part shell python files 59 with_calls 56 calls 4703
+part core rust files 625 with_calls 562 calls 46609
+part studio typescript files 61 with_calls None calls None
+part report-explorer typescript files 20 with_calls None calls None
+coverage.complete False gaps 4
+ gap: incomplete scope: 26 gaps leave unknown what the rule reads: the import edges of archkeel, the import edges of archkeel.cli, the import edges of archkeel.cli.__main__, the import edges of archkeel.cli
+ gap: incomplete scope: the collector reports 1492 coverage gaps; 157 of them leave the whole scope unknown
+ gap: incomplete scope: the collector reports 176 coverage gaps; 1 of them leaves the whole scope unknown
+gap table rows 4004 [('collection_gap', 1493), ('graph.drift', 2), ('interface.usage_unknown', 1212), ('reference.provenance', 1), ('reference.public_owner', 1), ('source_resolution_gap', 1116), ('unused_allowance', 179)]

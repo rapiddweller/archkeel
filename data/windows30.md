@@ -1,0 +1,32 @@
+| # | File | Line | Component | Window id |
+|---|---|---|---|---|
+| 1 | `app/App.tsx` | 58 | STUDIO-APPLICATION | `UNKNOWN-1c7e7e95953aaa63` |
+| 2 | `app/App.tsx` | 59 | STUDIO-APPLICATION | `UNKNOWN-49d7d89c21f836b8` |
+| 3 | `app/App.tsx` | 97 | STUDIO-APPLICATION | `UNKNOWN-1a543082dc197860` |
+| 4 | `app/App.tsx` | 98 | STUDIO-APPLICATION | `UNKNOWN-20c5a5f2f8ff868b` |
+| 5 | `app/App.tsx` | 108 | STUDIO-APPLICATION | `UNKNOWN-cfca60686ac6b112` |
+| 6 | `app/App.tsx` | 109 | STUDIO-APPLICATION | `UNKNOWN-91b96f1e62b1ff43` |
+| 7 | `app/App.tsx` | 135 | STUDIO-APPLICATION | `UNKNOWN-cf0324628f428074` |
+| 8 | `app/App.tsx` | 144 | STUDIO-APPLICATION | `UNKNOWN-380b61c712363fe4` |
+| 9 | `app/RulesPanel.tsx` | 16 | STUDIO-APPLICATION | `UNKNOWN-b9cd7cad9697087d` |
+| 10 | `app/RulesPanel.tsx` | 26 | STUDIO-APPLICATION | `UNKNOWN-7ede81a7775ac8c6` |
+| 11 | `inspector/EvidenceSites.tsx` | 16 | STUDIO-INSPECTOR | `UNKNOWN-93cea17d4e2e466d` |
+| 12 | `inspector/EvidenceSites.tsx` | 25 | STUDIO-INSPECTOR | `UNKNOWN-390c5f01040b5ee1` |
+| 13 | `inspector/Relations.tsx` | 27 | STUDIO-INSPECTOR | `UNKNOWN-daa6c6861c33c575` |
+| 14 | `inspector/Relations.tsx` | 38 | STUDIO-INSPECTOR | `UNKNOWN-20e9a0fc4da49bd1` |
+| 15 | `inspector/index.tsx` | 24 | STUDIO-INSPECTOR | `UNKNOWN-9da27c8917a42d65` |
+| 16 | `inspector/index.tsx` | 28 | STUDIO-INSPECTOR | `UNKNOWN-20f462739f47c5b4` |
+| 17 | `inspector/view-model.ts` | 69 | STUDIO-INSPECTOR | `UNKNOWN-257f0b70fc82936d` |
+| 18 | `shell/DesignCanvas.tsx` | 42 | STUDIO-SHELL | `UNKNOWN-bd32cedbd062d443` |
+| 19 | `shell/DesignCanvas.tsx` | 49 | STUDIO-SHELL | `UNKNOWN-0a0b6f04be10fa6b` |
+| 20 | `story/use-story.ts` | 56 | STUDIO-STORY | `UNKNOWN-fd6b006d5a4082a3` |
+| 21 | `story/use-story.ts` | 60 | STUDIO-STORY | `UNKNOWN-06da35d81b9cce73` |
+| 22 | `story/use-story.ts` | 68 | STUDIO-STORY | `UNKNOWN-08dfb3920a69f9c4` |
+| 23 | `story/use-story.ts` | 77 | STUDIO-STORY | `UNKNOWN-e61295cbf0a210cc` |
+| 24 | `story/use-story.ts` | 83 | STUDIO-STORY | `UNKNOWN-7027b0309374c4be` |
+| 25 | `story/use-story.ts` | 91 | STUDIO-STORY | `UNKNOWN-81f9563259cb3bf3` |
+| 26 | `story/use-story.ts` | 121 | STUDIO-STORY | `UNKNOWN-14680f62a9c60efc` |
+| 27 | `story/use-story.ts` | 133 | STUDIO-STORY | `UNKNOWN-e97fbc192a1cbb9c` |
+| 28 | `story/use-story.ts` | 137 | STUDIO-STORY | `UNKNOWN-9cfdf82f6d390e7f` |
+| 29 | `whiteboard/layers.ts` | 20 | STUDIO-WHITEBOARD | `UNKNOWN-9b095f2eec45312a` |
+| 30 | `whiteboard/layers.ts` | 21 | STUDIO-WHITEBOARD | `UNKNOWN-1a4f4e96d1b1ae14` |
