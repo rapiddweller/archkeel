@@ -2034,6 +2034,18 @@
             "null"
           ]
         },
+        "visibility_detail": {
+          "$ref": "#/$defs/VisibilityDetail"
+        },
+        "class_kind": {
+          "$ref": "#/$defs/ClassKind"
+        },
+        "enum_members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "attributes": {
           "type": [
             "array",
@@ -2093,6 +2105,15 @@
             "string",
             "null"
           ]
+        },
+        "returns_shape": {
+          "$ref": "#/$defs/TypeShape"
+        },
+        "returns_error_index": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
         },
         "returns_evidence_id": {
           "anyOf": [
@@ -2201,6 +2222,65 @@
           "additionalProperties": false
         }
       ]
+    },
+    "VisibilityDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "type": "string",
+          "description": "The rule that decides the visibility."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of the value, as a closed word."
+        },
+        "spelling": {
+          "type": "string",
+          "description": "The name as written, which can decide the visibility."
+        }
+      },
+      "required": [
+        "basis",
+        "kind",
+        "spelling"
+      ],
+      "description": "How the visibility of a name is written and why it holds."
+    },
+    "ClassKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "class",
+          "description": "A plain class."
+        },
+        {
+          "type": "string",
+          "const": "dataclass",
+          "description": "A dataclass."
+        },
+        {
+          "type": "string",
+          "const": "enum",
+          "description": "An enum."
+        },
+        {
+          "type": "string",
+          "const": "protocol",
+          "description": "A protocol."
+        },
+        {
+          "type": "string",
+          "const": "pydantic_model",
+          "description": "A pydantic model."
+        },
+        {
+          "type": "string",
+          "const": "mixin",
+          "description": "A Dart mixin (AD-796)."
+        }
+      ],
+      "description": "The kind of a class."
     },
     "Attribute": {
       "type": "object",
@@ -2671,6 +2751,17 @@
             "target": {
               "type": "string",
               "description": "The qualified name that the binding reads."
+            },
+            "definition_id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/FactId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The cited definition when the collector proves its identity."
             }
           },
           "required": [
@@ -2756,6 +2847,21 @@
           "type": "string",
           "const": "lazy_class_namespace",
           "description": "On Python 3.14 a method annotation reads the class namespace when it is evaluated\n(PEP 649), and that namespace can hold the name: a `__slots__` entry, an attribute\nwrite, or a `setattr` with a computed name (#1523)."
+        },
+        {
+          "type": "string",
+          "const": "missing_compiler_evidence",
+          "description": "No verified compiler observation covers this written position."
+        },
+        {
+          "type": "string",
+          "const": "missing_definition",
+          "description": "The compiler names a declaration that the scan cannot cite."
+        },
+        {
+          "type": "string",
+          "const": "unsupported_form",
+          "description": "The collector does not admit a binding for this type form."
         }
       ],
       "description": "Why the collector does not prove the binding of a name."
@@ -3027,6 +3133,21 @@
             "string",
             "null"
           ]
+        },
+        "reexport_chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "route_complete": {
+          "type": "boolean"
+        },
+        "published_as": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string"
         },
         "inferred_receiver": {
           "type": "boolean"
@@ -10333,30 +10454,6 @@
       ],
       "description": "One attribute of a class as the collector declares it."
     },
-    "VisibilityDetail": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "basis": {
-          "type": "string",
-          "description": "The rule that decides the visibility."
-        },
-        "kind": {
-          "type": "string",
-          "description": "The kind of the value, as a closed word."
-        },
-        "spelling": {
-          "type": "string",
-          "description": "The name as written, which can decide the visibility."
-        }
-      },
-      "required": [
-        "basis",
-        "kind",
-        "spelling"
-      ],
-      "description": "How the visibility of a name is written and why it holds."
-    },
     "BaseDeclaration": {
       "type": "object",
       "additionalProperties": false,
@@ -10471,41 +10568,6 @@
         }
       ],
       "description": "How far a call, a reference or a selector is resolved."
-    },
-    "ClassKind": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "class",
-          "description": "A plain class."
-        },
-        {
-          "type": "string",
-          "const": "dataclass",
-          "description": "A dataclass."
-        },
-        {
-          "type": "string",
-          "const": "enum",
-          "description": "An enum."
-        },
-        {
-          "type": "string",
-          "const": "protocol",
-          "description": "A protocol."
-        },
-        {
-          "type": "string",
-          "const": "pydantic_model",
-          "description": "A pydantic model."
-        },
-        {
-          "type": "string",
-          "const": "mixin",
-          "description": "A Dart mixin (AD-796)."
-        }
-      ],
-      "description": "The kind of a class."
     },
     "DefinitionContext": {
       "type": "object",
@@ -10897,6 +10959,16 @@
             }
           ],
           "description": "The shape of the written return type."
+        },
+        "returns_error_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The zero-based argument index of a proved declared error type."
         },
         "shape": {
           "type": [

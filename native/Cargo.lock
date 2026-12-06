@@ -184,6 +184,7 @@ dependencies = [
  "archkeel-snapshot",
  "archkeel-wire",
  "proc-macro2",
+ "serde",
  "serde_json",
  "syn 3.0.9",
 ]

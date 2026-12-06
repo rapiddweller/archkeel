@@ -6,8 +6,8 @@
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role, SectionName,
-    Validation,
+    Evidence, Input, LimitSupport, Profile, ProfileLimits, ProtocolVersion, Provenance, Reply,
+    Role, SectionName, Validation,
 };
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::{CallFact, GapFact, ImportFact, Record, SymbolFact};
@@ -66,6 +66,7 @@ pub(crate) struct Collected {
     /// Host target of the verified written inventory.
     pub host_target: Option<String>,
     pub written_sites: Option<archkeel_facts::door::WrittenSites>,
+    pub signature_types: bool,
 }
 
 impl Collected {
@@ -83,6 +84,7 @@ impl Collected {
     /// stream keeps its frozen statement set, as the Python survey does (AD-504).
     pub(crate) fn typed(mut self, version: Version) -> Result<Reply, String> {
         let premise = self.lock_premise;
+        let signature_types = self.signature_types;
         let host_target = self.host_target.take();
         let written_sites = self.written_sites.take();
         let platform = host_target.map(|target| {
@@ -92,6 +94,9 @@ impl Collected {
         });
         let (head, records) = self.parts();
         let mut reply = assemble(version, head, |writer| records.produce(writer))?;
+        if signature_types {
+            reply.protocol_version = ProtocolVersion::V15;
+        }
         reply.facts.profile_limits = Some(ProfileLimits {
             dependency_symbols: LimitSupport::Supported,
             interface_boundary: LimitSupport::Supported,
@@ -126,6 +131,7 @@ impl Collected {
             lock_premise: _,
             host_target: _,
             written_sites: _,
+            signature_types: _,
         } = self;
         (
             head,
@@ -232,6 +238,7 @@ impl Builder {
             lock_premise,
             host_target: None,
             written_sites: None,
+            signature_types: false,
         }
     }
 }

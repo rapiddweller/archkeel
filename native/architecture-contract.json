@@ -4150,6 +4150,9 @@
         "native.archkeel_rust_collector.type_reach:Announced",
         "native.archkeel_rust_collector.type_reach:announced",
         "native.archkeel_rust_collector.type_reach_facts:Facts",
+        "native.archkeel_rust_collector.type_reach_written:CompilerBinding",
+        "native.archkeel_rust_collector.type_reach_written:CompilerShape",
+        "native.archkeel_rust_collector.type_reach_written:TypeLocation",
         "native.archkeel_rust_collector.type_reach_written:Written"
       ]
     },

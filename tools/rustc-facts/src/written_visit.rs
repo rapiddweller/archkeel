@@ -8,17 +8,19 @@ use std::collections::HashSet;
 
 use rustc_hir::attrs::CrateType;
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::CRATE_DEF_ID;
+use rustc_hir::def_id::{DefId, CRATE_DEF_ID};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{
-    AmbigArg, Body, Expr, ForeignItem, HirId, ImplItem, Item, ItemKind, Node, Path, QPath,
-    TraitItem, TyKind, UseKind,
+    AmbigArg, Body, Expr, FnDecl, FnRetTy, ForeignItem, ForeignItemKind, GenericArg,
+    GenericArgsParentheses, HirId, ImplItem, ImplItemKind, Item, ItemKind, Node, Path, QPath,
+    TraitItem, TraitItemKind, Ty, TyKind, UseKind,
 };
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::TyCtxt;
-use rustc_span::{kw, Span};
+use rustc_span::{kw, sym, FileName, Span};
 
 use super::{module_of, Cause, Written};
+use crate::{body, items, json, names};
 
 impl Written<'_, '_> {
     pub(super) fn check_coverage(&mut self) {
@@ -41,6 +43,176 @@ impl Written<'_, '_> {
             self.unresolved(source, span, Cause::UnvisitedCompiledItem);
         }
     }
+
+    fn signature_types(&mut self, owner: DefId, sig: &FnDecl<'_>) {
+        if self.tcx.def_span(owner).from_expansion() || body::derived(self.tcx, owner) {
+            return;
+        }
+        let module = self.signature_module(owner);
+        for ty in sig.inputs {
+            self.signature_type(&module, ty, false);
+        }
+        if let FnRetTy::Return(ty) = sig.output {
+            self.signature_type(&module, ty, true);
+        }
+    }
+
+    fn signature_module(&self, definition: DefId) -> String {
+        let module = module_of(self.tcx, definition);
+        json::text(&self.state.names.scoped_path(self.tcx, module))
+    }
+
+    fn signature_type(&mut self, module: &str, ty: &Ty<'_>, returns: bool) {
+        let Some(site) = self.type_location(ty.span) else {
+            return;
+        };
+        let Some(shape) = self.signature_shape(ty, ty.span, 0) else {
+            return;
+        };
+        let error = match ty.kind {
+            TyKind::Path(QPath::Resolved(None, path))
+                if returns
+                    && matches!(path.res, Res::Def(_, def)
+                    if self.tcx.is_diagnostic_item(sym::Result, def)) =>
+            {
+                r#","error_index":1"#
+            }
+            _ => "",
+        };
+        self.lines.push(format!(
+            r#"{{"k":"signature_type","module":{module},"at":{site},"type":{shape}{error}}}"#
+        ));
+    }
+
+    fn signature_shape(&mut self, ty: &Ty<'_>, written: Span, depth: usize) -> Option<String> {
+        let sm = self.tcx.sess.source_map();
+        if ty.span.from_expansion() || !written.contains(ty.span) {
+            return None;
+        }
+        let text = sm.span_to_snippet(written).ok()?;
+        if text.is_empty() || text.len() > 4096 {
+            return None;
+        }
+        let text = json::text(&text);
+        if depth == 24 {
+            return Some(unproven(&text, "unsupported_form"));
+        }
+        match ty.kind {
+            TyKind::Ref(_, inner) => self.signature_shape(inner.ty, written, depth + 1),
+            TyKind::Slice(inner) => self.signature_shape(inner, written, depth + 1),
+            TyKind::Path(QPath::Resolved(None, path)) => {
+                self.signature_path(path, ty.span, &text, depth)
+            }
+            TyKind::Never => Some(named(&text, r#"{"binding":"builtin","target":"!"}"#)),
+            _ => Some(unproven(&text, "unsupported_form")),
+        }
+    }
+
+    fn signature_path(
+        &mut self,
+        path: &Path<'_>,
+        span: Span,
+        text: &str,
+        depth: usize,
+    ) -> Option<String> {
+        let binding = self.signature_binding(path.res);
+        let last = path.segments.last()?;
+        let Some(args) = last
+            .args
+            .filter(|args| !args.span_ext.is_empty() && !args.span_ext.is_dummy())
+        else {
+            return Some(named(text, &binding));
+        };
+        if args.parenthesized != GenericArgsParentheses::No || !span.contains(args.span_ext) {
+            return Some(unproven(text, "unsupported_form"));
+        }
+        let sm = self.tcx.sess.source_map();
+        let head = sm
+            .span_to_snippet(span.with_hi(last.ident.span.hi()))
+            .ok()?;
+        let head = named(&json::text(&head), &binding);
+        let args = args.args.iter().filter_map(|arg| match arg {
+            GenericArg::Type(ty) => Some(ty.as_unambig_ty()),
+            _ => None,
+        });
+        let args = args
+            .map(|arg| {
+                self.signature_shape(arg, arg.span, depth + 1).or_else(|| {
+                    let text = sm.span_to_snippet(arg.span.source_callsite()).ok()?;
+                    Some(unproven(&json::text(&text), "unsupported_form"))
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(format!(
+            r#"{{"text":{text},"head":{head},"args":[{}]}}"#,
+            args.join(",")
+        ))
+    }
+
+    fn signature_binding(&mut self, res: Res) -> String {
+        match res {
+            Res::PrimTy(ty) => format!(
+                r#"{{"binding":"builtin","target":{}}}"#,
+                json::text(ty.name_str())
+            ),
+            Res::Def(DefKind::TyParam, _) | Res::SelfTyParam { .. } | Res::SelfTyAlias { .. } => {
+                r#"{"binding":"unproven","cause":"hidden"}"#.to_owned()
+            }
+            Res::Def(
+                DefKind::Struct
+                | DefKind::Enum
+                | DefKind::Union
+                | DefKind::Trait
+                | DefKind::TyAlias,
+                def,
+            ) => {
+                if !body::inside(self.state, self.tcx, def) {
+                    let target = json::text(&names::path(self.tcx, def));
+                    return format!(r#"{{"binding":"imported","target":{target}}}"#);
+                }
+                let location = self
+                    .tcx
+                    .def_ident_span(def)
+                    .and_then(|span| self.type_location(span));
+                match location {
+                    Some(at) => {
+                        let module = self.signature_module(def);
+                        format!(r#"{{"binding":"source","module":{module},"at":{at}}}"#)
+                    }
+                    None => r#"{"binding":"unproven","cause":"missing_definition"}"#.to_owned(),
+                }
+            }
+            _ => r#"{"binding":"unproven","cause":"unsupported_form"}"#.to_owned(),
+        }
+    }
+
+    fn type_location(&self, span: Span) -> Option<String> {
+        if span.is_dummy() || span.from_expansion() {
+            return None;
+        }
+        let sm = self.tcx.sess.source_map();
+        let (start, end) = (sm.lookup_char_pos(span.lo()), sm.lookup_char_pos(span.hi()));
+        if start.line == 0
+            || start.file.name != end.file.name
+            || !matches!(start.file.name, FileName::Real(_))
+        {
+            return None;
+        }
+        let file = items::absolute(&start.file.name.prefer_local_unconditionally().to_string());
+        let file = json::text(file.strip_prefix(&self.state.root)?);
+        Some(format!("[{file},{},{}]", start.line, start.col.0))
+    }
+}
+
+fn named(text: &str, binding: &str) -> String {
+    format!(r#"{{"text":{text},"binding":{binding}}}"#)
+}
+
+fn unproven(text: &str, cause: &str) -> String {
+    named(
+        text,
+        &format!(r#"{{"binding":"unproven","cause":"{cause}"}}"#),
+    )
 }
 
 impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
@@ -57,16 +229,25 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
 
     fn visit_trait_item(&mut self, item: &'tcx TraitItem<'tcx>) {
+        if let TraitItemKind::Fn(sig, _) = item.kind {
+            self.signature_types(item.owner_id.def_id.to_def_id(), sig.decl);
+        }
         intravisit::walk_trait_item(self, item);
         self.visited_items.insert(item.owner_id.def_id);
     }
 
     fn visit_impl_item(&mut self, item: &'tcx ImplItem<'tcx>) {
+        if let ImplItemKind::Fn(sig, _) = item.kind {
+            self.signature_types(item.owner_id.def_id.to_def_id(), sig.decl);
+        }
         intravisit::walk_impl_item(self, item);
         self.visited_items.insert(item.owner_id.def_id);
     }
 
     fn visit_foreign_item(&mut self, item: &'tcx ForeignItem<'tcx>) {
+        if let ForeignItemKind::Fn(sig, ..) = item.kind {
+            self.signature_types(item.owner_id.def_id.to_def_id(), sig.decl);
+        }
         intravisit::walk_foreign_item(self, item);
         self.visited_items.insert(item.owner_id.def_id);
     }
@@ -82,6 +263,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                 .push(source);
         }
         match item.kind {
+            ItemKind::Fn { sig, .. } => self.signature_types(source, sig.decl),
             ItemKind::ExternCrate(..) => self.extern_crate(item),
             ItemKind::Use(path, kind) => {
                 let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
@@ -187,5 +369,83 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         self.expression(expr);
         self.handover(expr);
         intravisit::walk_expr(self, expr);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::State;
+
+    struct Signatures {
+        root: String,
+        rows: Vec<String>,
+    }
+
+    impl rustc_driver::Callbacks for Signatures {
+        fn after_analysis<'tcx>(
+            &mut self,
+            _: &rustc_interface::interface::Compiler,
+            tcx: TyCtxt<'tcx>,
+        ) -> rustc_driver::Compilation {
+            let mut state = State::new(self.root.clone(), self.root.clone());
+            super::super::write(tcx, &mut state, &mut self.rows, false);
+            rustc_driver::Compilation::Stop
+        }
+    }
+
+    #[test]
+    fn compiler_reads_signature_paths_and_the_standard_result() {
+        let directory = std::env::temp_dir().join(format!("ak-signatures-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let directory = directory.canonicalize().unwrap();
+        let file = directory.join("signatures.rs");
+        std::fs::write(
+            &file,
+            "\
+pub struct Outcome;
+pub fn collect<F>(_: &Outcome, _: F) -> Vec<Outcome> { Vec::new() }
+pub trait Service { fn get() -> std::result::Result<Outcome, String>; }
+pub enum Result<T, E> { Ok(T), Err(E) }
+pub fn custom() -> Result<Outcome, String> { Result::Ok(Outcome) }
+",
+        )
+        .unwrap();
+        let sysroot = std::process::Command::new("rustc")
+            .args(["--print", "sysroot"])
+            .output()
+            .unwrap();
+        assert!(sysroot.status.success());
+        let sysroot = String::from_utf8(sysroot.stdout).unwrap();
+        let mut output = Signatures {
+            root: format!("{}/", directory.display()),
+            rows: Vec::new(),
+        };
+        rustc_driver::run_compiler(
+            &[
+                "rustc".to_owned(),
+                file.display().to_string(),
+                "--crate-type=lib".to_owned(),
+                format!("--sysroot={}", sysroot.trim()),
+            ],
+            &mut output,
+        );
+        let row = |text: &str| {
+            output
+                .rows
+                .iter()
+                .find(|row| row.contains("\"k\":\"signature_type\"") && row.contains(text))
+                .unwrap_or_else(|| panic!("no signature type for {text}"))
+        };
+        assert!(row("\"text\":\"&Outcome\"").contains("\"binding\":\"source\""));
+        assert!(row("\"text\":\"Vec<Outcome>\"").contains("\"binding\":\"source\""));
+        assert!(row("\"text\":\"F\"").contains("\"cause\":\"hidden\""));
+        let standard = row("\"text\":\"std::result::Result<Outcome, String>\"");
+        assert!(standard.contains("\"error_index\":1"));
+        assert!(
+            standard.contains("\"target\":\"alloc::string::String\""),
+            "{standard}"
+        );
+        assert!(!row("\"text\":\"Result<Outcome, String>\"").contains("\"error_index\":1"));
     }
 }
