@@ -3,6 +3,7 @@ import type { StudioArtifact } from "../studio-model.js";
 import type { FacetId, Workspace } from "./contracts.js";
 import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
+import { useDesignData } from "./design-data.js";
 import { loadMapScope } from "./map-scope.js";
 import {
   beginScope, canOpenScope, failScope, facetRefusal, finishScope, initialScope, system, visibleFacet,
@@ -57,8 +58,11 @@ export function useWorkspace(artifact: StudioArtifact, active: boolean): Workspa
     return () => { current = false; };
   }, [active, loading, mode, request, target]);
 
+  const design = useDesignData({ mode, response, scope, tree, treeError, view, revision });
+
   return {
     artifact: kind, revision, mode, view, tree, treeError, scope, response, status, error, selection, interfaceId, edge, bundle,
+    design,
     facet: response ? visibleFacet(response, kind, chosenFacet) : "structure",
     open(item) {
       if (mode === "design" && tree) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interfaceItems, interfaceNotice, type DesignScope } from "../../studio/src/design/contracts.js";
-import { interfacesForScope, scopeFromPublished } from "../../studio/src/shell/design-scope.js";
+import { interfacesForScope, scopeFromPublished } from "../../studio/src/design/design-scope.js";
 import type { DeclaredUml } from "../../studio/src/studio-model.js";
 import { CORE, components, declaredUml, item } from "../design_inspector_scope.js";
 

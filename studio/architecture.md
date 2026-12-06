@@ -82,7 +82,7 @@ flowchart LR
     workspace --> api
     workspace --> design_model
     workspace --> model
-    studio_shell --> api
+    workspace --> design_interface
     studio_shell --> design_model
     studio_shell --> uml
     studio_shell --> design_interface

@@ -22,7 +22,7 @@ import {
   modeFor, modeRefusal, viewOwner,
 } from "./src/archkeel/cli/assets/app/design-navigation.js";
 import { contractExport, scopeFromPublished }
-  from "./src/archkeel/cli/assets/shell/design-scope.js";
+  from "./src/archkeel/cli/assets/design/design-scope.js";
 
 const item = (id, parent, fields = {}) => ({ id, parent, name: id, kind: "component", ...fields });
 const system = item("system", null, { kind: "system" });

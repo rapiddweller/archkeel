@@ -167,7 +167,8 @@
         "studio.studio.src.app.design_x2d_navigation_x2e_ts",
         "studio.studio.src.app.map_x2d_scope_x2e_ts",
         "studio.studio.src.app.workspace_x2d_state_x2e_ts",
-        "studio.studio.src.app.workspace_x2e_ts"
+        "studio.studio.src.app.workspace_x2e_ts",
+        "studio.studio.src.app.design_x2d_data_x2e_ts"
       ],
       "public": [
         "studio.studio.src.app.architecture_x2d_tree_x2e_ts",
@@ -197,6 +198,10 @@
         {
           "component": "model",
           "rationale": "Keep published map records through navigation."
+        },
+        {
+          "component": "design-interface",
+          "rationale": "Project the published Target scope and its interface set."
         }
       ],
       "decided_by": "architect"
@@ -212,8 +217,7 @@
         "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
         "studio.studio.src.shell.DesignCanvas_x2e_tsx",
         "studio.studio.src.shell.InspectorPanel_x2e_tsx",
-        "studio.studio.src.shell.ScopeBar_x2e_tsx",
-        "studio.studio.src.shell.use_x2d_design_x2d_scope_x2e_ts"
+        "studio.studio.src.shell.ScopeBar_x2e_tsx"
       ],
       "responsibilities": [
         "Present Studio panels and project the published Target scope for the UML view."
@@ -225,10 +229,6 @@
         "studio/architecture.md"
       ],
       "requires": [
-        {
-          "component": "api",
-          "rationale": "Read published dependency pages and parsed contract nodes."
-        },
         {
           "component": "design-model",
           "rationale": "Build the scope that the UML board and inspector read."
@@ -250,7 +250,8 @@
           "rationale": "Present the Workspace state and pass user actions back to the Workspace."
         }
       ],
-      "decided_by": "architect"
+      "decided_by": "architect",
+      "exact_modules": []
     },
     {
       "id": "STUDIO-DESIGN-MODEL",
@@ -286,10 +287,12 @@
       "layer": "foundation",
       "packages": [],
       "exact_modules": [
-        "studio.studio.src.design.declared_x2d_interface_x2e_ts"
+        "studio.studio.src.design.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design.design_x2d_scope_x2e_ts"
       ],
       "public": [
-        "studio.studio.src.design.declared_x2d_interface_x2e_ts"
+        "studio.studio.src.design.declared_x2d_interface_x2e_ts",
+        "studio.studio.src.design.design_x2d_scope_x2e_ts"
       ],
       "responsibilities": [
         "Project published declared UML, components and requires edges into the typed interface model."

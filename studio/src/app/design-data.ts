@@ -1,20 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
-import { forEachPublished } from "../app/architecture-tree.js";
-import { fetchContractNode } from "../app/contract-overview.js";
-import type { Workspace } from "../app/contracts.js";
+import { forEachPublished, type ArchitectureTree } from "./architecture-tree.js";
+import { fetchContractNode } from "./contract-overview.js";
+import type { DesignData, StudioMode } from "./contracts.js";
 import type { ContractNodeView, UmlView } from "../design/contracts.js";
 import type { ProjectionSkipped } from "../design/declared-interface.js";
 import { fetchRelations } from "../studio-api.js";
 import type { MapResponse, StudioEdge, StudioItem } from "../studio-model.js";
-import { contractExport, interfacesForScope, scopeFromPublished, type PublishedScope } from "./design-scope.js";
+import { contractExport, interfacesForScope, scopeFromPublished, type PublishedScope } from "../design/design-scope.js";
 
 type Contracts = ReadonlyMap<string, ContractNodeView>;
 const noContracts: Contracts = new Map();
 const noComponents: readonly StudioItem[] = [];
 const noSkipped: ProjectionSkipped = { unresolvedComponents: [], unknownReferenceTargets: [] };
 
-export function useDesignScope(workspace: Workspace) {
-  const { mode, response, scope, tree, view, revision } = workspace;
+// The Workspace owns these requests: the contract nodes and the `requires` relations of the Target scope.
+export function useDesignData(input: {
+  mode: StudioMode; response: MapResponse | null; scope: readonly StudioItem[];
+  tree: ArchitectureTree | null; treeError: string | null; view: UmlView; revision: string | undefined;
+}): DesignData {
+  const { mode, response, scope, tree, treeError, view, revision } = input;
   const owner = scope.at(-1);
   const snapshot = response?.snapshot;
   const [contracts, setContracts] = useState<Contracts | null>(null);
@@ -81,7 +85,7 @@ export function useDesignScope(workspace: Workspace) {
     scope: published?.scope ?? null,
     skipped: published?.skipped ?? noSkipped,
     dropped: projection?.dropped ?? 0,
-    loading: mode === "design" && !error && !workspace.treeError &&
+    loading: mode === "design" && !error && !treeError &&
       (!result || result.response !== response || result.view !== view),
     error, contractError,
     exported,

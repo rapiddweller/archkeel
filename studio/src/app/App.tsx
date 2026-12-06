@@ -10,7 +10,6 @@ import { InspectorPanel } from "../shell/InspectorPanel.js";
 import { ScopeBar } from "../shell/ScopeBar.js";
 import { StoryScreen } from "../story/StoryScreen.js";
 import { useStory } from "../story/use-story.js";
-import { useDesignScope } from "../shell/use-design-scope.js";
 import type { Workspace } from "./contracts.js";
 import { modeRefusal, modes } from "./design-navigation.js";
 import { Search } from "./Search.js";
@@ -71,8 +70,7 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
   const workspace = useWorkspace(artifact, !storyActive);
-  const design = useDesignScope(workspace);
-  const { mode, response, scope, status, error, facet, selection, edge, bundle } = workspace;
+  const { mode, response, scope, status, error, facet, selection, edge, bundle, design } = workspace;
   const target = mode === "design";
   const kind = kindLabel[artifact.kind];
   const coverage = response?.coverage;

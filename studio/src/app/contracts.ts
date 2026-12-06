@@ -1,4 +1,5 @@
-import type { UmlView } from "../design/contracts.js";
+import type { DesignScope, UmlView } from "../design/contracts.js";
+import type { ProjectionSkipped } from "../design/declared-interface.js";
 import type { ArtifactKind, MapEdge, MapResponse, RelationOrigin, StudioItem } from "../studio-model.js";
 import type { ArchitectureTree } from "./architecture-tree.js";
 
@@ -14,6 +15,22 @@ export interface EdgeBundle {
   kind: string;
   origin: RelationOrigin;
   relations: readonly MapEdge[];
+}
+
+// The published Target scope for the UML views, with the contract nodes and `requires` relations that the
+// Workspace requested for it.
+export interface DesignData {
+  scope: DesignScope | null;
+  skipped: ProjectionSkipped;
+  /** Dependencies with an end that the published tree lacks. */
+  dropped: number;
+  loading: boolean;
+  error: string | null;
+  contractError: string | null;
+  /** The contract tree as one JSON text, or null when the artifact does not publish all nodes. */
+  exported: string | null;
+  exportRefusal: string;
+  retry(): void;
 }
 
 // The Workspace owns navigation state and the request order. It has no DOM and no layout.
@@ -35,6 +52,7 @@ export interface Workspace {
   interfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
+  design: DesignData;
   open(item: StudioItem): void;
   up(index: number): void;
   setFacet(facet: FacetId): void;
