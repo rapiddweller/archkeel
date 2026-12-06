@@ -48,7 +48,7 @@ export interface ComponentRef {
   item: StudioItem | null;
 }
 
-export interface OperationLine {
+interface OperationLine {
   operation: DesignOperation;
   /** `+ name(param: type, ...): returns`, from published text only. */
   line: string;
@@ -56,13 +56,13 @@ export interface OperationLine {
   signed: boolean;
 }
 
-export interface TypeRow {
+interface TypeRow {
   type: DesignDataType;
   /** Names of the published operations that reference the type. Empty means none published. */
   referencedBy: readonly string[];
 }
 
-export interface ConsumerRow {
+interface ConsumerRow {
   ref: ComponentRef;
   basis: DesignConsumer["basis"];
   basisLabel: string;
@@ -99,14 +99,14 @@ export type Selection =
   | { kind: "scope"; model: ComponentModel }
   | { kind: "missing"; id: string };
 
-export interface PanelHead {
+interface PanelHead {
   label: string;
   title: string;
   note: string;
   badges: readonly string[];
 }
 
-export interface ContractText {
+interface ContractText {
   path: string | null;
   text: string;
 }
@@ -140,7 +140,7 @@ export function requiredProviders(scope: DesignScope, id: string): readonly Depe
     .flatMap(dependency => linkFrom(scope, dependency, dependency.target.id) ?? []);
 }
 
-export function consumersOf(scope: DesignScope, id: string): readonly DependencyLink[] {
+function consumersOf(scope: DesignScope, id: string): readonly DependencyLink[] {
   return scope.dependencies
     .filter(dependency => dependency.target.id === id)
     .flatMap(dependency => linkFrom(scope, dependency, dependency.source.id) ?? []);

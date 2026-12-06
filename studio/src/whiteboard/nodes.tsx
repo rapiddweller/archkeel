@@ -28,7 +28,7 @@ function useItemKeys(item: StudioItem) {
   };
 }
 
-export function CardHandles({ vertical = false }: { vertical?: boolean }) {
+function CardHandles({ vertical = false }: { vertical?: boolean }) {
   return <>
     <Handle type="target" position={vertical ? Position.Top : Position.Left} isConnectable={false} />
     <Handle type="source" position={vertical ? Position.Bottom : Position.Right} isConnectable={false} />

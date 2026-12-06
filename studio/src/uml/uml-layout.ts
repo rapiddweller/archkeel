@@ -31,7 +31,7 @@ export type UmlCard = { id: string } & (ComponentCard
   | { kind: "entity"; entity: DeclaredEntity; members: readonly DeclaredEntity[] }
 );
 
-export type Socket = { id: string; radius: number; angle: number; x: number; y: number };
+type Socket = { id: string; radius: number; angle: number; x: number; y: number };
 
 export type UmlLine = { id: string; source: string; target: string; label: string } & (
   | { kind: "dependency" | "usage"; dependency: DesignDependency }

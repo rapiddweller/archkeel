@@ -12,7 +12,7 @@ function Proof({ status }: { status: string }) {
   return <span className={`story-proof ${proofClass(status)}`}>{mark} {name}</span>;
 }
 
-export function SourceSite({ site, onSource }: { site: StorySite; onSource(reference: string): void }) {
+function SourceSite({ site, onSource }: { site: StorySite; onSource(reference: string): void }) {
   const path = site.path ?? site.file;
   if (!path) return <p className="meta">No indexed source location.</p>;
   const text = site.line ? `${path}:${site.line}` : path;

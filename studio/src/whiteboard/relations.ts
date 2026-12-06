@@ -2,7 +2,7 @@ import type { EdgeBundle, FacetId } from "../app/contracts.js";
 import { facets } from "../app/workspace-state.js";
 import type { MapEdge, MapResponse, StudioItem } from "../studio-model.js";
 
-export type DrawnRelation = MapEdge & { target: string };
+type DrawnRelation = MapEdge & { target: string };
 
 function hasTarget(edge: MapEdge): edge is DrawnRelation {
   return edge.target !== null;

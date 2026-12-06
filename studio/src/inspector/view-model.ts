@@ -16,10 +16,6 @@ export function count(value: number | null | undefined): string {
     value === undefined ? "not established" : String(value);
 }
 
-export function currentReply(request: number, current: number): boolean {
-  return request === current;
-}
-
 export function mapConnections(edges: MapEdge[], items: StudioItem[], id: string) {
   const parents = new Map(items.map(item => [item.id, item.parent]));
   const inside = (endpoint: string | null) => {

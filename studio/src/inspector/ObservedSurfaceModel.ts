@@ -36,7 +36,7 @@ enum Group {
 }
 
 type SurfaceGroup = { label: Group; total: number; items: StudioItem[] };
-export type SignaturePart =
+type SignaturePart =
   | { kind: "syntax"; text: string }
   | { kind: "type"; text: string; shape?: TypeShape };
 

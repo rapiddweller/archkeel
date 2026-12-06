@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const source = await readFile("src/archkeel/cli/assets/inspector/view-model.js", "utf8");
 const {
-  surface, surfaceCount, identity, unpublished, KIND_NOTE, sectionState, count, currentReply,
+  surface, surfaceCount, identity, unpublished, KIND_NOTE, sectionState, count,
   mapConnections, groupConnections,
 } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
 const item = { id: "x", name: "x", kind: "component", public_names: [
@@ -55,8 +55,6 @@ const reason = "Rust call resolution covers direct calls to local functions only
 assert.equal(sectionState({ ...state, reason }).label, "Unknown");
 assert.equal(count(null), "not measured: Target has no source verification");
 assert.equal(count(0), "0");
-assert.equal(currentReply(1, 2), false);
-assert.equal(currentReply(2, 2), true);
 const edge = { kind: "import", resolution: "resolved", origin: "observed_static" };
 const edges = [
   { ...edge, source: "x", target: "y" },
