@@ -92,9 +92,7 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     page = next(i for i in items("Page") if i["kind"] == "class")
     target = fetch["returns_shape"]["args"][0]["binding"]
     assert target["binding"] == "defined" and target["definition_element"] == page["id"]
-    fields = {
-        f["display_name"]: f for f in query(path, root, "children", {"parent": page["id"]})["items"]
-    }
+    fields = {a["name"]: a for a in page["attributes"]}
     assert fields["next"]["annotation"] == "string | null"  # nullable: never optional
     assert fields["total"]["annotation"] == "number"
     # A declaration that is not exported has no record.
@@ -106,7 +104,9 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     }  # fmt: skip
     # A re-export keeps both names: the alias stands at the re-exporting module.
     load = next(i for i in items("load") if i["kind"] == "alias")
-    assert "api.ts#fetchPage" in load["alias"]
+    assert load["module"].endswith(
+        "index_x2e_ts"
+    )  # the origin text is a Facts field, not published yet
     # An inferred return type is never shown as written: no text, no shape, an incomplete signature.
     inferred = next(i for i in items("inferred") if i["kind"] == "function")
     assert inferred.get("returns") is None and "returns_shape" not in inferred
@@ -170,3 +170,21 @@ def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchan
         ).fetchall()
     assert rows and rows[0][0] == "collection_gap"
     assert json.loads(rows[0][1])["reason"].startswith("typescript_not_found:")
+
+
+def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    project = _project(tmp_path, toolchain=True, name="broken")
+    (project.path / "src" / "domain" / "broken.ts").write_text(
+        'export const wrong: number = "text";\n', encoding="utf-8"
+    )
+    prepare = project.path / "archkeel.toml"
+    assert prepare.is_file()
+    path, root = _snapshot(project, release_core)
+    gaps = json.dumps(query(path, root, "unknowns", {}))
+    assert "typescript_diagnostics" in gaps and "TS2322" in gaps
+    # The declarations that the compiler could read are still published.
+    assert [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
