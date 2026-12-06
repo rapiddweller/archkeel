@@ -1,0 +1,329 @@
+{
+ "valid": {
+  "structural_errors": 0,
+  "semantic_errors": [],
+  "unknown": [
+   [
+    "UNKNOWN",
+    "S7",
+    "native/eval/.archkeel.json",
+    "verification.evaluate-verification.uml: shape part '(String, &UmlTarget)' is unsupported_form"
+   ],
+   [
+    "UNKNOWN",
+    "S7",
+    "native/eval/.archkeel.json",
+    "verification.decide-system.parts: shape part 'impl IntoIterator<Item = (Option<Conformity>, Option<Result<(), T>>)>' is unsupported_form"
+   ],
+   [
+    "UNKNOWN",
+    "S7",
+    "native/eval/.archkeel.json",
+    "verification.decide-system.returns: shape part 'T' is unsupported_form"
+   ],
+   [
+    "UNKNOWN",
+    "S7",
+    "native/eval/.archkeel.json",
+    "hygiene.contract-hygiene.namespace_and_sdk: shape part '(&str, &[String])' is unsupported_form"
+   ],
+   [
+    "UNKNOWN",
+    "S7",
+    "native/eval/.archkeel.json",
+    "hygiene.contract-hygiene.mounts_and_index: shape part '(&[InsideMount], Option<usize>)' is unsupported_form"
+   ],
+   [
+    "UNKNOWN",
+    "S7",
+    "native/eval/.archkeel.json",
+    "hygiene.contract-hygiene.documents: shape part '&[(String, String)]' is unsupported_form"
+   ]
+  ]
+ },
+ "structural": [
+  {
+   "id": "S01-stored-path",
+   "expected": "'path' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "[] Unevaluated properties are not allowed ('path' was unexpected)"
+  },
+  {
+   "id": "S02-stored-parent",
+   "expected": "'parent' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "[] Unevaluated properties are not allowed ('parent' was unexpected)"
+  },
+  {
+   "id": "S03-public-is-derived",
+   "expected": "'public' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "[] Unevaluated properties are not allowed ('public' was unexpected)"
+  },
+  {
+   "id": "S04-packages-are-derived",
+   "expected": "'packages' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "[] Unevaluated properties are not allowed ('packages' was unexpected)"
+  },
+  {
+   "id": "S05-decided-by-is-no-proof",
+   "expected": "'decided_by' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "[] Unevaluated properties are not allowed ('decided_by' was unexpected)"
+  },
+  {
+   "id": "S06-missing-id",
+   "expected": "'id' is a required property",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "[] 'id' is a required property"
+  },
+  {
+   "id": "S07-wrong-marker",
+   "expected": "'archkeel-contract-5' was expected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['schema'] 'archkeel-contract-5' was expected"
+  },
+  {
+   "id": "S08-id-not-a-slug",
+   "expected": "does not match",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['id'] 'Eval' does not match '^[a-z0-9][a-z0-9_-]*$'"
+  },
+  {
+   "id": "S09-rules-only-in-root",
+   "expected": "'rules' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "[] Unevaluated properties are not allowed ('rules' was unexpected)"
+  },
+  {
+   "id": "S10-interface-without-operation",
+   "expected": "should be non-empty",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['provides', 0, 'operations'] [] should be non-empty"
+  },
+  {
+   "id": "S11-type-written-as-text",
+   "expected": "'shape' is a required property",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['provides', 0, 'operations', 0, 'parameters', 0] Additional properties are not allowed ('type' was unexpected"
+  },
+  {
+   "id": "S12-shape-tag-not-in-facts",
+   "expected": "is not valid under any of the given schemas",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['provides', 0, 'operations', 0, 'parameters', 0, 'shape'] {'shape': 'tuple', 'text': '(A, B)'} is not valid u"
+  },
+  {
+   "id": "S13-own-error-list",
+   "expected": "'errors' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['provides', 0, 'operations', 0] Additional properties are not allowed ('errors' was unexpected)"
+  },
+  {
+   "id": "S14-binding-with-path",
+   "expected": "'path' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['provides', 0, 'operations', 0, 'binding'] Additional properties are not allowed ('path' was unexpected)"
+  },
+  {
+   "id": "S15-enumeration-with-fields",
+   "expected": "should not be valid",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['types', 7] {'id': 'conformity', 'name': 'Conformity', 'kind': 'enumeration', 'binding': {'language': 'rust',"
+  },
+  {
+   "id": "S16-opaque-with-values",
+   "expected": "should not be valid",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['types', 0] {'id': 'run-rows', 'name': 'RunRows', 'kind': 'opaque', 'binding': {'language': 'rust', 'qualifie"
+  },
+  {
+   "id": "S17-through-bare-name",
+   "expected": "does not match",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['requires', 0, 'through', 0] 'decide-run' does not match '^[a-z0-9][a-z0-9_-]*\\\\.[a-z0-9][a-z0-9_-]*$'"
+  },
+  {
+   "id": "S18-need-carries-a-grant-field",
+   "expected": "'through' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['required_interfaces', 0] Additional properties are not allowed ('through' was unexpected)"
+  },
+  {
+   "id": "S19-presentation-with-a-relation",
+   "expected": "'requires' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['presentation'] Additional properties are not allowed ('requires' was unexpected)"
+  },
+  {
+   "id": "S20-scan-root-escapes",
+   "expected": "does not match",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['scan', 'roots', 0] '../x' does not match '^(?!/)(?!.*\\\\.\\\\.)[A-Za-z0-9_./@-]+$'"
+  },
+  {
+   "id": "S21-rule-with-decided-by",
+   "expected": "'decided_by' was unexpected",
+   "structural_fails": true,
+   "for_stated_reason": true,
+   "first": "['rules', 0] Additional properties are not allowed ('decided_by' was unexpected)"
+  }
+ ],
+ "semantic": [
+  {
+   "id": "M01-duplicate-operation-id",
+   "expected": "S1",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S1"
+   ],
+   "first": "operation id 'evaluate-verification' repeats in interface 'verification'"
+  },
+  {
+   "id": "M02-through-names-no-operation",
+   "expected": "S3",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S3",
+    "S5"
+   ],
+   "first": "through 'verification.no-such-operation' names no operation that 'eval' declares"
+  },
+  {
+   "id": "M03-need-without-grant",
+   "expected": "S5",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S5"
+   ],
+   "first": "need of eval.rule-metadata has no grant (contradiction)"
+  },
+  {
+   "id": "M04-need-not-covered-by-through",
+   "expected": "S5",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S5"
+   ],
+   "first": "need of rule-metadata.shape is not covered by the grant through"
+  },
+  {
+   "id": "M05-need-names-no-operation",
+   "expected": "S4",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S4",
+    "S5"
+   ],
+   "first": "interface 'verification' has no operation 'no-such-operation'"
+  },
+  {
+   "id": "M06-shape-target-not-declared",
+   "expected": "S6",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S6"
+   ],
+   "first": "verification.evaluate-verification.models: 'native.archkeel_model.reason.Reason' resolves to 0 declared types"
+  },
+  {
+   "id": "M07-observed-id-in-a-shape",
+   "expected": "S7",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S7"
+   ],
+   "first": "verification.evaluate-verification.tree_hold: definition_id is an observed fact id"
+  },
+  {
+   "id": "M08-type-of-another-component-without-grant",
+   "expected": "S8",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S8"
+   ],
+   "first": "verification.evaluate-verification.models: names a type of 'model' without a grant"
+  },
+  {
+   "id": "M09-binding-outside-the-owner",
+   "expected": "S9",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S9"
+   ],
+   "first": "binding 'native.archkeel_core:evaluate_verification' is outside the identity 'native.archkeel_eval' derived fr"
+  },
+  {
+   "id": "M10-requires-unknown-component",
+   "expected": "S2",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S2"
+   ],
+   "first": "requires unknown component 'nosuch'"
+  },
+  {
+   "id": "M11-self-require",
+   "expected": "S2",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S2"
+   ],
+   "first": "component 'eval' requires itself"
+  },
+  {
+   "id": "M12-position-of-unknown-component",
+   "expected": "S10",
+   "structural_passes": true,
+   "semantic_fails": true,
+   "for_stated_reason": true,
+   "codes": [
+    "S10"
+   ],
+   "first": "position of unknown component 'ghost'"
+  }
+ ]
+}

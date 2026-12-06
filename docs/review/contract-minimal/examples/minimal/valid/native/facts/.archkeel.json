@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "facts",
+  "responsibilities": [
+    "Define the typed facts once."
+  ],
+  "types": [
+    {
+      "id": "facts",
+      "name": "Facts",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_facts.envelope.Facts"
+      }
+    }
+  ]
+}

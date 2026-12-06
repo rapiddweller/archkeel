@@ -1,4 +1,6 @@
-# OWNERSHIP: rule A applied to our real repository
+# OWNERSHIP: rule A applied to our real repository (revised)
+
+Revision note: decision 1 of the owner removes my earlier recommendation of a checked file mapping (option O3): it would be a permanent second ownership mechanism. Section 7 now states facts and leaves the decision to the owner. Section 8 is a reference model of rule A run on the real files (`evidence/scripts/ownership_example.py`).
 
 Repository: `archkeel-integration`, commit `a2deb2e0b` (`lead/react-studio-int`). Nothing in the repository was changed.
 Tags: **FACT** = file:line or command output. **HYPOTHESIS** = my reading. **NOT VERIFIED** = not proven.
@@ -11,7 +13,7 @@ Scripts: `scripts/flatmap2.py`, `scripts/crate_parts.py` (read-only; they print 
 2. FACT: A flat component binds to code by **module names** (`packages`, `exact_modules`), not by directory (`native/model/src/ownership.rs:29-35`, `claims`).
 3. FACT: Only **17 of 120** components are one directory subtree. The other 103 are file sets inside flat folders.
    Native 14 of 75 (9 whole crates + 5 sub-folders), studio 3 of 15, shell 0 of 25, browser 0 of 5.
-4. HYPOTHESIS: Rule A (the directory decides) fits crate-level components. It does **not** fit the 61 sub-crate parts of `native/` unless the files move into folders, or the contract keeps a file-set binding for them.
+4. HYPOTHESIS: Rule A (the directory decides) fits crate-level components. It does **not** fit the 61 sub-crate parts of `native/` unless the files move into folders (option O2). I propose no mapping; the owner decides (section 7).
    This is the main decision for the owner (see section 7).
 
 ## 2. The tree under rule A (compact)
@@ -35,7 +37,7 @@ repo root (4117 tracked files)
      docs 1140 · tests 893 · fixtures 740 · schema 88 · tools 63 · .github 10 · .archkeel 7 · skills 5 · root-level files 16
 ```
 
-Counts (FACT, `git ls-files`, script in this folder): owned **1155**, UNASSIGNED **2962**, total 4117.
+Counts (FACT, `git ls-files`, `evidence/ownership-example.json`; scope = the scan roots `native`, `src/archkeel`, `studio/src`): owned **1148**, UNASSIGNED **2969**, total 4117. (The earlier 1155 counted the 7 files of `studio/` outside `studio/src` as owned.)
 
 | Owner | Tracked files | Source files (`.rs .py .ts .tsx .js .css`) |
 |---|---|---|
@@ -115,17 +117,45 @@ Measured, not guessed:
 - Test code beside production code.
 - Anything whose module path comes from `#[path]` or a re-export.
 
-## 7. What the owner must decide
+## 7. Examination of the flat parts, and the decision that is left open
 
-| Option | Meaning | Cost | Risk |
+Decision 1: directories are the target boundaries; copy no flat component; add no permanent second ownership mechanism. So I examined what the flat parts are before judging them (FACT: `scripts/crate_parts.py`, flat contract `requires`).
+
+| Question | Answer | Count |
+|---|---|---|
+| Parts inside the 8 multi-part crates | 66 | |
+| Of them, required from **another crate** | 17 (crate roots, entry points, and `eval-decide`, `eval-violation`, `model-*`, `report-ruling`, `report-check` by name) | 17 of 66 |
+| Of them, used **only inside** their crate | internal structure, not an interface of the crate | 49 of 66 |
+| What the outside grants into parts mean | Grants follow the module that **defines** a name, so a consumer of a re-exported type needs a grant to a private part. For Eval: 5 of 14 grants point into `eval-decide` and `eval-violation`. In the target they disappear: a consumer is granted the crate and its interface (INTERFACE-INVENTORY.md). | 5 |
+| What the 49 internal parts give today | layering inside a crate: `complete_requires`, `no_component_cycles` at module level, `interface_boundary` between parts | the checks that must **not** be removed |
+
+So: the crate (a directory with `Cargo.toml`) is the real boundary where responsibility and interface meet. The internal parts are structure. A folder can express a part only if its files sit in one folder: 5 of the 66 do (`py-declare`, `py-survey`, `py-unparse`, `py-tree`, `ts-tree`). The other 61 are file sets inside one flat `src/` folder, and a Rust file name does not give its module (`#[path]`).
+
+What a folder cannot express (and I propose no mapping for it): 61 native parts, 25 shell parts, 12 of 15 Studio parts, 5 browser parts, test files beside production code.
+
+| Option | Effect | Cost | Risk |
 |---|---|---|---|
-| **O1** Crate-level components only | 17 directory components. Sub-crate parts stop being components (they stay only as `scan` measuring or as UML groups) | 66 parts lose their checks (`complete_requires` between parts, `interface_boundary`, layers) | Loses the strongest self-check inside a crate. HYPOTHESIS: the largest quality loss. |
-| **O2** Move files so a folder = a part | 61 native + 25 shell + ... folders. Rust: `mod` plus `#[path]` rewrite | Large code change; many moves | Churn; breaks blame. AGENTS.md "split a file only at a responsibility seam" still fine. |
-| **O3** Directory for the hierarchy, file-set binding stays as an explicit mapping where needed | Rule A as the default. A component may add a derived binding list (`modules`) when the directory cannot express it | Small grammar; the mapping stays but only where proven needed | Two ways to bind; need a check that the mapping lies inside the component directory |
+| **O1** crate level only | 17 directory components for `native/` | the 49 internal checks above leave the contract | breaks the rule "do not remove existing architecture checks", unless the flat contract keeps them until a replacement exists |
+| **O2** move files so a folder is a part | rule A everywhere | many moves and `mod`/`#[path]` rewrites in `native/` | churn; changes production code for a contract reason |
 
-Recommendation (HYPOTHESIS, owner decides): **O3**. It keeps rule A for the hierarchy and ownership. It keeps the 66 parts. The explicit mapping is limited to parts that cannot be a folder, and Core checks that every mapped file lies below the component directory. Without O3, rule A removes more checks than the owner intends.
+I recommend neither. The owner decides. Until then the flat contract stays productive for the 66 internal parts (AD-3247: the old grammar leaves use only after a proved cutover).
 
-## 8. Not verified
+## 8. Rule A run on the real files (valid case and violations)
+
+`evidence/scripts/ownership_example.py` is a reference model (not product code). It uses 21 components: the root, `src/archkeel`, `studio`, 17 crates and `native/report/assets`.
+
+| Check | Result |
+|---|---|
+| Valid: files inside the scan roots with an owner | 1148 of 1148 (0 unassigned inside the area) |
+| Valid: files outside every scan root | 2969 UNASSIGNED (docs 1140, tests 893, fixtures 740, schema 88, tools 63, `.github` 10, `.archkeel` 7, `studio` 7, skills 5, root files 16) |
+| Valid: child limits parent | `native/report` owns 92 files, its child `native/report/assets` owns 36. Without the child node, `native/report` owns 128: the 36 files move to the parent. |
+| Valid: identity from metadata | Rust 17 of 17 (`Cargo.toml` name, `crates.rs:296`); Python 1 of 1 (`src/archkeel` equals `pyproject.toml` `project.name`) |
+| **Violation V1** identity not derivable | `studio`: `studio/package.json` has no `name`. Result: UNKNOWN for the identity, never PASS. 1 of 21. |
+| **Violation V2** binding outside the owner | a binding `native.archkeel_core:…` inside the node of `eval` fails semantic check S9 (`examples/minimal/violations/M09-binding-outside-the-owner`) |
+| Violation V3 (Core, today) | a symlinked component folder is not seen (`evidence/battery6.out` T5); a symlinked node file is refused `unsafe_path` (T3, T4) |
+| Gap G1 (Core, today) | two components with the same `scan.roots` are accepted (T8). `scan.roots` stays a measuring area; no ownership check reads it. |
+
+## 9. Not verified
 
 - NOT VERIFIED: how Core would assign a module to a component under rule A. No such code exists (`NODE` parsing sets `packages` and `exact_modules` empty: `native/contract/src/node_parse.rs:50-51`).
 - NOT VERIFIED: my regex `mod` walk is approximate (10 production files not reached, e.g. `native/python/src/lib.rs`, `native/dart/src/lib.rs`, `native/facts/src/schema.rs`). The numbers per part may be off by a few files. The total of 599 modules matches the passing self-check.

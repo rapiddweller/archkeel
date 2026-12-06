@@ -1,4 +1,6 @@
-# AUTHORIZATION: can the existing Git review carry decision D?
+# AUTHORIZATION: can the protected Git review carry decision 3? (revised)
+
+Revision: this file describes what must hold. It **sets nothing** and changes no repository setting. Owner credentials and the trusted Gate must stay outside agent control (owner decision 3). The earlier text that said what "the owner sets" is now the table in section 5a.
 
 REVIEW ONLY. Review artifact, not for merge.
 Decision D (owner): an agent may design and edit contracts but must not authorize its own change. Authorization binds to a concrete contract **revision** and to an independently provable human decision. A `decided_by: architect` string is no proof. No new identity framework.
@@ -64,12 +66,29 @@ Two approvals, kept apart (the owner asked for this):
 
 Rules (HYPOTHESIS, to build):
 
-1. **The agent edits, never approves.** The typed writer (section 6) writes to a working tree on a branch. It writes no approval field. The grammar has no `decided_by` and no `approved_by` (CONTRACT-MINIMAL.md, N06, N30).
+1. **The agent edits, never approves.** The typed writer (section 6) writes to a working tree on a branch. It writes no approval field. The grammar has no `decided_by` and no `approved_by` (CONTRACT-MINIMAL.md, violations S05 and S21).
 2. **Authorization = presence on the protected base branch.** Core receives the contract bytes of the **base commit** (`git show <base>:<path>` for each node) next to the head. A grant, rule or window entry that also exists in the base revision counts as authorized. One that exists only in the head is "proposed": shown, not applied. A widened entry (changed digest) is proposed again. AD-1810 names this comparison ("M3.3 will show new and widened approvals against the trusted base") but nobody built it.
-3. **The human gate is repository settings**, set by the owner (no code): required reviews ≥ 1, `CODEOWNERS` for `**/.archkeel.json` (and the schema), `require_code_owner_review`, `dismiss_stale_reviews_on_push`, `require_last_push_approval`, `enforce_admins`, no bypass actors, and the same protection for `release/*` branches. Optional: required signatures.
+3. **The human gate is the protected Git review.** The conditions that must hold are in section 5a. This review sets none of them.
 4. **A window approval is rejected unless** (a) the entry exists in the base revision, (b) the entry digest matches its content, (c) the observed witness equals the reviewed witness. Today only (b) and (c) exist as codes (`DigestChanged`, `WitnessChanged`); the new code replaces `HumanAuthorizationMissing` when (a) holds.
 5. **Contract approval (A) never approves a window (B).** A window entry has its own digest and its own premise. A change of a grant does not apply any window.
 6. **No new identity framework.** The only identity is the GitHub account that the repository settings already know.
+
+## 5a. What must hold (conditions; nothing is set here)
+
+State = measured on 2026-12-06 with `gh api` (read only) and from the repository files.
+
+| # | Condition | State today |
+|---|---|---|
+| C1 | The review credential belongs to a person. No agent session holds it or can use it. | NOT VERIFIED. An operating rule of the owner; the repository cannot prove it. |
+| C2 | A change to any `.archkeel.json` (and to the schema and the Gate) needs an approving review from a code owner. | **No.** `required_approving_review_count: 0`; `require_code_owner_review: false`; no `CODEOWNERS` file. |
+| C3 | An approval counts only for the exact head commit; a push dismisses it; the approver is not the last pusher. | **No.** `dismiss_stale_reviews_on_push: false`; `require_last_push_approval: false`. |
+| C4 | No actor bypasses the rule, including administrators. | **Partly.** The ruleset has no bypass actors; classic protection has `enforce_admins: false`. |
+| C5 | The **Gate** that compares base and head and decides runs from the protected base, with credentials that no agent can read. A PR cannot change the Gate that judges it. | **No.** Hypothesis: `pr-gate.yml` runs on `pull_request`, so a PR can change its own workflow; `AGENTS.md` and AD-1251 ask the owner to approve a new workflow file in the PR text only. NOT VERIFIED by experiment. |
+| C6 | The decision binds to the exact contract revision: the Gate recomputes `revision.digest` of the head, and compares the entries with the base. | Digest exists (Core). Comparison: **not built**. |
+| C7 | The protection also covers every branch that carries a contract (`release/*`). | **No.** `release/5.0` is not protected. |
+| C8 | (Optional) signed commits. They prove a key, not a person. | Off (`required_signatures: false`). |
+
+If C1, C2, C3, C5 and C6 hold, then "an entry exists in the contract at the protected base" is evidence of a human decision on that revision. If one fails, the evidence is missing and Eval keeps `HumanAuthorizationMissing`, which is UNKNOWN, never PASS.
 
 What this design **proves**: the entry reached the protected branch through the configured review gate, in a commit whose contract digest Core can recompute.
 What it **does not prove**: that a person (not an agent with the person's token) clicked approve; the quality of the review; anything for a branch without protection. The last is today's state of `release/5.0`.
@@ -88,7 +107,7 @@ AD-3207: Studio sends a typed request with the **expected revision**; the same o
 | 6 | Write only what the typed model can serialize without changing the document (presence of `null`, `[]`, absent). Refuse the rest. | AD-3403, AD-3404: `serialize_node` writes only some rules and no non-null `declarations` |
 | 7 | Bound the size and number of files with the same limits as the reader (1,024 files, 64 MiB). | `core/src/provenance.rs`, `contract.rs:17-21` |
 | 8 | Validate the result with the same Core checks before replacing (structural and semantic). A draft may carry warnings; an admitted contract may not. | CONTRACT-MINIMAL.md S5 |
-| 9 | Write no approval, no `decided_by`, no timestamp. | grammar (N06, N30) |
+| 9 | Write no approval, no `decided_by`, no timestamp. | grammar (violations S05, S21) |
 
 **Claims this design does not make** (no evidence):
 - Atomicity against a **foreign process** (an editor, `git checkout`, a script). The lock covers cooperating writers only. Between the second revision check and the `rename` a foreign write can still land (time-of-check to time-of-use). After the write the writer re-reads the revision and reports a mismatch; it cannot prevent the overwrite.

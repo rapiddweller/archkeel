@@ -1,0 +1,519 @@
+{
+ "edges": {
+  "archkeel-core": [
+   "dev",
+   "normal"
+  ],
+  "archkeel-report": [
+   "normal"
+  ]
+ },
+ "eval_root_public": {
+  "ApprovalRejection": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [],
+   "test_only_consumers": []
+  },
+  "Cited": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Conformity": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "decide_system"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "core",
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "ConstructViolation": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "CycleStep": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Cyclic": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Decision": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Direction": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [],
+   "test_only_consumers": []
+  },
+  "Evaluated": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "decide_run"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "EvidenceOrigin": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Inventory": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Layered": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Outcome": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "evaluate",
+    "evaluate_tree"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "OversizedFile": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [],
+   "test_only_consumers": []
+  },
+  "Published": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "RejectedApproval": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "RulePremise": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "RuleResult": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "RunGap": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "decide_run"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [],
+   "test_only_consumers": []
+  },
+  "RunOutcome": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "RunPass": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "RunRows": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "decide_run",
+    "evaluate_verification"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": []
+  },
+  "RunScope": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "RuntimeLoad": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "ScopeComplete": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [],
+   "test_only_consumers": []
+  },
+  "Shape": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "shape"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "SystemOutcome": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "decide_system"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [],
+   "test_only_consumers": []
+  },
+  "UmlDiff": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "UmlOutcome": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "UmlResult": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "Verdict": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": [
+    "core"
+   ]
+  },
+  "Violation": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "WindowApprovals": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "WindowDecision": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "WindowKind": {
+   "class": "type",
+   "gate": "",
+   "in_signature": [
+    "rule_window_kinds"
+   ],
+   "reachable_from_signature": true,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": []
+  },
+  "construct_assessment_count": {
+   "class": "fn",
+   "gate": "feature test-rule-count",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [],
+   "test_only_consumers": [
+    "core"
+   ]
+  },
+  "contract_hygiene": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": []
+  },
+  "decide_reach": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": []
+  },
+  "decide_run": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": [
+    "report"
+   ]
+  },
+  "decide_system": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": []
+  },
+  "evaluate": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [],
+   "test_only_consumers": [
+    "core",
+    "report"
+   ]
+  },
+  "evaluate_tree": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [],
+   "test_only_consumers": []
+  },
+  "evaluate_verification": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": [
+    "report"
+   ]
+  },
+  "rule_execution_count": {
+   "class": "fn",
+   "gate": "feature test-rule-count",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [],
+   "test_only_consumers": [
+    "core"
+   ]
+  },
+  "rule_execution_counts": {
+   "class": "fn",
+   "gate": "feature test-rule-count",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [],
+   "test_only_consumers": [
+    "core"
+   ]
+  },
+  "rule_window_kinds": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": []
+  },
+  "shape": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "report"
+   ],
+   "test_only_consumers": []
+  },
+  "static_serving": {
+   "class": "fn",
+   "gate": "",
+   "in_signature": [],
+   "reachable_from_signature": false,
+   "prod_consumers": [
+    "core"
+   ],
+   "test_only_consumers": [
+    "report"
+   ]
+  }
+ },
+ "signatures": {
+  "contract_hygiene": "pub fn contract_hygiene( contract: &Contract, (namespace, sdk): (&str, &[String]), tree: Option<&ModelTree>, (mounts, index): (&[InsideMount], Option<usize>), documents: Option<&[(String, String)]>, compares_baseline: bool, ) -> HygieneRows",
+  "decide_reach": "pub fn decide_reach(contract: &Contract, facts: &Facts, settings: &Settings) -> TrojanHorses",
+  "static_serving": "pub fn static_serving(contract: &Contract) -> Option<&str>",
+  "decide_run": "pub fn decide_run<'m>( rows: RunRows<'m>, models: Result<&ModelTree, &Reason>, contract_gap: bool, named_checks: &BTreeMap<String, Reason>, test_scope: Option<&Reason>, ) -> Result<Evaluated<'m>, Option<RunGap>>",
+  "decide_system": "pub fn decide_system<T>( parts: impl IntoIterator<Item = (Option<Conformity>, Option<Result<(), T>>)>, ) -> SystemOutcome<T>",
+  "shape": "pub fn shape(contract: &Contract, rule: &Rule) -> Shape",
+  "rule_window_kinds": "pub fn rule_window_kinds(kind: RuleKind) -> Vec<WindowKind>",
+  "evaluate": "pub fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome>",
+  "evaluate_verification": "pub fn evaluate_verification<'m>( models: Result<&'m ModelTree, &Reason>, tree_hold: Option<&Reason>, test_scope: Option<&Reason>, uml: Option<(String, &UmlTarget)>, fixed: Option<&FixedRuntimeLoadRule>, ) -> RunRows<'m>",
+  "evaluate_tree": "pub fn evaluate_tree(tree: &ModelTree) -> Vec<Outcome>"
+ }
+}

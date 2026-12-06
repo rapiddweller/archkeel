@@ -1,0 +1,9 @@
+defs removed: TypeRef, builtin
+defs added:   CodeBinding, FactId, Family, TypeShape, Unproven, Unreadable
+defs changed: Binding, ChildNode, Common, DataType, Field, Grant, Interface, Need, Operation, Parameter, Presentation, RootNode, Rule, Scan, operationRef
+semantic rules: old 11, new 10
+  Binding: properties -['language', 'qualified_name'] +[]
+  DataType: properties -['exposed'] +[]
+  Field: properties -['type'] +['shape']
+  Operation: properties -['errors'] +[]
+  Parameter: properties -['type'] +['shape']

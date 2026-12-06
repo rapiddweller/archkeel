@@ -1,0 +1,54 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "model",
+  "responsibilities": [
+    "Assign ownership and derive the observed topology."
+  ],
+  "types": [
+    {
+      "id": "model-tree",
+      "name": "ModelTree",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_model.tree.ModelTree"
+      }
+    },
+    {
+      "id": "reason",
+      "name": "Reason",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_model.reason.Reason"
+      }
+    },
+    {
+      "id": "uml-target",
+      "name": "UmlTarget",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_model.uml.UmlTarget"
+      }
+    },
+    {
+      "id": "settings",
+      "name": "Settings",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_model.settings.Settings"
+      }
+    },
+    {
+      "id": "trojan-horses",
+      "name": "TrojanHorses",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_model.door_reach.TrojanHorses"
+      }
+    }
+  ]
+}

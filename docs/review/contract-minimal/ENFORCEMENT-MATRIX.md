@@ -1,4 +1,6 @@
-# ENFORCEMENT-MATRIX: what the code does with each contract property
+# ENFORCEMENT-MATRIX: what the code does with each contract property (revised)
+
+Revision: type rows now follow the FACTS `TypeShape` (decision 2); two rows added (type semantics, binding to code); the change list names the new dependency edge and the shape comparison. The core finding is unchanged and still holds at the head of this file. Labels: [today] / [approved] / [proposal].
 
 REVIEW ONLY. Review artifact, not for merge.
 Method: code reading (`grep` of non-test Rust under `native/{contract,core,model,eval,report}/src`, Python and TypeScript under `src/archkeel` and `studio/src`) and commands run with the prebuilt Core. Not from documents. File:line refer to integration commit `a2deb2e0b`.
@@ -34,11 +36,13 @@ Legend: ✓ yes, ✗ no, ◐ partly (see note), n.a. not applicable. "Tree" = di
 | **Provided interface** (`public`, UML interface, `publishes`) | ✓ | ✓ name form (`component.rs:123-127`) | ✗ `public` vs UML operation not matched (S2, S3) | Flat ✓ `interface_boundary`, `unused_public`, lifecycle | Flat ◐ publication facts come from the collector. NOT VERIFIED that Model reads `public` | ✓ flat | ✓ | Tree: Eval ✗ |
 | **Required interface** | **✗ key refused** (`node fields mismatch`) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | [A] approved, not built |
 | **Operations** (UML `method`) | ✓ root only | ✓ entity shape | ◐ parent must exist, classifier parent (`graph_check.rs:167`); not forced to an interface (U10) | ◐ Eval compares **declared UML of a flat contract** with source (`uml.rs`, `uml_assessment.rs`; `contract.rs:212,268`). Tree ✗ | ◐ same | ✗ (real contracts declare no UML) | ✓ | The real flat contracts have no `declarations.uml` (only premises). So no UML check runs in the gate. |
-| **Parameters** | ✓ as text annotation | ✓ shape | ✗ type text is not resolved | ◐ UML comparison (flat) | ◐ | ✗ | ✓ text | proposal: `TypeRef` |
-| **Return types** | ✓ as text | ✓ | ✗ | ◐ | ◐ | ✗ | ✓ | |
-| **Errors** | ✗ no field | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | [N] |
-| **Data types** (UML class/enum) | ✓ root only | ✓ | ◐ ids resolve | ◐ flat UML | ◐ | ✗ | ✓ | |
-| **Fields** (UML attribute) | ✓ | ✓ | ✗ | ◐ | ◐ | ✗ | ✓ | |
+| **Parameters** | [today] text annotation in a UML entity (root only). [proposal] `parameters[{name, shape}]`: key refused by Core | [proposal] schema (generated `TypeShape`) | [proposal] S6 target resolves, S7 no `definition_id`, S8 grant | ✗ | ✗ | ✗ | ✓ as text | FACTS holds the **observed** shape (`Parameter.shape`); nothing compares it with a declared one |
+| **Return types** | same, `returns` | same | same | ✗ | ✗ | ✗ | ✓ as text | `returns_error_index` already marks a declared error in FACTS |
+| **Errors** | [proposal] no field: the error is argument 1 of a `Result` return shape | schema rejects an `errors` key (S13) | n.a. | ✗ | ✗ | ✗ | ✗ | no operation needs a second list (3 Eval functions use `Result`) |
+| **Data types** (`types[]`) | [proposal] key refused by Core | schema (kind conditions) | S1, S6 | ✗ | ✗ | ✗ | ✗ | `Conformity` needs `values`; 7 other Eval types are opaque |
+| **Fields** (`record.fields`) | [proposal] only where a consumer reads them | schema | S6 | ✗ | ✗ | ✗ | ✗ | 0 records in the Eval example |
+| **Type semantics** (optional, `Result` error, cardinality) | carried by the `TypeShape` [proposal] | schema (shape tags) | S7: an unproven part is UNKNOWN | ✗ for a tree | ✗ | ✗ | ✗ | Rust shapes carry `Option`, `Result`, `Vec` as `Applied`; slices lose cardinality; tuples, `impl Trait` are unsupported (INTERFACE-INVENTORY.md 1.3) |
+| **Binding to code** (`binding.qualified_name`) | [today] on UML entities (root only). [proposal] on operations and types | schema (pattern) | S9: inside the identity of the owning directory | ✗ | ✗ (ownership is flat) | ✗ | ✓ | the only link from design to code; no path |
 | **Allowed dependencies** `requires` | ✓ | ✓ | ✓ target exists, not self; cycles, ancestors, duplicates accepted (S21-S23) | Flat ✓ `complete_requires`, direction, cycles (`requires.rs`, `direction.rs`). Tree ✗ | Flat ✓ observed edges | ✓ flat | ✓ | |
 | **Allowed operations** `through` | ✓ | ✓ non-blank, unique | **✗ resolves to nothing** (S4, T9: `completed`) | Flat ◐ reads `through` as module / `module:Name` ports (`requires.rs:29,48`). Tree ✗ | ✗ | ◐ flat only (8 of 353 `requires` use it) | ✓ matches last dot segment (`declared-interface.ts:138-160`) | Two meanings of one word: flat = module port, tree = free text |
 | **Architecture rules** `rules` | ✓ root only | ✓ | ✓ component names resolve (`directory_tree.rs:227`) | Flat ✓ all rules. Tree ✗ | Flat ✓ | ✓ flat (31 rules in native) | ✓ | |
@@ -60,11 +64,12 @@ HYPOTHESIS (design, not built; each step cites the code that blocks it today):
 | 4 | **Need versus grant**: report a `required_interfaces` entry without a matching `requires` grant. Draft: visible. Admitted contract: refusal. | key not parsed (`node fields mismatch`) | decision B |
 | 5 | **Semantic checks S1 to S11** in Core (`contract.schema.json` `x-semantic`). | JSON Schema cannot state them (SCHEMA-AUTHORITY.md) | trust in the tree |
 | 6 | **Gate**: point the four self-check parts at the tree, or add the tree beside the flat files until the move is complete. 120 flat components map to directories only partly (17 of 120): OWNERSHIP.md. | `architecture-system.json` parts name flat contracts | merge gate |
+| 6b | **Type shapes**: let the contract grammar hold the FACTS `TypeShape`, then compare a declared shape with the observed one (Rust signature facts exist with compiler evidence, `tools/rustc-facts/src/written_visit.rs`). Finish `NATIVE-PUBLIC-HAS-A-USER` for types by reach. | `native/contract` has **no dependency on `archkeel-facts`** and its doc states why (`contract/src/lib.rs:10`). A new edge needs a `requires` entry and the owner's decision. **I changed no Rust.** | decision 2, type rows |
 | 7 | **Presentation** stays a Core-parsed, Model- and Eval-ignored field. A test must prove that changing `presentation` changes no verdict. | not built | decision B |
 | 8 | **Revision binding** for authorization (Git tree hash of the contract tree). | not built | decision D (AUTHORIZATION.md) |
 
 Order that keeps each step provable: 1 (loader, behind the same output) → 2 (ownership; compare with the flat result on the real repo: every module must have the same owner at crate level) → 3 → 4, 5 → 6 → 7, 8.
-Risk (HYPOTHESIS): step 2 is the hard one. It needs a decision on option O1, O2 or O3 (OWNERSHIP.md section 7). Without it, 61 of 75 native components have no directory.
+Risk (HYPOTHESIS): step 2 is the hard one. It needs the owner's decision on option O1 or O2 (OWNERSHIP.md section 7). Without it, 61 of 75 native components have no directory. No mapping is proposed.
 
 ## 4. How to read the matrix
 

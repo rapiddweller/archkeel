@@ -1,0 +1,776 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "eval",
+  "responsibilities": [
+    "Decide the verdict of each rule of a model."
+  ],
+  "forbidden_responsibilities": [
+    "Reconstruct source facts."
+  ],
+  "provides": [
+    {
+      "id": "verification",
+      "name": "Verification",
+      "operations": [
+        {
+          "id": "evaluate-verification",
+          "name": "evaluate_verification",
+          "parameters": [
+            {
+              "name": "models",
+              "shape": {
+                "shape": "applied",
+                "text": "Result<&'m ModelTree, &Reason>",
+                "head": {
+                  "shape": "named",
+                  "text": "Result",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::result::Result"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&'m ModelTree",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.tree.ModelTree"
+                    }
+                  },
+                  {
+                    "shape": "named",
+                    "text": "&Reason",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.reason.Reason"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "tree_hold",
+              "shape": {
+                "shape": "applied",
+                "text": "Option<&Reason>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&Reason",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.reason.Reason"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "test_scope",
+              "shape": {
+                "shape": "applied",
+                "text": "Option<&Reason>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&Reason",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.reason.Reason"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "uml",
+              "shape": {
+                "shape": "applied",
+                "text": "Option<(String, &UmlTarget)>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "(String, &UmlTarget)",
+                    "binding": {
+                      "binding": "unproven",
+                      "cause": "unsupported_form"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "fixed",
+              "shape": {
+                "shape": "applied",
+                "text": "Option<&FixedRuntimeLoadRule>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&FixedRuntimeLoadRule",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_contract.fixed_runtime_load.FixedRuntimeLoadRule"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "returns": {
+            "shape": "named",
+            "text": "RunRows<'m>",
+            "binding": {
+              "binding": "defined",
+              "target": "native.archkeel_eval.run.RunRows"
+            }
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:evaluate_verification"
+          }
+        },
+        {
+          "id": "decide-run",
+          "name": "decide_run",
+          "parameters": [
+            {
+              "name": "rows",
+              "shape": {
+                "shape": "named",
+                "text": "RunRows<'m>",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_eval.run.RunRows"
+                }
+              }
+            },
+            {
+              "name": "models",
+              "shape": {
+                "shape": "applied",
+                "text": "Result<&ModelTree, &Reason>",
+                "head": {
+                  "shape": "named",
+                  "text": "Result",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::result::Result"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&ModelTree",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.tree.ModelTree"
+                    }
+                  },
+                  {
+                    "shape": "named",
+                    "text": "&Reason",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.reason.Reason"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "contract_gap",
+              "shape": {
+                "shape": "named",
+                "text": "bool",
+                "binding": {
+                  "binding": "builtin",
+                  "target": "bool"
+                }
+              }
+            },
+            {
+              "name": "named_checks",
+              "shape": {
+                "shape": "applied",
+                "text": "&BTreeMap<String, Reason>",
+                "head": {
+                  "shape": "named",
+                  "text": "BTreeMap",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "alloc::collections::btree::map::BTreeMap"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "String",
+                    "binding": {
+                      "binding": "imported",
+                      "target": "alloc::string::String"
+                    }
+                  },
+                  {
+                    "shape": "named",
+                    "text": "Reason",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.reason.Reason"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "test_scope",
+              "shape": {
+                "shape": "applied",
+                "text": "Option<&Reason>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&Reason",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.reason.Reason"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "returns": {
+            "shape": "applied",
+            "text": "Result<Evaluated<'m>, Option<RunGap>>",
+            "head": {
+              "shape": "named",
+              "text": "Result",
+              "binding": {
+                "binding": "imported",
+                "target": "core::result::Result"
+              }
+            },
+            "args": [
+              {
+                "shape": "named",
+                "text": "Evaluated<'m>",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_eval.run.Evaluated"
+                }
+              },
+              {
+                "shape": "applied",
+                "text": "Option<RunGap>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "RunGap",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_eval.run_proof.RunGap"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:decide_run"
+          }
+        },
+        {
+          "id": "decide-system",
+          "name": "decide_system",
+          "parameters": [
+            {
+              "name": "parts",
+              "shape": {
+                "shape": "named",
+                "text": "impl IntoIterator<Item = (Option<Conformity>, Option<Result<(), T>>)>",
+                "binding": {
+                  "binding": "unproven",
+                  "cause": "unsupported_form"
+                }
+              }
+            }
+          ],
+          "returns": {
+            "shape": "applied",
+            "text": "SystemOutcome<T>",
+            "head": {
+              "shape": "named",
+              "text": "SystemOutcome",
+              "binding": {
+                "binding": "defined",
+                "target": "native.archkeel_eval.run.SystemOutcome"
+              }
+            },
+            "args": [
+              {
+                "shape": "named",
+                "text": "T",
+                "binding": {
+                  "binding": "unproven",
+                  "cause": "unsupported_form"
+                }
+              }
+            ]
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:decide_system"
+          }
+        }
+      ]
+    },
+    {
+      "id": "premises",
+      "name": "Premises",
+      "operations": [
+        {
+          "id": "decide-reach",
+          "name": "decide_reach",
+          "parameters": [
+            {
+              "name": "contract",
+              "shape": {
+                "shape": "named",
+                "text": "&Contract",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_contract.document.Contract"
+                }
+              }
+            },
+            {
+              "name": "facts",
+              "shape": {
+                "shape": "named",
+                "text": "&Facts",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_facts.envelope.Facts"
+                }
+              }
+            },
+            {
+              "name": "settings",
+              "shape": {
+                "shape": "named",
+                "text": "&Settings",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_model.settings.Settings"
+                }
+              }
+            }
+          ],
+          "returns": {
+            "shape": "named",
+            "text": "TrojanHorses",
+            "binding": {
+              "binding": "defined",
+              "target": "native.archkeel_model.door_reach.TrojanHorses"
+            }
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:decide_reach"
+          }
+        },
+        {
+          "id": "static-serving",
+          "name": "static_serving",
+          "parameters": [
+            {
+              "name": "contract",
+              "shape": {
+                "shape": "named",
+                "text": "&Contract",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_contract.document.Contract"
+                }
+              }
+            }
+          ],
+          "returns": {
+            "shape": "applied",
+            "text": "Option<&str>",
+            "head": {
+              "shape": "named",
+              "text": "Option",
+              "binding": {
+                "binding": "imported",
+                "target": "core::option::Option"
+              }
+            },
+            "args": [
+              {
+                "shape": "named",
+                "text": "&str",
+                "binding": {
+                  "binding": "builtin",
+                  "target": "str"
+                }
+              }
+            ]
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:static_serving"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hygiene",
+      "name": "Hygiene",
+      "operations": [
+        {
+          "id": "contract-hygiene",
+          "name": "contract_hygiene",
+          "parameters": [
+            {
+              "name": "contract",
+              "shape": {
+                "shape": "named",
+                "text": "&Contract",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_contract.document.Contract"
+                }
+              }
+            },
+            {
+              "name": "namespace_and_sdk",
+              "shape": {
+                "shape": "named",
+                "text": "(&str, &[String])",
+                "binding": {
+                  "binding": "unproven",
+                  "cause": "unsupported_form"
+                }
+              }
+            },
+            {
+              "name": "tree",
+              "shape": {
+                "shape": "applied",
+                "text": "Option<&ModelTree>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&ModelTree",
+                    "binding": {
+                      "binding": "defined",
+                      "target": "native.archkeel_model.tree.ModelTree"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "mounts_and_index",
+              "shape": {
+                "shape": "named",
+                "text": "(&[InsideMount], Option<usize>)",
+                "binding": {
+                  "binding": "unproven",
+                  "cause": "unsupported_form"
+                }
+              }
+            },
+            {
+              "name": "documents",
+              "shape": {
+                "shape": "applied",
+                "text": "Option<&[(String, String)]>",
+                "head": {
+                  "shape": "named",
+                  "text": "Option",
+                  "binding": {
+                    "binding": "imported",
+                    "target": "core::option::Option"
+                  }
+                },
+                "args": [
+                  {
+                    "shape": "named",
+                    "text": "&[(String, String)]",
+                    "binding": {
+                      "binding": "unproven",
+                      "cause": "unsupported_form"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "compares_baseline",
+              "shape": {
+                "shape": "named",
+                "text": "bool",
+                "binding": {
+                  "binding": "builtin",
+                  "target": "bool"
+                }
+              }
+            }
+          ],
+          "returns": {
+            "shape": "named",
+            "text": "HygieneRows",
+            "binding": {
+              "binding": "defined",
+              "target": "native.archkeel_eval.hygiene.HygieneRows"
+            }
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:contract_hygiene"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule-metadata",
+      "name": "RuleMetadata",
+      "operations": [
+        {
+          "id": "shape",
+          "name": "shape",
+          "parameters": [
+            {
+              "name": "contract",
+              "shape": {
+                "shape": "named",
+                "text": "&Contract",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_contract.document.Contract"
+                }
+              }
+            },
+            {
+              "name": "rule",
+              "shape": {
+                "shape": "named",
+                "text": "&Rule",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_contract.rule.Rule"
+                }
+              }
+            }
+          ],
+          "returns": {
+            "shape": "named",
+            "text": "Shape",
+            "binding": {
+              "binding": "defined",
+              "target": "native.archkeel_eval.sides.Shape"
+            }
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:shape"
+          }
+        },
+        {
+          "id": "rule-window-kinds",
+          "name": "rule_window_kinds",
+          "parameters": [
+            {
+              "name": "kind",
+              "shape": {
+                "shape": "named",
+                "text": "RuleKind",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_contract.model.RuleKind"
+                }
+              }
+            }
+          ],
+          "returns": {
+            "shape": "applied",
+            "text": "Vec<WindowKind>",
+            "head": {
+              "shape": "named",
+              "text": "Vec",
+              "binding": {
+                "binding": "imported",
+                "target": "alloc::vec::Vec"
+              }
+            },
+            "args": [
+              {
+                "shape": "named",
+                "text": "WindowKind",
+                "binding": {
+                  "binding": "defined",
+                  "target": "native.archkeel_eval.gap_effects.WindowKind"
+                }
+              }
+            ]
+          },
+          "binding": {
+            "language": "rust",
+            "qualified_name": "native.archkeel_eval:rule_window_kinds"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "id": "run-rows",
+      "name": "RunRows",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.run.RunRows"
+      }
+    },
+    {
+      "id": "evaluated",
+      "name": "Evaluated",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.run.Evaluated"
+      }
+    },
+    {
+      "id": "run-gap",
+      "name": "RunGap",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.run_proof.RunGap"
+      }
+    },
+    {
+      "id": "system-outcome",
+      "name": "SystemOutcome",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.run.SystemOutcome"
+      }
+    },
+    {
+      "id": "hygiene-rows",
+      "name": "HygieneRows",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.hygiene.HygieneRows"
+      }
+    },
+    {
+      "id": "shape",
+      "name": "Shape",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.sides.Shape"
+      }
+    },
+    {
+      "id": "window-kind",
+      "name": "WindowKind",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.gap_effects.WindowKind"
+      }
+    },
+    {
+      "id": "conformity",
+      "name": "Conformity",
+      "kind": "enumeration",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_eval.decide.Conformity"
+      },
+      "values": [
+        "Pass",
+        "ConditionalPass",
+        "Unknown",
+        "Fail"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "contract",
+      "rationale": "Read the typed rules of the contract (AD-359)."
+    },
+    {
+      "component": "facts",
+      "rationale": "Read typed facts (AD-370)."
+    }
+  ]
+}

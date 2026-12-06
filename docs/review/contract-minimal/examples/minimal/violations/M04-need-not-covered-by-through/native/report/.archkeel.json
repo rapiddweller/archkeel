@@ -1,0 +1,29 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "report",
+  "responsibilities": [
+    "Present the ruling and the topology of a run."
+  ],
+  "forbidden_responsibilities": [
+    "Decide a verdict."
+  ],
+  "requires": [
+    {
+      "component": "eval",
+      "rationale": "Read outcomes and the shape of a rule (AD-359, AD-381).",
+      "through": [
+        "premises.static-serving"
+      ]
+    }
+  ],
+  "required_interfaces": [
+    {
+      "provider": "eval",
+      "interface": "rule-metadata",
+      "operations": [
+        "shape"
+      ],
+      "rationale": "The report draws the shape of a rule."
+    }
+  ]
+}

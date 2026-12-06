@@ -1,0 +1,55 @@
+{
+ "components": 21,
+ "tracked_files": 4117,
+ "owned_files": 1148,
+ "unassigned_files": 2969,
+ "owner_counts": {
+  "UNASSIGNED": 2969,
+  "native/python": 166,
+  "native/rust": 98,
+  "native/report": 92,
+  "native/eval": 89,
+  "native/contract": 81,
+  "native/model": 75,
+  "native/facts": 73,
+  "native/typescript": 69,
+  "src/archkeel": 67,
+  "studio": 66,
+  "native/core": 63,
+  "native/dart": 55,
+  "native/collect": 46,
+  "native/report/assets": 36,
+  "native/store": 23,
+  "native/dart-grammar": 14,
+  "native/snapshot": 12,
+  "native/wire": 11,
+  ".": 8,
+  "native/build-support": 2,
+  "native/pytext": 2
+ },
+ "child_limit": {
+  "native/report with child native/report/assets": 92,
+  "native/report/assets": 36,
+  "native/report without the child": 128,
+  "files that move to the parent when the child is removed": 36
+ },
+ "identity_derivation": {
+  "python: derivable": 1,
+  "rust: derivable": 17,
+  "typescript: NOT derivable": 1
+ },
+ "not_derivable": [
+  "studio"
+ ],
+ "unassigned_by_top_dir": {
+  "docs": 1140,
+  "tests": 893,
+  "fixtures": 740,
+  "schema": 88,
+  "tools": 63,
+  ".github": 10,
+  ".archkeel": 7,
+  "studio": 7,
+  "skills": 5
+ }
+}

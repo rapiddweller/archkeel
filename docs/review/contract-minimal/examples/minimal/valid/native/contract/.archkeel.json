@@ -1,0 +1,54 @@
+{
+  "schema": "archkeel-contract-5",
+  "id": "contract",
+  "responsibilities": [
+    "Parse and hold the typed contract."
+  ],
+  "types": [
+    {
+      "id": "contract",
+      "name": "Contract",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_contract.document.Contract"
+      }
+    },
+    {
+      "id": "fixed-runtime-load-rule",
+      "name": "FixedRuntimeLoadRule",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_contract.fixed_runtime_load.FixedRuntimeLoadRule"
+      }
+    },
+    {
+      "id": "inside-mount",
+      "name": "InsideMount",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_contract.policy.tree.InsideMount"
+      }
+    },
+    {
+      "id": "rule",
+      "name": "Rule",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_contract.rule.Rule"
+      }
+    },
+    {
+      "id": "rule-kind",
+      "name": "RuleKind",
+      "kind": "opaque",
+      "binding": {
+        "language": "rust",
+        "qualified_name": "native.archkeel_contract.model.RuleKind"
+      }
+    }
+  ]
+}

@@ -1,198 +1,170 @@
-# CONTRACT-MINIMAL: the proposed minimal contract (decisions A to D)
+# CONTRACT-MINIMAL: the revised minimal contract (owner decisions 1 to 5)
 
-REVIEW ONLY. This is a review artifact, not for merge. AD-282 keeps working specs out of `main`.
-Base for facts: integration commit `a2deb2e0b` (`lead/react-studio-int`). The PR base is `origin/release/5.0` (`6e8881267`).
-`native/contract/**` and `native/core/src/contract_operation.rs` are byte-identical on both (`git diff --stat` is empty). Other files may differ (the integration branch is 78 commits ahead). File:line references are to `a2deb2e0b`.
-Tags: **FACT** (file:line or command output) / **HYPOTHESIS** / **NOT VERIFIED**.
-Line tags in the JSON: **[E]** Core accepts it today (proved) / **[A]** approved extension, held (shape = HYPOTHESIS, Core refuses it) / **[N]** new proposal, with the reason.
+REVIEW ONLY. Review artifact, not for merge. AD-282 keeps working specs out of `main`.
+This revision replaces the version of commit `2b7a68200`. Changes are in section 7.
+Facts are for integration commit `a2deb2e0b` (PR base: `release/5.0`). `native/contract/**` and `native/core/src/contract_operation.rs` are identical on both.
+Labels: **[today]** Core accepts it today (proved). **[approved]** approved extension, held; Core refuses it; its shape is a HYPOTHESIS. **[proposal]** my proposal. FACT / HYPOTHESIS / NOT VERIFIED.
 
-## 1. What each example is (fixture vs real)
+## 1. What each example is
 
 | Path | Label | Meaning |
 |---|---|---|
-| `examples/today-accepted/` | PROPOSED, real structure | Our crates as components. Uses only grammar that Core accepts. **Proved**: Core `contract_v2` returns `completed`. |
-| `examples/proposed/positive/` | PROPOSED, real structure | The full minimal contract. **Valid against `contract.schema.json`** (python `jsonschema` and `ajv`). **NOT YET ACCEPTED by Core**: it refuses the new keys (`node fields mismatch`). |
-| `examples/proposed/core-subset/` | PROPOSED, real structure | The part of the proposal that Core accepts today. **Proved**: `completed`. |
-| `examples/proposed/negative/` (30), `semantic/` (10) | PROPOSED | One negative example per rule; see section 7. |
-| `examples/ext-*`, `examples/bad-*` | PROPOSED | Refusal proofs for approved-but-unbuilt keys and for unchecked strings. |
-| `native/architecture-contract.json` (not copied) | **REAL** | The flat contract that the self-check uses. |
-| `fixtures/archkeel-target/` (not copied, not on `release/5.0`) | **FIXTURE** | The earlier target fixture. Used only as the shape source of the review. |
+| `examples/minimal/valid/` (7 nodes) | PROPOSED, real structure | Core to Eval: root, `eval` (provider), `core` and `report` (consumers), and the owners `model`, `contract`, `facts` of the exchanged types. Structural test passes, semantic test passes, 6 parts are UNKNOWN. |
+| `examples/minimal/violations/` (33 folders) | PROPOSED | One violation each. 21 fail the structural test, 12 pass it and fail the semantic test. Each fails for the stated reason (section 5). |
+| `examples/minimal/CORE-PROOF.json` | Core run | The valid tree as written: refused. The part that exists today: `completed`. |
+| `examples/today-accepted`, `ext-*`, `bad-*`, `PROOF.json` | Core runs (unchanged from `2b7a68200`) | What Core accepts today and what it refuses. Not repeated: the revision does not change them. |
 
-Core ran on `examples/today-accepted` etc. with the prebuilt `native/target/release/archkeel-core`, request `contract_v2` (as `src/archkeel/cli/core_target.py:249-258`). Raw results: `examples/PROOF.json`, `examples/RESULTS.json`, `evidence/battery6.out`, `evidence/battery7.out`.
+## 2. The tree
 
-## 2. Who really calls Eval (no invented `orchestration`)
+Directories are the component boundaries [today: Core reads one folder per component].
 
-FACT (code): the caller is the **crate `archkeel-core`** (`native/core`).
-
-| Call | File:line | Eval function |
-|---|---|---|
-| reach decision | `native/core/src/engine.rs:297` | `archkeel_eval::decide_reach(contract, &facts, settings)` |
-| static serving premise | `native/core/src/engine.rs:324`, `:329` | `archkeel_eval::static_serving` |
-| rule rows | `native/core/src/rules.rs:81` | `archkeel_eval::evaluate_verification(models, hold, test_scope, uml, fixed)` |
-| run decision | `native/core/src/rules.rs:109` | `archkeel_eval::decide_run(rows, models, gap, named, test_scope)` |
-| system verdict | `native/core/src/system.rs:58` | `archkeel_eval::decide_system` |
-
-FACT (flat contract): 9 components require `eval`: `report`, `report-payload`, `report-check`, `report-build`, `report-ruling`, `core`, `core-engine`, `core-hygiene`, `core-frame`. Only `report-payload` and `core-hygiene` use `through` (`native.archkeel_eval:Conformity`, `…:contract_hygiene`, `…:RunRows`).
-FACT: `engine.rs` and `rules.rs` belong to the flat part `COMP-NATIVE-CORE-ENGINE`. That part is a **file set** in `native/core/src/`, not a directory (OWNERSHIP.md). So in the directory form the real caller is the crate component `native/core` (`id: core`). The finer part cannot be a directory.
-
-## 3. The three nodes (tagged)
-
-Root (`/.archkeel.json`):
-
-```jsonc
-{
-  "schema": "archkeel-contract-5",            // [E] generation marker. Open: a breaking change may need a new value.
-  "id": "archkeel",                           // [E] stable identity
-  "responsibilities": ["Check the architecture of a repository for coding agents."],   // [E]
-  // no forbidden_responsibilities             // [N] optional (required today; Core refuses a missing key, battery7 Q6). 7 of 16 fixture nodes wrote [].
-  "rules": [                                  // [E] root only
-    { "id": "req-complete", "kind": "complete_requires",  "rationale": "A component uses another only where requires says so." },   // [E] kind. [N] no decided_by, no provenance: Core requires both today (battery7 Q1-Q2)
-    { "id": "only-public",  "kind": "interface_boundary", "rationale": "A component is used only through its provided interfaces." }, // [E] kind
-    { "id": "no-cycles",    "kind": "no_component_cycles","rationale": "Components stay acyclic." }                                    // [E] kind
-  ]
-  // no layer, public, planned, packages, path, parent, decided_by   // [N] derived or dropped, see FIELD-COMPARISON.md
-}
+```text
+.archkeel.json                  root `archkeel`: rules, scan area
+native/                         (no node: not a component)
+  eval/.archkeel.json           provider: 4 interfaces, 8 operations, 8 types
+  core/.archkeel.json           consumer: grants + needs + presentation
+  report/.archkeel.json         consumer: grant + need
+  model/ contract/ facts/       owners of the 11 exchanged types
 ```
 
-`eval` (`/native/eval/.archkeel.json`, the provider):
+Not copied: the 120 flat components. The internal parts of a crate (`eval-rules`, `eval-decide`, `eval-violation`) are not components here (OWNERSHIP.md).
+
+## 3. The nodes, line by line
+
+Root (`examples/minimal/valid/.archkeel.json`, 699 bytes):
 
 ```jsonc
-{
-  "schema": "archkeel-contract-5",                    // [E]
-  "id": "eval",                                       // [E] folder name equals id here; Core does not enforce it (T1)
-  "responsibilities": ["Decide the verdict of each rule of a model."],   // [E]
-  "forbidden_responsibilities": ["Reconstruct source facts."],          // [E] free text; no code reads it for a verdict (ENFORCEMENT-MATRIX.md)
-  "provides": [                                       // [N] interface defined ONCE at the provider (decision B). Replaces `public`, UML `publishes`, and UML interface/method entities.
-    { "id": "verification", "name": "Verification",   // [N] stable id + name. In Rust a group of crate-root functions: no trait exists (HYPOTHESIS: acceptable)
-      "operations": [
-        { "id": "static-serving", "name": "static_serving",                     // [N] unique operation identity
-          "parameters": [ { "name": "contract", "type": { "ref": "contract.contract" } } ],   // [N] type = reference, not text (today: "&Contract")
-          "returns": { "builtin": "text", "optional": true },                   // [N] optionality as a field (today: "Option<&str>")
-          "binding": { "language": "rust", "qualified_name": "native.archkeel_eval:static_serving" } },   // [E] binding exists today as qualified_name + language on every entity
-        { "id": "decide-reach", "name": "decide_reach",
-          "parameters": [ { "name": "contract", "type": { "ref": "contract.contract" } },
-                          { "name": "facts",    "type": { "ref": "facts.facts" } },
-                          { "name": "settings", "type": { "ref": "model.settings" } } ],
-          "returns": { "ref": "model.trojan-horses" },
-          "binding": { "language": "rust", "qualified_name": "native.archkeel_eval:decide_reach" } } ] } ],
-  "requires": [                                       // [E] MAY USE (grant)
-    { "component": "model",    "rationale": "Read the model and its scope proof (AD-363)." },    // [E]
-    { "component": "contract", "rationale": "Read the typed rules of the contract (AD-359)." },  // [E]
-    { "component": "facts",    "rationale": "Read typed facts (AD-370)." } ]                    // [E] (a type ref to another component needs this grant: S11)
-}
+{ "schema": "archkeel-contract-5",           // [today] marker
+  "id": "archkeel",                          // [today]
+  "responsibilities": ["Check the architecture of a repository for coding agents."],   // [today]
+  // no forbidden_responsibilities           // [proposal] optional. Core requires the key today (battery7 Q6)
+  "scan": { "language": "rust", "roots": ["native"], "namespace": "native" },          // [today] measuring area only. Its namespace gives the identity prefix (native.archkeel_eval)
+  "rules": [ { "id": "req-complete", "kind": "complete_requires",   "rationale": "…" },   // [today] kind. [proposal] no provenance, no decided_by: Core requires both today (battery7 Q1-Q3)
+             { "id": "only-public",  "kind": "interface_boundary",  "rationale": "…" },
+             { "id": "no-cycles",    "kind": "no_component_cycles", "rationale": "…" } ] }
 ```
 
-`core` (`/native/core/.archkeel.json`, the real caller):
+`eval`, one operation (full file: 22,373 bytes):
 
 ```jsonc
-{
-  "schema": "archkeel-contract-5", "id": "core",      // [E]
-  "responsibilities": ["Run one request: scan, model, evaluate, report."],   // [E]
-  "forbidden_responsibilities": ["Decide a verdict."],                       // [E]
-  "requires": [
-    { "component": "eval", "rationale": "Ask Eval to decide the rules of the run (AD-370).",   // [E]
-      "through": ["verification.decide-reach", "verification.static-serving"] },               // [E] key. [N] value form interface.operation, must resolve (S3). Core accepts any text today (bad-through-unknown-operation: completed)
-    { "component": "model",    "rationale": "Derive the model of the run (AD-363)." },          // [E]
-    { "component": "contract", "rationale": "Parse the contract bytes (AD-359)." },            // [E]
-    { "component": "facts",    "rationale": "Link frame locations to evidence (AD-422)." } ],  // [E]
-  "required_interfaces": [                            // [A] NEEDS BY DESIGN. Grants nothing.
-    { "provider": "eval", "interface": "verification",
-      "operations": ["decide-reach", "static-serving"],
-      "rationale": "The run needs the reach decision and the static serving premise." } ],
-  "presentation": { "positions": [ { "id": "core", "x": 120, "y": 80 } ] }   // [A] stored whiteboard position only
-}
+{ "id": "decide-run", "name": "decide_run",                       // [proposal] unique id + name
+  "parameters": [
+    { "name": "models",                                           // [proposal]
+      "shape": { "shape": "applied", "text": "Result<&ModelTree, &Reason>",       // [proposal] the FACTS TypeShape, unchanged: tag `shape`, `text`
+                 "head": { "shape": "named", "text": "Result", "binding": { "binding": "imported", "target": "core::result::Result" } },
+                 "args": [ { "shape": "named", "text": "&ModelTree",
+                             "binding": { "binding": "defined", "target": "native.archkeel_model.tree.ModelTree" } },   // resolves to a declared type (S6)
+                           { "shape": "named", "text": "&Reason", "binding": { "binding": "defined", "target": "native.archkeel_model.reason.Reason" } } ] } },
+    … ],
+  "returns": { "shape": "applied", "text": "Result<Evaluated<'m>, Option<RunGap>>", … },   // [proposal] the error type is argument 1: no `errors` list (S13 rejects one)
+  "binding": { "language": "rust", "qualified_name": "native.archkeel_eval:decide_run" } }   // [today] qualified_name + language; no path
 ```
 
-The real `core` also calls `evaluate_verification`, `decide_run` and `decide_system`. They are **not** in the example (section 5, limits). The grants of the example are a subset of the real grants of `COMP-NATIVE-CORE-ENGINE` (it also requires `store`, `model-run`, `report`, and more).
+`core`, the real consumer (2,069 bytes):
 
-## 4. Proof: what Core accepts today
+```jsonc
+{ "requires": [ { "component": "eval", "rationale": "…",             // [today] MAY USE
+                  "through": ["verification.evaluate-verification", "verification.decide-run", "verification.decide-system",
+                              "premises.decide-reach", "premises.static-serving", "hygiene.contract-hygiene",
+                              "rule-metadata.rule-window-kinds"] },   // [today] key. [proposal] one form `interface.operation`, must resolve (S3). Today any text is accepted
+                { "component": "model", … }, { "component": "contract", … }, { "component": "facts", … } ],
+  "required_interfaces": [ { "provider": "eval", "interface": "verification", "operations": ["evaluate-verification","decide-run","decide-system"], "rationale": "…" }, … ],   // [approved] NEEDS BY DESIGN. Grants nothing (S18). A need without a grant is a contradiction (S5)
+  "presentation": { "positions": [ { "id": "core", "x": 120, "y": 80 }, { "id": "eval", "x": 360, "y": 80 } ] } }   // [approved] layout only (S19)
+```
 
-`examples/PROOF.json` (prebuilt Core, `contract_v2`):
+## 4. What Core accepts today (proved)
 
-| Variant | Core | Reading |
+`examples/minimal/CORE-PROOF.json`, prebuilt `archkeel-core`, operation `contract_v2`:
+
+| Tree | Core |
+|---|---|
+| valid tree as written | **refused** `node fields mismatch` (keys `provides`, `types`, `required_interfaces`, `presentation` do not exist in the grammar) |
+| the same tree without those four keys (the [today] part, 7 nodes, rule heads completed with `provenance` and `decided_by`) | **`completed`** |
+
+Everything in section 3 tagged [proposal] or [approved] is NOT YET ACCEPTED by Core. Earlier proofs (`PROOF.json`): `through` naming a missing operation is `completed` today; `requires` naming a missing component is refused.
+
+## 5. Two tests, kept apart
+
+`evidence/scripts/make_minimal.py` runs both. Test 1 never calls test 2. Test 2 runs only on trees that pass test 1.
+
+| Test | Tool | Scope | What it can say |
+|---|---|---|---|
+| **1 structural** | python `jsonschema` 4.25.1, Draft 2020-12, `contract.schema.json`, one node at a time. `ajv` 8.20.0 (non-strict, scratch) agrees on all 40 node checks. | keys, types, patterns, root-only, kind conditions, the FACTS `TypeShape` shape | "this node has a valid form" |
+| **2 semantic** | `evidence/scripts/semantic_check.py`, a reference model of checks S1 to S10 | the whole tree, plus `Cargo.toml` of the directory | "this tree is consistent": ids, references, grants, needs, shape targets, ownership of bindings |
+
+Results (`examples/minimal/RESULTS.json`):
+
+| Valid tree | Structural errors | Semantic errors | UNKNOWN |
+|---|---|---|---|
+| 7 nodes | 0 | 0 | 6 (tuples, `impl Trait`, `T`: INTERFACE-INVENTORY.md 1.3) |
+
+Structural violations (the structural test fails; the stated token is in the error):
+
+| Id | Rule | Fails at |
 |---|---|---|
-| `today-accepted` (root, `native/eval`, `native/core`, `native/model`) | `completed` | The [E] lines work in the real directory shape, with an intermediate folder `native/` that has no node. |
-| `today-accepted-no-calls-edge` | `completed` | |
-| `proposed/core-subset` (the [E] part of the proposal, 6 nodes) | `completed` | |
-| `proposed/positive` (all [N] and [A] lines) | **refused** `node fields mismatch` | NOT YET ACCEPTED: keys `provides`, `types`, `required_interfaces`, `presentation` do not exist in the grammar. |
-| `ext-child-declarations`, `ext-required-interfaces`, `ext-presentation` | refused `node fields mismatch` | Approved extensions are not built (HYPOTHESIS for their shape). |
-| `bad-through-unknown-operation` | **`completed`** | `through` is an unchecked string today. Decision B wants it resolved. |
-| `bad-requires-unknown-component` | refused `unknown_reference` | Core resolves `requires.component` today. |
+| S01 S02 | no stored path or parent (decision 1) | `path`, `parent` |
+| S03 | `public` is derived | `public` |
+| S04 | package identity comes from metadata | `packages` |
+| S05 S21 | no authorization text in the contract (decision 3) | `decided_by` on a node, on a rule |
+| S06 S07 S08 | required key, marker, id slug | `id`, `schema` |
+| S09 | rules only at the root | `rules` |
+| S10 | an interface has an operation | `operations` |
+| S11 | a type is a shape, not text | `shape` required, `type` unknown |
+| S12 | the shape tag must be one of the FACTS tags | `shape` |
+| S13 | no second error list | `errors` |
+| S14 | a binding has no path | `binding` |
+| S15 S16 | type kinds: enumeration has values only; opaque has neither | `types/n` |
+| S17 | `through` has one form | `requires/0/through/0` |
+| S18 | a need grants nothing | `required_interfaces/0` |
+| S19 | presentation is layout only | `presentation` |
+| S20 | the measuring area stays inside the repository | `scan/roots/0` |
 
-Extra counter-examples (`evidence/battery6.out`): id may differ from the folder (T1 accepted); a technical subfolder without a node is not a component (T2); a symlinked `.archkeel.json` is refused `unsafe_path` (T3, T4); a symlinked component folder is not followed (T5); `scan.roots` with `..` or an absolute path is refused (T6, T7); two components with the same scan root are accepted (T8); a non-Git root is accepted (T11).
+Semantic violations (the structural test **passes**, the semantic test fails with the code):
 
-## 5. How simple is it in JSON? (the test the owner asked for)
-
-**Simple and unambiguous in JSON (checked with the schema):**
-
-1. Grant and need are two lists. `required_interfaces` has no `through` and no permission key: N23 is rejected. A need without a matching grant is **not** a field. It is a semantic contradiction (M03).
-2. `public` and `publishes` are not written (N03). They derive from `provides`.
-3. A type is a reference or a closed builtin, never a string (N14). Optionality and cardinality are two booleans.
-4. A directory node stores no path, parent or package (N01, N02, N04).
-5. `presentation` can hold only positions (N25).
-6. `through` has one form: `interface-id.operation-id`, always local to the provider (N21, N22).
-
-**Not expressible in JSON Schema (needs a Core check, S1 to S11):** every reference that crosses a file (unique ids, `through` resolves, need has a grant, type ref resolves, grant exists for a type reference, redundant `errors`). The 10 files in `examples/proposed/semantic/` are **accepted by the schema on purpose**: they show where the schema ends.
-
-**Not expressible in the proposed type language (limits, measured on Eval's public functions):**
-
-| Eval function | Expressible? | Why not |
+| Id | Code | Reason |
 |---|---|---|
-| `evaluate`, `evaluate_tree`, `decide_reach`, `static_serving`, `rule_window_kinds`, `shape` | yes (6 of 10) | refs, `Option` as `optional`, `Vec` as `many` |
-| `evaluate_verification` | **no** | parameter `Option<(String, &UmlTarget)>` is a tuple |
-| `decide_run` | **no** | parameter `&BTreeMap<String, Reason>` is a map |
-| `decide_system<T>` | **no** | generic parameter and `impl IntoIterator<Item = (…)>` |
-| `contract_hygiene` | **no** | tuple parameters `(&str, &[String])`, `(&[InsideMount], Option<usize>)` |
+| M01 | S1 | an operation id repeats in one interface |
+| M02 | S3 | `through` names an operation that the provider does not declare |
+| M03 | S5 | a need has no grant |
+| M04 | S5 | the grant's `through` does not cover the need |
+| M05 | S4 | a need names an operation that the interface does not have |
+| M06 | S6 | a shape names a type that no node declares |
+| M07 | S7 | a shape holds `definition_id`, an observed fact id |
+| M08 | S8 | a signature names a type of `model` but `eval` has no grant to `model` |
+| M09 | S9 | a binding lies outside the identity of the owning crate (`native.archkeel_eval`, from `Cargo.toml`) |
+| M10 | S2 | `requires` names an unknown component |
+| M11 | S2 | a component requires itself |
+| M12 | S10 | a position names an unknown component |
 
-HYPOTHESIS: the minimal type language needs a tuple form, a map form and generics to describe the real surface. Each form adds grammar the owner did not ask for. The alternative is to publish such operations as a declared `record` type that wraps the tuple, which changes the Rust code. The owner decides (section 8).
-FACT: 2 numbers from the flat contracts show the cost of "derive `public` from operations": of 1,398 `public` names in the four flat contracts, **811 are types, 507 are function-like, 46 are constants and 34 are whole modules**. Only 36 % are operations. Types need the `types[].exposed` flag (N). Constants and whole-module exports have **no form** in the proposal (80 names; open).
+All 33 fail for the stated reason: 0 mismatches (script output).
 
-## 6. The schema in one table
+## 6. Rules the new contract keeps (decision: do not remove checks)
 
-`contract.schema.json` (draft 2020-12, 46 checks): two entry points, `#/$defs/RootNode` and `#/$defs/ChildNode` (the path decides which applies). Every property has `x-tag` E / A / N. All objects are closed. Section `x-semantic` lists the 11 rules that JSON cannot state.
+Kept without change: every rule of INTERFACE-INVENTORY.md 1.4. The directory contract adds checks; it removes none. The flat contracts stay the productive source until a proved cutover (AD-3247). Until then the 66 internal parts of the 8 multi-part crates are enforced only by the flat contract.
 
-| Check | Count | Result |
+## 7. What changed against `2b7a68200`
+
+| Before | Now | Why |
 |---|---|---|
-| Positive examples (6 nodes of the proposed tree) | 6 | all accepted |
-| Negative examples, one per rule (`negative/N01` to `N30`) | 30 | all rejected, each for the intended cause (path and message checked) |
-| Semantic examples (`semantic/M01` to `M10`) | 10 | all accepted by the schema, by design |
-| Second validator (`ajv` 8.20.0, non-strict, scratch dir) | 46 | agrees with python `jsonschema` 4.25.1 on 46 of 46 |
+| own `TypeRef` (`ref`, `builtin`, `optional`, `many`) | the FACTS `TypeShape` (generated `$defs`) | decision 2: reuse. One type vocabulary for facts and contract. |
+| `errors` list | dropped | the error is part of the return shape |
+| `exposed` on a type | dropped | reach from an operation decides; INTERFACE-INVENTORY.md 1.2 |
+| `Binding` | `CodeBinding` (the name `Binding` is the FACTS one) | name clash |
+| types optional `binding` | `binding` required | the shape target must resolve to a declared type by its qualified name |
+| 30 negative + 10 semantic examples, one tree of 6 nodes | 21 structural + 12 semantic violations, one tree of 7 nodes with the real Core-to-Eval boundary | decision 4 and the acceptance criteria |
+| 11 semantic rules | 10 | `S7` (redundant `errors`) removed with `errors`; `S7` now guards observed ids |
 
-Strict `ajv` fails on the **Core-generated** node schema (`pattern` without `type`, format `uint64`; SCHEMA-AUTHORITY.md). `contract.schema.json` was only run non-strict. NOT VERIFIED: strict mode.
+## 8. Limits (found by building it)
 
-## 7. One negative example per rule
-
-| File | Rule it tests | Rejected at |
-|---|---|---|
-| N01, N02 | A: no stored path or parent | `path`, `parent` |
-| N03 | B: `public` is derived | `public` |
-| N04 | A: identity from metadata, no `packages` | `packages` |
-| N05 | B: planned = interface without binding | `planned` |
-| N06, N30 | D: no authorization text in the contract | `decided_by` on a node, on a rule |
-| N07 to N09 | required key, marker, id slug | `id`, `schema` |
-| N10, N11 | root-only keys | `rules`, `declarations` in a child |
-| N12 | unique responsibilities | `responsibilities` |
-| N13 | an interface has an operation | `operations` |
-| N14, N15 | B: a type is a reference, closed | `type` |
-| N16 | operation id slug | `operations/0/id` |
-| N17 | A: binding has no path | `binding` |
-| N18 to N20 | type kinds: record / enumeration / opaque | `types/0` |
-| N21, N22 | B: `through` form | `requires/0/through/0` |
-| N23, N24 | B: a need grants nothing, has a reason | `required_interfaces/0` |
-| N25, N26 | B: presentation is layout only | `presentation` |
-| N27, N28 | A: scan is a measuring area inside the repository | `scan/roots/0` |
-| N29 | rule kinds modelled | `rules/3/kind` |
-
-## 8. Open points for the owner (not decided here)
-
-1. Type language: add tuple, map and generic forms, or wrap such operations in declared records (section 5).
-2. Constants and whole-module exports (80 names today): drop, or give them a form.
-3. `layer`: keep until the `layer_order` rule has a replacement (it reads `layer`, `native/eval/src/direction.rs:270,291`).
-4. Schema marker: keep `archkeel-contract-5` or bump (the proposal tightens rule heads and `through`).
-5. Core checks S1 to S11: none exist for the new keys. The Core change is the real work.
+1. **Size.** One `TypeShape` is verbose: `text`, `binding` and nesting. The `eval` node is 22,373 bytes for 8 operations (about 2.8 KB each). A typed writer writes it, not a person. If the owner wants a compact form, the writer must derive the shape from text, which is a second representation. NOT chosen.
+2. **Observed fields in a design shape.** `Binding::Defined` carries an optional `definition_id`, a fact id. A design contract must never hold one (`contract` does not depend on `facts`, `native/contract/src/lib.rs:10`). The guard is semantic (S7, M07). The schema cannot forbid it without changing the generated `$defs`.
+3. **Target names.** A `defined` target is the definition module path (`native.archkeel_model.reason.Reason`), as the collector writes it. A published name (`native.archkeel_model:Reason`) is the authorized path (AD-608). Using the module path puts internal module names into the contract. Open: REMAINING-DECISIONS.md.
+4. **Parameter names.** Rust patterns such as `(namespace, sdk)` have no one name. The contract uses a design name (`namespace_and_sdk`). It is not bound to code.
+5. **Unsupported forms.** Tuples, `impl Trait`, generic `T`: 3 of 10 functions. They are UNKNOWN, never PASS.
+6. **Reuse needs a Rust dependency edge** (`contract` to `facts`) that does not exist and that `lib.rs:10` excludes on purpose. I changed no Rust. REMAINING-DECISIONS.md.
 
 ## 9. Not verified
 
-- NOT VERIFIED: the shape of `[A]` keys (`required_interfaces`, `presentation`, child `declarations`). Source: the held `contract-ext` worktree, untouched. Prebuilt Core refuses all three.
-- NOT VERIFIED: that Core built from `release/5.0` gives the same `contract_v2` results. The contract crate and operation file are identical; I did not build or run that binary. The prebuilt binary comes from the integration commit.
-- NOT VERIFIED: the 6-of-10 count uses signatures read from `native/eval/src/*.rs`, not a tool.
+- NOT VERIFIED: shapes were produced by `make_minimal.py`, a small parser that follows the collector code (`written_visit.rs:92-110`), not by the collector. The compiler facts were not run.
+- NOT VERIFIED: that Core built from `release/5.0` gives the same `contract_v2` result (same sources, binary from the integration commit).
+- NOT VERIFIED: the shape of the [approved] keys (source: the held `contract-ext` worktree, untouched).
