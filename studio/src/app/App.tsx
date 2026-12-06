@@ -89,7 +89,10 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
   const observedOnly = coverage?.observed_only === true;
   const verified = artifact.kind === "verification" && !observedOnly;
   const revision = artifact.contract_revision?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
-  const sourceCommit = artifact.source_commit?.slice(0, 12) ?? null;
+  // What the scan measured, as the overview publishes it. A value that it does not state reads "not published".
+  const identity = artifact.identity;
+  const sourceCommit = identity?.git_head ? `${identity.git_head.slice(0, 8)}${identity.dirty ? " (dirty)" : ""}` : null;
+  const contractDigest = identity?.contract_digest?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
   const incomplete = !target && response && (coverage?.complete !== true || coverage.truncated === true);
   const activeError = target ? error ?? workspace.treeError ?? design.error : error;
   const loading = status === "loading" || (target && design.loading);
@@ -140,8 +143,9 @@ function Studio({ artifact }: { artifact: StudioArtifact }) {
         <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
           {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
         </span>
-        <span className="studio-artifact" id="provenance" hidden={target}>
-          source commit {sourceCommit ?? "not published"} · contract revision {revision ?? "not published"}
+        <span className="studio-artifact" id="provenance" hidden={target}
+          title={identity?.parts.map(part => `${part.part ?? "part"}: ${part.git_head?.slice(0, 8) ?? "no commit"}, inputs ${part.source_digest?.slice(0, 8) ?? "no digest"}`).join("\n")}>
+          source commit {sourceCommit ?? "not published"} · contract digest {contractDigest ?? "not published"}
         </span>
       </div>
       <ExportButton text={design.exported} refusal={design.exportRefusal} />

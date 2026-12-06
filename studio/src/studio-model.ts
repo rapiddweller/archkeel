@@ -116,11 +116,20 @@ export interface Point {
 export type CardPositions = ReadonlyMap<string, ReadonlyMap<string, Point>>;
 
 export type ArtifactKind = "target" | "discovery" | "verification";
+/** The identity that the core measured for the snapshot, as the overview publishes it (AD-3418). A value is null when the frame does not state it. */
+export interface StudioIdentity {
+  git_head: string | null;
+  dirty: boolean | null;
+  parts: { part: string | null; git_head: string | null; dirty: boolean | null; source_digest: string | null }[];
+  contract_digest: string | null;
+  contract_revision: string | null;
+}
+
 export interface StudioArtifact {
   kind: ArtifactKind;
   contract_revision?: string;
-  /** The source commit that the scan read. The scan publishes it when it can; a snapshot may lack it. */
-  source_commit?: string;
+  /** Absent when the server publishes none. */
+  identity?: StudioIdentity;
 }
 
 type ScopeClass = "internal" | "boundary" | "external" | "untargeted";

@@ -237,36 +237,65 @@ def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> Non
 PROVENANCE = "document.getElementById('provenance').textContent.replace(/\\s+/g, ' ').trim()"
 
 
-def test_the_header_says_when_the_snapshot_publishes_no_source_commit_or_contract_revision(
-    tmp_path: Path,
-) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
-    with studio(tmp_path, snapshot) as (page, url):
-        open_studio(page, url)
-        assert page.evaluate(PROVENANCE) == (
-            "source commit not published · contract revision not published"
-        )
+def _identity(**fields: Any) -> dict[str, Any]:
+    """The `identity` of the overview reply, with the names of the Data owner (AD-3418)."""
+    return {
+        "git_head": None,
+        "dirty": None,
+        "parts": [],
+        "contract_digest": None,
+        "contract_revision": None,
+    } | fields
 
 
-def test_the_header_shows_the_source_commit_and_contract_revision_that_the_snapshot_publishes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _with_identity(monkeypatch: pytest.MonkeyPatch, identity: dict[str, Any]) -> None:
     real = core_explorer_http.query
 
     def reply(path: Path, root: Path, operation: str, args: dict[str, Any], **options: Any):
         result = real(path, root, operation, args, **options)
         if operation == "overview":
-            result["artifact"] = {
-                "kind": "verification",
-                "contract_revision": "sha256:" + "ab12" * 16,
-                "source_commit": "0123456789abcdef0123456789abcdef01234567",
-            }
+            result["identity"] = identity
         return result
 
     monkeypatch.setattr(core_explorer_http, "query", reply)
+
+
+def _header(tmp_path: Path) -> str:
     snapshot = publish(tmp_path, topology([], 2, part=False))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
-        assert page.evaluate(PROVENANCE) == (
-            "source commit 0123456789ab · contract revision ab12ab12"
-        )
+        return str(page.evaluate(PROVENANCE))
+
+
+def test_the_header_says_when_the_overview_publishes_no_identity(tmp_path: Path) -> None:
+    assert _header(tmp_path) == "source commit not published · contract digest not published"
+
+
+def test_the_header_says_when_the_identity_states_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The parts disagree, or the frame states no value: the Data owner publishes null, and Studio invents none.
+    _with_identity(
+        monkeypatch,
+        _identity(parts=[{"part": "a", "git_head": None, "dirty": None, "source_digest": None}]),
+    )
+    assert _header(tmp_path) == "source commit not published · contract digest not published"
+
+
+def test_the_header_shows_the_identity_that_the_overview_publishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    head = "0123456789abcdef0123456789abcdef01234567"
+    part = {"part": "core", "git_head": head, "dirty": True, "source_digest": "f" * 64}
+    _with_identity(
+        monkeypatch,
+        _identity(git_head=head, dirty=True, parts=[part], contract_digest="sha256:" + "ab12" * 16),
+    )
+    assert _header(tmp_path) == "source commit 01234567 (dirty) · contract digest ab12ab12"
+
+
+def test_a_clean_source_shows_no_dirty_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_identity(monkeypatch, _identity(git_head="a" * 40, dirty=False))
+    assert _header(tmp_path) == "source commit aaaaaaaa · contract digest not published"

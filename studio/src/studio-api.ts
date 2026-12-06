@@ -1,4 +1,6 @@
-import type { MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem } from "./studio-model.js";
+import type {
+  MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioIdentity, StudioItem,
+} from "./studio-model.js";
 import type { CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { errorType, isTypeShape } from "./type-shape.js";
@@ -35,16 +37,30 @@ export async function fetchArtifact(): Promise<StudioArtifact> {
   if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
       (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
       ("contract_revision" in artifact && typeof artifact.contract_revision !== "string") ||
-      ("source_commit" in artifact && typeof artifact.source_commit !== "string")) {
+      (value.identity !== undefined && !isIdentity(value.identity))) {
     throw new Error("Invalid overview reply.");
   }
   return {
     kind: artifact.kind,
     ...("contract_revision" in artifact && typeof artifact.contract_revision === "string"
       ? { contract_revision: artifact.contract_revision } : {}),
-    ...("source_commit" in artifact && typeof artifact.source_commit === "string"
-      ? { source_commit: artifact.source_commit } : {}),
+    ...(isIdentity(value.identity) ? { identity: value.identity } : {}),
   };
+}
+
+function nullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function nullableBoolean(value: unknown): value is boolean | null {
+  return value === null || typeof value === "boolean";
+}
+
+function isIdentity(value: unknown): value is StudioIdentity {
+  return isRecord(value) && nullableString(value.git_head) && nullableBoolean(value.dirty) &&
+    nullableString(value.contract_digest) && nullableString(value.contract_revision) &&
+    Array.isArray(value.parts) && value.parts.every(part => isRecord(part) && nullableString(part.part) &&
+      nullableString(part.git_head) && nullableBoolean(part.dirty) && nullableString(part.source_digest));
 }
 
 function isLegacyOverview(value: Record<string, unknown>): boolean {

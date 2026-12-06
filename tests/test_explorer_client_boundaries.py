@@ -289,6 +289,25 @@ await rejects(() => fetchArtifact(), { ...legacyOverview, coverage: "bad" });
 await rejects(() => fetchArtifact(), {
   ...legacyOverview, layers: [], declared_rules: [], declarations: [],
 });
+// The identity of the overview (AD-3418): the names and the nulls that the Data owner publishes.
+const identity = {
+  git_head: "a".repeat(40), dirty: false,
+  parts: [{ part: "core", git_head: "a".repeat(40), dirty: false, source_digest: "b".repeat(64) }],
+  contract_digest: "sha256:" + "c".repeat(64), contract_revision: null,
+};
+const withIdentity = { ...legacyOverview, artifact: { kind: "verification" }, identity };
+const identityOf = async (reply) => (await accepts(() => fetchArtifact(), reply)).identity;
+assert.deepEqual(await identityOf(withIdentity), identity);
+const unstated = {
+  git_head: null, dirty: null, parts: [], contract_digest: null, contract_revision: null,
+};
+assert.deepEqual(await identityOf({ ...withIdentity, identity: unstated }), unstated);
+assert.equal(await identityOf({ ...withIdentity, identity: undefined }), undefined);
+for (const bad of [
+  { ...identity, git_head: 7 }, { ...identity, dirty: "no" },
+  { ...identity, parts: [{ part: "core" }] }, { ...identity, contract_digest: undefined },
+  { ...identity, parts: "none" },
+]) await rejects(() => fetchArtifact(), { ...withIdentity, identity: bad });
 
 body = story; status = 200;
 assert.equal((await draftStory({ prompt: "draft" })).id, "s");
