@@ -31,7 +31,9 @@ jobs:
           - self-check and CI
     runs-on: ubuntu-24.04
     # The native collector suite reached 91% before its 15-minute PR cutoff in run 44550424848.
-    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'native collectors' && 20 || 15) || 40 }}
+    # `CLI and core` took 11.4 to 13.1 minutes of tests plus 1.5 minutes of setup, and hit the 15-minute
+    # cutoff in runs 47663265564, 47665157758 and 47669643558 (annotation: exceeded the maximum time).
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && ((matrix.area == 'native collectors' || matrix.area == 'CLI and core') && 20 || 15) || 40 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
