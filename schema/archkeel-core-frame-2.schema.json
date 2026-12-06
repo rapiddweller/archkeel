@@ -2080,6 +2080,17 @@
             "null"
           ]
         },
+        "type_resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeResolution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether the compiler named the definition of each written type of the signature. It says\nnothing about the text of the signature (`signature_complete`) and nothing about a contract."
+        },
         "signature_evidence_id": {
           "anyOf": [
             {
@@ -2862,6 +2873,21 @@
           "type": "string",
           "const": "unsupported_form",
           "description": "The collector does not admit a binding for this type form."
+        },
+        {
+          "type": "string",
+          "const": "generic_parameter",
+          "description": "A type parameter of the item (`T`): the caller chooses its type."
+        },
+        {
+          "type": "string",
+          "const": "trait_self",
+          "description": "`Self` in a trait definition: the implementing type is not known there."
+        },
+        {
+          "type": "string",
+          "const": "associated_type",
+          "description": "A projection such as `Self::Item` or `<T as Trait>::Output`: the compiler resolves it per use."
         }
       ],
       "description": "Why the collector does not prove the binding of a name."
@@ -2885,6 +2911,26 @@
         }
       ],
       "description": "Why a form of a type expression is not read."
+    },
+    "TypeResolution": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "complete",
+          "description": "Each written type has a shape and no name in it is unproven."
+        },
+        {
+          "type": "string",
+          "const": "partial",
+          "description": "Each written type has a shape, and at least one name in it is unproven."
+        },
+        {
+          "type": "string",
+          "const": "unpublished",
+          "description": "The signature text is not complete, or a written type has no shape."
+        }
+      ],
+      "description": "How far the producer resolved the written types of one signature."
     },
     "Inventory": {
       "type": "object",

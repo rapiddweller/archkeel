@@ -95,7 +95,10 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
         receipt(45, named("Outcome", outcome("app::b", 2))),
         receipt(
             57,
-            named("F", json!({"binding":"unproven", "cause":"hidden"})),
+            named(
+                "F",
+                json!({"binding":"unproven", "cause":"generic_parameter"}),
+            ),
         ),
         receipt(
             63,
@@ -149,7 +152,7 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
     assert!(links(call.parameters[0].shape.as_ref().unwrap()));
     for (parameter, expected) in call.parameters[1..]
         .iter()
-        .zip([Unproven::NotSole, Unproven::Hidden])
+        .zip([Unproven::NotSole, Unproven::GenericParameter])
     {
         assert!(matches!(
             parameter.shape,
@@ -170,6 +173,84 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
     assert!(crate::claims::check(&reply.facts, None)
         .unwrap_err()
         .contains("invalid Rust signature claim"));
+}
+
+#[test]
+fn self_links_its_impl_type_and_impl_trait_keeps_its_children() {
+    use archkeel_facts::type_shape::{Binding, TypeShape};
+    use archkeel_facts::{Section, SymbolFact};
+    use serde_json::json;
+
+    let source = "\
+pub struct Model;
+impl Model { pub fn many(items: impl IntoIterator<Item = Self>, id: &Self) -> Self { loop {} } }
+";
+    let line = source.lines().nth(1).unwrap();
+    let col = |needle: &str| i64::try_from(line.find(needle).unwrap()).unwrap();
+    let receipt = |column, shape| json!({"k":"signature_type", "module":"app", "at":[APP_FILE,2,column], "type":shape});
+    let named = |text, binding| json!({"text":text, "binding":binding});
+    let model = || json!({"binding":"source", "module":"app", "at":[APP_FILE,1,11]});
+    let opaque = "impl IntoIterator<Item = Self>";
+    let records = [
+        BINDING.to_owned(),
+        receipt(
+            col(opaque),
+            json!({
+                "text": opaque,
+                "head": named("IntoIterator", json!({"binding":"imported", "target":"core::iter::IntoIterator"})),
+                "args": [named("Self", model())],
+            }),
+        )
+        .to_string(),
+        receipt(col("&Self"), named("&Self", model())).to_string(),
+        receipt(col("-> Self") + 3, named("Self", model())).to_string(),
+    ];
+    let mut reply = typed_source(reach("app", APP_FILE, &records.join("\n")), source);
+    crate::claims::check(&reply.facts, None).unwrap();
+    let rows = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find_map(|section| {
+            if let Section::Symbols(rows) = section {
+                Some(rows)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let model_id = rows
+        .iter()
+        .find_map(|row| match &row.data {
+            SymbolFact::Class(class) if class.qualified_name == "ns.app.Model" => {
+                Some(row.id.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let call = rows
+        .iter_mut()
+        .find_map(|row| match &mut row.data {
+            SymbolFact::Method(call) | SymbolFact::Function(call) if call.name == "many" => {
+                Some(call)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let defined = |shape: &TypeShape| {
+        matches!(shape, TypeShape::Named {
+            binding: Binding::Defined { definition_id: Some(id), .. }, ..
+        } if id == &model_id)
+    };
+    let TypeShape::Applied { args, .. } = call.parameters[0].shape.as_ref().unwrap() else {
+        panic!("impl Trait is an applied shape");
+    };
+    assert!(
+        defined(&args[0]),
+        "the Self inside impl Trait links its type"
+    );
+    assert!(defined(call.parameters[1].shape.as_ref().unwrap()));
+    assert!(defined(call.returns_shape.as_ref().unwrap()));
 }
 
 #[test]
