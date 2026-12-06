@@ -13,10 +13,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::{Coverage, Evidence, EvidenceFacts, Facts, ProtocolVersion, Role};
 use archkeel_facts::identity::inside;
-use archkeel_facts::{CallFact, FactData, GapFact, Section, SymbolFact};
+use archkeel_facts::{CallFact, FactData, Section, SymbolFact};
 
 /// `_unique` of the Python checks: no duplicate and no empty value.
 pub(crate) fn unique<'a, I: IntoIterator<Item = &'a str>>(
@@ -123,12 +122,7 @@ fn coverage_checks(coverage: &Coverage) -> Result<HashSet<&str>, String> {
     if !coverage.full_scope && !gaps {
         return Err("partial collection requires coverage gaps".to_owned());
     }
-    // A gap that withholds symbols only (AD-564) leaves the import scope complete (AD-3420).
-    let imports_open = coverage.gaps.iter().any(|gap| {
-        !matches!(&gap.data, GapFact::CollectionGap(data)
-            if matches!(data.effect, Some(GapEffect::Symbols { .. })))
-    });
-    if coverage.full_scope && (imports_open || coverage.files_parsed != count) {
+    if coverage.full_scope && (gaps || coverage.files_parsed != count) {
         return Err("complete collection contradicts coverage gaps or counts".to_owned());
     }
     Ok(selected)

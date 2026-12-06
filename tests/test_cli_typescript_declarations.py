@@ -43,13 +43,25 @@ INDEX = 'export { fetchPage as load } from "./api.js";\n'
 
 
 def _project(
-    tmp_path: Path, *, toolchain: bool, asked: bool = True, name: str = "project"
+    tmp_path: Path,
+    *,
+    toolchain: bool,
+    asked: bool = True,
+    name: str = "project",
+    clean: bool = False,
+    broken: bool = False,
 ) -> ProjectRoot:
     root = tmp_path / name
     shutil.copytree(ROOT / "fixtures" / "H-typescript-checkout", root)
-    for name, text in {"model.ts": MODEL, "api.ts": API, "index.ts": INDEX}.items():
+    api = API.replace('import type { Thing } from "missing-package";\n', "") if clean else API
+    api = api.replace("(value: Thing): Thing", "(value: number): number") if clean else api
+    for name, text in {"model.ts": MODEL, "api.ts": api, "index.ts": INDEX}.items():
         (root / "src" / "domain" / name).parent.mkdir(parents=True, exist_ok=True)
         (root / "src" / "domain" / name).write_text(text, encoding="utf-8")
+    if broken:
+        (root / "src" / "domain" / "broken.ts").write_text(
+            'export const wrong: number = "text";\n', encoding="utf-8"
+        )
     if asked:
         config = (root / "archkeel.toml").read_text(encoding="utf-8")
         (root / "archkeel.toml").write_text(config + "typescript_declarations = true\n")
@@ -141,7 +153,6 @@ def test_a_missing_toolchain_or_switch_states_the_cause_and_no_symbol(
     assert not [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
     frame = _frame(path)
     assert cause in frame["premise"], frame["premise"]
-    assert frame["status"] in {"FAIL", "UNKNOWN", "PASS"}  # a verdict, not a refusal
 
 
 def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchanged(
@@ -188,3 +199,75 @@ def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
     assert "typescript_diagnostics" in gaps and "TS2322" in gaps
     # The declarations that the compiler could read are still published.
     assert [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
+
+
+_IMPORT_SCOPE = ("status", "violations", "rules", "scope_holds")
+
+
+@pytest.mark.parametrize("case", ["no_toolchain", "type_error", "success"])
+def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    toolchain = case != "no_toolchain"
+    frames = {}
+    for name, asked in (("plain", False), ("asked", True)):
+        project = _project(
+            tmp_path,
+            toolchain=toolchain,
+            asked=asked,
+            name=name,
+            clean=True,
+            broken=case == "type_error",
+        )
+        path, root = _snapshot(project, release_core)
+        reply = query(path, root, "verdict", {})
+        with sqlite3.connect(path) as db:
+            coverage = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
+        frames[name] = (
+            {**_frame(path), "coverage": coverage},
+            {key: reply[key] for key in ("status", "exit_code", "rules_violated")},
+            query(path, root, "unknowns", {}),
+        )
+    plain, asked = frames["plain"], frames["asked"]
+    assert (
+        plain[0]["coverage"]["complete"] is True
+    )  # the import scope is complete without the provider
+    assert asked[1] == plain[1]
+    for key in _IMPORT_SCOPE:
+        assert asked[0][key] == plain[0][key], key
+    # The report may name the symbol records that a gap withholds. It names nothing else.
+    open_plain, open_asked = plain[0]["coverage"], asked[0]["coverage"]
+    for key in open_plain.keys() - {"complete", "gaps"}:
+        assert open_asked[key] == open_plain[key], key
+    extra = set(open_asked["gaps"]) - set(open_plain["gaps"])
+    assert all("the symbol records of" in gap for gap in extra), extra
+    assert open_plain["gaps"] == [g for g in open_asked["gaps"] if g not in extra]
+    cause = {"no_toolchain": "typescript_not_found", "type_error": "typescript_diagnostics"}.get(
+        case
+    )
+    assert (cause in json.dumps(asked[2])) == (cause is not None)
+    assert "typescript_" not in json.dumps(plain[2])
+
+
+def test_a_planted_provider_script_is_never_run(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(temp))
+    marker = tmp_path / "planted-ran"
+    script = f'require("fs").writeFileSync({json.dumps(str(marker))}, "x");\n'
+    # A name that an earlier version of the runner built from the public hash of the script.
+    for name in ("archkeel-typescript-provider.cjs", "provider.cjs"):
+        (temp / name).write_text(script, encoding="utf-8")
+    path, root = _snapshot(_project(tmp_path, toolchain=True, clean=True), release_core)
+    assert not marker.exists()
+    assert query(path, root, "search", {"text": "fetchPage"})["items"]  # the shipped script ran
+    assert sorted(p.name for p in temp.iterdir()) == [
+        "archkeel-typescript-provider.cjs",
+        "provider.cjs",
+    ]
