@@ -54,6 +54,49 @@ def _artifact(connection: sqlite3.Connection) -> Row:
     return {"kind": "verification" if verified else "discovery"}
 
 
+def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
+    """Restate the identity that the core measured for this snapshot.
+
+    It reads the stored frame. It computes no digest: the digest of the measured inputs, the Git
+    revision and the dirty state are the values of the core, and the Contract revision is the
+    digest of the contract tree. A value that the frame does not state stays null.
+    """
+    if artifact["kind"] == "target":
+        return {
+            "git_head": None,
+            "dirty": None,
+            "parts": [],
+            "contract_digest": None,
+            "contract_revision": artifact["contract_revision"],
+        }
+    frame = connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
+    ).fetchone()
+    document = (
+        json.loads(connection.execute("SELECT document FROM frame").fetchone()[0]) if frame else {}
+    )
+    parts = []
+    for entry in document.get("coverage") or []:
+        snapshot = entry.get("snapshot") or {}
+        parts.append(
+            {
+                "part": entry.get("part"),
+                "git_head": snapshot.get("git_head"),
+                "dirty": snapshot.get("dirty"),
+                "source_digest": entry.get("source_digest"),
+            }
+        )
+    heads = {part["git_head"] for part in parts}
+    dirty = {part["dirty"] for part in parts}
+    return {
+        "git_head": heads.pop() if len(heads) == 1 else None,
+        "dirty": dirty.pop() if len(dirty) == 1 else None,
+        "parts": parts,
+        "contract_digest": document.get("contract_digest"),
+        "contract_revision": None,
+    }
+
+
 def _unmeasured_nodes(rows: list[Row]) -> None:
     for row in rows:
         row.update(module_count=None, recorded_calls=None, unresolved_calls=None)

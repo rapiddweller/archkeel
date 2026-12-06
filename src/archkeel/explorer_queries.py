@@ -27,6 +27,7 @@ from .explorer_records import (
     _containing_module,
     _coverage,
     _endpoint,
+    _identity,
     _imports,
     _key,
     _module_endpoint,
@@ -248,6 +249,7 @@ def query(
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
         if operation == "overview":
             result["artifact"] = artifact
+            result["identity"] = _identity(db, artifact)
             if artifact["kind"] == "target":
                 result["layers"] = [
                     json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
