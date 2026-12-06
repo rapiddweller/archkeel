@@ -425,7 +425,8 @@ fn observe(rows: &[Value], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> 
     let mut complete = complete;
     for call in calls {
         match call.get("k").and_then(Value::as_str).unwrap_or_default() {
-            "door_bindings" | "door_site" | "door_unlocated" => continue,
+            // Written rows belong to the written reader. A row kind that no reader knows keeps the unit incomplete.
+            "door_bindings" | "door_site" | "door_unlocated" | "signature_type" => continue,
             "indirect_call" => complete &= observe_call(call, sites).is_some(),
             _ => complete = false,
         }
@@ -481,3 +482,7 @@ fn observe_call(row: &Value, sites: &mut BTreeMap<IndirectSite, ObservedSite>) -
     site.operations.insert(operation);
     Some(())
 }
+
+#[cfg(test)]
+#[path = "rustc_facts_indirect_tests.rs"]
+mod tests;
