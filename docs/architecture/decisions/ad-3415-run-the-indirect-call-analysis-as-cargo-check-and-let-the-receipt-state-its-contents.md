@@ -1,4 +1,4 @@
-# AD-3414: Run the indirect call analysis as `cargo check --release` and let the receipt state its contents
+# AD-3415: Run the indirect call analysis as `cargo check --release` and let the receipt state its contents
 
 ## Decision
 

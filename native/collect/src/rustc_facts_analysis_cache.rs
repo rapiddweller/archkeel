@@ -153,7 +153,7 @@ pub(super) struct Held {
 }
 
 /// The compiler operation that made the receipts. An index of another operation does not parse, so its
-/// receipts are never current (AD-3414).
+/// receipts are never current (AD-3415).
 #[derive(PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Operation {
     CheckRelease,

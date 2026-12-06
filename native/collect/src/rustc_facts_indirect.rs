@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Collect the compiler analysis receipt of Rust indirect call sites (AD-2260, AD-3414).
+//! Collect the compiler analysis receipt of Rust indirect call sites (AD-2260, AD-3415).
 
 use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_command::sealed;

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: `rustc_facts_indirect.rs`. The five controls of the compiler analysis (AD-3414) run the real
+// Consumer: `rustc_facts_indirect.rs`. The five controls of the compiler analysis (AD-3415) run the real
 // compiler on a workspace crate `toy` and an external library `extlib`, and read the indirect call
 // inventory that the receipts give. Each control has a window (the violation) and a door (the valid case).
 
