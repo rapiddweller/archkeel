@@ -16,7 +16,7 @@ def test_studio_client_operation_boundaries() -> None:
     script = r"""
 import assert from "node:assert/strict";
 import {
-  fetchAggregate, fetchArtifact, fetchCallStory, fetchChildren, fetchMapPage, fetchRules,
+  fetchAggregate, fetchArtifact, fetchChildren, fetchMapPage, fetchRules,
   fetchSearch, fetchStories, fetchStory, draftStory,
 } from "./src/archkeel/cli/assets/studio-api.js";
 
@@ -281,11 +281,6 @@ assert.deepEqual((await accepts(() => fetchStory("s"), story)).steps[0], step);
 await rejects(() => fetchStory("s"), { ...story, steps: [{ ...step, lane: 7 }] });
 await rejects(() => fetchStory("s"), { ...story, steps: [{ ...step, note: 7 }] });
 await rejects(() => fetchStory("s"), { ...story, steps: [{ status: "claim" }] });
-assert.deepEqual((await accepts(() => fetchCallStory("e"), { items: [] })).items, []);
-await rejects(() => fetchCallStory("e"), { items: [{ ...edge, source: null }] });
-await rejects(() => fetchCallStory("e"), {
-  items: [{ ...edge, source_owner: 4 }],
-});
 
 assert.deepEqual(await accepts(() => fetchArtifact(), legacyOverview), { kind: "verification" });
 await rejects(() => fetchArtifact(), {});

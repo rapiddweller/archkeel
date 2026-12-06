@@ -137,7 +137,7 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 | `relations` | `element`, `kind?`, `direction?`, `limit`, `cursor?`; or `aggregate`, `limit`, `cursor?` | `Page<StudioEdge>`, `AggregatePage` | `explorer_queries.query` |
 | `evidence` | `relation`, `limit`, `cursor?` | `EvidencePage` | `explorer_records` |
 | `source` | `reference`, `limit`, `start?` | source excerpt | `explorer_source` |
-| `story` | `id` | `{ items: CallStoryHop[]; reason? }` (no Studio view uses it) | `explorer_records` |
+| `story` | `id` | `{ items: hop[]; reason? }` (the Shell serves it; the Studio client does not call it) | `explorer_records` |
 | `map` | `parent`, `view`, `cursor?`, `limit` | `MapResponse` | `explorer_map` |
 | `rules` | `cursor?` | `RulePage` | `explorer_verdict` |
 | `findings` | none (not used by Studio) | | `explorer_verdict` |

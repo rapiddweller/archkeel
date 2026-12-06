@@ -1,5 +1,5 @@
 import type { MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem } from "./studio-model.js";
-import type { CallStoryHop, CheckedStory, StorySummary } from "./story-model.js";
+import type { CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 
@@ -470,21 +470,6 @@ function decodeStory(value: unknown, id?: string): CheckedStory {
     id: value.id, title: value.title, chapters: value.chapters,
     steps: value.steps, coverage: value.coverage,
   };
-}
-
-export async function fetchCallStory(id: string): Promise<{ items: CallStoryHop[]; reason?: string }> {
-  const value = await request("story", { id });
-  if (!isRecord(value) || !Array.isArray(value.items) || !value.items.every(isCallStoryHop) ||
-      (value.reason !== undefined && typeof value.reason !== "string")) {
-    throw new Error("Invalid story reply.");
-  }
-  return { items: value.items, ...(value.reason !== undefined ? { reason: value.reason } : {}) };
-}
-
-function isCallStoryHop(value: unknown): value is CallStoryHop {
-  return isRecord(value) && isEdge(value) &&
-    (value.source_owner === undefined || value.source_owner === null || typeof value.source_owner === "string") &&
-    (value.target_owner === undefined || value.target_owner === null || typeof value.target_owner === "string");
 }
 
 export async function draftStory(body: { prompt: string; element?: string; story?: string }): Promise<CheckedStory> {

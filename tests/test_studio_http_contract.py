@@ -95,7 +95,7 @@ def test_every_runtime_module_and_external_import_has_a_route(tmp_path: Path) ->
 
 def test_every_operation_the_client_sends_is_declared(tmp_path: Path) -> None:
     operations = _names("operations", STUDIO / "src/studio-api.ts", tmp_path)
-    assert len(operations) >= 10
+    assert len(operations) >= 9
     assert operations <= _declared("studio-operations") | {"stories"}
     source = (ROOT / "src/archkeel/cli/core_explorer_http.py").read_text(encoding="utf-8")
     assert '"/api/v1/story-chat"' in source

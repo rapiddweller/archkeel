@@ -48,9 +48,3 @@ export interface CheckedStory extends StorySummary {
   coverage: { observed_only?: boolean };
   steps: StoryStep[];
 }
-
-// A call that the call-sequence reply publishes. No Studio view shows it; the client boundary still decodes it.
-export interface CallStoryHop extends StudioEdge {
-  source_owner?: string | null;
-  target_owner?: string | null;
-}
