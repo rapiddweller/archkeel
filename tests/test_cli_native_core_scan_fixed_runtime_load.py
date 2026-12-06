@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+from core_support import runtime_status
 from test_cli_native_python_imports import BASE, command, project, rows, verdict
 from test_cli_python_trojan_horse_reach import declaration
 
@@ -31,6 +32,9 @@ FIXED = "FIXED-RUNTIME-LOAD"
         ("from importlib import import_module as load\nload('app')\n", "app", 2),
         ("import builtins as b\nb.__import__('app')\n", "app", 2),
         ("from builtins import __import__ as load\nload('app')\n", "app", 2),
+        # A constant f-string and a keyword argument are written targets (AD-1770).
+        ("import importlib\nimportlib.import_module(f'app')\n", "app", 2),
+        ("import importlib\nimportlib.import_module(name='app')\n", "app", 2),
     ],
 )
 def test_fixed_python_target(release_core: Path, tmp_path: Path, source, target, line):
@@ -72,7 +76,6 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
 @pytest.mark.parametrize(
     ("source", "line"),
     [
-        ("import importlib\nimportlib.import_module(f'app')\n", 2),
         ("import importlib\nimportlib.import_module(name)\n", 2),
         (
             "import importlib\ndef load():\n"
@@ -81,12 +84,8 @@ def test_fixed_load_with_an_unresolved_import(release_core: Path, tmp_path: Path
         ),
         ("import importlib as il\nil.import_module(name)\n", 2),
         ("from importlib import import_module as load\nload(name)\n", 2),
-        ("import importlib\nimportlib.import_module(name='app')\n", 2),
         ("import importlib\ngetattr(importlib, 'import_module')('app')\n", 2),
         ("def load(name):\n    return __import__(name)\n", 2),
-        ("import builtins as b\nb.__import__ = print\nb.__import__('app')\n", 3),
-        ("import builtins\nbuiltins.__import__ = lambda name: 17\n__import__('app')\n", 3),
-        ("__builtins__['__import__'] = lambda name: 17\n__import__('app')\n", 2),
     ],
 )
 def test_an_open_python_loader_is_listed_as_a_window(
@@ -94,7 +93,10 @@ def test_an_open_python_loader_is_listed_as_a_window(
 ) -> None:
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     result = verdict(release_core, root, "report")
-    assert rows(result)[FIXED] == "UNKNOWN"
+    # AD-1800, AD-2260 rule 1: the door row stays PASS. AD-2280: an unapproved window is a FAIL, so the
+    # rule that reads it is FAIL through its linked window (`runtime_status`), not UNKNOWN.
+    assert rows(result)[FIXED] == "PASS"
+    assert runtime_status(result["frame"], FIXED) == "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert result["exit_code"] == 1
     frame = result["frame"]
@@ -106,6 +108,30 @@ def test_an_open_python_loader_is_listed_as_a_window(
         for e in window["evidence"]
     }
     assert ("src/app/client.py", line) in sites
+
+
+@pytest.mark.parametrize(
+    ("source", "call"),
+    [
+        ("import builtins as b\nb.__import__ = print\nb.__import__('app')\n", 3),
+        ("import builtins\nbuiltins.__import__ = lambda name: 17\n__import__('app')\n", 3),
+        ("__builtins__['__import__'] = lambda name: 17\n__import__('app')\n", 2),
+    ],
+)
+def test_a_replaced_import_is_a_window_and_the_written_call_is_still_a_fixed_load(
+    release_core: Path, tmp_path: Path, source: str, call: int
+) -> None:
+    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
+    result = verdict(release_core, root, "report")
+    frame = result["frame"]
+    # AD-1770: the written call names `app`: a proven fixed load, FAIL. The replacement is a window (AD-2280).
+    assert rows(result)[FIXED] == "FAIL"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert result["exit_code"] == 1
+    [detail] = frame["details"][FIXED]
+    assert detail["target"] == "app"
+    assert frame["locations"][detail["evidence"][0]]["line"] == call
+    assert frame["windows"]["WINDOWS-ACCEPTED"]
 
 
 @pytest.mark.parametrize(
@@ -248,7 +274,9 @@ def test_unproved_python_targets_do_not_fail(
     result = verdict(release_core, root)
     assert rows(result)[FIXED] != "FAIL"
     if window:
-        assert rows(result)["FORBID"] == "UNKNOWN"
+        # AD-1800, AD-2280: the door row is PASS and the open window makes the reading rule FAIL.
+        assert rows(result)["FORBID"] == "PASS"
+        assert runtime_status(result["frame"], "FORBID") == "FAIL"
         assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
 
 
