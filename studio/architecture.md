@@ -22,9 +22,9 @@ Discovery / Contract / Verification
 | --- | --- | --- |
 | Application | `app/App.tsx`, `main.tsx`, `Search.tsx`, `RulesPanel.tsx` | Mounts Studio and connects the other four to page controls. |
 | Architecture Client | `studio-api.ts`, `studio-api-source.ts`, `app/contract-overview.ts` | Requests and checks every reply. |
-| Workspace | `app/workspace*.ts`, `architecture-tree.ts`, `design-navigation.ts`, `map-scope.ts`, `contracts.ts` | Owns the mode, UML view, scope, facet, selection and request order. |
-| Whiteboard | `whiteboard/`, `uml/`, `shell/` | Draws the published map and every UML diagram. |
-| Inspector | `inspector/`, `inspector/design/` | Explains one selection with its published evidence. |
+| Workspace | `app/workspace*.ts`, `design-data.ts`, `architecture-tree.ts`, `design-navigation.ts`, `map-scope.ts`, `contracts.ts` | Owns the mode, UML view, scope, facet, selection, revision, card positions, the Target design data and the request order. |
+| Whiteboard | `whiteboard/`, `uml/`, `shell/` | Draws the published map and every UML diagram. Holds no request and no shared state. |
+| Inspector | `inspector/`, `inspector/design/` | Explains one selection with its published evidence. Emits the intent to open another item. |
 
 The Story is a view of the Application. It shows checked stories, their evidence and source.
 The Rules panel shows the historical rule rows.
@@ -45,6 +45,21 @@ actions a card offers. It cannot add a second renderer.
 A Target scope holds an interface set with five states: not loaded, unknown, empty, partial and
 complete. An empty list alone never means that no interface exists. The Board and the Inspector show
 each state in different words. `design/contracts.ts` owns the type.
+
+## Who owns what
+
+| State or request | Owner |
+| --- | --- |
+| Transport, reply checks, the closed relation kinds and resolutions | Architecture Client (`studio-api.ts`, `studio-api-source.ts`) |
+| Mode, scope, selection, revision, the open type definition and its way back | Workspace |
+| Contract nodes and `requires` relations of the Target scope | Workspace (`app/design-data.ts`) |
+| Where a person moved a card | Workspace (`positions`) |
+| One ELK call for every diagram | `uml/use-placement.ts` |
+| Open or closed panels, the expanded details of one Inspector section | the component that shows them |
+
+The Shell serves a fixed list of runtime modules: `studio-api.js`, `studio-api-source.js` and
+`type-shape.js`. A new runtime import from `studio-api.js` must name one of them, or the page
+does not start.
 
 ## Data and layout
 

@@ -178,7 +178,7 @@
         "studio.studio.src.app.workspace_x2e_ts"
       ],
       "responsibilities": [
-        "Load the architecture tree and all map pages for a scope. Own the mode, navigation, selection, facet and request order."
+        "Load the architecture tree, all map pages and the Target design data for a scope. Own the mode, navigation, selection, facet, revision, card positions and request order."
       ],
       "forbidden_responsibilities": [
         "Render a view, resolve a relationship or decide a verdict."
@@ -220,7 +220,7 @@
         "studio.studio.src.shell.ScopeBar_x2e_tsx"
       ],
       "responsibilities": [
-        "Present Studio panels and project the published Target scope for the UML view."
+        "Present Studio panels from the Workspace data. Own no request."
       ],
       "forbidden_responsibilities": [
         "Author contracts, collect source facts or decide a verdict."
@@ -441,10 +441,10 @@
         "studio.studio.src.inspector.SourceExcerpt_x2e_tsx"
       ],
       "responsibilities": [
-        "Present one selection and its published evidence. Own the source excerpt and the path text that other views reuse."
+        "Present one selection and its published evidence, and emit the intent to open another item. Own the source excerpt and the path text that other views reuse."
       ],
       "forbidden_responsibilities": [
-        "Lay out the Whiteboard, own the active scope or decide a verdict."
+        "Lay out the Whiteboard, own the active scope, request items to select or decide a verdict."
       ],
       "provenance": [
         "studio/architecture.md"
