@@ -98,6 +98,46 @@ def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:
     } == {"observed": route, "old": {}}
 
 
+def test_a_non_public_item_is_never_published_as_public(tmp_path: Path) -> None:
+    """The public surface is selected from `visibility_detail`, so no stage may widen it."""
+    kinds = {"shown": "public", "crate_only": "package", "hidden": "private"}
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [{"name": "sample", "component": None, "path": "sample.rs"}],
+        "edges": [],
+        "explorer": [
+            {
+                "language": "rust",
+                "symbols": [
+                    {
+                        "id": name,
+                        "module": "sample",
+                        "evidence_ids": [],
+                        "qualified_name": f"sample.{name}",
+                        "kind": "function",
+                        "visibility_detail": {"kind": kind, "basis": "declared", "spelling": kind},
+                    }
+                    for name, kind in kinds.items()
+                ],
+            }
+        ],
+    }
+    path = tmp_path / "visibility.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    for operation, args in (
+        ("children", {"parent": "module:sample"}),
+        ("search", {"text": "sample."}),
+    ):
+        items = query(path, tmp_path, operation, args)["items"]
+        assert {row["display_name"]: row["visibility_detail"]["kind"] for row in items} == kinds
+
+
 def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
     definitions = [
         {

@@ -56,6 +56,15 @@ fn publishes_written_rust_visibility() {
 }
 
 #[test]
+fn a_non_public_item_is_never_published_as_public() {
+    for (kind, spelling) in [("package", "pub(crate)"), ("private", ""), ("public", "pub")] {
+        let callable = CallableData::declared(declaration(kind, spelling), None);
+        let published = published_symbol(SymbolFact::Function(callable));
+        assert_eq!(published["visibility_detail"]["kind"], kind);
+    }
+}
+
+#[test]
 fn publishes_rust_enum_members() {
     let mut class = ClassData::declared(declaration("public", "pub"), ClassKind::Enum);
     class.enum_members = Some(vec!["Ready".into(), "Busy".into()]);
