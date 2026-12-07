@@ -162,6 +162,9 @@ def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
         request["part_of"] = link
     if options.timings is not None:
         request["timings"] = True
+    if options.system:
+        # The core reads the root tree and finds the other parts from the configuration of any part.
+        request["system"] = True
     return request
 
 

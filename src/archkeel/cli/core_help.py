@@ -40,7 +40,7 @@ _COMMON: Final = """\
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
 _VALIDATE: Final = """\
-usage: archkeel validate [--root PATH] [--config PATH] [--timings FILE]
+usage: archkeel validate [--root PATH] [--config PATH] [--system] [--timings FILE]
                          [--json | --text | --summary] [--all] [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
@@ -54,6 +54,11 @@ Verification requires a contract. Use `archkeel init` to draft it, then review t
 
 exit codes:
 {table}
+
+options of the system run:
+  --system   Check the contract tree as one system: --config names the archkeel.toml of any part,
+             and the core finds the other parts from the root (for example --config
+             alpha/src/a/archkeel.toml). It is no part of another system.
 
 examples:
   archkeel validate
