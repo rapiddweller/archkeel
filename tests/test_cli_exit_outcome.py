@@ -65,7 +65,7 @@ def test_a_missing_core_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 def _raises(error: Exception) -> Callable[..., tuple[bytes, int]]:
-    def exchange(*_: object) -> tuple[bytes, int]:
+    def exchange(*_: object, **__: object) -> tuple[bytes, int]:
         raise error
 
     return exchange
@@ -78,7 +78,7 @@ def _raises(error: Exception) -> Callable[..., tuple[bytes, int]]:
         (_raises(CoreError("the core exits with -11")), "core_error"),
         (_raises(CoreError("the core refused the request (exit 2): bad")), "core_error"),
         (_raises(RequestMismatch("the frame names another root")), "request_mismatch"),
-        (lambda *_: (b"not a frame", 0), "core_error"),
+        (lambda *_, **__: (b"not a frame", 0), "core_error"),
     ],
     ids=["timeout", "crash", "core refusal", "request mismatch", "frame decode"],
 )
