@@ -56,7 +56,12 @@ def test_generic_callback_doors_start_where_the_target_is_written(
         capture_output=True,
     )
     frame = validate(root)["frame"]
-    expected = "PASS" if caller else "UNKNOWN"
+    # AD-2616 (merge 33487e1ef, 2026-12-03): the invocation `f()` in `a` names the trait `Fn` and no
+    # callback binding. The scan keeps the trait binding and records the missing callback binding
+    # there, so the rules that read `a` hold coverage (UNKNOWN) also when `b` writes the callback.
+    # The door starts where the target is written: the rules of `b` stay FAIL, with `b.rs` as the
+    # only evidence. Before AD-2616 the rules of `a` read PASS for a written callback.
+    expected = "UNKNOWN"
     assert runtime_status(frame, "MODULE-CYCLES") == expected, frame["rules"]
     assert runtime_status(frame, "NO-A-TO-B") == expected, frame["rules"]
     assert runtime_status(frame, "NO-A-TO-C") == expected, frame["rules"]

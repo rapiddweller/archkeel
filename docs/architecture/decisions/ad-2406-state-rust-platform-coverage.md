@@ -49,3 +49,19 @@ Platform rows: an item that only another platform builds is listed in `platform_
 
 A condition whose every arm is a platform condition or `test` is a platform row (`any(windows, test)`: in production it builds only on Windows). A condition with another arm is a typed UNKNOWN.
 `PlatformGap` is public in the facts component: model, report and the Rust collector read it.
+
+## Amendment (2026-12-07): every cfg attribute is inventoried
+
+The driver reads each `cfg` and `cfg_attr` attribute through the one attribute hook of the compiler
+parser, wherever it stands: items, statements, expressions, arms, blocks, fields, variants and
+parameters. An item keeps the item-tree decision above. Any other node is decided by the cfg set of
+the build. A `cfg_attr` counts for the `cfg` that it applies, in a nested `cfg_attr` too, when its own
+condition holds in the build. The class of the condition is the one above: a platform condition is
+listed in `platform_coverage` and holds no rule, test code is outside the scope, and any other
+condition, or one that the build cannot evaluate, holds the rules over its module. `cfg(any())` builds
+in no configuration and needs no row.
+
+This replaces the two lines of the known limits above that say "cfg on expressions and statements" and
+"`cfg_attr`" are not in the inventory. The limits that stay are `#[cfg]` inside a `macro_rules!` body and
+cfg in a file that `include!` loads. A PASS is still the verdict of the host scope: the row proves that
+the excluded node is listed, not that the code that only another platform builds conforms.

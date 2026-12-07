@@ -117,7 +117,8 @@ def test_the_gap_of_an_allowed_pair_stays_when_the_edge_closes_a_cycle(
         repository(tmp_path, core_binary, _sources(files), components=components), capsys
     )
 
-    assert _verdict(result, "NO-CYCLES") == "UNKNOWN", claims(result)
+    # AD-2190, AD-3426: rustc binds `a -> b`, so the edge is proved and the cycle is a FAIL.
+    assert _verdict(result, "NO-CYCLES") == "FAIL", claims(result)
 
 
 def _calls(name: str, impl: str) -> str:
@@ -159,7 +160,8 @@ def test_pair_gaps_that_may_form_a_cycle_give_no_pass_for_a_cycle_rule(
     rules = (*CRATE_RULES, cycles)
     result = validate(repository(tmp_path, core_binary, _sources(files), rules=rules), capsys)
 
-    assert _verdict(result, "MODULE-CYCLES") == "UNKNOWN", claims(result)
+    # AD-2190, AD-3426: each call binds to its impl, so both edges are proved: the cycle is a FAIL.
+    assert _verdict(result, "MODULE-CYCLES") == "FAIL", claims(result)
 
 
 def test_pair_gaps_that_may_form_a_component_cycle_give_no_pass(
@@ -172,7 +174,8 @@ def test_pair_gaps_that_may_form_a_component_cycle_give_no_pass(
         repository(tmp_path, core_binary, _sources(files), components=components), capsys
     )
 
-    assert _verdict(result, "NO-CYCLES") == "UNKNOWN", claims(result)
+    # AD-2190, AD-3426: both edges are proved by rustc: the component cycle is a FAIL.
+    assert _verdict(result, "NO-CYCLES") == "FAIL", claims(result)
 
 
 def test_a_known_edge_from_another_module_of_the_component_closes_the_cycle(

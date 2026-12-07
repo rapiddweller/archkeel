@@ -48,4 +48,5 @@ def test_a_macro_can_hide_a_written_type(
         param = "input: &S"
     files = _plant(setup + f"pub fn f({param}) -> u8 {{ {cases[form]} }}\n")
     result, verdict = _check(tmp_path, core_binary, capsys, files)
-    assert verdict == "UNKNOWN", claims(result)
+    # AD-2190, AD-3426: rustc expands the macro and binds the call, so the edge `a -> b` is proved.
+    assert verdict == "FAIL", claims(result)

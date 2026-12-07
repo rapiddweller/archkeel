@@ -27,11 +27,7 @@ def project(root: Path, binary: Path, profile: str, status: str) -> Path:
     rules = None
     if status == "UNKNOWN":
         rules = (rule("UNPORTED", "symbol_placement", source="native"),)
-    # AD-466: the marked graph draws the observed edge also when no `requires` entry allows it.
-    drawn = "    app --> base"
-    root = repository(
-        root, binary, components=parts, drawn=drawn, **({"rules": rules} if rules else {})
-    )
+    root = repository(root, binary, components=parts, **({"rules": rules} if rules else {}))
     if profile == "typescript":
         (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges="    app"))
         (root / "src").mkdir()
