@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only import GUARD, ROOT
+from v6_projects import project
 
 
 def command(
@@ -214,32 +215,36 @@ def test_a_dart_scan_of_a_tree_without_dart_sources_is_unknown(built: Path) -> N
     assert '"PASS"' not in done.stdout
 
 
-@pytest.mark.parametrize("declaration", [False, True])
-def test_zero_decided_rules_stay_unknown_and_nonzero(built: Path, declaration: bool) -> None:
-    with case_root(HONEST) as root:
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        # AD-466: each ordered component pair is decided, so no hygiene row hides the gap.
-        allowed = [
-            {
-                **contract["rules"][0],
-                "id": f"ALLOW-{source}",
-                "kind": "allowed_dependency",
-                "source": f"app.src.{source}",
-                "target": f"app.src.{target}",
-            }
-            for source, target in (("a", "b"), ("b", "a"))
+@pytest.mark.parametrize("grant", [False, True])
+def test_zero_decided_rules_stay_unknown_and_nonzero(
+    release_core: Path, tmp_path: Path, grant: bool
+) -> None:
+    """A tree without a rule decides nothing: UNKNOWN with `no_decided_rule`, never PASS.
+
+    A grant (`requires`) is no rule. `allowed_dependency` is removed in 5.0 (see
+    `test_cli_v6_removed_rule_kinds.py`), so a declaration of the old form is a refusal.
+    """
+    nodes = {"src/app/a": _node("a"), "src/app/b": _node("b")}
+    if grant:
+        nodes["src/app/a"]["requires"] = [
+            {"component": "b", "rationale": "Use it.", "through": [], "modules": ["app.b"]}
         ]
-        contract["rules"] = allowed if declaration else []
-        if not declaration:
-            contract["components"] = contract["components"][:1]
-        path.write_text(json.dumps(contract))
-        done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
+        nodes["src/app/b"]["modules"] = ["app.b"]
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/a/__init__.py": "x = 1\n",
+        "src/app/b/__init__.py": "y = 1\n",
+    }
+    root = project(tmp_path, "python", files, rules=[], nodes=nodes)
+    done = command(release_core, root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
-    assert "no decided rule" in done.stdout
     result = json.loads(done.stdout)
     assert result["status"] == "UNKNOWN"
     assert any(gap["kind"] == "no_decided_rule" for gap in result["gaps"])
+
+
+def _node(identifier: str) -> dict:
+    return {"schema": "archkeel-contract-6", "id": identifier, "responsibilities": ["Own it."]}
 
 
 def test_an_inside_contract_is_refused_by_its_path(built: Path) -> None:
@@ -315,4 +320,5 @@ def test_an_unreadable_config_names_no_contract_parse_gap(built: Path) -> None:
     assert done.returncode == 2, done.stdout + done.stderr
     assert "cannot read missing.toml" in done.stdout
     assert "invalid contract" not in done.stdout
-    assert "refused" not in json.loads(done.stdout)["frame"]["self_test"]["contract"]
+    # AD-735: the refusal carries no frame, so it holds no contract parse row.
+    assert json.loads(done.stdout)["outcome"] == "command_refused"
