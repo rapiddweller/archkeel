@@ -83,3 +83,22 @@ fn namespace_packages_need_all_observed_portions_below_roots() {
     assert!(!Roots::new(&given, files.to_vec(), &packages).covers(&[], &["missing"]));
     assert!(!Roots::new(&given, files.to_vec(), &[]).covers(&[], &["app"]));
 }
+
+#[test]
+fn a_directory_is_scanned_only_when_a_root_holds_it() {
+    let roots = ["src".to_owned()];
+    let roots = Roots::new(&roots, Vec::new(), &[]);
+    assert!(roots.covers_directory("src/domain") && roots.covers_directory("src"));
+    assert!(!roots.covers_directory("lib") && !roots.covers_directory("/src/domain"));
+    assert!(
+        roots.covers_directory(""),
+        "the repository root owns what the scan holds"
+    );
+    let narrow = ["src/domain".to_owned()];
+    let narrow = Roots::new(&narrow, Vec::new(), &[]);
+    assert!(
+        !narrow.covers_directory("src"),
+        "a directory above the only root is not scanned"
+    );
+    assert!(!narrow.covers_directory("src/data"));
+}

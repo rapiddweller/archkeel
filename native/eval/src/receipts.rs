@@ -49,16 +49,21 @@ pub(crate) fn cycle(
                 holds.push(Reason::NoSubjects);
             }
             holds.extend(check_scan(scan, |roots| {
-                if model.contract().components().iter().any(|component| {
-                    let packages: Vec<&str> =
-                        component.packages().iter().map(|p| p.as_text()).collect();
-                    let exact: Vec<&str> = component
-                        .exact_modules()
-                        .iter()
-                        .map(|e| e.as_text())
-                        .collect();
-                    !roots.covers(&packages, &exact)
-                }) {
+                if model
+                    .components()
+                    .iter()
+                    .map(|(_, row)| row)
+                    .any(|component| {
+                        let packages: Vec<&str> =
+                            component.packages().iter().map(|p| p.as_text()).collect();
+                        let exact: Vec<&str> = component
+                            .exact_modules()
+                            .iter()
+                            .map(|e| e.as_text())
+                            .collect();
+                        !roots.covers(&packages, &exact) || !directory_scanned(roots, component)
+                    })
+                {
                     return Err(Cause::Receipt("a component lies outside the scan roots").into());
                 }
                 Ok(())
@@ -138,6 +143,15 @@ fn check_scan(
     }
 }
 
+/// A component that owns a directory has scanned it: a directory outside the roots has no module in the
+/// reply, so its (empty) claim would pass every check (Codex #2495).
+fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component) -> bool {
+    component
+        .path()
+        .as_deref()
+        .is_none_or(|directory| roots.covers_directory(directory))
+}
+
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
 fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
@@ -147,10 +161,10 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
         .iter()
         .map(String::as_str)
         .chain(
-            contract
+            model
                 .components()
                 .iter()
-                .flat_map(|component| component.packages())
+                .flat_map(|(_, component)| component.packages())
                 .map(|package| package.as_text()),
         )
         .collect();
@@ -158,14 +172,19 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
         .iter()
         .map(String::as_str)
         .chain(
-            contract
+            model
                 .components()
                 .iter()
-                .flat_map(|component| component.exact_modules())
+                .flat_map(|(_, component)| component.exact_modules())
                 .map(|exact| exact.as_text()),
         )
         .collect();
-    if !roots.covers(&packages, &exact) {
+    if !roots.covers(&packages, &exact)
+        || !model
+            .components()
+            .iter()
+            .all(|(_, component)| directory_scanned(roots, component))
+    {
         return Err(Cause::Receipt("a component domain lies outside the scan roots").into());
     }
     Ok(())

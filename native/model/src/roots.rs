@@ -104,6 +104,17 @@ impl<'m> Roots<'m> {
             })
     }
 
+    /// A component directory is scanned when a root holds it. A directory above or beside every root has
+    /// modules that were never read, so its claim lists nothing to check (`""` is the repository root:
+    /// it owns what the scan holds, and is always scanned).
+    pub fn covers_directory(&self, directory: &str) -> bool {
+        match parts(directory) {
+            Some(path) if path.is_empty() => true,
+            Some(path) => self.holds(Some(&path)),
+            None => false,
+        }
+    }
+
     /// `scan_domains_complete`: the packages (when there are any) and the exact modules.
     pub fn covers(&self, packages: &[&str], exact: &[&str]) -> bool {
         (packages.is_empty() || self.covers_packages(packages)) && self.covers_exact(exact)
