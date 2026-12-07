@@ -94,8 +94,7 @@ Studio rebinds saved stories by node name when the digests differ. It does not r
 Set `story.id` to the filename stem. Declare each qualified function name in `nodes`.
 Put the steps in order. Each step names a declared `node`; its `note` holds the explanation.
 When `story.chapters` has entries, each step names a chapter. Use `claim: true` only for an
-unverified transition, never for the first step. The
-[view spec schema](../schema/view-spec.schema.json) defines the remaining fields.
+unverified transition, never for the first step. The story is checked when you save it.
 Open the saved story in Studio and inspect its checked statuses. A claim is not a proven call.
 
 ## Connect an agent
