@@ -2,6 +2,6 @@
 language = "typescript"
 roots = ["src"]
 namespace = "synth.maps"
-contract = "architecture-contract.json"
+contract = ".archkeel.json"
 tsconfig = "tsconfig.json"
 bundler = true

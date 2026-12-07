@@ -2,5 +2,5 @@
 language = "python"
 namespace = "sympy"
 roots = ["sympy"]
-contract = "architecture-contract.json"
+contract = ".archkeel.json"
 exclude_test_sources = true

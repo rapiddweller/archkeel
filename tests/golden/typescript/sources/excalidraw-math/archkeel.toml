@@ -2,5 +2,5 @@
 language = "typescript"
 roots = ["src"]
 namespace = "excalidraw.math"
-contract = "architecture-contract.json"
+contract = ".archkeel.json"
 tsconfig = "tsconfig.json"
