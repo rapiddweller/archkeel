@@ -33,12 +33,14 @@ TSCONFIG = json.dumps(
 )
 
 
-def provide(project: Path, files: dict[str, str], *, toolchain: bool = True) -> dict:
+def provide(
+    project: Path, files: dict[str, str], *, toolchain: bool = True, tsconfig: str = TSCONFIG
+) -> dict:
     """Write a project, run the provider on it, and return its document."""
-    (project / "tsconfig.json").write_text(TSCONFIG, encoding="utf-8")
+    (project / "tsconfig.json").write_text(tsconfig, encoding="utf-8")
     for name, text in files.items():
         (project / "src" / name).parent.mkdir(parents=True, exist_ok=True)
-        (project / "src" / name).write_text(text, encoding="utf-8")
+        (project / "src" / name).write_bytes(text.encode("utf-8"))
     # A temporary project has no node_modules: its compiler is reached through NODE_PATH here.
     environment = {**os.environ, "NODE_PATH": str(COMPILER) if toolchain else ""}
     done = subprocess.run(
@@ -156,3 +158,46 @@ def test_a_document_larger_than_a_pipe_buffer_arrives_whole(tmp_path: Path) -> N
     document = provide(tmp_path, {"many.ts": functions})
     assert len(json.dumps(document)) > 200_000
     assert len(document["symbols"]) == 900
+
+
+def test_a_configuration_that_fails_to_load_is_a_gap(tmp_path: Path) -> None:
+    broken = json.dumps({"extends": "./missing.json", "include": ["src"]})
+    document = provide(tmp_path, {"a.ts": "export const a = 1;\n"}, tsconfig=broken)
+    causes = [gap["cause"] for gap in document["gaps"]]
+    assert "tsconfig_error" in causes, document["gaps"]
+    # No input file is the same kind of failure.
+    (tmp_path / "empty" / "src").mkdir(parents=True)
+    empty = provide(tmp_path / "empty", {}, tsconfig=json.dumps({"include": ["nothing"]}))
+    assert "tsconfig_error" in [gap["cause"] for gap in empty["gaps"]]
+    # A loadable configuration states no such gap.
+    (tmp_path / "clean").mkdir()
+    clean = provide(tmp_path / "clean", {"a.ts": "export const a = 1;\n"})
+    assert "tsconfig_error" not in [gap["cause"] for gap in clean["gaps"]]
+
+
+def test_the_input_digest_is_the_digest_of_the_file_bytes_with_a_byte_order_mark(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+
+    text = "\ufeffexport const a = 1;\n"
+    document = provide(tmp_path, {"a.ts": text})
+    (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == "src/a.ts"]
+    assert digest == hashlib.sha256((tmp_path / "src" / "a.ts").read_bytes()).hexdigest()
+    assert (tmp_path / "src" / "a.ts").read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_a_re_exported_overload_set_is_one_alias_record(tmp_path: Path) -> None:
+    files = {
+        "impl.ts": (
+            "export function f(a: string): void;\n"
+            "export function f(a: number): void;\n"
+            "export function f(a: unknown): void {}\n"
+        ),
+        "index.ts": 'export { f as g } from "./impl.js";\n',
+    }
+    document = provide(tmp_path, files)
+    aliases = [r for r in document["symbols"] if r["name"] == "g"]
+    assert len(aliases) == 1 and aliases[0]["alias"] is True, aliases
+    # The overloads themselves stay three records at their own lines.
+    assert len([r for r in document["symbols"] if r["name"] == "f"]) == 3

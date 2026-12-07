@@ -413,6 +413,15 @@ def _findings(
     return _page(db, root, args, snapshot, "violation", (condition, params), shape, current)
 
 
+def _scan_premise(db: sqlite3.Connection) -> str:
+    """The premise of the scan that made the snapshot; empty for a snapshot that holds no frame."""
+    has_frame = db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
+    ).fetchone()
+    stored = db.execute("SELECT document FROM frame").fetchone() if has_frame else None
+    return str(json.loads(stored[0]).get("premise") or "") if stored else ""
+
+
 def _unknowns(
     db: sqlite3.Connection, root: Path, args: Row, snapshot: str, current: SnapshotIdentity | None
 ) -> Row:
@@ -420,8 +429,7 @@ def _unknowns(
     if kind := _text(args, "kind", ""):
         condition, params = condition + " AND kind=?", (kind,)
 
-    frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    premise = _untrusted(str(frame.get("premise") or ""))
+    premise = _untrusted(_scan_premise(db))
 
     def shape(items: list[Row]) -> Row:
         return {

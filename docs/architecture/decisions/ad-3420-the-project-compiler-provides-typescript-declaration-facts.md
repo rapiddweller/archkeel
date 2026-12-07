@@ -82,3 +82,10 @@ owner's change; pin `5.9.3` like `tools/browser-runtime`); calls.
 
 **Check.** `tests/test_typescript_provider.py` (the provider), `tests/test_cli_typescript_declarations.py` (the
 real core and the Shared Query) and `native/collect/src/typescript_declarations_tests.rs`.
+
+**Amended after the Codex review of #2491.** A configuration that fails to load (a missing `extends`, no input file)
+is a gap `tsconfig_error` with the compiler code, never silence. The digest of a measured input is the digest of the
+file bytes (the compiler strips a byte-order mark from its text, so a digest of that text never matches the core's).
+A re-export of an overload set is one alias record at its export specifier. The snapshot key takes the compiler from the
+folder of the configured `tsconfig` with the rules of Node, as the provider does. The `unknowns` answer reads the premise
+only when the snapshot holds a frame.

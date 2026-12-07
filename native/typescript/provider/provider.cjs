@@ -53,13 +53,19 @@ out.provider = {
 const config = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
 if (config.error) { gap("tsconfig_unreadable", ts.flattenDiagnosticMessageText(config.error.messageText, "\n")); finish(0); }
 const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(tsconfigPath));
+// A configuration that fails to load (a missing `extends`, no input file) leaves the compiler on
+// fallback settings: each error is a gap, never silence.
+for (const error of parsed.errors) {
+  gap("tsconfig_error", `TS${error.code}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`);
+}
 const program = ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true });
 const checker = program.getTypeChecker();
 
 const rel = (file) => path.relative(root, file).split(path.sep).join("/");
 const inProject = (file) => file.startsWith(root + path.sep) && !file.includes(`${path.sep}node_modules${path.sep}`);
 const files = program.getSourceFiles().filter((sf) => inProject(sf.fileName) && !sf.isDeclarationFile);
-for (const sf of files) out.inputs.push({ path: rel(sf.fileName), sha256: sha256(sf.text) });
+// The core digests the bytes of the file. The compiler strips a byte-order mark from `sf.text`.
+for (const sf of files) out.inputs.push({ path: rel(sf.fileName), sha256: sha256(fs.readFileSync(sf.fileName)) });
 
 if (wantDiagnostics) {
   const counts = {};
@@ -198,7 +204,9 @@ for (const sf of files) {
       }
       continue;
     }
-    for (const record of declarationOf(target, exported.getName())) {
+    // A re-export is ONE statement at its export specifier, however many overloads the target has.
+    const records = declarationOf(target, exported.getName());
+    for (const record of isAlias ? records.slice(0, 1) : records) {
       out.symbols.push({ module: rel(sf.fileName), exported: true, alias: isAlias, ...(site ? { alias_site: lineOf(site) } : {}), ...record });
     }
   }
