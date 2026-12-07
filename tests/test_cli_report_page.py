@@ -21,7 +21,7 @@ from archkeel.cli import core_only, core_output
 RUNS = {
     # AD-1260: a self run has no pinned status; the page must show the status of its own result.
     "shell": (None, "docs/architecture/shell.toml", None),
-    "H-typescript": ("fixtures/H-typescript", "archkeel.toml", "UNKNOWN"),
+    "H-typescript": ("fixtures/H-typescript", "archkeel.toml", "PASS"),
     "L-nest-realworld": ("fixtures/L-nest-realworld", "archkeel.toml", "FAIL"),
     "I-flutter-shop": ("fixtures/I-flutter-shop", "archkeel.toml", "PASS"),
 }
@@ -186,7 +186,7 @@ def test_every_link_inside_the_native_page_has_its_target(
     assert re.findall(r' id="([^"]+)"', native_file_size_page)
 
 
-@pytest.mark.parametrize("name", ["H-typescript", "L-nest-realworld"])
+@pytest.mark.parametrize("name", ["L-nest-realworld"])
 def test_the_page_of_an_unknown_run_names_its_cause_and_at_most_five_held_rules(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
@@ -205,8 +205,8 @@ def test_the_page_of_an_unknown_run_names_its_cause_and_at_most_five_held_rules(
         assert len(named) == len(held)
 
 
-# I-flutter-shop decides every rule in 5.0 (its UML target is not claimed), so it is no unknown run.
-@pytest.mark.parametrize("name", ["H-typescript", "L-nest-realworld"])
+# H-typescript and I-flutter-shop decide every rule in 5.0 (their UML targets are not claimed).
+@pytest.mark.parametrize("name", ["L-nest-realworld"])
 def test_no_box_cell_or_edge_of_an_unknown_run_shows_pass(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
