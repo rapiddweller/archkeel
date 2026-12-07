@@ -1006,8 +1006,9 @@ work or depth bounds. Each refusal names the file and gives incomplete scope
 **Python reply acceptance — entry condition:** the store must not accept the native Python reply
 before #1072 is closed. [AD-402](architecture/decisions/ad-402-the-python-raise-site-inventory-keeps-unproved-paths-open.md)
 refuses the 100 reviewed sources and checks the H1–H5 scope/name families.
-The source inventory has 257 message witnesses and 1,077 unproved
-rows. A matching message does not prove every compiler path. Indirect errors, dynamic messages,
+The pinned raise-site inventory (257 message witnesses, 1,077 unproved rows) is removed
+([AD-3430](architecture/decisions/ad-3430-the-unread-python-raise-site-inventory-is-removed.md)): nothing read it.
+A matching message does not prove every compiler path. Indirect errors, dynamic messages,
 AST-only failure reachability, memory exhaustion and interpreter settings still need proof.
 Issue #1072 stays open. The oracle uses the default recursion limit of 1,000, not the host's 20,000.
 Native checks every static-block branch and reserves an async cleanup block. CPython can remove
@@ -1018,8 +1019,6 @@ Two parser false-refusal classes remain. On 3.13/3.14, Tangut named escapes such
 On 3.12, a single-quoted f-string format spec with a literal newline gets the named newline gap,
 although CPython accepts it. The annotation-comprehension walrus false refusal (F2) on 3.14 is fixed.
 Ordinary annotation comprehensions can bind; type-parameter and type-alias scopes still cannot.
-The CPython source hash/extractor comparison is not gated: no target or workflow supplies
-`ARCHKEEL_CPYTHON_SOURCES`. Without it, the test visibly skips with its reason.
 
 ## Scope and nested contracts
 

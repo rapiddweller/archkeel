@@ -218,7 +218,7 @@ fn the_store_reads_only_a_complete_compressed_reply() {
     assert!(error.contains("exceeds its 100 byte limit"), "{error}");
 }
 
-/// AD-3426: the store reads only the 15.0.0 reply. The older replies (8 to 14, and the removed
+/// AD-3429: the store reads only the 15.0.0 reply. The older replies (8 to 14, and the removed
 /// archive 16) are refused.
 #[test]
 fn a_reply_of_an_older_protocol_is_refused() {

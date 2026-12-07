@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
 
-"""The published Facts 13 schema is a historical reference; Facts 15 holds each 13 shape (AD-3426).
+"""The published Facts 13 schema is a historical reference; Facts 15 holds each 13 shape (AD-3429).
 
 The core writes and reads Facts 15 only. A Facts 13 record stays a valid Facts 15 record when the
 newer schema adds no required key, drops no key and no word of a closed vocabulary.

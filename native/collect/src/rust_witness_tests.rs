@@ -306,7 +306,7 @@ fn links_a_call_with_string_and_char_arguments_on_the_same_line() {
         .is_some());
 }
 
-/// A reply with another protocol version is refused: the reader accepts Facts 15 only (AD-3426).
+/// A reply with another protocol version is refused: the reader accepts Facts 15 only (AD-3429).
 #[test]
 fn a_reply_with_an_older_protocol_version_is_refused() {
     let reply = fixture();

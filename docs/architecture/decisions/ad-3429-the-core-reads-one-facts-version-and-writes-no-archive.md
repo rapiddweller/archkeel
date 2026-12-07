@@ -1,4 +1,4 @@
-# AD-3426: The core reads one Facts version and writes no archive
+# AD-3429: The core reads one Facts version and writes no archive
 
 **Status.** Proposed by the Data owner. The owner decided the rule: remove obsolete archive writers and readers where no
 supported requirement remains; keep PUBLISHED historical schema files as references.
