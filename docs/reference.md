@@ -160,7 +160,9 @@ memory gives an `execution_error` that names the limit. macOS has no memory limi
 
 ## Results
 
-Read `observation_complete`, `declared_rules` and `expectation_fulfilled` separately.
+The `--json` result of a verdict is a frame of the generated schema
+[`archkeel-core-frame-2`](../schema/archkeel-core-frame-2.schema.json); a refusal follows
+[`archkeel-core-refusal-1`](../schema/archkeel-core-refusal-1.schema.json) (AD-3428).
 Rule PASS needs completed scope evaluation and sufficient evidence; permission
 rows are DECLARATION. Known violations remain FAIL alongside UNKNOWNs. Report
 expectations are n/a. Filtering and baseline display do not change canonical facts.
