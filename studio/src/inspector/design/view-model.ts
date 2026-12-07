@@ -1,4 +1,4 @@
-import { interfaceItems, interfaceNotice } from "../../design/contracts.js";
+import { interfaceItems, interfaceNotice, signatureLine } from "../../design/contracts.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope,
   JsonValue,
@@ -154,13 +154,6 @@ const BASIS_LABEL: Record<DesignConsumer["basis"], string> = {
 
 const interfacesOf = (scope: DesignScope): readonly DesignInterface[] => interfaceItems(scope.interfaces);
 
-export function signatureLine(operation: DesignOperation): string {
-  const parameters = operation.parameters
-    .map(parameter => (parameter.type === null ? parameter.name : `${parameter.name}: ${parameter.type}`))
-    .join(", ");
-  return `+ ${operation.name}(${parameters})${operation.returns === null ? "" : `: ${operation.returns}`}`;
-}
-
 function operationNames(declared: DesignInterface, ids: readonly string[]): readonly string[] {
   return ids.map(id => declared.operations.find(operation => operation.id === id)?.name ?? id);
 }
@@ -205,7 +198,7 @@ export function interfaceModel(scope: DesignScope, declared: DesignInterface): I
     badges: badgesOf(declared),
     provider: declared.providerId === null ? null : componentRef(scope, declared.providerId),
     operations: declared.operations.map(operation => ({
-      operation, line: signatureLine(operation), signed: operation.parameters.length > 0 || operation.returns !== null,
+      operation, line: signatureLine(operation), signed: operation.signatureStated ?? (operation.parameters.length > 0 || operation.returns !== null),
     })),
     dataTypes: declared.dataTypes.map(type => ({ type, referencedBy: operationNames(declared, type.referencedBy) })),
     consumers: consumerRows(scope, declared),

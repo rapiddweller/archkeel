@@ -184,3 +184,32 @@ export interface ContractJsonProps {
   scope: DesignScope;
   selectedId: string | null;
 }
+
+// The one formatter of a signature, for the Whiteboard and the Inspector. It shows what the contract states: omittable
+// parameters (`name?`), errors (`throws`), `async`, `planned`, and a missing signature as "not declared".
+export function signatureLine({ name, parameters, returns, errors, async, signatureStated, planned }: DesignOperation) {
+  const lifecycle = planned ? " «planned»" : "";
+  // The contract states no signature: say so. An empty parameter list is a signature (`name()`).
+  if (signatureStated === false) return `+ ${name} · signature not declared${async ? " «async»" : ""}${lifecycle}`;
+  const args = parameters.map(parameter => {
+    const label = parameter.omittable ? `${parameter.name}?` : parameter.name;
+    return parameter.type == null ? label : `${label}: ${parameter.type}`;
+  }).join(", ");
+  const raises = errors?.length ? ` throws ${errors.join(", ")}` : "";
+  return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}${raises}${async ? " «async»" : ""}${lifecycle}`;
+}
+
+// The member lines of a data type card, as declared: fields, enumeration values with their fields, and methods.
+export function memberLines(type: {
+  fields?: readonly { name: string; type: string; omittable: boolean }[];
+  values?: readonly { name: string; fields: readonly { name: string; type: string; omittable: boolean }[] }[];
+  methods?: readonly DesignOperation[];
+}) {
+  const field = (entry: { name: string; type: string; omittable: boolean }) =>
+    `${entry.name}${entry.omittable ? "?" : ""}: ${entry.type}`;
+  return [
+    ...(type.fields ?? []).map(field),
+    ...(type.values ?? []).map(value => value.fields.length ? `${value.name}(${value.fields.map(field).join(", ")})` : value.name),
+    ...(type.methods ?? []).map(signatureLine),
+  ];
+}

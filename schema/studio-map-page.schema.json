@@ -693,6 +693,12 @@
               "column": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "part": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }

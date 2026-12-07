@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interfacesFromDocuments, typeText } from "../../studio/src/design/declared-v6.js";
 import { verificationLabel } from "../../studio/src/design/contracts.js";
-import { buildInterfaceLayout, memberLines, signatureLine } from "../../studio/src/uml/uml-layout.js";
+import { memberLines, signatureLine } from "../../studio/src/design/contracts.js";
+import { interfaceModel } from "../../studio/src/inspector/design/view-model.js";
+import { buildInterfaceLayout } from "../../studio/src/uml/uml-layout.js";
 
 const api = {
   schema: "archkeel-contract-6", id: "api", responsibilities: ["Serve."],
@@ -130,4 +132,18 @@ test("the drawing gives a declared socket for a resolved grant and none for an u
   const resolved = drawing([grant("api", ["calls.fetch"])]).lines.map(line => line.kind);
   assert.ok(resolved.includes("socket"));
   assert.ok(!drawing([grant("api", ["calls.nope"])]).lines.some(line => line.kind === "socket"));
+});
+
+// Codex finding (#2502): the Inspector showed the signature without errors, async and omittable. One formatter serves both.
+test("the Inspector shows the same signature as the card: errors, async, omittable, planned", () => {
+  const owner = { id: "component:api", name: "api", kind: "component" };
+  const [declared] = interfacesFromDocuments(documents()).interfaces;
+  const scope = { view: "interface", owner, members: [owner], context: [], provider: owner, dependencies: [],
+    interfaces: { state: "complete", items: [declared] }, contracts: new Map(), holds: [] } as never;
+  const model = interfaceModel(scope, declared);
+  const lines = model.operations.map(row => row.line);
+  assert.deepEqual(lines, declared.operations.map(signatureLine));
+  assert.match(lines[0], /limit\?: int/);
+  assert.match(lines[0], /throws Failure «async»$/);
+  assert.equal(lines[1], "+ ping · signature not declared");
 });

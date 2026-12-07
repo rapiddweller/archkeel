@@ -38,10 +38,32 @@ def toolchain() -> tuple[str, list[str]]:
     return node, [node, str(esbuild)] if os.name == "nt" else [str(esbuild)]
 
 
+def generator_inputs() -> list[Path]:
+    """The schemas and the generators of the generated modules: a change makes the assets stale."""
+    return [
+        ROOT / "schema/studio-map-page.schema.json",
+        ROOT / "schema/archkeel-contract-6.schema.json",
+        STUDIO / "generate-schema.mjs",
+        STUDIO / "generate-contract.mjs",
+        STUDIO / "portable-validator.mjs",
+    ]
+
+
+def generated_outputs() -> list[Path]:
+    return [
+        STUDIO / "src/generated/map-page.ts",
+        STUDIO / "src/map-page-validate.ts",
+        STUDIO / "src/generated/contract-6.ts",
+        STUDIO / "src/contract-validate.ts",
+    ]
+
+
 def assets_are_current() -> bool:
     source = STUDIO / "src"
     inputs = [file for file in source.rglob("*") if file.is_file()]
+    inputs.extend(generator_inputs())
     outputs = [ASSETS / file for file in (BUNDLE, BUNDLE_CSS, LICENSES)]
+    outputs.extend(generated_outputs())
     outputs.extend(
         ASSETS / file.relative_to(source).with_suffix(".js")
         for file in inputs
