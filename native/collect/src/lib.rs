@@ -312,8 +312,8 @@ impl LanguagePrepared {
     }
 
     /// Bind validated compiler requirements to the selected producer before collection.
-    pub fn bind_contract(&mut self, premise: bool, requirements: &[String]) -> Result<(), String> {
-        self.producer.bind(premise, requirements)
+    pub fn bind_contract(&mut self, requirements: &[String]) {
+        self.producer.bind(requirements);
     }
 
     /// Read the language of validated collector facts.

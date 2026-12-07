@@ -264,7 +264,6 @@ fn read_receipts(
             message: "the facts cannot be read".to_owned(),
         })?;
         facts.configuration = run.config.clone();
-        facts.analysis_matrix_complete = analysis.complete;
         facts.analysis_written = analysis_written(analysis, verified_analysis, &want, scanned);
         all.push(facts);
     }

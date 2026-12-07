@@ -14,7 +14,7 @@ use toml::{Table, Value};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
 const REQUIRED: [&str; 2] = ["roots", "namespace"];
-const OPTIONAL: [&str; 15] = [
+const OPTIONAL: [&str; 14] = [
     "contract",
     "language",
     "tsconfig",
@@ -27,13 +27,17 @@ const OPTIONAL: [&str; 15] = [
     "exclude_test_sources",
     "python",
     "import_roots_ambiguous",
-    // AD-1047: the Rust scan asks for the compiler type-reach facts.
-    "rust_type_reach",
     // AD-3420: the TypeScript scan asks for the declarations of the project compiler.
     "typescript_declarations",
     // AD-776: the folder of the scan root, from the folder of this file. The shell reads it.
     "root",
 ];
+/// The keys that an earlier release read. Each is refused by name, with the decision that removed it.
+const REMOVED: [(&str, &str); 1] = [(
+    "rust_type_reach",
+    "AD-3426: the rules of the contract derive the need for compiler facts and the operator allows \
+     the build with ARCHKEEL_ALLOW_BUILD=1; delete the key",
+)];
 /// The characters that `_path` refuses: NUL, backslash, colon and the glob tokens.
 const UNSAFE: [char; 10] = ['\0', '\\', ':', '*', '?', '[', ']', '{', '}', '!'];
 /// `threading.TIMEOUT_MAX` on the 64-bit platforms of the wheel.
@@ -79,7 +83,6 @@ pub(crate) struct Config {
     pub exclude_test_sources: bool,
     pub python: Option<String>,
     pub import_roots_ambiguous: bool,
-    pub rust_type_reach: bool,
     pub typescript_declarations: bool,
 }
 
@@ -121,6 +124,9 @@ fn settings(
 ) -> Result<Config, Refused> {
     if !only_scan {
         return Err(invalid("configuration must contain only [scan]"));
+    }
+    if let Some((key, why)) = REMOVED.iter().find(|(key, _)| scan.contains_key(*key)) {
+        return Err(invalid(&format!("scan.{key} was removed; {why}")));
     }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
     if !REQUIRED.iter().all(|key| scan.contains_key(*key))
@@ -166,7 +172,6 @@ fn settings(
     let namespace = namespace(scan, language == "python")?;
     let import_roots_ambiguous = ambiguous_roots(scan, language, &namespace)?;
     let contract = contract.clone()?;
-    let rust_type_reach = type_reach_flag(scan, language)?;
     let typescript_declarations = declarations_flag(scan, language)?;
     let exclude_test_sources = flag(
         scan,
@@ -208,7 +213,6 @@ fn settings(
         exclude_test_sources,
         python,
         import_roots_ambiguous,
-        rust_type_reach,
         typescript_declarations,
     })
 }
@@ -231,20 +235,6 @@ fn assembly_paths(
         ));
     }
     Ok((manifest, page))
-}
-
-fn type_reach_flag(scan: &Table, language: &str) -> Result<bool, Refused> {
-    let asked = flag(
-        scan,
-        "rust_type_reach",
-        "scan.rust_type_reach must be a boolean",
-    )?;
-    if asked && language != "rust" {
-        return Err(invalid(
-            "scan.rust_type_reach is only valid when scan.language is rust",
-        ));
-    }
-    Ok(asked)
 }
 
 fn declarations_flag(scan: &Table, language: &str) -> Result<bool, Refused> {

@@ -448,7 +448,7 @@ def _live_repo(tmp_path: Path) -> Path:
     )
     (repo / "archkeel.toml").write_text(
         '[scan]\nlanguage = "rust"\nroots = ["native"]\nnamespace = "native"\n'
-        'contract = ".archkeel.json"\nexclude_test_sources = true\nrust_type_reach = true\n',
+        'contract = ".archkeel.json"\nexclude_test_sources = true\n',
         encoding="utf-8",
     )
     subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=repo / "native", check=True)

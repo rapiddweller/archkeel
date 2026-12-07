@@ -94,26 +94,24 @@ def test_rust_uml_import_never_passes_without_compiler_facts(
         monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     code, result = outcome(root, allow_build=configured)
     assert code == 2, result
-    if configured:
-        rows = result["frame"]["rules"]
-        assert any(
-            key.startswith("UML-TARGET-") and value[1] == "UNKNOWN" for key, value in rows.items()
-        )
-    else:
-        assert "UML import relationships" in json.dumps(result), result
+    # AD-3426: without the permission the rule is UNKNOWN with its cause, as with a failed compiler.
+    rows = result["frame"]["rules"]
+    assert any(
+        key.startswith("UML-TARGET-") and value[1] == "UNKNOWN" for key, value in rows.items()
+    ), rows
     assert result.get("status") != "PASS", result
 
 
-def test_a_door_rule_without_configured_facts_is_refused_at_load_and_named(
+def test_a_door_rule_without_the_permission_is_unknown_with_its_cause(
     tmp_path: Path, release_core: Path
 ) -> None:
     root = repository(tmp_path / "off", release_core, rules=(ASSIGNED, REQUIRES), type_reach=False)
     code, document = outcome(root, "validate", allow_build=False)
-    text = json.dumps(document)
-    assert code == 2, text
-    assert "Rust door rules need compiler facts" in text, text
-    assert "REQUIRES (CompleteRequires)" in text, text
-    assert "ASSIGNED" not in text.split("remove these rules:")[1][:80], text
+    frame = document["frame"]
+    assert (code, document["status"]) == (2, "UNKNOWN"), document
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    reasons = [hold["reason"] for hold in frame["rule_holds"]["REQUIRES"]]
+    assert any("operator_not_allowed" in why for why in reasons), reasons
 
 
 def test_a_layout_only_rust_contract_without_facts_is_not_refused(
@@ -129,13 +127,15 @@ def test_a_layout_only_rust_contract_without_facts_is_not_refused(
 @pytest.mark.parametrize(
     ("name", "kind"), [("REQUIRES", "CompleteRequires"), ("INTERFACE", "InterfaceBoundary")]
 )
-def test_each_unconfigured_door_is_refused_and_named(
+def test_each_door_without_the_permission_is_unknown_with_its_cause(
     tmp_path: Path, release_core: Path, name: str, kind: str
 ) -> None:
     root = repository(tmp_path / "off", release_core, rules=DOORS, type_reach=False)
     code, result = outcome(root, allow_build=False)
     assert code == 2, result
-    assert f"{name} ({kind})" in json.dumps(result), result
+    assert result["frame"]["rules"][name][1] == "UNKNOWN", result["frame"]["rules"]
+    reasons = [hold["reason"] for hold in result["frame"]["rule_holds"][name]]
+    assert any("operator_not_allowed" in why for why in reasons), (kind, reasons)
 
 
 def test_each_door_is_unknown_when_the_configured_compiler_fails(
