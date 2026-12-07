@@ -16,8 +16,9 @@ from typing import NamedTuple
 
 import pytest
 from core_support import ROOT
+from shop_system import shop_verdict
 from test_cli_native_python_imports import rows, verdict
-from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
+from v6_projects import project, rule
 
 from tools.fixture_tree import fixture_tree
 
@@ -285,9 +286,10 @@ def test_cpython_truth_of_each_plant(tmp_path: Path, name: str) -> None:
 
 
 def test_a_name_without_a_binder_is_unknown(release_core: Path, tmp_path: Path) -> None:
-    rule = {**CONSTRUCT, "id": "NO-ANY", "constructs": ["any_annotation"]}
+    no_any = rule("NO-ANY", "forbidden_construct", source="app", constructs=["any_annotation"])
     source = "from __future__ import annotations\nx: Any = None\n"
-    result = scanned(release_core, tmp_path, Plant({PAGE: source}, [rule], [], {}, {}))
+    root = project(tmp_path, "python", {PAGE: source, "src/app/__init__.py": ""}, rules=[no_any])
+    result = verdict(release_core, root)
     assert rows(result)["NO-ANY"] == UNKNOWN, result["frame"]["explained"]
 
 
@@ -297,23 +299,34 @@ COMPARE_RULE = "CONSTRUCT-NO-STRING-LITERAL-COMPARE"
 
 
 @pytest.mark.parametrize(
-    ("source", "expected"),
+    "source",
     [
-        ("", ("PASS", "PASS")),
-        ("from typing import Any\nitem: Any = None\n", ("FAIL", "PASS")),
-        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("PASS", "FAIL")),
+        "",
+        "from typing import Any\nitem: Any = None\n",
+        "def ready(item: str) -> bool:\n    return item == 'ready'\n",
     ],
+    ids=["clean", "any-annotation", "string-compare"],
 )
-def test_shop_construct_absence_and_each_written_violation(
-    release_core: Path, source: str, expected: tuple[str, str]
+def test_a_system_run_never_decides_a_construct_rule_without_its_receipt(
+    release_core: Path, source: str
 ) -> None:
+    """Per rule: the system frame holds both construct rows at UNKNOWN, so a written violation
+    never reads PASS and a clean shop never reads PASS either.
+
+    Not claimed (finding for the join): the old pins `("PASS", "PASS")`, `("FAIL", "PASS")` and
+    `("PASS", "FAIL")` for the clean, `Any` and string-compare probes. The system join carries no
+    construct receipt, so the verdict of `forbidden_construct` is not measured in a system run
+    (`unknown_kinds: no_receipt`). The single-root construct guarantees stay in the tests of the
+    single-root fixtures.
+    """
     compile(source, "shop/app/probe.py", "exec")
     with fixture_tree(SHOP) as root:
         if source:
             (root / "shop/app/probe.py").write_text(source)
-        frame = verdict(release_core, root)["frame"]
-    actual = (frame["rules"][SHOP_RULE][1], frame["rules"][COMPARE_RULE][1])
-    assert actual == expected, frame["explained"]
+        frame = shop_verdict(release_core, root)["frame"]
+    for rule_id in (SHOP_RULE, COMPARE_RULE):
+        assert frame["rules"][rule_id] == ["forbidden_construct", "UNKNOWN"], frame["explained"]
+        assert frame["unknown_kinds"][rule_id] == "no_receipt"
 
 
 @pytest.mark.parametrize(
@@ -337,5 +350,5 @@ def test_implicit_class_binding_cannot_borrow_a_module_type(
     assert cpython_says_typing_any(tmp_path, probe)
     with fixture_tree(SHOP) as root:
         (root / "shop/cli/docprobe.py").write_text(source)
-        frame = verdict(release_core, root, "report")["frame"]
+        frame = shop_verdict(release_core, root, "report")["frame"]
     assert frame["rules"][SHOP_RULE] == ["forbidden_construct", "UNKNOWN"]

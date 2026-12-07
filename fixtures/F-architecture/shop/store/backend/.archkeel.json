@@ -1,0 +1,54 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "backend",
+  "responsibilities": [
+    "Where a document lives, how it is named, and how it is read and replaced."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "read_document",
+          "binding": "shop.store.backend:read_document"
+        },
+        {
+          "name": "write_document",
+          "binding": "shop.store.backend:write_document"
+        },
+        {
+          "name": "discard_document",
+          "binding": "shop.store.backend:discard_document"
+        },
+        {
+          "name": "order_path",
+          "binding": "shop.store.backend:order_path"
+        },
+        {
+          "name": "order_paths",
+          "binding": "shop.store.backend:order_paths"
+        },
+        {
+          "name": "read_document_direct",
+          "binding": "shop.store.backend.files:read_document"
+        },
+        {
+          "name": "write_document_direct",
+          "binding": "shop.store.backend.files:write_document"
+        },
+        {
+          "name": "discard_document_direct",
+          "binding": "shop.store.backend.files:discard_document"
+        },
+        {
+          "name": "order_path_direct",
+          "binding": "shop.store.backend.paths:order_path"
+        },
+        {
+          "name": "order_paths_direct",
+          "binding": "shop.store.backend.paths:order_paths"
+        }
+      ]
+    }
+  ]
+}
