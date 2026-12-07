@@ -384,7 +384,6 @@ mod tests {
     #[cfg(target_os = "linux")]
     use std::ffi::OsStr;
     use std::fs;
-    use std::io::Write;
     #[cfg(target_os = "linux")]
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::symlink;
@@ -604,39 +603,39 @@ mod tests {
         assert_eq!(names, [".other.tmp-1", "node"]);
     }
 
+    /// One writer of the lock test: it notes when it holds the lock and, if first, keeps it for a while.
+    fn hold_the_lock(text: &str, order: &std::sync::Mutex<Vec<&'static str>>, first: bool) {
+        let files = ContractDirectories::new(Root::of(text).unwrap(), 1024).unwrap();
+        files
+            .exclusive(|| {
+                order
+                    .lock()
+                    .unwrap()
+                    .push(if first { "first in" } else { "second in" });
+                if first {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    order.lock().unwrap().push("first out");
+                }
+            })
+            .unwrap();
+    }
+
     #[test]
     fn the_lock_is_exclusive_and_creates_no_file() {
         let root = scratch("contract-write-lock");
         let text = root.to_str().unwrap().to_owned();
         let order = std::sync::Mutex::new(Vec::new());
         std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let files = ContractDirectories::new(Root::of(&text).unwrap(), 1024).unwrap();
-                files
-                    .exclusive(|| {
-                        order.lock().unwrap().push("first in");
-                        std::thread::sleep(std::time::Duration::from_millis(300));
-                        order.lock().unwrap().push("first out");
-                    })
-                    .unwrap();
-            });
+            scope.spawn(|| hold_the_lock(&text, &order, true));
             std::thread::sleep(std::time::Duration::from_millis(100));
-            scope.spawn(|| {
-                let files = ContractDirectories::new(Root::of(&text).unwrap(), 1024).unwrap();
-                files
-                    .exclusive(|| order.lock().unwrap().push("second in"))
-                    .unwrap();
-            });
+            scope.spawn(|| hold_the_lock(&text, &order, false));
         });
         assert_eq!(
             *order.lock().unwrap(),
             ["first in", "first out", "second in"]
         );
-        assert_eq!(
-            fs::read_dir(&root).unwrap().count(),
-            0,
-            "the lock creates nothing in the repository"
-        );
+        let count = fs::read_dir(&root).unwrap().count();
+        assert_eq!(count, 0, "the lock creates nothing in the repository");
     }
 
     #[test]
