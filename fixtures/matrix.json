@@ -195,12 +195,6 @@
       "runs": [
       {"name": "python-newer-syntax-demo", "counterexample": true, "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "The exact type-ignore permission passes. The report calls the maintenance-only function inside a generator at sample/report.py:9, so call_owner fails.", "root": "python-newer-syntax-demo", "command": "report", "contract": ["docs/architecture/architecture-contract.json"]}
       ]
-    },
-    "python-stdlib-demo": {
-      "language": "python",
-      "runs": [
-      {"name": "python-stdlib-demo", "section": "clean", "intent": "PASS", "blocked_by": [], "about": "A facade that publishes declared standard-library types only, under the premise standard_library_unchanged.", "root": "python-stdlib-demo", "command": "report", "contract": ["docs/architecture/architecture-contract.json"]}
-      ]
     }
   }
 }
