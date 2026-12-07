@@ -299,16 +299,19 @@ impl Engine {
     }
 }
 
+/// The reply and the settings of the run, and the other parts of a system run.
+type Inputs<'a> = (
+    (Option<&'a Ingested>, Option<&'a Settings>),
+    &'a [(Ingested, Settings)],
+);
+
 /// Derive the reply part, then the models when the run has a contract: one model for each
 /// contract of a tree (AD-385).
 fn derive_model(
     contract: Option<&Contract>,
     tree: Option<&ContractTree>,
     directories: bool,
-    ((reply, settings), others): (
-        (Option<&Ingested>, Option<&Settings>),
-        &[(Ingested, Settings)],
-    ),
+    ((reply, settings), others): Inputs<'_>,
     needs: &Needs,
 ) -> Derived {
     let part = |reply: &Ingested, settings: &Settings| {
