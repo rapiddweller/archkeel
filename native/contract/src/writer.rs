@@ -392,8 +392,10 @@ fn typed_layout(file: &str, bytes: &[u8]) -> Result<(), WriteError> {
 /// Nothing is written unless the revision matches, the edit is typed, and the whole new tree assembles.
 ///
 /// # Errors
-/// `Stale`, `Invalid`, `Unsafe` or `Store`; the repository is unchanged in each case except `Store`
-/// after a partial failure of a single replace, which the store reports.
+/// `Stale`, `Invalid` or `Unsafe` before the write: nothing was written. `Unsafe` after the write
+/// (`unsafe after write`) and `Store` messages that say `WAS written` or `may remain` mean that the write may
+/// have happened: the message says so and never claims that nothing changed. The advisory lock does not stop
+/// a process that ignores it.
 pub fn edit_contract(
     store: &impl ContractStore,
     expected: &str,
@@ -430,7 +432,7 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
             WriteFailure::Escape => WriteError::Unsafe(format!("the store refuses {file}")),
             WriteFailure::Unwritable => WriteError::Store(format!("the store cannot write {file}")),
             WriteFailure::Residue => WriteError::Store(format!(
-                "the write of {file} failed and left a temporary file"
+                "the write of {file} failed and a temporary file of the writer may remain; {file} was not replaced"
             )),
             WriteFailure::Misplaced => WriteError::Unsafe(format!(
                 "unsafe after write: {file} was renamed, but it is not at its path from the repository root (a directory moved in the window); it is in the moved directory, outside the root tree"
@@ -440,7 +442,12 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
                 current: format!("{file} changed during the write"),
             },
         })?;
-    let (revision, _) = revision(store)?;
+    // The file is written now. A failure from here on must say so: it never claims that nothing changed.
+    let (revision, _) = revision(store).map_err(|error| {
+        WriteError::Store(format!(
+            "{file} WAS written, but the new revision could not be read ({error:?}); read the revision again before the next edit"
+        ))
+    })?;
     Ok(Receipt {
         revision,
         files: vec![file],

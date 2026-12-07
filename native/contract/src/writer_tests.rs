@@ -293,3 +293,47 @@ fn a_file_that_went_elsewhere_is_never_reported_as_a_success() {
         "{error:?}"
     );
 }
+
+/// A store that cannot be read once a file has been written.
+struct BlindAfterWrite(Memory, std::cell::Cell<bool>);
+
+impl TreeReader for BlindAfterWrite {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+        if self.1.get() {
+            return Err(ReadFailure::Unreadable);
+        }
+        self.0.read(path)
+    }
+
+    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+        self.0.child_dirs(dir)
+    }
+}
+
+impl ContractStore for BlindAfterWrite {
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
+        self.0.write(path, bytes)?;
+        self.1.set(true);
+        Ok(())
+    }
+
+    fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure> {
+        self.0.exclusive(work)
+    }
+}
+
+#[test]
+fn a_failure_after_the_write_says_that_the_file_was_written() {
+    let store = BlindAfterWrite(repository(None), std::cell::Cell::new(false));
+    let expected = read_revision(&store).unwrap();
+    let edit = json!({"op": "add_responsibility", "component": "eval", "text": "x"}).to_string();
+    let error = edit_contract(&store, &expected, edit.as_bytes()).unwrap_err();
+    assert!(
+        matches!(&error, WriteError::Store(text) if text.contains("WAS written")),
+        "{error:?}"
+    );
+    assert!(
+        String::from_utf8_lossy(&store.0.files.borrow()[&format!("native/eval/{NODE_FILE}")])
+            .contains('x')
+    );
+}

@@ -13,7 +13,9 @@
 //! rename one step (macOS has no `RESOLVE_BENEATH`). After the rename the store checks that the file is
 //! reachable by its path from the root with the same identity, and reports a named error when it is not: a
 //! success is never reported for a file that went elsewhere. A rewrite of the same inode that restores its size
-//! and modification time is caught only for writers that respect the lock.
+//! and modification time is caught only for writers that respect the lock. The lock is advisory: this module
+//! claims no protection against a hostile process that ignores it. When a write may already have happened
+//! (`Misplaced`, `Residue`), the error says so; it never claims that nothing was written.
 
 use std::cell::Cell;
 use std::fs::File;
