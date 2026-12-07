@@ -162,7 +162,7 @@ unchanged by this correction.
 uv tool upgrade archkeel
 ```
 
-Pin strict command-JSON consumers to the bundled **command-result 8.0.0** schema.
+Pin strict command-JSON consumers to the bundled **command-result 8.0.0** schema (in the git tag `4.0.1`; ArchKeel 5.0 retires the `command-result` schemas, see AD-3428).
 It accepts existing version 6/7 results and adds traceable FAIL for an incomplete
 report, including filtered views that retain the global verdict. Version 6/7
 schemas remain unchanged and reject that newly permitted combination. This
