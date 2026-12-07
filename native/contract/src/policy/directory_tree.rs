@@ -13,13 +13,11 @@ use crate::declarations::budgets;
 use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
 use crate::graph::check_declared_graph;
-use crate::json::{field, read, Json};
 use crate::model::{Component, ContractDigest, InsidePath, ItemId};
 use crate::node::{NODE_FEATURES, NODE_FILE};
-use crate::node6_bridge::{grants, provisional, surface, Surface};
-use crate::node6_parse::{parse_node6, Node6, NODE6_SCHEMA};
+use crate::node6_bridge::{grants, provisional, surface, Provisional, Surface};
+use crate::node6_parse::{parse_node6, Node6};
 use crate::node6_semantic::{check, holds, parts, Entry};
-use crate::node_parse::parse_node_at;
 use crate::policy::reference::safe;
 use crate::policy::scope::{provenance_paths, scope_key};
 use crate::policy::tree::{finish, ContractTree, InsideMount, MAX_DEPTH, MAX_DIRECTORY_FILES};
@@ -48,9 +46,8 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map_err(|failure| read_error(NODE_FILE, failure))?
         .ok_or(TreeError::MissingRoot)?;
     let mut v6 = Vec::new();
-    let root = parse_any(&bytes, true, NODE_FILE, &mut v6)
+    let root = parse_node(&bytes, true, NODE_FILE, &mut v6)
         .map_err(|error| node_error(NODE_FILE, error))?;
-    let mut documents = BTreeMap::from([(NODE_FILE.to_owned(), root.clone())]);
     let digest = ContractDigest::of_bytes(&bytes);
     let located = locate(
         root.component,
@@ -60,8 +57,8 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         String::new(),
     );
     let mut nodes = vec![located];
-    walk(reader, &mut nodes, &mut documents, &mut v6)?;
-    resolve_v6(&mut nodes, &mut documents, &v6)?;
+    walk(reader, &mut nodes, &mut v6)?;
+    resolve_v6(&mut nodes, &v6)?;
     let root_ids = rule_declaration_ids(root.declarations.as_ref(), &root.rules);
     check_references(&nodes, &root_ids)?;
 
@@ -92,27 +89,22 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         Some(ContractRevision::from_digests(files)),
     );
     check_policy(tree.comparison()).map_err(|error| node_error(NODE_FILE, error))?;
-    if v6.is_empty() {
-        tree.directory_nodes = Some(documents);
-    } else {
-        let entries: Vec<Entry<'_>> = v6
-            .iter()
-            .map(|(file, node, _)| Entry { file, node })
-            .collect();
-        tree.holds = holds(&entries);
-        tree.documents = Some(
-            v6.into_iter()
-                .map(|(file, _, document)| (file, document))
-                .collect(),
-        );
-    }
+    let entries: Vec<Entry<'_>> = v6
+        .iter()
+        .map(|(file, node, _)| Entry { file, node })
+        .collect();
+    tree.holds = holds(&entries);
+    tree.documents = Some(
+        v6.into_iter()
+            .map(|(file, _, document)| (file, document))
+            .collect(),
+    );
     Ok(tree)
 }
 
 fn walk(
     reader: &impl TreeReader,
     nodes: &mut Vec<LocatedComponent>,
-    documents: &mut BTreeMap<String, crate::Node>,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
 ) -> Result<(), TreeError> {
     let mut pending = Vec::new();
@@ -129,9 +121,8 @@ fn walk(
                 return Err(read_error(&file, ReadFailure::TooMany));
             }
             let node =
-                parse_any(&bytes, false, &file, v6).map_err(|error| node_error(&file, error))?;
+                parse_node(&bytes, false, &file, v6).map_err(|error| node_error(&file, error))?;
             let digest = ContractDigest::of_bytes(&bytes);
-            documents.insert(file.clone(), node.clone());
             let located = locate(node.component, dir.path.clone(), file, digest, dir.owner);
             dir.owner = located.key.clone();
             nodes.push(located);
@@ -141,51 +132,28 @@ fn walk(
     Ok(())
 }
 
-/// Read a node of either marker. A marker-6 node is kept for the semantic checks and bridged to the
-/// internal `Node` with its grants still open; `resolve_v6` closes them (AD-3405).
-fn parse_any(
+/// Read one marker-6 node. It is kept for the semantic checks and read as a component with its grants still
+/// open; `resolve_v6` closes them (AD-3405). Another marker is refused by the typed reader.
+fn parse_node(
     bytes: &[u8],
     root: bool,
     file: &str,
     v6: &mut Vec<(String, Node6, serde_json::Value)>,
-) -> Result<crate::Node, ParseError> {
-    let marker = match read(bytes)? {
-        Json::Object(object) => match field(&object, "schema") {
-            Some(Json::Text(text)) => Some(text.clone()),
-            _ => None,
-        },
-        _ => None,
-    };
-    if marker.as_deref() != Some(NODE6_SCHEMA) {
-        return parse_node_at(bytes, root);
-    }
+) -> Result<Provisional, ParseError> {
     let node = parse_node6(bytes, root)?;
-    let bridged = provisional(&node)?;
+    let read = provisional(&node)?;
     // The document is the typed node, serialized: the normalized form of what the reader accepted.
     let document = serde_json::to_value(&node).map_err(|error| invalid(error.to_string()))?;
     v6.push((file.to_owned(), node, document));
-    Ok(bridged)
+    Ok(read)
 }
 
 /// Check the marker-6 nodes against each other (SM1 to SM3) and give each grant the permission of
 /// its provider's surface.
 fn resolve_v6(
     nodes: &mut [LocatedComponent],
-    documents: &mut BTreeMap<String, crate::Node>,
     v6: &[(String, Node6, serde_json::Value)],
 ) -> Result<(), TreeError> {
-    if v6.is_empty() {
-        return Ok(());
-    }
-    if v6.len() != nodes.len() {
-        return Err(node_error(
-            NODE_FILE,
-            invalid(
-                "a marker-6 tree holds only marker-6 nodes; the export would lose the other nodes"
-                    .to_owned(),
-            ),
-        ));
-    }
     let entries: Vec<Entry<'_>> = v6
         .iter()
         .map(|(file, node, _)| Entry { file, node })
@@ -201,10 +169,7 @@ fn resolve_v6(
     for (file, node, _) in v6 {
         let requires = grants(node, &surfaces).map_err(|error| node_error(file, error))?;
         if let Some(located) = nodes.iter_mut().find(|located| &located.file == file) {
-            located.component.requires.clone_from(&requires);
-        }
-        if let Some(document) = documents.get_mut(file) {
-            document.component.requires = requires;
+            located.component.requires = requires;
         }
     }
     Ok(())

@@ -21,7 +21,8 @@ use crate::macros::{wrap_all, Wrap};
 use crate::model::{
     Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Requirement, Selector,
 };
-use crate::node::{FieldPresence, Node, NodePresence};
+use crate::model_declarations::Declarations;
+use crate::rule::Rule;
 use crate::node6::{self, DataType, Grant, Interface};
 use crate::node6_parse::Node6;
 use crate::node6_semantic::{parts, Parts};
@@ -211,9 +212,17 @@ fn present(surface: &Surface) -> Vec<String> {
     all
 }
 
-/// The `Node` of a validated marker-6 node, with the grants not yet resolved: Model and Eval read the
+/// What Model and Eval read of one validated marker-6 node: its component (grants not yet resolved), and, for the
+/// root, its rules and declarations.
+pub(crate) struct Provisional {
+    pub(crate) component: Component,
+    pub(crate) rules: Vec<Rule>,
+    pub(crate) declarations: Option<Declarations>,
+}
+
+/// The component of a validated marker-6 node, with the grants not yet resolved: Model and Eval read the
 /// grants only after `grants` has rewritten them against the providers.
-pub(crate) fn provisional(node: &Node6) -> Result<Node, ParseError> {
+pub(crate) fn provisional(node: &Node6) -> Result<Provisional, ParseError> {
     let p = parts(node);
     let own = surface(&p);
     let planned_component = p.lifecycle.is_some();
@@ -273,29 +282,11 @@ pub(crate) fn provisional(node: &Node6) -> Result<Node, ParseError> {
         ),
         Node6::Child(_) => (Vec::new(), None),
     };
-    Ok(Node {
+    Ok(Provisional {
         component,
         rules,
         declarations,
-        presence: missing(),
-        uml_presence: None,
     })
-}
-
-fn missing() -> NodePresence {
-    let absent = FieldPresence::Missing;
-    NodePresence {
-        layer: absent,
-        public: absent,
-        planned: absent,
-        requires: absent,
-        scan: absent,
-        scan_tsconfig: absent,
-        decided_by: absent,
-        rules: absent,
-        declarations: absent,
-        requirements: Vec::new(),
-    }
 }
 
 /// The permission of one grant, as the selectors that the existing rules read: the bindings of the

@@ -124,7 +124,6 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
             archkeel_contract::NODE_SCHEMA
         }),
         contract: Some(tree.comparison().clone()),
-        nodes: tree.directory_nodes().clone(),
         documents: tree.documents().clone(),
         holds: tree
             .holds()
@@ -228,7 +227,6 @@ fn refused(issue: Issue) -> ContractResult {
         outcome: Outcome::Refused,
         contract_schema: None,
         contract: None,
-        nodes: None,
         documents: None,
         holds: Vec::new(),
         revision: None,

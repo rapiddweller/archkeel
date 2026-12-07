@@ -138,10 +138,10 @@ fn m0_limit_an_operation_without_a_binding_cannot_be_granted() {
 }
 
 #[test]
-fn a_marker_5_node_in_a_marker_6_tree_is_refused_because_the_export_would_lose_it() {
-    let flat = json!({"schema": crate::NODE_SCHEMA, "id": "eval", "responsibilities": ["Own it."], "forbidden_responsibilities": []});
+fn a_marker_5_node_in_a_marker_6_tree_is_refused() {
+    let flat = json!({"schema": "archkeel-contract-5", "id": "eval", "responsibilities": ["Own it."], "forbidden_responsibilities": []});
     let text = refusal(node("core"), &[("eval", flat)]);
-    assert!(text.contains("only marker-6"), "{text}");
+    assert!(text.contains("archkeel-contract-5") || text.contains("schema"), "{text}");
 }
 
 #[test]
@@ -172,7 +172,6 @@ fn the_tree_exports_the_documents_as_read_and_names_its_holds() {
         &[("eval", eval.clone())],
     ))
     .unwrap();
-    assert_eq!(tree.directory_nodes(), &None);
     let documents = tree.documents().as_ref().unwrap();
     assert_eq!(documents["eval/.archkeel.json"], eval);
     assert_eq!(tree.holds().len(), 1);

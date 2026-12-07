@@ -24,7 +24,7 @@ fn directory_nodes_keep_their_component_rows_but_do_not_claim_modules() {
                 _ => return Ok(None),
             };
             let node = serde_json::json!({
-                "schema": archkeel_contract::NODE_SCHEMA, "id": id,
+                "schema": archkeel_contract::NODE6_SCHEMA, "id": id,
                 "responsibilities": [], "forbidden_responsibilities": []
             });
             Ok(Some(node.to_string().into_bytes()))

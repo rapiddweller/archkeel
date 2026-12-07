@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use crate::{ErrorKind, NODE_SCHEMA};
+use crate::{ErrorKind, NODE6_SCHEMA};
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -28,7 +28,7 @@ impl TreeReader for MemoryTree {
 
 fn node(id: &str) -> Value {
     json!({
-        "schema": NODE_SCHEMA,
+        "schema": NODE6_SCHEMA,
         "id": id,
         "responsibilities": ["Own its directory."],
         "forbidden_responsibilities": []
@@ -58,7 +58,8 @@ impl MemoryTree {
 fn shop() -> MemoryTree {
     let mut repo = MemoryTree::default();
     let mut root = node("shop");
-    root["requires"] = json!([{"component": "billing", "rationale": "Charge the order."}]);
+    root["requires"] = json!([{"component": "billing", "rationale": "Charge the order.",
+        "through": [], "modules": ["shop.billing"]}]);
     root["rules"] = json!([{"kind": "no_component_cycles", "id": "cycles",
         "rationale": "Keep the dependency direction.", "provenance": ["policy.md"],
         "decided_by": "architect", "components": ["billing"]}]);
@@ -68,59 +69,10 @@ fn shop() -> MemoryTree {
     repo.add("", root);
     repo.add("z-orders", node("orders"));
     let mut billing = node("billing");
-    billing["public"] = json!(["shop.billing:charge"]);
-    billing["scan"] = json!({"language": "python", "roots": ["."], "namespace": "shop"});
+    billing["modules"] = json!(["shop.billing"]);
     repo.add("z-orders/subfolder/billing-ui", billing);
     repo.add("a-catalog", node("catalog"));
     repo
-}
-
-#[test]
-fn assembled_tree_retains_original_nodes_and_presence() {
-    let mut repo = shop();
-    let mut root = node("shop");
-    root["rules"] = json!([]);
-    root["public"] = json!(null);
-    root["requires"] = json!([
-        {"component": "billing", "rationale": "Charge the order."},
-        {"component": "orders", "rationale": "Read orders.", "through": []}
-    ]);
-    repo.add("", root);
-    let tree = assemble_directory_tree(&repo).unwrap();
-    let documents = tree.directory_nodes().as_ref().unwrap();
-    assert_eq!(
-        documents.len(),
-        tree.revision().as_ref().unwrap().files().len()
-    );
-    let root = &documents[NODE_FILE];
-    assert_eq!(*root.presence().rules(), crate::FieldPresence::Value);
-    assert_eq!(*root.presence().public(), crate::FieldPresence::Null);
-    assert_eq!(
-        *root.presence().requirements()[0].through(),
-        crate::FieldPresence::Missing
-    );
-    assert_eq!(
-        *root.presence().requirements()[1].through(),
-        crate::FieldPresence::Value
-    );
-    assert_eq!(root.component().path(), &None);
-    assert_eq!(
-        documents["z-orders/subfolder/billing-ui/.archkeel.json"]
-            .component()
-            .id()
-            .as_text(),
-        "billing"
-    );
-}
-
-#[test]
-fn legacy_canonical_bytes_are_not_a_directory_node_serializer() {
-    let tree = assemble_directory_tree(&shop()).unwrap();
-    let bytes = crate::canonical_bytes(tree.root());
-    assert_eq!(
-        crate::parse_node(&bytes).unwrap_err().kind,
-        ErrorKind::Version
-    );
 }
 
 #[test]
@@ -157,7 +109,6 @@ fn assembles_three_levels_without_a_component_for_the_gap() {
         Some("z-orders/subfolder/billing-ui")
     );
     assert!(leaf.inside().is_none());
-    assert!(leaf.scan().is_some());
     assert_eq!(tree.comparison().components().len(), 4);
 }
 
@@ -233,21 +184,15 @@ fn unknown_reference_and_self_dependency_report_the_source_path() {
     let mut repo = shop();
     for id in ["unknown", "catalog"] {
         let mut catalog = node("catalog");
-        catalog["requires"] = json!([{"component": id, "rationale": "Call the target."}]);
+        catalog["requires"] = json!([{"component": id, "rationale": "Call the target.", "through": []}]);
         repo.add("a-catalog", catalog);
         let path = "a-catalog/.archkeel.json".to_owned();
-        let error = if id == "catalog" {
-            TreeError::SelfDependency {
-                path,
-                id: id.to_owned(),
-            }
-        } else {
-            TreeError::UnknownReference {
-                path,
-                id: id.to_owned(),
-            }
-        };
-        assert_eq!(assemble_directory_tree(&repo), Err(error));
+        // Marker-6 closes the grants against the providers (SM2) before the tree checks the references.
+        let found = assemble_directory_tree(&repo);
+        assert!(
+            matches!(&found, Err(TreeError::Node { path: at, error }) if *at == path && error.message.contains(id)),
+            "{id}: {found:?}"
+        );
     }
 }
 

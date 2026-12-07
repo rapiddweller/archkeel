@@ -158,7 +158,6 @@ class ContractResult:
 
     contract_schema: str | None
     contract: Row | None
-    nodes: Row | None
     revision: ContractRevision
     components: tuple[Component, ...]
     requires: tuple[Require, ...]
@@ -317,7 +316,6 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
             as_object(document["contract"], "contract")
             if document["contract"] is not None
             else None,
-            as_object(document["nodes"], "nodes") if document["nodes"] is not None else None,
             ContractRevision(digest, files),
             components,
             requires,
@@ -339,8 +337,7 @@ def publish_target(
     path: Path, root: Path, identity: SnapshotIdentity, contract: ContractResult
 ) -> None:
     """Project the declared rows through the existing shared topology projection."""
-    # A marker-6 contract exports documents, a marker-5 contract nodes; one table holds either.
-    nodes = contract.documents if contract.documents is not None else (contract.nodes or {})
+    nodes = contract.documents or {}
     paths = {
         as_text(as_object(node, "node")["id"], "node.id"): name for name, node in nodes.items()
     }
@@ -362,11 +359,6 @@ def publish_target(
         root_document = as_object(contract.documents[".archkeel.json"], "root document")
         if root_document.get("declarations") is not None:
             uml = as_object(root_document["declarations"], "root declarations").get("uml")
-    elif contract.nodes is not None:
-        root_node = as_object(contract.nodes[".archkeel.json"], "root node")
-        if root_node.get("declarations") is not None:
-            declarations = as_object(root_node["declarations"], "root declarations")
-            uml = declarations.get("uml")
 
     def build(connection: sqlite3.Connection) -> None:
         populate(
