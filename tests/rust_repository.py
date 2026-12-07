@@ -38,8 +38,10 @@ base-crate = { path = "../base" }
 """
 BASE_SOURCE = "pub fn make() {}\n"
 APP_SOURCE = "use base_crate::make;\npub fn run() { make(); }\n"
-# Only `test_cli_report_output` and `test_cli_report_topology_declared` still import this page; the
-# writer of the fixture does not write a marked graph any more.
+# The Core still holds a run at UNKNOWN (`graph.count`, `graph.drift`) when no cited page has one
+# marked component graph. The writer draws the `requires` edges until the integrator retires that hygiene
+# (the Drift gates of the owner decision); `test_cli_report_output` and
+# `test_cli_report_topology_declared` write their own pages from the same text.
 GRAPH_PAGE = """# Target
 
 <!-- archkeel-component-graph -->
@@ -179,7 +181,12 @@ def repository(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     (root / "docs").mkdir(exist_ok=True)
-    (root / "docs/target.md").write_text("# Target\n")
+    edges = "\n".join(
+        f"    {part['label']} --> {need['component']}"
+        for part in parts
+        for need in part["requires"]
+    )
+    (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
     _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
         "[scan]\n"
