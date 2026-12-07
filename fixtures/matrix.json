@@ -59,7 +59,7 @@
     "H-typescript": {
       "language": "typescript",
       "runs": [
-      {"name": "H-typescript-import-clean", "section": "clean", "intent": "PASS", "about": "The domain imports nothing of the data layer, and every edge between the areas is granted. Not claimed in 5.0: the TypeScript UML target (import-level language) and the stale EXTERNAL-SHOP rule, which names a package that no import uses.", "expect": {"exit_code": 0, "rules": {"DOMAIN-NO-DATA": "PASS", "REQUIRES": "PASS"}}, "root": "H-typescript", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "H-typescript-import-clean", "section": "clean", "intent": "PASS", "about": "The domain imports nothing of the data layer, and every edge between the areas is granted. Not claimed in 5.0: the TypeScript UML target (import-level language); the external package scope rule EXTERNAL-SHOP (it never ran, and it names a package that no import uses).", "expect": {"exit_code": 0, "rules": {"DOMAIN-NO-DATA": "PASS", "REQUIRES": "PASS"}}, "root": "H-typescript", "command": "report", "contract": [".archkeel.json"]},
       {"name": "H-typescript-plant-domain-data", "section": "violation", "intent": "FAIL", "about": "The import-only contract rejects a written domain import of data.", "plant": {"where": "src/domain/order.ts", "line": "import { local } from \"../data/local\";", "rule": "DOMAIN-NO-DATA", "source": "shop.src.domain.order_x2e_ts", "target": "shop.src.data.local_x2e_ts", "edits": [{"path": "src/domain/order.ts", "append": "\nimport { local } from \"../data/local\";\n"}]}, "expect": {"exit_code": 1, "rules": {"DOMAIN-NO-DATA": "FAIL"}, "details": {"DOMAIN-NO-DATA": {"source": "shop.src.domain.order_x2e_ts", "target": "shop.src.data.local_x2e_ts"}}}, "root": "H-typescript", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
@@ -123,7 +123,7 @@
     "N-fastapi-realworld": {
       "language": "python",
       "runs": [
-      {"name": "N-fastapi-realworld", "section": "real", "intent": "FAIL", "blocked_by": [], "about": "Real project: FastAPI at the pin. One node for each package, with a grant for every public name that the packages use of each other; SECURITY-NO-DEPENDENCIES and ASSIGNMENT pass. Fixed loads of `ujson` and `orjson` fail `FIXED-RUNTIME-LOAD` (AD-1770). REQUIRES fails: 34 imports across packages name a private (underscore) name, and a private name is no port in v6.", "expect": {"exit_code": 1, "rules": {"SECURITY-NO-DEPENDENCIES": "PASS", "ASSIGNMENT": "PASS", "FIXED-RUNTIME-LOAD": "FAIL", "REQUIRES": "FAIL"}}, "root": "N-fastapi-realworld", "command": "report", "contract": [".archkeel.json"]}
+      {"name": "N-fastapi-realworld", "section": "real", "intent": "FAIL", "blocked_by": [], "about": "Real project: FastAPI at the pin. One node for each package, with a grant for every public name that the packages use of each other; SECURITY-NO-DEPENDENCIES and ASSIGNMENT pass. Fixed loads of `ujson` and `orjson` fail `FIXED-RUNTIME-LOAD` (AD-1770). REQUIRES fails: the 34 imports are real private-name crossings: an import across packages that names an underscore name, and a private name is no port in v6 (AD-09 line 5; tests/test_cli_v6_private_name_port.py).", "expect": {"exit_code": 1, "rules": {"SECURITY-NO-DEPENDENCIES": "PASS", "ASSIGNMENT": "PASS", "FIXED-RUNTIME-LOAD": "FAIL", "REQUIRES": "FAIL"}}, "root": "N-fastapi-realworld", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "O-bazel-worker-realworld": {

@@ -136,7 +136,11 @@ def _moved(before: Frame, after: Frame) -> set[str]:
 
 
 _ABSENT = object()
-COMMIT = re.compile(r"/git_head$")
+# The snapshot binds the commit that carries the edit, so the UML edit moves the head: it is the
+# commit identity, not a verdict. Two exact JSON pointers hold it.
+COMMIT = frozenset(
+    {"/coverage[0]/snapshot/git_head", "/self_test/collect/request/snapshot/git_head"}
+)
 NODE_DIGEST = re.compile(r"^/windows/[^/]+\[\d+\]/component/contract_digest$")
 
 
@@ -157,9 +161,7 @@ def _unexplained(moved: set[str], node: str) -> set[str]:
     return {
         path
         for path in moved
-        if not (
-            _is_uml(path) or path == "/status" or _is_identity(path, node) or COMMIT.search(path)
-        )
+        if not (_is_uml(path) or path == "/status" or _is_identity(path, node) or path in COMMIT)
     }
 
 
@@ -208,7 +210,7 @@ def test_an_edit_of_a_node_without_a_target_leaves_the_uml_row_and_the_other_nod
     assert after["explained"].get(row) == before["explained"].get(row)
     moved = _moved(before, after)
     assert _unexplained(moved, node) == set(), (name, sorted(moved)[:5])
-    assert not any(_is_uml(p) and not _is_identity(p, node) and not COMMIT.search(p) for p in moved)
+    assert not any(_is_uml(p) and not _is_identity(p, node) and p not in COMMIT for p in moved)
     assert f"/self_test/collect/contract_files/{node}" in moved
 
 
