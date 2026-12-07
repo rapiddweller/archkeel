@@ -382,6 +382,19 @@ fn target<'a, 'm>(
         .ok_or(missing)
 }
 
+/// A glob import or a macro call in item or statement place can bind any name in this file,
+/// among them the name of the dependency: `scan.shadows` holds neither. Such a file gets no
+/// cross-crate target, because the producer cannot exclude that a local item is the callee.
+fn names_can_hide(module: &Module) -> bool {
+    let scan = &module.scan;
+    scan.module_macros
+        || scan.body_macros
+        || scan
+            .references
+            .iter()
+            .any(|reference| matches!(reference.via, Via::Glob { .. }))
+}
+
 /// The function that a path names in the library of another workspace crate. The first name must
 /// be a dependency of the manifest that the scan can prove, with no local name over it, and the
 /// crate name must be unique; a function that the library only re-exports stays unresolved.
@@ -392,7 +405,7 @@ fn outside<'a, 'm>(
 ) -> Option<&'a Function<'m>> {
     let krate = workspace.crates.get(module.crate_index)?;
     let head = call.path.first()?;
-    if module.scan.conditional_bindings.contains(head) {
+    if module.scan.conditional_bindings.contains(head) || names_can_hide(module) {
         return None;
     }
     let written: Vec<String> = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
@@ -405,12 +418,11 @@ fn outside<'a, 'm>(
     if names.is_empty() {
         return None;
     }
-    let Some(Found::Edge(Named::Package(package))) =
-        classify(first, krate, &module.scan.shadows, false)
+    let Some(Found::Edge(Named::Package(_))) = classify(first, krate, &module.scan.shadows, false)
     else {
         return None;
     };
-    let (index, root) = workspace.unique_library(&package)?;
+    let (index, root) = workspace.dependency_library(krate, first)?;
     functions.get(&(index, root.module.clone(), qualified(&root.module, names)))
 }
 

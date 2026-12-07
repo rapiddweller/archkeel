@@ -11,7 +11,13 @@ showed no callee for most calls between crates.
    - the first name of the written path (or of the `use` that binds it) is a dependency in the manifest of the calling
      crate, and no local name or conditional binding hides it (`classify`, the rule of the import edges);
    - the dependency is a workspace package, not a registry or git package, and not a crate of the sysroot;
-   - exactly one workspace crate has that package name, and it has a library target (`Workspace::unique_library`);
+   - exactly one workspace crate has that package name, and it has a library target;
+   - the DIRECTORY of that crate is the directory that the manifest of the calling crate writes for the dependency
+     (`path`, normalized; an inherited `workspace = true` path is relative to the workspace manifest). A package of
+     the same name elsewhere is another package (`Workspace::dependency_library`);
+   - the file holds no glob import (`use x::*`) and no macro call in item or statement place that is no silent
+     macro of `std`: such a file can bind the dependency name to a local item, and `scan.shadows` holds none of
+     those names;
    - the rest of the path names an unconditional function with a unique binding at its definition site in that library.
 2. A function that the library only re-exports (`pub use`) is not found at the written path: the call stays
    `unresolved`. No re-export graph is read in this step.
@@ -23,3 +29,8 @@ showed no callee for most calls between crates.
 **Check.** `native/rust/src/cross_crate_calls_tests.rs`: a call through a manifest dependency resolves (direct path and
 `use` alias); a missing function, a re-export and a registry crate stay `unresolved`; two crates of one name stay
 `unresolved`; a binary crate is no target. Mutation: dropping the uniqueness test makes the ambiguous-name test fail.
+
+**Amended after the Codex review of #2504.** The first version published a guessed binding in three cases, each with a
+compiled counter-example: a glob import that binds `base` to a local module; a macro that generates `mod base`; a
+dependency path outside the scan roots while an unrelated scanned package has the same name. The three rules above close
+them. A call in such a file or with an unverified dependency directory stays `unresolved`. A guess is never published.
