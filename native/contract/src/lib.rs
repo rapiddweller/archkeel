@@ -21,7 +21,6 @@ mod catalog;
 pub use catalog::{
     declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
 };
-mod budgets;
 mod canonical;
 mod component;
 mod construct;
@@ -105,7 +104,6 @@ pub use model::{
     TargetKind,
 };
 pub use model_constructs::{ConstructKind, ConstructSelector, ForbiddenConstruct};
-pub use model_declarations::BudgetName;
 pub use model_uml::{
     CompletenessMode, Entity, EntityKind, ModifierKind, ParameterKind, PresenceKind, Relationship,
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,

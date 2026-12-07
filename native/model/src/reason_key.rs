@@ -117,7 +117,7 @@ fn unsupported_kind(part: &Unsupported) -> GapKind {
         Unsupported::ScopeProof(_) => GapKind::ScopeProof,
         Unsupported::Rule(_) => GapKind::RuleKindNotPorted,
         Unsupported::InsideTree => GapKind::InsideContractMissing,
-        Unsupported::Report | Unsupported::Baseline => GapKind::Other,
+        Unsupported::Report => GapKind::Other,
         Unsupported::InsideRule => GapKind::InsideRule,
         Unsupported::TreeScope => GapKind::TreeScope,
         Unsupported::NoRules => GapKind::NoDecidedRule,
@@ -133,7 +133,6 @@ fn unsupported(part: &Unsupported) -> Stable {
         Unsupported::Rule(rule) => Stable::of(kind, format!("{rule:?}")),
         Unsupported::Hygiene(codes) => Stable::of(kind, *codes),
         Unsupported::Report => Stable::of("report", "report"),
-        Unsupported::Baseline => Stable::of("baseline", "baseline"),
         Unsupported::InsideTree
         | Unsupported::InsideRule
         | Unsupported::TreeScope

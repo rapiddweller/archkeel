@@ -93,7 +93,7 @@ fn deep_nesting_and_a_very_long_string_are_refused_without_a_crash() {
     ))
     .unwrap();
     refused(nested.to_string().as_bytes());
-    for field in ["config", "git_head", "baseline"] {
+    for field in ["config", "git_head"] {
         let mut long = request(&root);
         long[field] = json!("a".repeat(900_000));
         if let Ok(status) = outcome(long.to_string().as_bytes()) {
@@ -122,7 +122,6 @@ fn a_path_field_that_leaves_the_root_never_gives_a_pass() {
     ));
     fs::create_dir_all(&outside).unwrap();
     fs::write(outside.join("archkeel.toml"), "[project]\n").unwrap();
-    fs::write(outside.join("baseline.json"), "{}").unwrap();
     std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
     for (field, replacement) in [
         ("config", json!("../archkeel.toml")),
@@ -133,13 +132,6 @@ fn a_path_field_that_leaves_the_root_never_gives_a_pass() {
         ("config", json!("link/archkeel.toml")),
         ("config", json!("a\u{0}b")),
         ("config", json!("")),
-        ("baseline", json!("../baseline.json")),
-        (
-            "baseline",
-            json!(outside.join("baseline.json").to_str().unwrap()),
-        ),
-        ("baseline", json!("link/baseline.json")),
-        ("baseline", json!("a\u{0}b")),
         ("root", json!("relative/root")),
         ("root", json!("/nonexistent-archkeel-root")),
         ("root", json!("a\u{0}b")),
@@ -153,4 +145,18 @@ fn a_path_field_that_leaves_the_root_never_gives_a_pass() {
         }
     }
     fs::remove_dir_all(&outside).unwrap();
+}
+
+#[test]
+fn the_retired_baseline_fields_are_refused_by_name() {
+    let root = repository("hostile-baseline");
+    for field in ["baseline", "write_baseline"] {
+        let mut value = request(&root);
+        value[field] = json!("baseline.json");
+        let error = refused(value.to_string().as_bytes());
+        assert!(
+            error.contains(&format!("unknown field `{field}`")),
+            "{error}"
+        );
+    }
 }

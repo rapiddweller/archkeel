@@ -120,7 +120,6 @@ SLOW_FILES = frozenset(
 # the PR tier does not.
 HEAVY_FILES = frozenset(
     {
-        "test_cli_baseline.py",
         "test_cli_core_contract_hygiene.py",
         "test_cli_core_inside_trees.py",
         "test_cli_core_ts_config_dropped.py",

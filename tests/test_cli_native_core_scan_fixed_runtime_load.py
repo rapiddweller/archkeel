@@ -185,7 +185,7 @@ def test_implicit_explorer_scope_holds_pass_but_keeps_fail(
     assert ("app.client" in details) is observed
 
 
-def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Path, tmp_path: Path):
+def test_fixed_load_cannot_be_declared_away(release_core: Path, tmp_path: Path):
     source = "import importlib\nimportlib.import_module('app')\n"
     root = project(tmp_path, {**BASE, "src/app/client.py": source})
     path = root / "architecture-contract.json"
@@ -197,13 +197,6 @@ def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Pa
         ]
     }
     path.write_text(json.dumps(contract))
-    clean = root / "clean.json"
-    client = root / "src/app/client.py"
-    client.write_text("import os\n")
-    command(release_core, root, "--json", "--write-baseline", clean.name)
-    assert clean.is_file()
-    client.write_text(source)
-    baseline = root / "accept.json"
     result = verdict(release_core, root)
     assert result["exit_code"] == 1
     assert rows(result)[FIXED] == "FAIL"
@@ -211,16 +204,6 @@ def test_fixed_load_cannot_be_declared_or_written_to_a_baseline(release_core: Pa
         gap["kind"] == "trojan_horse_reach.unmatched" and "not applied" in gap["reason"]
         for gap in result["gaps"]
     )
-    written = command(release_core, root, "--json", "--write-baseline", baseline.name)
-    assert written.returncode == 2
-    refused = json.loads(written.stdout)
-    assert rows(refused)[FIXED] == "FAIL"
-    assert refused["baseline"]["exit_code"] == 1
-    assert refused["refusal"]["kind"] == "baseline_not_written"
-    assert not baseline.exists()
-    compared = verdict(release_core, root, "validate", "--baseline", clean.name)
-    assert compared["exit_code"] == 1
-    assert compared["baseline"]["state"] == "not_compared"
 
 
 @pytest.mark.parametrize("replaced", [False, True])

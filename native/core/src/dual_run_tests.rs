@@ -24,7 +24,6 @@ fn request_with(contract: &str, reply: Option<&[u8]>, sections: &[&str]) -> Valu
         "case": "c",
         "root": "/r",
         "config": "archkeel.toml",
-        "baseline": null,
         "collector_argv": null,
         "contracts": {"architecture-contract.json": contract},
         "reply": reply.map(|bytes| json!({"hex": bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()})),
@@ -196,16 +195,15 @@ fn a_frame_with_an_unsupported_or_refused_part_names_a_gap() {
 }
 
 #[test]
-fn a_request_with_a_baseline_is_refused_by_name() {
+fn a_request_with_a_baseline_is_refused_by_the_unknown_field() {
+    // The baseline is retired: its key is no field of the request, so the request is refused by name.
     let reply = golden_reply();
     let mut with_baseline = request(Some(&reply), &["violations"]);
     with_baseline["baseline"] = json!("baseline.json");
-    assert!(names_a_gap(&with_baseline));
-    let got = frame(&with_baseline);
-    assert_eq!(
-        got["unsupported"]["rules"],
-        "unsupported: the baseline of the request: no slice reads it yet"
-    );
+    let error = answer(with_baseline.to_string().as_bytes())
+        .err()
+        .unwrap_or_default();
+    assert!(error.contains("unknown field `baseline`"), "{error}");
 }
 
 #[test]
@@ -433,8 +431,6 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 sections: sections.clone(),
                 namespace: scanned.namespace.clone(),
                 roots: scanned.roots.clone(),
-                baseline: false,
-                accept: None,
                 report: true,
                 html: false,
                 part_of: None,

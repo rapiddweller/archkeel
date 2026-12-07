@@ -265,16 +265,6 @@
           },
           "description": "The gaps of the rules without a decision, each with its kind (AD-546)."
         },
-        "baseline": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Part"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "system": {
           "anyOf": [
             {
@@ -1014,7 +1004,6 @@
         "missing_source",
         "rule_kind_not_ported",
         "base",
-        "baseline",
         "inside_contract_missing",
         "inside_rule",
         "tree_scope",
@@ -1055,7 +1044,6 @@
         "trojan_horse_reach.repeated",
         "trojan_horse_reach.invalid",
         "trojan_horse_reach.inside",
-        "budget.unknown",
         "contract_hygiene_not_ported",
         "contract_hygiene_not_read"
       ]
@@ -7644,133 +7632,6 @@
         "reason"
       ],
       "description": "One gap of the result, with the word that the shell reads (AD-546).",
-      "additionalProperties": false
-    },
-    "Part": {
-      "type": "object",
-      "properties": {
-        "state": {
-          "type": "string"
-        },
-        "exit_code": {
-          "type": "integer",
-          "format": "uint8",
-          "minimum": 0,
-          "maximum": 255
-        },
-        "accepted_entries": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "The distinct entries (kind, subject, reason) that the file and the run share."
-        },
-        "accepted_unknowns": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "The items behind them: an entry with a count of 3 is 3 items."
-        },
-        "new": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Difference"
-          }
-        },
-        "gone": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Difference"
-          }
-        },
-        "gaps": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Named"
-          }
-        },
-        "accepted_rules": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The rule rows whose every key the file accepts. The row stays UNKNOWN; the report says\n\"accepted\" beside it."
-        },
-        "file": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "state",
-        "exit_code",
-        "accepted_entries",
-        "accepted_unknowns",
-        "new",
-        "gone",
-        "gaps",
-        "accepted_rules"
-      ],
-      "description": "The part of the frame. `file` holds the bytes to write, as text.",
-      "additionalProperties": false
-    },
-    "Difference": {
-      "type": "object",
-      "properties": {
-        "what": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "subject": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "run": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "file": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "what",
-        "kind",
-        "subject",
-        "reason",
-        "run",
-        "file"
-      ],
-      "description": "One difference between the run and the file.",
-      "additionalProperties": false
-    },
-    "Named": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "subject": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "subject",
-        "reason"
-      ],
-      "description": "A part of the baseline that the core names and does not decide.",
       "additionalProperties": false
     },
     "SystemFrame": {

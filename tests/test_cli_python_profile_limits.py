@@ -4,8 +4,8 @@
 """AD-644: a profile limit holds only what reads the part that it limits, through the release core.
 
 Consumer: a CI job that reads the row of each rule. The Python collector decides no
-unread constructs and measures no `private_crossings` budget. Each such limit
-keeps its own rule (or, for a budget, the run) UNKNOWN; the rules on the import edges and the
+unread constructs. Each such limit
+keeps its own rule UNKNOWN; the rules on the import edges and the
 files decide. A violation that the scan sees stays FAIL, and a hidden construct never passes:
 Python runs the truth of each plant.
 """
@@ -33,7 +33,6 @@ CONSTRUCT = {
 }
 # A hiding form of `setattr` is in the page: the survey cannot prove its absence there (#1537).
 UNREAD_CONSTRUCT = {**CONSTRUCT, "id": "NO-SETATTR", "constructs": ["setattr"]}
-BUDGET = {"name": "private_crossings", "provenance": ["p"]}
 # Prints `True` when `app.client.page` really calls the builtin `getattr` (the hidden construct).
 CALLS_GETATTR = (
     "import ast, pathlib; tree = ast.parse(pathlib.Path('src/app/client/page.py').read_text()); "
@@ -46,9 +45,8 @@ LOADS_SECRET = "import sys, app.client.page; print('app.service.secret' in sys.m
 
 class Plant(NamedTuple):
     files: dict[str, str]
-    # The limited rules that the contract adds, and its measurement budgets.
+    # The limited rules that the contract adds.
     extra: list[dict[str, Any]]
-    budgets: list[dict[str, Any]]
     # The rows that are not PASS, with their status. Each other rule is PASS.
     open: dict[str, str]
     # The text that the row of each held rule names.
@@ -66,7 +64,6 @@ PLANTS = {
     "construct": Plant(
         {"src/app/client/page.py": GETATTR_PAGE},
         [CONSTRUCT, UNREAD_CONSTRUCT],
-        [],
         {"NO-GETATTR": "FAIL"},
         {},
         truth=CALLS_GETATTR,
@@ -74,23 +71,15 @@ PLANTS = {
     "construct beside a seen violation": Plant(
         {"src/app/client/page.py": "import app.service.secret\n" + GETATTR_PAGE},
         [CONSTRUCT, UNREAD_CONSTRUCT],
-        [],
         {"NO-GETATTR": "FAIL", "CLIENT-NO-SECRET": "FAIL"},
         {},
         truth=LOADS_SECRET,
     ),
-    # A budget that no profile measures holds the run, and no rule.
-    "budget": Plant({}, [], [BUDGET], {}, {}),
 }
 
 
 def scanned(binary: Path, root: Path, plant: Plant) -> dict[str, Any]:
     path = project(root, {**FILES, **plant.files}, contract_rules=[*RULES, *plant.extra])
-    if plant.budgets:
-        contract_path = path / "architecture-contract.json"
-        contract = json.loads(contract_path.read_text())
-        contract["declarations"] = {"measurement_budgets": plant.budgets}
-        contract_path.write_text(json.dumps(contract))
     return verdict(binary, path)
 
 
@@ -117,9 +106,6 @@ def test_a_profile_limit_holds_only_what_reads_it(
     # A limited part never lets the run pass.
     expected_status = "FAIL" if "FAIL" in plant.open.values() else "UNKNOWN"
     assert result["status"] == expected_status, result
-    if name == "budget":
-        scope = frame["scope"]
-        assert "declarations.measurement_budgets.private_crossings" in scope, scope
     if plant.truth:
         done = subprocess.run(
             [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, 'src'); {plant.truth}"],
@@ -192,7 +178,7 @@ def test_assert_construct_has_evidence_and_runtime_text_keeps_a_window(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-ASSERT", "constructs": ["assert"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-ASSERT"] == expected, result["frame"]["explained"]
     if "exec" in source:
@@ -222,7 +208,7 @@ def test_assert_uses_its_function_owner_and_exact_line(release_core: Path, tmp_p
         "        assert False\n"
     )
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-ASSERT"] == "FAIL"
     frame = json.dumps(result["frame"])
@@ -256,7 +242,7 @@ def test_broad_handler_is_proven_or_left_unknown(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-BROAD-EXCEPT", "constructs": ["broad_except"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-BROAD-EXCEPT"] == expected, result["frame"]["explained"]
     if expected == "UNKNOWN":
@@ -287,7 +273,7 @@ def test_vars_call_is_proven_or_left_unknown(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-VARS", "constructs": ["vars"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-VARS"] == expected, result["frame"]["explained"]
     if expected == "UNKNOWN":
@@ -324,7 +310,7 @@ def test_literal_comparison_is_proven_or_left_unknown(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-STRING-COMPARE"] == expected, result["frame"]["explained"]
     if expected == "UNKNOWN":
@@ -358,7 +344,7 @@ def test_getattr_call_is_proven_or_left_unknown(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-GETATTR", "constructs": ["getattr"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-GETATTR"] == expected, result["frame"]["explained"]
     if expected == "UNKNOWN":
@@ -395,7 +381,7 @@ def test_opaque_annotations_are_reported_or_left_unknown(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-ANY", "constructs": ["any_annotation"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-ANY"] == expected, result["frame"]["explained"]
     if expected == "FAIL":
@@ -426,7 +412,7 @@ def test_dynamic_import_is_reported_or_left_unknown(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-DYNAMIC", "constructs": ["dynamic_import"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-DYNAMIC"] == expected, result["frame"]["explained"]
 
@@ -446,6 +432,6 @@ def test_cast_is_reported_or_left_unknown(
 ) -> None:
     rule = {**CONSTRUCT, "id": "NO-CAST", "constructs": ["cast"]}
     result = scanned(
-        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], [], {}, {})
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-CAST"] == expected, result["frame"]["explained"]

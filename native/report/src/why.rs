@@ -73,7 +73,6 @@ fn unsupported(part: &Unsupported) -> WhyUnknown {
         Unsupported::ScopeProof(_)
         | Unsupported::Report
         | Unsupported::InsideTree
-        | Unsupported::Baseline
         | Unsupported::TreeScope
         | Unsupported::Hygiene(_)
         | Unsupported::HygieneInput => WhyUnknown::ScopeIncomplete,

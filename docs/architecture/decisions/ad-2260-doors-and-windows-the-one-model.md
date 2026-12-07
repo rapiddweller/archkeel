@@ -71,3 +71,26 @@ This is the single source for every agent. Anything that goes against it is corr
 - A selected blanket method is a door to its provider. The calls inside it do not add doors to its caller.
 - Release condition A: [AD-2030](ad-2030-the-final-release-keeps-the-window-inventory-and-rejects-new-windows.md).
 - The base review of release condition A.
+
+## Amendment (2026-12-07): derived code and own state
+
+**Derived code (rule 2).** The text "derived code belongs to the door of the type" says where the
+site is reported, not that it disappears. The driver skips the bodies of a derive for call sites:
+the call that a derive writes is no author's call. It does not skip an erased field handover. A
+derive that hands a field of the type `Box<dyn Trait>` (a reference, a box or a count over a trait
+object) to a trait method runs whatever the value holds, as a manual impl does (AD-2616). It reports
+a `callback_handover` window at the type door: the site is the derive in the file of the type. A
+derive over concrete fields reports none: the coercion to `&dyn Trait` alone erases nothing. A derive
+never calls through a fn pointer or a closure field, so only trait objects count.
+
+**Own state in Python (rules 6 and 10).** An attribute write on the receiver of a method, `self.a = v`
+(also `self.a: T = v` and `self.a += v`), is a write to the own state of its class and not a window
+when the write can run no code of another module. The method is defined directly in the class body,
+has no decorator, and never rebinds the receiver. The class has no keyword (no metaclass), no
+decorator, and no `__setattr__` or `__delattr__`. Each base is absent, `object`, a builtin name that
+nothing shadows, or a bounded class of the same module that is defined once. Every other write stays a
+window: a write on another parameter, a module or an imported object, an alias, a deeper attribute
+(`self.a.b`), a closure, `setattr`, `delattr`, `__dict__` and `vars`, a user `__setattr__`, a base from
+another module (also a scanned one), a metaclass, a decorated class or method, a function that is no
+method. The probes are in `tests/test_cli_v6_python_own_state_writes.py`. A base from another scanned
+module is not followed: no fixture needs it.

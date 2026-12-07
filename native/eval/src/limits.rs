@@ -30,20 +30,11 @@
 
 use std::collections::HashSet;
 
-use archkeel_contract::{BudgetName, Component, Contract, LayerOrder, Rule};
+use archkeel_contract::{Component, Contract, LayerOrder, Rule};
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
 
 use crate::selection::layer_components;
 use archkeel_model::Graph;
-
-/// The measurement budgets that no store-accepted profile measures (`unmeasured`). A baseline that
-/// compares one in the run decides it (`Settings::with_compared_budgets`, AD-1090).
-const UNMEASURED: &[BudgetName] = &[
-    BudgetName::PrivateCrossings,
-    BudgetName::TypingPositions,
-    BudgetName::CallsUnresolved,
-    BudgetName::UntypedPrivateAccesses,
-];
 
 /// A part of the contract that a profile limit can hold back.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,52 +47,14 @@ pub(crate) enum Limit {
 
 /// The profile limits that hold the run and no rule (AD-644), in the order of
 /// `profile_failures`: a symbol entry of a component (a rule that reads it is held by
-/// `rule_limit`), and a declaration that no rule reads. The core decides no declaration, so each
-/// one keeps the run UNKNOWN.
-pub(crate) fn run_limits(
-    contract: &Contract,
-    graph: &Graph,
-    compared: &[BudgetName],
-) -> Vec<Limit> {
+/// `rule_limit`). No declaration is left that no rule reads (AD-3431).
+pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
     let symbols = |subject: &str| symbol_limit(graph, subject);
     let mut found = Vec::new();
     for component in contract.components() {
         let id = component.id().as_text();
         if has_symbol_public(component) || has_symbol_port(component) {
             found.extend(symbols(id));
-        }
-    }
-    if let Some(declarations) = contract.declarations() {
-        let declared = [
-            (
-                "facade_budgets",
-                declarations
-                    .facade_budgets()
-                    .iter()
-                    .flatten()
-                    .next()
-                    .is_some(),
-            ),
-            (
-                "coupling_budgets",
-                declarations
-                    .coupling_budgets()
-                    .iter()
-                    .flatten()
-                    .next()
-                    .is_some(),
-            ),
-        ];
-        for (name, _) in declared.iter().filter(|(_, declared)| *declared) {
-            found.push(Limit::Certain(format!("declarations.{name}")));
-        }
-        for budget in declarations.measurement_budgets() {
-            if UNMEASURED.contains(budget.name()) && !compared.contains(budget.name()) {
-                found.push(Limit::Certain(format!(
-                    "declarations.measurement_budgets.{}",
-                    budget.name().word()
-                )));
-            }
         }
     }
     found

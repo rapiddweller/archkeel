@@ -195,7 +195,7 @@ pub(crate) fn hold_run(
     holds: &mut Vec<Reason>,
     unread: &mut Vec<Part>,
 ) {
-    for limit in limits::run_limits(contract, graph, graph.settings().compared_budgets()) {
+    for limit in limits::run_limits(contract, graph) {
         hold(limit, holds, unread);
     }
 }

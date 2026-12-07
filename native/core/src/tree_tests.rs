@@ -67,7 +67,7 @@ fn request(leaf: Option<&[u8]>) -> Value {
     };
     json!({
         "protocol": "archkeel-dual-run-5", "case": "c", "root": "/r", "config": "archkeel.toml",
-        "baseline": null, "collector_argv": null,
+        "collector_argv": null,
         "contracts": {"architecture-contract.json": contract(leaf.is_some())},
         "reply": {"hex": hex_of(&golden_reply())}, "sections": [], "namespace": "shop",
         "profile": golden_profile(), "standard_library": [], "insides": insides, "roots": ["src"],

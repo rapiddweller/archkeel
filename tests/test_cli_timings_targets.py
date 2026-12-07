@@ -98,22 +98,6 @@ def test_an_output_and_a_timings_file_cannot_be_one_new_file(built: Path, tmp_pa
     assert not (tmp_path / "same.html").exists()
 
 
-def test_a_baseline_and_a_timings_file_cannot_be_one_new_file(built: Path) -> None:
-    with case_root(HONEST) as root:
-        before = _bytes(root)
-        done = command(
-            built / f"archkeel-core{SUFFIX}",
-            root,
-            "--write-baseline",
-            "new.json",
-            "--timings",
-            str(root / "new.json"),
-            cwd=root,
-        )
-        _refused(done, "name the same file")
-        assert _bytes(root) == before
-
-
 def test_a_new_file_is_created_once_and_a_second_run_does_not_replace_it(
     built: Path, tmp_path: Path
 ) -> None:

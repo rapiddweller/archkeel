@@ -17,14 +17,13 @@ use archkeel_store::Ingested;
 #[cfg(any(test, feature = "harness"))]
 use serde::Deserialize;
 
-use crate::baseline_frame;
 use crate::contract::{ContractInput, ContractState, RunTree};
 #[cfg(any(test, feature = "harness"))]
 use crate::decode::{decode, hex, insides, InsideJson, ReplyBytes, INFLATE_LIMIT};
 use crate::engine::{Answer, Engine};
 use crate::ingest::ReplyState;
 use crate::request::{self, Request};
-use archkeel_model::{Reason, Settings, Unsupported};
+use archkeel_model::Settings;
 use archkeel_report::Named;
 #[path = "collection_frame.rs"]
 mod collection_frame;
@@ -72,8 +71,6 @@ struct DualRunRequest {
     _root: String,
     #[serde(rename = "config")]
     _config: String,
-    /// A baseline changes what a run reports: `Run::baseline`.
-    baseline: Option<String>,
     /// The command of an external collector; `None` for the bundled collector. The core cannot
     /// verify a pin of an external collector, so it never trusts one (AD-388). A request with a
     /// `pinned` field is refused as an unknown field.
@@ -121,8 +118,6 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             sections: request::sections(&request.sections)?,
             namespace: request.namespace,
             roots: request.roots,
-            baseline: request.baseline.is_some(),
-            accept: None,
             report: true,
             html: false,
             part_of: None,
@@ -173,10 +168,6 @@ pub(crate) struct Run<B, T> {
     pub(crate) sections: Vec<archkeel_report::Section>,
     pub(crate) namespace: String,
     pub(crate) roots: Vec<String>,
-    /// A baseline of the dual-run harness is refused by name; the scan request uses `accept`.
-    pub(crate) baseline: bool,
-    /// The baseline of a scan request: the checked file and whether to write one (AD-546).
-    pub(crate) accept: Option<crate::baseline_frame::Input>,
     /// True when the frame names the report payload part (the dual run).
     pub(crate) report: bool,
     /// Request a static presentation of the same ruling in the frame.
@@ -277,21 +268,6 @@ pub(crate) fn evaluate(
     engine.hold_unverified_reply(trust.gap);
     engine.answer(Request::Settings(settings.clone()));
     let path = input.path;
-    // A budget that the baseline compares within its ceiling is decided by the comparison, so the
-    // profile does not hold the run for it. The values come from a first derivation (#2162).
-    let _ = engine.inputs();
-    let derived = engine.graph().zip(engine.reply());
-    let compared = baseline_frame::compared_budgets(
-        run.accept.as_ref(),
-        (
-            derived.map(|(graph, _)| graph),
-            derived.map(|(_, reply)| reply),
-            measures.as_ref(),
-        ),
-    );
-    if !compared.is_empty() {
-        engine.answer(Request::Settings(settings.with_compared_budgets(compared)));
-    }
     let report = frame_parts::report_check(&mut engine, run.report);
     // AD-466: a request without documents names the hygiene that it cannot check.
     let hygiene = frame_parts::hygiene_of(
@@ -299,11 +275,8 @@ pub(crate) fn evaluate(
         (run.documents.as_ref(), &run.sdk_libraries),
         &namespace,
         &path,
-        run.accept
-            .as_ref()
-            .is_some_and(baseline_frame::holds_budgets),
     );
-    let mut named = named(&contract, run.baseline, &engine, &path);
+    let mut named = named(&contract, &engine, &path);
     if matches!(contract, ContractState::Parsed(_)) {
         named.fixed_runtime_load = run.fixed_runtime_load;
     }
@@ -339,13 +312,6 @@ pub(crate) fn evaluate(
     });
     let explain = Some(engine.explain(&ruling));
     let (rows, sections) = archkeel_report::split_sections(sections);
-    let refused = frame_parts::refusals(&reply, &contract, &sections, report.as_ref().err());
-    let baseline = run.accept.map(|input| {
-        let counts = (hygiene.budgets.as_slice(), measures.as_ref());
-        let seen =
-            baseline_frame::observed(&ruling, engine.reply(), engine.graph(), refused, counts);
-        baseline_frame::build(input, &seen)
-    });
     let names_a_gap = report.is_err()
         || !ruling.unsupported().is_empty()
         || !sections.is_empty()
@@ -370,8 +336,7 @@ pub(crate) fn evaluate(
             .collect(),
         contract_digest,
         collection_gaps,
-        gaps: crate::baseline_frame::gap_rows(&ruling),
-        baseline,
+        gaps: crate::gap_rows::gap_rows(&ruling),
         system: None,
         part_of: run.part_of,
         engine: ENGINE,
@@ -448,16 +413,12 @@ fn producer(collector_argv: Option<&Vec<String>>) -> Producer {
     }
 }
 
-/// The gaps of the request: a baseline or a contract that the core cannot use names the whole
+/// The gaps of the request: a contract that the core cannot use names the whole
 /// contract, and a UML target has its UNKNOWN row (AD-470). A refused or absent reply gives no
 /// model, so the report writes no PASS. The report adds the gaps of the model and writes the
 /// status (AD-388).
-fn named(contract: &ContractState, baseline: bool, engine: &Engine, path: &str) -> Named {
+fn named(contract: &ContractState, engine: &Engine, path: &str) -> Named {
     let whole = match contract {
-        _ if baseline => Some((
-            archkeel_facts::reason::GapKind::Baseline,
-            Reason::Unsupported(Unsupported::Baseline).to_string(),
-        )),
         ContractState::Parsed(_) => None,
         ContractState::Missing(paths) => Some((
             archkeel_facts::reason::GapKind::InsideContractMissing,

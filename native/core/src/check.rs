@@ -102,8 +102,6 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             sections: Vec::new(),
             namespace: request.namespace,
             roots: request.roots,
-            baseline: false,
-            accept: None,
             report: false,
             html: false,
             part_of: None,

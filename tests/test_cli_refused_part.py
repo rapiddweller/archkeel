@@ -33,9 +33,7 @@ def test_an_unknown_gap_kind_is_refused() -> None:
         _core_gaps({"gaps": [row]}, {"R": "unknown"}, {})
 
 
-@pytest.mark.parametrize(
-    "kind", ["baseline", "unused_public_undecided", "unused_public_missing_item"]
-)
+@pytest.mark.parametrize("kind", ["unused_public_undecided", "unused_public_missing_item"])
 def test_a_kind_that_the_core_produces_is_read_without_renaming(kind: str) -> None:
     row = {"kind": kind, "subject": "R", "reason": "reason"}
     [gap] = _core_gaps({"gaps": [row]}, {"R": "reason"}, {})

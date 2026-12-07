@@ -13,7 +13,7 @@ fn request() -> Value {
     let reply = golden_reply();
     json!({
         "protocol": "archkeel-dual-run-5", "case": "c", "root": "/r", "config": "archkeel.toml",
-        "baseline": null, "collector_argv": null,
+        "collector_argv": null,
         "contracts": {"architecture-contract.json":
             r#"{"schema_version": "2.2.0", "components": [], "rules": []}"#},
         "reply": {"hex": reply.iter().map(|b| format!("{b:02x}")).collect::<String>()},

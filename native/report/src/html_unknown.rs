@@ -179,13 +179,8 @@ fn kinds_table(frame: &Frame) -> String {
     )
 }
 
-/// A rule id and its kind. A row that the baseline accepts says so (AD-546).
+/// A rule id and its kind.
 fn rule_id(frame: &Frame, id: &str) -> String {
-    let mark = if frame.accepted.contains(id) {
-        " <span class=\"caption rp-acc\">(accepted by the baseline, still UNKNOWN)</span>"
-    } else {
-        ""
-    };
     let kind = frame.rules.get(id).map_or_else(String::new, |(kind, _)| {
         format!(" ({})", escape(&kind.replace('_', " ")))
     });
@@ -197,7 +192,7 @@ fn rule_id(frame: &Frame, id: &str) -> String {
             format!(" &#8212; {}", escape_literal(text))
         });
     format!(
-        "<span class=\"rp-code\">{}</span>{kind}{rationale}{mark}",
+        "<span class=\"rp-code\">{}</span>{kind}{rationale}",
         escape(id)
     )
 }

@@ -45,9 +45,7 @@ pub(crate) struct Parts {
     pub(super) collection_gaps: Vec<CollectionGap>,
     pub(super) contract_digest: String,
     /// The gaps of the rules without a decision, each with its kind (AD-546).
-    pub(super) gaps: Vec<crate::baseline_frame::GapRow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) baseline: Option<crate::baseline_frame::Part>,
+    pub(super) gaps: Vec<crate::gap_rows::GapRow>,
     /// The parts of a system run (AD-616); `crate::system::join` writes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) system: Option<SystemFrame<archkeel_report::Status>>,
@@ -207,51 +205,12 @@ pub(super) fn hygiene_of(
     (documents, sdk): (Option<&crate::provenance::Documents>, &[String]),
     namespace: &str,
     path: &str,
-    holds_budgets: bool,
 ) -> crate::hygiene::Found {
     let (usable, models) = engine.inputs();
     match documents {
-        Some(documents) => crate::hygiene::check(
-            documents,
-            usable,
-            models,
-            namespace,
-            sdk,
-            path,
-            holds_budgets,
-        ),
+        Some(documents) => crate::hygiene::check(documents, usable, models, namespace, sdk, path),
         None => crate::hygiene::unread(usable),
     }
-}
-
-/// The parts of a run that no baseline can accept: a refused or absent reply, a contract that
-/// the core could not read, a section or the report that no slice ports (AD-546).
-pub(super) fn refusals(
-    reply: &ReplyCheck,
-    contract: &crate::contract::ContractState,
-    sections: &BTreeMap<&'static str, String>,
-    report: Option<&String>,
-) -> Vec<String> {
-    let mut found = Vec::new();
-    match reply {
-        ReplyCheck::Files(_) => {}
-        ReplyCheck::Refused(why) | ReplyCheck::Absent(why) => found.push(format!("reply: {why}")),
-    }
-    match contract {
-        crate::contract::ContractState::Parsed(_) => {}
-        crate::contract::ContractState::Missing(paths) => {
-            found.push(format!("inside contracts: {}", paths.join(", ")));
-        }
-        crate::contract::ContractState::Refused(why)
-        | crate::contract::ContractState::Retired(why) => found.push(format!("contract: {why}")),
-    }
-    found.extend(
-        sections
-            .iter()
-            .map(|(name, why)| format!("section {name}: {why}")),
-    );
-    found.extend(report.map(|why| format!("report: {why}")));
-    found
 }
 
 pub(super) fn report_check(

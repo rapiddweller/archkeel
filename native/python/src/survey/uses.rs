@@ -36,6 +36,8 @@ use super::uses_scan::{Origin, Scan};
 pub(crate) use visit::Escapes;
 use visit::{Binding, Site, Uses, NAMESPACE};
 
+#[path = "uses_own_state.rs"]
+mod own_state;
 #[path = "uses_visit.rs"]
 mod visit;
 use crate::module::Module;
@@ -202,6 +204,7 @@ fn read(
         in_class: false,
         scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
         assignment_target: None,
+        bounded_classes: Default::default(),
     }
     .visit_body(&module.tree.body);
 }

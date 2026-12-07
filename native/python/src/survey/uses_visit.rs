@@ -15,7 +15,9 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
-use super::super::module_scopes::{definition, resolve, unbounded_receiver, Resolved, Scope};
+use super::super::module_scopes::{
+    definition, own_state_receiver, resolve, unbounded_receiver, Resolved, Scope,
+};
 use super::super::{binders::Binders, statement, uses_scan::Scan};
 use crate::module::{import_bindings, EvidenceMap, Module};
 
@@ -158,6 +160,8 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) in_class: bool,
     pub(super) scopes: Vec<Scope>,
     pub(super) assignment_target: Option<TextRange>,
+    /// The classes of the module level that satisfy `bounded_class`, in source order.
+    pub(super) bounded_classes: HashSet<String>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -313,7 +317,10 @@ impl Uses<'_, '_> {
             return;
         }
         let foreign = match &*node.value {
-            Expr::Name(name) => unbounded_receiver(&self.scopes, name.id.as_str()),
+            Expr::Name(name) => {
+                unbounded_receiver(&self.scopes, name.id.as_str())
+                    && !own_state_receiver(&self.scopes, name.id.as_str())
+            }
             Expr::List(_)
             | Expr::Tuple(_)
             | Expr::Set(_)
@@ -381,10 +388,19 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
         let entered = self.item.enter(stmt);
         // A method does not inherit the bindings of its class body.
         self.in_class |= matches!(stmt, Stmt::ClassDef(_));
-        if let Some((scope, body)) = definition(self, stmt) {
+        if let Some((mut scope, body)) = definition(self, stmt) {
+            let mut bounded = None;
+            if let Stmt::ClassDef(node) = stmt {
+                let flag = self.bounded_class(node, &scope);
+                scope.set_bounded(flag);
+                bounded = flag.then_some(node);
+            }
             self.scopes.push(scope);
             self.visit_body(body);
             self.scopes.pop();
+            if let Some(node) = bounded {
+                self.remember_bounded(node);
+            }
         } else {
             visitor::walk_stmt(self, stmt);
         }
