@@ -23,7 +23,9 @@ from typing import Literal, NotRequired, TypedDict
 from .explorer_store import SnapshotIdentity
 
 SIDECAR = ".archkeel.draft.json"
-_LIMIT = 16 << 20
+# The real sidecar of ArchKeel `native/` (47 grants, 103 operations, 879 gaps) is 213,057 bytes. The
+# limit is about ten times that, and bounds the read, the parse and the reply.
+_LIMIT = 2 << 20
 _MARKER = "archkeel-draft-1"
 
 Refusal = Literal["unreadable", "invalid", "identity_mismatch", "tree_changed", "tree_unknown"]
@@ -173,7 +175,7 @@ def _read(path: Path) -> str:
 
     The checks and the read use one descriptor, so a writer cannot change the file between them.
     """
-    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
     descriptor = os.open(path, flags)
     with os.fdopen(descriptor, "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
@@ -203,6 +205,10 @@ def proposals(
         recorded, reply = _parse(_object(json.loads(text), "sidecar"))
     except ValueError as error:
         return _empty(stem, "refused", "invalid", str(error))
+    except (RecursionError, MemoryError):
+        return _empty(
+            stem, "refused", "invalid", "the sidecar is nested or large beyond the reader"
+        )
     row = db.execute("SELECT revision,contract,source FROM snapshot").fetchone()
     served = SnapshotIdentity(row["revision"], row["contract"], row["source"]) if row else None
     if served != recorded:
@@ -217,4 +223,8 @@ def proposals(
         detail = "the tree changed since this snapshot"
         return _empty(stem, "refused", "tree_changed", detail, recorded)
     reply["snapshot"] = stem
+    if len(json.dumps(reply)) > _LIMIT:
+        return _empty(
+            stem, "refused", "invalid", "the reply would be larger than the limit", recorded
+        )
     return reply

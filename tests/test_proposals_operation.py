@@ -156,7 +156,37 @@ def test_a_sidecar_over_the_limit_or_not_a_plain_file_is_refused_as_unreadable(
     assert _ask(tmp_path, None)["reason"] == "unreadable"
     (tmp_path / SIDECAR).unlink()
     os.mkfifo(tmp_path / SIDECAR)
-    assert _ask(tmp_path, None)["reason"] == "unreadable"
+    answers: list[str] = []
+    # A FIFO opened without O_NONBLOCK blocks for ever: the test fails by time, it does not hang.
+    thread = Thread(target=lambda: answers.append(_ask(tmp_path, None)["reason"]), daemon=True)
+    thread.start()
+    thread.join(timeout=10)
+    assert answers == ["unreadable"], "the read of a FIFO blocked"
+
+
+def test_a_deeply_nested_sidecar_is_refused_as_invalid_and_does_not_raise(tmp_path: Path) -> None:
+    (tmp_path / SIDECAR).write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    reply = query(_snapshot(tmp_path), tmp_path, "proposals", {}, current=IDENTITY)
+    VALIDATOR.validate(reply)
+    assert (reply["status"], reply["reason"]) == ("refused", "invalid")
+
+
+def test_a_reply_larger_than_the_limit_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _sidecar()
+    document["proposed_grants"] = document["proposed_grants"] * 40
+    text = json.dumps(document)
+    monkeypatch.setattr(explorer_proposals, "_LIMIT", len(text) + 1)
+    reply = _ask(tmp_path, text)
+    assert (reply["status"], reply["reason"]) == ("refused", "invalid")
+    assert "larger than the limit" in reply["detail"]
+    assert reply["grants"] == []
+
+
+def test_the_limit_has_ten_times_the_room_of_the_real_sidecar() -> None:
+    assert explorer_proposals._LIMIT == 2 << 20
+    assert 213_057 * 9 < explorer_proposals._LIMIT < 213_057 * 10
 
 
 def test_a_huge_sidecar_is_not_read_into_memory(tmp_path: Path) -> None:
@@ -169,7 +199,7 @@ def test_a_huge_sidecar_is_not_read_into_memory(tmp_path: Path) -> None:
     finally:
         tracemalloc.stop()
     assert (reply["status"], reply["reason"]) == ("refused", "unreadable")
-    assert peak < 64 << 20
+    assert peak < 8 << 20
 
 
 def test_a_sidecar_that_is_not_text_is_refused_as_invalid(tmp_path: Path) -> None:
@@ -315,6 +345,10 @@ class _Served:
         self.repo = tmp_path / "repo"
         self.repo.mkdir()
         (self.repo / "a.rs").write_text("fn a() {}\n")
+        (self.repo / ".archkeel.json").write_text(
+            '{"schema": "archkeel-contract-6", "id": "r", "responsibilities": ["x"]}',
+            encoding="utf-8",
+        )
         for command in (
             ["init", "-q"],
             ["add", "."],
