@@ -30,6 +30,9 @@ pub(crate) struct ContractResult {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) holds: Vec<HoldRow>,
     pub(crate) revision: Option<Revision>,
+    /// The revision of the marker-6 document, for `contract_edit`: the node files and the layout file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) document_revision: Option<String>,
     pub(crate) git_head: Option<String>,
     pub(crate) dirty: Option<bool>,
     pub(crate) issues: Vec<Issue>,

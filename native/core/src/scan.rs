@@ -81,6 +81,12 @@ struct ScanRequest {
     /// report page names them and links up (E4, #1451).
     #[serde(default)]
     part_of: Option<PartOfRequest>,
+    /// The document revision that the caller read, for `contract_edit`.
+    #[serde(default)]
+    expected_revision: Option<String>,
+    /// The typed edit, for `contract_edit`.
+    #[serde(default)]
+    edit: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -96,12 +102,15 @@ enum ContractMode {
     Contract,
     #[serde(rename = "contract")]
     Legacy,
+    #[serde(rename = "contract_edit")]
+    Edit,
 }
 
 pub(crate) enum ScanResult {
     // Both boxed: the two results differ in size by hundreds of bytes.
     Measured(Box<Answered>),
     Contract(Box<ContractResult>),
+    Edit(Box<crate::contract_edit::EditResult>),
 }
 
 /// Read declared architecture or run collection as specified by the scan request.
@@ -124,6 +133,16 @@ pub(crate) fn operation(
         ScanMode::Contract(ContractMode::Contract) => Ok(ScanResult::Contract(Box::new(
             crate::contract_operation::read(&identity, MAX_BYTES),
         ))),
+        ScanMode::Contract(ContractMode::Edit) => {
+            let (Some(expected), Some(edit)) = (&request.expected_revision, &request.edit) else {
+                return Err(crate::refusal::Error::contract(
+                    "contract_edit needs expected_revision and edit",
+                ));
+            };
+            Ok(ScanResult::Edit(Box::new(crate::contract_edit::edit(
+                &identity, MAX_BYTES, expected, edit,
+            ))))
+        }
         ScanMode::Run(mode) => measure(&request, &identity, mode, now)
             .map(|answer| ScanResult::Measured(Box::new(answer))),
     }
@@ -486,6 +505,9 @@ pub(crate) fn derived(frame: &Value) -> Option<&Value> {
 #[path = "scan_tests.rs"]
 pub(crate) mod tests;
 
+#[cfg(test)]
+#[path = "contract_edit_tests.rs"]
+mod contract_edit_tests;
 #[cfg(test)]
 #[path = "contract_operation_tests.rs"]
 mod contract_operation_tests;

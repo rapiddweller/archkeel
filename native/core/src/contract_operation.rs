@@ -29,7 +29,10 @@ impl TreeReader for RepositoryReader {
 
 fn read_failure(error: DirectoryReadError) -> ReadFailure {
     match error {
-        DirectoryReadError::Unreadable => ReadFailure::Unreadable,
+        DirectoryReadError::Unreadable
+        | DirectoryReadError::Changed
+        | DirectoryReadError::Residue
+        | DirectoryReadError::Misplaced => ReadFailure::Unreadable,
         DirectoryReadError::Escape => ReadFailure::Escape,
         DirectoryReadError::TooMany => ReadFailure::TooMany,
     }
@@ -48,7 +51,13 @@ pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
         }
     };
     match assemble_directory_tree(&reader) {
-        Ok(tree) => completed(&tree, &reader.0),
+        Ok(tree) => {
+            let mut result = completed(&tree, &reader.0);
+            if tree.documents().is_some() {
+                result.document_revision = archkeel_contract::read_revision(&reader).ok();
+            }
+            result
+        }
         Err(error) => refused(issue(error)),
     }
 }
@@ -109,6 +118,7 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
                 item: hold.item.clone(),
             })
             .collect(),
+        document_revision: None,
         revision: tree.revision().as_ref().map(|revision| Revision {
             digest: revision.digest().as_text().to_owned(),
             files: revision
@@ -203,6 +213,7 @@ fn refused(issue: Issue) -> ContractResult {
         documents: None,
         holds: Vec::new(),
         revision: None,
+        document_revision: None,
         git_head: None,
         dirty: None,
         issues: vec![issue],
