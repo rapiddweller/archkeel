@@ -30,7 +30,7 @@ def evidence(tmp_path):
     (tmp_path / "system.json").write_text(json.dumps(document))
     for part in document["parts"]:
         name = part["id"]
-        (tmp_path / part["config"]).write_text(f'[scan]\ncontract = "{name}.json"\n')
+        (tmp_path / part["config"]).write_text(f'[scan]\n')
         (tmp_path / f"{name}.json").write_text(
             json.dumps({"components": [], "rules": [{"id": name, "kind": "test"}]})
         )

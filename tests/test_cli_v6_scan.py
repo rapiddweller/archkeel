@@ -36,7 +36,7 @@ def _repository(tmp_path: Path) -> Path:
     (repo / "architecture-contract.json").unlink()
     (repo / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "shop"\n'
-        'contract = ".archkeel.json"\ntsconfig = "tsconfig.json"\n',
+        'tsconfig = "tsconfig.json"\n',
         encoding="utf-8",
     )
     # A symbol-level grant: TypeScript is supported at import level, so the run must be refused.

@@ -69,7 +69,7 @@ def build(root: Path, plant: dict[str, Any]) -> Path:
         "pyproject.toml": '[project]\nrequires-python = ">=3.11"\n',
         "archkeel.toml": (
             '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\n'
+            ''
         ),
     }
     for key, text in plant["files"].items():

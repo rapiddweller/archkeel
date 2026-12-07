@@ -44,7 +44,7 @@ def project(root: Path, binary: Path, profile: str, status: str) -> Path:
         (root / "architecture-contract.json").write_text(json.dumps(contract))
         (root / "archkeel.toml").write_text(
             '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\n'
+            ''
         )
     if status == "REFUSED":
         config = root / "archkeel.toml"
@@ -74,7 +74,7 @@ def test_a_report_without_topology_names_the_core_refusal(
     (root / "architecture-contract.json").write_text("{}")
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "python"\nnamespace = "app"\nroots = ["src"]\n'
-        'contract = "architecture-contract.json"\n'
+        ''
     )
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     _, scanned = run("validate", "--root", str(root))

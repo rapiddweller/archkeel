@@ -49,7 +49,7 @@ def test_selected_inline_assembly_keeps_runtime_inventory_incomplete(
     files = {
         "archkeel.toml": (
             '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+            'tsconfig = "tsconfig.json"\n'
             'assembly_manifest = "assembly.json"\nassembly_page = "src/index.html"\n'
         ),
         "architecture-contract.json": json.dumps(_page_contract(premise=True)),

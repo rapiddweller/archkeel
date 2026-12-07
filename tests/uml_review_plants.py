@@ -376,7 +376,7 @@ def write(root: Path, plant: Plant) -> Path:
         files["tsconfig.json"] = '{"compilerOptions": {"strict": true}}\n'
         scan = (
             'language = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+            'tsconfig = "tsconfig.json"\n'
         )
     else:
         files["pyproject.toml"] = (
@@ -384,7 +384,7 @@ def write(root: Path, plant: Plant) -> Path:
         )
         scan = (
             'language = "python"\nroots = ["app"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\n'
+            ''
         )
     files["archkeel.toml"] = "[scan]\n" + scan
     for name, value in plant.contracts().items():

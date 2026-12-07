@@ -2,4 +2,3 @@
 language = "rust"
 roots = ["crates"]
 namespace = "native"
-contract = "architecture-contract.json"

@@ -71,7 +71,7 @@ def scan(
     )
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\n'
+        ''
     )
     for args in (
         ["init", "-q"],

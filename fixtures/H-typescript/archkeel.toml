@@ -2,5 +2,4 @@
 language = "typescript"
 roots = ["src"]
 namespace = "shop"
-contract = ".archkeel.json"
 tsconfig = "tsconfig.json"

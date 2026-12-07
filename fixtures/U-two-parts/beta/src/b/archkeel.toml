@@ -2,4 +2,3 @@
 language = "python"
 roots = ["beta/src"]
 namespace = "b"
-contract = ".archkeel.json"

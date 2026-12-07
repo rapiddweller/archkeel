@@ -20,7 +20,7 @@ from python_deep_mount_plant import GRAPH, PROJECT, component, rules
 ITEM = "pkg.lib.types:Item"
 MAKE = "pkg.lib.api:make"
 OTHER = "pkg.lib.api:other"
-SCAN = '[scan]\nroots = ["pkg"]\nnamespace = "pkg"\ncontract = "architecture-contract.json"\n'
+SCAN = '[scan]\nroots = ["pkg"]\nnamespace = "pkg"\n'
 
 
 @dataclass(frozen=True)

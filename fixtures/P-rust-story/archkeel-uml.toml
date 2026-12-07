@@ -2,4 +2,3 @@
 language = "rust"
 roots = ["."]
 namespace = "inventory"
-contract = "uml-contract.json"

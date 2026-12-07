@@ -213,7 +213,7 @@ def _python(root: Path, binary: Path, app: str, users: tuple[str, ...] = ()) -> 
         "pkg/app/__init__.py": app,
         "docs/target.md": "# Target\n",
         "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["pkg"]\nnamespace = "pkg"\n'
-        'python = "3.12"\ncontract = "architecture-contract.json"\n',
+        'python = "3.12"\n',
     }
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)

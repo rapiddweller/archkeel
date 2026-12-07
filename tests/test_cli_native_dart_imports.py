@@ -51,7 +51,7 @@ def project(root: Path, files: dict[str, str | bytes], *, extra: str = "") -> Pa
         path.write_bytes(text.encode() if isinstance(text, str) else text)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "dart"\nroots = ["lib"]\nnamespace = "shop"\n'
-        f'contract = "architecture-contract.json"\n{extra}'
+        f'{extra}'
     )
     contract = {
         "schema_version": "2.2.0",

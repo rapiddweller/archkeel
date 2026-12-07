@@ -189,7 +189,7 @@ def repository(
         'language = "rust"\n'
         'roots = ["crates"]\n'
         'namespace = "native"\n'
-        'contract = ".archkeel.json"\n'
+        ''
     )
     # The producer runs `cargo check --locked`; the resolve graph (#2105) needs a lock file too.
     # Cargo never writes one into the scanned repository. No lock: no facts, no graph, UNKNOWN.

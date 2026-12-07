@@ -3,7 +3,6 @@
 root = "../.."
 language = "typescript"
 namespace = "browser"
-contract = "docs/architecture/target/browser-contract.json"
 tsconfig = "docs/architecture/browser.tsconfig.json"
 roots = [
   # flow.runtime.js is generated from these editable sources.

@@ -197,7 +197,7 @@ def test_real_system_homonyms_keep_calls_and_report_edges_in_their_part(
         (package / "provider.py").write_text(f"def serve():\n    return {part!r}\n")
         (root / f"{part}.toml").write_text(
             f'[scan]\nlanguage = "python"\nroots = ["{part}"]\nnamespace = "app"\n'
-            f'contract = "{part}.json"\n'
+            f''
         )
         (root / f"{part}.json").write_text(
             json.dumps(

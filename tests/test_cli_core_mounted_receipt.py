@@ -73,7 +73,7 @@ def project(root: Path, files: dict[str, str], mounted: list[dict[str, Any]], pa
         (root / name).write_text(text)
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     )
     rules = [{**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
     contract = {"schema_version": "2.2.0", "components": [parent, component("b", ["app.src.b"])]}

@@ -2,5 +2,4 @@
 language = "typescript"
 roots = ["src"]
 namespace = "synth.esm"
-contract = ".archkeel.json"
 tsconfig = "tsconfig.json"

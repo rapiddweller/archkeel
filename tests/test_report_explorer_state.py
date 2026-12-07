@@ -116,7 +116,7 @@ def test_emitted_report_binds_flow_fragments_and_runs_in_browser(
             "archkeel.toml": (
                 '[scan]\nlanguage = "typescript"\n'
                 'roots = ["native/report/assets/explorer"]\nnamespace = "app"\n'
-                'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+                'tsconfig = "tsconfig.json"\n'
                 f'assembly_manifest = "{manifest_path}"\nassembly_page = "{page_path}"\n'
             ),
         }
