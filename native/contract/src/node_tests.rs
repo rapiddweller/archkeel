@@ -508,3 +508,23 @@ fn node_keeps_null_and_empty_optional_values() {
     );
     assert_eq!(parse_node(&bytes).unwrap(), parsed);
 }
+
+#[test]
+fn a_v6_declaration_with_a_removed_word_is_refused_by_name() {
+    // AD-3426: the removed premise and the removed spellings are refused by name in a marker-6 node too.
+    let premise = json!({"premises": [{"id": "RUST-FACTS", "name": "rust_type_reach",
+        "rationale": "The fixture builds.", "provenance": ["design.md"]}]});
+    let spelling = json!({"door_reach": [{"id": "reach", "module": "shop", "trojan_horse": "eval",
+        "line": 1, "loads": [], "covers": [], "changes": [], "user_code": false,
+        "rationale": "Bound the site.", "provenance": ["design.md"]}]});
+    for (declarations, word) in [(premise, "rust_type_reach"), (spelling, "door_reach")] {
+        let node = json!({"schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
+            "forbidden_responsibilities": [], "declarations": declarations});
+        let error = parse_node(node.to_string().as_bytes()).expect_err("the word is removed");
+        let message = format!("{error:?}");
+        assert!(
+            message.contains(word) && message.contains("AD-3426"),
+            "{message}"
+        );
+    }
+}

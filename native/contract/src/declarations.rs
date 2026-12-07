@@ -42,6 +42,11 @@ pub(crate) fn declarations_object(raw: &Json) -> Parsed<&Object> {
             "window_approvals are retired; use reviewed window_patterns with typed witnesses",
         ));
     }
+    crate::removed::refuse(
+        crate::removed::Kind::DeclarationKey,
+        "contract.declarations",
+        |word| field(object, word).is_some(),
+    )?;
     fields(raw, &[], &KEYS, "contract.declarations")
 }
 

@@ -142,6 +142,11 @@ fn one(raw: &Json, label: &str, version: ContractVersion) -> Parsed<TrojanHorseR
             "{label}: trojan_horse_reach approvals are retired; upgrade to schema 3.25 and use a reviewed window_patterns group when a typed witness is available"
         )));
     }
+    if let Json::Object(item) = raw {
+        crate::removed::refuse(crate::removed::Kind::RecordField, label, |word| {
+            field(item, word).is_some()
+        })?;
+    }
     let (item, id, provenance) = record(raw, &REQUIRED, &OPTIONAL, label)?;
     let module: Package = nonempty_field(item, "module", label)?;
     if !dotted_name(module.as_text()) {

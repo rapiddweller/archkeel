@@ -152,8 +152,16 @@ fn the_removed_spellings_door_reach_and_door_are_refused() {
         reach(r#", "line": 1"#)
     );
     let found = read(&key).err().unwrap_or_default();
-    assert!(found.contains("fields mismatch"), "{found}");
+    assert!(
+        found.contains("the declarations key door_reach was removed in 5.0 (AD-3426)")
+            && found.contains("use trojan_horse_reach"),
+        "{found}"
+    );
     let field = reach(r#", "line": 1"#).replace("\"trojan_horse\"", "\"door\"");
     let found = read(&contract("3.19.0", &field)).err().unwrap_or_default();
-    assert!(found.contains("fields mismatch"), "{found}");
+    assert!(
+        found.contains("the record field door was removed in 5.0 (AD-3426)")
+            && found.contains("use trojan_horse"),
+        "{found}"
+    );
 }

@@ -133,6 +133,9 @@ pub(crate) const FIELDS: [&str; 2] = ["name", "rationale"];
 fn one(raw: &Json, version: ContractVersion, label: &str) -> Parsed<DeclaredPremise> {
     let (item, id, provenance) = record(raw, &FIELDS, &[], label)?;
     let text: String = nonempty_field(item, "name", label)?;
+    crate::removed::refuse(crate::removed::Kind::PremiseName, label, |word| {
+        text == word
+    })?;
     let known: Vec<&str> = PREMISE_NAMES.map(premise_word).to_vec();
     let Some(name) = premise_of(&text) else {
         return Err(invalid(format!(

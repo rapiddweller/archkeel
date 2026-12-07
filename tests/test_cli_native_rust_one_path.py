@@ -220,3 +220,84 @@ def test_mutation_6_with_the_permission_the_flat_rule_is_decided(
         unknown_without_the_permission,
         run(tmp_path, release_core, migrated=False, violation=True, allow=True),
     )
+
+
+# 7. Property: a flat contract that still declares the removed premise `rust_type_reach` is
+# refused by
+# name, also with a reviewed window decision beside it (a premise approval cannot be written in the
+# flat grammar: `window_approvals` and the reach approvals are retired, `declarations.rs:40-42`,
+# and a
+# `window_patterns` record names its own `premise_id`, `window_patterns.rs:148`). The refusal is no
+# verdict: no PASS, no stripped CONDITIONAL PASS, no silent ignore.
+PATTERN = {
+    "id": "P1",
+    "premise_id": "CLAIM-1",
+    "window_kind": "rust_dispatch",
+    "bound": {"modules": ["inventory.inventory.reservation"]},
+    "members": [
+        {
+            "module": "inventory.inventory.reservation",
+            "path": "src/reservation.rs",
+            "anchor": "1" * 64,
+            "witness": "2" * 64,
+        }
+    ],
+    "decided_by": "agent",
+    "authored_by": "agent",
+    "approved_by": "lead",
+    "rationale": "The reviewed scope limits the effect.",
+    "entry_digest": "0" * 64,
+}
+REMOVED_PREMISE = "the premise rust_type_reach was removed in 5.0 (AD-3426)"
+
+
+def declare_the_removed_premise(root: Path, *, approved: bool) -> None:
+    path = root / "architecture-contract.json"
+    contract = json.loads(path.read_text())
+    contract["schema_version"] = "3.25.0" if approved else "3.22.0"
+    contract["declarations"] = {
+        "premises": [
+            {
+                "id": "RUST-FACTS",
+                "name": "rust_type_reach",
+                "rationale": "The fixture builds with its selected Rust toolchain.",
+                "provenance": ["docs/architecture/inventory.md"],
+            }
+        ],
+        **({"window_patterns": [PATTERN]} if approved else {}),
+    }
+    path.write_text(json.dumps(contract))
+    done = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@e.x"]
+    subprocess.run([*done, "commit", "-qam", "premise"], check=True)
+
+
+def refused_by_name(tmp: Path, core: Path, *, approved: bool) -> Result:
+    root = make(tmp, core, migrated=False, violation=False)
+    declare_the_removed_premise(root, approved=approved)
+    return repo.outcome(root, "validate", allow_build=True)
+
+
+def refusal_names_the_premise(result: Result) -> None:
+    code, document = result
+    assert code == 2 and document["outcome"] == "command_refused", document
+    assert "frame" not in document and document.get("status") is None, document
+    assert REMOVED_PREMISE in json.dumps(document["refusal"]), document["refusal"]
+
+
+@pytest.mark.parametrize(
+    "approved", [False, True], ids=["declared", "declared-with-a-reviewed-window"]
+)
+def test_a_flat_contract_with_the_removed_premise_is_refused_by_name(
+    release_core: Path, tmp_path: Path, approved: bool
+) -> None:
+    refusal_names_the_premise(refused_by_name(tmp_path, release_core, approved=approved))
+
+
+# Mutation 7: the same fixture without the premise is decided (no refusal), so the check must raise.
+def test_mutation_7_a_contract_without_the_premise_is_no_refusal(
+    release_core: Path, tmp_path: Path
+) -> None:
+    raises(
+        refusal_names_the_premise,
+        run(tmp_path, release_core, migrated=False, violation=False, allow=True),
+    )
