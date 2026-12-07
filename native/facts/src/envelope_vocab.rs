@@ -6,7 +6,7 @@
 
 closed! {
     /// The protocol version of a compressed reply. The core reads one version; an older reply is
-    /// refused (AD-3425).
+    /// refused (AD-3426).
     pub enum ProtocolVersion {
         /// Protocol 15: a reply carries the validation block, the written callable evidence and the
         /// compiler signature types.

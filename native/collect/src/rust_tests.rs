@@ -85,7 +85,7 @@ fn the_rust_fixtures_use_the_same_validated_facts_and_request() {
 }
 
 /// A decoded reply is an observation without live authority, and it carries no written-site
-/// inventory: only a collector in this process states one (AD-3425).
+/// inventory: only a collector in this process states one (AD-3426).
 #[test]
 fn a_decoded_reply_is_unlinked_and_cannot_carry_written_sites() {
     let root = repository();
