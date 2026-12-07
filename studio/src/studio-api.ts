@@ -3,7 +3,7 @@ import type {
 } from "./studio-model.js";
 import type { CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
-import validateMapPage from "./map-page-validate.js";
+import generatedValidator from "./map-page-validate.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
@@ -357,6 +357,13 @@ export async function fetchChildren(parent: string, limit: number, cursor?: stri
   };
 }
 
+// The generated validator lists the errors of its last call on itself.
+interface MapPageValidator {
+  (value: unknown): boolean;
+  errors?: { instancePath: string; message?: string; params?: { additionalProperty?: string } }[] | null;
+}
+const validateMapPage: MapPageValidator = generatedValidator;
+
 function isMapPage(value: unknown, parent: string, view: string, cursor: string | null, limit: number): value is MapResponse {
   // The schema states the shape (AD-3419). What follows depends on the request or narrows an open part of the schema.
   if (!validateMapPage(value) || !isRecord(value)) return false;
@@ -387,7 +394,11 @@ function isMapPage(value: unknown, parent: string, view: string, cursor: string 
 
 export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
   const value = await request("map", { parent, view, cursor, limit });
-  if (!isMapPage(value, parent, view, cursor, limit)) throw new Error("Invalid map reply.");
+  if (!isMapPage(value, parent, view, cursor, limit)) {
+    // Name the first schema error, so a drift between the reply and the schema can be found.
+    const first = validateMapPage.errors?.[0];
+    throw new Error(first ? `Invalid map reply: ${first.instancePath || "/"} ${first.message}${first.params?.additionalProperty ? ` (${first.params.additionalProperty})` : ""}` : "Invalid map reply.");
+  }
   return value;
 }
 
