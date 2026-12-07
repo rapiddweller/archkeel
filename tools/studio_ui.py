@@ -78,7 +78,7 @@ def _write_licenses(output: Path, metafile: Path) -> None:
 
 
 def generate_schema_files(node: str) -> None:
-    """Write the map types and validator from the one schema (AD-3419); neither file is versioned."""
+    """Write the map types and validator from the one schema (AD-3419); neither is versioned."""
     (STUDIO / "src/generated").mkdir(exist_ok=True)
     subprocess.run(
         [
