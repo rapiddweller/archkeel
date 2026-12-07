@@ -1,0 +1,73 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "inspector",
+  "responsibilities": [
+    "Present one selection and its published evidence, and emit the intent to open another item. Own the source excerpt and the path text that other views reuse."
+  ],
+  "forbidden_responsibilities": [
+    "Lay out the Whiteboard, own the active scope, request items to select or decide a verdict."
+  ],
+  "layer": "presentation",
+  "provides": [
+    {
+      "id": "inspector",
+      "operations": [
+        {
+          "name": "BrokenPath",
+          "binding": "studio.studio.src.inspector.BrokenPath_x2e_tsx:BrokenPath"
+        },
+        {
+          "name": "Inspector",
+          "binding": "studio.studio.src.inspector.index_x2e_tsx:Inspector"
+        },
+        {
+          "name": "SourceExcerpt",
+          "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:SourceExcerpt"
+        },
+        {
+          "name": "paddedLabel",
+          "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:paddedLabel"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "SourcePage",
+      "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:SourcePage"
+    }
+  ],
+  "constants": [
+    {
+      "name": "SOURCE_LINES",
+      "binding": "studio.studio.src.inspector.SourceExcerpt_x2e_tsx:SOURCE_LINES"
+    }
+  ],
+  "requires": [
+    {
+      "component": "api",
+      "rationale": "Request the relations, the evidence and the source of a selection.",
+      "through": [
+        "api.fetchAggregate",
+        "api.fetchChildren",
+        "api.fetchEvidence",
+        "api.fetchRelations",
+        "api.fetchSource"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Read the type shape of a signature, with its unproven and unsupported forms.",
+      "through": [
+        "model.errorType",
+        "model.shapeLinks"
+      ]
+    },
+    {
+      "component": "workspace",
+      "rationale": "Name the selection and facet types of the Workspace.",
+      "through": []
+    }
+  ]
+}

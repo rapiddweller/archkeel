@@ -51,10 +51,10 @@ def generator_inputs() -> list[Path]:
 
 def generated_outputs() -> list[Path]:
     return [
-        STUDIO / "src/generated/map-page.ts",
-        STUDIO / "src/map-page-validate.ts",
-        STUDIO / "src/generated/contract-6.ts",
-        STUDIO / "src/contract-validate.ts",
+        STUDIO / "src/model/map-page.ts",
+        STUDIO / "src/api/map-page-validate.ts",
+        STUDIO / "src/design-interface/contract-6.ts",
+        STUDIO / "src/design-interface/contract-validate.ts",
     ]
 
 
@@ -110,14 +110,13 @@ def _write_licenses(output: Path, metafile: Path) -> None:
 
 def generate_schema_files(node: str) -> None:
     """Write the map types and validator from the one schema (AD-3419); neither is versioned."""
-    (STUDIO / "src/generated").mkdir(exist_ok=True)
     subprocess.run(
         [
             node,
             str(STUDIO / "generate-schema.mjs"),
             str(ROOT / "schema/studio-map-page.schema.json"),
-            str(STUDIO / "src/generated/map-page.ts"),
-            str(STUDIO / "src/map-page-validate.ts"),
+            str(STUDIO / "src/model/map-page.ts"),
+            str(STUDIO / "src/api/map-page-validate.ts"),
         ],
         cwd=STUDIO,
         check=True,
@@ -131,8 +130,8 @@ def generate_contract_files(node: str) -> None:
             node,
             str(STUDIO / "generate-contract.mjs"),
             str(ROOT / "schema/archkeel-contract-6.schema.json"),
-            str(STUDIO / "src/generated/contract-6.ts"),
-            str(STUDIO / "src/contract-validate.ts"),
+            str(STUDIO / "src/design-interface/contract-6.ts"),
+            str(STUDIO / "src/design-interface/contract-validate.ts"),
         ],
         cwd=STUDIO,
         check=True,
@@ -152,7 +151,7 @@ def compile_into(output: Path) -> None:
         subprocess.run(
             [
                 *esbuild,
-                "src/app/main.tsx",
+                "src/application/main.tsx",
                 "--bundle",
                 "--format=esm",
                 "--target=es2022",

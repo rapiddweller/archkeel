@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchFindings, fetchRules, type FindingPage, type RulePage } from "../studio-api.js";
+import { fetchFindings, fetchRules, type FindingPage, type RulePage } from "../api/studio-api.js";
 
 type Row = RulePage["items"][number];
 

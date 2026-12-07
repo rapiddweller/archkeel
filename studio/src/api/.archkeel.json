@@ -1,0 +1,116 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "api",
+  "responsibilities": [
+    "Request data from the local Studio server."
+  ],
+  "forbidden_responsibilities": [
+    "Decide architecture rules or collect source facts."
+  ],
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "draftStory",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:draftStory"
+        },
+        {
+          "name": "fetchAggregate",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchAggregate"
+        },
+        {
+          "name": "fetchArtifact",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchArtifact"
+        },
+        {
+          "name": "fetchChildren",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchChildren"
+        },
+        {
+          "name": "fetchContractNode",
+          "binding": "studio.studio.src.api.contract_x2d_overview_x2e_ts:fetchContractNode"
+        },
+        {
+          "name": "fetchEvidence",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchEvidence"
+        },
+        {
+          "name": "fetchFindings",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchFindings"
+        },
+        {
+          "name": "fetchMapPage",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchMapPage"
+        },
+        {
+          "name": "fetchRelations",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchRelations"
+        },
+        {
+          "name": "fetchRules",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchRules"
+        },
+        {
+          "name": "fetchSearch",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchSearch"
+        },
+        {
+          "name": "fetchSource",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchSource"
+        },
+        {
+          "name": "fetchStories",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchStories"
+        },
+        {
+          "name": "fetchStory",
+          "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchStory"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "EvidencePage",
+      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:EvidencePage"
+    },
+    {
+      "kind": "opaque",
+      "name": "FindingPage",
+      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:FindingPage"
+    },
+    {
+      "kind": "opaque",
+      "name": "Page",
+      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:Page"
+    },
+    {
+      "kind": "opaque",
+      "name": "RulePage",
+      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:RulePage"
+    },
+    {
+      "kind": "opaque",
+      "name": "fetchSource",
+      "binding": "studio.studio.src.api.studio_x2d_api_x2e_ts:fetchSource"
+    }
+  ],
+  "requires": [
+    {
+      "component": "design-model",
+      "rationale": "Name the design records that the contract-document reply carries.",
+      "through": []
+    },
+    {
+      "component": "model",
+      "rationale": "Check the type shape of a reply with the one shape reader of the model.",
+      "through": [
+        "model.errorType",
+        "model.isTypeShape"
+      ]
+    }
+  ]
+}

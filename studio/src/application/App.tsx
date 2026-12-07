@@ -2,20 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
-import { fetchArtifact } from "../studio-api.js";
-import type { ArtifactKind, StudioArtifact, StudioItem } from "../studio-model.js";
+import { fetchArtifact } from "../api/studio-api.js";
+import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
 import { ScopeBar } from "../shell/ScopeBar.js";
 import { StoryScreen } from "../story/StoryScreen.js";
 import { useStory } from "../story/use-story.js";
-import type { Workspace } from "./contracts.js";
-import { modeRefusal, modes } from "./design-navigation.js";
+import type { Workspace } from "../workspace/contracts.js";
+import { modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { RulesPanel } from "./RulesPanel.js";
-import { canOpenScope, facetRefusal, facets } from "./workspace-state.js";
-import { useWorkspace } from "./workspace.js";
+import { canOpenScope, facetRefusal, facets } from "../workspace/workspace-state.js";
+import { useWorkspace } from "../workspace/workspace.js";
 
 type ArtifactRequest =
   | { status: "loading" }

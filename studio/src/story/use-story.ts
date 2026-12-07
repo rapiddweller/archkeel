@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { SOURCE_LINES, type SourcePage } from "../inspector/SourceExcerpt.js";
-import { draftStory, fetchSource, fetchStories, fetchStory } from "../studio-api.js";
-import type { CheckedStory, StorySummary } from "../story-model.js";
+import { draftStory, fetchSource, fetchStories, fetchStory } from "../api/studio-api.js";
+import type { CheckedStory, StorySummary } from "../model/story-model.js";
 
 const stepDelay = 4400;
 

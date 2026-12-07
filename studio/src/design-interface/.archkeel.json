@@ -1,0 +1,54 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "design-interface",
+  "responsibilities": [
+    "Project published declared UML, components and requires edges into the typed interface model."
+  ],
+  "forbidden_responsibilities": [
+    "Request data, own the selected scope or add an interface that is not published."
+  ],
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "design-interface",
+      "operations": [
+        {
+          "name": "contractExport",
+          "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:contractExport"
+        },
+        {
+          "name": "interfacesForScope",
+          "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:interfacesForScope"
+        },
+        {
+          "name": "scopeFromPublished",
+          "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:scopeFromPublished"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "ProjectionSkipped",
+      "binding": "studio.studio.src.design_x2d_interface.declared_x2d_interface_x2e_ts:ProjectionSkipped"
+    },
+    {
+      "kind": "opaque",
+      "name": "PublishedScope",
+      "binding": "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:PublishedScope"
+    }
+  ],
+  "requires": [
+    {
+      "component": "design-model",
+      "rationale": "Fill the typed interface model.",
+      "through": []
+    },
+    {
+      "component": "model",
+      "rationale": "Read the published items and the declared UML records.",
+      "through": []
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { BrokenPath } from "../inspector/BrokenPath.js";
 import { proofClass, proofMark, storyDirection, systemIcon, systemLabel } from "./proof.js";
-import type { StoryExternal, StorySite, StoryStep } from "../story-model.js";
+import type { StoryExternal, StorySite, StoryStep } from "../model/story-model.js";
 
 function Box({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
   return <section className={`story-box ${className}`}><h3>{title}</h3>{children}</section>;

@@ -3,7 +3,7 @@ import {
   Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, Panel, ReactFlow, useNodesInitialized,
   useNodesState, useReactFlow, useStore, type ReactFlowInstance,
 } from "@xyflow/react";
-import type { EdgeBundle, WhiteboardProps } from "../app/contracts.js";
+import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";

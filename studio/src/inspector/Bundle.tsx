@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { EdgeBundle } from "../app/contracts.js";
+import type { EdgeBundle } from "../workspace/contracts.js";
 import { Edge } from "./Edge.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 

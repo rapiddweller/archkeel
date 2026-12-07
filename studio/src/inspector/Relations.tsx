@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { fetchAggregate, fetchRelations } from "../studio-api.js";
-import type { ArtifactKind, StudioCoverage, StudioEdge, StudioItem } from "../studio-model.js";
+import { fetchAggregate, fetchRelations } from "../api/studio-api.js";
+import type { ArtifactKind, StudioCoverage, StudioEdge, StudioItem } from "../model/studio-model.js";
 import { Relation } from "./Edge.js";
 import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 

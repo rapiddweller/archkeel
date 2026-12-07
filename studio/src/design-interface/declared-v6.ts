@@ -1,8 +1,8 @@
-import type { DataType, Grant, Interface, Operation, TypeExpr } from "../generated/contract-6.js";
-import { validateDataType, validateGrant, validateInterface } from "../contract-validate.js";
+import type { DataType, Grant, Interface, Operation, TypeExpr } from "./contract-6.js";
+import { validateDataType, validateGrant, validateInterface } from "./contract-validate.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignInterface, DesignOperation, JsonValue,
-} from "./contracts.js";
+} from "../design-model/contracts.js";
 
 // Pure projection of the marker-6 documents that the Core publishes into the interface model of the UML views.
 // It reads `provides` and `types` after the generated validator of the frozen schema has accepted each entry.

@@ -29,14 +29,14 @@ if (command === "operations") {
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
     const specifier = text(statement.moduleSpecifier);
-    if (specifier === null || !specifier.startsWith("./")) continue;
+    if (specifier === null || !specifier.startsWith(".")) continue;
     const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
     const bindings = clause?.namedBindings;
     const typeOnly = ts.isImportDeclaration(statement)
       ? clause?.isTypeOnly === true || (clause?.name === undefined && bindings !== undefined &&
         ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every(item => item.isTypeOnly))
       : statement.isTypeOnly;
-    if (!typeOnly) names.push(specifier.replace(/^\.\//, "").replace(/\.js$/, ""));
+    if (!typeOnly) names.push(specifier.replace(/\.js$/, ""));
   }
 } else if (command === "union") {
   const alias = source.statements.find((item): item is ts.TypeAliasDeclaration =>

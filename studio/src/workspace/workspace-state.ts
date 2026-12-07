@@ -1,6 +1,6 @@
-import type { ArtifactKind, DeclaredEntity, MapEdge, MapResponse, RelationKind, StudioItem } from "../studio-model.js";
+import type { ArtifactKind, DeclaredEntity, MapEdge, MapResponse, RelationKind, StudioItem } from "../model/studio-model.js";
 import type { EdgeBundle, FacetId, Workspace } from "./contracts.js";
-import type { UmlView } from "../design/contracts.js";
+import type { UmlView } from "../design-model/contracts.js";
 
 export const system: StudioItem = { id: "system", name: "System", kind: "system" };
 

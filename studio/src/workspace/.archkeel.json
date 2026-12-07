@@ -1,0 +1,116 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "workspace",
+  "responsibilities": [
+    "Load the architecture tree, all map pages and the Target design data for a scope. Own the mode, navigation, selection, facet, revision, card positions and request order."
+  ],
+  "forbidden_responsibilities": [
+    "Render a view, resolve a relationship or decide a verdict."
+  ],
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "workspace",
+      "operations": [
+        {
+          "name": "canOpenScope",
+          "binding": "studio.studio.src.workspace.workspace_x2d_state_x2e_ts:canOpenScope"
+        },
+        {
+          "name": "facetRefusal",
+          "binding": "studio.studio.src.workspace.workspace_x2d_state_x2e_ts:facetRefusal"
+        },
+        {
+          "name": "modeRefusal",
+          "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:modeRefusal"
+        },
+        {
+          "name": "useWorkspace",
+          "binding": "studio.studio.src.workspace.workspace_x2e_ts:useWorkspace"
+        },
+        {
+          "name": "viewOwner",
+          "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:viewOwner"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "ArchitectureTree",
+      "binding": "studio.studio.src.workspace.architecture_x2d_tree_x2e_ts:ArchitectureTree"
+    },
+    {
+      "kind": "opaque",
+      "name": "EdgeBundle",
+      "binding": "studio.studio.src.workspace.contracts_x2e_ts:EdgeBundle"
+    },
+    {
+      "kind": "opaque",
+      "name": "FacetId",
+      "binding": "studio.studio.src.workspace.contracts_x2e_ts:FacetId"
+    },
+    {
+      "kind": "opaque",
+      "name": "InspectorProps",
+      "binding": "studio.studio.src.workspace.contracts_x2e_ts:InspectorProps"
+    },
+    {
+      "kind": "opaque",
+      "name": "WhiteboardProps",
+      "binding": "studio.studio.src.workspace.contracts_x2e_ts:WhiteboardProps"
+    },
+    {
+      "kind": "opaque",
+      "name": "Workspace",
+      "binding": "studio.studio.src.workspace.contracts_x2e_ts:Workspace"
+    }
+  ],
+  "constants": [
+    {
+      "name": "facets",
+      "binding": "studio.studio.src.workspace.workspace_x2d_state_x2e_ts:facets"
+    },
+    {
+      "name": "modes",
+      "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:modes"
+    },
+    {
+      "name": "views",
+      "binding": "studio.studio.src.workspace.design_x2d_navigation_x2e_ts:views"
+    }
+  ],
+  "requires": [
+    {
+      "component": "api",
+      "rationale": "Load the tree, the map pages and the contract documents of a scope.",
+      "through": [
+        "api.fetchChildren",
+        "api.fetchContractNode",
+        "api.fetchMapPage",
+        "api.fetchRelations",
+        "api.fetchSearch"
+      ]
+    },
+    {
+      "component": "design-interface",
+      "rationale": "Project the declared records of a scope into the interface set.",
+      "through": [
+        "design-interface.contractExport",
+        "design-interface.interfacesForScope",
+        "design-interface.scopeFromPublished"
+      ]
+    },
+    {
+      "component": "design-model",
+      "rationale": "Name the design scope and the contract view.",
+      "through": []
+    },
+    {
+      "component": "model",
+      "rationale": "Name the map records of a page.",
+      "through": []
+    }
+  ]
+}

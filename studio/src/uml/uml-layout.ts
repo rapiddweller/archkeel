@@ -1,7 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import type { DeclaredEntity, StudioItem } from "../studio-model.js";
-import { memberLines, signatureLine } from "../design/contracts.js";
-import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design/contracts.js";
+import type { DeclaredEntity, StudioItem } from "../model/studio-model.js";
+import { memberLines, signatureLine } from "../design-model/contracts.js";
+import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design-model/contracts.js";
 import { edgeLabelSize } from "./uml-geometry.js";
 
 type Operation = { identity: string; name: string; consumers: readonly DesignDependency[] };

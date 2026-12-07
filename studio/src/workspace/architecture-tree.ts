@@ -1,5 +1,5 @@
-import { fetchChildren } from "../studio-api.js";
-import type { StudioItem } from "../studio-model.js";
+import { fetchChildren } from "../api/studio-api.js";
+import type { StudioItem } from "../model/studio-model.js";
 import { system } from "./workspace-state.js";
 
 export interface ArchitectureTree {

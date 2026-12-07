@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { forEachPublished, type ArchitectureTree } from "./architecture-tree.js";
-import { fetchContractNode } from "./contract-overview.js";
+import { fetchContractNode } from "../api/contract-overview.js";
 import type { DesignData, StudioMode } from "./contracts.js";
-import type { ContractNodeView, UmlView } from "../design/contracts.js";
-import type { ProjectionSkipped } from "../design/declared-interface.js";
-import { fetchRelations } from "../studio-api.js";
-import type { MapResponse, StudioEdge, StudioItem } from "../studio-model.js";
-import { contractExport, interfacesForScope, scopeFromPublished, type PublishedScope } from "../design/design-scope.js";
+import type { ContractNodeView, UmlView } from "../design-model/contracts.js";
+import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
+import { fetchRelations } from "../api/studio-api.js";
+import type { MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
+import { contractExport, interfacesForScope, scopeFromPublished, type PublishedScope } from "../design-interface/design-scope.js";
 
 type Contracts = ReadonlyMap<string, ContractNodeView>;
 const noContracts: Contracts = new Map();

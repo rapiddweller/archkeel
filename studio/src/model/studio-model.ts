@@ -1,4 +1,4 @@
-import type { DeclaredUml, MapCoverage, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./generated/map-page.js";
+import type { DeclaredUml, MapCoverage, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./map-page.js";
 import type { TypeShape } from "./type-shape.js";
 
 export interface StudioItem {

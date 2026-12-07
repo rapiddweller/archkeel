@@ -1,4 +1,4 @@
-import type { StudioItem } from "../studio-model.js";
+import type { StudioItem } from "../model/studio-model.js";
 
 export function publicCount(item: StudioItem) {
   return item.public_names?.length ?? item.public?.length;

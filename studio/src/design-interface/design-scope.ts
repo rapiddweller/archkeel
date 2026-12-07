@@ -1,9 +1,9 @@
 import { interfacesFromDocuments, type V6Skipped } from "./declared-v6.js";
 import type {
   ContractNodeView, DesignDependency, DesignInterface, DesignScope, InterfaceSet, JsonValue, UmlView,
-} from "./contracts.js";
+} from "../design-model/contracts.js";
 import { interfacesFromPublished, type ProjectionSkipped } from "./declared-interface.js";
-import type { DeclaredUml, StudioEdge, StudioItem } from "../studio-model.js";
+import type { DeclaredUml, StudioEdge, StudioItem } from "../model/studio-model.js";
 
 export interface PublishedScope {
   scope: DesignScope;

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { CardPositions, DeclaredEntity, DeclaredUml, Point } from "../studio-model.js";
+import type { CardPositions, DeclaredEntity, DeclaredUml, Point } from "../model/studio-model.js";
 import { declaredDrawing, type DeclaredView } from "../uml/declared-drawing.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { PlacedBoard } from "../uml/UmlBoard.js";

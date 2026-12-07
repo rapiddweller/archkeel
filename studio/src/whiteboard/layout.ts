@@ -1,6 +1,6 @@
 import type { ElkNode } from "elkjs";
-import type { EdgeBundle } from "../app/contracts.js";
-import type { MapResponse, StudioItem } from "../studio-model.js";
+import type { EdgeBundle } from "../workspace/contracts.js";
+import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
 import { bundleId } from "./relations.js";
 import type { PlacedNode, Route } from "../uml/placement.js";

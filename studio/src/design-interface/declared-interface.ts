@@ -1,7 +1,7 @@
-import type { DeclaredEntity, DeclaredRelationship, DeclaredUml, StudioItem } from "../studio-model.js";
+import type { DeclaredEntity, DeclaredRelationship, DeclaredUml, StudioItem } from "../model/studio-model.js";
 import type {
   DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignParameter,
-} from "./contracts.js";
+} from "../design-model/contracts.js";
 
 // Pure projection of the published declared UML, the published components and the published `requires`
 // edges into the typed interface model. It adds no operation, type or consumer that the input lacks.

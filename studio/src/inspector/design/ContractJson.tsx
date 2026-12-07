@@ -1,6 +1,6 @@
 import "./design-inspector.css";
 import { useState } from "react";
-import type { ContractJsonProps } from "../../design/contracts.js";
+import type { ContractJsonProps } from "../../design-model/contracts.js";
 import { contractText } from "./view-model.js";
 
 type CopyState = "idle" | "copied" | "failed";

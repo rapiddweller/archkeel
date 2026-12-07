@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { DesignBoardProps } from "../design/contracts.js";
-import type { ProjectionSkipped } from "../design/declared-interface.js";
+import type { DesignBoardProps } from "../design-model/contracts.js";
+import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
 
 const authoring = "Authoring needs the Contract Writer. Not available in this build.";

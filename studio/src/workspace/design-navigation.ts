@@ -1,5 +1,5 @@
-import type { UmlView } from "../design/contracts.js";
-import type { ArtifactKind, StudioItem } from "../studio-model.js";
+import type { UmlView } from "../design-model/contracts.js";
+import type { ArtifactKind, StudioItem } from "../model/studio-model.js";
 import type { ArchitectureTree } from "./architecture-tree.js";
 import type { StudioMode } from "./contracts.js";
 import { system } from "./workspace-state.js";

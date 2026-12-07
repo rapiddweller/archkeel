@@ -1,8 +1,8 @@
-import type { DesignScope, UmlView } from "../design/contracts.js";
-import type { ProjectionSkipped } from "../design/declared-interface.js";
+import type { DesignScope, UmlView } from "../design-model/contracts.js";
+import type { ProjectionSkipped } from "../design-interface/declared-interface.js";
 import type {
   ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationOrigin, StudioItem,
-} from "../studio-model.js";
+} from "../model/studio-model.js";
 import type { ArchitectureTree } from "./architecture-tree.js";
 
 // One facet selects published relation kinds. It never computes a relation.

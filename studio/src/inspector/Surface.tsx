@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StudioItem } from "../studio-model.js";
+import type { StudioItem } from "../model/studio-model.js";
 import { KIND_NOTE, PAGE_SIZE, surface, surfaceCount } from "./view-model.js";
 
 export function Surface({ item }: { item: StudioItem }) {

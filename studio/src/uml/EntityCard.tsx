@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { Handle, Position } from "@xyflow/react";
-import type { DeclaredEntity } from "../studio-model.js";
+import type { DeclaredEntity } from "../model/studio-model.js";
 import { CardActions } from "./board-actions.js";
 
 function signature(member: DeclaredEntity) {

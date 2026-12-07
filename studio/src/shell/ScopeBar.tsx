@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
-import type { Workspace } from "../app/contracts.js";
-import { views, viewOwner } from "../app/design-navigation.js";
-import type { DesignScope } from "../design/contracts.js";
+import type { Workspace } from "../workspace/contracts.js";
+import { views, viewOwner } from "../workspace/design-navigation.js";
+import type { DesignScope } from "../design-model/contracts.js";
 import { itemLabel } from "./ArchitectureTree.js";
 
 export function ScopeBar({ workspace, designScope, children }: {
