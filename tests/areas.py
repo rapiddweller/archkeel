@@ -32,6 +32,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_proposals_*.py",  # The operation `proposals` of the Shared Query (AD-3424).
         "test_studio_*.py",  # The Studio contract, vocabulary and TypeScript tests.
         "test_design_inspector.py",
+        "test_live_schemas_ship.py",  # The schemas that the wheel ships.
         "test_native_interface_boundary.py",
         "test_project_demo_snapshots.py",
     ),
