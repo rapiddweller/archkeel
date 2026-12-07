@@ -299,3 +299,23 @@ def test_a_declaration_and_a_field_cite_the_line_that_writes_them(
     # The cited line is the line that the file holds at that place.
     lines = (root / "src/domain/model.ts").read_text(encoding="utf-8").splitlines()
     assert "interface Page" in lines[1]
+
+
+def test_the_snapshot_key_follows_the_compiler_of_the_configured_tsconfig(tmp_path: Path) -> None:
+    from archkeel.cli.core_explorer_identity import _compiler_version
+
+    root = tmp_path / "repo"
+    (root / "packages" / "app").mkdir(parents=True)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "typescript"\ntsconfig = "packages/app/tsconfig.json"\n',
+        encoding="utf-8",
+    )
+    project = ProjectRoot.of(root, None)
+    assert _compiler_version(project) == "none"
+    nested = root / "packages" / "app" / "node_modules" / "typescript"
+    nested.mkdir(parents=True)
+    (nested / "package.json").write_text('{"version": "5.9.3"}', encoding="utf-8")
+    first = _compiler_version(project)
+    assert first != "none"  # the compiler of the sub-project, not of the repository root
+    (nested / "package.json").write_text('{"version": "6.0.0"}', encoding="utf-8")
+    assert _compiler_version(project) != first  # an upgrade changes the snapshot key
