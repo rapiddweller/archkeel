@@ -1,4 +1,4 @@
-import type { StoryExternal, StoryStep } from "../story-model.js";
+import type { StoryExternal, StoryStep } from "../model/story-model.js";
 
 type ProofMark = readonly [string, string];
 const unknownMark: ProofMark = ["?", "Unknown"];

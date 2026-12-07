@@ -50,7 +50,7 @@ def test_each_plant_names_a_rule_of_its_contract_and_its_line_is_in_the_planted_
 ) -> None:
     source = report_gallery.ROOT / "fixtures" / run["root"]
     contract = json.loads((source / run["contract"][0]).read_text())
-    rules = {rule["id"] for rule in contract["rules"]}
+    rules = {rule["id"] for rule in contract.get("rules", [])}
     assert run["plant"]["rule"] in rules or run["plant"]["rule"].startswith("UML-TARGET-")
     assert run["plant"]["source"] and run["plant"]["target"]
     with fixture_tree.fixture_tree(source, run["plant"]["edits"]) as tree:

@@ -1,0 +1,237 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The join over synthetic graphs: the golden graph, and a second part with no module of its own.
+
+use super::*;
+use crate::edges::tests::golden;
+use crate::gaps::Window;
+use crate::ids::Table;
+
+/// The golden graph: the first part.
+fn first() -> Graph {
+    let reply = golden().expect("the golden reply");
+    Graph::recorded(&reply.facts, Settings::default()).expect("the graph")
+}
+
+/// A second part of the same profile that holds no module and no import of its own.
+fn second() -> Graph {
+    let mut part = first();
+    part.modules = Table::of_rows(Vec::new()).expect("a table");
+    part.packages = Table::of_rows(Vec::new()).expect("a table");
+    part.imports = Vec::new();
+    part.module_edges = Vec::new();
+    part.package_edges = Vec::new();
+    part
+}
+
+fn runtime_of(a: Runtime, b: Runtime) -> Runtime {
+    let (mut one, mut two) = (first(), second());
+    one.observed.runtime = a;
+    two.observed.runtime = b;
+    Graph::join(vec![one, two])
+        .expect("the parts join")
+        .observed
+        .runtime
+}
+
+#[test]
+fn parts_of_two_profiles_are_refused_by_name() {
+    let one = first();
+    let mut two = second();
+    two.settings = Settings::new(String::new(), "another-profile".to_owned(), Vec::new());
+    assert_eq!(
+        Graph::join(vec![one, two]).err(),
+        Some(JoinRefusal::ProfileMismatch { parts: [0, 1] })
+    );
+}
+
+#[test]
+fn a_part_with_one_import_set_per_build_configuration_is_refused_by_name() {
+    let one = first();
+    let mut two = second();
+    two.configuration_imports = Some(std::iter::once(0..0).collect());
+    assert_eq!(
+        Graph::join(vec![one, two]).err(),
+        Some(JoinRefusal::PerConfigurationImports { part: 1 })
+    );
+}
+
+#[test]
+fn the_joined_runtime_reads_the_worst_part_in_either_order() {
+    use Runtime::{Mismatch, Satisfied, Unread};
+    assert_eq!(runtime_of(Satisfied, Satisfied), Satisfied);
+    assert_eq!(runtime_of(Satisfied, Unread), Unread);
+    assert_eq!(runtime_of(Unread, Satisfied), Unread);
+    assert_eq!(runtime_of(Unread, Mismatch), Mismatch);
+    assert_eq!(runtime_of(Mismatch, Satisfied), Mismatch);
+    assert_eq!(runtime_of(Satisfied, Mismatch), Mismatch);
+}
+
+#[test]
+fn a_window_and_an_undecided_loader_site_of_one_part_stay_in_the_joined_graph() {
+    let one = first();
+    let mut two = second();
+    two.windows.insert(
+        "WINDOW-1".to_owned(),
+        Window {
+            id: "WINDOW-1".to_owned(),
+            cause: "exec".to_owned(),
+            action: "replace it",
+            evidence: Vec::new(),
+            file: None,
+            line: None,
+            window_kind: None,
+            runtime_site: None,
+            origin: crate::gaps::WindowOrigin::Gap {
+                id: "GAP-1".to_owned(),
+            },
+            source_module: None,
+            diagnosis: None,
+        },
+    );
+    two.observed.runtime_load_gaps = vec!["SITE-1".to_owned()];
+    let joined = Graph::join(vec![one, two]).expect("the parts join");
+    assert!(joined.windows.contains_key("WINDOW-1"));
+    assert_eq!(joined.observed.runtime_load_gaps, ["SITE-1"]);
+}
+
+#[test]
+fn a_joined_graph_lacks_the_written_doors_of_a_profile_that_requires_them() {
+    let mut one = first();
+    let mut two = second();
+    one.observed.analysis.written_sites_required = true;
+    two.observed.analysis.written_sites_required = true;
+    // One part keeps its doors, whatever its profile requires.
+    assert!(!one.authority_lost(Authority::WrittenDoors));
+    let joined = Graph::join(vec![one, two]).expect("the parts join");
+    assert!(joined.is_joined());
+    assert!(joined.authority_lost(Authority::WrittenDoors));
+    assert!(joined.authority_lost(Authority::PublicItems));
+    assert!(joined.authority_lost(Authority::ConstructEvidence));
+    // A profile that does not require written doors loses none.
+    let (a, b) = (first(), second());
+    assert!(!Graph::join(vec![a, b])
+        .expect("the parts join")
+        .authority_lost(Authority::WrittenDoors));
+}
+
+#[test]
+fn the_page_loads_of_every_part_are_kept() {
+    use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
+    let load = |page: &str| PageLoad {
+        page: page.to_owned(),
+        source: "index.html".to_owned(),
+        line: 1,
+        url: None,
+        target: PageLoadTarget::Unresolved("not decided".to_owned()),
+    };
+    let mut one = first();
+    let mut two = second();
+    one.observed.page_loads = Some(vec![load("a.html")]);
+    two.observed.page_loads = Some(vec![load("b.html")]);
+    let joined = Graph::join(vec![one, two]).expect("the parts join");
+    let pages: Vec<&str> = joined
+        .observed
+        .page_loads
+        .iter()
+        .flatten()
+        .map(|load| load.page.as_str())
+        .collect();
+    assert_eq!(pages, ["a.html", "b.html"]);
+    // No part states page loads: the joined graph states none.
+    let none = Graph::join(vec![first(), second()]).expect("the parts join");
+    assert!(none.observed.page_loads.is_none());
+}
+
+#[test]
+fn profile_limits_join_when_every_part_states_the_same_and_are_absent_otherwise() {
+    use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
+    let limits = |support| ProfileLimits {
+        dependency_symbols: support,
+        interface_boundary: support,
+        publication_surface: support,
+    };
+    let joined = |a: Option<ProfileLimits>, b: Option<ProfileLimits>| {
+        let (mut one, mut two) = (first(), second());
+        one.observed.profile_limits = a;
+        two.observed.profile_limits = b;
+        Graph::join(vec![one, two]).expect("the parts join")
+    };
+    let supported = limits(LimitSupport::Supported);
+    let unsupported = limits(LimitSupport::Unsupported);
+    assert_eq!(
+        joined(Some(supported), Some(supported))
+            .observed
+            .profile_limits,
+        Some(supported)
+    );
+    assert!(!joined(Some(supported), Some(supported)).authority_lost(Authority::ProfileLimits));
+    let differ = joined(Some(supported), Some(unsupported));
+    assert!(
+        differ.observed.profile_limits.is_none() && differ.authority_lost(Authority::ProfileLimits)
+    );
+    let silent = joined(Some(supported), None);
+    assert!(
+        silent.observed.profile_limits.is_none() && silent.authority_lost(Authority::ProfileLimits)
+    );
+}
+
+#[test]
+fn declared_trojan_horse_reach_of_a_part_is_a_lost_authority() {
+    use crate::door_reach::{Applied, TrojanHorses};
+    let applied = Applied {
+        id: "D-1".to_owned(),
+        rationale: "The text is a formula of numbers.".to_owned(),
+        gap: "UNKNOWN-1".to_owned(),
+        module: "p.a".to_owned(),
+        form: None,
+        label: "loader".to_owned(),
+        line: 12,
+        loads: Vec::new(),
+        edges: Vec::new(),
+        changes: Vec::new(),
+        user_code: false,
+        covered: Vec::new(),
+        effect: None,
+        stated: archkeel_facts::data::GapEffect::EveryModule,
+    };
+    let mut one = first();
+    one.trojan_horses = TrojanHorses::from_decisions([(applied, Vec::new())], Vec::new());
+    let joined = Graph::join(vec![one, second()]).expect("the parts join");
+    assert!(joined.authority_lost(Authority::TrojanHorseReach));
+    // No part declared reach: nothing is lost.
+    let plain = Graph::join(vec![first(), second()]).expect("the parts join");
+    assert!(!plain.authority_lost(Authority::TrojanHorseReach));
+}
+
+#[test]
+fn a_page_load_gap_of_one_part_is_still_a_gap_of_the_page_boundary_in_the_joined_graph() {
+    use crate::page_boundary::PageBoundary;
+    use archkeel_facts::page_load::{PageLoad, PageLoadTarget};
+    let door_rules = || {
+        let mut part = first();
+        part.settings = part
+            .settings
+            .clone()
+            .with_door_rules(true)
+            .with_producer(crate::settings::Producer::Trusted);
+        part
+    };
+    let (mut one, mut two) = (door_rules(), door_rules());
+    two.modules = Table::of_rows(Vec::new()).expect("a table");
+    two.packages = Table::of_rows(Vec::new()).expect("a table");
+    two.imports = Vec::new();
+    one.observed.page_loads = Some(vec![PageLoad {
+        page: "index.html".to_owned(),
+        source: "index.html".to_owned(),
+        line: 3,
+        url: None,
+        target: PageLoadTarget::Unresolved("not decided".to_owned()),
+    }]);
+    let alone = PageBoundary::read(&one, None);
+    assert_eq!(alone.gaps.len(), 1);
+    let joined = Graph::join(vec![one, two]).expect("the parts join");
+    assert_eq!(PageBoundary::read(&joined, None).gaps.len(), 1);
+}

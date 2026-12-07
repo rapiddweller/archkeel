@@ -5,6 +5,7 @@
 //! The scan evidence that the semantics of each rule kind need (`receipts::coverage` checks it).
 
 use archkeel_contract::{Rule, SelectorMatch, TargetKind};
+use archkeel_model::Authority;
 
 /// The scan evidence that the semantics of a rule kind need. `Whole` is every component domain: the rule can be
 /// broken by a module of any component (an importer, a cycle member, a user). `Under` is exact when the rule judges
@@ -55,5 +56,28 @@ pub(crate) fn needed(rule: &Rule) -> Option<Needed<'_>> {
         | Rule::UnusedPublic(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_) => Some(Whole),
+    }
+}
+
+/// The authorities that exist only for the part that produced them, and that a rule of this kind reads. A joined graph
+/// lacks them: the rule holds UNKNOWN with the named cause instead of deciding from a weaker path (the imports that a
+/// rule falls back to without written doors, or the limits of an unknown profile). The match has no wildcard: a new
+/// rule kind does not compile until it states what it reads.
+pub(crate) fn authorities(rule: &Rule) -> &'static [Authority] {
+    match rule {
+        Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_) => {
+            &[Authority::ProfileLimits, Authority::WrittenDoors]
+        }
+        Rule::ForbiddenConstruct(_) => &[Authority::ProfileLimits, Authority::ConstructEvidence],
+        Rule::ForbiddenDependency(_) => &[Authority::ProfileLimits],
+        Rule::UnusedPublic(_) => &[Authority::PublicItems],
+        Rule::NoComponentCycles(_)
+        | Rule::LayerOrder(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::FileSize(_) => &[],
     }
 }

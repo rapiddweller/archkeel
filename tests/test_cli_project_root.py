@@ -17,9 +17,9 @@ import pytest
 from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only_scan import command
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, init_discovery
 from archkeel.cli.core_binding import ProjectRoot, RootMode
-from tests.test_cli_init import plant
+from tests.test_cli_auto_init import cargo_workspace
 
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
 
@@ -55,9 +55,13 @@ def test_a_baseline_written_with_an_explicit_root_is_read_back(built: Path, tmp_
 
 
 def test_init_in_a_folder_of_a_work_tree_drafts_at_the_top(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    release_core: Path,
 ) -> None:
-    plant(tmp_path)  # a committed Git work tree
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    cargo_workspace(tmp_path)  # a committed Git work tree
     (tmp_path / "docs").mkdir()
     monkeypatch.chdir(tmp_path / "docs")
     code = core_only.run(["init", "--json"])

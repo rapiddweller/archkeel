@@ -1,0 +1,42 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "design-inspector",
+  "responsibilities": [
+    "Present the selected Target component or dependency and its parsed contract node."
+  ],
+  "forbidden_responsibilities": [
+    "Edit contracts or decide a verdict."
+  ],
+  "layer": "presentation",
+  "provides": [
+    {
+      "id": "design-inspector",
+      "operations": [
+        {
+          "name": "ContractJsonView",
+          "binding": "studio.studio.src.inspector.design.DesignInspector_x2e_tsx:ContractJsonView"
+        },
+        {
+          "name": "DesignInspector",
+          "binding": "studio.studio.src.inspector.design.DesignInspector_x2e_tsx:DesignInspector"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "design-model",
+      "rationale": "Read the interface model, its notices and its signatures.",
+      "through": [
+        "design-model.interfaceItems",
+        "design-model.interfaceNotice",
+        "design-model.signatureLine"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Name the item records of a selection.",
+      "through": []
+    }
+  ]
+}

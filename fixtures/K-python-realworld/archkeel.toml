@@ -2,4 +2,5 @@
 language = "python"
 roots = ["app"]
 namespace = "app"
+python = "3.11"
 contract = "architecture-contract.json"

@@ -1,5 +1,5 @@
 import "./design-inspector.css";
-import type { DesignInspectorProps } from "../../design/contracts.js";
+import type { DesignInspectorProps } from "../../design-model/contracts.js";
 import { ComponentPanel, DependencyPanel, InterfacePanel, ScopePanel } from "./Panels.js";
 import { Muted } from "./parts.js";
 import { panelHead, resolveSelection } from "./view-model.js";

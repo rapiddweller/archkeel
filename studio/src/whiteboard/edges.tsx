@@ -1,5 +1,5 @@
 import { BaseEdge, MarkerType, getSmoothStepPath, type Edge, type EdgeProps } from "@xyflow/react";
-import type { EdgeBundle } from "../app/contracts.js";
+import type { EdgeBundle } from "../workspace/contracts.js";
 import { itemName } from "./card-details.js";
 import type { Route } from "../uml/placement.js";
 import { bundleId } from "./relations.js";

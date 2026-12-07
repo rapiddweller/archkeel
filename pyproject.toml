@@ -73,11 +73,11 @@ artifacts = [
     "/src/archkeel/cli/assets/explorer-app.js",
     "/src/archkeel/cli/assets/explorer-app.css",
     "/src/archkeel/cli/assets/explorer-react-flow-licenses.txt",
-    "/src/archkeel/cli/assets/studio-api.js",
-    "/src/archkeel/cli/assets/studio-api-source.js",
-    "/src/archkeel/cli/assets/type-shape.js",
-    "/src/archkeel/cli/assets/map-page-validate.js",
-    "/src/archkeel/cli/assets/studio-api-map.js",
+    "/src/archkeel/cli/assets/api/studio-api.js",
+    "/src/archkeel/cli/assets/api/studio-api-source.js",
+    "/src/archkeel/cli/assets/model/type-shape.js",
+    "/src/archkeel/cli/assets/api/map-page-validate.js",
+    "/src/archkeel/cli/assets/api/studio-api-map.js",
 ]
 
 [tool.hatch.build.targets.wheel]

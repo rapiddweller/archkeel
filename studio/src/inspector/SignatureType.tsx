@@ -1,4 +1,4 @@
-import { BindingKind, Shape, shapeLinks, Unproven, type ShapeLink, type TypeShape } from "../type-shape.js";
+import { BindingKind, Shape, shapeLinks, Unproven, type ShapeLink, type TypeShape } from "../model/type-shape.js";
 
 const causes: Record<Unproven, string> = {
   [Unproven.Hidden]: "name hidden by another binder",

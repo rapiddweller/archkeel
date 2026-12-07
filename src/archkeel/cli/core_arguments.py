@@ -21,7 +21,6 @@ from typing import Final, NoReturn
 
 from .core_frame import CheckKind, CoreError
 from .core_frame import CoreCommand as Command
-from .init_preset import Preset, Shape
 
 RELEASE: Final = "4.0.1"
 _LINE: Final = "not available in ArchKeel 5.0 yet"
@@ -137,20 +136,9 @@ class Options(argparse.Namespace):
     explorer: bool = False
     discovery: bool = False
     target: bool = False
-    preset: Preset | None = None
     from_snapshot: Path | None = None
     out: Path | None = None
     area: str | None = None
-    layers: tuple[str, ...] = ()
-    adapters: tuple[str, ...] = ()
-
-    def shape(self) -> Shape | None:
-        """The preset of `init` with the names of the user; `ValueError` when they do not fit."""
-        if self.preset is None:
-            if self.layers or self.adapters:
-                raise ValueError("--layers and --adapters need --preset layered or hexagonal")
-            return None
-        return Shape(self.preset, self.layers, self.adapters)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -262,23 +250,6 @@ def _port(value: str) -> int:
     return int(value)
 
 
-def _preset(value: str) -> Preset:
-    try:
-        return Preset(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"--preset is one of: {', '.join(Preset)}") from None
-
-
-def _names(value: str) -> tuple[str, ...]:
-    return tuple(name.strip() for name in value.split(","))
-
-
-def _add_preset_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--preset", type=_preset)
-    parser.add_argument("--layers", type=_names, default=())
-    parser.add_argument("--adapters", type=_names, default=())
-
-
 def parse(argv: Sequence[str]) -> Options:
     """The options of a served command. Each other argument is refused by name."""
     command = command_of(argv)
@@ -302,7 +273,6 @@ def parse(argv: Sequence[str]) -> Options:
     else:
         parser.add_argument("--core-only", action="store_true")
         if command is Command.INIT:
-            _add_preset_arguments(parser)
             parser.add_argument("--from-snapshot", type=Path)
             parser.add_argument("--out", type=Path)
             parser.add_argument("--area")
@@ -360,7 +330,6 @@ def parse(argv: Sequence[str]) -> Options:
         raise ValueError("--part-of needs an HTML --output: only the page names its system")
     if options.format == "markdown":
         options.topology = True  # the guide is the topology section of the core frame
-    options.shape()
     options.config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
     if options.target and options.config_given:
         raise ValueError("--target reads the contract tree; omit --config")

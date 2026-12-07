@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "app",
+  "responsibilities": [
+    "Hold the two modules."
+  ],
+  "rules": [
+    {
+      "id": "NO-MODULE-CYCLES",
+      "kind": "no_component_cycles",
+      "rationale": "Module a uses module b; the reverse must not exist.",
+      "provenance": [
+        "target.md"
+      ],
+      "decided_by": "agent"
+    }
+  ]
+}

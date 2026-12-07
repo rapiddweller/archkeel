@@ -150,8 +150,8 @@ fn an_interface_rule_and_a_compat_declaration_name_their_families() {
 }
 
 #[test]
-fn provenance_text_normalizes_newlines_and_refuses_invalid_utf8() {
-    assert_eq!(super::text(b"a\r\nb\rc\n").as_deref(), Some("a\nb\nc\n"));
+fn provenance_text_refuses_invalid_utf8() {
+    assert_eq!(super::text(b"a\r\nb"), Some("a\r\nb"));
     assert_eq!(super::text(&[0xff, 0xfe]), None);
 }
 

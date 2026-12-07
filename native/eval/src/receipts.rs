@@ -87,10 +87,12 @@ pub(crate) fn cycle(
                 holds.push(Reason::NoSubjects);
             }
             holds.extend(check_scan(scan, |roots| {
-                let namespace = model.graph().settings().namespace();
-                if roots.files().iter().any(|(name, file)| {
-                    !(namespace.is_empty() || in_scope(name, namespace)) || !roots.under(file)
-                }) {
+                let settings = model.graph().settings();
+                if roots
+                    .files()
+                    .iter()
+                    .any(|(name, file)| !settings.in_namespace(name) || !roots.under(file))
+                {
                     return Err(Cause::Receipt(
                         "a module lies outside the namespace or the scan roots",
                     )

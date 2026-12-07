@@ -3,7 +3,7 @@ import { BrokenPath } from "../inspector/BrokenPath.js";
 import {
   observedSystems, proofClass, proofMark, storyDirection, stepName, systemIcon, systemLabel, transitionLabel,
 } from "./proof.js";
-import type { CheckedStory, StoryStep } from "../story-model.js";
+import type { CheckedStory, StoryStep } from "../model/story-model.js";
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const unknownLane = "Owner unknown";

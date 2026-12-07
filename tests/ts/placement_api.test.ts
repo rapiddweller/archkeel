@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import type { ElkNode } from "elkjs";
-import type { DeclaredUml } from "../../studio/src/studio-model.js";
+import type { DeclaredUml } from "../../studio/src/model/studio-model.js";
 import { declaredDrawing } from "../../studio/src/uml/declared-drawing.js";
 import { readLayout } from "../../studio/src/uml/placement.js";
 

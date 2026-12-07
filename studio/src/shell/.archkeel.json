@@ -1,0 +1,65 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio-shell",
+  "responsibilities": [
+    "Present the page chrome from the Workspace data (architecture tree, scope bar, Inspector tabs) and host the Design board. Own no request."
+  ],
+  "forbidden_responsibilities": [
+    "Author contracts, collect source facts or decide a verdict."
+  ],
+  "layer": "presentation",
+  "provides": [
+    {
+      "id": "studio-shell",
+      "operations": [
+        {
+          "name": "ArchitectureTree",
+          "binding": "studio.studio.src.shell.ArchitectureTree_x2e_tsx:ArchitectureTree"
+        },
+        {
+          "name": "DesignCanvas",
+          "binding": "studio.studio.src.shell.DesignCanvas_x2e_tsx:DesignCanvas"
+        },
+        {
+          "name": "InspectorPanel",
+          "binding": "studio.studio.src.shell.InspectorPanel_x2e_tsx:InspectorPanel"
+        },
+        {
+          "name": "ScopeBar",
+          "binding": "studio.studio.src.shell.ScopeBar_x2e_tsx:ScopeBar"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "design-interface",
+      "rationale": "Name the interface set of a scope.",
+      "through": []
+    },
+    {
+      "component": "design-model",
+      "rationale": "Name the design scope.",
+      "through": []
+    },
+    {
+      "component": "model",
+      "rationale": "Name the item records.",
+      "through": []
+    },
+    {
+      "component": "uml",
+      "rationale": "Host the Design board.",
+      "through": [
+        "uml.UmlBoard"
+      ]
+    },
+    {
+      "component": "workspace",
+      "rationale": "Read the views and open the owner of a view.",
+      "through": [
+        "workspace.viewOwner"
+      ]
+    }
+  ]
+}

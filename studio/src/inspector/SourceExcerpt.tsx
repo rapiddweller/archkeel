@@ -1,4 +1,4 @@
-import type { fetchSource } from "../studio-api.js";
+import type { fetchSource } from "../api/studio-api.js";
 
 export type SourcePage = Awaited<ReturnType<typeof fetchSource>>;
 export const SOURCE_LINES = 32;

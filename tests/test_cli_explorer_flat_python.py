@@ -14,7 +14,7 @@ from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_frame import CoreCommand
-from archkeel.cli.init_draft import NothingToDraft, draft
+from archkeel.cli.init_draft import NothingToDraft, _detect
 
 
 def test_observed_flat_scripts_use_the_real_native_collector(tmp_path: Path, built: Path) -> None:
@@ -22,7 +22,7 @@ def test_observed_flat_scripts_use_the_real_native_collector(tmp_path: Path, bui
     (tmp_path / "test_helper.py").write_text("pass\n")
     commit_tree(tmp_path)
     with pytest.raises(NothingToDraft):
-        draft(tmp_path)
+        _detect(tmp_path, observed=False)
     project = ProjectRoot.of(tmp_path, None)
     digests = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in tmp_path.glob("*.py")}
 
@@ -45,4 +45,4 @@ def test_multiple_root_scripts_do_not_create_observed_parts(tmp_path: Path) -> N
     (tmp_path / "main.py").write_text("pass\n")
     (tmp_path / "helper.py").write_text("pass\n")
     with pytest.raises(NothingToDraft, match="Multiple Python scripts in the repository root"):
-        draft(tmp_path, scan_folder=".observed")
+        _detect(tmp_path, observed=True)

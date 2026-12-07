@@ -1,7 +1,7 @@
 import { useState } from "react";
 import "@xyflow/react/dist/style.css";
 import "./whiteboard.css";
-import type { WhiteboardProps } from "../app/contracts.js";
+import type { WhiteboardProps } from "../workspace/contracts.js";
 import { MapDiagram } from "./MapDiagram.js";
 import { RelationLegend } from "./edges.js";
 import { relationSummary } from "./relations.js";

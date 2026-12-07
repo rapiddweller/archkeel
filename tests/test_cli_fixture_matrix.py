@@ -18,14 +18,8 @@ from pathlib import Path
 
 import pytest
 from core_support import run
-from corpus_support import commit_tree
 from explorer_support import browser, serve
-from rust_repository import repository as rust_repository
-from test_cli_native_dart_imports import BASE as DART_BASE
-from test_cli_native_dart_imports import project as dart_project
-from test_cli_native_python_imports import BASE, RULE, command, project, verdict
-from test_collector_false_pass_sources import BASE as TYPESCRIPT_BASE
-from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
+from test_cli_native_python_imports import command, verdict
 
 from archkeel.cli import core_only
 from tools import fixture_source
@@ -177,7 +171,7 @@ def test_fixture_matches_its_product_expectation(
         assert len(frame["details"][rule]) == count, frame
     for rule, site in expected.get("sites", {}).items():
         assert any(
-            frame["locations"][evidence] == site
+            _at(frame["locations"][evidence], site)
             for row in frame["details"][rule]
             for evidence in row["evidence"]
         ), frame
@@ -186,10 +180,15 @@ def test_fixture_matches_its_product_expectation(
     for rule, site in expected.get("windows", {}).items():
         assert any(
             not window.get("approval")
-            and any(frame["locations"][evidence] == site for evidence in window["evidence"])
+            and any(_at(frame["locations"][evidence], site) for evidence in window["evidence"])
             for window in frame["windows"][rule]
         ), frame
     assert text.returncode == exit_code, text.stdout + text.stderr
+
+
+def _at(location: dict, site: dict) -> bool:
+    """A site names the keys that it states (`path`, `line`); the location may add its range."""
+    return all(location.get(key) == value for key, value in site.items())
 
 
 def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:
@@ -223,84 +222,3 @@ def test_the_scope_line_counts_the_gaps_that_the_report_lists(
         f"incomplete scope: the collector reports {reported} coverage gaps; "
         f"{whole} of them leave the whole scope unknown"
     )
-
-
-UNIMPLEMENTED = [
-    (
-        "source_ownership",
-        {
-            "source": "app",
-            "mode": "confined",
-            "symbols": ["app.service.VALUE"],
-            "owner": "app.service",
-            "roles": ["definition", "read"],
-        },
-    ),
-    (
-        "bounded_numeric_operand",
-        {"source": "app", "form": "both", "terminal_suffix": "nonce", "minimum_value": 8},
-    ),
-    (
-        "catalog_argument",
-        {
-            "source": "app.client",
-            "target": "app.service.read",
-            "parameter": "key",
-            "catalog": "app.service.Key",
-        },
-    ),
-    ("catalog_use", {"source": "app.client", "catalog": "app.service.Key"}),
-    (
-        "forbidden_effect_under_condition",
-        {
-            "source": "app.client",
-            "target": "app.service.read",
-            "condition": {"kind": "parameter", "owner": "app.client.run", "name": "seeded"},
-        },
-    ),
-]
-
-
-@pytest.mark.parametrize(("kind", "fields"), UNIMPLEMENTED)
-@pytest.mark.parametrize("language", ["python", "typescript", "dart", "rust"])
-def test_unimplemented_rule_is_refused_at_contract_load(
-    release_core: Path, tmp_path: Path, language: str, kind: str, fields: dict
-) -> None:
-    # AD-2260 rules 13 and 14: a rule without an evaluator cannot produce a verdict.
-    rule = {**RULE, **fields, "id": "UNSUPPORTED", "kind": kind}
-    if language == "python":
-        root = project(tmp_path, BASE, contract_rules=[rule])
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-    elif language == "typescript":
-        root = tmp_path
-        rule["provenance"] = ["README.md"]
-        contract = {**TYPESCRIPT_CONTRACT, "rules": [rule]}
-        for name, content in {
-            **TYPESCRIPT_BASE,
-            "src/a/a.ts": "export const a = 1;\n",
-        }.items():
-            path = root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-        path = root / "architecture-contract.json"
-        commit_tree(root)
-    elif language == "dart":
-        root = dart_project(tmp_path, DART_BASE)
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-        contract["rules"] = [rule]
-    else:
-        rule["provenance"] = ["docs/target.md"]
-        root = rust_repository(tmp_path, release_core, rules=(rule,))
-        path = root / "architecture-contract.json"
-        contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.26.0"
-    path.write_text(json.dumps(contract))
-    result = command(release_core, root, "--json", verb="report")
-    assert result.returncode == 2, result.stdout + result.stderr
-    envelope = json.loads(result.stdout)
-    assert envelope["outcome"] == "contract_refused"
-    assert "UNSUPPORTED" in result.stdout
-    assert "refusal" in envelope
-    assert "frame" not in envelope

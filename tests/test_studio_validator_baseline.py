@@ -32,10 +32,10 @@ EDGE = {
 
 SCRIPT = """
 import { readFileSync } from "node:fs";
-import map from "%(assets)s/map-page-validate.js";
+import map from "%(assets)s/api/map-page-validate.js";
 import {
   validateInterface, validateDataType, validateGrant,
-} from "%(assets)s/contract-validate.js";
+} from "%(assets)s/design-interface/contract-validate.js";
 const cases = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const validators = {
   map, interface: validateInterface, data_type: validateDataType, grant: validateGrant,

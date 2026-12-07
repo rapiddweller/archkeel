@@ -134,37 +134,26 @@ examples:
   archkeel skill install codex --root ../service
 """
 _INIT: Final = """\
-usage: archkeel init [--root PATH] [--json]
-                     [--preset layered --layers OUTER,...,INNER]
-                     [--preset hexagonal --layers OUTER,...,INNER --adapters A,B,...]
-       archkeel init --out FOLDER [--area FOLDER] [--root PATH] [--json]
+usage: archkeel init [--out FOLDER] [--area FOLDER] [--root PATH] [--json]
        archkeel init --from-snapshot SNAPSHOT --out FOLDER [--root PATH] [--json]
 
-Draft the files of a first contract below the root: archkeel.toml, a contract of open decisions
-(every decision is a TODO) and its provenance page. It reads the folder layout only: the
-top-level Python packages (or the subpackages of the one package), the crates of a Cargo workspace,
-the packages of a package.json workspace, a TypeScript or Dart project. A repository with
-several of these gets a system document with one part for each. It replaces no file and
-starts no scan. It prints text; --json prints JSON.
+Draft a first contract of a Cargo workspace: archkeel.toml, and the draft intent through the Core's
+one writer (`init_contract`, then `add_component` for each crate; every responsibility is a TODO).
+The writer authorizes nothing: the review of the revision does. It replaces no file and starts no
+scan. Other layouts (Python, TypeScript, Dart) are refused by name for now; there is no directory
+draft for them yet. It prints text; --json prints JSON.
 If you already have a scan configuration, use `archkeel studio --discovery` to inspect
 the observed structure without a contract.
 
---out alone drafts the marker-6 skeleton of the layout into FOLDER: one node for the repository, one
-for each crate folder of a Cargo workspace (--area names the folder when the repository has several
-areas). Each text that a person must write is TODO. The documents hold no grant. Adopt them as the
-contract and run `archkeel explore`.
+--out names the folder to write into (the root by default). The draft is one node for the
+repository and one for each crate folder of a Cargo workspace (--area names the folder when the
+repository has several areas). Each text that a person must write is TODO. The documents hold no
+grant and authorize nothing. Only a Cargo workspace is drafted now; any other layout is refused by
+name.
 --from-snapshot reads the snapshot of that run, collects nothing, and writes the sidecar
 .archkeel.draft.json into FOLDER: a proposed grant for each import across two components, a proposed
 operation only where the snapshot proves its route, and each gap. The Core never reads the sidecar.
 A file that exists in FOLDER stops the draft: it replaces nothing.
-
---preset adds rules of one shape to a draft of one language area. You name the components:
-  layered     --layers lists components from the outermost to the innermost layer. An inner layer
-              must not import an outer layer.
-  hexagonal   --layers lists the core components (outermost first). --adapters lists two or more
-              adapter components. The core must not import an adapter, and adapters must not
-              import each other.
-Each rule has a rationale. A name that the layout does not have refuses the draft.
 
 exit codes:
   0  drafted
@@ -175,8 +164,6 @@ examples:
   archkeel init --root ../service
   archkeel init --out draft --area native
   archkeel init --from-snapshot ~/.cache/archkeel/explorer/<repo>/<key>.sqlite3 --out draft
-  archkeel init --preset layered --layers infra,app,domain
-  archkeel init --preset hexagonal --layers app,domain --adapters db,web
 """
 _CHECK: Final = """\
 usage: archkeel check

@@ -12,8 +12,6 @@ use archkeel_contract::{Component, Contract, DecidedBy, PresenceKind, Rule, Targ
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{claims, in_scope, Graph};
 
-use crate::hygiene_graph::space;
-
 /// One reference finding: the code, the pointer, the subject and the claim.
 pub(crate) type Finding = (GapKind, String, String, String);
 
@@ -375,6 +373,11 @@ pub(crate) fn api_surface(contract: &Contract, graph: &Graph) -> Vec<Finding> {
         ));
     }
     found
+}
+
+/// The white space of the reference engine (`str.isspace`).
+fn space(character: char) -> bool {
+    character.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&character)
 }
 
 #[cfg(test)]

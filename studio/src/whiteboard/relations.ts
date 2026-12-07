@@ -1,6 +1,6 @@
-import type { EdgeBundle, FacetId } from "../app/contracts.js";
-import { facets } from "../app/workspace-state.js";
-import type { MapEdge, MapResponse, StudioItem } from "../studio-model.js";
+import type { EdgeBundle, FacetId } from "../workspace/contracts.js";
+import { facets } from "../workspace/workspace-state.js";
+import type { MapEdge, MapResponse, StudioItem } from "../model/studio-model.js";
 
 type DrawnRelation = MapEdge & { target: string };
 

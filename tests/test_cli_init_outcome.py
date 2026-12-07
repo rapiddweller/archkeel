@@ -11,7 +11,7 @@ import pytest
 from archkeel.cli import core_only
 from archkeel.cli.core_binary import CoreBinaryNotFound
 from archkeel.cli.core_json import CoreError
-from tests.test_cli_init import plant
+from tests.plant_project import plant
 
 
 def _no_core() -> Path:
@@ -33,12 +33,13 @@ def test_a_missing_core_is_reported_without_writing_files(
 def test_a_core_failure_during_verification_does_not_change_config_or_contract(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def exchange(*_: object) -> tuple[bytes, int]:
+    def exchange(*_: object, **__: object) -> tuple[bytes, int]:
         raise CoreError("the core did not answer in 1800 s")
 
     root = plant(tmp_path)
-    assert core_only.run(["init", "--root", str(root), "--json"]) == 0
-    files = json.loads(capsys.readouterr().out)["files"]
+    files = ["archkeel.toml", "architecture-contract.json"]
+    for name in files:
+        (root / name).write_text("{}\n", encoding="utf-8")
     before = {name: (root / name).read_bytes() for name in files}
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
     monkeypatch.setattr(core_only, "exchange", exchange)

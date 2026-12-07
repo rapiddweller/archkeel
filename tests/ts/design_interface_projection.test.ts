@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import published from "../design_interface_published.json";
-import type { DeclaredEntity, DeclaredRelationship, DeclaredUml, MapEdge, RelationOrigin, StudioItem } from "../../studio/src/studio-model.js";
-import type { DesignDependency, DesignInterface } from "../../studio/src/design/contracts.js";
+import type { DeclaredEntity, DeclaredRelationship, DeclaredUml, MapEdge, RelationOrigin, StudioItem } from "../../studio/src/model/studio-model.js";
+import type { DesignDependency, DesignInterface } from "../../studio/src/design-model/contracts.js";
 import {
   interfacesFromPublished,
   type InterfaceProjection, type InterfaceProjectionInput,
-} from "../../studio/src/design/declared-interface.js";
+} from "../../studio/src/design-interface/declared-interface.js";
 
 // The fixture is the real reply of `studio --target` on fixtures/archkeel-target: the `map` reply of the
 // `core` scope and the `relations` replies of `eval` and `model`.

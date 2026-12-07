@@ -1,9 +1,9 @@
-import { interfaceItems, interfaceNotice, signatureLine } from "../../design/contracts.js";
+import { interfaceItems, interfaceNotice, signatureLine } from "../../design-model/contracts.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope,
   JsonValue,
-} from "../../design/contracts.js";
-import type { StudioItem } from "../../studio-model.js";
+} from "../../design-model/contracts.js";
+import type { StudioItem } from "../../model/studio-model.js";
 
 // A Target publishes operation names only. No signature or data type exists here, so none is drawn.
 export interface Operation {

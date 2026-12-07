@@ -6,20 +6,20 @@
 from pathlib import Path
 
 from corpus_support import commit_tree
-from test_cli_exact_runtime_window_approval import RULE, _approve, _sites
+from test_cli_exact_runtime_window_approval import RULE, _sites
 from test_cli_native_dart_imports import BASE as DART_BASE
-from test_cli_native_dart_imports import project as dart_project
 from test_cli_native_python_imports import verdict
+from v6_projects import approve, project
 
 
 def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_path: Path) -> None:
     path = "lib/data/x.dart"
     code = "import 'dart:mirrors' as p;\nvoid f(Object a) {{ p.reflect(a); {} }}\n"
-    root = dart_project(tmp_path, {**DART_BASE, path: code.format("")})
+    root = project(tmp_path, "dart", {**DART_BASE, path: code.format("")})
     frame = verdict(release_core, root)["frame"]
     sites = _sites(frame, path, "dart_mirror")
     assert len(sites) == 2  # The import and the first call.
-    _approve(root, "dart_mirror", sites)
+    approve(root, "dart_mirror", sites)
     (root / path).write_text(code.format("p.reflect(a);"))
     commit_tree(root)
     changed = verdict(release_core, root)["frame"]
@@ -31,8 +31,9 @@ def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_p
 def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) -> None:
     library = "lib/data/x.dart"
     part = "lib/data/p.dart"
-    root = dart_project(
+    root = project(
         tmp_path,
+        "dart",
         {
             **DART_BASE,
             library: "import 'dart:mirrors' as p;\npart 'p.dart';",
@@ -44,7 +45,7 @@ def test_dart_part_uses_its_library_owner(release_core: Path, tmp_path: Path) ->
     [directive] = _sites(frame, library, "dart_mirror")
     [operation] = _sites(frame, part, "dart_mirror")
     assert operation["caller"] == directive["caller"]
-    _approve(root, "dart_mirror", [directive, operation])
+    approve(root, "dart_mirror", [directive, operation])
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
 
     (root / library).write_text("import 'dart:mirrors' as p;\n")

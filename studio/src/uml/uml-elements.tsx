@@ -4,8 +4,8 @@ import type { Route } from "./placement.js";
 import { CardActions } from "./board-actions.js";
 import { EntityCard } from "./EntityCard.js";
 import type { Rectangle } from "./uml-geometry.js";
-import { verificationLabel } from "../design/contracts.js";
-import { memberLines } from "../design/contracts.js";
+import { verificationLabel } from "../design-model/contracts.js";
+import { memberLines } from "../design-model/contracts.js";
 import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
 
 export type BoardNode = Node<{ card: UmlCard }, "umlCard">;
