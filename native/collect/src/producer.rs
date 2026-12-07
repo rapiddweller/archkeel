@@ -24,7 +24,7 @@ pub(crate) struct Plan {
 impl Plan {
     pub(crate) fn new(config: &Config) -> Self {
         Self {
-            rust: (config.profile == Profile::Rust).then(|| RustPlan::new()),
+            rust: (config.profile == Profile::Rust).then(RustPlan::new),
             typescript: (config.profile == Profile::TypeScript && config.typescript_declarations)
                 .then(|| Ask::new(&config.tsconfig)),
         }
