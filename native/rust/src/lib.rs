@@ -15,6 +15,7 @@ mod calls;
 mod claims;
 mod collect;
 mod crates;
+mod crates_dependency;
 mod declared;
 mod definitions;
 mod derive_identity;
