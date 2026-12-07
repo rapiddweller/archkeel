@@ -50,7 +50,7 @@ def test_a_generic_trait_call_needs_the_grant_of_the_trait(
     denied = _generic(tmp_path / "denied", release_core, monkeypatch, GENERIC_CALL, ["Wrapper"])
     assert denied["rules"]["REQUIRES"][1] == "FAIL", denied["explained"]
     assert any(
-        denied["locations"][key]["path"] == "crates/app/src/a.rs"
+        denied["locations"][key]["path"] == "crates/app/src/a/mod.rs"
         and denied["locations"][key]["line"] == 3
         for row in denied["details"]["REQUIRES"]
         for key in row["evidence"]
@@ -148,5 +148,9 @@ def test_an_impl_in_a_third_module_is_the_door_of_its_type_and_names_its_own_gra
         for row in frame["details"].get("REQUIRES", [])
         for key in row["evidence"]
     }
-    assert ("crates/app/src/im.rs" in paths) == (expected == "FAIL"), paths
-    assert "crates/app/src/ca.rs" not in paths, paths
+    # The module `ca` and the module `im` have their own directories, so the paths below are real:
+    # an old path (`ca.rs`) would make the negative check vacuous.
+    selected = frame["coverage"][0]["selected_files"]
+    assert {"crates/app/src/ca/mod.rs", "crates/app/src/im/mod.rs"} <= set(selected), selected
+    assert ("crates/app/src/im/mod.rs" in paths) == (expected == "FAIL"), paths
+    assert "crates/app/src/ca/mod.rs" not in paths, paths

@@ -94,7 +94,7 @@ def test_a_window_in_one_feature_configuration_keeps_another_gap(
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert any(
-        row["file"] == "crates/app/src/a.rs" and row["line"] == 4
+        row["file"] == "crates/app/src/a/mod.rs" and row["line"] == 4
         for row in frame["windows"]["WINDOWS-ACCEPTED"]
     )
     audit = [row for page in frame["explain"]["audit"]["pages"] for row in page]

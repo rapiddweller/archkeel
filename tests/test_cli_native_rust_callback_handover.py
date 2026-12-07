@@ -45,7 +45,8 @@ def test_a_closure_literal_keeps_its_written_body(
     assert frame["rust_indirect_calls"]["complete"], frame["collection_gaps"]
     windows = frame["rust_indirect_calls"]["windows"]
     assert not any(
-        row["site"]["file"] == "crates/app/src/a.rs" and row["site"]["line"] == 3 for row in windows
+        row["site"]["file"] == "crates/app/src/a/mod.rs" and row["site"]["line"] == 3
+        for row in windows
     ), windows
     assert not any("callback_handover" in row["kinds"] for row in windows), windows
     assert frame["rules"]["NO-A-TO-B"][1] == "FAIL", frame["rules"]
@@ -101,7 +102,7 @@ def test_a_dyn_argument_does_not_infer_an_implementation(
     windows = frame["rust_indirect_calls"]["windows"]
     _each_rule_alone(frame, "NO-A-TO-D")
     assert any(
-        row["site"]["file"] == "crates/app/src/a.rs"
+        row["site"]["file"] == "crates/app/src/a/mod.rs"
         and row["site"]["line"] == (2 if concrete else 3)
         and "callback_handover" in row["kinds"]
         for row in windows
@@ -139,7 +140,7 @@ def test_an_erased_pointer_argument_has_a_window(
     _each_rule_alone(frame, "NO-A-TO-B")
     windows = frame["rust_indirect_calls"]["windows"]
     assert any(
-        row["site"]["file"] == "crates/app/src/a.rs"
+        row["site"]["file"] == "crates/app/src/a/mod.rs"
         and row["site"]["line"] == 4
         and "callback_handover" in row["kinds"]
         for row in windows

@@ -188,7 +188,7 @@ def test_an_inferred_field_owner_supplies_a_forbidden_door(
     frame = result["frame"]
     assert statuses(result)["NO-A-TO-B"] == "FAIL", frame["explained"]
     assert any(
-        frame["locations"][evidence]["path"] == "crates/app/src/a.rs"
+        frame["locations"][evidence]["path"] == "crates/app/src/a/mod.rs"
         and frame["locations"][evidence]["line"] == 2
         for row in frame["details"]["NO-A-TO-B"]
         for evidence in row["evidence"]
