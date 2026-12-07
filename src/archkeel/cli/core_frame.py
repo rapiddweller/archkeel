@@ -35,6 +35,7 @@ from .core_json import CoreError as CoreError
 from .core_json import (
     CoreExecutionError,
     CoreExit,
+    CoreRefused,
     CoreStopped,
     as_count,
     as_object,
@@ -250,6 +251,22 @@ def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str
     return found, response
 
 
+def _require_completed(frame: Mapping[str, object]) -> None:
+    """A refused run is the refusal of its part (`collection_refused`, or the parse work limit); any
+    other stop is a failure of the core."""
+    if frame.get("outcome") == "completed":
+        return
+    reason = as_text(frame.get("reason"), "reason")
+    if frame.get("outcome") == "refused":
+        kind = (
+            GapKind.PARSE_WORK_LIMIT
+            if frame.get("refusal_kind") == "parse_work_limit"
+            else GapKind.COLLECT
+        )
+        raise CoreRefused(reason, gap=Gap(kind, "collect", reason))
+    raise CoreStopped(f"the core did not complete the run: {reason}")
+
+
 def read_discovery(
     stdout: bytes, exit_code: int, request: Mapping[str, object]
 ) -> Mapping[str, object]:
@@ -259,8 +276,7 @@ def read_discovery(
     frame, _ = _document(stdout, True)
     if frame.get("mode") != "discovery":
         raise CoreError("the core frame mode differs from the request")
-    if frame.get("outcome") != "completed":
-        raise CoreStopped(f"the core did not complete the run: {frame.get('reason')}")
+    _require_completed(frame)
     coverage_rows = frame["coverage"]
     if not isinstance(coverage_rows, list):
         raise CoreError("the Discovery frame has invalid coverage")
@@ -322,8 +338,7 @@ def read_frame(
     frame, response = _document(stdout, scan)
     if scan and request is not None and frame.get("mode") != request.get("mode"):
         raise CoreError("the core frame mode differs from the request")
-    if frame.get("outcome") != "completed":
-        raise CoreStopped(f"the core did not complete the run: {frame.get('reason')}")
+    _require_completed(frame)
     if frame.get("mode") != "verification":
         raise CoreError("the core did not complete verification")
     require_topology(frame, request)
