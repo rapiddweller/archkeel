@@ -387,38 +387,14 @@ fn dynamic(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     }
 }
 
-/// Whether the receipt of a rule kind needs the common coverage precondition (`receipts::coverage`). The match has no
-/// wildcard on purpose: a new rule kind does not compile until its coverage is stated here.
-fn needs_scan_coverage(rule: &Rule) -> bool {
-    match rule {
-        // These three carry the same check in their own receipt (`receipts::{cycle, requires, interface}`).
-        Rule::NoComponentCycles(_) | Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_) => {
-            false
-        }
-        // The files are listed and measured by Git for its own globs: no scan root decides its evidence.
-        Rule::FileSize(_) => false,
-        Rule::CompleteAssignment(_)
-        | Rule::CompleteExternalScope(_)
-        | Rule::RootLayout(_)
-        | Rule::ExternalDependencyScope(_)
-        | Rule::SiblingIsolation(_)
-        | Rule::LayerOrder(_)
-        | Rule::UnusedPublic(_)
-        | Rule::ForbiddenDependency(_)
-        | Rule::ForbiddenConstruct(_) => true,
-    }
-}
-
 fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     let Subject::Rule(rule) = subject else {
         return;
     };
     // After the receipt of the kind: a more specific reason (no subjects, a gap) comes first, the coverage after.
-    let outside = if needs_scan_coverage(rule) {
-        receipts::coverage(model, scan_roots(model))
-    } else {
-        Vec::new()
-    };
+    let outside = crate::needed::needed(rule)
+        .map(|needed| receipts::coverage(model, scan_roots(model), needed))
+        .unwrap_or_default();
     match rule {
         Rule::NoComponentCycles(cycle) => {
             carry

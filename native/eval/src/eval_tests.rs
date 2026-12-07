@@ -247,10 +247,10 @@ fn a_module_outside_the_rule_source_is_not_counted() {
         unchanged,
     );
     assert!(names(&outcomes, "ASSIGNMENT").is_empty());
-    // The package `shop.src.store` holds no module under the scan roots: the component has no evidence, so the
-    // rule is UNKNOWN (the coverage of every kind), not PASS.
+    // The component with the empty package `shop.src.store` is irrelevant evidence for a rule over `shop.src.domain`:
+    // it cannot change the verdict, so it does not block the PASS (`scope_order::needed`).
     assert!(
-        decision(&outcomes, "ASSIGNMENT").is_some_and(|d| matches!(d.verdict(), Verdict::Unknown))
+        decision(&outcomes, "ASSIGNMENT").is_some_and(|d| matches!(d.verdict(), Verdict::Pass(_)))
     );
 }
 

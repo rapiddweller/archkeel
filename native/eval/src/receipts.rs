@@ -120,7 +120,7 @@ pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> V
             .push(Cause::Receipt("the collector did not read and parse each selected file").into());
     }
     if let Some(roots) = roots {
-        holds.extend(covered(model, &roots).err());
+        holds.extend(covered(model, &roots, None).err());
     }
     holds.extend(ownership(model));
     holds
@@ -130,7 +130,7 @@ pub(crate) fn requires(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> V
 /// one component owns each module of the domain (`receipt_scope_complete` and
 /// `_inside_rule_scope_is_complete` of 4.0.1, which `complete_requires` shares, AD-480).
 pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
-    let mut holds = check_scan(scan, |roots| covered(model, roots));
+    let mut holds = check_scan(scan, |roots| covered(model, roots, None));
     holds.extend(ownership(model));
     holds
 }
@@ -139,8 +139,15 @@ pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> 
 /// its domain inside the scan roots. A component outside them has no evidence, so no rule may read PASS on the
 /// rest (#2495 for every kind). The kinds with their own receipt (`cycle`, `requires`, `interface`) apply the same
 /// check with their own text; `scope_order::needs_scan_coverage` states which kinds take this one.
-pub(crate) fn coverage(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
-    check_scan(scan, |roots| covered(model, roots))
+pub(crate) fn coverage(
+    model: &Model,
+    scan: Result<Roots<'_>, Vec<Reason>>,
+    needed: crate::needed::Needed<'_>,
+) -> Vec<Reason> {
+    check_scan(scan, |roots| match needed {
+        crate::needed::Needed::Whole => covered(model, roots, None),
+        crate::needed::Needed::Under(prefixes) => covered(model, roots, Some(&prefixes)),
+    })
 }
 
 fn check_scan(
@@ -167,8 +174,36 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
 
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
-fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
+fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(), Reason> {
     let (parent_packages, parent_exact) = model.parent_scopes();
+    let overlaps = |name: &str, prefix: &str| in_scope(name, prefix) || in_scope(prefix, name);
+    let claims_under = |component: &archkeel_contract::Component| {
+        component
+            .packages()
+            .iter()
+            .map(|package| package.as_text())
+            .chain(
+                component
+                    .exact_modules()
+                    .iter()
+                    .map(|exact| exact.as_text()),
+            )
+            .any(|name| under.is_some_and(|prefixes| prefixes.iter().any(|p| overlaps(name, p))))
+    };
+    // A prefix that no component claims is judged against every domain.
+    let narrowed = under.is_some()
+        && model
+            .components()
+            .iter()
+            .any(|(_, component)| claims_under(component));
+    // A component with no declared package is a directory mount: its modules carry no name that a prefix can be
+    // matched against, so it can always hold a module under the prefix.
+    let by_directory = |component: &archkeel_contract::Component| {
+        component.packages().is_empty() && component.exact_modules().is_empty()
+    };
+    let relevant = |component: &archkeel_contract::Component| {
+        !narrowed || claims_under(component) || by_directory(component)
+    };
     let packages: Vec<&str> = parent_packages
         .iter()
         .map(String::as_str)
@@ -176,6 +211,7 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
             model
                 .components()
                 .iter()
+                .filter(|(_, component)| relevant(component))
                 .flat_map(|(_, component)| component.packages())
                 .map(|package| package.as_text()),
         )
@@ -187,6 +223,7 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
             model
                 .components()
                 .iter()
+                .filter(|(_, component)| relevant(component))
                 .flat_map(|(_, component)| component.exact_modules())
                 .map(|exact| exact.as_text()),
         )
@@ -195,6 +232,7 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
         || !model
             .components()
             .iter()
+            .filter(|(_, component)| relevant(component))
             .all(|(_, component)| directory_scanned(roots, component))
     {
         return Err(Cause::Receipt("a component domain lies outside the scan roots").into());

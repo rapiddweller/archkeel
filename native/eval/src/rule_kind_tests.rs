@@ -51,7 +51,7 @@ fn word(model: &Model, id: &str) -> String {
 }
 
 /// One more import of the frozen reply, from the module `from` to the module `to` (names without the namespace).
-fn with_import(value: &mut Value, from: &str, to: &str) {
+pub(crate) fn with_import(value: &mut Value, from: &str, to: &str) {
     let name = |m: &str| format!("shop.src.{m}");
     let facts = &mut value["facts"];
     let records = facts["sections"]
@@ -83,9 +83,9 @@ fn with_import(value: &mut Value, from: &str, to: &str) {
         }));
 }
 
-const LOCAL: &str = "data.local_x2e_ts";
-const REMOTE: &str = "data.remote_x2e_ts";
-const REPO: &str = "domain.repository_x2e_ts";
+pub(crate) const LOCAL: &str = "data.local_x2e_ts";
+pub(crate) const REMOTE: &str = "data.remote_x2e_ts";
+pub(crate) const REPO: &str = "domain.repository_x2e_ts";
 
 fn judge(nodes: &[(&'static str, Value)], root: &str, edge: Option<(&str, &str)>) -> String {
     let model = crate::directory_tree_tests::model_changed(nodes, root, |value| {
