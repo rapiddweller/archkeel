@@ -168,7 +168,7 @@ pub(crate) fn request(root: &Path) -> serde_json::Value {
     })
 }
 
-fn frame(request: &serde_json::Value) -> (Value, bool) {
+pub(crate) fn frame(request: &serde_json::Value) -> (Value, bool) {
     let answered = answer(request.to_string().as_bytes()).unwrap();
     (Value::Object(answered.frame), answered.names_a_gap)
 }

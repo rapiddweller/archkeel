@@ -81,6 +81,10 @@ struct ScanRequest {
     /// report page names them and links up (E4, #1451).
     #[serde(default)]
     part_of: Option<PartOfRequest>,
+    /// Verify the whole contract tree: each part collects with its own `archkeel.toml`, the parts join into one model,
+    /// and Eval decides once (D1).
+    #[serde(default)]
+    system: bool,
     /// The document revision that the caller read, for `contract_edit`.
     #[serde(default)]
     expected_revision: Option<String>,
@@ -193,6 +197,9 @@ fn of_request(
     if let dual_run::RunMode::Discovery = mode {
         return discover(request, identity, clock);
     }
+    if request.system {
+        return parts_run(request, identity, clock);
+    }
     match archkeel_collect::read_system(identity) {
         Ok(Some(_)) if request.part_of.is_some() => {
             let reason = "collect: unsupported: --part-of names the system of one part; this configuration is a system document";
@@ -265,6 +272,14 @@ fn one(
         .map_err(Into::into)
 }
 
+#[cfg(test)]
+#[path = "scan_parts_tests.rs"]
+mod parts_tests;
+
+#[path = "scan_parts.rs"]
+mod parts_part;
+use parts_part::parts_run;
+
 #[path = "scan_system_run.rs"]
 mod system_run_part;
 use system_run_part::system_run;
@@ -298,6 +313,7 @@ fn collect_scan(
                 accept,
                 part_of,
                 system_part,
+                None,
                 clock,
             )?;
             evaluated.timings.prepare += prepared;
@@ -309,7 +325,12 @@ fn collect_scan(
     }
 }
 
-/// The run of a scan that `archkeel-collect` completed.
+/// The run of a scan that `archkeel-collect` completed. `joined` names the primary part of a system run and its
+/// further parts.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one request and its two optional system inputs"
+)]
 fn decide(
     scanned: Scanned,
     contracts: (Usable, u64),
@@ -317,8 +338,10 @@ fn decide(
     accept: Option<baseline_frame::Input>,
     part_of: Option<dual_run::PartOf>,
     system_part: Option<&str>,
+    joined: Option<(String, Vec<dual_run::ExtraPart>)>,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
+    let (part_id, others) = joined.map_or((None, Vec::new()), |(id, others)| (Some(id), others));
     let reading = clock.map(|now| now());
     let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
@@ -393,8 +416,8 @@ fn decide(
             documents: Some(documents),
             scope_hold,
             entry_points,
-            part_id: None,
-            others: Vec::new(),
+            part_id,
+            others,
             sdk_libraries: archkeel_store::sdk_libraries(&library_key)
                 .into_iter()
                 .map(str::to_owned)

@@ -106,6 +106,7 @@ impl Assembly {
             parts: Parts {
                 explorer: Vec::new(),
                 measures: None,
+                measures_state: None,
                 file_sizes: BTreeMap::new(),
                 topology: None,
                 explain: None,
@@ -122,6 +123,7 @@ impl Assembly {
                     contract: ContractCheck::Rules(BTreeMap::new()),
                     reply: ReplyCheck::Files(0),
                     collect: None,
+                    parts: Vec::new(),
                 },
                 locations: BTreeMap::new(),
                 collection_gaps: Vec::new(),

@@ -77,6 +77,7 @@ fn receipt(root: &str, path: &str, count: usize) -> SelfTest {
             contract_files: [(path.to_owned(), format!("digest-{path}"))].into(),
             target: Some("individual target description".to_owned()),
         }),
+        parts: Vec::new(),
     }
 }
 

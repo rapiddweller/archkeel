@@ -91,7 +91,7 @@ fn hygiene(bytes: Vec<u8>, documents: &Documents) -> super::Found {
         documents,
         usable.as_ref(),
         Err(missing),
-        "app",
+        &["app".to_owned()],
         &[],
         "architecture-contract.json",
         false,

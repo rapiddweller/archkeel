@@ -60,14 +60,14 @@ fn public_rows(
 /// Check the declared contract and any available scan or document evidence.
 pub fn contract_hygiene(
     contract: &Contract,
-    (namespace, sdk): (&str, &[String]),
+    (namespaces, sdk): (&[String], &[String]),
     tree: Option<&ModelTree>,
     owners: Owners,
     (mounts, index): (&[InsideMount], Option<usize>),
     compares_baseline: bool,
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
-    rows.add(hygiene_refs::namespace(contract, namespace, sdk));
+    rows.add(hygiene_refs::namespace(contract, namespaces, sdk));
     public_rows(&mut rows, (contract, tree, index), owners);
     rows.add(hygiene_refs::responsibility(contract));
     if contract

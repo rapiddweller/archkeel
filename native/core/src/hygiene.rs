@@ -78,7 +78,7 @@ pub(crate) fn check(
     documents: &Documents,
     usable: Option<&Usable>,
     models: Result<&ModelTree, Reason>,
-    namespace: &str,
+    namespaces: &[String],
     sdk: &[String],
     path: &str,
     compares_baseline: bool,
@@ -106,7 +106,7 @@ pub(crate) fn check(
     for (place, contract, index) in contracts {
         let rows = archkeel_eval::contract_hygiene(
             contract,
-            (namespace, sdk),
+            (namespaces, sdk),
             models,
             owners,
             (mounts, index),

@@ -1,0 +1,193 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The system run over a repository of two Python parts (`fixtures/U-two-parts`): each part collects with its own
+//! configuration, the parts join, and Eval decides once.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use super::tests::{fixture_repository, frame, request};
+
+fn system(root: &Path) -> Value {
+    let mut asked = request(root);
+    asked["system"] = json!(true);
+    asked["config"] = json!("alpha/src/a/archkeel.toml");
+    frame(&asked).0
+}
+
+fn summary(frame: &Value) -> String {
+    format!(
+        "status {} rules {} violations {} holds {}",
+        frame["status"], frame["rules"], frame["violations"], frame["rule_holds"]
+    )
+}
+
+fn node(root: &Path, path: &str) -> Value {
+    serde_json::from_slice(&fs::read(root.join(path)).unwrap()).unwrap()
+}
+
+fn write(root: &Path, path: &str, value: &Value) {
+    fs::write(root.join(path), value.to_string()).unwrap();
+}
+
+fn repo(name: &str) -> super::tests::Scratch {
+    fixture_repository(name, "U-two-parts")
+}
+
+fn verdict<'a>(frame: &'a Value, rule: &str) -> &'a Value {
+    &frame["rules"][rule][1]
+}
+
+/// (a) A valid system: every rule PASS from one evaluation, every part named in the coverage and the self-test.
+#[test]
+fn a_valid_system_passes_and_every_part_is_named_in_the_frame() {
+    let root = repo("system-a");
+    let frame = system(&root);
+    assert_eq!(frame["status"], "PASS", "{}", summary(&frame));
+    for rule in ["REQUIRES", "CYCLES", "WINDOWS-ACCEPTED"] {
+        assert_eq!(verdict(&frame, rule), "PASS", "{rule}");
+    }
+    let parts: Vec<&str> = frame["coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["part"].as_str().unwrap())
+        .collect();
+    assert_eq!(parts, ["alpha", "beta"]);
+    // The self-test lists the request and the contract files of EVERY part, tagged by part.
+    assert!(frame["self_test"]["collect"]["request"].is_object());
+    assert_eq!(frame["self_test"]["parts"][0]["part"], "beta");
+    assert!(frame["self_test"]["parts"][0]["collect"]["request"].is_object());
+    // The measures of one part do not state the system.
+    assert_eq!(frame["measures_state"], "NOT_MEASURED");
+    assert!(frame["measures"].is_null());
+}
+
+/// (c) A dependency across the parts that no `requires` grants: FAIL at the import site of the other part.
+#[test]
+fn an_unauthorized_dependency_across_the_parts_fails_at_its_site() {
+    let root = repo("system-c");
+    let mut beta = node(&root, "beta/src/b/.archkeel.json");
+    beta.as_object_mut().unwrap().remove("requires");
+    write(&root, "beta/src/b/.archkeel.json", &beta);
+    let frame = system(&root);
+    assert_eq!(frame["status"], "FAIL", "{}", summary(&frame));
+    assert_eq!(verdict(&frame, "REQUIRES"), "FAIL");
+    assert_eq!(verdict(&frame, "CYCLES"), "PASS");
+    assert_eq!(frame["violations"]["REQUIRES"], 1);
+    let detail = &frame["details"]["REQUIRES"][0];
+    assert_eq!(detail["source_component"], "beta");
+    assert_eq!(detail["target_component"], "alpha");
+    assert_eq!(
+        (&detail["source"], &detail["target"]),
+        (&json!("b.y"), &json!("a.x"))
+    );
+    // The evidence of the import resolves to the line of the other part's file.
+    let evidence = detail["evidence"][0].as_str().unwrap();
+    assert_eq!(frame["locations"][evidence]["path"], "beta/src/b/y.py");
+}
+
+/// (b) A cycle that exists only across the parts: neither part sees it alone.
+#[test]
+fn a_cycle_only_across_the_parts_fails_with_the_rule_and_the_cycle() {
+    let root = repo("system-b");
+    fs::write(
+        root.join("alpha/src/a/x.py"),
+        "import b.y\n\n\ndef run():\n    return 1\n",
+    )
+    .unwrap();
+    let mut alpha = node(&root, "alpha/src/a/.archkeel.json");
+    alpha["requires"] =
+        json!([{"component": "beta", "rationale": "Use it.", "through": [], "modules": ["b.y"]}]);
+    write(&root, "alpha/src/a/.archkeel.json", &alpha);
+    let mut beta = node(&root, "beta/src/b/.archkeel.json");
+    beta["modules"] = json!(["b.y"]);
+    write(&root, "beta/src/b/.archkeel.json", &beta);
+    let frame = system(&root);
+    assert_eq!(frame["status"], "FAIL", "{}", summary(&frame));
+    assert_eq!(verdict(&frame, "CYCLES"), "FAIL");
+    assert_eq!(frame["violations"]["CYCLES"], 1);
+    let cycle = frame["details"]["CYCLES"].to_string();
+    assert!(cycle.contains("alpha") && cycle.contains("beta"), "{cycle}");
+}
+
+/// (d) A component that no part covers is never a reduced scope: UNKNOWN with the coverage hold, never PASS.
+#[test]
+fn a_component_without_a_part_configuration_holds_the_run_and_is_never_a_pass() {
+    let root = repo("system-d1");
+    fs::remove_file(root.join("beta/src/b/archkeel.toml")).unwrap();
+    let frame = system(&root);
+    assert_eq!(frame["status"], "UNKNOWN", "{}", summary(&frame));
+    for rule in ["REQUIRES", "CYCLES"] {
+        assert_eq!(verdict(&frame, rule), "UNKNOWN", "{rule}");
+        assert!(
+            frame["rule_holds"][rule]
+                .to_string()
+                .contains("outside the scan roots"),
+            "{rule}"
+        );
+    }
+}
+
+/// (d) A part whose configuration fails refuses the whole run by the id of the part.
+#[test]
+fn a_part_with_a_broken_configuration_refuses_the_system_by_its_id() {
+    let root = repo("system-d2");
+    fs::write(
+        root.join("beta/src/b/archkeel.toml"),
+        "[scan]\nroots_typo = []\n",
+    )
+    .unwrap();
+    let frame = system(&root);
+    assert_eq!(frame["outcome"], "refused", "{frame}");
+    assert!(
+        frame["reason"].as_str().unwrap().contains("part beta"),
+        "{frame}"
+    );
+    assert!(frame.get("status").is_none());
+}
+
+/// (f) A proven violation beside incomplete evidence: FAIL, with the hold of the component that no part covers.
+#[test]
+fn a_proven_violation_beside_an_uncovered_component_is_fail_with_the_hold() {
+    let root = repo("system-f");
+    let mut beta = node(&root, "beta/src/b/.archkeel.json");
+    beta.as_object_mut().unwrap().remove("requires");
+    write(&root, "beta/src/b/.archkeel.json", &beta);
+    fs::create_dir_all(root.join("gamma/src/g")).unwrap();
+    write(
+        &root,
+        "gamma/src/g/.archkeel.json",
+        &json!({"schema": "archkeel-contract-6", "id": "gamma", "responsibilities": ["Own the gamma modules."]}),
+    );
+    fs::write(root.join("gamma/src/g/__init__.py"), "").unwrap();
+    let frame = system(&root);
+    assert_eq!(verdict(&frame, "REQUIRES"), "FAIL", "{}", summary(&frame));
+    assert_eq!(frame["status"], "FAIL");
+    assert!(
+        frame["rule_holds"]["REQUIRES"]
+            .to_string()
+            .contains("outside the scan roots"),
+        "{}",
+        summary(&frame)
+    );
+}
+
+/// (h) An import of another part is no external dependency: `complete_external_scope` over the importing part does not
+/// ask for its declaration. Only the re-resolution of the join (`re_resolve`) makes it so.
+#[test]
+fn an_import_of_another_part_is_not_an_external_dependency() {
+    let root = repo("system-h");
+    let mut shop = node(&root, ".archkeel.json");
+    shop["rules"].as_array_mut().unwrap().push(json!({"id": "EXTERNAL", "kind": "complete_external_scope",
+        "source": "b", "rationale": "Declare each external dependency.", "provenance": ["docs/target.md"],
+        "decided_by": "architect"}));
+    write(&root, ".archkeel.json", &shop);
+    let frame = system(&root);
+    assert_eq!(verdict(&frame, "EXTERNAL"), "PASS", "{}", summary(&frame));
+    assert_eq!(frame["status"], "PASS", "{}", summary(&frame));
+}

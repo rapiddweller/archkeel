@@ -193,6 +193,13 @@
             }
           ]
         },
+        "measures_state": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`NOT_MEASURED` when the run joins several parts: the measures of one part do not state the system."
+        },
         "file_sizes": {
           "type": "object",
           "additionalProperties": {
@@ -7114,6 +7121,13 @@
               "type": "null"
             }
           ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartCollect"
+          },
+          "description": "The `collect` part of each further part of a system run, tagged by part."
         }
       },
       "required": [
@@ -7533,6 +7547,23 @@
         "builtin_module_names"
       ],
       "description": "What the host interpreter is, as one isolated child (`python -I`) sees it. The host builds it\nin one function (`analyzer/interpreter.py`); the collector reads it and never runs Python."
+    },
+    "PartCollect": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "collect": {
+          "$ref": "#/$defs/Collect"
+        }
+      },
+      "required": [
+        "part",
+        "collect"
+      ],
+      "description": "The request that the core derived for one part of a system run and the digest of each of its contract files.",
+      "additionalProperties": false
     },
     "Location2": {
       "type": "object",

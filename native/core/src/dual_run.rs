@@ -166,11 +166,14 @@ impl ReplyInput {
 /// what its frame rows need. The primary part is the `Run` itself.
 pub(crate) struct ExtraPart {
     pub(crate) id: String,
+    pub(crate) namespace: String,
     pub(crate) reply: Ingested,
     pub(crate) trust: Trust,
     pub(crate) roots: Vec<String>,
     pub(crate) snapshot: archkeel_facts::request::Snapshot,
     pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
+    /// The request that the core derived for this part and the digest of its contract files.
+    pub(crate) collect: Collect,
 }
 
 /// What a request kind gives to the one engine path (`run`): the dual run of the harness
@@ -233,11 +236,15 @@ pub(crate) struct Trust {
     pub(crate) gap: Option<String>,
 }
 
-/// The id and snapshot of each further part, and the first reason that a part cannot supply evidence.
-type Joined = (
-    Vec<(String, archkeel_facts::request::Snapshot)>,
-    Option<String>,
-);
+/// What the further parts of a system run leave for the frame: the id and snapshot of each, the first reason that a
+/// part cannot supply evidence, and the `collect` part of each part's self-test.
+#[derive(Default)]
+struct Joined {
+    ids: Vec<(String, archkeel_facts::request::Snapshot)>,
+    gap: Option<String>,
+    collects: Vec<frame_parts::PartCollect>,
+    namespaces: Vec<String>,
+}
 
 /// The frame rows that the parts of a system add to: one set of rows, each row naming its part.
 struct Rows<'a> {
@@ -254,8 +261,7 @@ fn join_parts(
     rows: &mut Rows<'_>,
     (input, explorer, door_rules): (&ContractInput, bool, bool),
 ) -> Result<Joined, String> {
-    let mut joined = Vec::with_capacity(others.len());
-    let mut gap = None;
+    let mut joined = Joined::default();
     for other in others {
         let settings =
             settings_of(other.trust.settings, input, other.roots).with_door_rules(door_rules);
@@ -281,11 +287,16 @@ fn join_parts(
             row.part = Some(other.id.clone());
         }
         rows.gaps.append(&mut gaps);
-        gap = gap.or(other.trust.gap);
-        joined.push((other.id, other.snapshot));
+        joined.namespaces.push(other.namespace);
+        joined.gap = joined.gap.take().or(other.trust.gap);
+        joined.collects.push(frame_parts::PartCollect {
+            part: other.id.clone(),
+            collect: other.collect,
+        });
+        joined.ids.push((other.id, other.snapshot));
         engine.add_part(other.reply, settings);
     }
-    Ok((joined, gap))
+    Ok(joined)
 }
 
 #[expect(
@@ -359,18 +370,18 @@ pub(crate) fn evaluate(
         locations: &mut locations,
         gaps: &mut collection_gaps,
     };
-    let (joined, others_gap) = join_parts(
+    let joined = join_parts(
         &mut engine,
         run.others,
         &mut rows,
         (&input, run.explorer, run.fixed_runtime_load.is_some()),
     )?;
     // The measures of one part do not state the system: they are not measured.
-    if !joined.is_empty() {
+    if !joined.ids.is_empty() {
         measures = None;
     }
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
-    engine.hold_unverified_reply(trust.gap.or(others_gap));
+    engine.hold_unverified_reply(trust.gap.or(joined.gap.clone()));
     engine.answer(Request::Settings(settings.clone()));
     let path = input.path;
     // A budget that the baseline compares within its ceiling is decided by the comparison, so the
@@ -390,10 +401,14 @@ pub(crate) fn evaluate(
     }
     let report = frame_parts::report_check(&mut engine, run.report);
     // AD-466: a request without documents names the hygiene that it cannot check.
+    // The namespaces of every part: a reference of any part is inside a system.
+    let namespaces: Vec<String> = std::iter::once(namespace.clone())
+        .chain(joined.namespaces.iter().cloned())
+        .collect();
     let hygiene = frame_parts::hygiene_of(
         &mut engine,
         (run.documents.as_ref(), &run.sdk_libraries),
-        &namespace,
+        &namespaces,
         &path,
         run.accept
             .as_ref()
@@ -450,6 +465,7 @@ pub(crate) fn evaluate(
     let parts = Parts {
         explorer,
         measures,
+        measures_state: (!joined.ids.is_empty()).then_some("NOT_MEASURED"),
         file_sizes,
         topology,
         explain,
@@ -482,6 +498,7 @@ pub(crate) fn evaluate(
             contract: ContractCheck::of(contract),
             reply,
             collect: run.collect,
+            parts: joined.collects,
         },
         locations,
     };
@@ -491,7 +508,7 @@ pub(crate) fn evaluate(
         &parts.self_test.collect,
         tag.as_deref().or(system_part.as_deref()),
     );
-    for ((id, snapshot), (reply, _)) in joined.iter().zip(engine.others()) {
+    for ((id, snapshot), (reply, _)) in joined.ids.iter().zip(engine.others()) {
         let mut coverage = collection_frame::ScopedCoverage::of(reply, snapshot, Some(id));
         coverage.observe_records(reply, ruling.cited_facts());
         verification.coverage.push(coverage);

@@ -368,7 +368,7 @@ fn owner_findings(
 ) -> usize {
     let rows = crate::contract_hygiene(
         contract,
-        ("shop", &[]),
+        (&["shop".to_owned()], &[]),
         Some(model),
         owners,
         (&[], None),
