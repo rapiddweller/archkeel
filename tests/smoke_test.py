@@ -16,6 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_schema import LIVE_SCHEMAS
 
 
 def files_of_the_package() -> None:
@@ -36,6 +37,9 @@ def files_of_the_package() -> None:
         schemas.joinpath("command-result.schema.json").read_text(encoding="utf-8")
     )
     assert result_schema["$id"] == "urn:archkeel:command-result:6.0.0"
+    # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.
+    for live in LIVE_SCHEMAS:
+        assert json.loads(schemas.joinpath(live).read_text(encoding="utf-8")), live
     assert "expectation_fulfilled" in result_schema["required"]
     source_facts_5 = json.loads(
         schemas.joinpath("source-facts-5.0.schema.json").read_text(encoding="utf-8")
@@ -214,6 +218,9 @@ def commands() -> None:
         assert version.returncode == 0, version
         assert version.stdout == f"archkeel {distribution('archkeel').version}\n", version
         assert cli("--help").returncode == 0
+        contract_help = cli("contract", "--help")
+        assert contract_help.returncode == 0, contract_help
+        assert "revision" in contract_help.stdout and "edit" in contract_help.stdout, contract_help
         for command in ("studio", "explore"):
             help_page = cli(command, "--help")
             assert help_page.returncode == 0 and help_page.stdout.startswith(
