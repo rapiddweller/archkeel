@@ -72,20 +72,55 @@ fn local_semantics(provides: &[Interface], types: &[DataType]) -> Result<(), Par
     Ok(())
 }
 
+/// serde reads a struct from an array as well, by position. A record of the grammar is an object: where the typed
+/// document has a record and the input has something else, the input is refused. The typed document serializes
+/// every record as an object, so one comparison covers every depth.
+fn objects_only(
+    input: &serde_json::Value,
+    typed: &serde_json::Value,
+    at: &str,
+) -> Result<(), ParseError> {
+    use serde_json::Value;
+    match (input, typed) {
+        (Value::Object(given), Value::Object(read)) => read
+            .iter()
+            .filter_map(|(key, value)| given.get(key).map(|given| (key, given, value)))
+            .try_for_each(|(key, given, value)| objects_only(given, value, &format!("{at}.{key}"))),
+        (_, Value::Object(_)) => Err(invalid(format!("{at} must be an object"))),
+        (Value::Array(given), Value::Array(read)) => given
+            .iter()
+            .zip(read)
+            .enumerate()
+            .try_for_each(|(index, (given, value))| {
+                objects_only(given, value, &format!("{at}[{index}]"))
+            }),
+        _ => Ok(()),
+    }
+}
+
+fn read_objects<T: serde::de::DeserializeOwned + serde::Serialize>(
+    bytes: &[u8],
+) -> Result<T, ParseError> {
+    let node = serde_json::from_slice::<T>(bytes).map_err(|error| invalid(error.to_string()))?;
+    let input: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
+    let typed = serde_json::to_value(&node).map_err(|error| invalid(error.to_string()))?;
+    objects_only(&input, &typed, "node")?;
+    Ok(node)
+}
+
 /// Parse a node. Only directory assembly knows whether it is the root.
 pub(crate) fn parse_node6(bytes: &[u8], root: bool) -> Result<Node6, ParseError> {
     marker(bytes, NODE6_SCHEMA)?;
     if root {
-        let node = serde_json::from_slice::<RootNode>(bytes)
-            .map_err(|error| invalid(error.to_string()))?;
+        let node = read_objects::<RootNode>(bytes)?;
         local_semantics(
             node.provides.as_deref().unwrap_or_default(),
             node.types.as_deref().unwrap_or_default(),
         )?;
         Ok(Node6::Root(Box::new(node)))
     } else {
-        let node = serde_json::from_slice::<ChildNode>(bytes)
-            .map_err(|error| invalid(error.to_string()))?;
+        let node = read_objects::<ChildNode>(bytes)?;
         local_semantics(
             node.provides.as_deref().unwrap_or_default(),
             node.types.as_deref().unwrap_or_default(),
@@ -97,5 +132,5 @@ pub(crate) fn parse_node6(bytes: &[u8], root: bool) -> Result<Node6, ParseError>
 /// Parse a layout file: positions only, no relation.
 pub(crate) fn parse_layout6(bytes: &[u8]) -> Result<LayoutFile, ParseError> {
     marker(bytes, LAYOUT6_SCHEMA)?;
-    serde_json::from_slice::<LayoutFile>(bytes).map_err(|error| invalid(error.to_string()))
+    read_objects::<LayoutFile>(bytes)
 }

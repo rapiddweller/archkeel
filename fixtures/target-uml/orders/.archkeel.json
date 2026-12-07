@@ -1,9 +1,17 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "orders",
-  "responsibilities": ["Process orders."],
+  "responsibilities": [
+    "Process orders."
+  ],
   "forbidden_responsibilities": [],
   "requires": [
-    {"component": "billing", "rationale": "Charge orders."}
+    {
+      "component": "billing",
+      "rationale": "Charge orders.",
+      "through": [
+        "api.charge"
+      ]
+    }
   ]
 }

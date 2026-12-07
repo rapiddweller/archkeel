@@ -6,7 +6,13 @@ import type { DeclaredUml } from "../../studio/src/studio-model.js";
 import { CORE, components, declaredUml, item } from "../design_inspector_scope.js";
 
 // The scope of the fixture holds the published contract nodes, so the lookup of UML component ids works.
-const loaded = (): DesignScope => ({ ...CORE(), dependencies: [] });
+// The fixture replies come from a marker-5 Target. Studio reads marker 6 only (S1), so the contracts of these scopes
+// keep the id of each contract, which the UML lookup needs, and nothing else.
+const idOnly = (contracts: DesignScope["contracts"]): DesignScope["contracts"] => new Map([...contracts].map(([key, view]) => {
+  const id = typeof view.node === "object" && view.node !== null && !Array.isArray(view.node) ? view.node.id : null;
+  return [key, { path: view.path, node: typeof id === "string" ? { id } : null }];
+}));
+const loaded = (): DesignScope => ({ ...CORE(), contracts: idOnly(CORE().contracts), dependencies: [] });
 const noInterface: DeclaredUml = { entities: [], relationships: [] };
 
 function interfacesOf(scope: DesignScope, uml: DeclaredUml | null | undefined) {
@@ -22,7 +28,8 @@ test("a scope that the contract nodes have not reached is not-loaded, not empty"
 });
 
 test("a measured snapshot without declared UML is unknown and names the reason", () => {
-  const set = interfacesOf(loaded(), undefined);
+  // A snapshot publishes no contract documents and no declared UML.
+  const set = interfacesOf({ ...loaded(), contracts: new Map() }, undefined);
   assert.deepEqual(set, { state: "unknown", reason: "The artifact publishes no declared UML." });
   assert.match(interfaceNotice(set) ?? "", /not published.*no declared UML/);
 });
@@ -65,13 +72,13 @@ test("a declared interface without a provider component is a gap, not a silent d
 
 // Guarantee kept: no declared UML never turns public names into interfaces. The set is unknown and has no item.
 test("without declared UML, no interface is invented from public names", () => {
-  const set = interfacesOf({ ...CORE() }, undefined);
+  const set = interfacesOf({ ...CORE(), contracts: new Map() }, undefined);
   assert.equal(set.state, "unknown");
   assert.deepEqual(interfaceItems(set), []);
 });
 
 test("the full published UML gives a complete set with its items", () => {
-  const set = interfacesOf(CORE(), declaredUml);
+  const set = interfacesOf(loaded(), declaredUml);
   assert.equal(set.state, "complete");
   assert.ok(interfaceItems(set).some(entry => entry.id === "evaluation"));
   assert.equal(interfaceNotice(set), null);

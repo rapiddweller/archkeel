@@ -52,6 +52,9 @@ def _text(page: Browser, selector: str) -> str:
     return page.evaluate(f"document.querySelector({json.dumps(selector)}).innerText")
 
 
+@pytest.mark.skip(
+    reason="archkeel-target is marker-5, which the Core refuses (S1); S2 migrates or deletes it"
+)
 def test_provider_interface_shows_signature_types_and_consumers(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -90,6 +93,9 @@ def test_provider_interface_shows_signature_types_and_consumers(
         )
 
 
+@pytest.mark.skip(
+    reason="archkeel-target is marker-5, which the Core refuses (S1); S2 migrates or deletes it"
+)
 def test_public_surface_shows_with_provenance_and_is_not_an_interface(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -124,6 +130,9 @@ def test_public_surface_shows_with_provenance_and_is_not_an_interface(
         assert "Proposed" not in inspector
 
 
+@pytest.mark.skip(
+    reason="archkeel-target is marker-5, which the Core refuses (S1); S2 migrates or deletes it"
+)
 def test_component_without_a_published_interface_shows_none(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

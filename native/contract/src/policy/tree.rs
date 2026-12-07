@@ -17,7 +17,6 @@ use crate::policy::revision::ContractRevision;
 use crate::policy::scope::{
     provenance_paths, record_ids, scope_key, scoped_contract, unsupported_fields,
 };
-use crate::Node;
 
 record!(
     pub(crate),
@@ -63,9 +62,6 @@ record!(
         /// The revision of the files read for a directory contract tree.
         #[serde(skip_serializing_if = "Option::is_none")]
         revision: Option<ContractRevision>,
-        /// The parsed directory nodes, keyed by their repository-relative file paths.
-        #[serde(skip)]
-        directory_nodes: Option<BTreeMap<String, Node>>,
         /// The validated marker-6 documents, as read, keyed by file. This is the one export of a marker-6 contract (AD-3405).
         #[serde(skip)]
         documents: Option<BTreeMap<String, serde_json::Value>>,
@@ -287,7 +283,6 @@ pub(crate) fn finish(
         comparison_digest,
         comparison,
         revision,
-        directory_nodes: None,
         documents: None,
         holds: Vec::new(),
     }

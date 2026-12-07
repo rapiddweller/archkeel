@@ -172,7 +172,7 @@ function declaredConsumers(
 
 export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractNodeView>): V6Projection {
   const refused: string[] = [];
-  const parsed = [...documents].filter(([, view]) => view.marker === "archkeel-contract-6")
+  const parsed = [...documents].filter(([, view]) => view.node !== null)
     .map(([componentId, view]) => parse(componentId, view, refused));
   const providers = indexById(parsed);
   // A duplicate id is no provider: a reference to it gives no socket and no card, and the set says so.

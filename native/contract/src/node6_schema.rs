@@ -11,7 +11,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{json, Map, Value};
 
 use crate::node6::{ChildNode, LayoutFile, RootNode};
-use crate::Node;
+use crate::node_schema::RuleGrammar;
 
 /// The semantic rules of the grammar (frozen text). Two numbers are retired and keep their place.
 pub(crate) const SEMANTIC: [&str; 19] = [
@@ -80,7 +80,7 @@ fn existing_property(existing: &Value, key: &str) -> Option<Value> {
 
 /// The schema of the marker-6 grammar: entry points `RootNode`, `ChildNode` and `LayoutFile`.
 pub(crate) fn node6_schema() -> Option<Value> {
-    let existing = root_schema::<Node>()?;
+    let existing = root_schema::<RuleGrammar>()?;
     let mut defs = Map::new();
     let mut entries = Vec::new();
     for (name, mut top) in [

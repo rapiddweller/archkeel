@@ -62,25 +62,31 @@ impl JsonSchema for Rules {
 /// The declarations of a root node: window approvals, premises, budgets, reach, public API and
 /// module grants.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Declarations(pub(crate) DeclarationRecords);
+pub(crate) struct Declarations(
+    pub(crate) DeclarationRecords,
+    /// The shape of `uml` as written: a document that keeps it serializes back to the same form.
+    pub(crate) Option<crate::node_uml::UmlPresence>,
+);
 
 impl<'de> Deserialize<'de> for Declarations {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(deserializer)?;
         let json = contract_json::<D::Error>(&value)?;
-        let read_all = || -> Result<DeclarationRecords, crate::error::ParseError> {
+        let read_all = || -> Result<Declarations, crate::error::ParseError> {
             let object = declarations_object(&json)?;
-            finish(object, later_records(object, NODE_FEATURES)?)
+            let records = finish(object, later_records(object, NODE_FEATURES)?)?;
+            let uml = crate::json::field(object, "uml")
+                .map(crate::node_uml::read)
+                .transpose()?;
+            Ok(Declarations(records, uml))
         };
-        read_all()
-            .map(Self)
-            .map_err(|error| D::Error::custom(error.message))
+        read_all().map_err(|error| D::Error::custom(error.message))
     }
 }
 
 impl Serialize for Declarations {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        crate::node_write::Declarations(&self.0, None).serialize(serializer)
+        crate::node_write::Declarations(&self.0, self.1.as_ref()).serialize(serializer)
     }
 }
 

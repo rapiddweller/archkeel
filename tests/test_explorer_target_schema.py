@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Check real Target replies against the map schema (AD-3419).
 
-The `declared_uml` of a reply comes from the contract, so the schema must not be narrower than its grammar.
+The `declared_uml` of a reply comes from the contract, so the schema must not be narrower
+than its grammar.
 """
 
 import json
@@ -21,8 +22,8 @@ SCHEMA = json.loads(
 VALIDATOR = jsonschema.Draft7Validator(SCHEMA)
 
 
-def _marker_5_with_every_optional_key() -> dict[str, dict]:
-    """A marker-5 tree whose UML carries keys beyond the ones that the schema names."""
+def _marker_6_with_every_optional_key() -> dict[str, dict]:
+    """A marker-6 tree whose UML carries keys beyond the ones that the schema names."""
     uml = {
         "schema_version": "1.3.0",
         "entities": [
@@ -58,7 +59,7 @@ def _marker_5_with_every_optional_key() -> dict[str, dict]:
         ],
     }
     node = {
-        "schema": "archkeel-contract-5",
+        "schema": "archkeel-contract-6",
         "id": "shop",
         "responsibilities": ["Sell orders."],
         "forbidden_responsibilities": [],
@@ -67,12 +68,12 @@ def _marker_5_with_every_optional_key() -> dict[str, dict]:
     return {".archkeel.json": node}
 
 
-@pytest.mark.parametrize("name", ["marker-5-uml", "marker-6"])
+@pytest.mark.parametrize("name", ["marker-6-uml", "marker-6"])
 def test_a_real_target_reply_is_valid_against_the_map_schema(
     tmp_path: Path, core_binary: Path, name: str
 ) -> None:
     documents = (
-        _marker_5_with_every_optional_key() if name == "marker-5-uml" else marker_6_documents()
+        _marker_6_with_every_optional_key() if name == "marker-6-uml" else marker_6_documents()
     )
     try:
         snapshot = publish_target_tree(tmp_path, documents, core_binary)
@@ -80,6 +81,6 @@ def test_a_real_target_reply_is_valid_against_the_map_schema(
         pytest.fail(repr(getattr(error, "issues", error)))
     scene = query(snapshot, tmp_path, "map", {})
     assert [error.message for error in VALIDATOR.iter_errors(scene)] == []
-    if name == "marker-5-uml":
+    if name == "marker-6-uml":
         # The projection is the contract's own UML, key for key.
         assert scene["declared_uml"] == documents[".archkeel.json"]["declarations"]["uml"]

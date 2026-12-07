@@ -123,7 +123,7 @@ export function interfacesForScope(
     resolveComponent: contractId => byContractId.get(contractId) ?? null,
     dependencies: scope.dependencies,
   });
-  const hasDocuments = [...scope.contracts.values()].some(view => view.marker === "archkeel-contract-6");
+  const hasDocuments = [...scope.contracts.values()].some(view => view.node !== null);
   const v6 = interfacesFromDocuments(scope.contracts);
   const items = [...projection.interfaces, ...v6.interfaces].filter(entry => entry.providerId !== null &&
     (scope.view === "interface" ? entry.providerId === scope.owner.id : drawn.has(entry.providerId)));

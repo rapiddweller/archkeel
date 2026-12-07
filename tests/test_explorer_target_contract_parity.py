@@ -64,6 +64,8 @@ def test_behavioral_contract_decoder_preserves_every_schema_property(tmp_path, m
         "schema_version": "response version",
         "outcome": "selects completed or refused",
         "issues": "empty on completion",
+        "document_revision": "decoded by core_contract.py for the contract edit flow",
+        "document_revision_error": "decoded by core_contract.py for the contract edit flow",
     }
     expected = {key: value for key, value in document.items() if key not in consumed}
     assert actual == expected

@@ -434,6 +434,9 @@ mod drop_rule_tests;
 #[path = "directory_tree_tests.rs"]
 mod directory_tree_tests;
 #[cfg(test)]
+#[path = "rule_kind_tests.rs"]
+mod rule_kind_tests;
+#[cfg(test)]
 #[path = "tree_tests.rs"]
 mod tree_tests;
 
