@@ -15,7 +15,7 @@ import pytest
 from core_support import run
 from corpus_support import commit_tree
 from frozen_native import frozen_root as frozen_root
-from rust_repository import GRAPH_PAGE, component, repository, rule
+from rust_repository import component, repository, rule
 
 from archkeel.cli import core_arguments, core_only, core_output
 
@@ -29,7 +29,6 @@ def project(root: Path, binary: Path, profile: str, status: str) -> Path:
         rules = (rule("UNPORTED", "symbol_placement", source="native"),)
     root = repository(root, binary, components=parts, **({"rules": rules} if rules else {}))
     if profile == "typescript":
-        (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges="    app"))
         (root / "src").mkdir()
         (root / "src/index.ts").write_text("export const value = 1;\n")
         (root / "tsconfig.json").write_text(

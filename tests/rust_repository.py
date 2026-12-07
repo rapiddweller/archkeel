@@ -38,18 +38,6 @@ base-crate = { path = "../base" }
 """
 BASE_SOURCE = "pub fn make() {}\n"
 APP_SOURCE = "use base_crate::make;\npub fn run() { make(); }\n"
-# The Core still holds a run at UNKNOWN (`graph.count`, `graph.drift`) when no cited page has one
-# marked component graph. The writer draws the `requires` edges until the integrator retires that
-# hygiene (the Drift gates of the owner decision); `test_cli_report_output` and
-# `test_cli_report_topology_declared` write their own pages from the same text.
-GRAPH_PAGE = """# Target
-
-<!-- archkeel-component-graph -->
-```mermaid
-flowchart LR
-{edges}
-```
-"""
 PROVENANCE = ["docs/target.md"]
 
 
@@ -159,8 +147,7 @@ def repository(
 ) -> Path:
     """Write the fixture below `root`. A file in `files` replaces or adds a file of the default.
 
-    `binary` is the core that decides the fixture (the `core_binary` fixture). The marked graph
-    draws the `requires` edges.
+    `binary` is the core that decides the fixture (the `core_binary` fixture).
     """
     assert binary.is_file(), binary
     _CORES[root.resolve()] = binary
@@ -181,12 +168,7 @@ def repository(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     (root / "docs").mkdir(exist_ok=True)
-    edges = "\n".join(
-        f"    {part['label']} --> {need['component']}"
-        for part in parts
-        for need in part["requires"]
-    )
-    (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
+    (root / "docs/target.md").write_text("# Target\n")
     _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
         "[scan]\n"
