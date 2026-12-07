@@ -219,7 +219,7 @@ def derive(snapshot: Path, repo: Path) -> Derived:
     try:
         with open_snapshot(snapshot) as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema")}
-            if "declared_node" in tables:
+            if "declared_document" in tables:
                 raise SnapshotRefused("a target snapshot holds no source facts")
             row = db.execute(
                 "SELECT revision,contract,source FROM snapshot WHERE complete=1"
