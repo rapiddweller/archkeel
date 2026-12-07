@@ -51,7 +51,7 @@ fn parts_of_two_profiles_are_refused_by_name() {
 fn a_part_with_one_import_set_per_build_configuration_is_refused_by_name() {
     let one = first();
     let mut two = second();
-    two.configuration_imports = Some(vec![0..0]);
+    two.configuration_imports = Some(std::iter::once(0..0).collect());
     assert_eq!(
         Graph::join(vec![one, two]).err(),
         Some(JoinRefusal::PerConfigurationImports { part: 1 })
