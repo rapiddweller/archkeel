@@ -222,14 +222,21 @@ def _edit_node(root: Path, change: Callable[[dict], object]) -> None:
     path.write_text(json.dumps(document))
 
 
-def test_a_broken_contract_is_refused_with_the_cause_and_the_place(
+def _refusal(lines: list[str]) -> tuple[str, str]:
+    """The Problem and the Fix line of a refused contract, after the header."""
+    assert lines[0] == "validate: REFUSED -> exit 2" or lines[0].startswith(
+        "validate: REFUSED -> exit 2 "
+    ), lines[0]
+    return lines[1], lines[2]
+
+
+def test_a_broken_root_names_its_file_the_place_and_the_fix(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1324, v6: what the core read, and where. The refusal does not name the file of the root node
-    and its Fix line is the generic one: see the finding in the report of this change."""
+    """#1324, v6: file, what the core read, what to write; the error is the second line."""
     lines = _scan(
         tmp_path,
         release_core,
@@ -237,11 +244,13 @@ def test_a_broken_contract_is_refused_with_the_cause_and_the_place(
         capsys,
         lambda root: (root / ".archkeel.json").write_text("{ broken"),
     )
-    assert lines[0] == "validate: REFUSED -> exit 2"
-    assert "contract: invalid JSON" in lines[1] and lines[1].endswith("at line 1 column 3")
+    problem, fix = _refusal(lines)
+    assert problem.startswith("Problem: contract: .archkeel.json: invalid JSON: ")
+    assert problem.endswith("at line 1 column 3")
+    assert fix.startswith("Fix: edit .archkeel.json: fix the JSON syntax at line 1, column 3")
 
 
-def test_a_requires_entry_that_is_no_object_names_its_node_and_the_expected_shape(
+def test_a_grant_that_is_no_object_names_its_node_and_the_shape(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -254,8 +263,10 @@ def test_a_requires_entry_that_is_no_object_names_its_node_and_the_expected_shap
         capsys,
         lambda r: _edit_node(r, lambda d: d.update(requires=["X"])),
     )
-    assert "src/app/a/.archkeel.json" in lines[1]
-    assert 'invalid type: string "X", expected struct Grant' in lines[1]
+    problem, fix = _refusal(lines)
+    assert "src/app/a/.archkeel.json" in problem and "expected struct Grant" in problem
+    assert fix.startswith("Fix: edit src/app/a/.archkeel.json: write a grant object there")
+    assert '"component": "model"' in fix
 
 
 def test_a_grant_of_a_missing_component_refuses_the_contract_and_runs_no_rule(
@@ -273,8 +284,23 @@ def test_a_grant_of_a_missing_component_refuses_the_contract_and_runs_no_rule(
         capsys,
         lambda r: _edit_node(r, lambda d: d.update(requires=[grant])),
     )
-    assert lines[0] == "validate: REFUSED -> exit 2"
-    assert 'SM2 component "a" requires "nope", which no node declares' in lines[1]
+    problem, fix = _refusal(lines)
+    assert 'SM2 component "a" requires "nope", which no node declares' in problem
+    assert fix.startswith("Fix: edit src/app/a/.archkeel.json: name the id of a component")
+
+
+def test_a_missing_root_node_names_the_setting_that_points_at_it(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lines = _scan(
+        tmp_path, release_core, monkeypatch, capsys, lambda root: (root / ".archkeel.json").unlink()
+    )
+    problem, fix = _refusal(lines)
+    assert "the core cannot read the contract .archkeel.json" in problem
+    assert fix.startswith("Fix: check `contract` under [scan] in archkeel.toml")
 
 
 @pytest.mark.parametrize(
