@@ -50,7 +50,10 @@ PROVENANCE = ["docs/target.md"]
 
 
 def component(label: str, crate: str, requires: tuple[str, ...] = ()) -> dict[str, Any]:
+    """A component of the fixture. v6 grants the operations that a consumer may call (`through`):
+    the base crate of the fixture publishes `make`, the one item that the app crate calls."""
     return {
+        **({"public": ["native.base_crate:make"]} if crate == "base_crate" else {}),
         "id": f"COMP-{label.upper()}",
         "label": label,
         "packages": [f"native.{crate}"],
@@ -200,9 +203,8 @@ def repository(
         "crates/app/src/lib.rs": APP_SOURCE,
         **(files or {}),
     }
-    # v6 grants the operations that a consumer may call (`through`): the default `app` calls `make`.
     parts = components or (
-        {**component("base", "base_crate"), "public": ["native.base_crate:make"]},
+        component("base", "base_crate"),
         component("app", "app", ("base",)),
     )
     for name, text in sources.items():

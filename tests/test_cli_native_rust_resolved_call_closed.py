@@ -58,7 +58,7 @@ def test_a_std_adapter_with_a_function_pointer_reports_the_handover(
     )
     assert _cargo_run(root) == "1 0", "the function of `b` runs"
     frame = validate(root)["frame"]
-    assert_runtime_window(frame, "crates/app/src/a.rs", 3)
+    assert_runtime_window(frame, "crates/app/src/a/mod.rs", 3)
 
 
 def test_a_std_adapter_over_a_type_that_holds_a_callback_into_b_keeps_the_gap(
@@ -91,7 +91,7 @@ def test_a_std_adapter_over_a_type_that_holds_a_callback_into_b_keeps_the_gap(
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
     )
     assert _cargo_run(root) == "1 0", "the callback of `b` runs"
-    assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 22)
+    assert_runtime_window(validate(root)["frame"], "crates/app/src/d/mod.rs", 22)
 
 
 def test_an_inherent_method_of_a_type_that_holds_a_callback_into_b_keeps_the_gap(
@@ -124,7 +124,7 @@ def test_an_inherent_method_of_a_type_that_holds_a_callback_into_b_keeps_the_gap
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
     )
     assert _cargo_run(root) == "1 0", "the callback of `b` runs"
-    assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 20)
+    assert_runtime_window(validate(root)["frame"], "crates/app/src/d/mod.rs", 20)
 
 
 @pytest.mark.parametrize("forbidden", [False, True], ids=["local-target", "forbidden-door"])
@@ -179,7 +179,7 @@ def test_a_waker_vtable_names_its_function_items(
     assert frame["rules"]["NO-B-TO-D"][1] == ("FAIL" if forbidden else "PASS"), frame["rules"]
     assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["rules"]
     assert not any(
-        row["site"]["file"] == "crates/app/src/b.rs" and row["site"]["line"] == 36
+        row["site"]["file"] == "crates/app/src/b/mod.rs" and row["site"]["line"] == 36
         for row in frame["rust_indirect_calls"]["windows"]
     ), frame["rust_indirect_calls"]
 
@@ -216,7 +216,7 @@ def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
     )
     assert _cargo_run(root) == "1 0", "the drop of the item runs the function of `b`"
-    assert_runtime_window(validate(root)["frame"], "crates/app/src/d.rs", 15)
+    assert_runtime_window(validate(root)["frame"], "crates/app/src/d/mod.rs", 15)
 
 
 def test_a_receiver_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
@@ -239,7 +239,7 @@ def test_a_receiver_adjustment_that_runs_a_callback_of_b_keeps_the_gap(
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the deref of `d` runs the function of `b`"
-    assert_runtime_window(frame, "crates/app/src/d.rs", 26)
+    assert_runtime_window(frame, "crates/app/src/d/mod.rs", 26)
 
 
 def test_a_method_that_returns_a_callback_of_b_keeps_the_gap(
@@ -259,7 +259,7 @@ def test_a_method_that_returns_a_callback_of_b_keeps_the_gap(
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the returned function of `b` runs"
-    assert_runtime_window(frame, "crates/app/src/a.rs", 4)
+    assert_runtime_window(frame, "crates/app/src/a/mod.rs", 4)
 
 
 def test_a_receiver_that_a_closure_makes_does_not_stop_the_facts(
@@ -305,7 +305,7 @@ def test_an_erased_callback_pointer_is_a_window(
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
-    assert_runtime_window(frame, "crates/app/src/d.rs", 16)
+    assert_runtime_window(frame, "crates/app/src/d/mod.rs", 16)
 
 
 @pytest.mark.parametrize(
@@ -357,7 +357,7 @@ def test_an_erased_pointer_beside_or_inside_a_container_is_a_window(
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the erased function of `b` runs"
-    assert_runtime_window(frame, "crates/app/src/d.rs", line)
+    assert_runtime_window(frame, "crates/app/src/d/mod.rs", line)
 
 
 def test_an_argument_adjustment_that_runs_a_callback_has_a_window(
@@ -386,7 +386,7 @@ def test_an_argument_adjustment_that_runs_a_callback_has_a_window(
     }
     root, frame = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the deref of the argument runs the function of `b`"
-    assert_runtime_window(frame, "crates/app/src/d.rs", 26)
+    assert_runtime_window(frame, "crates/app/src/d/mod.rs", 26)
 
 
 def test_a_std_adapter_with_a_closure_of_the_caller_closes_the_candidate(
