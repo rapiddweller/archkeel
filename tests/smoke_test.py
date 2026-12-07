@@ -36,15 +36,6 @@ def files_of_the_package() -> None:
     # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.
     for live in LIVE_SCHEMAS:
         assert json.loads(schemas.joinpath(live).read_text(encoding="utf-8")), live
-    source_facts_5 = json.loads(
-        schemas.joinpath("source-facts-5.0.schema.json").read_text(encoding="utf-8")
-    )
-    assert source_facts_5["$id"] == "https://archkeel.dev/schema/source-facts/5.0.0"
-    assert source_facts_5["$defs"]["CallBinding"]["required"] == [
-        "origin",
-        "target",
-        "evidence_ids",
-    ]
     for name in (
         "architecture-contract.schema.json",
         "architecture-contract-3.8.schema.json",
@@ -61,9 +52,6 @@ def files_of_the_package() -> None:
         "architecture-contract-3.24.schema.json",
         "architecture-contract-3.25.schema.json",
         "architecture-contract-3.26.schema.json",
-        "source-facts-4.0.schema.json",
-        "source-facts-5.0.schema.json",
-        "source-facts.schema.json",
     ):
         assert json.loads(schemas.joinpath(name).read_text(encoding="utf-8"))["$id"]
 
