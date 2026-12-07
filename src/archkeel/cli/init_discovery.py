@@ -43,7 +43,7 @@ from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 from .core_schema import check_node6
 from .init_areas import Layout, NothingToDraft
 from .init_draft import Draft, File, _detect, write_missing
-from .native_scan import tracked_and_unignored
+from .native_scan import tracked_and_unignored, tracked_at
 
 NODE = ".archkeel.json"
 SIDECAR = ".archkeel.draft.json"
@@ -176,7 +176,7 @@ def _places(body: Row) -> tuple[str, ...]:
     return tuple(found)
 
 
-def _stale(db: sqlite3.Connection, repo: Path, paths: set[str]) -> None:
+def _stale(db: sqlite3.Connection, repo: Path, paths: set[str], head: object) -> None:
     """Refuse a snapshot that no longer matches the tree: a source file changed or was added."""
     rows = [
         (row["path"], row["digest"])
@@ -196,14 +196,14 @@ def _stale(db: sqlite3.Connection, repo: Path, paths: set[str]) -> None:
             f"the snapshot does not match the tree of {repo}: {len(changed)} of {len(rows)} "
             f"source files differ (first: {changed[0]}); run `archkeel explore` again"
         )
-    excluded = {row[0] for row in db.execute("SELECT path FROM excluded")}
+    # A file that the snapshot does not hold is added when it is new since the commit of the
+    # measurement. An older file may be a test source that the scan left out.
+    known = tracked_at(repo, head) if isinstance(head, str) else set()
     folders = {str(Path(path).parent): Path(path).suffix for path in paths}
     added = sorted(
         file.as_posix()
-        for file in tracked_and_unignored(repo, pathspec=("--", "."))
-        if file.as_posix() not in paths
-        and file.as_posix() not in excluded
-        and folders.get(str(file.parent)) == file.suffix
+        for file in tracked_and_unignored(repo, pathspec=("--", ".")) - known
+        if file.as_posix() not in paths and folders.get(str(file.parent)) == file.suffix
     )
     if added:
         raise SnapshotRefused(
@@ -226,7 +226,7 @@ def derive(snapshot: Path, repo: Path) -> Derived:
                 raise SnapshotRefused("the snapshot is not complete")
             identity = SnapshotIdentity(row["revision"], row["contract"], row["source"])
             measured = query(snapshot, repo, "overview", {}).get("identity")
-            result = _derive(db, repo)
+            result = _derive(db, repo, _object(measured).get("git_head"))
     except (ValueError, sqlite3.Error) as error:
         if isinstance(error, SnapshotRefused):
             raise
@@ -241,7 +241,7 @@ def derive(snapshot: Path, repo: Path) -> Derived:
     return result
 
 
-def _derive(db: sqlite3.Connection, repo: Path) -> Derived:
+def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
     result = Derived()
     # The Core attributed each module to a component in the run that made the snapshot: the
     # parent of the module row is its owner. A module under `system` has none.
@@ -258,7 +258,7 @@ def _derive(db: sqlite3.Connection, repo: Path) -> Derived:
         str(row["name"]): (names.get(str(row["parent"])), str(_body(row["body"]).get("path")))
         for row in db.execute("SELECT name,parent,body FROM element WHERE kind='module'")
     }
-    _stale(db, repo, {path for _, path in modules.values()})
+    _stale(db, repo, {path for _, path in modules.values()}, head)
     result.components = sorted(names.values())
     owned = {owner for owner, _ in modules.values()}
     for name in result.components:

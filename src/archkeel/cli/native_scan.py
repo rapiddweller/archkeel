@@ -83,8 +83,7 @@ def identity(root: Path, *, pathspec: Sequence[str] = ()) -> tuple[str, bool] | 
     return heads[0], any(not line.startswith("# ") for line in lines)
 
 
-def tracked_and_unignored(root: Path, *, pathspec: Sequence[str] = ()) -> set[Path]:
-    """Name fingerprint inputs without running Git hooks or filesystem monitors."""
+def _names(root: Path, arguments: Sequence[str]) -> set[Path]:
     command = [
         _GIT,
         "--no-optional-locks",
@@ -92,12 +91,7 @@ def tracked_and_unignored(root: Path, *, pathspec: Sequence[str] = ()) -> set[Pa
         "core.fsmonitor=false",
         "-C",
         str(root),
-        "ls-files",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-        "-z",
-        *pathspec,
+        *arguments,
     ]
     environment = {key: os.environ[key] for key in _GIT_ENVIRONMENT if key in os.environ}
     try:
@@ -109,6 +103,16 @@ def tracked_and_unignored(root: Path, *, pathspec: Sequence[str] = ()) -> set[Pa
     if done.returncode or len(done.stdout) > 16 << 20:
         raise CoreError("Git could not list the snapshot files within the Explorer limit")
     return {Path(os.fsdecode(name)) for name in done.stdout.split(b"\0") if name}
+
+
+def tracked_and_unignored(root: Path, *, pathspec: Sequence[str] = ()) -> set[Path]:
+    """Name fingerprint inputs without running Git hooks or filesystem monitors."""
+    return _names(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", *pathspec])
+
+
+def tracked_at(root: Path, revision: str) -> set[Path]:
+    """The files of one commit, named the same way."""
+    return _names(root, ["ls-tree", "-r", "--name-only", "-z", revision])
 
 
 def prepare_disposable_git(root: Path) -> None:
