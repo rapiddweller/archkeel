@@ -38,12 +38,14 @@ def test_an_unbound_other_projects_pass_is_a_refusal(
     snapshot = document["self_test"]["collect"]["request"]["snapshot"]
     snapshot["root"] = str(tmp_path / "other" if fault == "foreign-root" else tmp_path)
     if fault == "foreign-rule":
-        document["contract_digest"] = None
+        document["contract_digest"] = hashlib.sha256(b"another").hexdigest()
         document["rules"] = {"OTHER": ["complete_assignment", "PASS"]}
         document["self_test"]["contract"]["rules"] = {"OTHER": "complete_assignment"}
     monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (json.dumps(document).encode(), 0))
+    monkeypatch.setattr(
+        core_only, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), 0)
+    )
     assert core_only.run(["validate", "--root", str(tmp_path), "--json"]) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
     assert refusal["kind"] == "request_mismatch"
@@ -58,8 +60,10 @@ def test_a_contract_changed_after_the_real_scan_is_refused(
     with case_root(HONEST) as root:
         binary = built / f"archkeel-core{SUFFIX}"
 
-        def changed(binary: str, command: str, payload: bytes) -> tuple[bytes, int]:
-            answer = exchange(binary, command, payload)
+        def changed(
+            binary: str, command: str, payload: bytes, **limits: object
+        ) -> tuple[bytes, int]:
+            answer = exchange(binary, command, payload, **limits)
             path = root / ".archkeel.json"
             path.write_bytes(path.read_bytes() + b"\n")
             return answer

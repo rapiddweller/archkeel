@@ -260,7 +260,7 @@ def test_an_old_engine_variable_selects_nothing(
 ) -> None:
     monkeypatch.setenv(variable, value)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (_response(json.loads(frame())), 0))
+    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(json.loads(frame())), 0))
     assert core_only.run(["validate", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == Status.PASS
     assert core_only.run(["check", "--json"]) == 2
@@ -291,7 +291,7 @@ def test_a_frame_of_another_commit_or_work_tree_state_is_refused(
     claims = {"git_head": ("b" * 40, False), "dirty": (HEAD, True), "no-claim": None}
     monkeypatch.setattr(core_only, "identity", lambda _: claims[fault])
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (_response(json.loads(frame())), 0))
+    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(json.loads(frame())), 0))
     assert core_only.run(["validate", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
     assert result["status"] is None
@@ -318,7 +318,7 @@ def test_one_decoded_frame_selects_command_exit_and_supplies_the_report(
 
     monkeypatch.setattr(json.JSONDecoder, "raw_decode", count)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (reply, 0))
+    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (reply, 0))
     target = tmp_path / "report.json"
     args = ["report", "--json", "--output", str(target), "--format", "json"]
     assert core_only.run(args) == expected
@@ -333,7 +333,7 @@ def test_text_names_each_failure_cause_edge_location_and_action(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(
-        core_only, "exchange", lambda *_: (_response(json.loads(frame(Status.FAIL))), 0)
+        core_only, "exchange", lambda *_, **__: (_response(json.loads(frame(Status.FAIL))), 0)
     )
     assert core_only.run(["validate", "--text"]) == 1
     text = capsys.readouterr().out
@@ -347,7 +347,7 @@ def test_text_names_each_unknown_kind_cause_location_and_action(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(
-        core_only, "exchange", lambda *_: (_response(json.loads(frame(Status.UNKNOWN))), 0)
+        core_only, "exchange", lambda *_, **__: (_response(json.loads(frame(Status.UNKNOWN))), 0)
     )
     assert core_only.run(["validate", "--text"]) == 2
     text = capsys.readouterr().out
@@ -366,7 +366,7 @@ def test_an_unported_rule_names_its_missing_kind(
     document["unsupported"]["rules"] = {"R2": reason}
     document["gaps"] = [{"kind": "rule_kind_not_ported", "subject": "R2", "reason": reason}]
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (_response(document), 3))
+    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(document), 3))
     assert core_only.run(["validate", "--text"]) == 2
     text = capsys.readouterr().out
     assert "R2" in text and "rule kind that the core does not decide yet" in text
@@ -383,7 +383,7 @@ def test_a_failed_exchange_never_falls_back_or_passes(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
 
-    def exchange(*_: object) -> tuple[bytes, int]:
+    def exchange(*_: object, **__: object) -> tuple[bytes, int]:
         if fault in {"missing", "timeout"}:
             raise CoreError(fault)
         if fault == "protocol":

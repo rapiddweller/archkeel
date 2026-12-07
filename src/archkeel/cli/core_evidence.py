@@ -328,7 +328,7 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
                 _strings(item["evidence"], "collection gap.evidence"),
                 as_text(item["id"], "collection gap.id"),
                 as_text(item["detail"], "collection gap.detail")
-                if item.get("detail") is not None
+                if "detail" in item  # the core omits an absent detail; a null is no text
                 else None,
                 as_text(item["part"], "collection gap.part")
                 if item.get("part") is not None
