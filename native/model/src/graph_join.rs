@@ -12,6 +12,20 @@ use crate::imports::{Import, Resolved};
 /// Why a set of parts cannot be joined. Each is a named refusal, never a reduced scope.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JoinRefusal {
+    /// A system with no part has no graph.
+    NoParts,
+    /// Two parts have different profiles (languages): each profile is joined separately.
+    ProfileMismatch {
+        /// The two parts.
+        parts: [usize; 2],
+    },
+    /// A part carries one import set for each build configuration: a union of them reads edges that never co-exist.
+    PerConfigurationImports {
+        /// The part.
+        part: usize,
+    },
+    /// The union has more rows than a table holds.
+    Capacity(String),
     /// Two parts hold a module of the same name: their identity scopes would blur, and an external import that
     /// names the module would have two targets.
     DuplicateModule {

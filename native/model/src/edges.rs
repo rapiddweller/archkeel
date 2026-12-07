@@ -120,9 +120,18 @@ pub(crate) fn both(
     settings: &crate::settings::Settings,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let names: HashSet<&str> = files.iter().map(|file| file.module.as_str()).collect();
+    of_names(&names, imports, settings)
+}
+
+/// The module edges and the package edges over the module names of a reply, or of a joined system.
+pub(crate) fn of_names(
+    names: &HashSet<&str>,
+    imports: &[Import],
+    settings: &crate::settings::Settings,
+) -> (Vec<Edge>, Vec<Edge>) {
     (
-        edges(imports, Level::Module, &names, settings),
-        edges(imports, Level::Package, &names, settings),
+        edges(imports, Level::Module, names, settings),
+        edges(imports, Level::Package, names, settings),
     )
 }
 
