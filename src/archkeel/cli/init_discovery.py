@@ -1,18 +1,18 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Derive a draft marker-6 contract from an admitted Discovery snapshot (AD-3422, work package F1).
+"""Draft a marker-6 contract from admitted facts (AD-3422, work package F1), in two steps.
 
-The input is the snapshot that `archkeel explore --discovery` already published: this module reads
-it through the Shared Query store and collects nothing.
+Step 1, `archkeel init --out FOLDER [--area FOLDER]`: the skeleton. It reads the folder layout (the
+one detector of `init_areas`) and writes the intent skeleton: one node for the repository and one
+for each component folder, with `TODO` responsibilities and no `decided_by`. The documents hold no
+`requires`, no `provides` and no operation, so the Core reads no grant from them. A person adopts
+the skeleton as the contract and runs `archkeel explore`.
 
-Observed use is never authorization. The draft DOCUMENTS hold the intent skeleton only: one node for
-the repository and one for each component directory, with `TODO` responsibilities and no
-`decided_by`. They hold no `requires`, no `provides` and no operation, so the Core reads no grant
-from them: an import across components is a violation until a person writes the grant. The
-proposals live in the sidecar `.archkeel.draft.json`, a file that the Core never reads.
-
-The sidecar lists:
+Step 2, `archkeel init --from-snapshot SNAPSHOT --out FOLDER`: the proposals. The snapshot is the
+published result of that run. It collects nothing. The Core attributed each module to its
+component in that run, and this module reads that owner from the rows: it keeps no ownership rule
+of its own. It writes the sidecar `.archkeel.draft.json`, a file that the Core never reads:
 * a proposed grant for each resolved import across two components, with its source lines;
 * a proposed operation only when the snapshot proves it: the import states a complete route
   (`route_complete`) that ends in one public function that the snapshot defines. A name match is
@@ -20,9 +20,11 @@ The sidecar lists:
 * each gap by component and cause: an import with no owner, an unresolved import, a name whose
   route the collector does not prove, a component with no module in the snapshot.
 
-The writer part of this module is `_nodes`, `sidecar` and `write_draft`. It writes the grammar of
-the node as JSON, checks it against the frozen schema and refuses to write an invalid draft. The
-typed writer of S4 replaces that part; the reader of the snapshot stays.
+Observed use is never authorization: a proposal becomes a grant only when a person writes it.
+
+The writer part of this module is `_nodes`, `write_skeleton`, `sidecar` and `write_sidecar`. It
+writes the grammar of the node as JSON, checks it against the frozen schema and refuses to write an
+invalid document. The typed writer of S4 replaces that part; the reader of the snapshot stays.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 from .core_schema import check_node6
 from .init_areas import Layout, NothingToDraft
 from .init_draft import Draft, File, _detect, write_missing
+from .native_scan import tracked_and_unignored
 
 NODE = ".archkeel.json"
 SIDECAR = ".archkeel.draft.json"
@@ -51,19 +54,7 @@ Row = dict[str, object]
 
 
 class SnapshotRefused(ValueError):
-    """The snapshot cannot give a draft: it is incomplete, not a Discovery snapshot, or stale."""
-
-
-@dataclass(frozen=True)
-class Component:
-    """One proposed component: its id and its directory below the repository."""
-
-    id: str
-    directory: str
-
-    def owns(self, path: str) -> bool:
-        """The v6 grammar owns by directory: a file belongs to the folder that holds it."""
-        return path.startswith(self.directory + "/")
+    """The snapshot cannot give proposals: incomplete, no Core owner, or stale."""
 
 
 @dataclass(frozen=True)
@@ -95,15 +86,13 @@ class Operation:
 
 @dataclass
 class Derived:
-    """The documents by path, the proposals of the sidecar, and what the facts left open."""
+    """The proposals of the sidecar and what the facts left open."""
 
-    nodes: dict[str, Row] = field(default_factory=dict)
     edges: list[Edge] = field(default_factory=list)
     operations: list[Operation] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
+    components: list[str] = field(default_factory=list)
     snapshot: Row = field(default_factory=dict)
-    namespace: str = ""
-    language: str = ""
 
     def gap_counts(self) -> dict[str, dict[str, int]]:
         """The number of gaps for each component and cause."""
@@ -113,29 +102,60 @@ class Derived:
         return {name: dict(sorted(causes.items())) for name, causes in sorted(counts.items())}
 
 
-def components_of(layout: Layout) -> tuple[Component, ...]:
-    """The components of a Cargo workspace layout, each with the folder of its crate."""
+@dataclass
+class Skeleton:
+    """The intent documents by path, with the layout that they come from."""
+
+    nodes: dict[str, Row]
+    language: str
+    namespace: str
+
+
+def _area(repo: Path, area: str | None) -> Layout:
+    """The one Cargo workspace layout: the named folder, or the only area of the repository."""
+    areas = _detect(repo, observed=True)
+    found = [item for item in areas if area is None or item.folder == area]
+    if len(found) != 1:
+        folders = ", ".join(item.folder for item in areas)
+        raise NothingToDraft(
+            f"the repository has {len(areas)} language areas ({folders}); name one with --area"
+        )
+    return found[0].layout
+
+
+def skeleton(repo: Path, area: str | None) -> Skeleton:
+    """The intent skeleton of the layout of `repo`: no snapshot, no observed use."""
+    layout = _area(repo, area)
     if layout.language != "rust" or len(layout.crates) != len(layout.parts):
         raise NothingToDraft(
-            "a draft from Discovery supports a Cargo workspace now; "
+            "a draft supports a Cargo workspace now; "
             f"the layout is {layout.language}. TypeScript waits for its published facts (#2491)"
         )
-    found = []
+    nodes: dict[str, Row] = {
+        NODE: {
+            "schema": _MARKER,
+            "id": layout.namespace.replace("_", "-").lower(),
+            "responsibilities": [_OPEN],
+            "scan": {
+                "language": layout.language,
+                "roots": list(layout.roots),
+                "namespace": layout.namespace,
+            },
+        }
+    }
     for part, crate in zip(layout.parts, layout.crates, strict=True):
         identifier = part.label.replace("_", "-").lower()
         if not _SLUG.fullmatch(identifier):
             raise NothingToDraft(f"the crate label {part.label!r} is no component id")
-        found.append(Component(identifier, crate))
-    ids = [item.id for item in found]
-    if layout.namespace.replace("_", "-").lower() in ids:
-        raise NothingToDraft("the repository id equals a component id; rename a crate")
-    return tuple(found)
+        nodes[f"{crate}/{NODE}"] = _node(identifier)
+    ids = [str(node["id"]) for node in nodes.values()]
+    if len(set(ids)) != len(ids):
+        raise NothingToDraft("two nodes share one id; rename a crate")
+    return Skeleton(nodes, layout.language, layout.namespace)
 
 
-def _owner(components: tuple[Component, ...], path: str) -> str | None:
-    """The component whose folder holds the file; the deepest folder wins."""
-    holders = [item for item in components if item.owns(path)]
-    return max(holders, key=lambda item: len(item.directory)).id if holders else None
+def _node(identifier: str) -> Row:
+    return {"schema": _MARKER, "id": identifier, "responsibilities": [_OPEN]}
 
 
 def _object(value: object) -> Row:
@@ -156,8 +176,12 @@ def _places(body: Row) -> tuple[str, ...]:
     return tuple(found)
 
 
-def _stale(rows: list[tuple[str, str]], repo: Path) -> None:
-    """Refuse a snapshot whose source files differ from the tree: the draft would name old facts."""
+def _stale(db: sqlite3.Connection, repo: Path, paths: set[str]) -> None:
+    """Refuse a snapshot that no longer matches the tree: a source file changed or was added."""
+    rows = [
+        (row["path"], row["digest"])
+        for row in db.execute("SELECT DISTINCT path,digest FROM location WHERE digest IS NOT NULL")
+    ]
     changed = []
     for name, digest in rows:
         try:
@@ -170,89 +194,84 @@ def _stale(rows: list[tuple[str, str]], repo: Path) -> None:
     if changed:
         raise SnapshotRefused(
             f"the snapshot does not match the tree of {repo}: {len(changed)} of {len(rows)} "
-            f"source files differ (first: {changed[0]}); run `archkeel explore --discovery` again"
+            f"source files differ (first: {changed[0]}); run `archkeel explore` again"
         )
-
-
-def _layout_of(repo: Path, paths: set[str]) -> Layout:
-    """The one language area whose crate folders hold the modules of the snapshot."""
-    found = [
-        area.layout
-        for area in _detect(repo, observed=True)
-        if any(path.startswith(crate + "/") for path in paths for crate in area.layout.crates)
-    ]
-    if len(found) != 1:
-        raise NothingToDraft(
-            f"the snapshot matches {len(found)} Cargo workspaces of {repo}; it must match one"
+    excluded = {row[0] for row in db.execute("SELECT path FROM excluded")}
+    folders = {str(Path(path).parent): Path(path).suffix for path in paths}
+    added = sorted(
+        file.as_posix()
+        for file in tracked_and_unignored(repo, pathspec=("--", "."))
+        if file.as_posix() not in paths
+        and file.as_posix() not in excluded
+        and folders.get(str(file.parent)) == file.suffix
+    )
+    if added:
+        raise SnapshotRefused(
+            f"the snapshot does not match the tree of {repo}: {len(added)} source files are "
+            f"not in it (first: {added[0]}); run `archkeel explore` again"
         )
-    return found[0]
 
 
 def derive(snapshot: Path, repo: Path) -> Derived:
-    """Derive the draft from a published Discovery snapshot of `repo`; the snapshot is read only."""
+    """Derive the proposals from the published verification snapshot of `repo`; read only."""
     try:
         with open_snapshot(snapshot) as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema")}
             if "declared_node" in tables:
                 raise SnapshotRefused("a target snapshot holds no source facts")
-            identity = _identity(db)
-            overview = query(snapshot, repo, "overview", {}).get("identity")
-            _stale(
-                [
-                    (row["path"], row["digest"])
-                    for row in db.execute(
-                        "SELECT DISTINCT path,digest FROM location WHERE digest IS NOT NULL"
-                    )
-                ],
-                repo,
-            )
-            paths = {
-                str(row["name"]): str(_body(row["body"]).get("path"))
-                for row in db.execute("SELECT name,body FROM element WHERE kind='module'")
-            }
-            layout = _layout_of(repo, set(paths.values()))
-            result = _derive(db, components_of(layout), paths)
+            row = db.execute(
+                "SELECT revision,contract,source FROM snapshot WHERE complete=1"
+            ).fetchone()
+            if row is None:
+                raise SnapshotRefused("the snapshot is not complete")
+            identity = SnapshotIdentity(row["revision"], row["contract"], row["source"])
+            measured = query(snapshot, repo, "overview", {}).get("identity")
+            result = _derive(db, repo)
     except (ValueError, sqlite3.Error) as error:
-        if isinstance(error, SnapshotRefused | NothingToDraft):
+        if isinstance(error, SnapshotRefused):
             raise
         raise SnapshotRefused(f"{snapshot}: {error}") from error
-    result.language, result.namespace = layout.language, layout.namespace
     result.snapshot = {
         "id": snapshot.stem,
         "revision": identity.revision,
         "contract": identity.contract,
         "source": identity.source,
-        "measured": overview,
+        "measured": measured,
     }
-    result.nodes = _nodes(layout)
     return result
 
 
-def _identity(db: sqlite3.Connection) -> SnapshotIdentity:
-    row = db.execute("SELECT revision,contract,source FROM snapshot WHERE complete=1").fetchone()
-    if row is None:
-        raise SnapshotRefused("the snapshot is not complete")
-    return SnapshotIdentity(row["revision"], row["contract"], row["source"])
-
-
-def _derive(
-    db: sqlite3.Connection, components: tuple[Component, ...], paths: dict[str, str]
-) -> Derived:
+def _derive(db: sqlite3.Connection, repo: Path) -> Derived:
     result = Derived()
-    owners = {name: _owner(components, path) for name, path in paths.items()}
-    for item in components:
-        if item.id not in owners.values():
-            result.gaps.append(Gap(item.id, "no_source_evidence", item.directory))
+    # The Core attributed each module to a component in the run that made the snapshot: the
+    # parent of the module row is its owner. A module under `system` has none.
+    names = {
+        str(row["id"]): str(row["name"])
+        for row in db.execute("SELECT id,name FROM element WHERE kind='component'")
+    }
+    if not names:
+        raise SnapshotRefused(
+            "the snapshot has no Core-attributed owner (a Discovery snapshot has none): adopt the "
+            "skeleton as the contract, run `archkeel explore`, and use that snapshot"
+        )
+    modules = {
+        str(row["name"]): (names.get(str(row["parent"])), str(_body(row["body"]).get("path")))
+        for row in db.execute("SELECT name,parent,body FROM element WHERE kind='module'")
+    }
+    _stale(db, repo, {path for _, path in modules.values()})
+    result.components = sorted(names.values())
+    owned = {owner for owner, _ in modules.values()}
+    for name in result.components:
+        if name not in owned:
+            result.gaps.append(Gap(name, "no_source_evidence", name))
     functions: dict[str, tuple[str | None, str]] = {}
     for row in db.execute("SELECT name,body FROM element WHERE kind='function'"):
         body = _body(row["body"])
         public = _object(body.get("visibility_detail")).get("kind") == "public"
         if public and not body.get("lexical_parent_id"):
             module = str(body.get("module"))
-            functions[str(row["name"])] = (
-                owners.get(module),
-                f"{module}:{body.get('display_name')}",
-            )
+            owner = modules.get(module, (None, ""))[0]
+            functions[str(row["name"])] = (owner, f"{module}:{body.get('display_name')}")
     edges: dict[tuple[str, str], set[str]] = defaultdict(set)
     consumers: dict[tuple[str, str], set[str]] = defaultdict(set)
     for row in db.execute("SELECT body FROM relation WHERE kind='import_site'"):
@@ -261,7 +280,7 @@ def _derive(
         if resolution in {"external", "builtin"}:
             continue
         source, target = str(body.get("source_module")), str(body.get("target_module"))
-        consumer, provider = owners.get(source), owners.get(target)
+        consumer, provider = modules.get(source, (None, ""))[0], modules.get(target, (None, ""))[0]
         if consumer is None:
             result.gaps.append(Gap("(no owner)", "unowned_module", source))
             continue
@@ -297,36 +316,12 @@ def _derive(
     return result
 
 
-def _nodes(layout: Layout) -> dict[str, Row]:
-    """The documents: the intent skeleton. Nothing observed enters them."""
-    components = components_of(layout)
-    nodes: dict[str, Row] = {
-        NODE: {
-            "schema": _MARKER,
-            "id": layout.namespace.replace("_", "-").lower(),
-            "responsibilities": [_OPEN],
-            "scan": {
-                "language": layout.language,
-                "roots": list(layout.roots),
-                "namespace": layout.namespace,
-            },
-        }
-    }
-    for item in components:
-        nodes[f"{item.directory}/{NODE}"] = {
-            "schema": _MARKER,
-            "id": item.id,
-            "responsibilities": [_OPEN],
-        }
-    return nodes
-
-
 def sidecar(derived: Derived) -> Row:
     """The facts behind the draft. The Core never reads this file; no entry is a decision."""
     return {
         "schema": "archkeel-draft-1",
         "snapshot": derived.snapshot,
-        "documents": "intent skeleton only: no requires, no provides, no operation",
+        "components": derived.components,
         "proposed_grants": [
             {
                 "status": "proposed",
@@ -349,7 +344,7 @@ def sidecar(derived: Derived) -> Row:
         "gaps": {
             name: {
                 cause: sorted(
-                    {g.subject for g in derived.gaps if (g.component, g.cause) == (name, cause)}
+                    g.subject for g in derived.gaps if (g.component, g.cause) == (name, cause)
                 )
                 for cause in causes
             }
@@ -358,22 +353,25 @@ def sidecar(derived: Derived) -> Row:
     }
 
 
-def write_draft(out: Path, derived: Derived) -> list[str]:
-    """Check each document against the frozen schema, then write the draft into a folder where no
-    document exists. Return the names written.
-
-    Refuses when any target exists: a contract of the user is never replaced, not even in part."""
-    for path, node in derived.nodes.items():
-        check_node6(node, root=path == NODE)
-    texts = {path: json.dumps(node, indent=2) + "\n" for path, node in derived.nodes.items()}
-    texts[SIDECAR] = json.dumps(sidecar(derived), indent=2) + "\n"
+def _write(out: Path, texts: dict[str, str], language: str, namespace: str) -> list[str]:
+    """Create each file where none exists, all or none: a contract of the user is never replaced."""
     taken = sorted(path for path in texts if (out / path).exists())
     if taken:
         raise FileExistsError(f"{out} holds {', '.join(taken)} already; init replaces none")
     plan = Draft(
-        tuple(File(path, text) for path, text in sorted(texts.items())),
-        derived.language,
-        derived.namespace,
-        tuple(sorted(path for path in derived.nodes)),
+        tuple(File(path, text) for path, text in sorted(texts.items())), language, namespace, ()
     )
     return write_missing(out, plan)
+
+
+def write_skeleton(out: Path, plan: Skeleton) -> list[str]:
+    """Check each document against the frozen schema, then write the skeleton."""
+    for path, node in plan.nodes.items():
+        check_node6(node, root=path == NODE)
+    texts = {path: json.dumps(node, indent=2) + "\n" for path, node in plan.nodes.items()}
+    return _write(out, texts, plan.language, plan.namespace)
+
+
+def write_sidecar(out: Path, derived: Derived) -> list[str]:
+    """Write the sidecar into `out`; the skeleton that may be there stays."""
+    return _write(out, {SIDECAR: json.dumps(sidecar(derived), indent=2) + "\n"}, "", "")

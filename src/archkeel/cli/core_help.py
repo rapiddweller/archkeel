@@ -137,6 +137,7 @@ _INIT: Final = """\
 usage: archkeel init [--root PATH] [--json]
                      [--preset layered --layers OUTER,...,INNER]
                      [--preset hexagonal --layers OUTER,...,INNER --adapters A,B,...]
+       archkeel init --out FOLDER [--area FOLDER] [--root PATH] [--json]
        archkeel init --from-snapshot SNAPSHOT --out FOLDER [--root PATH] [--json]
 
 Draft the files of a first contract below the root: archkeel.toml, a contract of open decisions
@@ -148,12 +149,14 @@ starts no scan. It prints text; --json prints JSON.
 If you already have a scan configuration, use `archkeel studio --discovery` to inspect
 the observed structure without a contract.
 
---from-snapshot drafts marker-6 contract documents from a Discovery snapshot that `archkeel
-explore --discovery` published. It collects nothing. An import from one component into another
-becomes a proposed grant. A public function that the import names becomes a proposed operation.
-Each text that a person must write is TODO, and no decision is set. What the facts do not prove
-is a gap in the sidecar .archkeel.draft.json. A document that exists in --out stops the draft:
-it replaces nothing.
+--out alone drafts the marker-6 skeleton of the layout into FOLDER: one node for the repository, one
+for each crate folder of a Cargo workspace (--area names the folder when the repository has several
+areas). Each text that a person must write is TODO. The documents hold no grant. Adopt them as the
+contract and run `archkeel explore`.
+--from-snapshot reads the snapshot of that run, collects nothing, and writes the sidecar
+.archkeel.draft.json into FOLDER: a proposed grant for each import across two components, a proposed
+operation only where the snapshot proves its route, and each gap. The Core never reads the sidecar.
+A file that exists in FOLDER stops the draft: it replaces nothing.
 
 --preset adds rules of one shape to a draft of one language area. You name the components:
   layered     --layers lists components from the outermost to the innermost layer. An inner layer
@@ -170,6 +173,7 @@ exit codes:
 examples:
   archkeel init
   archkeel init --root ../service
+  archkeel init --out draft --area native
   archkeel init --from-snapshot ~/.cache/archkeel/explorer/<repo>/<key>.sqlite3 --out draft
   archkeel init --preset layered --layers infra,app,domain
   archkeel init --preset hexagonal --layers app,domain --adapters db,web

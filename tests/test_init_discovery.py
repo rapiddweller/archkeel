@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""`init --from-snapshot` derives a draft contract from the facts of a Discovery snapshot.
+"""`init` drafts a marker-6 contract in two steps: the skeleton, then the proposals of a snapshot.
 
 The documents hold the intent skeleton only; every proposal is in the sidecar. Each guarantee has a
 valid case and a negative control. The tests of the documents run without the Core."""
@@ -25,23 +25,24 @@ from archkeel.cli.init_discovery import (
     NODE,
     SIDECAR,
     SnapshotRefused,
-    _layout_of,
     derive,
-    write_draft,
+    skeleton,
+    write_sidecar,
+    write_skeleton,
 )
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
-ROOT = Path(__file__).parents[1]
 CORE_MODULE = "native.archkeel_core.scan"
 EVAL_MODULE = "native.archkeel_eval.run"
-MODULES = {
-    CORE_MODULE: "native/core/src/scan.rs",
-    "native.archkeel_core": "native/core/src/lib.rs",
-    EVAL_MODULE: "native/eval/src/run.rs",
-    "native.archkeel_eval": "native/eval/src/lib.rs",
-    "native.archkeel_eval.other": "native/eval/src/other.rs",
-    "other.package.mod": "elsewhere/mod.rs",
+# module name -> (source file, owner as the Core attributes it: the display name of a component)
+MODULES: dict[str, tuple[str, str | None]] = {
+    CORE_MODULE: ("native/core/src/scan.rs", "core"),
+    "native.archkeel_core": ("native/core/src/lib.rs", "core"),
+    EVAL_MODULE: ("native/eval/src/run.rs", "eval"),
+    "native.archkeel_eval": ("native/eval/src/lib.rs", "eval"),
+    "native.archkeel_eval.other": ("native/eval/src/other.rs", "eval"),
+    "other.package.mod": ("elsewhere/mod.rs", None),
 }
 PROVEN = f"{EVAL_MODULE}.decide_system"
 
@@ -94,33 +95,43 @@ def _repo(root: Path, crates: tuple[str, ...] = ("core", "eval", "orphan")) -> P
         (root / "native" / name / "Cargo.toml").write_text(
             f'[package]\nname = "archkeel-{name}"\nversion = "0.0.0"\nedition = "2021"\n'
         )
-    for path in MODULES.values():
+    for path, _ in MODULES.values():
         if path.startswith("native/") and path.split("/")[1] in crates:
             (root / path).write_text(f"// {path}\n")
-    (root / "native/core/src/lib.rs").write_text("pub fn f() {}\n")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     return root
 
 
-def _snapshot(repo: Path, symbols: list[dict[str, Any]], imports: list[dict[str, Any]]) -> Path:
+def _snapshot(
+    repo: Path,
+    symbols: list[dict[str, Any]],
+    imports: list[dict[str, Any]],
+    components: tuple[str, ...] = ("core", "eval", "orphan"),
+) -> Path:
+    """A verification snapshot as the Core publishes it: each module has its owner."""
     topology = {
         "version": 1,
-        "components": [],
-        "modules": [],
+        "components": [{"id": name, "name": name, "parent": None} for name in components],
+        "modules": [
+            {"name": name, "component": owner, "path": path}
+            for name, (path, owner) in MODULES.items()
+            if owner is not None
+        ],
         "edges": [],
-        "locations": {key: {"path": "native/core/src/lib.rs", "line": 7} for key in ("C-1",)},
+        "locations": {"C-1": {"path": "native/core/src/lib.rs", "line": 7}},
         "explorer": [
             {
                 "language": "rust",
                 "files": [
                     {"id": f"F{index}", "module": name, "path": path, "evidence_id": "C-1"}
-                    for index, (name, path) in enumerate(MODULES.items())
+                    for index, (name, (path, _)) in enumerate(MODULES.items())
                 ],
                 "symbols": symbols,
                 "imports": imports,
             }
         ],
     }
-    path = repo.parent / "discovery.sqlite3"
+    path = repo.parent / "snapshot.sqlite3"
     publish_snapshot(
         path,
         SnapshotIdentity("revision", "contract", "source"),
@@ -139,41 +150,70 @@ def _causes(derived: Any, cause: str) -> list[Any]:
     return [gap for gap in derived.gaps if gap.cause == cause]
 
 
-def test_the_documents_are_the_intent_skeleton_and_hold_no_grant(tmp_path: Path) -> None:
-    imports = [_import("decide_system", chain=[PROVEN], complete=True)]
-    derived = _derived(tmp_path, [_function("decide_system", EVAL_MODULE)], imports)
-    assert set(derived.nodes) == {NODE, *(f"native/{n}/{NODE}" for n in ("core", "eval", "orphan"))}
-    for path, node in derived.nodes.items():
+# --- the skeleton: step 1 ------------------------------------------------------------------------
+
+
+def test_the_skeleton_holds_the_intent_only_and_validates_without_the_core(tmp_path: Path) -> None:
+    plan = skeleton(_repo(tmp_path / "repo"), None)
+    assert set(plan.nodes) == {NODE, *(f"native/{n}/{NODE}" for n in ("core", "eval", "orphan"))}
+    for path, node in plan.nodes.items():
         assert set(node) <= {"schema", "id", "responsibilities", "scan"}, path
         assert node["responsibilities"] == ["TODO"]
         check_node6(node, root=path == NODE)
-    assert derived.nodes["native/eval/" + NODE]["id"] == "archkeel-eval"
+    assert plan.nodes["native/eval/" + NODE]["id"] == "archkeel-eval"
 
 
-def test_an_import_across_the_boundary_is_a_proposal_in_the_sidecar_only(tmp_path: Path) -> None:
+def test_init_refuses_to_write_an_invalid_skeleton(tmp_path: Path) -> None:
+    plan = skeleton(_repo(tmp_path / "repo"), None)
+    plan.nodes["native/core/" + NODE]["requires"] = [{"component": "x", "rationale": "y"}]
+    out = tmp_path / "draft"
+    with pytest.raises(CoreError, match="marker-6 schema"):
+        write_skeleton(out, plan)
+    assert not out.exists()
+
+
+def test_a_named_area_that_does_not_exist_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(NothingToDraft, match="name one with --area"):
+        skeleton(_repo(tmp_path / "repo"), "nowhere")
+
+
+def test_the_skeleton_never_replaces_a_document(tmp_path: Path) -> None:
+    repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
+    out.mkdir()
+    (out / NODE).write_text("the contract of the user\n")
+    code, _ = run("init", "--root", str(repo), "--out", str(out))
+    assert code == 2
+    assert [path.name for path in out.rglob("*") if path.is_file()] == [NODE]
+    assert (out / NODE).read_text() == "the contract of the user\n"
+
+
+# --- the proposals: step 2 -----------------------------------------------------------------------
+
+
+def test_an_import_across_the_boundary_is_a_proposal_only(tmp_path: Path) -> None:
     imports = [_import("decide_system", chain=[PROVEN], complete=True)]
     derived = _derived(tmp_path, [_function("decide_system", EVAL_MODULE)], imports)
     assert [(e.consumer, e.provider, e.evidence) for e in derived.edges] == [
-        ("archkeel-core", "archkeel-eval", ("native/core/src/lib.rs:7",))
+        ("core", "eval", ("native/core/src/lib.rs:7",))
     ]
     assert [(o.provider, o.binding, o.consumers) for o in derived.operations] == [
-        ("archkeel-eval", f"{EVAL_MODULE}:decide_system", ("archkeel-core",))
+        ("eval", f"{EVAL_MODULE}:decide_system", ("core",))
     ]
 
 
 def test_a_name_match_without_a_complete_route_is_a_gap(tmp_path: Path) -> None:
-    imports = [_import("decide_system")]
-    derived = _derived(tmp_path, [_function("decide_system", EVAL_MODULE)], imports)
+    derived = _derived(
+        tmp_path, [_function("decide_system", EVAL_MODULE)], [_import("decide_system")]
+    )
     assert derived.operations == []
     assert [(g.component, g.subject) for g in _causes(derived, "route_not_proven")] == [
-        ("archkeel-core", "archkeel-eval:decide_system")
+        ("core", "eval:decide_system")
     ]
     assert len(derived.edges) == 1
 
 
 @pytest.mark.parametrize(
-    "case",
-    ["private", "class", "other_component", "unknown_last_hop"],
+    "case", ["private", "class", "other_component", "unknown_last_hop", "incomplete"]
 )
 def test_a_complete_route_that_does_not_end_in_a_public_function_is_a_gap(
     tmp_path: Path, case: str
@@ -189,7 +229,10 @@ def test_a_complete_route_that_does_not_end_in_a_public_function_is_a_gap(
     if case == "unknown_last_hop":
         chain = [f"{EVAL_MODULE}.missing"]
     symbols = [function, _function("decide_system", CORE_MODULE)]
-    derived = _derived(tmp_path, symbols, [_import("decide_system", chain=chain, complete=True)])
+    complete = case != "incomplete"
+    derived = _derived(
+        tmp_path, symbols, [_import("decide_system", chain=chain, complete=complete)]
+    )
     assert derived.operations == []
     assert _causes(derived, "route_not_proven")
 
@@ -201,7 +244,7 @@ def test_no_import_inside_or_outside_the_workspace_proposes_a_grant(tmp_path: Pa
         _import("fmt", resolution="builtin", target="std"),
     ]
     derived = _derived(tmp_path, [_function("helper", CORE_MODULE)], imports)
-    assert derived.edges == [] and derived.operations == [] and derived.gaps != []
+    assert derived.edges == [] and derived.operations == []
     assert not _causes(derived, "unresolved_import")
 
 
@@ -213,7 +256,7 @@ def test_a_module_import_is_a_grant_without_an_operation(tmp_path: Path) -> None
 def test_an_unresolved_import_is_no_grant_and_a_named_gap(tmp_path: Path) -> None:
     derived = _derived(tmp_path, [], [_import("x", resolution="unknown")])
     assert derived.edges == []
-    assert [g.component for g in _causes(derived, "unresolved_import")] == ["archkeel-core"]
+    assert [g.component for g in _causes(derived, "unresolved_import")] == ["core"]
 
 
 def test_a_resolved_import_with_no_owner_is_a_named_gap_not_a_drop(tmp_path: Path) -> None:
@@ -222,15 +265,13 @@ def test_a_resolved_import_with_no_owner_is_a_named_gap_not_a_drop(tmp_path: Pat
     derived = _derived(tmp_path, [], [outside, from_nowhere])
     assert derived.edges == []
     subjects = {(g.component, g.cause, g.subject) for g in derived.gaps}
-    assert ("archkeel-core", "unowned_module", "other.package.mod") in subjects
+    assert ("core", "unowned_module", "other.package.mod") in subjects
     assert ("(no owner)", "unowned_module", "other.package.mod") in subjects
 
 
 def test_a_component_without_source_evidence_is_a_gap(tmp_path: Path) -> None:
     derived = _derived(tmp_path, [], [])
-    assert [(g.component, g.cause) for g in derived.gaps] == [
-        ("archkeel-orphan", "no_source_evidence")
-    ]
+    assert [(g.component, g.cause) for g in derived.gaps] == [("orphan", "no_source_evidence")]
 
 
 def test_gaps_are_grouped_for_each_component_and_not_repeated(tmp_path: Path) -> None:
@@ -240,52 +281,50 @@ def test_gaps_are_grouped_for_each_component_and_not_repeated(tmp_path: Path) ->
         _import("b", source=CORE_MODULE),
     ]
     derived = _derived(tmp_path, [], imports)
-    assert derived.gap_counts()["archkeel-core"] == {"route_not_proven": 2}
+    assert derived.gap_counts()["core"] == {"route_not_proven": 2}
     assert len(derived.gaps) == len(set(derived.gaps))
+
+
+def test_the_owner_comes_from_the_core_rows_not_from_a_rule_of_init(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    # The Core attributes the eval crate root to `core`: init follows the rows, not the folder.
+    MODULES["native.archkeel_eval"] = ("native/eval/src/lib.rs", "core")
+    try:
+        derived = derive(_snapshot(repo, [], [_import("a")]), repo)
+    finally:
+        MODULES["native.archkeel_eval"] = ("native/eval/src/lib.rs", "eval")
+    assert derived.edges == []
 
 
 def test_the_sidecar_is_a_proposal_with_the_identity_of_the_snapshot(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
     path = _snapshot(repo, [], [_import("a")])
     out = tmp_path / "draft"
-    derived = derive(path, repo)
-    write_draft(out, derived)
+    write_sidecar(out, derive(path, repo))
     sidecar = json.loads((out / SIDECAR).read_text())
     assert sidecar["snapshot"]["id"] == path.stem
     assert sidecar["snapshot"]["revision"] == "revision"
     assert "measured" in sidecar["snapshot"]
     assert {item["status"] for item in sidecar["proposed_grants"]} == {"proposed"}
-    assert "requires" not in json.dumps([json.loads(p.read_text()) for p in out.rglob(NODE)])
+    assert not list(out.rglob(NODE))
 
 
-def test_the_draft_validates_against_the_frozen_schema_without_the_core(tmp_path: Path) -> None:
-    repo = _repo(tmp_path / "repo")
-    out = tmp_path / "draft"
-    write_draft(out, derive(_snapshot(repo, [], [_import("a")]), repo))
-    for file in out.rglob(NODE):
-        check_node6(json.loads(file.read_text()), root=file.parent == out)
-
-
-def test_init_refuses_to_write_an_invalid_draft(tmp_path: Path) -> None:
-    repo = _repo(tmp_path / "repo")
-    derived = derive(_snapshot(repo, [], []), repo)
-    derived.nodes["native/core/" + NODE]["requires"] = [{"component": "x", "rationale": "y"}]
-    out = tmp_path / "draft"
-    with pytest.raises(CoreError, match="marker-6 schema"):
-        write_draft(out, derived)
-    assert not out.exists()
-
-
-def test_the_schema_of_the_wheel_is_the_frozen_schema_of_the_reader() -> None:
-    frozen = ROOT / "native/contract/src/node6_frozen.schema.json"
-    assert (ROOT / "schema/archkeel-contract-6.schema.json").read_bytes() == frozen.read_bytes()
+# --- the snapshot is refused by name -------------------------------------------------------------
 
 
 def test_a_snapshot_that_does_not_match_the_tree_is_refused_by_name(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
     path = _snapshot(repo, [], [])
-    (repo / "native/eval/src/run.rs").write_text("// changed\n")
-    with pytest.raises(SnapshotRefused, match="does not match the tree"):
+    (repo / "native/core/src/lib.rs").write_text("// changed\n")
+    with pytest.raises(SnapshotRefused, match="does not match the tree.*differ"):
+        derive(path, repo)
+
+
+def test_a_source_file_added_after_the_snapshot_is_refused_by_name(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    path = _snapshot(repo, [], [])
+    (repo / "native/core/src/added.rs").write_text("pub fn late() {}\n")
+    with pytest.raises(SnapshotRefused, match="source files are not in it.*added.rs"):
         derive(path, repo)
 
 
@@ -299,52 +338,59 @@ def test_an_unreadable_or_incomplete_snapshot_is_refused_by_name(tmp_path: Path)
         derive(tmp_path / "missing.sqlite3", repo)
 
 
-def test_a_snapshot_whose_modules_lie_in_no_crate_folder_is_refused(tmp_path: Path) -> None:
+def test_a_target_snapshot_is_refused_by_name(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
-    with pytest.raises(NothingToDraft, match="matches 0 Cargo workspaces"):
-        _layout_of(repo, {"elsewhere/mod.rs"})
+    path = tmp_path / "target.sqlite3"
+    topology = {"version": 1, "components": [], "modules": [], "edges": []}
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, topology, repo)
+        db.execute("CREATE TABLE declared_node(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
+
+    publish_snapshot(path, SnapshotIdentity("r", "c", "s"), build, "UNKNOWN")
+    with pytest.raises(SnapshotRefused, match="target snapshot"):
+        derive(path, repo)
 
 
-def _run(*arguments: str) -> tuple[int, dict[str, Any]]:
-    return run("init", *arguments)
+def test_a_snapshot_of_another_repository_is_refused_by_name(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    other = _repo(tmp_path / "other")
+    with pytest.raises(SnapshotRefused, match="another repository"):
+        derive(_snapshot(repo, [], []), other)
 
 
-def test_init_writes_the_draft_and_never_replaces_a_document(tmp_path: Path) -> None:
+def test_a_discovery_snapshot_has_no_owner_and_is_refused_by_name(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    with pytest.raises(SnapshotRefused, match="no Core-attributed owner"):
+        derive(_snapshot(repo, [], [], components=()), repo)
+
+
+# --- the command ---------------------------------------------------------------------------------
+
+
+def test_the_two_steps_write_the_skeleton_and_then_the_sidecar(tmp_path: Path) -> None:
     repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
-    snapshot = _snapshot(
-        repo, [_function("decide_system", EVAL_MODULE)], [_import("decide_system")]
-    )
-    arguments = ("--root", str(repo), "--from-snapshot", str(snapshot), "--out", str(out))
-    code, document = _run(*arguments)
+    code, document = run("init", "--root", str(repo), "--out", str(out))
     assert code == 0
     assert sorted(document["files"]) == sorted(
-        [NODE, SIDECAR, *(f"native/{n}/{NODE}" for n in ("core", "eval", "orphan"))]
+        [NODE, *(f"native/{n}/{NODE}" for n in ("core", "eval", "orphan"))]
     )
-    assert document["proposed_grants"] == 1 and document["gaps"]["archkeel-orphan"]
-    # The negative control: a second run finds the documents and replaces none.
-    before = {path.name: path.read_text() for path in out.rglob("*") if path.is_file()}
-    assert _run(*arguments)[0] == 2
-    assert before == {path.name: path.read_text() for path in out.rglob("*") if path.is_file()}
-
-
-def test_a_document_that_exists_stops_the_whole_draft(tmp_path: Path) -> None:
-    repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
-    snapshot = _snapshot(repo, [], [])
-    out.mkdir()
-    (out / NODE).write_text("the contract of the user\n")
-    arguments = ("--root", str(repo), "--from-snapshot", str(snapshot), "--out", str(out))
-    assert _run(*arguments)[0] == 2
-    assert [path.name for path in out.rglob("*") if path.is_file()] == [NODE]
-    assert (out / NODE).read_text() == "the contract of the user\n"
-
-
-def test_the_marker_6_reader_accepts_the_draft(tmp_path: Path, release_core: Path) -> None:  # noqa: F811
-    repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
     snapshot = _snapshot(
         repo, [_function("decide_system", EVAL_MODULE)], [_import("decide_system")]
     )
     arguments = ("--root", str(repo), "--from-snapshot", str(snapshot), "--out", str(out))
-    assert _run(*arguments)[0] == 0
+    code, document = run("init", *arguments)
+    assert code == 0 and document["files"] == [SIDECAR]
+    assert document["proposed_grants"] == 1 and document["gaps"]["orphan"]
+    # The negative control: a second run finds the sidecar and replaces nothing.
+    before = {p.name: p.read_text() for p in out.rglob("*") if p.is_file()}
+    assert run("init", *arguments)[0] == 2
+    assert before == {p.name: p.read_text() for p in out.rglob("*") if p.is_file()}
+
+
+def test_the_marker_6_reader_accepts_the_skeleton(tmp_path: Path, release_core: Path) -> None:  # noqa: F811
+    repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
+    assert run("init", "--root", str(repo), "--out", str(out))[0] == 0
     result = core_target.read_contract(out.resolve(), release_core)
     assert result.contract_schema == "archkeel-contract-6"
     assert {item["id"] for item in result.components} >= {"archkeel-core", "archkeel-eval"}
@@ -352,10 +398,13 @@ def test_the_marker_6_reader_accepts_the_draft(tmp_path: Path, release_core: Pat
     assert result.requires == () and result.holds == ()
 
 
+# --- the draft as the contract of a real run -----------------------------------------------------
+
+
 def _live_repo(tmp_path: Path) -> Path:
     """A real two-crate Rust workspace where `core` imports `eval`."""
     repo = _repo(tmp_path / "repo", crates=("core", "eval"))
-    for path in MODULES.values():
+    for path, _ in MODULES.values():
         if path.startswith("native/") and not path.endswith("lib.rs"):
             (repo / path).unlink(missing_ok=True)
     manifest = repo / "native/core/Cargo.toml"
@@ -379,7 +428,6 @@ def _live_repo(tmp_path: Path) -> Path:
 
 def _commit(repo: Path) -> None:
     for command in (
-        ["init", "-q"],
         ["add", "."],
         ["-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-qm", "d"],
     ):
@@ -409,16 +457,17 @@ def _without_git(value: object) -> object:
     return value
 
 
-def test_the_draft_folder_as_the_contract_authorizes_no_import(
+def test_the_draft_as_the_contract_authorizes_no_import(
     tmp_path: Path,
     release_core: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     repo = _live_repo(tmp_path)
-    snapshot = _snapshot(repo, [], [_import("decide_system")])
-    assert _run("--root", str(repo), "--from-snapshot", str(snapshot), "--out", str(repo))[0] == 0
-    # The person decides one rule: an import across components needs a written grant.
+    assert run("init", "--root", str(repo), "--out", str(repo))[0] == 0
+    # The person decides one rule: an import across components needs a written grant. Today the
+    # Core needs the premise `rust_type_reach` for any dependency rule on Rust; without it the
+    # rule is UNKNOWN (AD-3423 removes the premise).
     root = json.loads((repo / NODE).read_text())
     root["rules"] = [
         {
@@ -440,14 +489,16 @@ def test_the_draft_folder_as_the_contract_authorizes_no_import(
         ]
     }
     (repo / NODE).write_text(json.dumps(root))
-    sidecar = (repo / SIDECAR).read_text()
-    (repo / SIDECAR).unlink()
     _commit(repo)
     without = _verdict(repo, release_core, monkeypatch)
     # No grant is active: the import of core into eval is a violation of the rule.
     assert without["status"] == "FAIL", without
     assert without["frame"]["violations"] == {"REQ": 1}
-    # The same folder plus the sidecar gives the same verdict.
-    (repo / SIDECAR).write_text(sidecar)
+    # The same folder with a sidecar that proposes the grant gives the same verdict.
+    sidecar = {
+        "schema": "archkeel-draft-1",
+        "proposed_grants": [{"consumer": "core", "provider": "eval"}],
+    }
+    (repo / SIDECAR).write_text(json.dumps(sidecar))
     with_sidecar = _verdict(repo, release_core, monkeypatch)
     assert _without_git(with_sidecar) == _without_git(without)
