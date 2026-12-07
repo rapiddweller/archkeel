@@ -98,12 +98,12 @@ def test_a_path_is_a_door_of_the_item_that_its_last_segment_binds(
     assert statuses(result)["NO-PROFILE"] == expected, result["frame"]["explained"]
 
 
-# OPEN gap (found in the type-port family): a unit struct used as a value through a facade port is
-# bound statically by rustc, so `Y == Y` through `use crate::b::Y as Alias`, `use crate::b::Y` or
-# the full path should be a resolved door (the port `b:Y` covers it: PASS). Today the compiler gives no
-# binding for the written entry `Y` (`missing_compiler_binding`), and the rule holds UNKNOWN. The
-# rename is not the cause: the plain and the full-path forms hold the same. The gap must never read
-# PASS, so this pins the hold; the day it is bound, flip these three to PASS.
+# OPEN gap (found in the type-port family). rustc binds a unit struct value through a facade port
+# statically, so `Y == Y` through `use crate::b::Y as Alias`, `use crate::b::Y` or the full path
+# should be a resolved door that the port `b:Y` covers (PASS). Today the compiler gives no binding
+# for the written entry `Y` (`missing_compiler_binding`) and the rule holds UNKNOWN. The rename is
+# not the cause: the plain and the full-path forms hold the same. A gap must never read PASS, so
+# this pins the hold. The day the entry is bound, flip these three to PASS.
 RENAMED = {
     "renamed use": "use crate::b::Y as Alias;\npub fn same() -> bool { Alias == Alias }\n",
     "plain use": "use crate::b::Y;\npub fn same() -> bool { Y == Y }\n",
