@@ -1,5 +1,5 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "shop",
   "responsibilities": [
     "Sell orders."
@@ -8,7 +8,10 @@
   "requires": [
     {
       "component": "billing",
-      "rationale": "Charge orders."
+      "rationale": "Charge orders.",
+      "through": [
+        "api.charge"
+      ]
     }
   ],
   "declarations": {
@@ -88,8 +91,12 @@
           "parent_id": "thing",
           "presence": "planned",
           "annotation": null,
-          "responsibilities": ["Hold an unknown value."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Hold an unknown value."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "public-attribute",
@@ -99,9 +106,15 @@
           "parent_id": "thing",
           "presence": "planned",
           "annotation": "str",
-          "visibility": {"kind": "public"},
-          "responsibilities": ["Name a thing."],
-          "provenance": ["design.md"]
+          "visibility": {
+            "kind": "public"
+          },
+          "responsibilities": [
+            "Name a thing."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "null-visibility-attribute",
@@ -111,8 +124,12 @@
           "parent_id": "thing",
           "presence": "planned",
           "annotation": "str",
-          "responsibilities": ["Keep visibility unknown."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Keep visibility unknown."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "missing-visibility-attribute",
@@ -122,8 +139,12 @@
           "parent_id": "thing",
           "presence": "planned",
           "annotation": "str",
-          "responsibilities": ["Keep visibility undeclared."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Keep visibility undeclared."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "gateway",
@@ -176,8 +197,12 @@
           "qualified_name": "shop.audit",
           "language": "python",
           "presence": "planned",
-          "responsibilities": ["Audit an order."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Audit an order."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "missing",
@@ -201,11 +226,22 @@
           "parent_id": "gateway",
           "presence": "planned",
           "signature": {
-            "parameters": [{"name": "item", "kind": "positional", "default": null, "default_known": false}],
+            "parameters": [
+              {
+                "name": "item",
+                "kind": "positional",
+                "default": null,
+                "default_known": false
+              }
+            ],
             "returns": null
           },
-          "responsibilities": ["Inspect an order."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Inspect an order."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "missing-return",
@@ -214,9 +250,15 @@
           "language": "python",
           "parent_id": "gateway",
           "presence": "planned",
-          "signature": {"parameters": []},
-          "responsibilities": ["Mark a missing return."],
-          "provenance": ["design.md"]
+          "signature": {
+            "parameters": []
+          },
+          "responsibilities": [
+            "Mark a missing return."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "null-signature",
@@ -226,8 +268,12 @@
           "parent_id": "gateway",
           "presence": "planned",
           "signature": null,
-          "responsibilities": ["Mark an optional method."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Mark an optional method."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "color",
@@ -235,8 +281,12 @@
           "qualified_name": "shop.Color",
           "language": "python",
           "presence": "planned",
-          "responsibilities": ["Name a color."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Name a color."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "color-red",
@@ -245,8 +295,12 @@
           "language": "python",
           "parent_id": "color",
           "presence": "planned",
-          "responsibilities": ["Represent red."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Represent red."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "color-blue",
@@ -255,8 +309,12 @@
           "language": "python",
           "parent_id": "color",
           "presence": "planned",
-          "responsibilities": ["Represent blue."],
-          "provenance": ["design.md"]
+          "responsibilities": [
+            "Represent blue."
+          ],
+          "provenance": [
+            "design.md"
+          ]
         }
       ],
       "relationships": [
@@ -274,7 +332,9 @@
           "kind": "calls",
           "source_id": "submit",
           "target_id": "audit",
-          "provenance": ["design.md"]
+          "provenance": [
+            "design.md"
+          ]
         },
         {
           "id": "realization",
@@ -290,7 +350,9 @@
           "kind": "references",
           "source_id": "thing",
           "target_id": "gateway",
-          "provenance": ["design.md"]
+          "provenance": [
+            "design.md"
+          ]
         }
       ],
       "scopes": [

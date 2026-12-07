@@ -184,7 +184,8 @@ fn unknown_reference_and_self_dependency_report_the_source_path() {
     let mut repo = shop();
     for id in ["unknown", "catalog"] {
         let mut catalog = node("catalog");
-        catalog["requires"] = json!([{"component": id, "rationale": "Call the target.", "through": []}]);
+        catalog["requires"] =
+            json!([{"component": id, "rationale": "Call the target.", "through": []}]);
         repo.add("a-catalog", catalog);
         let path = "a-catalog/.archkeel.json".to_owned();
         // Marker-6 closes the grants against the providers (SM2) before the tree checks the references.

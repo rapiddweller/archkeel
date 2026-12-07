@@ -1,7 +1,9 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "system",
-  "responsibilities": ["Own the planned system."],
+  "responsibilities": [
+    "Own the planned system."
+  ],
   "forbidden_responsibilities": [],
-  "planned": []
+  "lifecycle": "planned"
 }

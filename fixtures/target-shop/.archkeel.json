@@ -1,14 +1,41 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "app",
   "decided_by": "architect",
-  "responsibilities": ["Coordinate shop orders."],
-  "forbidden_responsibilities": ["Store orders directly."],
+  "responsibilities": [
+    "Coordinate shop orders."
+  ],
+  "forbidden_responsibilities": [
+    "Store orders directly."
+  ],
   "layer": "Core",
-  "public": ["shop.app:place_order"],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "place_order",
+          "binding": "shop.app:place_order"
+        }
+      ]
+    }
+  ],
   "requires": [
-    {"component": "model", "rationale": "Use the order model.", "decided_by": "architect"},
-    {"component": "store", "rationale": "Save orders."}
+    {
+      "component": "model",
+      "rationale": "Use the order model.",
+      "through": [
+        "api.Order"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "component": "store",
+      "rationale": "Save orders.",
+      "through": [
+        "api.save"
+      ]
+    }
   ],
   "rules": [
     {
@@ -16,8 +43,14 @@
       "id": "shop-layers",
       "rationale": "Keep the dependency direction.",
       "decided_by": "architect",
-      "provenance": ["design.md"],
-      "layers": ["Edge", "Adapters", "Core"]
+      "provenance": [
+        "design.md"
+      ],
+      "layers": [
+        "Edge",
+        "Adapters",
+        "Core"
+      ]
     }
   ]
 }

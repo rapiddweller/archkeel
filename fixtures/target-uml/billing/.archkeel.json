@@ -1,8 +1,19 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "billing",
   "responsibilities": [
     "Charge orders."
   ],
-  "forbidden_responsibilities": []
+  "forbidden_responsibilities": [],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "charge",
+          "binding": "shop.billing:charge"
+        }
+      ]
+    }
+  ]
 }

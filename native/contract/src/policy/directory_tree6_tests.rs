@@ -141,7 +141,10 @@ fn m0_limit_an_operation_without_a_binding_cannot_be_granted() {
 fn a_marker_5_node_in_a_marker_6_tree_is_refused() {
     let flat = json!({"schema": "archkeel-contract-5", "id": "eval", "responsibilities": ["Own it."], "forbidden_responsibilities": []});
     let text = refusal(node("core"), &[("eval", flat)]);
-    assert!(text.contains("archkeel-contract-5") || text.contains("schema"), "{text}");
+    assert!(
+        text.contains("archkeel-contract-5") || text.contains("schema"),
+        "{text}"
+    );
 }
 
 #[test]

@@ -22,10 +22,10 @@ use crate::model::{
     Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Requirement, Selector,
 };
 use crate::model_declarations::Declarations;
-use crate::rule::Rule;
 use crate::node6::{self, DataType, Grant, Interface};
 use crate::node6_parse::Node6;
 use crate::node6_semantic::{parts, Parts};
+use crate::rule::Rule;
 use crate::scan_scope::ScanScope;
 
 /// What the M0 bridge does with one field of the marker-6 types.

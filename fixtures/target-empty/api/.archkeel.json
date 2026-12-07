@@ -1,7 +1,20 @@
 {
-  "schema": "archkeel-contract-5",
+  "schema": "archkeel-contract-6",
   "id": "api",
-  "responsibilities": ["Accept requests."],
+  "responsibilities": [
+    "Accept requests."
+  ],
   "forbidden_responsibilities": [],
-  "planned": ["system.api:serve"]
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "serve",
+          "binding": "system.api:serve"
+        }
+      ]
+    }
+  ],
+  "lifecycle": "planned"
 }
