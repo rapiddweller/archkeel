@@ -334,6 +334,12 @@ fn decide(
                     .flat_map(|tree| tree.mounts())
                     .map(|mount| (mount.path().clone(), mount.digest().as_text().to_owned())),
             )
+            .chain(
+                tree.node_files
+                    .iter()
+                    .filter(|(file, _)| file != path)
+                    .cloned(),
+            )
             .chain(documents.bound())
             .collect();
     let collector = scanned.collector();
