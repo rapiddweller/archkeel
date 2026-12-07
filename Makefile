@@ -146,7 +146,7 @@ native-deny:
 		{ echo "native-check needs cargo-deny $(CARGO_DENY_VERSION): run make native-tools"; exit 2; }
 	cd native && cargo deny --locked check
 
-# AD-1047: the compiler type-reach facts (`[scan] rust_type_reach`) need the pinned channel with the
+# AD-1047: the compiler type-reach facts (the contract needs them and the operator allows the build) need the pinned channel with the
 # components of tools/rustc-facts/rust-toolchain.toml: `rustc-dev` for the driver and `llvm-tools`, which
 # holds the libLLVM that the driver links (without it the link fails). They add about 160 MB, so only the
 # jobs that run the self-check of native/ install them; the wheel jobs do not. Each `rustup toolchain

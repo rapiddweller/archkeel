@@ -11,7 +11,7 @@ use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
-use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal, RefusalCause, PREMISE};
+use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal, RefusalCause};
 use archkeel_rust_collector::WorkspaceMembers;
 use std::path::PathBuf;
 
@@ -60,38 +60,32 @@ pub(crate) struct RustInputs {
     single_workspace: bool,
 }
 
+/// The one plan of a Rust scan. The contract decides which evidence the scan needs; the operator decides
+/// only whether the compiler may run (AD-3426).
 pub(crate) struct RustPlan {
+    /// The operator allows the compiler to run.
     build: bool,
-    legacy: bool,
+    /// The rules of the contract need compiler facts.
+    needed: bool,
     written: bool,
 }
 
 impl RustPlan {
-    pub(crate) fn new(legacy: bool) -> Self {
+    pub(crate) fn new() -> Self {
         let build = build_allowed();
         Self {
             build,
-            legacy,
+            needed: false,
             // Discovery has no contract to request the compiler positions.
             written: build,
         }
     }
 
-    pub(crate) fn bind(&mut self, premise: bool, requirements: &[String]) -> Result<(), String> {
-        if !self.build && !self.legacy && !requirements.is_empty() {
-            return Err(format!(
-                "Rust door rules need compiler facts. This scan does not configure compiler facts \
-                 and the operator has not allowed builds. Configure compiler facts, allow builds \
-                 (ARCHKEEL_ALLOW_BUILD=1), or remove these rules: {}",
-                requirements.join(", ")
-            ));
-        }
-        self.written = if self.legacy {
-            premise
-        } else {
-            !requirements.is_empty()
-        };
-        Ok(())
+    /// Bind the compiler requirements that the rules of the contract derive. Without the permission to
+    /// build, the rules that need them stay UNKNOWN with the typed cause `OperatorNotAllowed`.
+    pub(crate) fn bind(&mut self, requirements: &[String]) {
+        self.needed = !requirements.is_empty();
+        self.written = self.needed;
     }
 
     pub(crate) fn prepare(
@@ -102,7 +96,7 @@ impl RustPlan {
     ) -> RustInputs {
         let tools = rustc_facts::FactsTools::system();
         let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
-        let receipts = (self.legacy || self.build).then(|| {
+        let receipts = (self.needed || self.build).then(|| {
             prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, &mut metadata)
                 .unwrap_or_else(|failure| ScanReceipts {
                     directory: None,
@@ -217,7 +211,6 @@ fn prepare_compiler_receipts(
         .map(|r| root.path().join(r).join("Cargo.toml"))
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let missing = plan.legacy && !plan.written;
     let written_excludes_tests = plan.written.then_some(exclude_tests);
     let (receipts, check_refusal) = if plan.build {
         let produced = rustc_facts::produce_for_scan(
@@ -233,15 +226,7 @@ fn prepare_compiler_receipts(
             Ok((made, failure)) => (Some(made), failure),
             Err(cause) => (None, Some(cause)),
         };
-        let refusal = missing
-            .then(|| {
-                FactsRefusal::new(
-                    RefusalCause::MissingPremise,
-                    format!("the contract does not declare the premise {PREMISE}"),
-                )
-            })
-            .or_else(|| failure.map(|cause| cause.refusal()));
-        (receipts, refusal)
+        (receipts, failure.map(|cause| cause.refusal()))
     } else {
         (
             None,

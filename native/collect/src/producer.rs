@@ -24,17 +24,16 @@ pub(crate) struct Plan {
 impl Plan {
     pub(crate) fn new(config: &Config) -> Self {
         Self {
-            rust: (config.profile == Profile::Rust).then(|| RustPlan::new(config.rust_type_reach)),
+            rust: (config.profile == Profile::Rust).then(|| RustPlan::new()),
             typescript: (config.profile == Profile::TypeScript && config.typescript_declarations)
                 .then(|| Ask::new(&config.tsconfig)),
         }
     }
 
-    pub(crate) fn bind(&mut self, premise: bool, requirements: &[String]) -> Result<(), String> {
+    pub(crate) fn bind(&mut self, requirements: &[String]) {
         if let Some(plan) = &mut self.rust {
-            plan.bind(premise, requirements)?;
+            plan.bind(requirements);
         }
-        Ok(())
     }
 
     pub(crate) fn prepare(self, root: &Root, config: &Config) -> Ready {

@@ -99,9 +99,9 @@ def repository(
 
     `binary` is the core that decides the fixture (the `core_binary` fixture). The marked graph
     draws the `requires` edges, or the edges of `drawn` when the observed edges differ (AD-466).
-    `type_reach` turns the compiler type-reach facts on (AD-1047); `None` reads
-    `ARCHKEEL_TEST_TYPE_REACH`. The contract then declares the premise `rust_type_reach`, unless
-    `premise` is false. `declared` writes the declaration without the flag: a wish, no evidence.
+    `type_reach` declares the premise `rust_type_reach` in the contract, unless `premise` is false; `None`
+    reads `ARCHKEEL_TEST_TYPE_REACH`. The facts do not depend on it: the rules derive the compiler need and the
+    run allows the build (AD-3426). `declared` writes the declaration alone: a wish, no authorization.
     """
     reach = bool(os.environ.get("ARCHKEEL_TEST_TYPE_REACH")) if type_reach is None else type_reach
     assert binary.is_file(), binary
@@ -153,9 +153,7 @@ def repository(
         'language = "rust"\n'
         'roots = ["crates"]\n'
         'namespace = "native"\n'
-        'contract = "architecture-contract.json"\n' + ("rust_type_reach = true\n" if reach else "")
-        # AD-1047: `ARCHKEEL_TEST_TYPE_REACH=1` runs each fixture with the compiler type-reach
-        # facts, so a plant that must never PASS proves that the filter keeps its real edge.
+        'contract = "architecture-contract.json"\n'
     )
     # The producer runs `cargo check --locked`; the resolve graph (#2105) needs a lock file too.
     # Cargo never writes one into the scanned repository. No lock: no facts, no graph, UNKNOWN.

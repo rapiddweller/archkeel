@@ -39,7 +39,7 @@ FAILING = (
 )
 SCAN = (
     '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
-    'contract = "{}"\nrust_type_reach = true\n'
+    'contract = "{}"\n'
 )
 
 

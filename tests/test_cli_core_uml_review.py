@@ -33,7 +33,7 @@ DART = (
 )
 RUST = (
     '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "ws"\n'
-    'contract = "architecture-contract.json"\nrust_type_reach = true\n'
+    'contract = "architecture-contract.json"\n'
 )
 TS_FILES = {
     "tsconfig.json": '{"compilerOptions": {"strict": true}}\n',
