@@ -151,6 +151,23 @@ fn separates_signature_text_from_type_resolution() {
         "generic_parameter"
     );
 
+    // The driver states a form that it does not carry (a const argument, a bound constraint, a
+    // higher-ranked or outlives bound) as `unsupported_form` for the WHOLE type. This row is read
+    // here and nowhere else: the signature is never `complete`. No rule of Model or Eval reads a
+    // signature shape (signature conformity is held, S8), so the row has no effect on a verdict.
+    let unsupported = json!({"binding": "unproven", "cause": "unsupported_form"});
+    callable.parameters = vec![parameter(
+        "items",
+        Some("impl Iterator<Item: Into<u8>>"),
+        Some(named("impl Iterator<Item: Into<u8>>", unsupported)),
+    )];
+    let published = published_symbol(SymbolFact::Function(callable.clone()));
+    assert_eq!(published["type_resolution"], "partial");
+    assert_eq!(
+        published["parameters"][0]["shape"]["binding"]["cause"],
+        "unsupported_form"
+    );
+
     let defined = json!({"binding": "imported", "target": "alloc::string::String"});
     callable.parameters = vec![parameter(
         "value",

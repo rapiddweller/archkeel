@@ -434,3 +434,82 @@ fn rewording_a_compiler_refusal_leaves_every_gap_id_unchanged() {
     assert_ne!(first.facts.coverage.gaps, second.facts.coverage.gaps);
     assert_eq!(ids(&first), ids(&second));
 }
+
+/// A form that the driver does not state (`unsupported_form`, `closed list` of the driver) reaches
+/// the reply as an unproven shape: it links no definition, and the claim check accepts it as a claim
+/// of nothing. A link that no published definition backs is refused (the claim check fails closed).
+#[test]
+fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
+    use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
+    use archkeel_facts::{Section, SymbolFact};
+    use serde_json::json;
+
+    let source = "pub fn forms(a: impl Iterator<Item: Into<u8>>, b: Vec<[u8; 3]>) {}\n";
+    let unsupported = json!({"binding": "unproven", "cause": "unsupported_form"});
+    let named = |text, binding| json!({"text": text, "binding": binding});
+    let receipt = |column, shape| json!({"k":"signature_type", "module":"app", "at":[APP_FILE,1,column], "type":shape});
+    let mut records: Vec<_> = [
+        receipt(
+            16,
+            named("impl Iterator<Item: Into<u8>>", unsupported.clone()),
+        ),
+        receipt(
+            50,
+            json!({
+                "text": "Vec<[u8; 3]>",
+                "head": named("Vec", json!({"binding":"imported", "target":"alloc::vec::Vec"})),
+                "args": [named("[u8; 3]", unsupported)],
+            }),
+        ),
+    ]
+    .iter()
+    .map(serde_json::Value::to_string)
+    .collect();
+    records.insert(0, BINDING.to_owned());
+    let mut reply = typed_source(reach("app", APP_FILE, &records.join("\n")), source);
+    crate::claims::check(&reply.facts, None).unwrap();
+    let rows = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find_map(|section| match section {
+            Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    let call = rows
+        .iter_mut()
+        .find_map(|row| match &mut row.data {
+            SymbolFact::Function(call) if call.name == "forms" => Some(call),
+            _ => None,
+        })
+        .unwrap();
+    let cause = |shape: &Option<TypeShape>| match shape {
+        Some(TypeShape::Named {
+            binding: Binding::Unproven { cause },
+            ..
+        }) => Some(*cause),
+        _ => None,
+    };
+    assert_eq!(
+        cause(&call.parameters[0].shape),
+        Some(Unproven::UnsupportedForm)
+    );
+    assert!(matches!(
+        &call.parameters[1].shape,
+        Some(TypeShape::Applied { head, args, .. })
+            if matches!(head.as_ref(), TypeShape::Named { binding: Binding::Imported { .. }, .. })
+                && cause(&args.first().cloned()) == Some(Unproven::UnsupportedForm)
+    ));
+    // A guessed link on the unsupported form is a claim that no definition backs: refused.
+    call.parameters[0].shape = Some(TypeShape::Named {
+        text: "impl Iterator<Item: Into<u8>>".to_owned(),
+        binding: Binding::Defined {
+            target: "ns.app.Guess".to_owned(),
+            definition_id: Some(archkeel_facts::ids::FactId::new("RSDEF-guess")),
+        },
+    });
+    assert!(crate::claims::check(&reply.facts, None)
+        .unwrap_err()
+        .contains("invalid Rust signature claim"));
+}
