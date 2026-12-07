@@ -1,0 +1,715 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "telemetry",
+  "responsibilities": [
+    "telemetry"
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "_get_request_telemetry",
+          "binding": "fastapi.telemetry._api:_get_request_telemetry"
+        },
+        {
+          "name": "fastapi_telemetry__api__get_telemetry_data",
+          "binding": "fastapi.telemetry._api:get_telemetry_data"
+        },
+        {
+          "name": "_validation_failed",
+          "binding": "fastapi.telemetry._api:_validation_failed"
+        },
+        {
+          "name": "_exception_type",
+          "binding": "fastapi.telemetry._api:_exception_type"
+        },
+        {
+          "name": "_normal_websocket_disconnect",
+          "binding": "fastapi.telemetry._api:_normal_websocket_disconnect"
+        },
+        {
+          "name": "_operation",
+          "binding": "fastapi.telemetry._api:_operation"
+        },
+        {
+          "name": "_traced_operation",
+          "binding": "fastapi.telemetry._api:_traced_operation"
+        },
+        {
+          "name": "_run_sync_endpoint",
+          "binding": "fastapi.telemetry._api:_run_sync_endpoint"
+        },
+        {
+          "name": "_route_selected",
+          "binding": "fastapi.telemetry._api:_route_selected"
+        },
+        {
+          "name": "_unconfigured",
+          "binding": "fastapi.telemetry._api:_unconfigured"
+        },
+        {
+          "name": "_legacy_otel",
+          "binding": "fastapi.telemetry._asgi:_legacy_otel"
+        },
+        {
+          "name": "_exception",
+          "binding": "fastapi.telemetry._asgi:_exception"
+        },
+        {
+          "name": "_server_attributes",
+          "binding": "fastapi.telemetry._asgi:_server_attributes"
+        },
+        {
+          "name": "_flush",
+          "binding": "fastapi.telemetry._runtime:_flush"
+        },
+        {
+          "name": "_shutdown",
+          "binding": "fastapi.telemetry._runtime:_shutdown"
+        },
+        {
+          "name": "_export_endpoint",
+          "binding": "fastapi.telemetry._runtime:_export_endpoint"
+        },
+        {
+          "name": "_registration_provider",
+          "binding": "fastapi.telemetry._runtime:_registration_provider"
+        },
+        {
+          "name": "_configure_from_environment",
+          "binding": "fastapi.telemetry._runtime:_configure_from_environment"
+        },
+        {
+          "name": "lifespan",
+          "binding": "fastapi.telemetry._runtime:lifespan"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "fastapi_telemetry__api__TelemetryConfig",
+      "binding": "fastapi.telemetry._api:TelemetryConfig"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_telemetry__api__TelemetryData",
+      "binding": "fastapi.telemetry._api:TelemetryData"
+    },
+    {
+      "kind": "opaque",
+      "name": "_RequestTelemetry",
+      "binding": "fastapi.telemetry._api:_RequestTelemetry"
+    },
+    {
+      "kind": "opaque",
+      "name": "_HeadersGetter",
+      "binding": "fastapi.telemetry._asgi:_HeadersGetter"
+    },
+    {
+      "kind": "opaque",
+      "name": "ExceptionTelemetryMiddleware",
+      "binding": "fastapi.telemetry._asgi:ExceptionTelemetryMiddleware"
+    },
+    {
+      "kind": "opaque",
+      "name": "NativeTelemetry",
+      "binding": "fastapi.telemetry._asgi:NativeTelemetry"
+    }
+  ],
+  "modules": [
+    "fastapi.telemetry",
+    "fastapi.telemetry._api",
+    "fastapi.telemetry._asgi",
+    "fastapi.telemetry._runtime"
+  ],
+  "constants": [
+    {
+      "name": "TelemetryConfig",
+      "type": "object",
+      "binding": "fastapi.telemetry:TelemetryConfig"
+    },
+    {
+      "name": "TelemetryData",
+      "type": "object",
+      "binding": "fastapi.telemetry:TelemetryData"
+    },
+    {
+      "name": "get_telemetry_data",
+      "type": "object",
+      "binding": "fastapi.telemetry:get_telemetry_data"
+    },
+    {
+      "name": "Callable",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Callable"
+    },
+    {
+      "name": "Iterator",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Iterator"
+    },
+    {
+      "name": "MutableMapping",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:MutableMapping"
+    },
+    {
+      "name": "Sequence",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Sequence"
+    },
+    {
+      "name": "AbstractContextManager",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:AbstractContextManager"
+    },
+    {
+      "name": "contextmanager",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:contextmanager"
+    },
+    {
+      "name": "nullcontext",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:nullcontext"
+    },
+    {
+      "name": "dataclass",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:dataclass"
+    },
+    {
+      "name": "field",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:field"
+    },
+    {
+      "name": "time_ns",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:time_ns"
+    },
+    {
+      "name": "Annotated",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Annotated"
+    },
+    {
+      "name": "Any",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Any"
+    },
+    {
+      "name": "Doc",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Doc"
+    },
+    {
+      "name": "RequestValidationError",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:RequestValidationError"
+    },
+    {
+      "name": "WebSocketRequestValidationError",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:WebSocketRequestValidationError"
+    },
+    {
+      "name": "otel_context",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:otel_context"
+    },
+    {
+      "name": "Logger",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Logger"
+    },
+    {
+      "name": "LoggerProvider",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:LoggerProvider"
+    },
+    {
+      "name": "SeverityNumber",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:SeverityNumber"
+    },
+    {
+      "name": "Context",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Context"
+    },
+    {
+      "name": "MeterProvider",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:MeterProvider"
+    },
+    {
+      "name": "Span",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Span"
+    },
+    {
+      "name": "StatusCode",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:StatusCode"
+    },
+    {
+      "name": "Tracer",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Tracer"
+    },
+    {
+      "name": "TracerProvider",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:TracerProvider"
+    },
+    {
+      "name": "HTTPException",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:HTTPException"
+    },
+    {
+      "name": "WebSocketException",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:WebSocketException"
+    },
+    {
+      "name": "Request",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:Request"
+    },
+    {
+      "name": "WebSocket",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:WebSocket"
+    },
+    {
+      "name": "WebSocketDisconnect",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:WebSocketDisconnect"
+    },
+    {
+      "name": "TypedDict",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:TypedDict"
+    },
+    {
+      "name": "_HTTP_METHODS",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:_HTTP_METHODS"
+    },
+    {
+      "name": "_REQUEST_TELEMETRY_KEY",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:_REQUEST_TELEMETRY_KEY"
+    },
+    {
+      "name": "_NO_OPERATION",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:_NO_OPERATION"
+    },
+    {
+      "name": "_DEFERRED_PROVIDERS",
+      "type": "object",
+      "binding": "fastapi.telemetry._api:_DEFERRED_PROVIDERS"
+    },
+    {
+      "name": "os",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:os"
+    },
+    {
+      "name": "fastapi_telemetry__asgi__nullcontext",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:nullcontext"
+    },
+    {
+      "name": "perf_counter",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:perf_counter"
+    },
+    {
+      "name": "fastapi_telemetry__asgi__time_ns",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:time_ns"
+    },
+    {
+      "name": "fastapi_telemetry__asgi__Any",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Any"
+    },
+    {
+      "name": "parse_qsl",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:parse_qsl"
+    },
+    {
+      "name": "urlencode",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:urlencode"
+    },
+    {
+      "name": "urlsplit",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:urlsplit"
+    },
+    {
+      "name": "__version__",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:__version__"
+    },
+    {
+      "name": "fastapi_telemetry__asgi___HTTP_METHODS",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_HTTP_METHODS"
+    },
+    {
+      "name": "fastapi_telemetry__asgi___REQUEST_TELEMETRY_KEY",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_REQUEST_TELEMETRY_KEY"
+    },
+    {
+      "name": "fastapi_telemetry__asgi__TelemetryConfig",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:TelemetryConfig"
+    },
+    {
+      "name": "fastapi_telemetry__asgi___exception_type",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_exception_type"
+    },
+    {
+      "name": "fastapi_telemetry__asgi___normal_websocket_disconnect",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_normal_websocket_disconnect"
+    },
+    {
+      "name": "fastapi_telemetry__asgi___RequestTelemetry",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_RequestTelemetry"
+    },
+    {
+      "name": "fastapi_telemetry__asgi___unconfigured",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_unconfigured"
+    },
+    {
+      "name": "_logs",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_logs"
+    },
+    {
+      "name": "metrics",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:metrics"
+    },
+    {
+      "name": "propagate",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:propagate"
+    },
+    {
+      "name": "trace",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:trace"
+    },
+    {
+      "name": "fastapi_telemetry__asgi__otel_context",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:otel_context"
+    },
+    {
+      "name": "fastapi_telemetry__asgi__SeverityNumber",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:SeverityNumber"
+    },
+    {
+      "name": "Histogram",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Histogram"
+    },
+    {
+      "name": "UpDownCounter",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:UpDownCounter"
+    },
+    {
+      "name": "Getter",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Getter"
+    },
+    {
+      "name": "SpanKind",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:SpanKind"
+    },
+    {
+      "name": "fastapi_telemetry__asgi__StatusCode",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:StatusCode"
+    },
+    {
+      "name": "Headers",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Headers"
+    },
+    {
+      "name": "ASGIApp",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:ASGIApp"
+    },
+    {
+      "name": "Message",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Message"
+    },
+    {
+      "name": "Receive",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Receive"
+    },
+    {
+      "name": "Scope",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Scope"
+    },
+    {
+      "name": "Send",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:Send"
+    },
+    {
+      "name": "_DURATION_BUCKETS",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_DURATION_BUCKETS"
+    },
+    {
+      "name": "_SCHEMA_URL",
+      "type": "str",
+      "binding": "fastapi.telemetry._asgi:_SCHEMA_URL"
+    },
+    {
+      "name": "_SENSITIVE_QUERY_PARAMETERS",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_SENSITIVE_QUERY_PARAMETERS"
+    },
+    {
+      "name": "_HEADERS_GETTER",
+      "type": "object",
+      "binding": "fastapi.telemetry._asgi:_HEADERS_GETTER"
+    },
+    {
+      "name": "atexit",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:atexit"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__os",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:os"
+    },
+    {
+      "name": "threading",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:threading"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__Callable",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:Callable"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__Any",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:Any"
+    },
+    {
+      "name": "cast",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:cast"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__urlsplit",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:urlsplit"
+    },
+    {
+      "name": "run_sync",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:run_sync"
+    },
+    {
+      "name": "FastAPIError",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:FastAPIError"
+    },
+    {
+      "name": "logger",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:logger"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__TelemetryConfig",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:TelemetryConfig"
+    },
+    {
+      "name": "fastapi_telemetry__runtime___unconfigured",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:_unconfigured"
+    },
+    {
+      "name": "fastapi_telemetry__runtime___logs",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:_logs"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__metrics",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:metrics"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__trace",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:trace"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__ASGIApp",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:ASGIApp"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__Message",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:Message"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__Receive",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:Receive"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__Scope",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:Scope"
+    },
+    {
+      "name": "fastapi_telemetry__runtime__Send",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:Send"
+    },
+    {
+      "name": "_lock",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:_lock"
+    },
+    {
+      "name": "_owned",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:_owned"
+    },
+    {
+      "name": "_configured",
+      "type": "object",
+      "binding": "fastapi.telemetry._runtime:_configured"
+    }
+  ],
+  "requires": [
+    {
+      "component": "comp-api",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api.Body",
+        "api.Cookie",
+        "api.File",
+        "api.Form",
+        "api.Header",
+        "api.Query",
+        "api.Security",
+        "api._asynccontextmanager_with_shielded_exit",
+        "api._build_dependant_with_parameterless_dependencies",
+        "api._build_response_args",
+        "api._check_event_single_line",
+        "api._check_id_valid",
+        "api._check_single_line",
+        "api._contextmanager_with_concurrency_limit",
+        "api._extract_endpoint_context",
+        "api._frontend_dependency_endpoint",
+        "api._frontend_path_specificity",
+        "api._frontend_scope_specificity",
+        "api._get_fastapi_scope",
+        "api._get_resolved_absolute_path",
+        "api._get_scope_effective_route_context",
+        "api._get_scope_included_router",
+        "api._is_frontend_navigation_request",
+        "api._iter_accept_media_types",
+        "api._iter_included_route_candidates",
+        "api._iter_routes_with_context",
+        "api._join_frontend_paths",
+        "api._merge_lifespan_context",
+        "api._normalize_frontend_path",
+        "api._normalize_non_finite_floats",
+        "api._populate_api_route_state",
+        "api._resolve_frontend_check_dir",
+        "api._restore_fastapi_scope_key",
+        "api._split_sse_lines",
+        "api._update_scope",
+        "api._wrap_gen_lifespan_context",
+        "api.contextmanager_in_threadpool",
+        "api.decimal_encoder",
+        "api.deep_dict_update",
+        "api.fastapi_cli__main",
+        "api.fastapi_datastructures__Default",
+        "api.fastapi_exception_handlers__http_exception_handler",
+        "api.fastapi_exception_handlers__request_validation_exception_handler",
+        "api.fastapi_exception_handlers__websocket_request_validation_exception_handler",
+        "api.fastapi_param_functions__Depends",
+        "api.fastapi_param_functions__Path",
+        "api.fastapi_sse__format_sse_event",
+        "api.fastapi_utils__create_model_field",
+        "api.fastapi_utils__generate_unique_id",
+        "api.fastapi_utils__get_value_or_default",
+        "api.fastapi_utils__is_body_allowed_for_status_code",
+        "api.generate_encoders_by_class_tuples",
+        "api.generate_operation_id_for_path",
+        "api.get_path_param_names",
+        "api.get_request_handler",
+        "api.get_websocket_app",
+        "api.isoformat",
+        "api.iter_route_contexts",
+        "api.jsonable_encoder",
+        "api.request_response",
+        "api.run_endpoint_function",
+        "api.serialize_response",
+        "api.websocket_session"
+      ],
+      "modules": [
+        "fastapi.__main__",
+        "fastapi.applications",
+        "fastapi.background",
+        "fastapi.cli",
+        "fastapi.concurrency",
+        "fastapi.datastructures",
+        "fastapi.encoders",
+        "fastapi.exception_handlers",
+        "fastapi.exceptions",
+        "fastapi.logger",
+        "fastapi.param_functions",
+        "fastapi.params",
+        "fastapi.requests",
+        "fastapi.responses",
+        "fastapi.routing",
+        "fastapi.sse",
+        "fastapi.staticfiles",
+        "fastapi.templating",
+        "fastapi.testclient",
+        "fastapi.types",
+        "fastapi.utils",
+        "fastapi.websockets"
+      ]
+    }
+  ]
+}

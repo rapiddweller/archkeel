@@ -177,6 +177,40 @@ def test_the_python_uml_fixture_holds_only_the_sites_that_the_collector_lacks(
     assert (code, envelope["status"]) == (2, "UNKNOWN")
 
 
+def test_the_partial_plant_adds_one_cause_to_the_python_uml_row(tmp_path: Path) -> None:
+    """The plant `READY = auto()` changes the row alone: it adds the absent-symbol cause.
+
+    The unchanged project is UNKNOWN for two causes that no edit can remove (docs/known-limits.md,
+    lines 219-221: the Python collector states no `creates` and no `instance_of` site). The plant
+    adds a third cause, so the row names more undecided assessments after it than before it.
+    """
+
+    def causes(root: Path) -> str:
+        _, envelope = run("validate", "--root", str(root))
+        return str(envelope["frame"]["explained"][PYTHON_ROW])
+
+    root = _copy(tmp_path, "H-uml")
+    before = causes(root)
+    assert (
+        "2 assessments cannot be decided: unresolved creates site, unresolved instance_of" in before
+    )
+    source = root / "demo/core.py"
+    text = source.read_text(encoding="utf-8")
+    source.write_text(
+        text.replace("from enum import Enum\n", "from enum import Enum, auto\n").replace(
+            'READY = "ready"', "READY = auto()"
+        ),
+        encoding="utf-8",
+    )
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    for command in (["add", "-A"], ["commit", "-q", "-m", "plant"]):
+        subprocess.run([*git, *command], cwd=root, check=True, capture_output=True)
+    after = causes(root)
+    assert "4 assessments cannot be decided" in after, after
+    assert "absent symbol" in after and "demo.core.State.READY" in after, after
+    assert "absent symbol" not in before
+
+
 def _symbol(identity: str) -> dict[str, Any]:
     return {
         "id": identity,

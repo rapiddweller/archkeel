@@ -1,0 +1,24 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "comp-presentation",
+  "responsibilities": [
+    "Pages and widgets that show orders."
+  ],
+  "forbidden_responsibilities": [
+    "HTTP, JSON and deciding what an order is."
+  ],
+  "modules": [
+    "shop.presentation.order_page"
+  ],
+  "requires": [
+    {
+      "component": "comp-domain",
+      "rationale": "Widgets render the domain's orders and load them through its repository port.",
+      "through": [],
+      "modules": [
+        "shop.domain.domain",
+        "shop.domain.repository"
+      ]
+    }
+  ]
+}

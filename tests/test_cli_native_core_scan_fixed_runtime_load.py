@@ -10,6 +10,7 @@ import pytest
 from core_support import runtime_status
 from test_cli_native_python_imports import BASE, command, project, rows, verdict
 from test_cli_python_trojan_horse_reach import declaration
+from v6_projects import replace_once
 
 from archkeel.cli import core_only
 from archkeel.cli.core_arguments import Options
@@ -319,11 +320,9 @@ def test_two_parts_qualify_the_fixed_load_before_explaining_it(
     if collision:
         contract["rules"][0]["id"] = collision
     (root / "right.json").write_text(json.dumps(contract))
-    (root / "right.toml").write_text(
-        config.replace("architecture-contract.json", "right.json")
-        .replace('"src"', '"second"')
-        .replace('"app"', '"other"')
-    )
+    right_config = replace_once(config, "architecture-contract.json", "right.json")
+    right_config = replace_once(right_config, '"src"', '"second"')
+    (root / "right.toml").write_text(replace_once(right_config, '"app"', '"other"'))
     parts = [
         {
             "id": name,

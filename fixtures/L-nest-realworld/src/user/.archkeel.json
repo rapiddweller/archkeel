@@ -1,0 +1,41 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "account",
+  "responsibilities": [
+    "Account and authentication: the user controller, service, model and module, and the request middleware and decorator."
+  ],
+  "modules": [
+    "nestjs.realworld.src.user.auth_x2e_middleware_x2e_ts",
+    "nestjs.realworld.src.user.user_x2e_decorator_x2e_ts",
+    "nestjs.realworld.src.user.user_x2e_entity_x2e_ts",
+    "nestjs.realworld.src.user.user_x2e_module_x2e_ts",
+    "nestjs.realworld.src.user.user_x2e_repository_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "composition",
+      "rationale": "Account and authentication directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.config_x2e_ts",
+        "nestjs.realworld.src.entities_x2e_generated_x2e_ts"
+      ]
+    },
+    {
+      "component": "publishing",
+      "rationale": "Account and authentication directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.article.article_x2e_entity_x2e_ts"
+      ]
+    },
+    {
+      "component": "shared",
+      "rationale": "Account and authentication directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.shared.pipes.validation_x2e_pipe_x2e_ts"
+      ]
+    }
+  ]
+}

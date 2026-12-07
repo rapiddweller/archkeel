@@ -2,4 +2,4 @@
 language = "dart"
 roots = ["lib"]
 namespace = "bazel_worker"
-contract = "architecture-contract.json"
+contract = ".archkeel.json"
