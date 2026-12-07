@@ -102,7 +102,8 @@
     "K-python-realworld": {
       "language": "python",
       "runs": [
-      {"name": "K-python-realworld", "section": "violation", "intent": "FAIL", "expect": {"rules": {"WINDOWS-ACCEPTED": "FAIL"}, "windows": {"WINDOWS-ACCEPTED": {"path": "app/db/migrations/env.py", "line": 8}}}, "blocked_by": [], "about": "The pinned FastAPI RealWorld app changes sys.path and uses runtime loading and frame reflection.", "root": "K-python-realworld", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "K-python-realworld", "section": "violation", "intent": "FAIL", "expect": {"rules": {"WINDOWS-ACCEPTED": "FAIL"}, "windows": {"WINDOWS-ACCEPTED": {"path": "app/db/migrations/env.py", "line": 8}}}, "blocked_by": [], "about": "The pinned FastAPI RealWorld app changes sys.path and uses runtime loading and frame reflection.", "root": "K-python-realworld", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "K-python-realworld-plant-models-db", "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "A user model imports the database error module: no grant lets the contracts reach the persistence adapter.", "plant": {"where": "app/models/domain/users.py", "line": "import app.db.errors", "rule": "REQUIRES-COMPLETE", "source": "app.models.domain.users", "target": "app.db.errors", "edits": [{"path": "app/models/domain/users.py", "append": "\nimport app.db.errors\n"}]}, "expect": {"exit_code": 1, "rules": {"REQUIRES-COMPLETE": "FAIL", "WINDOWS-ACCEPTED": "FAIL"}}, "root": "K-python-realworld", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "L-nest-realworld": {
