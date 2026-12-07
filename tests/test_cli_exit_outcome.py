@@ -20,7 +20,7 @@ from test_cli_core_only_scan import command
 from archkeel.cli import core_only
 from archkeel.cli.core_binary import CoreBinaryNotFound
 from archkeel.cli.core_json import CoreError, RequestMismatch
-from tests.test_cli_init import plant
+from tests.plant_project import plant
 
 BROKEN = "export type T = ;\n"
 

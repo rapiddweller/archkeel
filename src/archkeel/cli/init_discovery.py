@@ -41,14 +41,15 @@ from archkeel.explorer_queries import query
 from archkeel.explorer_records import _artifact
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
-from .core_schema import check_node6
+from .core_binary import locate_core
+from .core_contract import run_edit
+from .core_json import CoreError
 from .init_areas import Layout, NothingToDraft
-from .init_draft import Draft, File, _detect, write_missing
+from .init_draft import CONFIG, File, _detect, write_missing
 from .native_scan import tracked_and_unignored, tracked_at
 
 NODE = ".archkeel.json"
 SIDECAR = ".archkeel.draft.json"
-_MARKER = "archkeel-contract-6"
 _OPEN = "TODO"
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
@@ -104,9 +105,11 @@ class Derived:
 
 @dataclass
 class Skeleton:
-    """The intent documents by path, with the layout that they come from."""
+    """What `init` creates: the scan configuration, the root and one component for each crate."""
 
-    nodes: dict[str, dict[str, object]]
+    config: str
+    root_id: str
+    components: list[tuple[str, str]]
     language: str
     namespace: str
 
@@ -131,31 +134,22 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
             "a draft supports a Cargo workspace now; "
             f"the layout is {layout.language}. TypeScript waits for its published facts (#2491)"
         )
-    nodes: dict[str, dict[str, object]] = {
-        NODE: {
-            "schema": _MARKER,
-            "id": layout.namespace.replace("_", "-").lower(),
-            "responsibilities": [_OPEN],
-            "scan": {
-                "language": layout.language,
-                "roots": list(layout.roots),
-                "namespace": layout.namespace,
-            },
-        }
-    }
+    roots = ", ".join(json.dumps(root, ensure_ascii=False) for root in layout.roots)
+    config = (
+        f'[scan]\nlanguage = "{layout.language}"\nnamespace = "{layout.namespace}"\n'
+        f'roots = [{roots}]\ncontract = "{NODE}"\n{layout.extra}'
+    )
+    components: list[tuple[str, str]] = []
     for part, crate in zip(layout.parts, layout.crates, strict=True):
         identifier = part.label.replace("_", "-").lower()
         if not _SLUG.fullmatch(identifier):
             raise NothingToDraft(f"the crate label {part.label!r} is no component id")
-        nodes[f"{crate}/{NODE}"] = _node(identifier)
-    ids = [str(node["id"]) for node in nodes.values()]
+        components.append((crate, identifier))
+    root_id = layout.namespace.replace("_", "-").lower()
+    ids = [root_id, *(identifier for _, identifier in components)]
     if len(set(ids)) != len(ids):
         raise NothingToDraft("two nodes share one id; rename a crate")
-    return Skeleton(nodes, layout.language, layout.namespace)
-
-
-def _node(identifier: str) -> dict[str, object]:
-    return {"schema": _MARKER, "id": identifier, "responsibilities": [_OPEN]}
+    return Skeleton(config, root_id, components, layout.language, layout.namespace)
 
 
 def _object(value: object) -> dict[str, object]:
@@ -357,25 +351,41 @@ def sidecar(derived: Derived) -> dict[str, object]:
     }
 
 
-def _write(out: Path, texts: dict[str, str], language: str, namespace: str) -> list[str]:
-    """Create each file where none exists, all or none: a contract of the user is never replaced."""
-    taken = sorted(path for path in texts if (out / path).exists())
+def create_contract(out: Path, plan: Skeleton) -> list[str]:
+    """Create `archkeel.toml` and the contract through the Core's one writer; replace nothing.
+
+    The writer writes draft intent and authorizes nothing: the review of the revision does.
+    """
+    taken = sorted(name for name in (CONFIG, NODE) if (out / name).exists())
     if taken:
         raise FileExistsError(f"{out} holds {', '.join(taken)} already; init replaces none")
-    plan = Draft(
-        tuple(File(path, text) for path, text in sorted(texts.items())), language, namespace, ()
-    )
-    return write_missing(out, plan)
-
-
-def write_skeleton(out: Path, plan: Skeleton) -> list[str]:
-    """Check each document against the frozen schema, then write the skeleton."""
-    for path, node in plan.nodes.items():
-        check_node6(node, root=path == NODE)
-    texts = {path: json.dumps(node, indent=2) + "\n" for path, node in plan.nodes.items()}
-    return _write(out, texts, plan.language, plan.namespace)
+    binary = locate_core()
+    files = write_missing(out, (File(CONFIG, plan.config),))
+    revision = "none"
+    edits: list[dict[str, object]] = [
+        {"op": "init_contract", "id": plan.root_id, "responsibilities": [_OPEN]},
+        *(
+            {
+                "op": "add_component",
+                "directory": directory,
+                "id": identifier,
+                "responsibilities": [_OPEN],
+            }
+            for directory, identifier in plan.components
+        ),
+    ]
+    for edit in edits:
+        result = run_edit(out, binary, revision, edit)
+        if not result.applied or result.revision is None:
+            hint = "; the files written so far remain: " + ", ".join(files) if files else ""
+            raise CoreError(f"the writer refused {edit['op']}: {result.message}{hint}")
+        revision = result.revision
+        files += result.files
+    return files
 
 
 def write_sidecar(out: Path, derived: Derived) -> list[str]:
     """Write the sidecar into `out`; the skeleton that may be there stays."""
-    return _write(out, {SIDECAR: json.dumps(sidecar(derived), indent=2) + "\n"}, "", "")
+    if (out / SIDECAR).exists():
+        raise FileExistsError(f"{out} holds {SIDECAR} already; init replaces none")
+    return write_missing(out, (File(SIDECAR, json.dumps(sidecar(derived), indent=2) + "\n"),))
