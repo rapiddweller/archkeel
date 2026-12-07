@@ -13,13 +13,11 @@ call to its owner in `m` (AD-2260). This call and a path that writes `m` fail in
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
-from corpus_support import commit_tree
 from rust_repository import component, repository, rule, statuses, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
@@ -91,13 +89,7 @@ def _root(tmp_path: Path, binary: Path, form: str, indirect: bool) -> Path:
         include_type_checking=True,
         **({"indirect": True} if indirect else {}),
     )
-    root = repository(tmp_path / "repo", binary, files, parts, (forbidden,))
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.22.0"
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
-    return root
+    return repository(tmp_path / "repo", binary, files, parts, (forbidden,))
 
 
 def _counter(tmp_path: Path, root: Path) -> str:

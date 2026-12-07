@@ -37,7 +37,10 @@ FAILING = (
         include_type_checking=True,
     ),
 )
-SCAN = '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\ncontract = "{}"\n'
+SCAN = (
+    '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
+    'contract = ".archkeel.json"\n'
+)
 
 
 @pytest.fixture(autouse=True)
@@ -52,20 +55,15 @@ def _system(
     rules: list[Any],
     interfaces: list[Any] | None = None,
 ) -> Path:
-    """A Rust fixture with one configuration and contract for each part, and the system document."""
-    repository(root, core)
-    declarations = json.loads((root / "architecture-contract.json").read_text())["declarations"]
-    components = [component("base", "base_crate"), component("app", "app", ("base",))]
+    """A Rust fixture with one configuration for each part, and the system document.
+
+    A v6 contract is the tree below the repository root, and every part of a system reads that one
+    tree. So the parts share the contract of the first part; a part has no contract of its own.
+    """
+    repository(root, core, rules=next(iter(parts.values())))
     listed = []
-    for name, part_rules in parts.items():
-        contract = {
-            "schema_version": "3.22.0",
-            "components": components,
-            "rules": part_rules,
-            "declarations": declarations,
-        }
-        (root / f"{name}-contract.json").write_text(json.dumps(contract, indent=2))
-        (root / f"{name}.toml").write_text(SCAN.format(f"{name}-contract.json"))
+    for name in parts:
+        (root / f"{name}.toml").write_text(SCAN)
         listed.append(
             {
                 "id": name,
@@ -139,7 +137,8 @@ def test_the_system_status_is_the_status_rule_over_its_parts(
 @pytest.mark.parametrize(
     ("parts", "rules", "more", "cause"),
     [
-        ({"one": PASSING, "two": PASSING}, [], (), "two parts name the rule"),
+        # Both parts read the one tree, so the component id repeats before any rule id can.
+        ({"one": PASSING, "two": PASSING}, [], (), "two parts name the component"),
         ({"one": PASSING}, [{"id": "X"}], (), "a rule between parts"),
     ],
 )
@@ -223,7 +222,8 @@ def test_an_interface_names_two_parts_and_a_schema_file_that_exists(
         (root / "wire.schema.json").write_text("{}")
         commit_tree(root)
         code, result = _validate(root, core_binary)
-        assert code != 0 and result["status"] == "UNKNOWN", result
+        # AD-735: the preflight refusal has no verdict, so its status is null.
+        assert code != 0 and result["status"] is None, result
         assert cause in json.dumps(result), result
 
 

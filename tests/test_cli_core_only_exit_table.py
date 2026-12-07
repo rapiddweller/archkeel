@@ -26,6 +26,12 @@ ENUMS = rule(
 )
 # A config without `language` selects the Python profile.
 DART = '[scan]\nlanguage = "dart"\nroots = ["crates"]\nnamespace = "native"\n'
+
+
+def _without_operations(part: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in part.items() if key != "public"}
+
+
 # name: (changes of the fixture, exit code, status, a text that the result must name)
 TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
     "a proven pass": ({}, 0, "PASS", ""),
@@ -48,8 +54,15 @@ TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
         "(ENUMS-IN-BASE).kind symbol_placement",
     ),
     # AD-468: the core collects Dart; a tree without `pubspec.yaml` is a named gap, never PASS.
+    # The contract holds no symbol-level operation: the core refuses that first for a Dart scan.
     "a Dart scan without a package": (
-        {"config": DART},
+        {
+            "config": DART,
+            "components": (
+                _without_operations(component("base", "base_crate")),
+                component("app", "app", ("base",)),
+            ),
+        },
         2,
         "UNKNOWN",
         "no pubspec.yaml at the snapshot root",

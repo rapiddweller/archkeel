@@ -181,18 +181,18 @@ def test_pair_gaps_that_may_form_a_component_cycle_give_no_pass(
 def test_a_known_edge_from_another_module_of_the_component_closes_the_cycle(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Review of #1017: A = {a}, B = {b, e}; each requires the other. The gap a -> b and the known
-    # edge e -> a close a component cycle, although b itself does not reach a.
+    # Review of #1017: A = {a}, B = {b, b::e}; each requires the other. The gap a -> b and the
+    # known edge b::e -> a close a component cycle, although b itself does not reach a. A v6 node
+    # owns one directory, so the second module of B is a child module of b.
     files = {
-        "lib.rs": LIB + "mod e;\n",
+        "lib.rs": LIB,
         "c.rs": TYPE,
-        "b.rs": IMPL_METHOD["b.rs"],
+        "b.rs": IMPL_METHOD["b.rs"] + "mod e;\n",
         "a.rs": IMPL_METHOD["a.rs"],
-        "e.rs": "pub fn g(s: &crate::c::S) {\n    crate::a::f(s);\n}\n",
+        "b/e.rs": "pub fn g(s: &crate::c::S) {\n    crate::a::f(s);\n}\n",
     }
     base, root, part_a, _, part_c = _modules(("b", "c"), files)
     part_b = component("b", "app.b", ("a", "c"))
-    part_b["packages"] = ["native.app.b", "native.app.e"]
     components = (base, root, part_a, part_b, part_c)
     result = validate(
         repository(tmp_path, core_binary, _sources(files), components=components), capsys

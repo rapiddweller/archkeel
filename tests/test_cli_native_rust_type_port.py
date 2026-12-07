@@ -325,7 +325,7 @@ def test_only_the_library_root_checks_the_reexport_destination(
         assert row["target"] == target
         [site] = [frame["locations"][key] for key in row["evidence"]]
         assert (site["path"], site["line"]) == (
-            ("crates/app/src/lib.rs", 4) if at_root else ("crates/app/src/b.rs", 1)
+            ("crates/app/src/lib.rs", 4) if at_root else ("crates/app/src/b/mod.rs", 1)
         )
 
 
@@ -423,6 +423,8 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
     parts = _facade_parts(("b",))
     parts[2]["requires"][0]["through"] = ["native.app.b:Y"]
     parts[3]["public"] = ["native.app.b:Y"]
+    # `b` re-exports `Y`: its own grant to `d` needs an operation, or the re-export is a violation.
+    parts[4]["public"] = ["native.app.d:Y"]
     root = repository(
         tmp_path / "written",
         release_core,
