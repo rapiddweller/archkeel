@@ -307,6 +307,57 @@ fn cache_sequence_interrupted_run() {
     );
 }
 
+/// The default run of the receipts: whether it is complete, and the names of its units.
+fn default_run(receipts: &CompilerReceipts) -> (bool, Vec<String>) {
+    let run = receipts
+        .analysis
+        .runs
+        .iter()
+        .find(|run| run.run.config == Config::Default)
+        .unwrap();
+    (run.complete, run.run.units.clone())
+}
+
+fn raw_files(base: &Path) -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(base.join("raw"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".jsonl"))
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+/// A removed target leaves an orphan receipt. The code drops it: a cache miss removes `raw`, so the next
+/// run is complete and `raw` holds one receipt for each unit that Cargo reports. The configuration does not
+/// stay UNKNOWN (liveness).
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
+fn cache_sequence_target_removed() {
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let workspace = Workspace::new("target");
+    std::fs::create_dir_all(workspace.dir.join("src/bin")).unwrap();
+    let bin = workspace.dir.join("src/bin/old.rs");
+    std::fs::write(&bin, "fn main() {}\n").unwrap();
+    let (complete, with_bin) = default_run(&workspace.produce(Mode::Verification).unwrap());
+    assert!(complete);
+    assert!(with_bin.len() >= 2, "{with_bin:?}");
+    std::fs::remove_file(&bin).unwrap();
+    let (complete, without_bin) = default_run(&workspace.produce(Mode::Verification).unwrap());
+    assert!(
+        complete,
+        "the removed target left the run incomplete: {without_bin:?}"
+    );
+    assert_eq!(without_bin.len(), with_bin.len() - 1, "{without_bin:?}");
+    let files = raw_files(&workspace.analysis());
+    let mut units: Vec<_> = without_bin
+        .iter()
+        .map(|unit| format!("{unit}.jsonl"))
+        .collect();
+    units.sort_unstable();
+    assert_eq!(files, units, "an orphan receipt stayed in raw");
+}
+
 #[test]
 #[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
 fn cache_sequence_other_root() {

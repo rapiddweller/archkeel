@@ -5,6 +5,7 @@
 //! Validate the persistent compiler analysis receipts before Cargo can reuse them.
 
 use archkeel_facts::identity::sha256_hex;
+use archkeel_facts::indirect_calls::inventory_written;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -162,7 +163,7 @@ enum Operation {
 fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<(String, bool)> {
     let bytes = std::fs::read(path).ok()?;
     let text = std::str::from_utf8(&bytes).ok()?;
-    let (header, rows, decoded) = load(text)?;
+    let (header, _, decoded) = load(text)?;
     if !decoded || header["exclude_test_registrations"] != false {
         return None;
     }
@@ -184,10 +185,7 @@ fn valid_file(path: &Path, job: &Job<'_>, config: &str) -> Option<(String, bool)
     )?;
     // Each unit states in its inventory row whether it wrote the written inventory. A receipt without the
     // statement is not current: no unit can be counted as covered by a guess.
-    let written = rows
-        .first()
-        .filter(|row| row["k"] == "indirect_inventory")
-        .and_then(|row| row["written"].as_bool())?;
+    let written = inventory_written(text)?;
     Some((sha256_hex(&bytes), written))
 }
 

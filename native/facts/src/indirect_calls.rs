@@ -7,6 +7,22 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+/// The first data row of a unit receipt, after the header and the name table (AD-3415 item 5).
+#[derive(Deserialize)]
+#[serde(tag = "k")]
+enum UnitRow {
+    #[serde(rename = "indirect_inventory")]
+    Inventory { written: bool },
+}
+
+/// Whether the unit receipt states that it wrote the written inventory. `None`: the first data row is not the
+/// inventory, or it has no statement. The seal and the reader of the written facts both use this one read.
+#[must_use]
+pub fn inventory_written(text: &str) -> Option<bool> {
+    let UnitRow::Inventory { written } = serde_json::from_str(text.lines().nth(2)?).ok()?;
+    Some(written)
+}
+
 /// What makes a compiler site a runtime window.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,

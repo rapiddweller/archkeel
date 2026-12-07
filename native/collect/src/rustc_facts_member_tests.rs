@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 // Consumer: `rustc_facts_indirect.rs`. Two workspace members `a` and `b` run through the real compiler:
-// the written coverage binds to each unit, and the sites of `cargo check` equal the sites of `cargo build`
-// for code that crosses a member boundary (AD-3415). Run: `make rustc-facts-e2e`.
+// the written coverage binds to each unit, and in this two-member fixture the sites of `cargo check` equal
+// the sites of `cargo build` (the measured case of AD-3415; no wider claim). Run: `make rustc-facts-e2e`.
 
 use super::seal_tests::source_facts;
 use super::{real_tools, FactsTools, REAL};
