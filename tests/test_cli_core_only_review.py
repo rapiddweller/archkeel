@@ -23,8 +23,8 @@ from archkeel.cli.native_scan import exchange
 def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("ARCHKEEL_CORE_ONLY", raising=False)
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "archkeel.toml").write_text('[scan]\ncontract = "contract.json"\n')
-    (tmp_path / "contract.json").write_text('{"rules": [{"id": "R1"}]}')
+    (tmp_path / "archkeel.toml").write_text("[scan]\n")
+    (tmp_path / ".archkeel.json").write_text('{"rules": [{"id": "R1"}]}')
 
 
 @pytest.mark.parametrize("fault", ["foreign-root", "foreign-rule"])
@@ -60,7 +60,7 @@ def test_a_contract_changed_after_the_real_scan_is_refused(
 
         def changed(binary: str, command: str, payload: bytes) -> tuple[bytes, int]:
             answer = exchange(binary, command, payload)
-            path = root / "architecture-contract.json"
+            path = root / ".archkeel.json"
             path.write_bytes(path.read_bytes() + b"\n")
             return answer
 
@@ -143,7 +143,7 @@ def test_the_real_core_path_and_code_digest_are_visible(
             assert len(payload["core"]["code_digest"]) == 64
             assert (
                 payload["frame"]["contract_digest"]
-                == hashlib.sha256((root / "architecture-contract.json").read_bytes()).hexdigest()
+                == hashlib.sha256((root / ".archkeel.json").read_bytes()).hexdigest()
             )
         else:
             assert f"Core: {binary}" in result and "code digest:" in result

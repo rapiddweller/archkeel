@@ -48,7 +48,7 @@ def command(
 
 def test_discovery_without_contract_and_verification_refusal(release_core: Path) -> None:
     with case_root(HONEST) as root:
-        (root / "architecture-contract.json").rename(root / "unused-contract.json")
+        (root / ".archkeel.json").rename(root / "unused-contract.json")
         request = {
             "protocol": "archkeel-core-scan-2",
             "mode": "discovery",
@@ -120,7 +120,7 @@ def test_an_unknown_source_gap_names_its_collector_cause_and_file(built: Path) -
 
 def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> None:
     with case_root(HONEST) as root:
-        contract_path = root / "architecture-contract.json"
+        contract_path = root / ".archkeel.json"
         contract = json.loads(contract_path.read_text())
         contract["schema_version"] = "3.26.0"
         contract["rules"].append(
@@ -190,8 +190,7 @@ def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> 
 def test_a_supported_profile_with_no_source_stays_undecided(built: Path, language: str) -> None:
     with case_root(HONEST) as root:
         (root / "archkeel.toml").write_text(
-            f'[scan]\nlanguage = "{language}"\nroots = ["src"]\n'
-            'namespace = "app"\ncontract = "architecture-contract.json"\n'
+            f'[scan]\nlanguage = "{language}"\nroots = ["src"]\nnamespace = "app"\n'
         )
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
@@ -205,8 +204,7 @@ def test_a_dart_scan_of_a_tree_without_dart_sources_is_unknown(built: Path) -> N
     # AD-468: the core collects Dart. A tree without a package and sources is UNKNOWN by name.
     with case_root(HONEST) as root:
         (root / "archkeel.toml").write_text(
-            '[scan]\nlanguage = "dart"\nroots = ["src"]\n'
-            'namespace = "app"\ncontract = "architecture-contract.json"\n'
+            '[scan]\nlanguage = "dart"\nroots = ["src"]\nnamespace = "app"\n'
         )
         done = command(built / f"archkeel-core{SUFFIX}", root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
@@ -217,7 +215,7 @@ def test_a_dart_scan_of_a_tree_without_dart_sources_is_unknown(built: Path) -> N
 @pytest.mark.parametrize("declaration", [False, True])
 def test_zero_decided_rules_stay_unknown_and_nonzero(built: Path, declaration: bool) -> None:
     with case_root(HONEST) as root:
-        path = root / "architecture-contract.json"
+        path = root / ".archkeel.json"
         contract = json.loads(path.read_text())
         # AD-466: each ordered component pair is decided, so no hygiene row hides the gap.
         allowed = [
@@ -244,7 +242,7 @@ def test_zero_decided_rules_stay_unknown_and_nonzero(built: Path, declaration: b
 
 def test_an_inside_contract_is_refused_by_its_path(built: Path) -> None:
     with case_root(HONEST) as root:
-        path = root / "architecture-contract.json"
+        path = root / ".archkeel.json"
         contract = json.loads(path.read_text())
         contract["components"][0]["inside"] = "inside.json"
         path.write_text(json.dumps(contract))
@@ -285,7 +283,7 @@ def test_an_explicit_project_root_inside_a_repository_keeps_its_own_config(built
             "src",
             "archkeel.toml",
             "tsconfig.json",
-            "architecture-contract.json",
+            ".archkeel.json",
             "README.md",
         ):
             source = root / name

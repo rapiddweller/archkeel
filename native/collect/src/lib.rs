@@ -52,6 +52,7 @@ use std::time::Duration;
 
 use archkeel_store::Ingested;
 
+pub use crate::config::CONTRACT_FILE;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};

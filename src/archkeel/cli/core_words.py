@@ -114,9 +114,7 @@ def _refused_part(message: str) -> _RefusedPart | None:
 PART_FIXES: Final = {
     _RefusedPart.CONFIG: "create archkeel.toml (`archkeel init` drafts one) or pass --config PATH.",
     _RefusedPart.ROOT: "run inside a Git work tree, or pass --root PATH to one.",
-    _RefusedPart.CONTRACT: (
-        "check `contract` under [scan] in archkeel.toml and that the file exists."
-    ),
+    _RefusedPart.CONTRACT: ("check that the root node `.archkeel.json` exists below the root."),
     _RefusedPart.SYSTEM: "check the system document that --config names, and its parts.",
     _RefusedPart.TYPE_REACH: "set ARCHKEEL_FACTS_CACHE to a directory that the scan can write.",
 }

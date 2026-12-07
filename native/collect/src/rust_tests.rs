@@ -27,8 +27,12 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
     )
     .unwrap();
     fs::write(root.join("src/lib.rs"), "pub fn example() {}\n").unwrap();
-    fs::write(root.join("archkeel.toml"), "[scan]\nlanguage = \"rust\"\nroots = [\".\"]\nnamespace = \"app\"\ncontract = \"contract.json\"\n").unwrap();
-    fs::write(root.join("contract.json"), "{}").unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"rust\"\nroots = [\".\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
+    fs::write(root.join(".archkeel.json"), "{}").unwrap();
     commit(&root);
     root
 }

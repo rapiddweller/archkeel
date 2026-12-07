@@ -156,7 +156,9 @@ def test_the_skeleton_names_the_root_and_one_component_for_each_crate(tmp_path: 
     assert plan.components == [(f"native/{n}", f"archkeel-{n}") for n in ("core", "eval", "orphan")]
     assert plan.root_id == "native"
     # The root holds no `scan` block: the scan roots are the part of `archkeel.toml` alone.
-    assert 'contract = ".archkeel.json"' in plan.config and 'roots = ["native"]' in plan.config
+    assert 'roots = ["native"]' in plan.config
+    # The key `contract` is removed in 5.0: the tree is found from the root, so init writes none.
+    assert "contract" not in plan.config
 
 
 def test_a_named_area_that_does_not_exist_is_refused(tmp_path: Path) -> None:

@@ -92,16 +92,16 @@ fn symbol_capabilities_are_refused_before_collection() {
         };
         std::fs::write(
             root.join("archkeel.toml"),
-            format!("[scan]\nlanguage = \"{language}\"\nroots = [\"src\"]\nnamespace = \"shop\"\ncontract = \"architecture-contract.json\"\n{tsconfig}"),
+            format!("[scan]\nlanguage = \"{language}\"\nroots = [\"src\"]\nnamespace = \"shop\"\n{tsconfig}"),
         )
         .unwrap();
         for (expected, body) in &cases {
-            write_contract(&root, "architecture-contract.json", body);
+            write_contract(&root, ".archkeel.json", body);
             assert_capability_refusal(&request(&root), expected, display);
 
             let mut mounted = empty_contract();
             mounted["components"] = json!([mount("inside.json")]);
-            write_contract(&root, "architecture-contract.json", &mounted);
+            write_contract(&root, ".archkeel.json", &mounted);
             write_contract(&root, "inside.json", body);
             assert_capability_refusal(&request(&root), expected, display);
         }

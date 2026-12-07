@@ -47,7 +47,7 @@ def _no_core() -> Path:
 
 def _project(root: Path) -> Path:
     """A folder with a configuration and no Git work tree: auto-init does not start."""
-    (root / "archkeel.toml").write_text('[scan]\ncontract = "c.json"\n', encoding="utf-8")
+    (root / "archkeel.toml").write_text("[scan]\n", encoding="utf-8")
     return root
 
 

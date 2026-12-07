@@ -189,7 +189,7 @@ def frame(status: Status = Status.PASS) -> bytes:
                 "contract": {"rules": {"R1": "forbidden_dependency"}},
                 "reply": {"files": 2},
                 "collect": {
-                    "contract_files": {"contract.json": hashlib.sha256(b"contract").hexdigest()},
+                    "contract_files": {".archkeel.json": hashlib.sha256(b"contract").hexdigest()},
                     "request": {
                         "protocol_version": "9.0.0",
                         "snapshot": {"root": str(Path.cwd()), "git_head": HEAD, "dirty": False},
@@ -246,8 +246,8 @@ def no_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv(OLD_STAGE_ONE_VARIABLE, raising=False)
     monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "archkeel.toml").write_text('[scan]\ncontract = "contract.json"\n')
-    (tmp_path / "contract.json").write_bytes(b"contract")
+    (tmp_path / "archkeel.toml").write_text("[scan]\n")
+    (tmp_path / ".archkeel.json").write_bytes(b"contract")
 
 
 @pytest.mark.parametrize("variable", [CORE_ONLY_VARIABLE, OLD_STAGE_ONE_VARIABLE])

@@ -122,7 +122,7 @@ def test_the_part_of_a_refusal_is_read_in_one_place(
     [
         ("config: cannot read archkeel.toml", "create archkeel.toml"),
         ("root: not a Git work tree", "run inside a Git work tree"),
-        ("contract: missing", "check `contract` under [scan]"),
+        ("contract: missing", "check that the root node `.archkeel.json` exists"),
         ("system: bad part", "check the system document"),
         ("git head: moved", "read the problem above"),
         ("collector: file or folder not found", "check the path and run again."),

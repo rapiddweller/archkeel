@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, init_discovery
 from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.cli.core_frame import CoreCommand
 from archkeel.cli.init_draft import SYSTEM
@@ -229,8 +229,7 @@ def test_a_configured_project_without_its_root_node_is_refused_and_writes_nothin
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     root = plant(tmp_path)
     (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "python"\nnamespace = "shop"\nroots = ["src"]\n'
-        'contract = ".archkeel.json"\n',
+        '[scan]\nlanguage = "python"\nnamespace = "shop"\nroots = ["src"]\n',
         encoding="utf-8",
     )
     code, text = run(capsys, root, command, "--json")
@@ -259,3 +258,28 @@ def test_the_retired_preset_options_are_refused_by_name_and_write_nothing(
     refusal = json.loads(text)["refusal"]
     assert code == 2 and refusal["kind"] == "invalid_input" and flag in refusal["message"]
     assert drafted(root) == set() and not (root / ".archkeel.json").exists()
+
+
+@pytest.mark.parametrize("command", ["validate", "report"])
+def test_the_removed_contract_key_is_refused_by_name_and_its_absence_is_fine(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    root = cargo_workspace(tmp_path / "ws")
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    assert core_only.run(["init", "--root", str(root), "--json"]) == 0
+    capsys.readouterr()
+    config = root / "archkeel.toml"
+    assert "contract" not in config.read_text()  # init writes no key
+    code, text = run(capsys, root, command, "--json")
+    assert "scan.contract" not in text  # absent: the run does not complain about it
+    config.write_text(config.read_text() + 'contract = ".archkeel.json"\n')
+    code, text = run(capsys, root, command, "--json")
+    refusal = json.loads(text)["refusal"]
+    assert code == 2 and refusal["kind"] == "collection_refused"
+    assert "scan.contract was removed" in refusal["message"]
+    assert "the contract tree is found from the root" in refusal["message"]

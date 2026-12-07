@@ -10,7 +10,7 @@ use super::*;
 #[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
 fn compiler_written_site_keeps_its_topology_edge_and_evidence() -> Result<(), String> {
     let root = fixture_repository("compiler-topology", "P-rust-story");
-    let path = root.join("architecture-contract.json");
+    let path = root.join(".archkeel.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let components = contract["components"].as_array_mut().unwrap();
     components[0]["packages"] = json!([]);

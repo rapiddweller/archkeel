@@ -42,7 +42,7 @@ fn request_version_and_test_scope_match_the_profile() {
                 profile,
                 roots: vec!["src".to_owned()],
                 namespace: "app".to_owned(),
-                contract: Some("contract.json".to_owned()),
+                contract: Some(".archkeel.json".to_owned()),
                 tsconfig: "tsconfig.json".to_owned(),
                 bundler: false,
                 assembly_manifest: None,

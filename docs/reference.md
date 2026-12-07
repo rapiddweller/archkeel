@@ -42,8 +42,10 @@ The options of `archkeel.toml`:
 [scan]
 roots = ["src"]
 namespace = "app"
-contract = "architecture-contract.json"
 ```
+
+The contract tree is found from the root: the node files `.archkeel.json`. The key `contract` was
+removed in 5.0; a configuration that holds it is refused by name.
 
 Roots are repository-relative, nonoverlapping and not globs. With Python
 `namespace = ""`, module names are relative to their import roots. The

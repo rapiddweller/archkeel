@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
+from typing import Final
 
 from .core_json import RequestMismatch, as_object, as_text, as_texts
 
@@ -193,6 +194,9 @@ def request_started_ns() -> int:
         time.sleep(0.0002)
 
 
+CONTRACT_FILE: Final = ".archkeel.json"
+
+
 def bind_request(
     frame: Mapping[str, object], request: Mapping[str, object], derived: str, started_ns: int | None
 ) -> None:
@@ -220,8 +224,8 @@ def bind_request(
         # AD-616: a system document is the contract of a system run; the core names its digest.
         reference, payload = config.relative_to(root).as_posix(), raw
     else:
-        scan = as_object(parse_scan_toml(raw).get("scan"), "scan")
-        reference = as_text(scan.get("contract"), "scan.contract")
+        # The contract tree is found from the root: the key `contract` was removed in 5.0.
+        reference = CONTRACT_FILE
         contract = resolve_root(root / reference, strict=True)
         if not contract.is_relative_to(root):
             raise RequestMismatch("the contract leaves the requested root")

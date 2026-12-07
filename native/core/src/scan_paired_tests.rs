@@ -27,8 +27,7 @@ fn paired_held_failure_system_parts_once() {
     write(
         &root,
         "q/archkeel.toml",
-        "[scan]\nlanguage = \"python\"\nroots = [\"q/src\"]\nnamespace = \"app\"\n\
-         contract = \"q/.archkeel.json\"\n",
+        "[scan]\nlanguage = \"python\"\nroots = [\"q/src\"]\nnamespace = \"app\"\n",
     );
     let part = |id, config| {
         json!({

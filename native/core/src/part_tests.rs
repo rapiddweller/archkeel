@@ -7,8 +7,7 @@ use serde_json::{json, Value};
 use archkeel_contract::testing::{node, Repo};
 
 fn toml(namespace: &str) -> Vec<u8> {
-    format!("[scan]\nroots = [\".\"]\nnamespace = \"{namespace}\"\ncontract = \".archkeel.json\"\n")
-        .into_bytes()
+    format!("[scan]\nroots = [\".\"]\nnamespace = \"{namespace}\"\n").into_bytes()
 }
 
 /// A system of two parts, `alpha` (namespace `a`) and `beta` (`b`), and a documentation component with no

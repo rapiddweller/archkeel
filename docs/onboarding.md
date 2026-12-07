@@ -165,7 +165,6 @@ files by hand:
 language = "python"          # or "rust", "typescript", "dart"
 namespace = "shop"           # the name of the package (the crate, the library) you check
 roots = ["src/shop"]         # folders below the repository root; no globs
-contract = "architecture-contract.json"
 ```
 
 Start the contract from the output of `archkeel init` on a plant, or from the
