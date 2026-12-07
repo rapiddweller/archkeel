@@ -256,7 +256,7 @@ function designBehavior(props: DesignBoardProps, named: boolean): BoardBehavior 
     legend: !named,
     notes: proposals.length > 0 ? <Panel position="bottom-center" className="ak-uml-proposal">
       {items.length > 1 && `${proposals.map(definition => definition.name).join(", ")}: `}
-      Proposed interface (planned in the contract). Signature text as declared; it is not verified against the code.
+      Planned interface (declared in the contract, not yet in code). Signature text as declared; it is not verified against the code.
     </Panel> : undefined,
   };
 }

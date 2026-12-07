@@ -1,3 +1,4 @@
 node_modules/
 src/generated/
 src/map-page-validate.ts
+src/contract-validate.ts

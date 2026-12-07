@@ -220,7 +220,7 @@ def assert_scope_shows_reply_for(page: Browser, element: str) -> None:
 
 
 def marker_6_documents() -> dict[str, Row]:
-    """A marker-6 tree: a root that requires `api`, and `api` with one operation. The core holds both."""
+    """A marker-6 tree: the root requires `api`, which has one operation. The core holds both."""
     api = {
         "schema": "archkeel-contract-6",
         "id": "api",
@@ -234,7 +234,10 @@ def marker_6_documents() -> dict[str, Row]:
                         "binding": "pkg.api:fetch",
                         "async": True,
                         "signature": {
-                            "parameters": [{"name": "cursor", "type": {"optional": "text"}}],
+                            "parameters": [
+                                {"name": "cursor", "type": {"optional": "text"}},
+                                {"name": "level", "type": "Level"},
+                            ],
                             "returns": "bool",
                         },
                         "errors": ["Failure"],
@@ -243,7 +246,8 @@ def marker_6_documents() -> dict[str, Row]:
             }
         ],
         "types": [
-            {"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]}
+            {"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]},
+            {"kind": "enumeration", "name": "Level", "values": ["Low", "High"]},
         ],
     }
     root = {

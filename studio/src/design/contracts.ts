@@ -40,6 +40,10 @@ export interface DesignOperation {
   visibility: string | null;
   parameters: readonly DesignParameter[];
   returns: string | null;
+  /** The named errors of the operation. Absent: the source states none (marker 5). */
+  errors?: readonly string[];
+  /** `true` when the reply comes later. Absent: not stated. */
+  async?: boolean;
 }
 
 // A data type that a declared operation references.
@@ -50,13 +54,28 @@ export interface DesignDataType {
   qualifiedName: string;
   /** The operations that reference this type, by operation id. */
   referencedBy: readonly string[];
+  /** The fields of a record, as declared. Absent: not stated. */
+  fields?: readonly DesignField[];
+  /** The values of an enumeration, as declared. A value that carries fields shows them in the name. */
+  values?: readonly string[];
 }
+
+export interface DesignField {
+  name: string;
+  type: string;
+  omittable: boolean;
+}
+
+// How a grant of a marker-6 contract reaches an interface. Only `bound` is a proven connection: the operation's
+// published binding equals an entry of `through`. A name is no binding (owner rule), so a name-only grant is a
+// declared dependency (`granted`), and a bare name that two interfaces of one provider share is `ambiguous`.
+export type ConsumerGrant = "bound" | "granted" | "ambiguous";
 
 // How a consumer reaches an interface. `calls` is a declared UML relationship to an operation.
 // `requires-through` is the text of a component `requires` entry and names operations only as text.
 export interface DesignConsumer {
   componentId: string;
-  basis: "calls" | "requires-through";
+  basis: "calls" | "requires-through" | ConsumerGrant;
   operationIds: readonly string[];
 }
 
@@ -71,6 +90,18 @@ export interface DesignInterface {
   dataTypes: readonly DesignDataType[];
   /** True when the contract marks the interface as planned: a modelling proposal, not an observed fact. */
   proposal: boolean;
+  /** Where the record comes from. A drawing that mixes origins marks each one. */
+  origin?: DesignOrigin;
+}
+
+// The origin of a drawn record. `declared`: written in the contract. `proposed`: only in the Init sidecar, never
+// authorized. `observed`: measured in the source. `verified`: a verdict of Eval covers it.
+export type DesignOrigin = "declared" | "proposed" | "observed" | "verified";
+
+// Only an Eval result per interface makes a card verified. No operation publishes one by interface today, so no
+// projection sets `verified` and every card reads "not verified". Never infer it from declared or observed data.
+export function verificationLabel(origin: DesignOrigin): string {
+  return origin === "verified" ? "verified (Eval result)" : "not verified";
 }
 
 // What the published records say about the interfaces of a scope. An empty list alone cannot tell

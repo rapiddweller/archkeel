@@ -96,7 +96,7 @@ test("the declared interface keeps its published signature, types and consumers"
   const scoped = evaluationScope();
   const model = vm.interfaceModel(scoped, interfaceItems(scoped.interfaces)[0] ?? declared({}));
   assert.equal(model.name, "Evaluation");
-  assert.deepEqual(model.badges, ["Proposed (planned)"]);
+  assert.deepEqual(model.badges, ["Planned"]);
   assert.equal(model.provider?.item?.id, "component:eval");
   assert.deepEqual(model.operations.map(entry => [entry.line, entry.signed]),
     [["+ evaluate(model: &Model, hold: Option<&Reason>): Vec<Outcome>", true]]);
@@ -111,7 +111,7 @@ test("the declared interface keeps its published signature, types and consumers"
     ["publisher", "requires, through (text)", ["evaluate"]],
   ]);
   assert.deepEqual(names(model.requiredProviders), ["model"]);
-  assert.equal(model.footnote, "Proposed interface. Signature text as declared in the contract; not verified against the code.");
+  assert.equal(model.footnote, "Planned interface. Signature text as declared in the contract; not verified against the code.");
 });
 
 test("a missing list or reference stays missing", () => {
@@ -182,7 +182,7 @@ test("selection and heads", () => {
   assert.deepEqual(head(resolve(core, "component:model", null)),
     { label: "UML COMPONENT", title: "model", note: "Target · read-only", badges: [] });
   assert.deepEqual(head(resolve(evaluation, null, null, "evaluation")), {
-    label: "UML INTERFACE", title: "Evaluation", note: "Target · read-only", badges: ["Proposed (planned)"],
+    label: "UML INTERFACE", title: "Evaluation", note: "Target · read-only", badges: ["Planned"],
   });
   const orch = core.dependencies.find(d => d.source.id === "component:orchestration" && d.target.id === "component:model");
   assert.ok(orch);

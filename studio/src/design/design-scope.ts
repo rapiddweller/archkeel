@@ -1,3 +1,4 @@
+import { interfacesFromDocuments, type V6Skipped } from "./declared-v6.js";
 import type {
   ContractNodeView, DesignDependency, DesignInterface, DesignScope, InterfaceSet, JsonValue, UmlView,
 } from "./contracts.js";
@@ -84,11 +85,14 @@ function plural(count: number, one: string, many: string) {
 // list is `empty` only when the records are complete.
 function interfaceSetOf(
   uml: DeclaredUml | null | undefined, items: readonly DesignInterface[], unattributed: number, skipped: ProjectionSkipped,
+  documents: V6Skipped | null,
 ): InterfaceSet {
   const gaps: string[] = [];
-  const declaredGap = uml === undefined ? "The artifact publishes no declared UML."
+  // A marker-6 contract carries its interfaces in the documents, so the lack of a declared UML is no gap there.
+  const declaredGap = uml === undefined ? (documents === null ? "The artifact publishes no declared UML." : null)
     : uml !== null && uml.entities === undefined ? "The declared UML publishes no entity list." : null;
   if (declaredGap !== null) gaps.push(declaredGap);
+  if (documents?.refused.length) gaps.push(`Marker-6 entries that the schema refused: ${documents.refused.join(", ")}.`);
   if (skipped.unresolvedComponents.length) {
     gaps.push(`Declared records name an unpublished component: ${skipped.unresolvedComponents.join(", ")}.`);
   }
@@ -119,8 +123,13 @@ export function interfacesForScope(
     resolveComponent: contractId => byContractId.get(contractId) ?? null,
     dependencies: scope.dependencies,
   });
-  const items = projection.interfaces.filter(entry => entry.providerId !== null &&
+  const hasDocuments = [...scope.contracts.values()].some(view => view.marker === "archkeel-contract-6");
+  const v6 = interfacesFromDocuments(scope.contracts, scope.dependencies);
+  const items = [...projection.interfaces, ...v6.interfaces].filter(entry => entry.providerId !== null &&
     (scope.view === "interface" ? entry.providerId === scope.owner.id : drawn.has(entry.providerId)));
   const unattributed = projection.interfaces.filter(entry => entry.providerId === null).length;
-  return { interfaces: interfaceSetOf(uml, items, unattributed, projection.skipped), skipped: projection.skipped };
+  return {
+    interfaces: interfaceSetOf(uml, items, unattributed, projection.skipped, hasDocuments ? v6.skipped : null),
+    skipped: projection.skipped,
+  };
 }
