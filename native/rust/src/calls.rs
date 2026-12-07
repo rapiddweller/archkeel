@@ -67,6 +67,7 @@ pub(super) type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]
 
 impl Builder {
     pub(crate) fn calls(&mut self, workspace: &Workspace, modules: &[Module]) {
+        let silent = Silent::of(modules);
         let unique = self
             .symbols
             .iter()
@@ -90,7 +91,12 @@ impl Builder {
             let uses = direct_uses(module);
             let unique_root = module_counts.get(module.target.as_str()) == Some(&1);
             for call in module.scan.call_sites() {
-                self.call(module, call, (&functions, &uses, workspace), unique_root);
+                self.call(
+                    module,
+                    call,
+                    (&functions, &uses, (workspace, &silent)),
+                    unique_root,
+                );
             }
         }
         self.calls.sort_by(|a, b| a.id.cmp(&b.id));
@@ -100,7 +106,7 @@ impl Builder {
         &mut self,
         module: &Module,
         call: &Call,
-        (functions, uses, workspace): (&Functions<'_>, &Uses<'_>, &Workspace),
+        (functions, uses, outside): (&Functions<'_>, &Uses<'_>, (&Workspace, &Silent)),
         unique_root: bool,
     ) {
         let scope = qualified(&module.module, &call.scope);
@@ -119,7 +125,7 @@ impl Builder {
             None if call.self_method.is_some() => {
                 Err("The inherent impl has no unique local nominal type")
             }
-            None => target(module, call, (&scope, source), (functions, uses, workspace)),
+            None => target(module, call, (&scope, source), (functions, uses, outside)),
         };
         let (status, targets, reason) = match target {
             Ok(found) => (Status::Resolved, vec![found.name.clone()], None),
@@ -353,7 +359,7 @@ fn target<'a, 'm>(
     module: &'m Module,
     call: &Call,
     (scope, source): (&str, Option<&Function<'_>>),
-    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
+    (functions, uses, outside_ctx): (&'a Functions<'m>, &Uses<'_>, (&Workspace, &Silent)),
 ) -> Result<&'a Function<'m>, &'static str> {
     if let Some(reason) = call.reason {
         return Err(reason);
@@ -378,7 +384,7 @@ fn target<'a, 'm>(
     };
     match local {
         Some(function) => Ok(function),
-        None => match outside(module, call, (functions, uses, workspace)) {
+        None => match outside(module, call, (functions, uses, outside_ctx)) {
             Outside::Found(function) => Ok(function),
             Outside::Withheld(reason) => Err(reason),
             Outside::Absent => Err(missing),
@@ -434,7 +440,7 @@ fn direct_uses(module: &Module) -> Uses<'_> {
 
 #[path = "calls_outside.rs"]
 mod outside_calls;
-use outside_calls::{outside, Outside};
+use outside_calls::{outside, Outside, Silent};
 
 #[cfg(test)]
 #[path = "calls_tests.rs"]

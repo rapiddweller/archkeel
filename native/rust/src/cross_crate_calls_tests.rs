@@ -358,3 +358,89 @@ fn measure_calls_of_a_real_tree() {
     }
     println!("MEASURE root={root} calls={total} resolved={resolved} cross_crate_resolved={across}");
 }
+
+const SHADOWING_MACRO: &str = "macro_rules! println { () => { mod base { pub fn f() {} } }; }\n";
+
+/// Re-review B1: the textual scope of a macro crosses files. `#[macro_use] mod macros;` brings a
+/// `println` that generates `mod base` into the module of the caller.
+#[test]
+fn a_silent_name_macro_of_another_file_can_hide_the_dependency() {
+    let found = calls(&[
+        ("crates/base/Cargo.toml", BASE_PACKAGE),
+        ("crates/base/src/lib.rs", FUNCTION),
+        ("crates/app/Cargo.toml", &app_with(NEAR)),
+        (
+            "crates/app/src/lib.rs",
+            "#[macro_use]\nmod macros;\nmod app;\n",
+        ),
+        ("crates/app/src/macros.rs", SHADOWING_MACRO),
+        (
+            "crates/app/src/app.rs",
+            "println!();\nfn caller() { base::f(); }\n",
+        ),
+    ]);
+    let call = status(&found, "base::f");
+    assert_eq!(call.status, Status::Unresolved, "{call:#?}");
+    // A crate without such a macro keeps its target: the macro is the only difference.
+    let clean = calls(&[
+        ("crates/base/Cargo.toml", BASE_PACKAGE),
+        ("crates/base/src/lib.rs", FUNCTION),
+        ("crates/app/Cargo.toml", &app_with(NEAR)),
+        ("crates/app/src/lib.rs", "mod app;\n"),
+        ("crates/app/src/app.rs", "fn caller() { base::f(); }\n"),
+    ]);
+    assert_eq!(status(&clean, "base::f").status, Status::Resolved);
+}
+
+/// The same through `#[macro_use] extern crate`: a macro of another crate of the workspace.
+#[test]
+fn a_silent_name_macro_of_an_extern_crate_can_hide_the_dependency() {
+    let found = calls(&[
+        ("crates/macros/Cargo.toml", "[package]\nname = \"macros\"\n"),
+        (
+            "crates/macros/src/lib.rs",
+            &format!("#[macro_export]\n{SHADOWING_MACRO}"),
+        ),
+        ("crates/base/Cargo.toml", BASE_PACKAGE),
+        ("crates/base/src/lib.rs", FUNCTION),
+        (
+            "crates/app/Cargo.toml",
+            &app_with(&format!("{NEAR}\nmacros = {{ path = \"../macros\" }}")),
+        ),
+        (
+            "crates/app/src/lib.rs",
+            "#[macro_use]\nextern crate macros;\nprintln!();\nfn caller() { base::f(); }\n",
+        ),
+    ]);
+    assert_eq!(status(&found, "base::f").status, Status::Unresolved);
+}
+
+/// Re-review B2: the same macro in statement position. The call is withheld; the older lexical
+/// reason (`scan_calls.rs`, `Body::limit`) and the crate-wide gate both cover it.
+#[test]
+fn a_silent_name_macro_in_statement_position_withholds_the_call() {
+    let source = format!("{SHADOWING_MACRO}fn caller() {{ println!(); base::f(); }}\n");
+    let found = caller(&source, NEAR);
+    assert_eq!(status(&found, "base::f").status, Status::Unresolved);
+}
+
+/// Re-review F3: a derive of a `std` trait and `#[test]` add no module; another derive or a
+/// rebound name does.
+#[test]
+fn std_derives_and_test_markers_hide_nothing() {
+    let std = "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]\n\
+               struct S;\n#[test]\nfn marker() {}\nfn caller() { base::f(); }\n";
+    let found = caller(std, NEAR);
+    let call = status(&found, "base::f");
+    assert_eq!(call.status, Status::Resolved, "{:?}", call.reason);
+    let other = "#[derive(Debug, Serialize)]\nstruct S;\nfn caller() { base::f(); }\n";
+    assert_eq!(
+        status(&caller(other, NEAR), "base::f").status,
+        Status::Unresolved
+    );
+    let rebound = "use local::Debug;\n#[derive(Debug)]\nstruct S;\nfn caller() { base::f(); }\n";
+    assert_eq!(
+        status(&caller(rebound, NEAR), "base::f").status,
+        Status::Unresolved
+    );
+}

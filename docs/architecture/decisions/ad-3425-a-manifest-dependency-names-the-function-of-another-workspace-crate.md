@@ -16,8 +16,11 @@ showed no callee for most calls between crates.
      (`path`, normalized; an inherited `workspace = true` path is relative to the workspace manifest). A package of
      the same name elsewhere is another package (`Workspace::dependency_library`);
    - the file holds no glob import (`use x::*`), no macro call in item or statement place that is no silent
-     macro of `std`, no local `macro_rules!` or `use` that takes the name of a silent `std` macro (the local one
-     shadows it), and no attribute or derive that the scan cannot read (`scan.concerns`): such a file can bind the
+     macro of `std`, no `macro_rules!` anywhere in the calling crate (a `#[macro_use] mod` brings one from another file), and none in a
+     workspace crate when the calling crate has an `extern crate`, that takes the name of a silent `std` macro (it
+     shadows the `std` one), no `use` of such a name, and no attribute or derive that the scan cannot read
+     (`scan.concerns`). A derive of `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord` or
+     `Default`, the attributes `derive` and `test`, add no module and are not withheld, unless a `use` rebinds the name: such a file can bind the
      dependency name to a local item, and `scan.shadows` holds none of those names;
    - the rest of the path names an unconditional function with a unique binding at its definition site in that library.
 2. A function that the library only re-exports (`pub use`) is not found at the written path: the call stays
@@ -43,3 +46,6 @@ derive, or a dependency that is not one scanned library at the directory that th
 resolves through the manifest and the directory, never through the written name. `[patch]` cannot redirect a path
 dependency, so it is not read. The scan does not follow a symlinked crate directory: the crate is not found, so the call
 stays unresolved.
+
+**Amended after the re-review of #2505.** The macro rule reads the whole crate, because the textual scope of a macro crosses
+files. The attribute rule withholds every attribute or derive that is not in the fixed list above.
