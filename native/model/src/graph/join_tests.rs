@@ -96,3 +96,37 @@ fn a_window_and_an_undecided_loader_site_of_one_part_stay_in_the_joined_graph() 
     assert!(joined.windows.contains_key("WINDOW-1"));
     assert_eq!(joined.observed.runtime_load_gaps, ["SITE-1"]);
 }
+
+#[test]
+fn a_joined_graph_lacks_the_written_doors_of_a_profile_that_requires_them() {
+    let mut one = first();
+    let mut two = second();
+    one.observed.analysis.written_sites_required = true;
+    two.observed.analysis.written_sites_required = true;
+    // One part keeps its doors, whatever its profile requires.
+    assert!(!one.authority_lost(Authority::WrittenDoors));
+    let joined = Graph::join(vec![one, two]).expect("the parts join");
+    assert!(joined.is_joined());
+    assert!(joined.authority_lost(Authority::WrittenDoors));
+    assert!(joined.authority_lost(Authority::PublicItems));
+    assert!(joined.authority_lost(Authority::ConstructEvidence));
+    // A profile that does not require written doors loses none.
+    let (a, b) = (first(), second());
+    assert!(!Graph::join(vec![a, b])
+        .expect("the parts join")
+        .authority_lost(Authority::WrittenDoors));
+}
+
+#[test]
+fn a_part_with_page_loads_is_refused_by_name_and_never_dropped() {
+    let one = first();
+    let mut two = second();
+    two.observed.page_loads = Some(Vec::new());
+    assert_eq!(
+        Graph::join(vec![one, two]).err(),
+        Some(JoinRefusal::PerPartAuthority {
+            part: 1,
+            authority: "page loads"
+        })
+    );
+}

@@ -448,6 +448,10 @@ mod namespace_tests;
 #[cfg(test)]
 #[path = "join_tests.rs"]
 mod join_tests;
+
+#[cfg(test)]
+#[path = "joined_authority_tests.rs"]
+mod joined_authority_tests;
 #[cfg(test)]
 #[path = "rule_kind_tests.rs"]
 mod rule_kind_tests;

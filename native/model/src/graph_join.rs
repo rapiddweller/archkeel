@@ -24,6 +24,14 @@ pub enum JoinRefusal {
         /// The part.
         part: usize,
     },
+    /// A part holds an authority that exists only for it and that the join cannot carry: it is refused, never dropped
+    /// without a word.
+    PerPartAuthority {
+        /// The part.
+        part: usize,
+        /// What it holds.
+        authority: &'static str,
+    },
     /// The union has more rows than a table holds.
     Capacity(String),
     /// Two parts hold a module of the same name: their identity scopes would blur, and an external import that

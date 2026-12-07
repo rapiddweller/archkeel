@@ -11,7 +11,7 @@ use serde_json::json;
 use crate::tests::shop_settings;
 
 /// How a part reports an import whose target lies in another part's files.
-enum Cross {
+pub(crate) enum Cross {
     /// The files are not narrowed away from the part: it holds every target.
     Holds,
     /// The target is external, with the module and package that the record already names.
@@ -29,7 +29,7 @@ fn retarget(record: &mut serde_json::Value, cross: &Cross) {
 }
 
 /// The graph of the files below `root`; the imports into other roots follow `cross`.
-fn part(root: &str, cross: Cross) -> Graph {
+pub(crate) fn part(root: &str, cross: Cross) -> Graph {
     let reply = crate::tests::reply_or_refusal(|value| {
         let keep = |file: &str| file.starts_with(&format!("{root}/"));
         let outside: Vec<String> = value["facts"]["imports"]

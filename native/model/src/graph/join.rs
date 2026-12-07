@@ -100,7 +100,14 @@ fn joined_observed(parts: &[Graph]) -> Observed {
         observed.inventory_complete &= other.inventory_complete;
         observed.scope_receipt &= other.scope_receipt;
     }
-    observed.profile_limits = None;
+    // The statements of one profile are the same in every part; a part that differs or states none leaves none.
+    let limits = parts[0].observed.profile_limits;
+    if parts
+        .iter()
+        .any(|part| part.observed.profile_limits != limits)
+    {
+        observed.profile_limits = None;
+    }
     observed.scope_premise = None;
     observed.page_loads = None;
     observed.rust_indirect_calls = None;
@@ -123,6 +130,18 @@ fn admit(parts: &[Graph]) -> Result<(), JoinRefusal> {
         .position(|part| part.configuration_imports.is_some())
     {
         return Err(JoinRefusal::PerConfigurationImports { part });
+    }
+    for (part, graph) in parts.iter().enumerate() {
+        let held = [
+            (graph.observed.page_loads.is_some(), "page loads"),
+            (
+                !graph.trojan_horses.applied().is_empty(),
+                "declared trojan horse reach",
+            ),
+        ];
+        if let Some((_, authority)) = held.into_iter().find(|(present, _)| *present) {
+            return Err(JoinRefusal::PerPartAuthority { part, authority });
+        }
     }
     Ok(())
 }
@@ -222,6 +241,7 @@ impl Graph {
             configuration_imports: None,
             trojan_horses: TrojanHorses::default(),
             unresolved_imports: unresolved,
+            joined: true,
         })
     }
 }

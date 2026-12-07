@@ -34,6 +34,35 @@ mod written;
 
 pub use written::DoorInventory;
 
+/// An authority that exists only for the part that produced it: a joined graph does not have it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Authority {
+    /// The typed statements of the profile of the linked collector, unless every part states the same ones.
+    ProfileLimits,
+    /// The compiler's written-site inventory, for a profile that requires it.
+    WrittenDoors,
+    /// The public module-level items of a part.
+    PublicItems,
+    /// The construct inventory of a part.
+    ConstructEvidence,
+}
+
+impl Authority {
+    /// The hold text of a rule that needs this authority from a joined graph.
+    pub fn hold(self) -> &'static str {
+        match self {
+            Authority::ProfileLimits => {
+                "authority exists only per part, not joined: profile limits"
+            }
+            Authority::WrittenDoors => "authority exists only per part, not joined: written doors",
+            Authority::PublicItems => "authority exists only per part, not joined: public items",
+            Authority::ConstructEvidence => {
+                "authority exists only per part, not joined: construct evidence"
+            }
+        }
+    }
+}
+
 /// The reply part of the model of one run.
 #[derive(Debug)]
 pub struct Graph {
@@ -68,6 +97,9 @@ pub struct Graph {
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
+    /// True for the join of the graphs of several parts (`Graph::join`): an authority that exists only for the part
+    /// that produced it is absent.
+    joined: bool,
 }
 
 impl Graph {
@@ -207,7 +239,24 @@ impl Graph {
             configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,
+            joined: false,
         })
+    }
+
+    /// True for the join of several parts: each authority of `Authority` that a part held on its own is then absent.
+    pub fn is_joined(&self) -> bool {
+        self.joined
+    }
+
+    /// True when a joined graph lacks the authority that a rule of its kind needs. A graph of one part never does:
+    /// its absences are the ordinary ones of its reply.
+    pub fn authority_lost(&self, authority: Authority) -> bool {
+        self.joined
+            && match authority {
+                Authority::ProfileLimits => self.observed.profile_limits.is_none(),
+                Authority::WrittenDoors => self.observed.analysis.written_sites_required,
+                Authority::PublicItems | Authority::ConstructEvidence => true,
+            }
     }
 
     /// The declared reach of the trojan horse sites, matched to the trojan horses of the reply (AD-664).

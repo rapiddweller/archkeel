@@ -392,6 +392,12 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
         return;
     };
     // After the receipt of the kind: a more specific reason (no subjects, a gap) comes first, the coverage after.
+    // A joined graph lacks the authority that exists only per part: name each one that this kind reads.
+    let joined: Vec<Reason> = crate::needed::authorities(rule)
+        .iter()
+        .filter(|authority| model.graph().authority_lost(**authority))
+        .map(|authority| Cause::Receipt(authority.hold()).into())
+        .collect();
     let outside = crate::needed::needed(rule)
         .map(|needed| receipts::coverage(model, scan_roots(model), needed))
         .unwrap_or_default();
@@ -422,6 +428,7 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
         _ => carry.holds.extend(receipt(model, rule)),
     }
     carry.holds.extend(outside);
+    carry.holds.extend(joined);
 }
 
 #[cfg(test)]
