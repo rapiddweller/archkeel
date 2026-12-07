@@ -34,7 +34,12 @@ TSCONFIG = json.dumps(
 
 
 def provide(
-    project: Path, files: dict[str, str], *, toolchain: bool = True, tsconfig: str = TSCONFIG
+    project: Path,
+    files: dict[str, str],
+    *,
+    toolchain: bool = True,
+    tsconfig: str = TSCONFIG,
+    preload: Path | None = None,
 ) -> dict:
     """Write a project, run the provider on it, and return its document."""
     (project / "tsconfig.json").write_text(tsconfig, encoding="utf-8")
@@ -45,7 +50,7 @@ def provide(
     environment = {**os.environ, "NODE_PATH": str(COMPILER) if toolchain else ""}
     done = subprocess.run(
         [
-            "node", str(PROVIDER),
+            "node", *(["--require", str(preload)] if preload else []), str(PROVIDER),
             "--tsconfig", str(project / "tsconfig.json"), "--root", str(project),
         ],  # fmt: skip
         capture_output=True, text=True, check=True, env=environment, timeout=60,
@@ -165,6 +170,8 @@ def test_a_configuration_that_fails_to_load_is_a_gap(tmp_path: Path) -> None:
     document = provide(tmp_path, {"a.ts": "export const a = 1;\n"}, tsconfig=broken)
     causes = [gap["cause"] for gap in document["gaps"]]
     assert "tsconfig_error" in causes, document["gaps"]
+    # Facts of a run on fallback settings are not those of the project: none is published.
+    assert document["symbols"] == [] and document["inputs"] == []
     # No input file is the same kind of failure.
     (tmp_path / "empty" / "src").mkdir(parents=True)
     empty = provide(tmp_path / "empty", {}, tsconfig=json.dumps({"include": ["nothing"]}))
@@ -199,5 +206,38 @@ def test_a_re_exported_overload_set_is_one_alias_record(tmp_path: Path) -> None:
     document = provide(tmp_path, files)
     aliases = [r for r in document["symbols"] if r["name"] == "g"]
     assert len(aliases) == 1 and aliases[0]["alias"] is True, aliases
-    # The overloads themselves stay three records at their own lines.
-    assert len([r for r in document["symbols"] if r["name"] == "f"]) == 3
+    # The public surface is the two overload signatures, not the implementation with a body.
+    overloads = [r for r in document["symbols"] if r["name"] == "f"]
+    assert [r["declaration"]["line"] for r in overloads] == [1, 2], overloads
+    # The alias names the first overload only: a named gap says so.
+    assert "alias_overloads_not_carried" in [gap["cause"] for gap in document["gaps"]]
+
+
+def test_the_digest_is_taken_from_the_bytes_that_the_compiler_read(tmp_path: Path) -> None:
+    import hashlib
+
+    original = "export const a = 1;\n"
+    target = tmp_path / "src" / "a.ts"
+    # A preload that changes the file right after the first read of it: a second read by the
+    # provider would hash the new bytes while the compiler parsed the old ones.
+    preload = tmp_path / "preload.cjs"
+    preload.write_text(
+        """
+const fs = require("fs");
+const read = fs.readFileSync;
+let changed = false;
+fs.readFileSync = function (file, ...rest) {
+  const result = read.call(this, file, ...rest);
+  if (!changed && String(file).endsWith("src/a.ts")) {
+    changed = true;
+    fs.writeFileSync(file, "export const a = 2;\\n");
+  }
+  return result;
+};
+""",
+        encoding="utf-8",
+    )
+    document = provide(tmp_path, {"a.ts": original}, preload=preload)
+    (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == "src/a.ts"]
+    assert target.read_text(encoding="utf-8") != original  # the file did change during the run
+    assert digest == hashlib.sha256(original.encode()).hexdigest()

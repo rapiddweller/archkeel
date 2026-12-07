@@ -89,3 +89,11 @@ file bytes (the compiler strips a byte-order mark from its text, so a digest of 
 A re-export of an overload set is one alias record at its export specifier. The snapshot key takes the compiler from the
 folder of the configured `tsconfig` with the rules of Node, as the provider does. The `unknowns` answer reads the premise
 only when the snapshot holds a frame.
+
+**Amended after the independent review of #2508.** (1) A configuration that fails to load publishes NO symbol: the compiler
+ran on fallback settings, so its facts are not those of the project; each error is a gap `tsconfig_error`. (2) The digest of a
+measured input is taken from the bytes that the compiler host read, in the same read (a file that changes after the read
+cannot pair new bytes with an old text). (3) The public surface of an overloaded function is its overload signatures; the
+implementation signature is not published. (4) An alias of an overload set names the first overload and a gap
+`alias_overloads_not_carried` says that the others are not carried. (5) A compiler that Node finds through `NODE_PATH` is
+not part of the snapshot key (the provider runs with a cleared environment, so it never finds one that way): not a gap.

@@ -413,13 +413,13 @@ def _findings(
     return _page(db, root, args, snapshot, "violation", (condition, params), shape, current)
 
 
-def _scan_premise(db: sqlite3.Connection) -> str:
-    """The premise of the scan that made the snapshot; empty for a snapshot that holds no frame."""
+def _scan_premise(db: sqlite3.Connection) -> str | None:
+    """The premise of the scan that made the snapshot; `None` for a snapshot that holds no frame."""
     has_frame = db.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
     ).fetchone()
     stored = db.execute("SELECT document FROM frame").fetchone() if has_frame else None
-    return str(json.loads(stored[0]).get("premise") or "") if stored else ""
+    return None if stored is None else str(json.loads(stored[0]).get("premise") or "")
 
 
 def _unknowns(
@@ -429,7 +429,9 @@ def _unknowns(
     if kind := _text(args, "kind", ""):
         condition, params = condition + " AND kind=?", (kind,)
 
-    premise = _untrusted(_scan_premise(db))
+    stated = _scan_premise(db)
+    # A snapshot without a frame says so by name: an empty text would read as 'no premise'.
+    premise = _untrusted(stated) if stated is not None else {"state": "no_frame"}
 
     def shape(items: list[Row]) -> Row:
         return {
