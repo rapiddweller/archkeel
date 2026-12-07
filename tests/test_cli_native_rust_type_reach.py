@@ -143,6 +143,15 @@ INCOMPLETE = {
         "cargo_check_failed",
         "compiler type-reach facts are unavailable",
     ),
+    "partial coverage: one feature configuration fails to build": (
+        {
+            "crates/app/Cargo.toml": APP + "[features]\nf = []\n",
+            "crates/app/src/lib.rs": '#[cfg(feature = "f")]\ncompile_error!("one feature fails");\n'
+            "pub fn run() {}\n",
+        },
+        "cargo_check_failed",
+        "cargo check failed in the all-features configuration",
+    ),
     "partial coverage: a file in no module tree": (
         {"crates/app/src/orphan.rs": "pub fn x() { base_crate::make(); }\n"},
         "unresolved Rust written sites",
