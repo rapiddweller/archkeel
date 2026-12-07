@@ -190,6 +190,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # AD-3427: the ignored real-compiler tests of the compiler evidence path (`make rustc-facts-e2e`) run in no PR
+  # job: they need rustc-dev, run one at a time and take about 15 minutes. The release gate and the nightly run run them.
+  rustc-facts-e2e:
+    name: "Native: real-compiler tests of the compiler evidence"
+    runs-on: ubuntu-24.04
+    # A hang guard, not a budget (AD-341): the same tests took 14 minutes on a warm developer machine.
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain once, before any parallel step
+        working-directory: native
+        run: rustup toolchain install
+
+      - name: Install the compiler type-reach components
+        run: make type-reach-setup
+
+      - name: Run the real-compiler tests
+        run: |
+          set -o pipefail
+          mkdir -p test-artifacts/native
+          make rustc-facts-e2e 2>&1 | tee test-artifacts/native/rustc-facts-e2e.log
+
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-logs-rustc-facts-e2e
+          path: test-artifacts/native/rustc-facts-e2e.log
+          if-no-files-found: warn
+          retention-days: 7
+
   shell-compat:
     name: "Linux: shell and package on Python 3.12"
     runs-on: ubuntu-24.04
@@ -286,6 +321,7 @@ jobs:
     needs:
       - full-suite-and-reports
       - tests
+      - rustc-facts-e2e
       - shell-compat
       - native-wheels
     # always(): a skipped aggregate would count as passed, so it must also run when a job fails.
