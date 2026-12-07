@@ -84,7 +84,7 @@ pub enum Reason {
     Uml(UmlGap),
 }
 
-/// One contract hygiene defect: the code of the reference engine (`graph.drift`, ...) and the
+/// One contract hygiene defect: the code of the reference engine (`reference.public_owner`, ...) and the
 /// text that names the subject and the defect.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hygiene {
@@ -133,7 +133,7 @@ impl Hygiene {
         self.action
     }
 
-    /// The code of the reference engine, such as `graph.drift`.
+    /// The code of the reference engine, such as `reference.public_owner`.
     pub fn code(&self) -> GapKind {
         self.code
     }

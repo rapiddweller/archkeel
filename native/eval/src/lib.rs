@@ -82,7 +82,6 @@ mod external;
 mod file_size;
 mod gap_effects;
 mod hygiene;
-mod hygiene_graph;
 mod hygiene_pairs;
 mod hygiene_refs;
 mod interface;

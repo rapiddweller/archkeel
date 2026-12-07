@@ -88,13 +88,9 @@ pub(crate) fn check(
         return found;
     };
     let models = models.ok();
-    let texts = match provenance(documents, &usable.root, models.is_some()) {
-        Ok(texts) => texts,
-        Err(detail) => {
-            found.provenance_gap(path, detail);
-            None
-        }
-    };
+    if let Err(detail) = provenance(documents, &usable.root, models.is_some()) {
+        found.provenance_gap(path, detail);
+    }
     let mounts = usable.tree.as_ref().map_or(&[][..], |tree| tree.mounts());
     let contracts = iter::once((path, &usable.root, None)).chain(
         mounts
@@ -114,7 +110,6 @@ pub(crate) fn check(
             models,
             owners,
             (mounts, index),
-            texts.as_deref(),
             compares_baseline,
         );
         for (finding, action) in rows.findings {
@@ -141,11 +136,7 @@ pub(crate) fn check(
 }
 
 /// Bind the document input. An unread file or invalid UTF-8 cannot supply graph text.
-fn provenance(
-    documents: &Documents,
-    contract: &Contract,
-    has_model: bool,
-) -> Result<Option<Vec<(String, String)>>, String> {
+fn provenance(documents: &Documents, contract: &Contract, has_model: bool) -> Result<(), String> {
     let unread = documents.unread();
     if !unread.is_empty() {
         let paths: Vec<&str> = unread.iter().map(String::as_str).collect();
@@ -156,24 +147,20 @@ fn provenance(
         ));
     }
     if !has_model {
-        return Ok(None);
+        return Ok(());
     }
-    let mut texts = Vec::new();
     for reference in policy::provenance_paths(contract) {
-        let text = documents.bytes(&reference).and_then(text);
-        let Some(text) = text else {
+        if documents.bytes(&reference).and_then(text).is_none() {
             return Err(format!(
                 "the provenance document {reference} is not UTF-8 text"
             ));
-        };
-        texts.push((reference, text));
+        }
     }
-    Ok(Some(texts))
+    Ok(())
 }
 
-fn text(bytes: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
+fn text(bytes: &[u8]) -> Option<&str> {
+    std::str::from_utf8(bytes).ok()
 }
 
 /// Render Eval's allowance rows without reassessing a rule (AD-1070).

@@ -96,12 +96,6 @@ closed! {
         ReferencePublicUnderscore = "reference.public_underscore",
         /// A referenced package was not scanned.
         ReferencePackageUnscanned = "reference.package_unscanned",
-        /// A marked graph has the wrong count.
-        GraphCount = "graph.count",
-        /// A marked graph differs from its evidence.
-        GraphDrift = "graph.drift",
-        /// A marked graph needs compiler facts.
-        GraphNeedsFacts = "graph.needs_facts",
         /// An observed dependency is forbidden.
         ClosedWorldObservedForbidden = "closed_world.observed_forbidden",
         /// A dependency decision is repeated.

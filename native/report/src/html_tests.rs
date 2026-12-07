@@ -362,9 +362,9 @@ fn the_verdict_does_not_make_generic_gap_tasks() {
 #[test]
 fn a_named_gap_without_a_rule_row_shows_its_code_on_the_page() {
     let frame = json!({"status": "UNKNOWN", "rules": {"P": ["layer_order", "PASS"]},
-        "unsupported": {"rules": {"hygiene:graph.count:a": "contract hygiene graph.count: expected <1>"}}});
+        "unsupported": {"rules": {"hygiene:reference.public_owner:a": "contract hygiene reference.public_owner: expected <1>"}}});
     let page = document(&frame);
-    assert!(page.contains("contract hygiene graph.count: expected &lt;1&gt;"));
+    assert!(page.contains("contract hygiene reference.public_owner: expected &lt;1&gt;"));
     // The card counts the gap, so its numbers equal its list: no unknown rule, one gap.
     assert!(page.contains("Gaps with no rule</dt><dd class=\"ak-num h2\">1</dd>"));
     assert!(!page.contains("Remove the cause that keeps the run open"));

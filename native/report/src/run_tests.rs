@@ -90,8 +90,24 @@ pub(crate) fn model_of(
     reply: &archkeel_store::Ingested,
     trusted: bool,
 ) -> ModelTree {
+    // The shell sends the scan roots; without them no rule can state its coverage (#2522).
+    model_with_roots(contract, reply, trusted, true)
+}
+
+/// The model of a run whose shell sent no scan roots when `rooted` is false: its coverage rules have no receipt.
+pub(crate) fn model_with_roots(
+    contract: &Contract,
+    reply: &archkeel_store::Ingested,
+    trusted: bool,
+    rooted: bool,
+) -> ModelTree {
     let profile = reply.reply().facts.profile.as_str().to_owned();
     let settings = Settings::new("shop".to_owned(), profile, Vec::new());
+    let settings = if rooted {
+        settings.with_roots(vec!["src".to_owned()])
+    } else {
+        settings
+    };
     let settings = if trusted {
         settings.with_producer(Producer::Trusted)
     } else {

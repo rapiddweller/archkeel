@@ -9,7 +9,9 @@ use archkeel_model::{Input, Reason, UmlGap, UmlTarget, Unsupported};
 use serde_json::{json, Value};
 
 use super::{rows::fits, Named, RuleReasons};
-use crate::run_tests::{contract, model, model_of, parsed, reply_with, rule, undeclared_import};
+use crate::run_tests::{
+    contract, model, model_of, model_with_roots, parsed, reply, reply_with, rule, undeclared_import,
+};
 use crate::{BuildError, FrameError, RuleVerdict, Status, Unexplained};
 
 const BOTH: [&str; 2] = ["ASSIGNMENT", "LAYOUT"];
@@ -286,14 +288,22 @@ fn the_ruling_keeps_the_typed_reason_of_each_gap_and_the_violation_rows() {
 }
 
 #[test]
-fn an_unported_kind_is_a_named_gap_and_never_a_row() {
-    let model = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
+fn a_rule_without_a_receipt_is_a_named_hold_and_never_a_row() {
+    // No scan roots: the evaluator has no receipt for either rule (#2522). Every rule kind is decided by Eval, so the
+    // report has no kind of its own that it leaves unported.
+    let model = model_with_roots(
+        &contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]),
+        &reply(),
+        true,
+        false,
+    );
     let ruling = rule(Ok(&model), Named::default()).unwrap();
     assert_eq!(ruling.decided().status(), Status::Unknown);
     let value = frame(&ruling);
-    assert_eq!(value["rules"]["ASSIGNMENT"][1], "PASS");
-    assert!(value["rules"].get("COMPONENT-CYCLES").is_none());
-    assert!(!ruling.unsupported().is_empty());
+    for id in ["ASSIGNMENT", "COMPONENT-CYCLES"] {
+        assert!(value["rules"].get(id).is_none(), "{id}: {value}");
+        assert!(value["rule_holds"].get(id).is_some(), "{id}: {value}");
+    }
 }
 
 #[test]
