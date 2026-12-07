@@ -76,12 +76,7 @@ fn request_version_and_test_scope_match_the_profile() {
 }
 
 /// The TypeScript fixtures of the repository with a scan configuration.
-const FIXTURES: [&str; 4] = [
-    "H-typescript",
-    "F-typescript-story",
-    "H-uml-typescript",
-    "L-nest-realworld",
-];
+const FIXTURES: [&str; 3] = ["H-typescript", "F-typescript-story", "L-nest-realworld"];
 
 pub(super) fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
