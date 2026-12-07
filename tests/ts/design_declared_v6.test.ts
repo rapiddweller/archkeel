@@ -24,12 +24,13 @@ const api = {
   ],
 };
 const view = (node: unknown, marker = "archkeel-contract-6") => ({ path: "api/.archkeel.json", marker, node });
-const dependency = { edge: {}, source: { id: "component:app" }, target: { id: "component:api" }, through: ["calls.fetch", "other.x"], rationale: null };
-const byBinding = { ...dependency, source: { id: "component:cli" }, through: ["pkg.api:fetch"] };
-const unmatched = { ...dependency, source: { id: "component:other" }, through: ["elsewhere.op"] };
+const grant = (component: string, through: string[]) => ({ component, rationale: "Use it.", through });
+const consumer = (id: string, requires: unknown[]) => ({ schema: "archkeel-contract-6", id, responsibilities: ["Use."], requires });
+const documents = (...extra: [string, unknown][]) => new Map([["component:api", view(api)],
+  ...extra.map(([key, node]) => [key, { path: `${key}/.archkeel.json`, marker: "archkeel-contract-6", node }] as const)]);
 
 test("a marker-6 document gives its interface with signatures, errors, linked types and consumers", () => {
-  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(api)]]), [dependency, byBinding, unmatched]);
+  const { interfaces, skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", ["calls.fetch"])])]));
   assert.deepEqual(skipped.refused, []);
   assert.equal(interfaces.length, 1);
   const [calls] = interfaces;
@@ -45,20 +46,19 @@ test("a marker-6 document gives its interface with signatures, errors, linked ty
   assert.deepEqual(calls.dataTypes[0].fields, [
     { name: "rows", type: "list<text>", omittable: false }, { name: "next", type: "text", omittable: true }]);
   assert.deepEqual(calls.dataTypes[1].values, ["Gone", "Slow(seconds)"]);
-  // A name is no binding: `interface.operation` is `granted` (a declared dependency); only the published binding is `bound`.
+  // A grant whose reference resolves to one provider, interface and operation is a declared consumer.
   assert.deepEqual(calls.consumers, [
-    { componentId: "component:app", basis: "granted", operationIds: ["component:api:calls.fetch"] },
-    { componentId: "component:cli", basis: "bound", operationIds: ["component:api:calls.fetch"] },
+    { componentId: "component:app", basis: "declared", operationIds: ["component:api:calls.fetch"] },
   ]);
   assert.equal(calls.operations[0].id, "component:api:calls.fetch");
 });
 
 test("an entry that the schema refuses is named and not drawn; a marker-5 node is not read as marker 6", () => {
   const broken = { ...api, provides: [{ id: "calls", operations: [] }, ...api.provides], types: [{ kind: "record", name: "Bad" }] };
-  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(broken)]]), []);
+  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(broken)]]));
   assert.equal(interfaces.length, 1);
-  assert.deepEqual(skipped.refused, ["component:api: a type", "component:api: an interface"]);
-  assert.equal(interfacesFromDocuments(new Map([["component:api", view(api, "archkeel-contract-5")]]), []).interfaces.length, 0);
+  assert.deepEqual(skipped.refused, ["component:api: an interface", "component:api: a type"]);
+  assert.equal(interfacesFromDocuments(new Map([["component:api", view(api, "archkeel-contract-5")]])).interfaces.length, 0);
 });
 
 test("a type expression reads as text", () => {
@@ -67,47 +67,41 @@ test("a type expression reads as text", () => {
 
 // Only an Eval result per interface makes a card verified; none is published, so no projection may claim it.
 test("a card without an Eval result never reads verified", () => {
-  const { interfaces } = interfacesFromDocuments(new Map([["component:api", view(api)]]), [dependency]);
+  const { interfaces } = interfacesFromDocuments(documents());
   assert.ok(interfaces.every(entry => entry.origin !== "verified"));
   for (const origin of ["declared", "proposed", "observed"] as const) {
     assert.equal(verificationLabel(origin), "not verified");
   }
 });
 
-const twin = (name: string) => ({ id: name, operations: [{ name: "fetch" }] });
-const bare = { ...dependency, source: { id: "component:bare" }, through: ["fetch"] };
-
-test("a bare operation name that two interfaces share is ambiguous; a unique bare name is only granted", () => {
-  const shared = { ...api, provides: [twin("one"), twin("two")], types: [] };
-  const { interfaces } = interfacesFromDocuments(new Map([["component:api", view(shared)]]), [bare]);
-  assert.deepEqual(interfaces.map(entry => entry.consumers.map(consumer => consumer.basis)), [["ambiguous"], ["ambiguous"]]);
-  const alone = { ...api, provides: [twin("one")], types: [] };
-  const single = interfacesFromDocuments(new Map([["component:api", view(alone)]]), [bare]).interfaces;
-  assert.deepEqual(single[0].consumers.map(consumer => consumer.basis), ["granted"]);
+test("a grant that resolves to no operation, or to none of one interface, gives no socket and is named", () => {
+  for (const reference of ["calls.nope", "nope.fetch", "calls", "calls.fetch.extra"]) {
+    const { interfaces, skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", [reference])])]));
+    assert.deepEqual(interfaces[0].consumers, [], reference);
+    assert.equal(skipped.refused.length, 1, reference);
+  }
+  const lost = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("elsewhere", ["calls.fetch"])])]));
+  assert.deepEqual([lost.interfaces[0].consumers.length, lost.skipped.refused.length], [0, 1]);
 });
 
 test("a provides or types that is no list is refused and named, not read as empty", () => {
   for (const key of ["provides", "types"]) {
-    const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view({ ...api, [key]: {} })]]), []);
+    const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view({ ...api, [key]: {} })]]));
     assert.deepEqual(skipped.refused, [`component:api: ${key} is not a list`]);
     assert.equal(interfaces.length, key === "provides" ? 0 : 1);
   }
 });
 
-function drawing(through: string[]) {
+function drawing(requires: unknown[]) {
   const owner = { id: "component:api", name: "api", kind: "component" };
-  const consumer = { id: "component:app", name: "app", kind: "component" };
-  const deps = [{ ...dependency, through, source: consumer, target: owner }];
-  const [declared] = interfacesFromDocuments(new Map([["component:api", view(api)]]), deps).interfaces;
-  return buildInterfaceLayout({ view: "interface", owner, members: [owner], context: [consumer], provider: owner,
-    dependencies: deps, interfaces: [declared], contracts: new Map(), holds: [] } as never);
+  const caller = { id: "component:app", name: "app", kind: "component" };
+  const [declared] = interfacesFromDocuments(documents(["component:app", consumer("app", requires)])).interfaces;
+  return buildInterfaceLayout({ view: "interface", owner, members: [owner], context: [caller], provider: owner,
+    dependencies: [], interfaces: [declared], contracts: new Map(), holds: [] } as never);
 }
 
-test("the drawing gives a socket for a bound grant and a dashed dependency for a name-only grant", () => {
-  const bound = drawing(["pkg.api:fetch"]).lines.map(line => line.kind);
-  assert.ok(bound.includes("socket") && !bound.includes("declared-dependency"));
-  const named = drawing(["calls.fetch"]);
-  const kinds = named.lines.map(line => line.kind);
-  assert.ok(!kinds.includes("socket"), "a name is no binding");
-  assert.equal(named.lines.find(line => line.kind === "declared-dependency")?.label, "granted, binding not proven");
+test("the drawing gives a declared socket for a resolved grant and none for an unresolved one", () => {
+  const resolved = drawing([grant("api", ["calls.fetch"])]).lines.map(line => line.kind);
+  assert.ok(resolved.includes("socket"));
+  assert.ok(!drawing([grant("api", ["calls.nope"])]).lines.some(line => line.kind === "socket"));
 });

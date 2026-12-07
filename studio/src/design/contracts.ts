@@ -66,16 +66,11 @@ export interface DesignField {
   omittable: boolean;
 }
 
-// How a grant of a marker-6 contract reaches an interface. Only `bound` is a proven connection: the operation's
-// published binding equals an entry of `through`. A name is no binding (owner rule), so a name-only grant is a
-// declared dependency (`granted`), and a bare name that two interfaces of one provider share is `ambiguous`.
-export type ConsumerGrant = "bound" | "granted" | "ambiguous";
-
 // How a consumer reaches an interface. `calls` is a declared UML relationship to an operation.
 // `requires-through` is the text of a component `requires` entry and names operations only as text.
 export interface DesignConsumer {
   componentId: string;
-  basis: "calls" | "requires-through" | ConsumerGrant;
+  basis: "calls" | "requires-through" | "declared";
   operationIds: readonly string[];
 }
 
