@@ -286,9 +286,18 @@ fn the_ruling_keeps_the_typed_reason_of_each_gap_and_the_violation_rows() {
 }
 
 #[test]
-fn an_unported_kind_is_a_named_gap_and_never_a_row() {
-    let model = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
-    let ruling = rule(Ok(&model), Named::default()).unwrap();
+fn a_named_gap_holds_back_the_pass_and_is_never_a_row() {
+    // The gap is named by the caller, as hygiene, the base and the test scope name theirs (core/src/rules.rs).
+    let model = model(&contract(&["ASSIGNMENT"]), true);
+    let named = Named {
+        rules: [(
+            "COMPONENT-CYCLES".to_owned(),
+            Reason::Unsupported(Unsupported::NoRules),
+        )]
+        .into(),
+        ..Named::default()
+    };
+    let ruling = rule(Ok(&model), named).unwrap();
     assert_eq!(ruling.decided().status(), Status::Unknown);
     let value = frame(&ruling);
     assert_eq!(value["rules"]["ASSIGNMENT"][1], "PASS");
