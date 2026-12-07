@@ -226,6 +226,16 @@ pub(crate) fn model_changed(
     root: &str,
     change: impl FnOnce(&mut Value),
 ) -> Model {
+    model_set(nodes, root, change, |settings| settings)
+}
+
+/// The same, with the settings of the run changed too (for example the measured file sizes).
+pub(crate) fn model_set(
+    nodes: &[(&str, Value)],
+    root: &str,
+    change: impl FnOnce(&mut Value),
+    settings: impl FnOnce(archkeel_model::Settings) -> archkeel_model::Settings,
+) -> Model {
     let tree = assemble_directory_tree(&repo(nodes)).expect("the tree assembles");
     let graph = Graph::derive(
         &crate::tests::reply_or_refusal(|value| {
@@ -235,7 +245,11 @@ pub(crate) fn model_changed(
             change(value);
         })
         .expect("reply"),
-        shop_settings().with_roots(vec![root.to_owned()]),
+        settings(
+            shop_settings()
+                .with_roots(vec![root.to_owned()])
+                .with_contract_source(".archkeel.json", nodes[0].1.to_string().as_bytes()),
+        ),
     )
     .expect("graph");
     Model::of_directories(&tree.flat_contract(), graph, None)

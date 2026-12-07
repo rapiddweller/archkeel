@@ -253,3 +253,64 @@ fn forbidden_dependency_has_its_three_verdicts() {
     });
     assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
 }
+
+fn with_layers(nodes: &mut Vec<(&'static str, Value)>) {
+    nodes[1].1["layer"] = json!("Core");
+    nodes[2].1["layer"] = json!("Adapters");
+    nodes[3].1["layer"] = json!("Edge");
+    nodes[0].1["layer"] = json!("Edge");
+}
+
+#[test]
+fn layer_order_has_its_three_verdicts() {
+    let order = |layers: [&str; 3]| only("layer_order", json!({"layers": layers}));
+    let valid = tree(order(["Core", "Adapters", "Edge"]));
+    let mut valid = valid;
+    with_layers(&mut valid);
+    let mut violating = tree(order(["Edge", "Adapters", "Core"]));
+    with_layers(&mut violating);
+    assert_eq!(judge(&valid, "src", None), "PASS");
+    assert_eq!(judge(&violating, "src", None), "FAIL");
+    assert_eq!(judge(&valid, "src/domain", None), "UNKNOWN");
+}
+
+fn sized(
+    lines: u64,
+    listing_error: Option<&str>,
+) -> impl FnOnce(archkeel_model::Settings) -> archkeel_model::Settings + '_ {
+    use archkeel_facts::data::file_sizes::FileSizes;
+    move |settings| {
+        settings.with_file_sizes(std::collections::BTreeMap::from([(
+            "R".to_owned(),
+            FileSizes {
+                max_lines: 500,
+                lines: std::collections::BTreeMap::from([("src/main.ts".to_owned(), lines)]),
+                listing_error: listing_error.map(str::to_owned),
+                unreadable: Vec::new(),
+            },
+        )]))
+    }
+}
+
+#[test]
+fn file_size_has_its_three_verdicts() {
+    let rules = only(
+        "file_size",
+        json!({"source": {"include": ["src/**"]}, "max_lines": 500}),
+    );
+    let judged = |lines: u64, error: Option<&str>| {
+        let model = crate::directory_tree_tests::model_set(
+            &tree(rules.clone()),
+            "src",
+            |_| {},
+            sized(lines, error),
+        );
+        word(&model, "R")
+    };
+    assert_eq!(judged(10, None), "PASS");
+    assert_eq!(judged(600, None), "FAIL");
+    assert_eq!(
+        judged(10, Some("Git could not list every source file")),
+        "UNKNOWN"
+    );
+}
