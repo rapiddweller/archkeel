@@ -171,7 +171,7 @@ def test_fixture_matches_its_product_expectation(
         assert len(frame["details"][rule]) == count, frame
     for rule, site in expected.get("sites", {}).items():
         assert any(
-            frame["locations"][evidence] == site
+            _at(frame["locations"][evidence], site)
             for row in frame["details"][rule]
             for evidence in row["evidence"]
         ), frame
@@ -180,10 +180,15 @@ def test_fixture_matches_its_product_expectation(
     for rule, site in expected.get("windows", {}).items():
         assert any(
             not window.get("approval")
-            and any(frame["locations"][evidence] == site for evidence in window["evidence"])
+            and any(_at(frame["locations"][evidence], site) for evidence in window["evidence"])
             for window in frame["windows"][rule]
         ), frame
     assert text.returncode == exit_code, text.stdout + text.stderr
+
+
+def _at(location: dict, site: dict) -> bool:
+    """A site names the keys that it states (`path`, `line`); the location may add its range."""
+    return all(location.get(key) == value for key, value in site.items())
 
 
 def test_shop_repository_owns_the_package_entry_point(release_core: Path) -> None:
