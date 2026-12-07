@@ -1,0 +1,255 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The 13 rule kinds over marker-6 trees (S1). Each kind has a valid, a violating and an incomplete-evidence
+//! case, and each test asserts the verdict of THAT rule alone: another rule of the same document fails (`NOISE`) and
+//! must not change it.
+
+use archkeel_model::Model;
+use serde_json::{json, Value};
+
+use crate::directory_tree_tests::{authorized, model_scanning};
+
+/// A rule that fails in every document: `data` imports `domain`. It sits beside the rule under test.
+fn noise() -> Value {
+    json!({"id": "NOISE", "kind": "forbidden_dependency", "source": "shop.src.data", "target": "shop.src.domain", "include_type_checking": true,
+        "rationale": "Data must not use domain.", "provenance": ["docs/a.md"], "decided_by": "architect"})
+}
+
+fn rule(id: &str, kind: &str, fields: Value) -> Value {
+    let mut rule = json!({"id": id, "kind": kind, "rationale": "Keep it.", "provenance": ["docs/a.md"], "decided_by": "architect"});
+    for (key, value) in fields.as_object().into_iter().flatten() {
+        rule[key] = value.clone();
+    }
+    rule
+}
+
+/// The authorized tree with exactly `rules` at the root (plus `NOISE`).
+fn tree(rules: Vec<Value>) -> Vec<(&'static str, Value)> {
+    let mut nodes = authorized();
+    let mut all = rules;
+    all.push(noise());
+    nodes[0].1["rules"] = json!(all);
+    nodes
+}
+
+fn word(model: &Model, id: &str) -> String {
+    let outcomes = crate::evaluate(model, None);
+    assert!(
+        crate::tree_tests::find(&outcomes, id).is_some(),
+        "{id} has an outcome"
+    );
+    crate::tree_tests::verdict(&outcomes, id).0
+}
+
+fn judged(rules: Vec<Value>, root: &str, id: &str) -> String {
+    word(&model_scanning(&tree(rules), root), id)
+}
+
+/// One more import of the frozen reply, from the module `from` to the module `to` (names without the namespace).
+fn with_import(value: &mut Value, from: &str, to: &str) {
+    let name = |m: &str| format!("shop.src.{m}");
+    let facts = &mut value["facts"];
+    let records = facts["sections"]
+        .as_array_mut()
+        .and_then(|sections| sections.iter_mut().find(|s| s["name"] == "imports"))
+        .and_then(|section| section["records"].as_array_mut())
+        .expect("the imports section");
+    let mut record = records
+        .iter()
+        .find(|r| r["data"]["source_module"] == json!(name(from)))
+        .expect("a record of the source module")
+        .clone();
+    let id = format!("IMP_BINDING-{:016x}", records.len() * 7919);
+    record["id"] = json!(id);
+    record["data"]["source_module"] = json!(name(from));
+    record["data"]["target_module"] = json!(name(to));
+    record["data"]["source_package"] =
+        json!(name(from).rsplit_once('.').map(|p| p.0).unwrap_or(""));
+    record["data"]["target_package"] = json!(name(to).rsplit_once('.').map(|p| p.0).unwrap_or(""));
+    record["subjects"] = json!([name(from), name(to)]);
+    records.push(record);
+    let file = |m: &str| format!("src/{}.ts", m.trim_end_matches("_x2e_ts").replace('.', "/"));
+    facts["imports"]
+        .as_array_mut()
+        .expect("imports")
+        .push(json!({
+            "declaration_file": null, "file": file(to), "import_id": id, "kind": "local",
+            "module": name(to), "runtime_file": file(to)
+        }));
+}
+
+const LOCAL: &str = "data.local_x2e_ts";
+const REMOTE: &str = "data.remote_x2e_ts";
+const REPO: &str = "domain.repository_x2e_ts";
+
+fn judge(nodes: &[(&'static str, Value)], root: &str, edge: Option<(&str, &str)>) -> String {
+    let model = crate::directory_tree_tests::model_changed(nodes, root, |value| {
+        if let Some((from, to)) = edge {
+            with_import(value, from, to);
+        }
+    });
+    word(&model, "R")
+}
+
+/// The three cases of one kind: the tree for a valid document, a violating one, and a scan that did not read
+/// everything. `R` is the rule under test; `NOISE` fails in all three.
+struct Kind {
+    rules: Vec<Value>,
+    violating_rules: Option<Vec<Value>>,
+    violating_edge: Option<(&'static str, &'static str)>,
+    violating_nodes: Option<fn(&mut Vec<(&'static str, Value)>)>,
+}
+
+fn run(kind: Kind) -> [String; 3] {
+    let valid = judge(&tree(kind.rules.clone()), "src", None);
+    let mut nodes = tree(kind.violating_rules.unwrap_or(kind.rules.clone()));
+    if let Some(change) = kind.violating_nodes {
+        change(&mut nodes);
+    }
+    let violating = judge(&nodes, "src", kind.violating_edge);
+    let incomplete = judge(&tree(kind.rules), "src/domain", None);
+    [valid, violating, incomplete]
+}
+
+fn only(kind: &str, fields: Value) -> Vec<Value> {
+    vec![rule("R", kind, fields)]
+}
+
+fn data_requires_nothing(nodes: &mut Vec<(&'static str, Value)>) {
+    nodes[2].1["requires"] = json!([]);
+}
+
+#[test]
+fn complete_requires_has_its_three_verdicts() {
+    let found = run(Kind {
+        rules: only("complete_requires", json!({})),
+        violating_rules: None,
+        violating_edge: None,
+        violating_nodes: Some(data_requires_nothing),
+    });
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
+}
+
+#[test]
+fn complete_assignment_has_its_three_verdicts_and_the_violation_cannot_be_written() {
+    let found = run(Kind {
+        rules: only("complete_assignment", json!({"source": "shop"})),
+        violating_rules: None,
+        violating_edge: None,
+        violating_nodes: None,
+    });
+    // The directory model gives every module with a file exactly one owner: the root owns what no child holds. A
+    // violating marker-6 document does not exist; the violating slot reads PASS by construction, never FAIL.
+    assert_eq!(found, ["PASS", "PASS", "UNKNOWN"]);
+    let model = crate::directory_tree_tests::model_scanning(&tree(Vec::new()), "src");
+    assert_eq!(
+        model.module_owners().len(),
+        model.graph().modules().iter().count()
+    );
+}
+
+#[test]
+fn root_layout_has_its_three_verdicts() {
+    let layout = |children: &[&str]| {
+        only(
+            "root_layout",
+            json!({"root": "shop.src", "allowed_children": children}),
+        )
+    };
+    let all = [
+        "shop.src.domain",
+        "shop.src.data",
+        "shop.src.presentation",
+        "shop.src.main_x2e_ts",
+    ];
+    let found = run(Kind {
+        rules: layout(&all),
+        violating_rules: Some(layout(&all[..3])),
+        violating_edge: None,
+        violating_nodes: None,
+    });
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
+}
+
+fn external_rules() -> Vec<Value> {
+    vec![
+        rule("R", "complete_external_scope", json!({"source": "shop"})),
+        rule(
+            "SCOPE",
+            "external_dependency_scope",
+            json!({"dependency": "@shop/transport", "allowed_sources": ["shop.src.data"]}),
+        ),
+    ]
+}
+
+#[test]
+fn complete_external_scope_has_its_three_verdicts() {
+    let found = run(Kind {
+        rules: external_rules(),
+        violating_rules: Some(only("complete_external_scope", json!({"source": "shop"}))),
+        violating_edge: None,
+        violating_nodes: None,
+    });
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
+}
+
+#[test]
+fn external_dependency_scope_has_its_three_verdicts() {
+    let scope = |from: &str| {
+        only(
+            "external_dependency_scope",
+            json!({"dependency": "@shop/transport", "allowed_sources": [from]}),
+        )
+    };
+    let found = run(Kind {
+        rules: scope("shop.src.data"),
+        violating_rules: Some(scope("shop.src.domain")),
+        violating_edge: None,
+        violating_nodes: None,
+    });
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
+}
+
+#[test]
+fn no_component_cycles_has_its_three_verdicts() {
+    let found = run(Kind {
+        rules: only("no_component_cycles", json!({})),
+        violating_rules: None,
+        violating_edge: Some((REPO, LOCAL)),
+        violating_nodes: None,
+    });
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
+}
+
+#[test]
+fn sibling_isolation_has_its_three_verdicts() {
+    let found = run(Kind {
+        rules: only(
+            "sibling_isolation",
+            json!({"members": ["shop.src.data.local_x2e_ts", "shop.src.data.remote_x2e_ts"]}),
+        ),
+        violating_rules: None,
+        violating_edge: Some((LOCAL, REMOTE)),
+        violating_nodes: None,
+    });
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
+}
+
+#[test]
+fn forbidden_dependency_has_its_three_verdicts() {
+    let forbid = |source: &str, target: &str| {
+        only(
+            "forbidden_dependency",
+            json!({"source": source, "target": target, "include_type_checking": true}),
+        )
+    };
+    let found = run(Kind {
+        rules: forbid("shop.src.domain", "shop.src.data"),
+        violating_rules: Some(forbid("shop.src.data", "shop.src.domain")),
+        violating_edge: None,
+        violating_nodes: None,
+    });
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
+}

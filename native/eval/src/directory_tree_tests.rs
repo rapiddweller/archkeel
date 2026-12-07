@@ -40,11 +40,11 @@ impl TreeReader for Repo {
     }
 }
 
-fn node(id: &str) -> Value {
+pub(crate) fn node(id: &str) -> Value {
     json!({"schema": "archkeel-contract-6", "id": id, "responsibilities": ["Own its directory."]})
 }
 
-fn repo(nodes: &[(&str, Value)]) -> Repo {
+pub(crate) fn repo(nodes: &[(&str, Value)]) -> Repo {
     let mut repo = Repo::default();
     for (dir, value) in nodes {
         let file = if dir.is_empty() {
@@ -57,7 +57,7 @@ fn repo(nodes: &[(&str, Value)]) -> Repo {
     repo
 }
 
-fn root() -> Value {
+pub(crate) fn root() -> Value {
     let mut root = node("shop");
     root["rules"] = json!([{"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.",
         "provenance": ["docs/a.md"], "decided_by": "architect"},
@@ -66,24 +66,24 @@ fn root() -> Value {
     root
 }
 
-const REPO: &str = "shop.src.domain.repository_x2e_ts";
-const INDEX: &str = "shop.src.domain.index_x2e_ts";
-const LOCAL: &str = "shop.src.data.local_x2e_ts";
-const PAGE: &str = "shop.src.presentation.page_x2e_ts";
+pub(crate) const REPO: &str = "shop.src.domain.repository_x2e_ts";
+pub(crate) const INDEX: &str = "shop.src.domain.index_x2e_ts";
+pub(crate) const LOCAL: &str = "shop.src.data.local_x2e_ts";
+pub(crate) const PAGE: &str = "shop.src.presentation.page_x2e_ts";
 
 /// A component that publishes whole modules (the TypeScript form: the frozen reply is TypeScript).
-fn publishing(id: &str, modules: &[&str]) -> Value {
+pub(crate) fn publishing(id: &str, modules: &[&str]) -> Value {
     let mut item = node(id);
     item["modules"] = json!(modules);
     item
 }
 
-fn module_grant(component: &str, modules: &[&str]) -> Value {
+pub(crate) fn module_grant(component: &str, modules: &[&str]) -> Value {
     json!({"component": component, "rationale": "Use it.", "through": [], "modules": modules})
 }
 
 /// Every crossing of the reply has a grant to a published module.
-fn authorized() -> Vec<(&'static str, Value)> {
+pub(crate) fn authorized() -> Vec<(&'static str, Value)> {
     let mut data = publishing("data", &[LOCAL]);
     data["requires"] = json!([module_grant("domain", &[REPO])]);
     let mut presentation = publishing("presentation", &[PAGE]);
@@ -103,7 +103,7 @@ fn authorized() -> Vec<(&'static str, Value)> {
 
 /// The same crossings granted through operations with bindings: the frozen reply carries no symbol
 /// evidence for the modules, so the publication of an item is not decided.
-fn by_operation() -> Vec<(&'static str, Value)> {
+pub(crate) fn by_operation() -> Vec<(&'static str, Value)> {
     let op = |id: &str, name: &str, binding: &str| {
         let mut item = node(id);
         item["provides"] =
@@ -216,13 +216,23 @@ fn narrowed(value: &mut Value, root: &str) {
 }
 
 /// The same tree, with a scan whose root is narrower than the directories of the tree.
-fn model_scanning(nodes: &[(&str, Value)], root: &str) -> Model {
+pub(crate) fn model_scanning(nodes: &[(&str, Value)], root: &str) -> Model {
+    model_changed(nodes, root, |_| {})
+}
+
+/// The same, over a reply that `change` has changed first (for example one more import).
+pub(crate) fn model_changed(
+    nodes: &[(&str, Value)],
+    root: &str,
+    change: impl FnOnce(&mut Value),
+) -> Model {
     let tree = assemble_directory_tree(&repo(nodes)).expect("the tree assembles");
     let graph = Graph::derive(
         &crate::tests::reply_or_refusal(|value| {
             if root != "src" {
                 narrowed(value, root)
             }
+            change(value);
         })
         .expect("reply"),
         shop_settings().with_roots(vec![root.to_owned()]),
