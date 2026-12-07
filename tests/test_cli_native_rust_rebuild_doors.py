@@ -36,23 +36,26 @@ def test_written_doors_use_the_compiler_owner(
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
 
-    def part(name: str, needs: tuple[str, ...]) -> dict:
+    def part(name: str, needs: tuple[str, ...], items: tuple[str, ...]) -> dict:
         module = f"native.app.{name}"
         return {
             **component(name, "app", needs),
             "packages": [],
             "exact_modules": [module],
-            "public": [module],
+            "public": [f"{module}:{item}" for item in items],
         }
 
     a_source = f"pub fn run() {{ {body} }}\n"
     if "opaque" in body:
         a_source = "use crate::b::Run;\n" + a_source
     c_source = "pub fn make() -> crate::b::T { crate::b::T }\n"
+    c_items = ("make",)
     if "opaque" in body:
         c_source += "pub fn opaque() -> impl crate::b::Run { make() }\n"
+        c_items += ("opaque",)
     if "generic" in body:
         c_source += "pub fn generic<X: crate::b::Run>(x: X) { x.run(); }\n"
+        c_items += ("generic",)
     root = repository(
         tmp_path / "repo",
         release_core,
@@ -72,9 +75,9 @@ def test_written_doors_use_the_compiler_owner(
                 "packages": [],
                 "exact_modules": ["native.app", "native.app.cargo_toml"],
             },
-            part("a", ("b", "c") if grant else a_needs),
-            part("b", ()),
-            part("c", ("b",) if grant else c_needs),
+            part("a", ("b", "c") if grant else a_needs, ("run",)),
+            part("b", (), ("T", "Run")),
+            part("c", ("b",) if grant else c_needs, c_items),
         ),
         rules=(rule("REQUIRES", "complete_requires"), rule("INTERFACE", "interface_boundary")),
     )
@@ -92,7 +95,7 @@ def test_written_doors_use_the_compiler_owner(
     )
     frame = validate(root)["frame"]
     if "opaque" in body or "generic" in body:
-        # AD-2403: an open `T` or `impl Trait` binds to the trait item; `b` publishes its module.
+        # AD-2403: an open `T` or `impl Trait` binds to the trait item; `b` publishes both items.
         assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
         assert frame["rules"]["REQUIRES"][1] == ("PASS" if grant else "FAIL"), frame["explained"]
         return

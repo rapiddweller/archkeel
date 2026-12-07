@@ -177,19 +177,20 @@ def test_windows_an_escaping_config_junction_has_no_verdict(
 def test_a_mount_spelled_in_another_way_than_its_file_never_gives_pass(
     release_core: Path, tmp_path: Path, spelling: str
 ) -> None:
-    """#1067: the core compares the text of a mount with the resolved name of its file. A Windows
-    disk is case-insensitive and its separator is the backslash, so neither spelling may mount a
-    file. On a case-sensitive disk the file is missing; the verdict is UNKNOWN there too."""
+    """#1067: a mount names a file by its text. v6 has no mount: the tree holds one node file of a
+    fixed name for each directory, so no spelling can mount a file. A node that still names a file
+    to mount, in a case or a separator that differs from the file, is refused and never gives PASS
+    (`inside` is no field of a node)."""
     root = repository(tmp_path, release_core)
-    contract = json.loads((root / "architecture-contract.json").read_text())
-    inside = {**contract, "components": [dict(contract["components"][0], id="INNER")]}
+    node = json.loads((root / ".archkeel.json").read_text())
     reference = "Inside.json" if spelling == "other-case" else "sub\\inside.json"
-    contract["components"][0]["inside"] = reference
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    (root / "inside.json").write_text(json.dumps(inside))
+    (root / ".archkeel.json").write_text(json.dumps({**node, "inside": reference}))
+    (root / "inside.json").write_text(json.dumps(node))
     commit_tree(root)
     done = command(release_core, root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
     assert "PASS" not in done.stdout
+    result = json.loads(done.stdout)
     # AD-735: a refusal has no verdict, so its status is null.
-    assert json.loads(done.stdout)["status"] is None
+    assert result["status"] is None
+    assert "inside" in result["refusal"]["message"], result

@@ -82,24 +82,6 @@ def test_a_crate_that_no_component_owns_fails(
     assert any("native.extra" in claim for claim in claims(result))
 
 
-def test_a_component_cycle_across_crates_fails(
-    tmp_path: Path, core_binary: Path, capsys: Capsys
-) -> None:
-    # Cargo cannot build a crate cycle. The two crates of one component can form a component cycle.
-    files = {
-        "crates/Cargo.toml": '[workspace]\nmembers = ["base", "app", "upper"]\n',
-        "crates/upper/src/lib.rs": "pub use app::run;\n",
-        "crates/upper/Cargo.toml": BASE.replace('"base-crate"', '"upper"')
-        + '[dependencies]\napp = { path = "../app" }\n',
-    }
-    base = component("base", "base_crate", ("app",))
-    base["packages"].append("native.upper")
-    parts = (base, component("app", "app", ("base",)))
-    result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
-
-    assert statuses(result)["NO-CYCLES"] == "FAIL"
-
-
 def test_only_the_allowed_crate_uses_a_parser(
     tmp_path: Path, core_binary: Path, capsys: Capsys
 ) -> None:

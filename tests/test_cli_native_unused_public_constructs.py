@@ -13,12 +13,10 @@ is PASS.
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
 import pytest
-from corpus_support import commit_tree
 from rust_repository import component, repository, rule, statuses, validate
 from test_cli_native_rust_interface import _rustc_accepts
 
@@ -84,10 +82,5 @@ def _fixture(root: Path, binary: Path, files: dict[str, str]) -> Path:
     unused = rule("UNUSED", "unused_public", source="native.base_crate")
     parts = (component("base", "base_crate"), component("app", "app", ("base",)))
     repository(root, binary, files, parts, (unused,))
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.16.0"
-    path.write_text(json.dumps(contract, indent=2))
-    commit_tree(root)
     _rustc_accepts(root)
     return root
