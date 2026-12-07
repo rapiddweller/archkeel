@@ -128,27 +128,14 @@ impl ContractDirectories {
     }
 
     /// Hold the one advisory lock of the contract root while `work` runs. Every writer of the contract takes
-    /// it, so two edits do not interleave. The lock file `.archkeel.lock` is not a contract file: no
-    /// revision reads it. The lock is advisory: a process that does not ask for it is not stopped.
+    /// it, so two edits do not interleave. The lock is `flock` on the open root directory: no lock file exists,
+    /// so nothing is created in the repository and no ignore rule is needed. Each store opens its own root
+    /// handle, so two stores conflict. The lock is advisory: a process that does not ask for it is not stopped.
     pub fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
-        let flags = OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        // Two processes that create the same lock file at once can see `ENOENT` on some systems: try again.
-        let mut attempts = 0;
-        let handle = loop {
-            match openat(
-                &self.handle,
-                LOCK_FILE,
-                flags,
-                Mode::from_bits_truncate(0o644),
-            ) {
-                Ok(handle) => break handle,
-                Err(Errno::NOENT) if attempts < 100 => attempts += 1,
-                Err(error) => return Err(directory_error(error)),
-            }
-        };
-        flock(&handle, FlockOperation::LockExclusive).map_err(|_| Unreadable)?;
+        flock(&self.handle, FlockOperation::LockExclusive).map_err(|_| Unreadable)?;
         let result = work();
-        drop(handle);
+        // The lock also ends when the handle closes; an explicit release lets this store lock again.
+        let _ = flock(&self.handle, FlockOperation::Unlock);
         Ok(result)
     }
 
@@ -294,8 +281,6 @@ impl ContractDirectories {
         Ok(handle)
     }
 }
-
-const LOCK_FILE: &str = ".archkeel.lock";
 
 static TEMPORARIES: AtomicU64 = AtomicU64::new(0);
 
@@ -620,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lock_is_exclusive_and_leaves_one_lock_file() {
+    fn the_lock_is_exclusive_and_creates_no_file() {
         let root = scratch("contract-write-lock");
         let text = root.to_str().unwrap().to_owned();
         let order = std::sync::Mutex::new(Vec::new());
@@ -647,7 +632,11 @@ mod tests {
             *order.lock().unwrap(),
             ["first in", "first out", "second in"]
         );
-        assert!(root.join(".archkeel.lock").is_file());
+        assert_eq!(
+            fs::read_dir(&root).unwrap().count(),
+            0,
+            "the lock creates nothing in the repository"
+        );
     }
 
     #[test]

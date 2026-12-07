@@ -201,21 +201,58 @@ fn two_edits_from_one_revision_apply_exactly_once_and_the_other_is_stale() {
     }
 }
 
+fn tree_files(root: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                found.push((name, fs::read(&path).unwrap()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 #[test]
-fn the_lock_file_is_not_part_of_the_revision_or_the_contract() {
-    let root = repository("lock-file");
+fn an_edit_creates_no_lock_file_and_changes_exactly_one_file_of_the_whole_tree() {
+    let root = repository("one-file");
     let before = revision(&root.0);
+    let files_before = tree_files(&root.0);
     let done = edit(
         &root.0,
         &before,
         json!({"op": "add_responsibility", "component": "eval", "text": "One."}),
     );
     assert_eq!(done["outcome"], "applied", "{done}");
-    assert!(root.0.join(".archkeel.lock").is_file());
+    let files_after = tree_files(&root.0);
+    let names = |files: &[(String, Vec<u8>)]| {
+        files
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(&files_after),
+        names(&files_before),
+        "no file is created, no lock file"
+    );
+    let changed: Vec<_> = files_after
+        .iter()
+        .zip(&files_before)
+        .filter(|(a, b)| a.1 != b.1)
+        .map(|(a, _)| a.0.clone())
+        .collect();
+    assert_eq!(changed, ["eval/.archkeel.json"]);
     let read = ask(&root.0, "contract_v2", json!({}));
     assert_eq!(read["document_revision"], done["revision"]);
-    assert!(!read.to_string().contains("archkeel.lock"));
-    // Removing the lock file changes nothing the revision reads.
-    fs::remove_file(root.0.join(".archkeel.lock")).unwrap();
-    assert_eq!(revision(&root.0), done["revision"].as_str().unwrap());
 }

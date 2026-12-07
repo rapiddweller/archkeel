@@ -58,21 +58,34 @@ pub trait ContractStore: TreeReader {
 /// Why an edit changed nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteError {
-    /// The document changed after the caller read it.
+    /// The document changed after the caller read it. Nothing was written.
     Stale {
         /// The revision the caller holds.
         expected: String,
-        /// The revision on disk.
-        current: String,
+        /// The revision on disk, when it could be read.
+        current: Option<String>,
     },
     /// The edit or the resulting tree is not valid: the reason, as the reader words it.
     Invalid(String),
     /// A path of the edit is not safe, or the store refused it. Nothing was written.
     Unsafe(String),
     /// The rename happened, and the file is not at its path from the root. The write DID happen.
-    UnsafeAfterWrite(String),
-    /// The store failed.
+    UnsafeAfterWrite {
+        /// The repository-relative file that the writer replaced.
+        file: String,
+        /// What is known.
+        message: String,
+    },
+    /// The store failed before the write. Nothing was written.
     Store(String),
+    /// The store failed at or after the write: the write may or did happen (a temporary file may remain, or
+    /// the new revision could not be read).
+    StoreAfterWrite {
+        /// The repository-relative file that the writer was writing.
+        file: String,
+        /// What is known.
+        message: String,
+    },
 }
 
 /// The result of an applied edit: the new revision and the files that changed.
@@ -413,6 +426,35 @@ pub fn edit_contract(
         })?
 }
 
+/// What a failed write means: nothing was written, or the write may or did happen.
+fn after_write(
+    failure: WriteFailure,
+    file: &str,
+    expected: &str,
+    store: &impl ContractStore,
+) -> WriteError {
+    match failure {
+        WriteFailure::Escape => WriteError::Unsafe(format!("the store refuses {file}")),
+        WriteFailure::Unwritable => WriteError::Store(format!("the store cannot write {file}")),
+        WriteFailure::Residue => WriteError::StoreAfterWrite {
+            file: file.to_owned(),
+            message: format!(
+                "the write of {file} failed and a temporary file of the writer may remain; {file} was not replaced"
+            ),
+        },
+        WriteFailure::Misplaced => WriteError::UnsafeAfterWrite {
+            file: file.to_owned(),
+            message: format!(
+                "{file} was renamed, but it is not at its path from the repository root (a directory moved in the window); it is in the moved directory, outside the root tree"
+            ),
+        },
+        WriteFailure::Changed => WriteError::Stale {
+            expected: expected.to_owned(),
+            current: revision(store).ok().map(|(current, _)| current),
+        },
+    }
+}
+
 /// The work of one edit, under the lock: the revision, the new tree and the writes all read the repository as
 /// it is now, so the tree that is checked is the tree that is written.
 fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Receipt, WriteError> {
@@ -420,7 +462,7 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
     if current != expected {
         return Err(WriteError::Stale {
             expected: expected.to_owned(),
-            current,
+            current: Some(current),
         });
     }
     let (file, bytes) = change(edit, &documents)?;
@@ -430,25 +472,15 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
         files: BTreeMap::from([(file.clone(), bytes.clone())]),
     };
     revision(&overlay)?;
-    store.write(&file, &bytes).map_err(|failure| match failure {
-            WriteFailure::Escape => WriteError::Unsafe(format!("the store refuses {file}")),
-            WriteFailure::Unwritable => WriteError::Store(format!("the store cannot write {file}")),
-            WriteFailure::Residue => WriteError::Store(format!(
-                "the write of {file} failed and a temporary file of the writer may remain; {file} was not replaced"
-            )),
-            WriteFailure::Misplaced => WriteError::UnsafeAfterWrite(format!(
-                "{file} was renamed, but it is not at its path from the repository root (a directory moved in the window); it is in the moved directory, outside the root tree"
-            )),
-            WriteFailure::Changed => WriteError::Stale {
-                expected: expected.to_owned(),
-                current: format!("{file} changed during the write"),
-            },
-        })?;
+    store
+        .write(&file, &bytes)
+        .map_err(|failure| after_write(failure, &file, expected, store))?;
     // The file is written now. A failure from here on must say so: it never claims that nothing changed.
-    let (revision, _) = revision(store).map_err(|error| {
-        WriteError::Store(format!(
+    let (revision, _) = revision(store).map_err(|error| WriteError::StoreAfterWrite {
+        file: file.clone(),
+        message: format!(
             "{file} WAS written, but the new revision could not be read ({error:?}); read the revision again before the next edit"
-        ))
+        ),
     })?;
     Ok(Receipt {
         revision,

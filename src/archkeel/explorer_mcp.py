@@ -186,15 +186,19 @@ def _contract_tools(server: "FastMCP", root: Path) -> None:
         return {"revision": read_revision(root, locate_core())}
 
     def contract_edit(expected_revision: str, edit: Row) -> Row:
-        # The description below is what an agent reads: it must not suggest an authorization.
-        """Send one typed edit to the one Contract Writer. It writes DRAFT intent;
-        authorization is the protected Git review of the revision. An edit by an agent authorizes
-        nothing: the answer always says authorized=false. Refusals: stale, invalid, unsafe, store,
-        unsafe_after_write (the file may already have been written: read the message)."""
-        result = apply_edit(root, locate_core(), expected_revision, dict(edit))
-        return result.as_json()
+        """Send one typed edit to the one Contract Writer.
 
-    contract_edit.__doc__ = (contract_edit.__doc__ or "") + f" ({AUTHORIZATION}.)"
+        It writes DRAFT intent; authorization is the protected Git review of the revision.
+        An edit by an agent authorizes nothing: the answer always says authorized=false.
+        outcome refused: strictly nothing was written (stale, invalid, unsafe, store).
+        outcome failed_after_write: a write may or did happen (unsafe_after_write,
+        store_after_write): read the revision before the next edit.
+        The pinned snapshot of this server is not refreshed by an edit: restart it to see it.
+        """
+        result = apply_edit(root, locate_core(), expected_revision, dict(edit))
+        return result.as_json() | {"pinned_snapshot_refreshed": False}
+
+    contract_edit.__doc__ = (contract_edit.__doc__ or "") + f"\n({AUTHORIZATION}.)"
     for operation in (contract_revision, contract_edit):
         server.tool(operation)
 

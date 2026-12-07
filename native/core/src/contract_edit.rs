@@ -72,7 +72,18 @@ pub(crate) fn edit(
         Ok(directories) => RepositoryReader(directories),
         Err(error) => return refused("store", error.to_string(), None),
     };
-    match edit_contract(&store, expected, request.to_string().as_bytes()) {
+    result_of(edit_contract(
+        &store,
+        expected,
+        request.to_string().as_bytes(),
+    ))
+}
+
+/// The answer for the outcome of the writer. `refused` means strictly that nothing was written; a write that
+/// may or did happen is `failed_after_write` with the files that are known. The class comes from the typed
+/// error, never from its message.
+pub(crate) fn result_of(outcome: Result<archkeel_contract::Receipt, WriteError>) -> EditResult {
+    match outcome {
         Ok(receipt) => EditResult {
             schema_version: "archkeel-core-edit-1",
             outcome: "applied",
@@ -83,12 +94,32 @@ pub(crate) fn edit(
         },
         Err(WriteError::Stale { expected, current }) => refused(
             "stale",
-            format!("the document changed: you hold {expected}"),
-            Some(current),
+            format!("the document changed since the revision {expected}"),
+            current,
         ),
         Err(WriteError::Invalid(message)) => refused("invalid", message, None),
         Err(WriteError::Unsafe(message)) => refused("unsafe", message, None),
-        Err(WriteError::UnsafeAfterWrite(message)) => refused("unsafe_after_write", message, None),
         Err(WriteError::Store(message)) => refused("store", message, None),
+        Err(WriteError::UnsafeAfterWrite { file, message }) => {
+            failed_after_write("unsafe_after_write", file, message)
+        }
+        Err(WriteError::StoreAfterWrite { file, message }) => {
+            failed_after_write("store_after_write", file, message)
+        }
     }
 }
+
+fn failed_after_write(kind: &'static str, file: String, message: String) -> EditResult {
+    EditResult {
+        schema_version: "archkeel-core-edit-1",
+        outcome: "failed_after_write",
+        kind: Some(kind),
+        revision: None,
+        files: vec![file],
+        message: Some(message),
+    }
+}
+
+#[cfg(test)]
+#[path = "contract_edit_unit_tests.rs"]
+mod tests;
