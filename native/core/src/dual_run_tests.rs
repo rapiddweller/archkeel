@@ -480,3 +480,59 @@ fn paired_held_failure_empty_and_named_sections_once() {
     assert_eq!(frames[0]["rule_holds"][rule], frames[1]["rule_holds"][rule]);
     assert_eq!(frames[0]["details"][rule], frames[1]["details"][rule]);
 }
+
+/// A further part whose collector the core does not trust holds the whole system, and the hold names the part.
+#[test]
+fn an_untrusted_part_holds_the_system_and_names_its_id() {
+    use super::{join_parts, Collect, ExtraPart, Rows, Trust};
+    use crate::contract::ContractInput;
+    use archkeel_model::Settings;
+    use std::collections::BTreeMap;
+
+    let reply = archkeel_store::ingest_reply(&golden_reply(), 1 << 30).expect("the golden reply");
+    let request = serde_json::from_value(json!({
+        "protocol_version": "8.0.0",
+        "snapshot": {"root": "/r", "git_head": "head", "dirty": false},
+        "scope": {"roots": ["src"], "namespace": "app"},
+        "resolver": {"language": "python", "phase": "imports"}
+    }))
+    .unwrap();
+    let snapshot =
+        serde_json::from_value(json!({"root": "/r", "git_head": "head", "dirty": false})).unwrap();
+    let untrusted = ExtraPart {
+        id: "beta".to_owned(),
+        namespace: "shop".to_owned(),
+        reply,
+        trust: Trust {
+            settings: Settings::new("shop".to_owned(), golden_profile(), Vec::new()),
+            gap: Some("the reply names another adapter".to_owned()),
+        },
+        roots: vec!["src".to_owned()],
+        snapshot,
+        entry_points: None,
+        collect: Collect::Derived {
+            request,
+            contract_files: BTreeMap::new(),
+            target: None,
+        },
+    };
+    let (mut explorer, mut locations, mut gaps) = (Vec::new(), BTreeMap::new(), Vec::new());
+    let mut rows = Rows {
+        explorer: &mut explorer,
+        locations: &mut locations,
+        gaps: &mut gaps,
+    };
+    let input = ContractInput::root(b"{}".to_vec());
+    let mut engine = crate::engine::Engine::default();
+    let joined = join_parts(
+        &mut engine,
+        vec![untrusted],
+        &mut rows,
+        (&input, false, false),
+    )
+    .unwrap();
+    let gap = joined.gap.expect("the untrusted part holds the system");
+    assert!(gap.starts_with("part beta: "), "{gap}");
+    assert!(gap.contains("the reply names another adapter"), "{gap}");
+    assert_eq!(joined.namespaces, ["shop"]);
+}

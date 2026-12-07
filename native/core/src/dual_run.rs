@@ -279,7 +279,11 @@ fn join_parts(
         }
         rows.gaps.append(&mut gaps);
         joined.namespaces.push(other.namespace);
-        joined.gap = joined.gap.take().or(other.trust.gap);
+        let named = other
+            .trust
+            .gap
+            .map(|gap| format!("part {}: {gap}", other.id));
+        joined.gap = joined.gap.take().or(named);
         joined.collects.push(frame_parts::PartCollect {
             part: other.id.clone(),
             collect: other.collect,

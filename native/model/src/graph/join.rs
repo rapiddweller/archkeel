@@ -7,7 +7,7 @@
 //!
 //! What joins, and how:
 //! - modules, packages, imports, gaps, windows, the coverage lists and the excluded sources: union;
-//! - an import that one part marked external and another part holds: local (`re_resolve`, the one inference);
+//! - nothing is inferred: a module name that two parts hold is refused (`distinct_modules`);
 //! - edges, measures and cycles: recomputed from the union, never merged;
 //! - the capabilities and the limits of the profile: equal for one profile, so the conjunction is the value itself
 //!   (limits that differ, or that a part does not state, are absent);
@@ -22,7 +22,7 @@
 use std::collections::HashSet;
 
 use super::*;
-use crate::graph_join::{re_resolve, JoinRefusal};
+use crate::graph_join::{distinct_modules, JoinRefusal};
 use crate::imports::MacroBody;
 use crate::observed::Runtime;
 use archkeel_facts::envelope::{CollectionState, ScopeStates};
@@ -67,12 +67,8 @@ pub(crate) fn worst_runtime(a: Runtime, b: Runtime) -> Runtime {
     }
 }
 
-/// The imports of the parts, with the external imports into another part re-resolved to local.
-fn resolved_imports(parts: &mut [Graph]) -> Result<Vec<Vec<Import>>, JoinRefusal> {
-    let mut imports: Vec<Vec<Import>> = parts
-        .iter_mut()
-        .map(|part| std::mem::take(&mut part.imports))
-        .collect();
+/// The imports of the parts, unchanged: the edges follow from the union of the module names.
+fn imports_of(parts: &mut [Graph]) -> Result<Vec<Import>, JoinRefusal> {
     let names: Vec<Vec<&str>> = parts
         .iter()
         .map(|part| {
@@ -82,8 +78,11 @@ fn resolved_imports(parts: &mut [Graph]) -> Result<Vec<Vec<Import>>, JoinRefusal
                 .collect()
         })
         .collect();
-    re_resolve(&names, &mut imports)?;
-    Ok(imports)
+    distinct_modules(&names)?;
+    Ok(parts
+        .iter_mut()
+        .flat_map(|part| std::mem::take(&mut part.imports))
+        .collect())
 }
 
 /// The macro bodies of the parts, as the topology reads them.
@@ -191,7 +190,7 @@ impl Graph {
             _ => {}
         }
         admit(&parts)?;
-        let imports = resolved_imports(&mut parts)?;
+        let imports = imports_of(&mut parts)?;
         let capacity = |reason: Reason| JoinRefusal::Capacity(reason.to_string());
         let tables = modules::union(
             &parts
@@ -206,7 +205,6 @@ impl Graph {
         let settings =
             Settings::joined(&parts.iter().map(|part| &part.settings).collect::<Vec<_>>())
                 .ok_or(JoinRefusal::NoParts)?;
-        let imports: Vec<Import> = imports.into_iter().flatten().collect();
         let macro_bodies: Vec<(String, String)> = parts
             .iter()
             .flat_map(|part| part.macro_bodies.iter().cloned())
