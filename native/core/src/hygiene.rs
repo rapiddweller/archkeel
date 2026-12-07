@@ -102,11 +102,17 @@ pub(crate) fn check(
             .enumerate()
             .map(|(at, mount)| (mount.path().as_str(), mount.contract(), Some(at))),
     );
+    let owners = if usable.directories {
+        archkeel_eval::Owners::Model
+    } else {
+        archkeel_eval::Owners::Declared
+    };
     for (place, contract, index) in contracts {
         let rows = archkeel_eval::contract_hygiene(
             contract,
             (namespace, sdk),
             models,
+            owners,
             (mounts, index),
             texts.as_deref(),
             compares_baseline,
@@ -124,6 +130,12 @@ pub(crate) fn check(
         if models.is_some() {
             found.allowance_paths.push(place.to_owned());
         }
+    }
+    // A marker-6 declaration that no check reads is a named UNKNOWN, one for each capability (S6a).
+    let capabilities: std::collections::BTreeSet<&'static str> =
+        usable.holds.iter().map(|hold| hold.capability).collect();
+    for capability in capabilities {
+        found.gap(path, capability, capability);
     }
     found
 }
@@ -187,6 +199,9 @@ pub(crate) fn rule_allowances(
     found.rules
 }
 
+#[cfg(test)]
+#[path = "hygiene_holds_tests.rs"]
+mod holds_tests;
 #[cfg(test)]
 #[path = "hygiene_tests.rs"]
 mod tests;

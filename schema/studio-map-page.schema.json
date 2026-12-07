@@ -355,6 +355,7 @@
           "type": "string"
         },
         "kind": {
+          "type": "string",
           "not": {
             "enum": [
               "system",

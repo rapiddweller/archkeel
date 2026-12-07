@@ -153,8 +153,7 @@ pub(crate) fn namespace(contract: &Contract, namespace: &str, sdk: &[String]) ->
 
 /// The `public` and `planned` entries that another component owns or that name an underscore
 /// name (`reference.public_owner`, `reference.public_underscore`).
-pub(crate) fn public(contract: &Contract) -> Vec<Finding> {
-    let components = contract.components();
+pub(crate) fn public(components: &[Component]) -> Vec<Finding> {
     let mut found = Vec::new();
     for (index, component) in components.iter().enumerate() {
         let lists = [

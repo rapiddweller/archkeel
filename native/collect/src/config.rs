@@ -14,7 +14,7 @@ use toml::{Table, Value};
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
 const REQUIRED: [&str; 2] = ["roots", "namespace"];
-const OPTIONAL: [&str; 14] = [
+const OPTIONAL: [&str; 15] = [
     "contract",
     "language",
     "tsconfig",
@@ -29,6 +29,8 @@ const OPTIONAL: [&str; 14] = [
     "import_roots_ambiguous",
     // AD-1047: the Rust scan asks for the compiler type-reach facts.
     "rust_type_reach",
+    // AD-3420: the TypeScript scan asks for the declarations of the project compiler.
+    "typescript_declarations",
     // AD-776: the folder of the scan root, from the folder of this file. The shell reads it.
     "root",
 ];
@@ -78,6 +80,7 @@ pub(crate) struct Config {
     pub python: Option<String>,
     pub import_roots_ambiguous: bool,
     pub rust_type_reach: bool,
+    pub typescript_declarations: bool,
 }
 
 fn invalid(text: &str) -> Refused {
@@ -164,6 +167,7 @@ fn settings(
     let import_roots_ambiguous = ambiguous_roots(scan, language, &namespace)?;
     let contract = contract.clone()?;
     let rust_type_reach = type_reach_flag(scan, language)?;
+    let typescript_declarations = declarations_flag(scan, language)?;
     let exclude_test_sources = flag(
         scan,
         "exclude_test_sources",
@@ -205,6 +209,7 @@ fn settings(
         python,
         import_roots_ambiguous,
         rust_type_reach,
+        typescript_declarations,
     })
 }
 
@@ -237,6 +242,20 @@ fn type_reach_flag(scan: &Table, language: &str) -> Result<bool, Refused> {
     if asked && language != "rust" {
         return Err(invalid(
             "scan.rust_type_reach is only valid when scan.language is rust",
+        ));
+    }
+    Ok(asked)
+}
+
+fn declarations_flag(scan: &Table, language: &str) -> Result<bool, Refused> {
+    let asked = flag(
+        scan,
+        "typescript_declarations",
+        "scan.typescript_declarations must be a boolean",
+    )?;
+    if asked && language != "typescript" {
+        return Err(invalid(
+            "scan.typescript_declarations is only valid when scan.language is typescript",
         ));
     }
     Ok(asked)

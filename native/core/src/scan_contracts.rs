@@ -13,6 +13,7 @@ use archkeel_contract::{declared_premise_id, PremiseName, Rule};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
 use crate::contract::{self, Usable, MAX_INSIDE_FILES};
+use crate::contract_operation::RepositoryReader;
 use crate::refusal::Error;
 
 pub(super) struct PreparedScan {
@@ -104,6 +105,22 @@ fn prepared_tree(
     root_only: bool,
 ) -> Result<(Usable, u64), Error> {
     let (path, bytes) = &files.file;
+    if contract::is_directory(bytes) {
+        // One configured path names the contract. A marker-6 contract is the tree under the repository root:
+        // any other path would leave the tree root and the named file apart.
+        if path != archkeel_contract::policy::NODE_FILE {
+            return Err(Error::contract(format!(
+                "the marker-6 contract must be the repository root {}, not {path}",
+                archkeel_contract::policy::NODE_FILE
+            )));
+        }
+        let reader = files
+            .directories(max_bytes)
+            .map_err(|refusal| Error::contract(refusal.to_string()))?;
+        let usable =
+            contract::directory_tree(&RepositoryReader(reader)).map_err(Error::contract)?;
+        return Ok((usable, 0));
+    }
     let (mut count, mut total, mut exceeded) = (0, 0u64, None);
     let tree = contract::scan_tree(path, bytes, |reference| {
         if root_only || exceeded.is_some() {

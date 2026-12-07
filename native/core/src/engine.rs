@@ -211,6 +211,10 @@ impl Engine {
             .contract
             .as_ref()
             .and_then(|usable| usable.tree.as_ref());
+        let directories = self
+            .contract
+            .as_ref()
+            .is_some_and(|usable| usable.directories);
         let needs = self
             .contract
             .as_ref()
@@ -228,7 +232,7 @@ impl Engine {
                 };
             }
             let inputs = (reply.as_ref(), settings.as_ref());
-            derive_model(contract, tree, inputs, &needs)
+            derive_model(contract, tree, directories, inputs, &needs)
         });
         (contract, derived)
     }
@@ -288,6 +292,7 @@ impl Engine {
 fn derive_model(
     contract: Option<&Contract>,
     tree: Option<&ContractTree>,
+    directories: bool,
     (reply, settings): (Option<&Ingested>, Option<&Settings>),
     needs: &Needs,
 ) -> Derived {
@@ -325,6 +330,9 @@ fn derive_model(
                 }
                 Err(reason) => Err(Box::new((graph, reason))),
             }
+        }
+        None if directories => {
+            ModelTree::of_directories(contract, graph, archkeel_eval::static_serving(contract))
         }
         None => ModelTree::of(contract, graph, archkeel_eval::static_serving(contract)),
     };

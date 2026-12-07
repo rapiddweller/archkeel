@@ -182,7 +182,7 @@ fn a_forbidden_sdk_library_is_no_reference_outside_the_namespace() {
 
 #[test]
 fn a_public_entry_needs_its_own_owner_and_no_underscore_name() {
-    let found = public(&contract(
+    let built = contract(
         vec![
             component(
                 "a",
@@ -191,7 +191,8 @@ fn a_public_entry_needs_its_own_owner_and_no_underscore_name() {
             component("b", json!({"planned": ["app.a.n"]})),
         ],
         Vec::new(),
-    ));
+    );
+    let found = public(built.components());
     assert_eq!(
         codes(found),
         [

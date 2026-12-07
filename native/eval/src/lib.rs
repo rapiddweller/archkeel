@@ -141,7 +141,7 @@ pub use builtin::{Inventory, RuntimeLoad};
 pub use decide::{Conformity, Outcome, RulePremise, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
-pub use hygiene::contract_hygiene;
+pub use hygiene::{contract_hygiene, Owners};
 pub use premises::{decide_reach, static_serving};
 pub use run::{decide_run, decide_system, Evaluated, RunOutcome, RunRows, RunScope, SystemOutcome};
 pub use run_proof::{RunGap, RunPass};
@@ -430,6 +430,9 @@ mod cycle_receipt_tests;
 #[path = "drop_rule_tests.rs"]
 mod drop_rule_tests;
 
+#[cfg(test)]
+#[path = "directory_tree_tests.rs"]
+mod directory_tree_tests;
 #[cfg(test)]
 #[path = "tree_tests.rs"]
 mod tree_tests;

@@ -1,0 +1,158 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Check the declaration provider of a TypeScript project (AD-3420) with its own compiler."""
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[1]
+PROVIDER = ROOT / "native" / "typescript" / "provider" / "provider.cjs"
+COMPILER = ROOT / "tools" / "browser-runtime" / "node_modules"
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("node") is None or not (COMPILER / "typescript").is_dir(),
+    reason="Install Node.js 22 and run `make browser-runtime-install`.",
+)
+
+TSCONFIG = json.dumps(
+    {
+        "compilerOptions": {
+            "strict": True,
+            "module": "ES2022",
+            "target": "ES2022",
+            "moduleResolution": "bundler",
+        },
+        "include": ["src"],
+    }
+)
+
+
+def provide(project: Path, files: dict[str, str], *, toolchain: bool = True) -> dict:
+    """Write a project, run the provider on it, and return its document."""
+    (project / "tsconfig.json").write_text(TSCONFIG, encoding="utf-8")
+    for name, text in files.items():
+        (project / "src" / name).parent.mkdir(parents=True, exist_ok=True)
+        (project / "src" / name).write_text(text, encoding="utf-8")
+    # A temporary project has no node_modules: its compiler is reached through NODE_PATH here.
+    environment = {**os.environ, "NODE_PATH": str(COMPILER) if toolchain else ""}
+    done = subprocess.run(
+        [
+            "node", str(PROVIDER),
+            "--tsconfig", str(project / "tsconfig.json"), "--root", str(project),
+        ],  # fmt: skip
+        capture_output=True, text=True, check=True, env=environment, timeout=60,
+    )  # fmt: skip
+    return json.loads(done.stdout)
+
+
+def symbols(document: dict) -> dict[str, dict]:
+    return {record["name"]: record for record in document["symbols"]}
+
+
+MODEL = """\
+export interface Item { id: string; parent?: string | null; }
+export interface Page { items: Item[]; next: string | null; total?: number; }
+"""
+API = """\
+import type { Page, Item } from "./model.js";
+export async function fetchPage(
+  parent: string, cursor: string | null, limit: number,
+): Promise<Page> {
+  return { items: [], next: cursor };
+}
+function hidden(value: number): number { return value; }
+export const arrow = (item: Item): string => item.id;
+export function inferred(value: number) { return { total: value }; }
+export function generic<T>(value: T): T { return value; }
+export function shadow<Item>(value: Item): Item { return value; }
+"""
+
+
+def test_an_exported_operation_has_its_written_signature_and_linked_types(tmp_path: Path) -> None:
+    document = provide(tmp_path, {"model.ts": MODEL, "api.ts": API})
+    assert document["provider"]["typescript"] and document["provider"]["tsconfig_sha256"]
+    page = symbols(document)["fetchPage"]
+    assert [p["name"] for p in page["parameters"]] == ["parent", "cursor", "limit"]
+    assert page["parameters"][1]["shape"]["shape"] == "union"
+    returns = page["returns"]["shape"]
+    assert returns["head"]["binding"]["binding"] == "builtin"
+    target = returns["args"][0]["binding"]
+    assert target["binding"] == "defined" and target["definition"]["file"] == "src/model.ts"
+    fields = {field["name"]: field for field in symbols(document)["Page"]["fields"]}
+    assert fields["next"]["shape"]["shape"] == "union" and not fields["next"]["optional"]
+    assert fields["total"]["optional"] and fields["total"]["written"] == "number"
+    assert fields["items"]["shape"]["args"][0]["binding"]["definition"]["line"] == 1
+
+
+def test_a_declaration_that_is_not_exported_has_no_record(tmp_path: Path) -> None:
+    document = provide(tmp_path, {"model.ts": MODEL, "api.ts": API})
+    assert "hidden" not in symbols(document)
+    (tmp_path / "again").mkdir()
+    changed = {"api.ts": API.replace("function hidden", "export function hidden")}
+    exported = provide(tmp_path / "again", changed)
+    assert "hidden" in symbols(exported)
+
+
+def test_a_type_parameter_that_shadows_an_exported_type_is_not_linked(tmp_path: Path) -> None:
+    document = provide(tmp_path, {"model.ts": MODEL, "api.ts": API})
+    binding = symbols(document)["shadow"]["parameters"][0]["shape"]["binding"]
+    assert binding == {"binding": "unproven", "cause": "generic_parameter"}
+
+
+def test_an_inferred_return_type_is_recorded_apart_from_a_written_one(tmp_path: Path) -> None:
+    document = provide(tmp_path, {"model.ts": MODEL, "api.ts": API})
+    written = symbols(document)["fetchPage"]["returns"]
+    inferred = symbols(document)["inferred"]["returns"]
+    assert written["written"] == "Promise<Page>" and written["inferred"] is None
+    assert inferred["written"] is None and inferred["shape"] is None
+    assert inferred["inferred"] == "{ total: number; }"
+
+
+def test_a_re_export_names_the_origin_and_a_rename_keeps_both_names(tmp_path: Path) -> None:
+    files = {
+        "model.ts": MODEL,
+        "api.ts": API,
+        "index.ts": 'export { fetchPage as load } from "./api.js";\nexport * from "./model.js";\n',
+    }
+    document = provide(tmp_path, files)
+    renamed = next(
+        r for r in document["symbols"] if r["module"] == "src/index.ts" and r["name"] == "load"
+    )
+    assert renamed["alias"] and renamed["declared_name"] == "fetchPage"
+    assert renamed["declaration"]["file"] == "src/api.ts"
+
+
+def test_an_unresolved_type_stays_unresolved_and_the_gap_is_visible(tmp_path: Path) -> None:
+    files = {
+        "api.ts": (
+            'import type { Thing } from "missing-package";\n'
+            "export function use(value: Thing): Thing { return value; }\n"
+        )
+    }
+    document = provide(tmp_path, files)
+    binding = symbols(document)["use"]["parameters"][0]["shape"]["binding"]
+    assert binding["binding"] == "unproven"
+    assert "defined" not in json.dumps(binding)
+    assert any(gap["cause"] == "module_not_resolved" for gap in document["gaps"])
+
+
+def test_a_missing_toolchain_reports_the_gap_and_states_no_symbol(tmp_path: Path) -> None:
+    document = provide(tmp_path, {"api.ts": API}, toolchain=False)
+    assert document["symbols"] == [] and document["provider"] is None
+    assert [gap["cause"] for gap in document["gaps"]] == ["typescript_not_found"]
+
+
+def test_a_document_larger_than_a_pipe_buffer_arrives_whole(tmp_path: Path) -> None:
+    """A pipe takes the output in chunks: the process may not exit before the last chunk."""
+    functions = "".join(
+        f"export function f{i}(value: number): number {{ return value; }}\n" for i in range(900)
+    )
+    document = provide(tmp_path, {"many.ts": functions})
+    assert len(json.dumps(document)) > 200_000
+    assert len(document["symbols"]) == 900

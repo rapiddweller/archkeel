@@ -489,6 +489,12 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "contract_operation_tests.rs"]
 mod contract_operation_tests;
+#[cfg(test)]
+#[path = "contract_operation_v6_tests.rs"]
+mod contract_operation_v6_tests;
+#[cfg(test)]
+#[path = "scan_v6_tests.rs"]
+mod scan_v6_tests;
 
 #[cfg(test)]
 #[path = "scan_symbol_preflight_tests.rs"]

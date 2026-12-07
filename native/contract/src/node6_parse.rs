@@ -10,13 +10,14 @@ use crate::json::{field, read, Json};
 use crate::node6::{ChildNode, DataType, Interface, LayoutFile, Operation, RootNode, TypeExpr};
 
 /// The marker of a marker-6 node.
-pub(crate) const NODE6_SCHEMA: &str = "archkeel-contract-6";
+pub const NODE6_SCHEMA: &str = "archkeel-contract-6";
 
 /// The marker of a layout file.
 pub(crate) const LAYOUT6_SCHEMA: &str = "archkeel-layout-1";
 
 /// One parsed node: the root of the repository or a node below it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(untagged)]
 pub(crate) enum Node6 {
     /// The `.archkeel.json` at the repository root: it adds the measuring area and the rules.
     Root(Box<RootNode>),
@@ -94,6 +95,10 @@ pub(crate) fn parse_node6(bytes: &[u8], root: bool) -> Result<Node6, ParseError>
 }
 
 /// Parse a layout file: positions only, no relation.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "S4, the contract writer, reads the layout files")
+)]
 pub(crate) fn parse_layout6(bytes: &[u8]) -> Result<LayoutFile, ParseError> {
     marker(bytes, LAYOUT6_SCHEMA)?;
     serde_json::from_slice::<LayoutFile>(bytes).map_err(|error| invalid(error.to_string()))

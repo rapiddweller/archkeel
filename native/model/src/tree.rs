@@ -85,6 +85,20 @@ impl ModelTree {
         })
     }
 
+    /// The models of a marker-6 directory contract (`ContractTree::flat_contract`): the root model alone,
+    /// with the directory ownership of slice S5a.
+    pub fn of_directories(
+        contract: &Contract,
+        graph: Graph,
+        static_serving: Option<&str>,
+    ) -> Result<ModelTree, Box<(Graph, Reason)>> {
+        Model::of_directories(contract, graph, static_serving).map(|root| ModelTree {
+            root,
+            mounts: Vec::new(),
+            missing_parent: None,
+        })
+    }
+
     /// Build a model for each contract in the tree. If the root graph applies Reach, the mounts
     /// must receive an observed graph from the same reply without that projection.
     pub fn tree(

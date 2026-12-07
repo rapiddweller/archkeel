@@ -11,11 +11,11 @@ use archkeel_contract::policy::{
 use archkeel_contract::{head_of, kind_of, rule_components, Lifecycle, Rule, Selector};
 
 use crate::contract_result::{
-    Component, ContractResult, DeclarationSummary, Issue, IssueKind, LayerOrder, Outcome,
+    Component, ContractResult, DeclarationSummary, HoldRow, Issue, IssueKind, LayerOrder, Outcome,
     PremiseSummary, Require, Revision, RuleSummary, ScanSummary,
 };
 
-struct RepositoryReader(ContractDirectories);
+pub(crate) struct RepositoryReader(pub(crate) ContractDirectories);
 
 impl TreeReader for RepositoryReader {
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
@@ -91,9 +91,24 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
     ContractResult {
         schema_version: "archkeel-core-contract-2",
         outcome: Outcome::Completed,
-        contract_schema: Some(archkeel_contract::NODE_SCHEMA),
+        contract_schema: Some(if tree.documents().is_some() {
+            archkeel_contract::NODE6_SCHEMA
+        } else {
+            archkeel_contract::NODE_SCHEMA
+        }),
         contract: Some(tree.comparison().clone()),
         nodes: tree.directory_nodes().clone(),
+        documents: tree.documents().clone(),
+        holds: tree
+            .holds()
+            .iter()
+            .map(|hold| HoldRow {
+                capability: hold.capability,
+                field: hold.field,
+                component: hold.component.clone(),
+                item: hold.item.clone(),
+            })
+            .collect(),
         revision: tree.revision().as_ref().map(|revision| Revision {
             digest: revision.digest().as_text().to_owned(),
             files: revision
@@ -185,6 +200,8 @@ fn refused(issue: Issue) -> ContractResult {
         contract_schema: None,
         contract: None,
         nodes: None,
+        documents: None,
+        holds: Vec::new(),
         revision: None,
         git_head: None,
         dirty: None,
