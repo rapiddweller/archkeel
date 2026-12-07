@@ -11,13 +11,13 @@ use crate::canonical::canonical_digest;
 use crate::contract::parse_file;
 use crate::document::{Contract, ParsedContract};
 use crate::model::{Component, ContractDigest};
-use crate::rule::Rule;
 use crate::policy::issue::{IssueKind, Place, SourceProblem, TreeError, TreeIssue};
 use crate::policy::reference::{identity, safe};
 use crate::policy::revision::ContractRevision;
 use crate::policy::scope::{
     provenance_paths, record_ids, scope_key, scoped_contract, unsupported_fields,
 };
+use crate::rule::Rule;
 
 record!(
     pub(crate),
