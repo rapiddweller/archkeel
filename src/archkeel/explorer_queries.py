@@ -225,10 +225,6 @@ def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
         yield json.dumps(edge)
 
 
-# A Target holds marker-6 contracts only. The reply still names the marker for its client.
-_CONTRACT_MARKER = "archkeel-contract-6"
-
-
 def query(
     path: Path,
     root: Path,
@@ -279,7 +275,6 @@ def query(
                     if document is not None:
                         result.update(
                             contract_path=document[0],
-                            contract_marker=_CONTRACT_MARKER,
                             contract_document=json.loads(document[1]),
                         )
         if operation == "containing_module":
