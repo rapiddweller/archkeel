@@ -6,7 +6,7 @@ use std::cell::RefCell;
 
 use super::*;
 use crate::policy::ReadFailure;
-use crate::NO_CONTRACT_REVISION;
+use crate::writer::NO_CONTRACT_REVISION;
 
 /// What another writer does to the repository.
 pub(super) type Another = Box<dyn FnOnce(&Memory)>;

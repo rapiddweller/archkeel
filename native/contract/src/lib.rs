@@ -72,10 +72,7 @@ mod node_uml;
 mod node_uml_tests;
 mod node_write;
 mod writer;
-pub use writer::{
-    edit_contract, read_revision, tree_revision, ContractStore, Receipt, WriteError, WriteFailure,
-    LAYOUT_FILE, NO_CONTRACT_REVISION,
-};
+pub use writer::{edit_contract, tree_revision, ContractStore, Receipt, WriteError, WriteFailure};
 mod paths;
 pub mod policy;
 mod premises;

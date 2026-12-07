@@ -28,7 +28,7 @@ use crate::policy::TreeReader;
 use crate::policy::NODE_FILE;
 
 /// The layout file beside the root node: positions only, outside the authorization identity.
-pub const LAYOUT_FILE: &str = ".archkeel.layout.json";
+pub(crate) const LAYOUT_FILE: &str = ".archkeel.layout.json";
 
 /// Why a file could not be written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,7 +111,7 @@ struct Place {
 }
 
 /// The revision of a repository that holds no Contract: what `init_contract` expects.
-pub const NO_CONTRACT_REVISION: &str = "none";
+pub(crate) const NO_CONTRACT_REVISION: &str = "none";
 
 /// A typed edit. One operation changes one file.
 #[derive(Deserialize)]
@@ -160,7 +160,9 @@ enum Edit {
 
 #[path = "writer_revision.rs"]
 mod revision_read;
-pub use revision_read::{read_revision, tree_revision};
+#[cfg(test)]
+use revision_read::read_revision;
+pub use revision_read::tree_revision;
 use revision_read::{revision, Overlay};
 
 /// The file of the component with this id.

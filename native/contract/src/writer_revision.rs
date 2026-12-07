@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{ContractStore, WriteError, LAYOUT_FILE};
+#[cfg(test)]
+use super::ContractStore;
+use super::{WriteError, LAYOUT_FILE};
 use crate::model::ContractDigest;
 use crate::policy::{assemble_directory_tree, ContractTree, ReadFailure, TreeReader};
 
@@ -113,6 +115,7 @@ fn revision_of(
 ///
 /// # Errors
 /// A tree that does not assemble, or a store that cannot read.
-pub fn read_revision(store: &impl ContractStore) -> Result<String, WriteError> {
+#[cfg(test)]
+pub(super) fn read_revision(store: &impl ContractStore) -> Result<String, WriteError> {
     revision(store).map(|(revision, _)| revision)
 }

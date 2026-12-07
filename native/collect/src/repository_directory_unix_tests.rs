@@ -322,6 +322,36 @@ fn the_lock_is_exclusive_and_creates_no_file() {
 }
 
 #[test]
+fn a_guarded_read_runs_under_the_lock_and_creates_no_file() {
+    let root = scratch("contract-read-guard");
+    let text = root.to_str().unwrap().to_owned();
+    let files = ContractDirectories::new(Root::of(&text).unwrap(), 1024).unwrap();
+    let second_ran = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = second_ran.clone();
+    let second = std::sync::Mutex::new(None);
+    let held = files.guarded(|| {
+        // Another store of the same root must wait while this read runs.
+        let path = text.clone();
+        *second.lock().unwrap() = Some(std::thread::spawn(move || {
+            let other = ContractDirectories::new(Root::of(&path).unwrap(), 1024).unwrap();
+            let done = other.guarded(|| ());
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            done
+        }));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        (second_ran.load(std::sync::atomic::Ordering::SeqCst), 7)
+    });
+    assert_eq!(
+        held,
+        Ok((false, 7)),
+        "the second reader waits for the first"
+    );
+    let joined = second.lock().unwrap().take().unwrap().join().unwrap();
+    assert_eq!(joined, Ok(()));
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+}
+
+#[test]
 fn a_write_replaces_a_file_and_creates_directories_without_leaving_a_temporary_file() {
     let root = scratch("contract-write");
     let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
