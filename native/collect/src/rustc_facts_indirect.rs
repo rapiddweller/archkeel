@@ -2,13 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Collect a separate production receipt for Rust indirect call sites (AD-2260).
+//! Collect the compiler analysis receipt of Rust indirect call sites (AD-2260, AD-3415).
 
+use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::{check_header, load, sources_match, ReceiptIdentity};
-use crate::rustc_facts_release_cache as release_cache;
 use archkeel_facts::data::{OperationAnchor, RuntimeSite};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
@@ -16,14 +16,14 @@ use archkeel_facts::indirect_calls::{
     CompilerOperation, CompilerProvenance, IndirectCall, IndirectCalls, IndirectKind, IndirectSite,
 };
 use archkeel_facts::type_reach::{
-    CompilerReceipts, CompilerRun, Config, ReleaseReceipts, ReleaseRun,
+    AnalysisReceipts, AnalysisRun, CompilerReceipts, CompilerRun, Config,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-pub(super) fn build(job: &Job<'_>, keep_written: bool) -> ReleaseReceipts {
+pub(super) fn build(job: &Job<'_>, wants_written: bool) -> AnalysisReceipts {
     let start = Instant::now();
     // The window inventory reads the same configurations as the written facts (AD-2260, rule 12).
     // More features than the cap give no configurations, and the receipt is then incomplete.
@@ -34,14 +34,14 @@ pub(super) fn build(job: &Job<'_>, keep_written: bool) -> ReleaseReceipts {
         .flatten()
         .map(|config| {
             let (dir, units, complete) =
-                build_receipt(job, &config, keep_written, false).unwrap_or_default();
-            ReleaseRun {
+                build_receipt(job, &config, wants_written, false).unwrap_or_default();
+            AnalysisRun {
                 run: CompilerRun { config, dir, units },
                 complete,
             }
         })
         .collect();
-    ReleaseReceipts {
+    AnalysisReceipts {
         runs,
         complete,
         milliseconds: u64::try_from(start.elapsed().as_millis()).ok(),
@@ -51,10 +51,10 @@ pub(super) fn build(job: &Job<'_>, keep_written: bool) -> ReleaseReceipts {
 fn build_receipt(
     job: &Job<'_>,
     config: &Config,
-    keep_written: bool,
+    wants_written: bool,
     force: bool,
 ) -> Option<(PathBuf, Vec<String>, bool)> {
-    let base = job.work.join("indirect-release").join(config.dir_name());
+    let base = job.work.join("indirect-analysis").join(config.dir_name());
     let raw = base.join("raw");
     let published = job.published.join("indirect").join(config.dir_name());
     let target = base.join("target");
@@ -66,7 +66,13 @@ fn build_receipt(
             .env("CARGO_TARGET_DIR", &target);
         cmd
     };
-    let hit = !force && release_cache::valid(&raw, job, &config.cfg_name(), keep_written);
+    // Valid receipts that cover the request stay: a request for fewer facts than they hold is met by
+    // them. The run then keeps their written property, so the index still describes the files.
+    let held_written = (!force)
+        .then(|| analysis_cache::valid(&raw, job, &config.cfg_name(), wants_written))
+        .flatten();
+    let hit = held_written.is_some();
+    let keep_written = held_written.unwrap_or(wants_written);
     match std::fs::remove_file(raw.with_extension("index")) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -90,7 +96,7 @@ fn build_receipt(
     std::fs::create_dir_all(&base).ok()?;
     std::fs::create_dir_all(&raw).ok()?;
     let log = base.join("cargo.log");
-    let mut cmd = run("build");
+    let mut cmd = run("check");
     cmd.args(["--release", "--message-format=json"])
         .args(flags(config))
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
@@ -99,32 +105,20 @@ fn build_receipt(
         &mut cmd,
         &base,
         job.members,
-        &[
-            ("AK_FACTS_DIR", raw.display().to_string()),
-            ("AK_FACTS_CFG", config.cfg_name()),
-            ("AK_FACTS_ROOT", job.root.to_owned()),
-            ("AK_FACTS_DRIVER_SHA256", job.driver_sha256.to_owned()),
-            ("AK_FACTS_LOCK_SHA256", job.lock_sha256.to_owned()),
-            ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
-            ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
-            (
-                "AK_FACTS_LINKED_WRITTEN",
-                u8::from(keep_written).to_string(),
-            ),
-        ],
+        &job.analysis_vars(config, &raw, keep_written),
     )?;
     let output = crate::progress::output(&mut cmd, Some(&log)).ok()?;
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
     if output.status.success() && !matched && !force {
         eprintln!(
-            "rustc facts: {} has missing or incomplete receipts; rebuilding",
+            "rustc facts: {} has missing or incomplete receipts; analyzing again",
             config.cfg_name()
         );
-        return build_receipt(job, config, keep_written, true);
+        return build_receipt(job, config, wants_written, true);
     }
     let complete = output.status.success() && matched;
     let sealed = complete
-        .then(|| release_cache::receipt_hashes(&raw, job, &config.cfg_name()))
+        .then(|| analysis_cache::receipt_hashes(&raw, job, &config.cfg_name()))
         .flatten();
     if sealed.is_none() && (hit || complete) {
         eprintln!(
@@ -134,12 +128,17 @@ fn build_receipt(
         return if force {
             None
         } else {
-            build_receipt(job, config, keep_written, true)
+            build_receipt(job, config, wants_written, true)
         };
     }
-    release_cache::publish(&raw, &published, &units, sealed.as_ref())?;
-    if let Some(hashes) = &sealed {
-        if release_cache::seal(&raw, job, &config.cfg_name(), keep_written, hashes).is_none() {
+    analysis_cache::publish(
+        &raw,
+        &published,
+        &units,
+        sealed.as_ref().map(|held| &held.hashes),
+    )?;
+    if let Some(held) = &sealed {
+        if analysis_cache::seal(&raw, job, &config.cfg_name(), held).is_none() {
             eprintln!("rustc facts: {} receipt seal failed", config.cfg_name());
             return None;
         }
@@ -218,10 +217,10 @@ pub(crate) fn read(
     receipts: Option<&CompilerReceipts>,
     facts: &Facts,
     root: &Path,
-    verified_release: &[(Config, BTreeMap<String, String>)],
+    verified_analysis: &[(Config, BTreeMap<String, String>)],
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
     receipts
-        .map(|receipts| verified(receipts, facts, root, verified_release))
+        .map(|receipts| verified(receipts, facts, root, verified_analysis))
         .unwrap_or_default()
 }
 
@@ -229,9 +228,9 @@ fn verified(
     receipts: &CompilerReceipts,
     facts: &Facts,
     root: &Path,
-    verified_release: &[(Config, BTreeMap<String, String>)],
+    verified_analysis: &[(Config, BTreeMap<String, String>)],
 ) -> (IndirectCalls, BTreeMap<String, BTreeSet<IndirectSite>>) {
-    let inventory = &receipts.release;
+    let inventory = &receipts.analysis;
     let mut complete = inventory.complete && !inventory.runs.is_empty();
     let mut sites = BTreeMap::<_, ObservedSite>::new();
     let mut configured = BTreeMap::<String, BTreeSet<IndirectSite>>::new();
@@ -243,17 +242,17 @@ fn verified(
         .collect();
     let mut names = BTreeSet::new();
     let mut configurations = BTreeSet::new();
-    for ReleaseRun {
+    for AnalysisRun {
         run,
         complete: run_complete,
     } in &inventory.runs
     {
         let name = run.config.cfg_name();
-        let linked_name = run.config.linked_name();
+        let analysis_name = run.config.analysis_name();
         let config_valid = configurations.insert(name.clone());
         complete &= config_valid;
         complete &= *run_complete && !run.units.is_empty();
-        let snapshot = verified_release.iter().find(|item| item.0 == run.config);
+        let snapshot = verified_analysis.iter().find(|item| item.0 == run.config);
         for unit in &run.units {
             if unit.is_empty()
                 || !unit.bytes().all(unit_byte)
@@ -272,7 +271,7 @@ fn verified(
             digests.extend(files);
             record_configured(
                 &mut configured,
-                &linked_name,
+                &analysis_name,
                 &observed,
                 config_valid && *run_complete && finished,
             );
@@ -287,12 +286,10 @@ fn verified(
     }
     complete &= !names.is_empty() && !digests.is_empty();
     let mut rows = Vec::new();
-    let mut external_sites = 0;
     for (site, seen) in sites {
         // A library call can be inlined, but a handover must bind to a project source file.
         if !digests.contains_key(&site.file) {
             complete &= !seen.kinds.contains(&IndirectKind::CallbackHandover);
-            external_sites += 1;
             continue;
         }
         let own = inputs.contains_key(site.owner_file.as_str());
@@ -310,7 +307,6 @@ fn verified(
             }),
             complete,
             sites: rows,
-            external_sites,
             milliseconds: inventory.milliseconds,
         },
         configured,
@@ -429,7 +425,8 @@ fn observe(rows: &[Value], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> 
     let mut complete = complete;
     for call in calls {
         match call.get("k").and_then(Value::as_str).unwrap_or_default() {
-            "door_bindings" | "door_site" | "door_unlocated" => continue,
+            // Written rows belong to the written reader. A row kind that no reader knows keeps the unit incomplete.
+            "door_bindings" | "door_site" | "door_unlocated" | "signature_type" => continue,
             "indirect_call" => complete &= observe_call(call, sites).is_some(),
             _ => complete = false,
         }
@@ -485,3 +482,7 @@ fn observe_call(row: &Value, sites: &mut BTreeMap<IndirectSite, ObservedSite>) -
     site.operations.insert(operation);
     Some(())
 }
+
+#[cfg(test)]
+#[path = "rustc_facts_indirect_tests.rs"]
+mod tests;

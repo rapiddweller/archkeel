@@ -27,7 +27,7 @@ use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
 
 #[path = "rustc_facts_indirect.rs"]
 mod indirect;
-pub(super) use crate::rustc_facts_release_cache::{accept_published, recheck_published};
+pub(super) use crate::rustc_facts_analysis_cache::{accept_published, recheck_published};
 pub(super) use indirect::read as read_indirect;
 
 /// Each file of `tools/rustc-facts` that a build needs, with its path inside that crate.
@@ -435,7 +435,7 @@ pub(super) fn produce_for_scan(
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let release = indirect::build(&job, !runs.is_empty());
+    let analysis = indirect::build(&job, !runs.is_empty());
     drop(work_guard);
     cache::prune_work(&work);
     let receipts = CompilerReceipts {
@@ -445,7 +445,7 @@ pub(super) fn produce_for_scan(
         cargo_lock_sha256: lock_sha256,
         members: members.dirs,
         runs,
-        release,
+        analysis,
     };
     Ok((receipts, check_failure))
 }

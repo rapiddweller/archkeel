@@ -19,8 +19,8 @@ fn reach(module: &str, file: &str, record: &str) -> crate::type_reach::Announced
     facts.absorb(&text).unwrap();
     let mut linked = crate::type_reach_facts::Facts::default();
     linked.absorb(&text).unwrap();
-    facts.linked_written = Some(linked.written);
-    facts.release_matrix_complete = true;
+    facts.analysis_written = Some(linked.written);
+    facts.analysis_matrix_complete = true;
     Some(Ok((vec![facts], "aarch64-apple-darwin".to_owned())))
 }
 
@@ -316,7 +316,7 @@ fn old_reply_has_no_written_coverage_and_corrupt_inventory_is_refused() {
 #[test]
 fn bound_written_facts_do_not_complete_an_unavailable_release_matrix() {
     let (mut facts, host) = reach("app", APP_FILE, BINDING).unwrap().unwrap();
-    facts[0].release_matrix_complete = false;
+    facts[0].analysis_matrix_complete = false;
     let written = typed(Some(Ok((facts, host)))).facts.written_sites.unwrap();
     assert!(!written.complete);
     assert_eq!(written.configurations.len(), 2);

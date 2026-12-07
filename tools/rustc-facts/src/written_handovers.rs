@@ -46,7 +46,7 @@ impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn handover(&mut self, expr: &'tcx Expr<'tcx>) {
         let at = expr.hir_id;
         let source = at.owner.def_id.to_def_id();
-        if !self.linked || crate::body::derived(self.tcx, source) {
+        if !self.analysis_pass || crate::body::derived(self.tcx, source) {
             return;
         }
         let Some(types) = self.typeck(at) else {

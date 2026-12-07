@@ -7,6 +7,22 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+/// The first data row of a unit receipt, after the header and the name table (AD-3415 item 5).
+#[derive(Deserialize)]
+#[serde(tag = "k")]
+enum UnitRow {
+    #[serde(rename = "indirect_inventory")]
+    Inventory { written: bool },
+}
+
+/// Whether the unit receipt states that it wrote the written inventory. `None`: the first data row is not the
+/// inventory, or it has no statement. The seal and the reader of the written facts both use this one read.
+#[must_use]
+pub fn inventory_written(text: &str) -> Option<bool> {
+    let UnitRow::Inventory { written } = serde_json::from_str(text.lines().nth(2)?).ok()?;
+    Some(written)
+}
+
 /// What makes a compiler site a runtime window.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
@@ -102,7 +118,7 @@ pub struct CompilerProvenance {
     pub cargo_lock_sha256: String,
 }
 
-/// The receipt of the default production build, separate from the live rule inventory.
+/// The receipt of the compiler analysis, separate from the live rule inventory.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct IndirectCalls {
     /// The verified producer and inputs, when any unit bound to the scan.
@@ -110,10 +126,25 @@ pub struct IndirectCalls {
     pub provenance: Option<CompilerProvenance>,
     /// Every unit completed, and each dynamic site was classified and bound to its owner.
     pub complete: bool,
-    /// Elapsed release build time, when the build yielded a receipt.
+    /// Elapsed compiler analysis time, when the analysis yielded a receipt.
     pub milliseconds: Option<u64>,
-    /// The distinct workspace sites observed, even if part of the production inventory is missing.
+    /// The distinct workspace sites observed, even if part of the inventory is missing.
     pub sites: Vec<IndirectCall>,
-    /// Indirect calls inside library code that inlining placed in workspace units. A count only.
-    pub external_sites: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IndirectCalls;
+
+    /// AD-3415 removed `external_sites`. An archive that an earlier core wrote still reads: serde skips the
+    /// field (the type does not deny unknown fields). The new shape lacks it, so an earlier core that
+    /// requires the field cannot read a new archive (see the PR text).
+    #[test]
+    fn an_inventory_with_the_removed_external_sites_field_still_reads() {
+        let old = r#"{"complete":true,"milliseconds":5,"sites":[],"external_sites":56}"#;
+        let calls: IndirectCalls = serde_json::from_str(old).unwrap();
+        assert!(calls.complete && calls.sites.is_empty());
+        let new = serde_json::to_string(&calls).unwrap();
+        assert!(!new.contains("external_sites"), "{new}");
+    }
 }

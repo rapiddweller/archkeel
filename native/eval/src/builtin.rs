@@ -193,7 +193,7 @@ fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
             Cause::Receipt("the collector did not read and parse each selected file").into()
         }))
         .chain(graph.observed().indirect_inventory_incomplete().then(|| {
-            Cause::Receipt("the Rust production build did not enumerate every indirect call site")
+            Cause::Receipt("the Rust compiler analysis did not enumerate every indirect call site")
                 .into()
         }))
         .chain(collection.map(|detail| Cause::Receipt(detail).into()))

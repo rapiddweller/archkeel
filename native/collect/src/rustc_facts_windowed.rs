@@ -141,7 +141,6 @@ mod tests {
             complete: true,
             milliseconds: None,
             sites: vec![window("a.rs", 3, 4)],
-            external_sites: 0,
         };
         let configured = BTreeMap::from([(
             "default".to_owned(),
@@ -173,9 +172,9 @@ mod tests {
             complete: true,
             unavailable: None,
             configurations: [
-                Config::Default.linked_name(),
+                Config::Default.analysis_name(),
                 Config::Default.cfg_name(),
-                Config::AllFeatures.linked_name(),
+                Config::AllFeatures.analysis_name(),
             ]
             .into_iter()
             .map(|name| Configuration {
@@ -190,10 +189,9 @@ mod tests {
             complete: true,
             milliseconds: None,
             sites: vec![window("a.rs", 3, 4)],
-            external_sites: 0,
         };
         let configured = BTreeMap::from([(
-            Config::Default.linked_name(),
+            Config::Default.analysis_name(),
             BTreeSet::from([calls.sites[0].site.clone()]),
         )]);
         drop_windowed(
@@ -239,7 +237,6 @@ mod tests {
                 complete: true,
                 milliseconds: None,
                 sites: vec![call],
-                external_sites: 0,
             };
             drop_windowed(
                 &mut written,

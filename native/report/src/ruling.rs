@@ -127,7 +127,6 @@ pub struct IndirectReport {
     provenance: Option<CompilerProvenance>,
     complete: bool,
     milliseconds: Option<u64>,
-    external_sites: u64,
     windows: Vec<IndirectWindow>,
 }
 
@@ -157,7 +156,6 @@ impl IndirectReport {
             provenance: inventory.provenance.clone(),
             complete: inventory.complete,
             milliseconds: inventory.milliseconds,
-            external_sites: inventory.external_sites,
             windows: inventory
                 .sites
                 .iter()

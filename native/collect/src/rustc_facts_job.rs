@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use archkeel_facts::type_reach::Config;
+
 use crate::rustc_facts_members::Members;
 
 pub(super) struct Job<'a> {
@@ -24,4 +26,28 @@ pub(super) struct Job<'a> {
     pub(super) donors: Vec<PathBuf>,
     pub(super) members: &'a Members,
     pub(super) excludes_tests: bool,
+}
+
+impl Job<'_> {
+    /// The variables that tell the driver where to write and what the analysis pass records.
+    pub(super) fn analysis_vars(
+        &self,
+        config: &Config,
+        raw: &Path,
+        keep_written: bool,
+    ) -> Vec<(&'static str, String)> {
+        vec![
+            ("AK_FACTS_DIR", raw.display().to_string()),
+            ("AK_FACTS_CFG", config.cfg_name()),
+            ("AK_FACTS_ROOT", self.root.to_owned()),
+            ("AK_FACTS_DRIVER_SHA256", self.driver_sha256.to_owned()),
+            ("AK_FACTS_LOCK_SHA256", self.lock_sha256.to_owned()),
+            ("AK_FACTS_EXCLUDE_TEST_REGISTRATIONS", "0".to_owned()),
+            ("AK_FACTS_INDIRECT_CALLS", "1".to_owned()),
+            (
+                "AK_FACTS_ANALYSIS_WRITTEN",
+                u8::from(keep_written).to_string(),
+            ),
+        ]
+    }
 }

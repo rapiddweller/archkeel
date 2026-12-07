@@ -85,10 +85,10 @@ pub fn typed_reply(
     version: Version,
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     members: Option<Result<WorkspaceMembers, String>>,
-    release: &[(
+    analysis: &[(
         archkeel_facts::type_reach::Config,
         std::collections::BTreeMap<String, String>,
     )],
 ) -> Result<Reply, String> {
-    collect::collect(request, provenance, receipts, members, release).typed(version)
+    collect::collect(request, provenance, receipts, members, analysis).typed(version)
 }

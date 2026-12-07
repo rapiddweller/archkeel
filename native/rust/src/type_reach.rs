@@ -15,14 +15,15 @@
 //! not a mismatch. The written inventory records coverage separately.
 
 use crate::type_reach_facts::Facts;
+use archkeel_facts::indirect_calls::inventory_written;
 use archkeel_facts::type_reach::{
-    CompilerReceipts, Config, FactsRefusal, Field, RefusalCause, ReleaseReceipts, Unavailable,
+    AnalysisReceipts, CompilerReceipts, Config, FactsRefusal, Field, RefusalCause, Unavailable,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-type VerifiedRelease = (Config, BTreeMap<String, String>);
+type VerifiedAnalysis = (Config, BTreeMap<String, String>);
 
 /// The binding that the scan expects of every unit of one configuration.
 pub struct Expected<'a> {
@@ -214,20 +215,20 @@ pub type Announced = Option<Result<(Vec<Facts>, String), FactsRefusal>>;
 /// Verify compiler receipts against the source bytes read in this scan.
 pub(crate) fn announced(
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
-    release: &[VerifiedRelease],
+    analysis: &[VerifiedAnalysis],
     excludes_tests: bool,
     scanned: impl FnOnce() -> BTreeMap<String, String>,
 ) -> Announced {
     Some(
         receipts?
             .map_err(Clone::clone)
-            .and_then(|receipts| read_receipts(receipts, release, &scanned(), excludes_tests)),
+            .and_then(|receipts| read_receipts(receipts, analysis, &scanned(), excludes_tests)),
     )
 }
 
 fn read_receipts(
     receipts: &CompilerReceipts,
-    verified_release: &[VerifiedRelease],
+    verified_analysis: &[VerifiedAnalysis],
     scanned: &BTreeMap<String, String>,
     excludes_tests: bool,
 ) -> Result<(Vec<Facts>, String), FactsRefusal> {
@@ -238,7 +239,7 @@ fn read_receipts(
         cargo_lock_sha256,
         members,
         runs,
-        release,
+        analysis,
     } = receipts;
     let mut all = Vec::new();
     let mut checked = BTreeSet::new();
@@ -263,8 +264,8 @@ fn read_receipts(
             message: "the facts cannot be read".to_owned(),
         })?;
         facts.configuration = run.config.clone();
-        facts.release_matrix_complete = release.complete;
-        facts.linked_written = linked_written(release, verified_release, &want, scanned);
+        facts.analysis_matrix_complete = analysis.complete;
+        facts.analysis_written = analysis_written(analysis, verified_analysis, &want, scanned);
         all.push(facts);
     }
     if all.is_empty() {
@@ -300,14 +301,15 @@ fn read_receipts(
     Ok((all, target_triple.clone()))
 }
 
-/// The release and check builds can see different doors under `cfg(debug_assertions)`.
-fn linked_written(
-    release: &ReleaseReceipts,
-    verified_release: &[VerifiedRelease],
+/// The compiler analysis (release profile) and the check configurations can see different doors under
+/// `cfg(debug_assertions)`.
+fn analysis_written(
+    analysis: &AnalysisReceipts,
+    verified_analysis: &[VerifiedAnalysis],
     checked: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
 ) -> Option<crate::type_reach_written::Written> {
-    let mut matching = release
+    let mut matching = analysis
         .runs
         .iter()
         .filter(|entry| &entry.run.config == checked.config);
@@ -329,7 +331,7 @@ fn linked_written(
         excludes_tests: false,
         ..*checked
     };
-    let mut matching = verified_release
+    let mut matching = verified_analysis
         .iter()
         .filter(|item| item.0 == entry.run.config);
     let verified = matching.next()?;
@@ -342,6 +344,12 @@ fn linked_written(
         .map(|(name, text)| (name.clone(), text.clone()))
         .collect();
     verify(&files, &expected, scanned).ok()?;
+    if !files
+        .iter()
+        .all(|(_, text)| inventory_written(text) == Some(true))
+    {
+        return None;
+    }
     let mut facts = Facts::default();
     for (_, text) in &files {
         facts.absorb(text)?;

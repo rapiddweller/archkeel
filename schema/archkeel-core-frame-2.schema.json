@@ -1562,11 +1562,6 @@
           "format": "uint64",
           "minimum": 0
         },
-        "external_sites": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
         "windows": {
           "type": "array",
           "items": {
@@ -1577,7 +1572,6 @@
       "required": [
         "complete",
         "milliseconds",
-        "external_sites",
         "windows"
       ],
       "description": "The compiler inventory shown in a scan frame or a system part.",
@@ -1860,29 +1854,22 @@
           ],
           "format": "uint64",
           "minimum": 0,
-          "description": "Elapsed release build time, when the build yielded a receipt."
+          "description": "Elapsed compiler analysis time, when the analysis yielded a receipt."
         },
         "sites": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/IndirectCall"
           },
-          "description": "The distinct workspace sites observed, even if part of the production inventory is missing."
-        },
-        "external_sites": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0,
-          "description": "Indirect calls inside library code that inlining placed in workspace units. A count only."
+          "description": "The distinct workspace sites observed, even if part of the inventory is missing."
         }
       },
       "required": [
         "complete",
         "milliseconds",
-        "sites",
-        "external_sites"
+        "sites"
       ],
-      "description": "The receipt of the default production build, separate from the live rule inventory.",
+      "description": "The receipt of the compiler analysis, separate from the live rule inventory.",
       "additionalProperties": false
     },
     "ExplorerPart": {
@@ -7891,7 +7878,7 @@
               "type": "null"
             }
           ],
-          "description": "The comparison inventory, when the part requests a Rust production build."
+          "description": "The comparison inventory, when the part requests the Rust compiler analysis."
         },
         "platform_coverage": {
           "type": [

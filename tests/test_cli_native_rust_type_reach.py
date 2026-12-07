@@ -398,7 +398,6 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     windows = result["windows"]
     # Library code inlined into our units (core::fmt) is a door, not a window.
     assert all((root / row["site"]["file"]).is_file() for row in windows), windows
-    assert "external_sites" in result, result
     pointers = [row for row in windows if row["kinds"] == ["fn_pointer"]]
     assert len(pointers) == 2, windows
     assert {row["site"]["caller"].rsplit("::", 1)[-1] for row in pointers} == {"a", "b"}

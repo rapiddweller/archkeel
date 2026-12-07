@@ -70,8 +70,8 @@ impl rustc_driver::Callbacks for Driver {
         if self.unit.indirect_calls {
             let mut doors = Vec::new();
             let handovers = written::write(tcx, state, &mut doors, true);
-            let mut sites = windows::read(tcx, state, handovers);
-            if self.unit.linked_written {
+            let mut sites = windows::read(tcx, state, handovers, self.unit.analysis_written);
+            if self.unit.analysis_written {
                 sites.extend(doors);
             }
             out::write_rows(
