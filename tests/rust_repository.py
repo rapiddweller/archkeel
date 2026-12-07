@@ -9,7 +9,6 @@ below `crates/`. A test changes the sources or the contract and reads the verdic
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 from pathlib import Path
@@ -18,6 +17,7 @@ from typing import Any
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from v6_tree import grants, node, operations, provides, write_tree
 
 from archkeel.cli import core_only
 
@@ -38,6 +38,8 @@ base-crate = { path = "../base" }
 """
 BASE_SOURCE = "pub fn make() {}\n"
 APP_SOURCE = "use base_crate::make;\npub fn run() { make(); }\n"
+# Only `test_cli_report_output` and `test_cli_report_topology_declared` still import this page; the
+# writer of the fixture does not write a marked graph any more.
 GRAPH_PAGE = """# Target
 
 <!-- archkeel-component-graph -->
@@ -93,15 +95,6 @@ _SUPPORTED = {
 }  # fmt: skip
 
 
-def _node(identifier: str, **fields: Any) -> dict[str, Any]:
-    return {
-        "schema": "archkeel-contract-6",
-        "id": identifier,
-        "responsibilities": ["Own this directory."],
-        **fields,
-    }
-
-
 def _crate_dirs(sources: dict[str, str]) -> dict[str, str]:
     """The directory of each package: a v6 node owns a directory, not a package."""
     found = {}
@@ -110,19 +103,6 @@ def _crate_dirs(sources: dict[str, str]) -> dict[str, str]:
         package = re.search(r'^name = "([^"]+)"', text, re.M) if match else None
         if match and package:
             found[package.group(1).replace("-", "_")] = match.group(1)
-    return found
-
-
-def _operations(public: Any, reads_public: bool) -> dict[str, str]:
-    """A public item `module:symbol` is the operation `symbol` of the node, bound to the item.
-
-    A whole module in the list (`native.app.b`) has no operation in v6. A rule that reads the public
-    list needs it, so such a test must migrate; any other rule never reads it, so it is left out.
-    """
-    items = [item for item in public if ":" in item]
-    assert not reads_public or len(items) == len(public), f"migrate the module items: {public}"
-    found = {item.rsplit(":", 1)[-1]: item for item in items}
-    assert len(found) == len(items), f"two public items with one name: {public}"
     return found
 
 
@@ -139,8 +119,8 @@ def _write_tree(
     """
     dirs = _crate_dirs(sources)
     reads_public = any(rule["kind"] in {"interface_boundary", "unused_public"} for rule in rules)
-    provided = {part["label"]: _operations(part.get("public", ()), reads_public) for part in parts}
-    (root / ".archkeel.json").write_text(json.dumps(_node("native", rules=list(rules))))
+    provided = {part["label"]: operations(part.get("public", ()), reads_public) for part in parts}
+    nodes: dict[str, dict[str, Any]] = {}
     for part in parts:
         extra = set(part) - _SUPPORTED
         assert not extra, f"a v6 node has no field {sorted(extra)}: migrate or delete the test"
@@ -161,24 +141,11 @@ def _write_tree(
             if flat.exists():
                 (root / directory).mkdir(parents=True, exist_ok=True)
                 flat.rename(root / directory / "mod.rs")
-        grants = [
-            {**need, "through": [f"api.{name}" for name in provided.get(need["component"], ())]}
-            for need in part["requires"]
-        ]
-        fields: dict[str, Any] = {"requires": grants}
+        fields: dict[str, Any] = {"requires": grants(part["requires"], provided)}
         if provided[part["label"]]:
-            fields["provides"] = [
-                {
-                    "id": "api",
-                    "operations": [
-                        {"name": name, "binding": symbol}
-                        for name, symbol in provided[part["label"]].items()
-                    ],
-                }
-            ]
-        node = _node(part["label"], **fields)
-        (root / directory).mkdir(parents=True, exist_ok=True)
-        (root / directory / ".archkeel.json").write_text(json.dumps(node))
+            fields["provides"] = provides(provided[part["label"]])
+        nodes[directory] = node(part["label"], **fields)
+    write_tree(root, node("native", rules=list(rules)), nodes)
 
 
 def repository(
@@ -212,13 +179,7 @@ def repository(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     (root / "docs").mkdir(exist_ok=True)
-    # The core still demands one marked component graph in a cited page (graph_check.rs).
-    edges = "\n".join(
-        f"    {part['label']} --> {need['component']}"
-        for part in parts
-        for need in part["requires"]
-    )
-    (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
+    (root / "docs/target.md").write_text("# Target\n")
     _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
         "[scan]\n"
