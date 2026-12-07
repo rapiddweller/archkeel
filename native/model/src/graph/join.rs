@@ -150,6 +150,8 @@ impl Graph {
         )
         .map_err(capacity)?;
         let (modules, packages) = tables;
+        // No check that a module lies outside every namespace: each part was admitted under its own namespace when it
+        // was derived (`Settings::admits`, tested in `eval/src/external_tests.rs:348`), and this set is their union.
         let settings =
             Settings::joined(&parts.iter().map(|part| &part.settings).collect::<Vec<_>>())
                 .ok_or(JoinRefusal::NoParts)?;
@@ -223,3 +225,7 @@ impl Graph {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "join_tests.rs"]
+mod tests;
