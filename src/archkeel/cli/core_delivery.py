@@ -99,7 +99,6 @@ def _write_report(options: Options, frame: CoreFrame, document: Mapping[str, obj
 def _missing_report_part(frame: CoreFrame, part: str) -> CoreError:
     """Prefer the cause from the core when it names an input or report refusal."""
     kinds = {
-        GapKind.COLLECT,
         GapKind.CONTRACT_REFUSED,
         GapKind.INSIDE_CONTRACT_MISSING,
         GapKind.REPLY_REFUSED,

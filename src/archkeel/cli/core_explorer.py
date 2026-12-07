@@ -33,7 +33,7 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
 from .core_explorer_http import _ExplorerServer
 from .core_explorer_identity import _fingerprint, current_identity
-from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus
+from .core_frame import CoreError, CoreFrame, RuleStatus
 from .core_json import as_object, as_text, as_texts
 from .core_target import publish_target, read_contract
 
@@ -171,9 +171,8 @@ def _publish(
         return
     if not isinstance(frame, CoreFrame):
         raise CoreError("the core did not give a Verification frame")
-    refused = next((gap for gap in frame.gaps if gap.kind is GapKind.COLLECT), None)
     if frame.topology is None:
-        raise CoreError(refused.reason if refused else "the core did not give Explorer topology")
+        raise CoreError("the core did not give Explorer topology")
     document = dict(frame.document)
     topology = dict(as_object(document["topology"], "frame.topology"))
     topology["explorer"] = document.get("explorer", [])

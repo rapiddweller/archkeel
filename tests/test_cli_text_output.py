@@ -86,23 +86,48 @@ def test_the_header_word_is_the_meaning_of_the_exit_code(
     assert reason in match[3]
 
 
+def test_a_frame_that_plants_the_retired_refused_collect_part_is_refused_by_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The core never writes `self_test.collect.refused` (the schema holds the request form only):
+    a frame that carries it is no frame, and it never reads as a refused scan."""
+    document = json.loads(frame(Status.PASS))
+    document["self_test"]["collect"] = {"refused": "fixture refused"}
+    done, text = _run(document, ["validate", "--json"], capsys)
+    refusal = json.loads(text)["refusal"]
+    assert done == 2 and refusal["kind"] != "collection_refused"
+    assert "frame" in refusal["message"]
+
+
 def test_a_refused_scan_exits_2_and_names_the_root_and_the_configuration(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#1320: a scan that did not run exits 2."""
-    document = json.loads(frame(Status.UNKNOWN))
-    _refuse(document, "config: gone")
-    plain, text = _run(document, ["validate", "--text"], capsys)
+    """#1320: a scan that did not run exits 2. AD-776: its header names the root and the config."""
+    plain, text = _refused_scan(
+        "collect: unsupported: config: gone", ["validate", "--text"], capsys
+    )
     assert plain == 2
-    # AD-776: a refusal of a scan names the root and the configuration.
     assert text.splitlines()[0] == "validate: REFUSED -> exit 2 · root . · config archkeel.toml"
 
 
-def _refuse(document: dict, reason: str) -> None:
-    """Make the frame the one of a scan that did not run (`scan::refused`)."""
-    document.update(rules={}, explained={}, violations={}, details={}, unknown_kinds={})
-    document["gaps"] = [{"kind": "collect", "subject": "the whole contract", "reason": reason}]
-    document["unsupported"]["rules"] = reason
+def _refused_scan(
+    reason: str, argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> tuple[int, str]:
+    """Run one command line against the frame of a scan that the core refused."""
+    frame_ = {
+        "protocol": "archkeel-core-frame-2",
+        "engine": "archkeel-core " + "a" * 64,
+        "mode": "verification",
+        "outcome": "refused",
+        "reason": reason,
+        "refusal_kind": "unsupported",
+    }
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            core_only, "exchange", lambda *_, **__: (json.dumps({"frame": frame_}).encode(), 3)
+        )
+        done = core_only.run(argv)
+    return done, capsys.readouterr().out
 
 
 def _many_gaps(count: int = 78) -> dict:
@@ -179,9 +204,8 @@ def test_the_core_binary_is_named_only_with_verbose(capsys: pytest.CaptureFixtur
 def test_a_path_is_shown_as_typed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """#1319: the resolved `/private/...` path of the root does not replace what was typed."""
     real = tmp_path.resolve()
-    document = json.loads(frame(Status.UNKNOWN))
-    _refuse(document, f"cannot read {real}/x")
-    _, text = _run(document, ["validate", "--text", "--root", "."], capsys)
+    reason = f"collect: unsupported: config: cannot read {real}/x"
+    _, text = _refused_scan(reason, ["validate", "--text", "--root", "."], capsys)
     assert str(real) not in text and "cannot read ./x" in text
 
 

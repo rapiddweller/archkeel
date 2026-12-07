@@ -19,7 +19,6 @@ import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Final
 
 from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, output_mode, parse
 from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_core
@@ -38,7 +37,7 @@ from .core_frame import (
 )
 from .core_help import help_for
 from .core_init import _run_init
-from .core_json import Gap, RequestMismatch
+from .core_json import CoreRefused, RequestMismatch
 from .core_output import read_timings
 from .core_text import header, refusal, render, summary
 from .core_words import fix_for, plain
@@ -176,20 +175,16 @@ def _print_text(
     options: Options,
     frame: CoreFrame,
     document: Mapping[str, object],
-    ending: tuple[int, Outcome, Gap | None, list[_Refusal]],
+    ending: tuple[int, Outcome, list[_Refusal]],
     where: tuple[Path, ProjectRoot],
 ) -> None:
     """Print one run as text: the problems first, then the summary, or one line for a report."""
-    code, outcome, collected, failures = ending
+    code, outcome, failures = ending
     binary, project = where
     root, scanned = project.path, _scanned(project)
     typed = (options.root, root)
     problems = [
-        f"Problem: {plain(message, *typed)}"
-        for message in (
-            *([collected.reason] if collected else []),
-            *(message for _, message in failures),
-        )
+        f"Problem: {plain(message, *typed)}" for message in (message for _, message in failures)
     ]
     test = document.get("self_test")
     collect = test.get("collect") if isinstance(test, dict) else None
@@ -198,11 +193,6 @@ def _print_text(
         detail = f"; {target}" if isinstance(target, str) else ""
         line = header(options.command, frame, code, outcome, scanned)
         print(f"{line}; report written to {options.output}{detail}")
-    elif collected is not None:
-        message = plain(collected.reason, *typed)
-        fix = fix_for(RefusalKind.COLLECTION_REFUSED, message)
-        lines = refusal(options.command, code, message, fix, scanned)
-        print("\n".join([*lines, *problems[1:]]))
     elif options.summary:
         files = _contract_files(document)
         lines = summary(
@@ -346,22 +336,25 @@ def _exchange_scan(
 def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode) -> int:
     """Send the scan identity to the core and print the one frame that it gives."""
     sink: list[bytes] = []
-    _, frame = _exchange_scan(options, project, binary, sink)
+    try:
+        _, frame = _exchange_scan(options, project, binary, sink)
+    except CoreRefused as error:
+        # A refused scan names the root and the configuration that it refused (AD-776).
+        message = plain(
+            _message(error, output=options.output is not None), options.root, project.path
+        )
+        return _refused(options.command, _refusal_kind(error), message, mode, project=project)
     document = dict(frame.document)
     document.pop("html", None)
     if not options.topology:
         document.pop("topology", None)
         frame = replace(frame, topology=None)
-    collected = next((gap for gap in frame.gaps if gap.kind is GapKind.COLLECT), None)
-    if collected is not None and _NO_CONFIG in collected.reason:
-        # The core names the cause; the way forward is the shell's to name (#1314).
-        collected = replace(collected, reason=_config_reason(options, project, collected.reason))
     timings = None
     if options.timings is not None:
-        refused = any(gap.kind is GapKind.COLLECT for gap in frame.gaps)
-        timings = read_timings(sink[0], refused=refused)
+        # A refused scan raises `CoreRefused` before this point: the frame here is a completed one.
+        timings = read_timings(sink[0], refused=False)
     failures = _deliver(options, frame, document, timings)
-    outcome = outcome_of(frame, delivered=not failures)
+    outcome = outcome_of(delivered=not failures)
     code = exit_for(outcome, frame)
     result = (
         envelope(options.command, outcome, frame.status, code, frame)
@@ -376,12 +369,11 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
             ],
         }
     )
-    refusals = [(RefusalKind.COLLECTION_REFUSED, collected.reason)] if collected else []
-    result |= _refusal_fields([*refusals, *failures])
+    result |= _refusal_fields(failures)
     if mode is OutputMode.JSON:
         print(json.dumps(result))
         return code
-    ending = (code, outcome, collected, failures)
+    ending = (code, outcome, failures)
     _print_text(options, frame, document, ending, (binary, project))
     return code
 
@@ -398,9 +390,6 @@ def _refusal_fields(refusals: Sequence[_Refusal]) -> dict[str, object]:
         return {}
     rows = [{"kind": kind, "message": message} for kind, message in refusals]
     return {"refusal": rows[0], "refusals": rows}
-
-
-_NO_CONFIG: Final = "config: cannot read"
 
 
 def _config_reason(options: Options, project: ProjectRoot, reason: str) -> str:
