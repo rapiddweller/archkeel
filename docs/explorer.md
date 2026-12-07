@@ -94,8 +94,38 @@ Studio rebinds saved stories by node name when the digests differ. It does not r
 Set `story.id` to the filename stem. Declare each qualified function name in `nodes`.
 Put the steps in order. Each step names a declared `node`; its `note` holds the explanation.
 When `story.chapters` has entries, each step names a chapter. Use `claim: true` only for an
-unverified transition, never for the first step. The
-[view spec schema](../schema/view-spec.schema.json) defines the remaining fields.
+unverified transition, never for the first step. The story is checked when you save it.
+
+The authority for these fields is `_checked_spec` in `src/archkeel/explorer_story_spec.py`. A text is not empty and has
+at most 4096 characters. A story holds at most 1000 nodes, steps and chapters.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | `"1.2.0"` | yes | The view spec version. Another value is refused. |
+| `title` | text | yes | The title of the story. |
+| `snapshot` | `{ source_digest, contract_digest }` | yes | The digests that the story was written for. |
+| `nodes` | list of text | yes | The qualified names that the story uses; no duplicate. |
+| `story` | `{ id, title, chapters? }` | yes | `id` is the filename stem (`a-z`, `0-9`, `-`, up to 64). `chapters` is a list of `{ id, title }`. |
+| `steps` | list | no | The path, in order. See the step fields below. |
+| `stops` | list of `{ node, title?, note? }` | no | A node to stop at, with a short note. `node` must be in `nodes`. |
+| `edges` | list of `{ source, target, kind?, claim?, note? }` | no | A relation that the story draws; both ends are in `nodes`. |
+| `notes` | list of text | no | Free notes for the reader. |
+| `created` | text | no | When the story was written. |
+| `git_head` | text | no | The commit that the story was written at. |
+| `author_kind` | `"agent"` or `"human"` | no | Who wrote it. |
+| `agent` | text | no | The name of the agent. |
+
+| Step field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `node` | text | yes | A name from `nodes`. |
+| `note` | text | no | The explanation of the step. |
+| `title` | text | no | A short title. |
+| `question` | text | no | A question that the step answers or leaves open for the reader. |
+| `chapter` | text | when chapters exist | A chapter `id`. |
+| `kind` | relationship kind | no | `imports`, `calls`, `references`, `inherits`, `realizes`, `mixes_in`, `creates`, `instance_of`, `owns`, `requires` or `publishes`. Not on the first step. |
+| `claim` | boolean | no | `true` for a transition that is not proven. Not on the first step. |
+| `transition` | text | no | `call` (default), `return`, `process_request` or `process_response`. The first step is `call`. |
+| `external` | list of `{ system, direction }` | no | `system`: `redis`, `relational_database`, `mongodb`, `object_storage`, `kafka` or `rabbitmq`. `direction`: `reads`, `writes`, `reads_writes` or `touches`. |
 Open the saved story in Studio and inspect its checked statuses. A claim is not a proven call.
 
 ## Connect an agent
