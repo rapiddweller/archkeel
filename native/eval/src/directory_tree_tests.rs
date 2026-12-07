@@ -5,57 +5,13 @@
 //! S5a, S6a and S9a: a hand-written marker-6 directory tree over the frozen H-typescript reply. The
 //! directories give the owners; the grants give the permission; `complete_requires` judges each crossing.
 
-use std::collections::BTreeMap;
-
-use archkeel_contract::policy::{assemble_directory_tree, ReadFailure, TreeReader};
+use archkeel_contract::policy::assemble_directory_tree;
 use archkeel_model::{Graph, Model};
 use serde_json::{json, Value};
 
 use crate::tests::{reply, shop_settings};
 
-#[derive(Default)]
-struct Repo(BTreeMap<String, Vec<u8>>);
-
-impl TreeReader for Repo {
-    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
-        Ok(self.0.get(path).cloned())
-    }
-
-    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
-        let prefix = if dir.is_empty() {
-            String::new()
-        } else {
-            format!("{dir}/")
-        };
-        let below = self
-            .0
-            .keys()
-            .filter_map(|file| file.strip_suffix("/.archkeel.json"));
-        let children: std::collections::BTreeSet<String> = below
-            .filter_map(|path| path.strip_prefix(&prefix))
-            .filter_map(|rest| rest.split('/').next())
-            .map(|name| format!("{prefix}{name}"))
-            .collect();
-        Ok(children.into_iter().collect())
-    }
-}
-
-pub(crate) fn node(id: &str) -> Value {
-    json!({"schema": "archkeel-contract-6", "id": id, "responsibilities": ["Own its directory."]})
-}
-
-fn repo(nodes: &[(&str, Value)]) -> Repo {
-    let mut repo = Repo::default();
-    for (dir, value) in nodes {
-        let file = if dir.is_empty() {
-            ".archkeel.json".to_owned()
-        } else {
-            format!("{dir}/.archkeel.json")
-        };
-        repo.0.insert(file, value.to_string().into_bytes());
-    }
-    repo
-}
+pub(crate) use archkeel_contract::testing::{node, repo};
 
 pub(crate) fn root() -> Value {
     let mut root = node("shop");

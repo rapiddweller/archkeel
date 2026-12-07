@@ -267,11 +267,7 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
     let root = repository("H-typescript");
     let config = root.join("archkeel.toml");
     let text = fs::read_to_string(&config).unwrap();
-    fs::write(
-        &config,
-        text.replace("architecture-contract.json", "absent.json"),
-    )
-    .unwrap();
+    fs::write(&config, text.replace(".archkeel.json", "absent.json")).unwrap();
     let input = identity(root.to_str().unwrap());
     let clock = None::<&fn() -> Duration>;
     assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
@@ -410,7 +406,7 @@ fn a_contract_over_its_budget_is_refused() {
     assert_eq!(refusal.part, "contract");
     assert_eq!(
         refusal.to_string(),
-        "collect: unsupported: contract: architecture-contract.json holds more than 10 bytes"
+        "collect: unsupported: contract: .archkeel.json holds more than 10 bytes"
     );
 }
 

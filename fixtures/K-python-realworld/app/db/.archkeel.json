@@ -1,0 +1,115 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "postgres-adapter",
+  "responsibilities": [
+    "Bind the async connection pool and SQL query files to repositories and schema migrations."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "connect_to_db",
+          "binding": "app.db.events:connect_to_db"
+        },
+        {
+          "name": "close_db_connection",
+          "binding": "app.db.events:close_db_connection"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "EntityDoesNotExist",
+      "binding": "app.db.errors:EntityDoesNotExist"
+    },
+    {
+      "kind": "opaque",
+      "name": "ArticlesRepository",
+      "binding": "app.db.repositories.articles:ArticlesRepository"
+    },
+    {
+      "kind": "opaque",
+      "name": "BaseRepository",
+      "binding": "app.db.repositories.base:BaseRepository"
+    },
+    {
+      "kind": "opaque",
+      "name": "CommentsRepository",
+      "binding": "app.db.repositories.comments:CommentsRepository"
+    },
+    {
+      "kind": "opaque",
+      "name": "ProfilesRepository",
+      "binding": "app.db.repositories.profiles:ProfilesRepository"
+    },
+    {
+      "kind": "opaque",
+      "name": "TagsRepository",
+      "binding": "app.db.repositories.tags:TagsRepository"
+    },
+    {
+      "kind": "opaque",
+      "name": "UsersRepository",
+      "binding": "app.db.repositories.users:UsersRepository"
+    }
+  ],
+  "modules": [
+    "app.db.errors",
+    "app.db.events",
+    "app.db.repositories.articles",
+    "app.db.repositories.base",
+    "app.db.repositories.comments",
+    "app.db.repositories.profiles",
+    "app.db.repositories.tags",
+    "app.db.repositories.users"
+  ],
+  "constants": [
+    {
+      "name": "AUTHOR_USERNAME_ALIAS",
+      "type": "str",
+      "binding": "app.db.repositories.articles:AUTHOR_USERNAME_ALIAS"
+    },
+    {
+      "name": "SLUG_ALIAS",
+      "type": "str",
+      "binding": "app.db.repositories.articles:SLUG_ALIAS"
+    },
+    {
+      "name": "CAMEL_OR_SNAKE_CASE_TO_WORDS",
+      "type": "str",
+      "binding": "app.db.repositories.articles:CAMEL_OR_SNAKE_CASE_TO_WORDS"
+    },
+    {
+      "name": "UserLike",
+      "type": "object",
+      "binding": "app.db.repositories.profiles:UserLike"
+    }
+  ],
+  "requires": [
+    {
+      "component": "host-runtime",
+      "rationale": "PostgreSQL persistence adapter directly imports these source modules.",
+      "through": [
+        "api.get_app_settings"
+      ],
+      "modules": [
+        "app.core.config",
+        "app.core.settings.app"
+      ]
+    },
+    {
+      "component": "product-contracts",
+      "rationale": "PostgreSQL persistence adapter directly imports these source modules.",
+      "through": [],
+      "modules": [
+        "app.models.domain.articles",
+        "app.models.domain.comments",
+        "app.models.domain.profiles",
+        "app.models.domain.users"
+      ]
+    }
+  ]
+}

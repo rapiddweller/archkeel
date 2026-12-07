@@ -1,0 +1,1 @@
+{"schema": "archkeel-contract-6", "id": "app", "responsibilities": ["Hold the two areas a and b."], "rules": [{"id": "CAPABILITY", "kind": "forbidden_dependency", "source": "app.src.a", "target": "app.src.b", "include_type_checking": true, "rationale": "Keep the boundary.", "provenance": ["README.md"], "decided_by": "architect"}]}

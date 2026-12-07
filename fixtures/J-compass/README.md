@@ -27,3 +27,7 @@ The web bundle and `build-evidence.json` go under `test-artifacts/compass-pinned
 Set `COMPASS_BUILD_OUT` to a fresh directory for a replay. The evidence gives web output
 digests and Dart analyzer definitions for the ten fields whose types are undecided in
 the source-only ArchKeel report. Verification covers compilation and package resolution.
+
+## Status in 5.0
+
+The component tree is the v6 directory tree below this root. The UML target is not claimed: Dart is import-level in 5.0 (unsupported language capability).

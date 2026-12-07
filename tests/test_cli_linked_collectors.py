@@ -16,6 +16,7 @@ from test_cli_native_dart_imports import BASE as DART
 from test_cli_native_dart_imports import project as dart_project
 from test_cli_native_python_imports import BASE as PYTHON
 from test_cli_native_python_imports import project as python_project
+from v6_projects import replace_once
 
 from archkeel.cli import core_only, native_scan
 
@@ -113,10 +114,9 @@ def test_a_release_collector_panic_fails_the_whole_run(
         (root / "second-contract.json").write_text(json.dumps(contract))
         shutil.copyfile(root / "tsconfig.json", root / "second.tsconfig.json")
         config = (root / "archkeel.toml").read_text()
+        second = replace_once(config, "architecture-contract.json", "second-contract.json")
         (root / "second.toml").write_text(
-            config.replace("architecture-contract.json", "second-contract.json").replace(
-                "tsconfig.json", "second.tsconfig.json"
-            )
+            replace_once(second, "tsconfig.json", "second.tsconfig.json")
         )
         system = {
             "schema_version": "archkeel-system-contract-1",

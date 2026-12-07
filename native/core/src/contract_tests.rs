@@ -433,18 +433,30 @@ fn a_root_rule_with_the_scoped_id_of_a_mount_rule_refuses_the_tree() {
     assert!(usable.is_none());
 }
 
+/// A root contract with one planned module entity in its UML target: the language of the entity is not claimed.
+fn root_with_uml_target() -> Vec<u8> {
+    let root = json!({"schema_version": "3.14.0", "components": [], "rules": [],
+        "declarations": {"uml": {"schema_version": "1.1.0", "entities": [
+            {"id": "m", "kind": "module", "qualified_name": "a.b", "language": "python",
+             "presence": "planned", "provenance": ["docs/target.md"], "responsibilities": ["x"]}]}}});
+    serde_json::to_vec(&root).unwrap_or_default()
+}
+
 /// AD-494: the UML row of a root target carries the target that the model compares.
 #[test]
 fn a_root_uml_target_row_carries_its_target_for_the_comparison() {
-    let bytes = include_bytes!("../../../fixtures/H-uml-typescript/architecture-contract.json");
-    let (state, usable) = answer(input(bytes, vec![]));
+    let bytes = root_with_uml_target();
+    let (state, usable) = answer(input(&bytes, vec![]));
     assert!(matches!(state, ContractState::Parsed(_)), "{state:?}");
     let row = super::uml_row(usable.as_ref(), ROOT);
     let counts = row.as_ref().and_then(|(_, target)| match target {
         UmlTarget::Compare(found) => Some(found.counts()),
         UmlTarget::Gap(_) => None,
     });
-    assert_eq!(counts, Some((21, 13, 2)));
+    assert_eq!(counts, Some((1, 0, 0)));
+    // Control: a contract with no UML target has no row to compare, so the count above comes from the target.
+    let (_, plain) = answer(input(&contract(vec![component("a", None)], vec![]), vec![]));
+    assert!(super::uml_row(plain.as_ref(), ROOT).is_none());
 }
 
 /// AD-526: the targets of the root and of a mount are one declared intent for the comparison.
@@ -476,8 +488,8 @@ fn a_uml_target_in_an_inside_contract_is_compared_with_the_target_of_the_root() 
 /// and a target that the core does not compare (a mount) give none, so their runs read no symbols.
 #[test]
 fn only_a_compared_uml_target_gives_the_need_for_symbols() {
-    let bytes = include_bytes!("../../../fixtures/H-uml-typescript/architecture-contract.json");
-    let (_, compared) = answer(input(bytes, vec![]));
+    let bytes = root_with_uml_target();
+    let (_, compared) = answer(input(&bytes, vec![]));
     let needs = compared.as_ref().map(super::Usable::needs);
     assert_eq!(needs.map(|needs| needs.symbols()), Some(true));
     let (_, plain) = answer(input(&contract(vec![component("a", None)], vec![]), vec![]));

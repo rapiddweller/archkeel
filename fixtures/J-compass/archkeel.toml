@@ -2,4 +2,4 @@
 language = "dart"
 roots = ["compass_app/app/lib"]
 namespace = "compass"
-contract = "architecture-contract.json"
+contract = ".archkeel.json"

@@ -1,4 +1,4 @@
 [scan]
 roots = ["app"]
 namespace = "app"
-contract = "architecture-contract.json"
+contract = ".archkeel.json"

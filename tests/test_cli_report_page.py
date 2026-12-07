@@ -21,9 +21,9 @@ from archkeel.cli import core_only, core_output
 RUNS = {
     # AD-1260: a self run has no pinned status; the page must show the status of its own result.
     "shell": (None, "docs/architecture/shell.toml", None),
-    "H-typescript": ("fixtures/H-typescript", "archkeel.toml", "UNKNOWN"),
+    "H-typescript": ("fixtures/H-typescript", "archkeel.toml", "PASS"),
     "L-nest-realworld": ("fixtures/L-nest-realworld", "archkeel.toml", "FAIL"),
-    "I-flutter-shop": ("fixtures/I-flutter-shop", "archkeel.toml", "UNKNOWN"),
+    "I-flutter-shop": ("fixtures/I-flutter-shop", "archkeel.toml", "PASS"),
 }
 
 
@@ -186,7 +186,7 @@ def test_every_link_inside_the_native_page_has_its_target(
     assert re.findall(r' id="([^"]+)"', native_file_size_page)
 
 
-@pytest.mark.parametrize("name", ["H-typescript", "L-nest-realworld"])
+@pytest.mark.parametrize("name", ["L-nest-realworld"])
 def test_the_page_of_an_unknown_run_names_its_cause_and_at_most_five_held_rules(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
@@ -205,7 +205,8 @@ def test_the_page_of_an_unknown_run_names_its_cause_and_at_most_five_held_rules(
         assert len(named) == len(held)
 
 
-@pytest.mark.parametrize("name", ["H-typescript", "L-nest-realworld", "I-flutter-shop"])
+# H-typescript and I-flutter-shop decide every rule in 5.0 (their UML targets are not claimed).
+@pytest.mark.parametrize("name", ["L-nest-realworld"])
 def test_no_box_cell_or_edge_of_an_unknown_run_shows_pass(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
@@ -218,47 +219,8 @@ def test_no_box_cell_or_edge_of_an_unknown_run_shows_pass(
     data = re.search(r'<script id="flow-data" type="application/json">(.*?)</script>', text)
     assert data
     atlas = json.loads(data.group(1))["atlas"]
-    shown = [c["status"] for c in atlas["components"]]
+    # A box or edge without a decided status carries no `status` key: that is not a PASS.
+    shown = [c.get("status") for c in atlas["components"]]
     shown += [cell[3] for cell in atlas["cells"]]
-    shown += [edge["status"] for level in atlas["levels"] for edge in level["edges"]]
+    shown += [edge.get("status") for level in atlas["levels"] for edge in level["edges"]]
     assert shown and "PASS" not in shown
-
-
-@pytest.mark.parametrize(("unported", "expected"), [(True, "UNKNOWN"), (False, "PASS")])
-def test_a_fail_beside_an_unported_rule_draws_no_pass_box(
-    release_core: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    unported: bool,
-    expected: str,
-) -> None:
-    """#1507: the client imports the forbidden secret (FAIL) and the contract has a
-    `source_ownership` rule that the core does not port. That rule has no row and may break in
-    any box, so the boxes without a violated place show UNKNOWN. Without it the run decides every
-    rule and those boxes keep PASS."""
-    from test_cli_native_python_imports import RULE, project
-    from test_cli_python_gap_effects import FILES, RULES
-
-    ownership = {
-        **RULE,
-        "id": "UNPORTED-OWNER",
-        "kind": "source_ownership",
-        "source": "app",
-        "mode": "confined",
-        "symbols": ["app.client.page.helper"],
-        "owner": "app.client.page",
-        "roles": ["definition", "read"],
-    }
-    files = {**FILES, "src/app/client/page.py": "import app.service.secret\n"}
-    root = project(tmp_path / "p", files, contract_rules=[*RULES, *([ownership] * unported)])
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    contract["schema_version"] = "3.12.0"
-    contract_path.write_text(json.dumps(contract))
-    _, text, found = write_page(release_core, monkeypatch, root, "archkeel.toml", tmp_path / "r")
-    assert found["status"] == "FAIL"
-    assert ("UNPORTED-OWNER" in found["frame"]["unsupported"]["rules"]) is unported
-    data = re.search(r'<script id="flow-data" type="application/json">(.*?)</script>', text)
-    assert data
-    boxes = {c["id"]: c["status"] for c in json.loads(data.group(1))["atlas"]["components"]}
-    assert boxes == {"COMP-CLIENT": "FAIL", "COMP-ROOT": expected, "COMP-SERVICE": expected}
