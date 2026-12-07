@@ -5,7 +5,7 @@
 //! The join of the derived graphs of two parts of one profile, over the frozen TypeScript reply: part `domain` and part
 //! `data`. In the reply of `data`, each import into `domain` is marked external (it lies outside that part's scan).
 
-use archkeel_model::{Graph, JoinRefusal, Resolved};
+use archkeel_model::{Graph, JoinRefusal};
 use serde_json::json;
 
 use crate::tests::shop_settings;
@@ -77,7 +77,7 @@ fn pairs(graph: &Graph) -> Vec<(String, String)> {
 }
 
 #[test]
-fn an_import_into_another_part_becomes_a_local_edge_only_in_the_joined_graph() {
+fn an_import_into_another_part_is_an_edge_only_in_the_joined_graph() {
     let data = part("src/data", Cross::External);
     let domain = part("src/domain", Cross::Holds);
     let has_edge = |graph: &Graph| {
@@ -91,22 +91,6 @@ fn an_import_into_another_part_becomes_a_local_edge_only_in_the_joined_graph() {
     );
     let joined = Graph::join(vec![data, domain]).expect("the parts join");
     assert!(has_edge(&joined), "joined: {:?}", pairs(&joined));
-    // The import is no external dependency any more: a rule that reads external imports must not see it.
-    let across = |graph: &Graph| {
-        graph
-            .imports()
-            .iter()
-            .filter(|import| {
-                import.source_module().starts_with("shop.src.data")
-                    && import.target_module().starts_with("shop.src.domain")
-            })
-            .map(|import| import.resolved().clone())
-            .collect::<Vec<_>>()
-    };
-    assert!(!across(&joined).is_empty());
-    assert!(across(&joined)
-        .iter()
-        .all(|resolved| resolved == &Resolved::Local));
 }
 
 #[test]

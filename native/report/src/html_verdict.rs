@@ -108,7 +108,10 @@ fn badge(frame: &Frame) -> String {
 /// same words as the text summary of the shell.
 fn calls(frame: &Frame) -> String {
     let Some(found) = &frame.calls else {
-        return String::new();
+        // A system of several parts has no call counts: the page says so in a word, not by saying nothing.
+        return frame.measures_state.as_deref().map_or_else(String::new, |state| {
+            format!("<p class=\"body-sm ak-verdict__note\">Calls: {state} (the counts of one part do not state a system of several parts).</p>")
+        });
     };
     let share = if found.calls_total == 0 {
         "n/a".to_owned()

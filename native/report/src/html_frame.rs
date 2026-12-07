@@ -118,6 +118,8 @@ pub(super) struct Frame {
     pub(super) excluded_sources: Vec<String>,
     /// The call counts of the core (#1327), or `None` when it did not measure.
     pub(super) calls: Option<Calls>,
+    /// `NOT_MEASURED` when the run joins several parts, or `None`.
+    pub(super) measures_state: Option<String>,
     /// Each PASS rule that rests on a premise of the contract, with its premises (AD-664, #1549).
     pub(super) premises: BTreeMap<String, Vec<PremiseRow>>,
     /// Findings that do not change the verdict.
@@ -196,6 +198,7 @@ impl Frame {
             premise: text(&frame["premise"]).unwrap_or_default(),
             excluded_sources: field(frame, "excluded_sources"),
             calls: serde_json::from_value(frame["measures"].clone()).ok(),
+            measures_state: text(&frame["measures_state"]),
             premises,
             notes: field(frame, "notes"),
             assuming,

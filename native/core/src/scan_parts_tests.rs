@@ -178,7 +178,7 @@ fn a_proven_violation_beside_an_uncovered_component_is_fail_with_the_hold() {
 }
 
 /// (h) An import of another part is no external dependency: `complete_external_scope` over the importing part does not
-/// ask for its declaration. Only the re-resolution of the join (`re_resolve`) makes it so.
+/// ask for its declaration. The Python profile reads targets by module, so the join needs no inference for it.
 #[test]
 fn an_import_of_another_part_is_not_an_external_dependency() {
     let root = repo("system-h");
@@ -190,4 +190,56 @@ fn an_import_of_another_part_is_not_an_external_dependency() {
     let frame = system(&root);
     assert_eq!(verdict(&frame, "EXTERNAL"), "PASS", "{}", summary(&frame));
     assert_eq!(frame["status"], "PASS", "{}", summary(&frame));
+}
+
+/// (i) A TypeScript import across the parts: the collector reports the file of the other part as a gap ("outside the
+/// selected source scope"), not as an external package. The run is UNKNOWN by that named gap, never PASS: the join
+/// infers nothing from it.
+#[test]
+fn a_typescript_import_across_the_parts_holds_the_run_by_its_named_gap() {
+    let root = fixture_repository("system-ts", "U-two-ts");
+    let mut asked = request(&root);
+    asked["system"] = json!(true);
+    asked["config"] = json!("alpha/src/a/archkeel.toml");
+    let frame = frame(&asked).0;
+    assert_eq!(frame["status"], "UNKNOWN", "{}", summary(&frame));
+    for rule in ["REQUIRES", "CYCLES"] {
+        assert_eq!(verdict(&frame, rule), "UNKNOWN", "{rule}");
+    }
+    let gaps = frame["collection_gaps"].as_array().unwrap();
+    let gap = gaps
+        .iter()
+        .find(|gap| gap["kind"] == "source_resolution_gap")
+        .expect("the gap of the import across the parts");
+    assert_eq!(gap["part"], "beta");
+    assert!(
+        gap["reason"].as_str().unwrap().contains("alpha/src/a/x.ts"),
+        "{gap}"
+    );
+}
+
+/// A `file_size` rule at the root judges the files of every part: an oversized file of the second part is the FAIL.
+#[test]
+fn an_oversized_file_of_the_second_part_fails_the_file_size_rule_by_its_path() {
+    let root = repo("system-size");
+    let mut shop = node(&root, ".archkeel.json");
+    shop["rules"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "SIZE", "kind": "file_size",
+        "source": {"include": ["**/*.py"]}, "max_lines": 5, "rationale": "Keep files short.",
+        "provenance": ["docs/target.md"], "decided_by": "architect"}));
+    write(&root, ".archkeel.json", &shop);
+    fs::write(root.join("beta/src/b/big.py"), "x = 1\n".repeat(9)).unwrap();
+    let frame = system(&root);
+    assert_eq!(verdict(&frame, "SIZE"), "FAIL", "{}", summary(&frame));
+    assert!(
+        frame["details"]["SIZE"]
+            .to_string()
+            .contains("beta/src/b/big.py"),
+        "{}",
+        frame["details"]
+    );
+    // The files of the first part are judged as well: the verdict does not come from one part only.
+    assert_eq!(frame["file_sizes"]["SIZE"]["lines"]["alpha/src/a/x.py"], 2);
 }

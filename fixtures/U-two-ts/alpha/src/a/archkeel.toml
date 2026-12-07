@@ -1,0 +1,6 @@
+[scan]
+language = "typescript"
+roots = ["alpha/src"]
+namespace = "ua"
+contract = ".archkeel.json"
+tsconfig = "alpha/tsconfig.json"

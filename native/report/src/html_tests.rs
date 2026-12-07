@@ -454,3 +454,15 @@ mod premise_tests;
 
 #[path = "html_names_tests.rs"]
 mod names_tests;
+
+/// A system of several parts has no call counts: the page says NOT_MEASURED, never nothing; a scan of one part with no
+/// counts says nothing, as before.
+#[test]
+fn a_system_page_says_not_measured_for_the_calls_and_a_single_scan_says_nothing() {
+    let system = json!({"status": "PASS", "rules": {"P": ["layer_order", "PASS"]},
+        "measures": null, "measures_state": "NOT_MEASURED"});
+    assert!(document(&system).contains("Calls: NOT_MEASURED"));
+    let single =
+        json!({"status": "PASS", "rules": {"P": ["layer_order", "PASS"]}, "measures": null});
+    assert!(!document(&single).contains("Calls:"));
+}
