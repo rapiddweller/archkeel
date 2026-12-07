@@ -3,32 +3,37 @@
 **Status.** Proposed by the Discovery Init owner (work package F1). Builds on AD-3247 and AD-3245.
 
 **Problem.** `archkeel init` reads the folder layout only. It cannot use what Discovery measured. A person who opens
-a repository has a snapshot of its source and no contract that says which component may call which.
+a repository has a snapshot of its source and no contract.
 
 **Decision.** `archkeel init --from-snapshot SNAPSHOT --out FOLDER` derives marker-6 documents from a Discovery
 snapshot that already exists. It collects nothing.
-- Where it lives. A Python module, `init_discovery`, reads the Shared Query rows (`element`, `relation`). The snapshot
-  is a Python-side store: the Core does not hold it. The marker-6 types are `pub(crate)` and read-only, and the shared
-  Writer (S4) will own their writing. A Rust function would copy the facts into a second place. So the draft is plain
-  JSON, and the Core contract operation (the marker-6 reader) is the check that it is valid.
-- Boundaries. The layout detector of `init` names each component, its folder and its packages. A module belongs to the
-  one component that claims its name. No claim, or two claims, leave the module without an owner.
-- Grants are proposals. The evidence is the import site that the collector resolves: it is the written door. The
-  Rust collector resolves no call across crates (measured: 3,252 of 47,202 calls resolved, none across a crate), so a
-  call is no evidence. An import from one component into another gives a `requires` entry. The name that it imports
-  gives an operation of the provider only when exactly one public function of the provider has that name and the
-  re-export chain does not end in another component; the collector does not prove the route (`route_complete` is
-  false). Any other name is a gap. A dependency with no operation is a type-only grant (`through: []`). Every rationale and every responsibility is `TODO`, the word the
-  report shows as open. No `decided_by` is set. The sidecar `.archkeel.draft.json` lists each grant and operation as
-  `proposed`, with its call sites and the snapshot identity. The sidecar is not part of the contract grammar.
-- Signatures. A signature is written only when every type is a proven scalar. Any other type is a gap, not a guess.
-- Gaps. A component with no module in the snapshot, an unresolved call, a use of a member that is not a public
-  function, and an unproven type are each named in the sidecar. The draft states no intent for them.
+- Observed use is never authorization. The draft documents hold the intent skeleton only: one node for the repository
+  and one for each component folder, with `TODO` responsibilities and no `decided_by`. They hold no `requires`, no
+  `provides` and no operation. The Core reads no grant from them, so an import across components is a violation until a
+  person writes the grant.
+- The proposals live in the sidecar `.archkeel.draft.json`, a file that the Core never reads. It lists a proposed grant
+  for each resolved import across two components, with its source lines, and the gaps by component and cause. It
+  records the snapshot id and the identity that the snapshot states (`git_head`, `dirty`, measured digests).
+- A proposed operation needs proof. The import must state a complete route (`route_complete`) that ends in one public
+  function that the snapshot defines in the provider. A name match is no proof. The Rust collector states no complete
+  route today (real run: none), so no operation is proposed; each name is a gap, `route_not_proven`.
+- The Rust collector resolves no call across crates (measured: 3,252 of 47,202 calls resolved, none across a crate), so
+  a call is no evidence. The import site is the written door.
+- Ownership. A Discovery snapshot publishes no owner: every module row says `ownership: unknown`. The draft proposes
+  the folders itself (the layout detector names each crate folder), and the v6 grammar owns by folder. So a module
+  belongs to the deepest proposed folder that holds its file. A resolved import with no owner is a gap,
+  `unowned_module`. The smallest Core change that removes this rule is one public function of the contract crate that
+  answers the owner of a path for a set of folders; the Python code would then call it.
+- The snapshot must be a complete Discovery snapshot of this repository, and each source file that it cites must equal
+  the file now. Else init refuses by name (`SnapshotRefused`).
+- Validity. `init` checks each document against the frozen grammar schema (`schema/archkeel-contract-6.schema.json`)
+  with no Core, and refuses to write an invalid draft. A test keeps the wheel copy equal to the frozen file of the
+  reader. The Python code that writes the documents is `_nodes`, `sidecar` and `write_draft`. The typed writer of S4
+  replaces it.
 - Never replace. The draft goes into `--out`. If any target file exists, nothing is written.
 
-**Not done.** TypeScript (waits for the published facts of #2491), Dart and Python layouts; methods and types of a
-provider; the check that the snapshot still matches the tree; a Core request that runs the derivation. Studio reads
-the draft with `explore --target`. A written signature is a Core hold until S8.
+**Not done.** TypeScript (the data of #2491 exists; mapping it is the next slice), Dart and Python layouts; signatures
+and types of a provider; a Core request that runs the derivation. Studio reads the draft with `explore --target`.
 
-**Check.** `tests/test_init_discovery.py`: each guarantee has a valid case and a negative control. One case reads the
-draft with the built Core.
+**Check.** `tests/test_init_discovery.py`: each guarantee has a valid case and a negative control. The documents are
+checked without the Core; one case reads the draft with the Core.
