@@ -53,8 +53,8 @@ def test_a_path_that_ends_at_a_module_never_hides_the_item_of_its_name(
     }
     if "mod other;" in base:
         files["crates/base/src/other.rs"] = "pub fn reply() {}\n"
-    # The interface lists the module only: the function `reply` is not public.
-    owner = {**component("base", "base_crate"), "public": ["native.base_crate.reply"]}
+    # The interface lists the function `inner` of the module: the function `reply` is not public.
+    owner = {**component("base", "base_crate"), "public": ["native.base_crate.reply:inner"]}
     repository(
         tmp_path,
         core_binary,

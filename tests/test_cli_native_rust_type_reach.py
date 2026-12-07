@@ -416,9 +416,8 @@ pub fn show(x: u32) -> String { format!("{x} {:?}", "a") }
 
 
 def _approve_indirect(root: Path, windows: list[dict]) -> None:
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.25.0"
     modules = sorted({row["module"] for row in windows})
     pattern = {
         "id": "REVIEW-INDIRECT",
