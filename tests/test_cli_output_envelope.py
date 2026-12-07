@@ -15,8 +15,8 @@ import pytest
 from archkeel.cli import core_arguments, core_only, init_discovery
 from archkeel.cli.core_arguments import OutputMode
 from archkeel.cli.core_binary import CoreBinaryNotFound
-from tests.plant_project import plant
 from tests.test_cli_auto_init import cargo_workspace
+from tests.v6_projects import project
 
 HEAD = ["command", "outcome", "status", "exit_code"]
 
@@ -113,10 +113,11 @@ def test_a_run_starts_with_the_head_and_keeps_its_fields(
 ) -> None:
     # #1609: a run needs the shared release core; without it the result is command_refused.
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    root = plant(tmp_path / "p")
+    # A project without rules decides nothing, so the verdict is UNKNOWN.
+    root = project(tmp_path / "p", "python", {"src/app/__init__.py": ""}, rules=[])
     code, document = _json(capsys, "validate", "--root", str(root))
     assert list(document)[:4] == HEAD
     assert (document["command"], document["outcome"]) == ("validate", "verdict")
     assert (document["status"], document["exit_code"], code) == ("UNKNOWN", 2, 2)
-    for key in ("frame", "core", "gaps", "init"):
+    for key in ("frame", "core", "gaps"):
         assert key in document, key

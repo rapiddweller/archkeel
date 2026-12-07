@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from v6_projects import project
 
 from archkeel.cli import core_only, core_schema
 from archkeel.cli.core_frame import CoreError, Gap, GapKind
@@ -127,8 +128,9 @@ def test_the_part_of_a_refusal_is_read_in_one_place(
         ("git head: moved", "read the problem above"),
         ("collector: file or folder not found", "check the path and run again."),
         ("dirty: permission denied", "check the permissions"),
-        ("Rust worker: permission denied", "check that the installed Rust worker"),
-        ("TypeScript worker: permission denied", "check that the installed TypeScript worker"),
+        # Not claimed: a hint for an installed Rust or TypeScript worker. The workers are linked
+        # into the one executable (0be594a8c), so a permission error falls to the generic hint.
+        ("Rust worker: permission denied", "check the permissions of that path"),
     ],
 )
 def test_each_refused_part_keeps_its_fix(message: str, start: str) -> None:
@@ -139,10 +141,11 @@ def test_each_refused_part_keeps_its_fix(message: str, start: str) -> None:
 def test_a_parse_work_refusal_of_the_core_has_its_own_kind_and_fix(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refused(*_: object) -> tuple[bytes, int]:
+    def refused(*_: object, **_kw) -> tuple[bytes, int]:
         gap = Gap(GapKind.PARSE_WORK_LIMIT, "src/deep.ts", "too deep")
         raise CoreError("the core refused the request (exit 2): too deep", gap=gap)
 
+    project(tmp_path, "python", {"src/app/__init__.py": ""}, rules=[])
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
     monkeypatch.setattr(core_only, "exchange", refused)
     code = core_only.run(["validate", "--root", str(tmp_path), "--json"])
@@ -165,9 +168,10 @@ def test_a_refusal_prints_the_paths_that_the_core_gives(
         "duplicate source record id: a/vendor/httpx2/x.py, b/vendor/httpx2/x.py"
     )
 
-    def refused(*_: object) -> tuple[bytes, int]:
+    def refused(*_: object, **_kw) -> tuple[bytes, int]:
         raise CoreError(message)
 
+    project(tmp_path, "python", {"src/app/__init__.py": ""}, rules=[])
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
     monkeypatch.setattr(core_only, "exchange", refused)
     core_only.run(["validate", "--root", str(tmp_path), "--text"])

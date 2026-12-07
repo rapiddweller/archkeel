@@ -217,7 +217,11 @@ def _token(word: str) -> re.Pattern[str]:
 
 
 def _shown(name: str) -> str:
-    """A module name as the page shows it: `_x2e_` and `_x2d_` are the file dot and dash."""
+    """A module name as the page shows it: `_x2e_` and `_x2d_` are the file dot and dash.
+
+    The page decodes them (native/report/src/html_text.rs, #1617); the matrix plants keep the
+    encoded id. Without this, `violation_block` finds none for such a plant (also on release/5.0).
+    """
     return name.replace("_x2e_", ".").replace("_x2d_", "-")
 
 

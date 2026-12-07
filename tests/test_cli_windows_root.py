@@ -11,7 +11,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from corpus_support import commit_tree
 from rust_repository import repository
 from test_cli_core_only_scan import command
 

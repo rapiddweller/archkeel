@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only import GUARD, ROOT
-from test_cli_core_only_boundary import HEAD, frame
+from v6_projects import project, rule
 
 from archkeel.cli import core_only
 from archkeel.cli.native_scan import exchange
@@ -33,8 +33,15 @@ def test_an_unbound_other_projects_pass_is_a_refusal(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
+    release_core: Path,
 ) -> None:
-    document = json.loads(frame())
+    """A frame of another root or another contract is refused, never taken as this run's verdict."""
+    assign = rule("ASSIGN", "complete_assignment", source="app")
+    root = project(tmp_path, "python", {"src/app/__init__.py": ""}, rules=[assign])
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    assert core_only.run(["validate", "--root", str(root), "--json"]) in (0, 2)
+    out = json.loads(capsys.readouterr().out)
+    document = out["frame"]
     snapshot = document["self_test"]["collect"]["request"]["snapshot"]
     snapshot["root"] = str(tmp_path / "other" if fault == "foreign-root" else tmp_path)
     if fault == "foreign-rule":

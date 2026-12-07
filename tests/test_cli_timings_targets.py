@@ -121,7 +121,7 @@ def test_a_file_that_appears_during_the_run_is_not_replaced(
     real = core_only.exchange
     target = tmp_path / "timings.json"
 
-    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes]) -> Any:
+    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes], **_kw) -> Any:
         answer = real(binary, kind, request, stderr_sink)
         if racer == "file":
             target.write_bytes(SENTINEL)
@@ -162,5 +162,6 @@ def test_a_refused_scan_writes_no_timings_file_and_is_no_error(built: Path, tmp_
     with case_root(HONEST) as root:
         (root / "archkeel.toml").write_text("[scan\n", encoding="utf-8")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--timings", str(target))
-    assert done.returncode == 2 and "UNKNOWN" in done.stdout, done.stdout + done.stderr
+    # AD-735: a refusal has no verdict.
+    assert done.returncode == 2 and "command_refused" in done.stdout, done.stdout + done.stderr
     assert not target.exists()

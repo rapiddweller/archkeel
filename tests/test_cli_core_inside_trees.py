@@ -13,6 +13,7 @@ from time import time_ns
 import pytest
 from core_support import HONEST, case_root, run
 from test_cli_core_only_scan import command
+from v6_projects import project, rule
 
 from archkeel.cli import core_only
 from archkeel.cli.native_scan import exchange
@@ -195,7 +196,7 @@ def test_a_nested_only_change_refuses_the_frame(
         original = (root / "architecture-contract.json").read_bytes()
         saved: tuple[bytes, int] | None = None
 
-        def changed(binary: str, kind: str, payload: bytes) -> tuple[bytes, int]:
+        def changed(binary: str, kind: str, payload: bytes, **_kw) -> tuple[bytes, int]:
             nonlocal saved
             path = root / "deep.json"
             if when in {"before-read", "backdated-write"}:
@@ -236,7 +237,7 @@ def test_a_future_mtime_keeps_the_digest_check(
         monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
         saved: tuple[bytes, int] | None = None
 
-        def remembered(binary: str, kind: str, payload: bytes) -> tuple[bytes, int]:
+        def remembered(binary: str, kind: str, payload: bytes, **_kw) -> tuple[bytes, int]:
             nonlocal saved
             saved = exchange(binary, kind, payload)
             return saved
@@ -248,7 +249,7 @@ def test_a_future_mtime_keeps_the_digest_check(
         path = root / "deep.json"
         if changed:
             path.write_bytes(path.read_bytes() + b"\n")
-            monkeypatch.setattr(core_only, "exchange", lambda *_: saved)
+            monkeypatch.setattr(core_only, "exchange", lambda *_, **_kw: saved)
         future = time_ns() + 86_400_000_000_000
         os.utime(path, ns=(future, future))
         for _ in range(2):
@@ -264,6 +265,10 @@ def test_a_future_mtime_keeps_the_digest_check(
                 assert result["status"] == "PASS"
 
 
+ROOT_NODE = ".archkeel.json"
+LEAF_NODE = "src/app/a/leaf/.archkeel.json"
+
+
 @pytest.mark.parametrize(
     "fault", ["no-list", "missing-root", "wrong-root", "wrong-nested", "unsafe", "removed", "link"]
 )
@@ -271,42 +276,56 @@ def test_the_binding_refuses_incomplete_or_changed_file_identity(
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
     fault: str,
 ) -> None:
-    with case_root(HONEST) as root:
-        tree(root)
-        monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    """The shell checks the digest of each contract file against the disk (AD-438, AD-466).
 
-        def planted(binary: str, kind: str, payload: bytes) -> tuple[bytes, int]:
-            stdout, code = exchange(binary, kind, payload)
-            frame = json.loads(stdout)
-            files = frame["self_test"]["collect"]["contract_files"]
-            if fault == "no-list":
-                frame["self_test"]["collect"].pop("contract_files")
-            elif fault == "missing-root":
-                files.pop("architecture-contract.json")
-            elif fault in {"wrong-root", "wrong-nested"}:
-                files["architecture-contract.json" if fault == "wrong-root" else "deep.json"] = (
-                    "0" * 64
-                )
-            elif fault == "unsafe":
-                files["../outside.json"] = "0" * 64
-            else:
-                path = root / "deep.json"
-                path.unlink()
-                if fault == "link":
-                    path.symlink_to(root / "inside.json")
-            return json.dumps(frame).encode(), code
+    A frame that lists no files, omits the root file, states a wrong digest or an unsafe name, or
+    names a file that changed after the scan is refused, never read as this run's verdict.
+    """
+    node = lambda name: {"schema": "archkeel-contract-6", "id": name, "responsibilities": ["Own."]}  # noqa: E731
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/a/__init__.py": "x = 1\n",
+        "src/app/a/leaf/__init__.py": "y = 1\n",
+    }
+    root = project(
+        tmp_path,
+        "python",
+        files,
+        rules=[rule("ASSIGN", "complete_assignment", source="app")],
+        nodes={"src/app/a": node("a"), "src/app/a/leaf": node("leaf")},
+    )
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
 
-        monkeypatch.setattr(core_only, "exchange", planted)
-        assert core_only.run(["report", "--root", str(root), "--json"]) == 2
-        result = json.loads(capsys.readouterr().out)
-        # AD-735: a refusal has no verdict, so its status is null.
-        assert result["status"] is None
-        # The schema of the frame refuses a missing list before the binding reads it.
-        assert result["refusal"]["kind"] == (
-            "core_error" if fault == "no-list" else "request_mismatch"
-        )
+    def planted(binary: str, kind: str, payload: bytes, **_kw) -> tuple[bytes, int]:
+        stdout, code = exchange(binary, kind, payload)
+        document = json.loads(stdout)
+        collect = document["frame"]["self_test"]["collect"]
+        listed = collect["contract_files"]
+        if fault == "no-list":
+            collect.pop("contract_files")
+        elif fault == "missing-root":
+            listed.pop(ROOT_NODE)
+        elif fault in {"wrong-root", "wrong-nested"}:
+            listed[ROOT_NODE if fault == "wrong-root" else LEAF_NODE] = "0" * 64
+        elif fault == "unsafe":
+            listed["../outside.json"] = "0" * 64
+        else:
+            path = root / LEAF_NODE
+            path.unlink()
+            if fault == "link":
+                path.symlink_to(root / "src/app/a/.archkeel.json")
+        return json.dumps(document).encode(), code
+
+    monkeypatch.setattr(core_only, "exchange", planted)
+    assert core_only.run(["report", "--root", str(root), "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert result["status"] is None
+    # The schema of the frame refuses a missing list before the binding reads it.
+    assert result["refusal"]["kind"] == ("core_error" if fault == "no-list" else "request_mismatch")
 
 
 def test_a_tree_of_two_mount_levels_starts_one_core_process(
@@ -317,7 +336,7 @@ def test_a_tree_of_two_mount_levels_starts_one_core_process(
     calls: list[str] = []
     real = core_only.exchange
 
-    def counted(binary: str, kind: str, request: bytes) -> tuple[bytes, int]:
+    def counted(binary: str, kind: str, request: bytes, **_kw) -> tuple[bytes, int]:
         calls.append(kind)
         return real(binary, kind, request)
 

@@ -67,7 +67,8 @@ def test_no_command_imports_a_python_decision_package(
     done = shell(command, *switch, "--root", str(tmp_path), "--json")
     assert done.returncode == 2, done.stderr
     assert "Traceback" not in done.stderr
-    assert '"status": "UNKNOWN"' in done.stdout
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert '"outcome": "command_refused"' in done.stdout and '"status": null' in done.stdout
 
 
 @pytest.mark.parametrize("value", ["1", "false"])
@@ -113,6 +114,7 @@ def test_main_help_lists_working_commands_once(capsys: pytest.CaptureFixture[str
         "rules",
         "studio",
         "init",
+        "contract",
         "skill",
     ]
     for hidden in (*REFUSED, *UNRELEASED, "explore"):

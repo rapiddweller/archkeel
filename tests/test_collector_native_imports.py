@@ -17,7 +17,6 @@ from collector_wire import collect, request_bytes
 ROOT = Path(__file__).parents[1]
 FIXTURES = (
     ("fixtures/H-typescript", "shop", "tsconfig.json"),
-    ("fixtures/H-uml-typescript", "uml", "tsconfig.json"),
     ("fixtures/F-typescript-story", "demo", "tsconfig.json"),
     ("fixtures/L-nest-realworld", "nestjs.realworld", "tsconfig.build.json"),
 )
@@ -52,7 +51,7 @@ def _write(root: Path, files: dict[str, str]) -> None:
 def test_the_reply_is_the_same_bytes_on_every_run(native_binary: Path) -> None:
     # A hash map that leaked its order into a record or the source digest would show here: each
     # process seeds its hashes at random.
-    for path, namespace, tsconfig in FIXTURES[3:]:
+    for path, namespace, tsconfig in FIXTURES[2:]:
         request = request_bytes(ROOT / path, namespace, tsconfig, roots=("src",))
         replies = {
             subprocess.run(
