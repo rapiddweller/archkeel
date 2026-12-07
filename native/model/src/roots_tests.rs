@@ -102,3 +102,29 @@ fn a_directory_is_scanned_only_when_a_root_holds_it() {
     );
     assert!(!narrow.covers_directory("src/data"));
 }
+
+#[test]
+fn a_climbing_or_absolute_or_partial_directory_is_not_scanned() {
+    let roots = ["src/domain".to_owned()];
+    let roots = Roots::new(&roots, Vec::new(), &[]);
+    assert!(roots.covers_directory("src/domain/deep"));
+    assert!(
+        !roots.covers_directory("src/domain/../../outside"),
+        "`..` is refused"
+    );
+    assert!(
+        !roots.covers_directory("src/../src/domain"),
+        "even when it resolves inside"
+    );
+    assert!(
+        !roots.covers_directory("/src/domain"),
+        "an absolute path holds nothing"
+    );
+    let partial = ["src/dom".to_owned()];
+    let partial = Roots::new(&partial, Vec::new(), &[]);
+    assert!(
+        !partial.covers_directory("src/domain"),
+        "a root holds whole parts, not a prefix of a name"
+    );
+    assert!(!roots.covers_directory("src/dom"));
+}

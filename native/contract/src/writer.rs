@@ -23,9 +23,9 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::model::ContractDigest;
 use crate::node6_parse::{parse_layout6, LAYOUT6_SCHEMA, NODE6_SCHEMA};
-use crate::policy::{assemble_directory_tree, ContractTree, ReadFailure, TreeReader, NODE_FILE};
+use crate::policy::TreeReader;
+use crate::policy::NODE_FILE;
 
 /// The layout file beside the root node: positions only, outside the authorization identity.
 pub const LAYOUT_FILE: &str = ".archkeel.layout.json";
@@ -158,107 +158,10 @@ enum Edit {
     },
 }
 
-/// The tree as the caller sees it: the files, with the changed ones replaced.
-struct Overlay<'a, S> {
-    base: &'a S,
-    files: BTreeMap<String, Vec<u8>>,
-}
-
-impl<S: TreeReader> TreeReader for Overlay<'_, S> {
-    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
-        if let Some(bytes) = self.files.get(path) {
-            return Ok(Some(bytes.clone()));
-        }
-        match self.base.read(path) {
-            // A directory that only the edit creates does not exist in the repository yet: no file is there.
-            Err(ReadFailure::Unreadable) => {
-                let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
-                let below = format!("{parent}/");
-                if !parent.is_empty() && self.files.keys().any(|file| file.starts_with(&below)) {
-                    Ok(None)
-                } else {
-                    Err(ReadFailure::Unreadable)
-                }
-            }
-            other => other,
-        }
-    }
-
-    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
-        let created = !dir.is_empty()
-            && self
-                .files
-                .keys()
-                .any(|file| file.starts_with(&format!("{dir}/")));
-        let held = match self.base.child_dirs(dir) {
-            Err(ReadFailure::Unreadable) if created => Vec::new(),
-            other => other?,
-        };
-        let mut dirs: std::collections::BTreeSet<String> = held.into_iter().collect();
-        let prefix = if dir.is_empty() {
-            String::new()
-        } else {
-            format!("{dir}/")
-        };
-        for file in self.files.keys() {
-            let Some(rest) = file.strip_prefix(&prefix) else {
-                continue;
-            };
-            if let Some((child, _)) = rest.split_once('/') {
-                dirs.insert(format!("{prefix}{child}"));
-            }
-        }
-        Ok(dirs.into_iter().collect())
-    }
-}
-
-/// The revision of the document: the node files, and the layout file beside them.
-fn revision(reader: &impl TreeReader) -> Result<(String, BTreeMap<String, Value>), WriteError> {
-    let tree =
-        assemble_directory_tree(reader).map_err(|error| WriteError::Invalid(error.to_string()))?;
-    revision_of(&tree, reader)
-}
-
-/// The revision of an assembled tree: its node files come from THAT tree, not from a second read, so the
-/// revision and the documents of one answer describe one snapshot. Only the layout file is read here.
-///
-/// # Errors
-/// A store that cannot read the layout file, or a tree that is not a marker-6 document.
-pub fn tree_revision(tree: &ContractTree, reader: &impl TreeReader) -> Result<String, WriteError> {
-    revision_of(tree, reader).map(|(revision, _)| revision)
-}
-
-fn revision_of(
-    tree: &ContractTree,
-    reader: &impl TreeReader,
-) -> Result<(String, BTreeMap<String, Value>), WriteError> {
-    let layout = reader
-        .read(LAYOUT_FILE)
-        .map_err(|failure| WriteError::Store(format!("{failure:?}")))?
-        .map_or_else(
-            || "none".to_owned(),
-            |bytes| ContractDigest::of_bytes(&bytes).as_text().to_owned(),
-        );
-    let tree_digest = tree
-        .revision()
-        .as_ref()
-        .map(|revision| revision.digest().as_text().to_owned())
-        .unwrap_or_default();
-    let Some(documents) = tree.documents().clone() else {
-        return Err(WriteError::Invalid(
-            "the writer edits a marker-6 contract only: this tree is not one".to_owned(),
-        ));
-    };
-    Ok((format!("{tree_digest}:{layout}"), documents))
-}
-
-/// The revision that a caller reads before an edit, and the documents it shows.
-///
-/// # Errors
-/// A tree that does not assemble, or a store that cannot read.
-pub fn read_revision(store: &impl ContractStore) -> Result<String, WriteError> {
-    revision(store).map(|(revision, _)| revision)
-}
+#[path = "writer_revision.rs"]
+mod revision_read;
+pub use revision_read::{read_revision, tree_revision};
+use revision_read::{revision, Overlay};
 
 /// The file of the component with this id.
 fn file_of(documents: &BTreeMap<String, Value>, component: &str) -> Result<String, WriteError> {
@@ -564,6 +467,9 @@ fn commit(
     })
 }
 
+#[cfg(test)]
+#[path = "writer_snapshot_tests.rs"]
+mod snapshot_tests;
 #[cfg(test)]
 #[path = "writer_tests.rs"]
 mod tests;

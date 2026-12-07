@@ -146,10 +146,13 @@ fn check_scan(
 /// A component that owns a directory has scanned it: a directory outside the roots has no module in the
 /// reply, so its (empty) claim would pass every check (Codex #2495).
 fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component) -> bool {
-    component
-        .path()
-        .as_deref()
-        .is_none_or(|directory| roots.covers_directory(directory))
+    match component.path().as_deref() {
+        Some(directory) => roots.covers_directory(directory),
+        // No directory: a flat component. The parser refuses a flat component with no claim unless it is
+        // planned, and a planned component withholds these receipts by its own hold; so `covers` has a claim
+        // to check here. A marker-6 component always has a directory (tests in `directory_tree_tests`).
+        None => true,
+    }
 }
 
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,

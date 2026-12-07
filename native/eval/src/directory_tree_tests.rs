@@ -415,3 +415,28 @@ fn the_owner_source_is_typed_a_directory_contract_reads_the_model_and_a_flat_one
     );
     assert_eq!(owner_findings(&flat, &paired, crate::Owners::Declared), 1);
 }
+
+/// Review of #2507: the receipts treat a component with no directory as one that has a claim. That holds because
+/// the flat parser refuses an unplanned component with no claim, and a marker-6 component always has a
+/// directory.
+#[test]
+fn a_pathless_component_always_has_a_claim_and_a_marker_6_component_always_has_a_directory() {
+    let mut contract: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/H-typescript/architecture-contract.json"
+    ))
+    .expect("the flat fixture");
+    contract["components"].as_array_mut().expect("components").push(json!({
+        "id": "COMP-GHOST", "label": "ghost", "packages": [], "public": [], "forbidden_responsibilities": [],
+        "responsibilities": ["Hold nothing yet."], "provenance": ["docs/architecture/shop.md"], "requires": []
+    }));
+    let refused = archkeel_contract::parse(contract.to_string().as_bytes());
+    assert!(
+        matches!(&refused, Err(error) if error.message.contains("must claim at least one package or exact module")),
+        "{refused:?}"
+    );
+    let model = model_of(&authorized());
+    assert!(model
+        .components()
+        .iter()
+        .all(|(_, component)| component.path().is_some()));
+}

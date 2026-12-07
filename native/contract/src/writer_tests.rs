@@ -5,17 +5,18 @@
 use std::cell::RefCell;
 
 use super::*;
+use crate::policy::ReadFailure;
 use crate::NO_CONTRACT_REVISION;
 
 /// What another writer does to the repository.
-type Another = Box<dyn FnOnce(&Memory)>;
+pub(super) type Another = Box<dyn FnOnce(&Memory)>;
 
 /// A repository in memory. `refuse` names a path that the store treats as an escape.
-struct Memory {
-    files: RefCell<BTreeMap<String, Vec<u8>>>,
-    refuse: Option<&'static str>,
+pub(super) struct Memory {
+    pub(super) files: RefCell<BTreeMap<String, Vec<u8>>>,
+    pub(super) refuse: Option<&'static str>,
     /// What another writer does at the moment this one gets the lock.
-    at_lock: RefCell<Option<Another>>,
+    pub(super) at_lock: RefCell<Option<Another>>,
 }
 
 impl TreeReader for Memory {
@@ -71,13 +72,13 @@ impl ContractStore for Memory {
     }
 }
 
-fn node(id: &str) -> Vec<u8> {
+pub(super) fn node(id: &str) -> Vec<u8> {
     json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": ["Own its directory."]})
         .to_string()
         .into_bytes()
 }
 
-fn repository(refuse: Option<&'static str>) -> Memory {
+pub(super) fn repository(refuse: Option<&'static str>) -> Memory {
     let mut files = BTreeMap::new();
     files.insert(NODE_FILE.to_owned(), node("app"));
     let mut eval = json!({"schema": NODE6_SCHEMA, "id": "eval", "responsibilities": ["Decide."]});
@@ -93,12 +94,12 @@ fn repository(refuse: Option<&'static str>) -> Memory {
     }
 }
 
-fn apply(store: &Memory, edit: Value) -> Result<Receipt, WriteError> {
+pub(super) fn apply(store: &Memory, edit: Value) -> Result<Receipt, WriteError> {
     let expected = read_revision(store).expect("the tree assembles");
     edit_contract(store, &expected, edit.to_string().as_bytes())
 }
 
-fn snapshot(store: &Memory) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn snapshot(store: &Memory) -> BTreeMap<String, Vec<u8>> {
     store.files.borrow().clone()
 }
 
@@ -340,7 +341,7 @@ fn a_store_that_cannot_be_read_after_the_write_does_not_make_a_written_edit_look
     );
 }
 
-fn empty() -> Memory {
+pub(super) fn empty() -> Memory {
     Memory {
         files: RefCell::new(BTreeMap::new()),
         refuse: None,
@@ -394,109 +395,4 @@ fn init_contract_never_overwrites_a_contract_and_never_writes_an_invalid_one() {
     let wrong = edit_contract(&store, "abc", init.as_bytes());
     assert!(matches!(wrong, Err(WriteError::Invalid(_))), "{wrong:?}");
     assert!(snapshot(&store).is_empty());
-}
-
-/// Counts the reads, and refuses every read after `limit`: the shared read budget of one writer.
-struct Budget<'a> {
-    inner: &'a Memory,
-    reads: std::cell::Cell<usize>,
-    limit: usize,
-    at_write: std::cell::Cell<usize>,
-}
-
-impl TreeReader for Budget<'_> {
-    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
-        self.reads.set(self.reads.get() + 1);
-        if self.reads.get() > self.limit {
-            return Err(ReadFailure::Unreadable);
-        }
-        self.inner.read(path)
-    }
-
-    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
-        self.reads.set(self.reads.get() + 1);
-        if self.reads.get() > self.limit {
-            return Err(ReadFailure::Unreadable);
-        }
-        self.inner.child_dirs(dir)
-    }
-}
-
-impl ContractStore for Budget<'_> {
-    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
-        self.at_write.set(self.reads.get());
-        self.inner.write(path, bytes)
-    }
-
-    fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure> {
-        Ok(work())
-    }
-}
-
-/// Codex #2499 P2: the reads after a commit must not decide whether a written edit looks failed.
-#[test]
-fn an_edit_that_used_all_the_read_budget_before_the_write_is_still_applied() {
-    let edit =
-        json!({"op": "add_responsibility", "component": "eval", "text": "Hold it."}).to_string();
-    let measuring = repository(None);
-    let counted = Budget {
-        inner: &measuring,
-        reads: 0.into(),
-        limit: usize::MAX,
-        at_write: 0.into(),
-    };
-    let revision = read_revision(&measuring).unwrap();
-    edit_contract(&counted, &revision, edit.as_bytes()).unwrap();
-    let before_write = counted.at_write.get();
-    assert!(before_write > 0 && counted.reads.get() >= before_write);
-    let store = repository(None);
-    let tight = Budget {
-        inner: &store,
-        reads: 0.into(),
-        limit: before_write,
-        at_write: 0.into(),
-    };
-    let done = edit_contract(&tight, &revision, edit.as_bytes());
-    assert!(done.is_ok(), "the write happened: {done:?}");
-    assert_eq!(done.unwrap().revision, read_revision(&store).unwrap());
-}
-
-/// Another writer replaces a node file when the layout file is read.
-struct ChangesAtLayout<'a>(&'a Memory);
-
-impl TreeReader for ChangesAtLayout<'_> {
-    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
-        if path == LAYOUT_FILE {
-            self.0
-                .files
-                .borrow_mut()
-                .insert(NODE_FILE.to_owned(), node("app-changed"));
-        }
-        self.0.read(path)
-    }
-
-    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
-        self.0.child_dirs(dir)
-    }
-}
-
-/// Codex #2499 P2: the revision of an answer is the revision of the tree that the answer shows.
-#[test]
-fn the_revision_of_an_answer_describes_the_tree_that_it_returns() {
-    let store = repository(None);
-    let tree = assemble_directory_tree(&store).unwrap();
-    let revision = tree_revision(&tree, &ChangesAtLayout(&store)).unwrap();
-    let digest = tree
-        .revision()
-        .as_ref()
-        .unwrap()
-        .digest()
-        .as_text()
-        .to_owned();
-    assert!(revision.starts_with(&format!("{digest}:")), "{revision}");
-    assert_ne!(
-        read_revision(&store).unwrap(),
-        revision,
-        "the store moved on; the answer did not"
-    );
 }
