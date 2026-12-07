@@ -272,3 +272,30 @@ def test_a_planted_provider_script_is_never_run(
         "archkeel-typescript-provider.cjs",
         "provider.cjs",
     ]
+
+
+def test_a_declaration_and_a_field_cite_the_line_that_writes_them(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
+    path, root = _snapshot(_project(tmp_path, toolchain=True), release_core)
+
+    def found(text: str, kind: str) -> dict:
+        return next(
+            i for i in query(path, root, "search", {"text": text})["items"] if i["kind"] == kind
+        )
+
+    def cited(item: dict) -> tuple[str, int, int, int]:
+        (site,) = item["declaration_evidence"]
+        return site["path"], site["line"], site["end_line"], site["column"]
+
+    # The citation is the line of the declaration; the column is the indent of that line.
+    assert cited(found("fetchPage", "function")) == ("src/domain/api.ts", 3, 3, 0)
+    page = found("Page", "class")
+    assert cited(page) == ("src/domain/model.ts", 2, 2, 0)
+    for child in query(path, root, "children", {"parent": page["id"]})["items"]:
+        assert cited(child) == ("src/domain/model.ts", 2, 2, 0), child["display_name"]
+    # The cited line is the line that the file holds at that place.
+    lines = (root / "src/domain/model.ts").read_text(encoding="utf-8").splitlines()
+    assert "interface Page" in lines[1]
