@@ -361,9 +361,7 @@ def test_written_door_and_opaque_window_are_decided_separately(
     frame = _verdict(literal, release_core, monkeypatch)["frame"]
     assert frame["rules"]["NO-LIB"][1] == "FAIL", frame
 
-    opaque = _root_with(
-        tmp_path / "opaque", "def load(name):\n    return __import__(name)\n", {}
-    )
+    opaque = _root_with(tmp_path / "opaque", "def load(name):\n    return __import__(name)\n", {})
     frame = _verdict(opaque, release_core, monkeypatch)["frame"]
     assert frame["rules"]["NO-LIB"][1] == "PASS", frame
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame

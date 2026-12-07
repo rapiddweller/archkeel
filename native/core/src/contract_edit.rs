@@ -55,16 +55,23 @@ pub(crate) enum Outcome {
     Refused,
     CouldNotRun,
     FailedAfterWrite,
-    UnknownOutcome,
+    /// Stated by the caller only; kept here so that the one definition holds all five.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the Core never sends it; the caller states it")
+    )]
+    #[serde(rename = "unknown_outcome")]
+    Unknown,
 }
 
 impl Outcome {
+    #[cfg(test)]
     pub(crate) const ALL: [Outcome; 5] = [
         Outcome::Applied,
         Outcome::Refused,
         Outcome::CouldNotRun,
         Outcome::FailedAfterWrite,
-        Outcome::UnknownOutcome,
+        Outcome::Unknown,
     ];
 
     /// The exit class of the command line. The one table; the shell reads it from the generated file.
@@ -73,27 +80,31 @@ impl Outcome {
             Outcome::Applied => 0,
             Outcome::Refused => 1,
             Outcome::CouldNotRun => 2,
-            Outcome::FailedAfterWrite | Outcome::UnknownOutcome => 3,
+            Outcome::FailedAfterWrite | Outcome::Unknown => 3,
         }
     }
 
     /// The caller states these two itself: a request it did not send, an answer it lost. The Core also
     /// sends `could_not_run` for a request that is not an edit; it never sends `unknown_outcome`.
+    #[cfg(test)]
     pub(crate) const fn caller_side(self) -> bool {
-        matches!(self, Outcome::CouldNotRun | Outcome::UnknownOutcome)
+        matches!(self, Outcome::CouldNotRun | Outcome::Unknown)
     }
 
+    #[cfg(test)]
     pub(crate) const fn core_sends(self) -> bool {
-        !matches!(self, Outcome::UnknownOutcome)
+        !matches!(self, Outcome::Unknown)
     }
 
     /// A write may have happened: the caller must read the current revision before it retries.
+    #[cfg(test)]
     pub(crate) const fn read_revision_before_retry(self) -> bool {
-        matches!(self, Outcome::FailedAfterWrite | Outcome::UnknownOutcome)
+        matches!(self, Outcome::FailedAfterWrite | Outcome::Unknown)
     }
 }
 
 /// The text of `schema/archkeel-edit-outcomes-1.json`, generated from `Outcome`.
+#[cfg(test)]
 pub(crate) fn outcomes_text() -> String {
     let rows: Vec<_> = Outcome::ALL
         .iter()
@@ -134,6 +145,7 @@ pub(crate) enum Cause {
 pub(crate) struct EditResult {
     schema_version: &'static str,
     outcome: Outcome,
+    exit_code: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -152,6 +164,7 @@ fn answer(
     EditResult {
         schema_version: "archkeel-core-edit-2",
         outcome,
+        exit_code: outcome.exit_code(),
         cause,
         revision: None,
         files,

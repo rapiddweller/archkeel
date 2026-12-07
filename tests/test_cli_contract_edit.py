@@ -148,7 +148,9 @@ def test_two_edits_from_one_revision_apply_exactly_once(
 
 
 def _answer(**fields: object) -> bytes:
-    return json.dumps({"schema_version": "archkeel-core-edit-2", **fields}).encode()
+    known = OUTCOMES.get(str(fields.get("outcome")))
+    code = {"exit_code": known.exit_code} if known else {}
+    return json.dumps({"schema_version": "archkeel-core-edit-2", **code, **fields}).encode()
 
 
 def _canned(monkeypatch: pytest.MonkeyPatch, raw: bytes, status: int = 0) -> None:
@@ -323,17 +325,12 @@ def test_mcp_returns_the_typed_answer_for_every_outcome_and_never_authorizes(
 
 
 def test_the_shell_takes_every_outcome_from_the_generated_definition() -> None:
-    import re
-
-    rust = (Path(__file__).parents[1] / "native/core/src/contract_edit.rs").read_text()
-    variants = re.search(r"pub\(crate\) enum Outcome \{(.*?)\}", rust, re.S).group(1)  # type: ignore[union-attr]
-    names = [
-        re.sub(r"(?<!^)(?=[A-Z])", "_", v.strip().rstrip(",")).lower()
-        for v in variants.split(",")
-        if v.strip()
-    ]
-    assert sorted(OUTCOMES) == sorted(names), "the file is generated from the Rust enum"
-    assert COULD_NOT_RUN.caller_side and not APPLIED.caller_side
+    # A Rust test ties the file to the enum: it fails when they differ.
+    assert sorted(OUTCOMES) == sorted(
+        ["applied", "refused", "could_not_run", "failed_after_write", "unknown_outcome"]
+    )
+    assert COULD_NOT_RUN.caller_side and UNKNOWN_OUTCOME.caller_side and not APPLIED.caller_side
+    assert not UNKNOWN_OUTCOME.core_sends and COULD_NOT_RUN.core_sends
 
 
 def test_mcp_revision_returns_the_typed_answer_for_a_failure(

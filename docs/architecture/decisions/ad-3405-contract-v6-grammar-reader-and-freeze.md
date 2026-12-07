@@ -125,7 +125,7 @@ The writer edits marker-6 documents only. A marker-5 tree and a flat contract ar
 
 ## The outcomes of an edit (one definition)
 
-The Core enum `Outcome` in `native/core/src/contract_edit.rs` is the one definition. The command line, MCP and Studio only show it; none interprets it.
+The Core enum `Outcome` in `native/core/src/contract_edit.rs` is the one definition: the exit class, the caller-side outcomes and the retry rule are its methods, and the generated `schema/archkeel-edit-outcomes-1.json` carries them to the shell, which keeps no table of its own (a Rust test fails when the file and the enum differ). The command line, MCP and Studio only show it; none interprets it.
 
 | Outcome | Exit | Meaning |
 |---|---|---|

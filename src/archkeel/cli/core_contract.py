@@ -198,13 +198,23 @@ def parse_answer(raw: bytes) -> EditResult:
         answer = as_object(json.loads(raw, object_pairs_hook=unique_fields), "edit result")
         if as_text(answer["schema_version"], "schema_version") != _EDIT_SCHEMA:
             raise CoreError("another version of the edit answer")
-        allowed = {"schema_version", "outcome", "cause", "revision", "files", "message"}
+        allowed = {
+            "schema_version",
+            "outcome",
+            "exit_code",
+            "cause",
+            "revision",
+            "files",
+            "message",
+        }
         if extra := sorted(set(answer) - allowed):
             raise CoreError(f"unknown fields: {', '.join(extra)}")
         name = as_text(answer["outcome"], "outcome")
         if name not in OUTCOMES or not OUTCOMES[name].core_sends:
             raise CoreError(f"the Core never sends the outcome {name!r}")
         outcome = OUTCOMES[name]
+        if answer.get("exit_code") != outcome.exit_code:
+            raise CoreError("the exit class of the answer differs from the definition")
         files = as_text_list(answer["files"], "files")
         cause = Cause(as_text(answer["cause"], "cause")) if "cause" in answer else None
         message = as_text(answer["message"], "message") if "message" in answer else None
