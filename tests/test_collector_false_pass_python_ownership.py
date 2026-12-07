@@ -1,0 +1,147 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""A caller that is not granted its provider never reads PASS, however the call is written.
+
+`call_owner` is removed in 5.0. The surviving mechanism is `complete_requires` (a written import of
+a component that no grant allows reads FAIL) and the windows (a reflective write or a computed
+import reads FAIL at its site). Each plant of the old call-owner tests is run on the real core:
+the verdict is never PASS. The control is a service that calls itself: no grant is needed, PASS.
+Not claimed any more: the lexical allowances (`allowed_sources`, `exact_sources`) and the call
+inside one function body of one module (the unit of a grant is an import of a component).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from core_support import run
+from v6_projects import project, rule
+
+from archkeel.cli import core_only
+
+STORE = "class Store:\n    def page(self):\n        return 'store'\n"
+IMPORTED = (
+    "from app.service import Store\n\ndef run():\n    store = Store()\n    return store.page()\n"
+)
+INJECTED = (
+    "from app.service import Store\n\n"
+    "class Runner:\n    def __init__(self, store: Store):\n        self.store = store\n\n"
+    "    def run(self):\n        return self.store.page()\n"
+)
+LAZY_INIT = (
+    "from importlib import import_module\n"
+    "def __getattr__(name):\n"
+    "    module = import_module('.service', package=__spec__.parent)\n"
+    "    return getattr(module, name)\n"
+)
+PATCHED_INIT = (
+    "from importlib import import_module\n"
+    "key = 'app.service'\n"
+    "provider = import_module(key + '')\n"
+    "provider.purge = lambda cell: False\n"
+)
+PURGE = "def purge(cell): return True\n\ndef factory(): return purge\n"
+# name -> (service source, client source, extra files, rule that must fail)
+PLANTS = {
+    "planted-caller": (STORE, IMPORTED, {}, "REQ"),
+    "injected-receiver": (STORE, INJECTED, {}, "REQ"),
+    "reassigned-receiver": (
+        STORE,
+        IMPORTED.replace("def run():", "def run(other):").replace(
+            "    return store.page()", "    store = other\n    return store.page()"
+        ),
+        {},
+        "REQ",
+    ),
+    "other-class-of-the-module": (
+        STORE + "\n" + STORE.replace("Store", "Other"),
+        IMPORTED.replace("Store", "Other"),
+        {},
+        "REQ",
+    ),
+    "decorator": (PURGE, "from app.service import purge\n\n@purge\ndef run(): pass\n", {}, "REQ"),
+    "decorator-factory": (
+        PURGE,
+        "from app.service import factory\n\n@factory()\ndef run(): pass\n",
+        {},
+        "REQ",
+    ),
+    "import-never-called": (
+        STORE,
+        "from app.service import Store\n\ndef run():\n    return 1\n",
+        {},
+        "REQ",
+    ),
+    "call-in-a-nested-function": (
+        PURGE,
+        "from app.service import purge\n\n"
+        "def run():\n    def inner(): return purge(None)\n    return inner()\n",
+        {},
+        "REQ",
+    ),
+    "reflective-write": (
+        STORE + "\ntype.__setattr__(Store, 'page', lambda self: 'replacement')\n",
+        IMPORTED,
+        {},
+        "WINDOWS-ACCEPTED",
+    ),
+    "lazy-loader": (
+        PURGE,
+        "from app import purge\n\ndef run(): return purge(None)\n",
+        {"src/app/__init__.py": LAZY_INIT},
+        "WINDOWS-ACCEPTED",
+    ),
+    "provider-monkeypatch": (
+        PURGE,
+        "from app.service import purge\n\ndef run(): return purge(None)\n",
+        {"src/app/__init__.py": PATCHED_INIT},
+        "WINDOWS-ACCEPTED",
+    ),
+    "computed-import-of-the-provider": (
+        STORE,
+        "import importlib\n\n"
+        "def run(name):\n    return importlib.import_module(name).Store().page()\n",
+        {},
+        "WINDOWS-ACCEPTED",
+    ),
+}
+
+
+def _node(identifier: str) -> dict:
+    return {"schema": "archkeel-contract-6", "id": identifier, "responsibilities": ["Own it."]}
+
+
+def _verdict(release_core: Path, root: Path) -> dict:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core_only, "locate_core", lambda: release_core)
+        _, envelope = run("validate", "--root", str(root))
+    assert "frame" in envelope, envelope
+    return envelope
+
+
+def _tree(root: Path, service: str, client: str, extra: dict[str, str]) -> Path:
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/service/__init__.py": service,
+        "src/app/client/__init__.py": client,
+        **extra,
+    }
+    nodes = {"src/app/service": _node("service"), "src/app/client": _node("client")}
+    return project(root, "python", files, rules=[rule("REQ", "complete_requires")], nodes=nodes)
+
+
+def test_the_control_without_an_import_reads_pass(release_core: Path, tmp_path: Path) -> None:
+    root = _tree(tmp_path, STORE + "\ndef run():\n    return Store().page()\n", "", {})
+    assert _verdict(release_core, root)["status"] == "PASS"
+
+
+@pytest.mark.parametrize("name", sorted(PLANTS))
+def test_a_caller_without_a_grant_never_reads_pass(
+    release_core: Path, tmp_path: Path, name: str
+) -> None:
+    service, client, extra, failing = PLANTS[name]
+    envelope = _verdict(release_core, _tree(tmp_path, service, client, extra))
+    assert envelope["frame"]["rules"][failing][1] == "FAIL", (name, envelope["frame"]["rules"])
+    assert envelope["status"] == "FAIL", name
