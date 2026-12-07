@@ -314,10 +314,6 @@ fn collect_scan(
 
 /// The run of a scan that `archkeel-collect` completed. `joined` names the primary part of a system run and its
 /// further parts.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one request and its two optional system inputs"
-)]
 fn decide(
     scanned: Scanned,
     contracts: (Usable, u64),
