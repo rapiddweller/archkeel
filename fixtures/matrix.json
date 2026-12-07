@@ -191,7 +191,7 @@
     "python-newer-syntax-demo": {
       "language": "python",
       "runs": [
-      {"name": "python-newer-syntax-demo", "counterexample": true, "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "The exact type-ignore permission passes. The report calls the maintenance-only function inside a generator at sample/report.py:9, so call_owner fails.", "root": "python-newer-syntax-demo", "command": "report", "contract": ["docs/architecture/architecture-contract.json"]}
+      {"name": "python-newer-syntax-demo", "counterexample": true, "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "The exact type-ignore permission passes. The report imports the maintenance-only purge, which no grant allows, so complete_requires fails. Not claimed any more: the call inside a generator (call_owner has no v6 form; the guarantee narrows to the import edge).", "expect": {"exit_code": 1, "rules": {"REQUIRES": "FAIL", "CONSTRUCT-EXACT-TYPE-IGNORE": "PASS"}, "details": {"REQUIRES": {"source": "sample.report", "target": "sample.maintenance", "cause": "undeclared component dependency"}}}, "root": "python-newer-syntax-demo", "command": "report", "contract": [".archkeel.json"]}
       ]
     }
   }
