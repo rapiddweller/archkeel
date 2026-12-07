@@ -1,0 +1,519 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "security",
+  "responsibilities": [
+    "security"
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "fastapi_security_utils__get_authorization_scheme_param",
+          "binding": "fastapi.security.utils:get_authorization_scheme_param"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "APIKeyBase",
+      "binding": "fastapi.security.api_key:APIKeyBase"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_api_key__APIKeyQuery",
+      "binding": "fastapi.security.api_key:APIKeyQuery"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_api_key__APIKeyHeader",
+      "binding": "fastapi.security.api_key:APIKeyHeader"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_api_key__APIKeyCookie",
+      "binding": "fastapi.security.api_key:APIKeyCookie"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_base__SecurityBase",
+      "binding": "fastapi.security.base:SecurityBase"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_http__HTTPBasicCredentials",
+      "binding": "fastapi.security.http:HTTPBasicCredentials"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_http__HTTPAuthorizationCredentials",
+      "binding": "fastapi.security.http:HTTPAuthorizationCredentials"
+    },
+    {
+      "kind": "opaque",
+      "name": "HTTPBase",
+      "binding": "fastapi.security.http:HTTPBase"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_http__HTTPBasic",
+      "binding": "fastapi.security.http:HTTPBasic"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_http__HTTPBearer",
+      "binding": "fastapi.security.http:HTTPBearer"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_http__HTTPDigest",
+      "binding": "fastapi.security.http:HTTPDigest"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_oauth2__OAuth2PasswordRequestForm",
+      "binding": "fastapi.security.oauth2:OAuth2PasswordRequestForm"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_oauth2__OAuth2PasswordRequestFormStrict",
+      "binding": "fastapi.security.oauth2:OAuth2PasswordRequestFormStrict"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_oauth2__OAuth2",
+      "binding": "fastapi.security.oauth2:OAuth2"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_oauth2__OAuth2PasswordBearer",
+      "binding": "fastapi.security.oauth2:OAuth2PasswordBearer"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_oauth2__OAuth2AuthorizationCodeBearer",
+      "binding": "fastapi.security.oauth2:OAuth2AuthorizationCodeBearer"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_oauth2__SecurityScopes",
+      "binding": "fastapi.security.oauth2:SecurityScopes"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_security_open_id_connect_url__OpenIdConnect",
+      "binding": "fastapi.security.open_id_connect_url:OpenIdConnect"
+    }
+  ],
+  "modules": [
+    "fastapi.security",
+    "fastapi.security.api_key",
+    "fastapi.security.base",
+    "fastapi.security.http",
+    "fastapi.security.oauth2",
+    "fastapi.security.open_id_connect_url",
+    "fastapi.security.utils"
+  ],
+  "constants": [
+    {
+      "name": "APIKeyCookie",
+      "type": "object",
+      "binding": "fastapi.security:APIKeyCookie"
+    },
+    {
+      "name": "APIKeyHeader",
+      "type": "object",
+      "binding": "fastapi.security:APIKeyHeader"
+    },
+    {
+      "name": "APIKeyQuery",
+      "type": "object",
+      "binding": "fastapi.security:APIKeyQuery"
+    },
+    {
+      "name": "HTTPAuthorizationCredentials",
+      "type": "object",
+      "binding": "fastapi.security:HTTPAuthorizationCredentials"
+    },
+    {
+      "name": "HTTPBasic",
+      "type": "object",
+      "binding": "fastapi.security:HTTPBasic"
+    },
+    {
+      "name": "HTTPBasicCredentials",
+      "type": "object",
+      "binding": "fastapi.security:HTTPBasicCredentials"
+    },
+    {
+      "name": "HTTPBearer",
+      "type": "object",
+      "binding": "fastapi.security:HTTPBearer"
+    },
+    {
+      "name": "HTTPDigest",
+      "type": "object",
+      "binding": "fastapi.security:HTTPDigest"
+    },
+    {
+      "name": "OAuth2",
+      "type": "object",
+      "binding": "fastapi.security:OAuth2"
+    },
+    {
+      "name": "OAuth2AuthorizationCodeBearer",
+      "type": "object",
+      "binding": "fastapi.security:OAuth2AuthorizationCodeBearer"
+    },
+    {
+      "name": "OAuth2PasswordBearer",
+      "type": "object",
+      "binding": "fastapi.security:OAuth2PasswordBearer"
+    },
+    {
+      "name": "OAuth2PasswordRequestForm",
+      "type": "object",
+      "binding": "fastapi.security:OAuth2PasswordRequestForm"
+    },
+    {
+      "name": "OAuth2PasswordRequestFormStrict",
+      "type": "object",
+      "binding": "fastapi.security:OAuth2PasswordRequestFormStrict"
+    },
+    {
+      "name": "SecurityScopes",
+      "type": "object",
+      "binding": "fastapi.security:SecurityScopes"
+    },
+    {
+      "name": "OpenIdConnect",
+      "type": "object",
+      "binding": "fastapi.security:OpenIdConnect"
+    },
+    {
+      "name": "Annotated",
+      "type": "object",
+      "binding": "fastapi.security.api_key:Annotated"
+    },
+    {
+      "name": "Doc",
+      "type": "object",
+      "binding": "fastapi.security.api_key:Doc"
+    },
+    {
+      "name": "APIKey",
+      "type": "object",
+      "binding": "fastapi.security.api_key:APIKey"
+    },
+    {
+      "name": "APIKeyIn",
+      "type": "object",
+      "binding": "fastapi.security.api_key:APIKeyIn"
+    },
+    {
+      "name": "SecurityBase",
+      "type": "object",
+      "binding": "fastapi.security.api_key:SecurityBase"
+    },
+    {
+      "name": "HTTPException",
+      "type": "object",
+      "binding": "fastapi.security.api_key:HTTPException"
+    },
+    {
+      "name": "HTTPConnection",
+      "type": "object",
+      "binding": "fastapi.security.api_key:HTTPConnection"
+    },
+    {
+      "name": "HTTP_401_UNAUTHORIZED",
+      "type": "object",
+      "binding": "fastapi.security.api_key:HTTP_401_UNAUTHORIZED"
+    },
+    {
+      "name": "SecurityBaseModel",
+      "type": "object",
+      "binding": "fastapi.security.base:SecurityBaseModel"
+    },
+    {
+      "name": "binascii",
+      "type": "object",
+      "binding": "fastapi.security.http:binascii"
+    },
+    {
+      "name": "b64decode",
+      "type": "object",
+      "binding": "fastapi.security.http:b64decode"
+    },
+    {
+      "name": "fastapi_security_http__Annotated",
+      "type": "object",
+      "binding": "fastapi.security.http:Annotated"
+    },
+    {
+      "name": "fastapi_security_http__Doc",
+      "type": "object",
+      "binding": "fastapi.security.http:Doc"
+    },
+    {
+      "name": "fastapi_security_http__HTTPException",
+      "type": "object",
+      "binding": "fastapi.security.http:HTTPException"
+    },
+    {
+      "name": "HTTPBaseModel",
+      "type": "object",
+      "binding": "fastapi.security.http:HTTPBaseModel"
+    },
+    {
+      "name": "HTTPBearerModel",
+      "type": "object",
+      "binding": "fastapi.security.http:HTTPBearerModel"
+    },
+    {
+      "name": "fastapi_security_http__SecurityBase",
+      "type": "object",
+      "binding": "fastapi.security.http:SecurityBase"
+    },
+    {
+      "name": "get_authorization_scheme_param",
+      "type": "object",
+      "binding": "fastapi.security.http:get_authorization_scheme_param"
+    },
+    {
+      "name": "BaseModel",
+      "type": "object",
+      "binding": "fastapi.security.http:BaseModel"
+    },
+    {
+      "name": "fastapi_security_http__HTTPConnection",
+      "type": "object",
+      "binding": "fastapi.security.http:HTTPConnection"
+    },
+    {
+      "name": "fastapi_security_http__HTTP_401_UNAUTHORIZED",
+      "type": "object",
+      "binding": "fastapi.security.http:HTTP_401_UNAUTHORIZED"
+    },
+    {
+      "name": "fastapi_security_oauth2__Annotated",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:Annotated"
+    },
+    {
+      "name": "Any",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:Any"
+    },
+    {
+      "name": "cast",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:cast"
+    },
+    {
+      "name": "fastapi_security_oauth2__Doc",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:Doc"
+    },
+    {
+      "name": "fastapi_security_oauth2__HTTPException",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:HTTPException"
+    },
+    {
+      "name": "OAuth2Model",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:OAuth2Model"
+    },
+    {
+      "name": "OAuthFlowsModel",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:OAuthFlowsModel"
+    },
+    {
+      "name": "Form",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:Form"
+    },
+    {
+      "name": "fastapi_security_oauth2__SecurityBase",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:SecurityBase"
+    },
+    {
+      "name": "fastapi_security_oauth2__get_authorization_scheme_param",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:get_authorization_scheme_param"
+    },
+    {
+      "name": "fastapi_security_oauth2__HTTPConnection",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:HTTPConnection"
+    },
+    {
+      "name": "fastapi_security_oauth2__HTTP_401_UNAUTHORIZED",
+      "type": "object",
+      "binding": "fastapi.security.oauth2:HTTP_401_UNAUTHORIZED"
+    },
+    {
+      "name": "fastapi_security_open_id_connect_url__Annotated",
+      "type": "object",
+      "binding": "fastapi.security.open_id_connect_url:Annotated"
+    },
+    {
+      "name": "fastapi_security_open_id_connect_url__Doc",
+      "type": "object",
+      "binding": "fastapi.security.open_id_connect_url:Doc"
+    },
+    {
+      "name": "OpenIdConnectModel",
+      "type": "object",
+      "binding": "fastapi.security.open_id_connect_url:OpenIdConnectModel"
+    },
+    {
+      "name": "fastapi_security_open_id_connect_url__SecurityBase",
+      "type": "object",
+      "binding": "fastapi.security.open_id_connect_url:SecurityBase"
+    },
+    {
+      "name": "fastapi_security_open_id_connect_url__HTTPException",
+      "type": "object",
+      "binding": "fastapi.security.open_id_connect_url:HTTPException"
+    },
+    {
+      "name": "fastapi_security_open_id_connect_url__HTTPConnection",
+      "type": "object",
+      "binding": "fastapi.security.open_id_connect_url:HTTPConnection"
+    },
+    {
+      "name": "fastapi_security_open_id_connect_url__HTTP_401_UNAUTHORIZED",
+      "type": "object",
+      "binding": "fastapi.security.open_id_connect_url:HTTP_401_UNAUTHORIZED"
+    }
+  ],
+  "requires": [
+    {
+      "component": "comp-api",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api.Body",
+        "api.Cookie",
+        "api.File",
+        "api.Form",
+        "api.Header",
+        "api.Query",
+        "api.Security",
+        "api._asynccontextmanager_with_shielded_exit",
+        "api._build_dependant_with_parameterless_dependencies",
+        "api._build_response_args",
+        "api._check_event_single_line",
+        "api._check_id_valid",
+        "api._check_single_line",
+        "api._contextmanager_with_concurrency_limit",
+        "api._extract_endpoint_context",
+        "api._frontend_dependency_endpoint",
+        "api._frontend_path_specificity",
+        "api._frontend_scope_specificity",
+        "api._get_fastapi_scope",
+        "api._get_resolved_absolute_path",
+        "api._get_scope_effective_route_context",
+        "api._get_scope_included_router",
+        "api._is_frontend_navigation_request",
+        "api._iter_accept_media_types",
+        "api._iter_included_route_candidates",
+        "api._iter_routes_with_context",
+        "api._join_frontend_paths",
+        "api._merge_lifespan_context",
+        "api._normalize_frontend_path",
+        "api._normalize_non_finite_floats",
+        "api._populate_api_route_state",
+        "api._resolve_frontend_check_dir",
+        "api._restore_fastapi_scope_key",
+        "api._split_sse_lines",
+        "api._update_scope",
+        "api._wrap_gen_lifespan_context",
+        "api.contextmanager_in_threadpool",
+        "api.decimal_encoder",
+        "api.deep_dict_update",
+        "api.fastapi_cli__main",
+        "api.fastapi_datastructures__Default",
+        "api.fastapi_exception_handlers__http_exception_handler",
+        "api.fastapi_exception_handlers__request_validation_exception_handler",
+        "api.fastapi_exception_handlers__websocket_request_validation_exception_handler",
+        "api.fastapi_param_functions__Depends",
+        "api.fastapi_param_functions__Path",
+        "api.fastapi_sse__format_sse_event",
+        "api.fastapi_utils__create_model_field",
+        "api.fastapi_utils__generate_unique_id",
+        "api.fastapi_utils__get_value_or_default",
+        "api.fastapi_utils__is_body_allowed_for_status_code",
+        "api.generate_encoders_by_class_tuples",
+        "api.generate_operation_id_for_path",
+        "api.get_path_param_names",
+        "api.get_request_handler",
+        "api.get_websocket_app",
+        "api.isoformat",
+        "api.iter_route_contexts",
+        "api.jsonable_encoder",
+        "api.request_response",
+        "api.run_endpoint_function",
+        "api.serialize_response",
+        "api.websocket_session"
+      ],
+      "modules": [
+        "fastapi.__main__",
+        "fastapi.applications",
+        "fastapi.background",
+        "fastapi.cli",
+        "fastapi.concurrency",
+        "fastapi.datastructures",
+        "fastapi.encoders",
+        "fastapi.exception_handlers",
+        "fastapi.exceptions",
+        "fastapi.logger",
+        "fastapi.param_functions",
+        "fastapi.params",
+        "fastapi.requests",
+        "fastapi.responses",
+        "fastapi.routing",
+        "fastapi.sse",
+        "fastapi.staticfiles",
+        "fastapi.templating",
+        "fastapi.testclient",
+        "fastapi.types",
+        "fastapi.utils",
+        "fastapi.websockets"
+      ]
+    },
+    {
+      "component": "openapi",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api._get_api_route_for_openapi",
+        "api._get_openapi_dependency_data",
+        "api._get_openapi_operation_parameters",
+        "api._get_openapi_security_definitions",
+        "api._html_safe_json",
+        "api.generate_operation_id",
+        "api.generate_operation_summary",
+        "api.get_fields_from_routes",
+        "api.get_openapi",
+        "api.get_openapi_operation_metadata",
+        "api.get_openapi_operation_request_body",
+        "api.get_openapi_path",
+        "api.get_redoc_html",
+        "api.get_swagger_ui_html",
+        "api.get_swagger_ui_oauth2_redirect_html"
+      ],
+      "modules": [
+        "fastapi.openapi",
+        "fastapi.openapi.constants",
+        "fastapi.openapi.docs",
+        "fastapi.openapi.models",
+        "fastapi.openapi.utils"
+      ]
+    }
+  ]
+}

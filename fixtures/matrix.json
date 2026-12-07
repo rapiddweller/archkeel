@@ -129,13 +129,13 @@
     "N-fastapi-realworld": {
       "language": "python",
       "runs": [
-      {"name": "N-fastapi-realworld", "section": "real", "intent": "FAIL", "blocked_by": [], "about": "Real project: FastAPI. The contract records the import directions at the pin and a pair that must stay apart. Fixed loads of `ujson` and `orjson` fail `FIXED-RUNTIME-LOAD` (AD-1770). Attribute reads (AD-1053, AD-1058) and a `ForwardRef(annotation)` call (AD-1173) still leave two rules unknown.", "root": "N-fastapi-realworld", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "N-fastapi-realworld", "section": "real", "intent": "FAIL", "blocked_by": [], "about": "Real project: FastAPI at the pin. One node for each package, with a grant for every public name that the packages use of each other; SECURITY-NO-DEPENDENCIES and ASSIGNMENT pass. Fixed loads of `ujson` and `orjson` fail `FIXED-RUNTIME-LOAD` (AD-1770). REQUIRES fails: 34 imports across packages name a private (underscore) name, and a private name is no port in v6.", "expect": {"exit_code": 1, "rules": {"SECURITY-NO-DEPENDENCIES": "PASS", "ASSIGNMENT": "PASS", "FIXED-RUNTIME-LOAD": "FAIL", "REQUIRES": "FAIL"}}, "root": "N-fastapi-realworld", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "O-bazel-worker-realworld": {
       "language": "dart",
       "runs": [
-      {"name": "O-bazel-worker-realworld", "section": "real", "intent": "PASS", "blocked_by": [], "about": "Real project: the bazel_worker package of dart-lang/tools. The driver side and the worker side must not import each other.", "root": "O-bazel-worker-realworld", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "O-bazel-worker-realworld", "section": "real", "intent": "FAIL", "blocked_by": [], "about": "Real project: the bazel_worker package of dart-lang/tools. The driver side and the worker side must not import each other (both rules PASS), and every edge between the three nodes is granted. The dart:isolate connections at driver_connection.dart:8 and worker_connection.dart:7 are unapproved windows, so the run fails (AD-2260 rule 9).", "expect": {"exit_code": 1, "rules": {"DRIVER-NO-WORKER": "PASS", "WORKER-NO-DRIVER": "PASS", "REQUIRES": "PASS", "WINDOWS-ACCEPTED": "FAIL"}}, "root": "O-bazel-worker-realworld", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "P-rust-story": {
