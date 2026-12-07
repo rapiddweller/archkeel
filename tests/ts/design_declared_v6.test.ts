@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interfacesFromDocuments, typeText } from "../../studio/src/design/declared-v6.js";
 import { verificationLabel } from "../../studio/src/design/contracts.js";
+import { memberLines, signatureLine } from "../../studio/src/design/contracts.js";
+import { interfaceModel } from "../../studio/src/inspector/design/view-model.js";
 import { buildInterfaceLayout } from "../../studio/src/uml/uml-layout.js";
 
 const api = {
@@ -11,54 +13,75 @@ const api = {
     operations: [{
       name: "fetch", binding: "pkg.api:fetch", async: true,
       signature: {
-        parameters: [{ name: "cursor", type: { optional: "text" } }, { name: "limit", type: "int", omittable: true }],
+        parameters: [{ name: "cursor", type: { optional: "text" } }, { name: "limit", type: "int", omittable: true }, { name: "shared", type: "model.Shared" }],
         returns: { result: [{ list: "Page" }, "Failure"] },
       },
       errors: ["Failure"],
     }, { name: "ping" }],
   }],
   types: [
-    { kind: "record", name: "Page", fields: [{ name: "rows", type: { list: "text" } }, { name: "next", type: "text", omittable: true }] },
-    { kind: "enumeration", name: "Failure", values: ["Gone", { name: "Slow", fields: [{ name: "seconds", type: "int" }] }] },
+    { kind: "record", name: "Page", fields: [{ name: "rows", type: { list: "text" } }, { name: "next", type: "text", omittable: true }],
+      methods: [{ name: "size", signature: { parameters: [], returns: "int" }, lifecycle: "planned" }] },
+    { kind: "enumeration", name: "Failure", values: ["Gone", { name: "Slow", fields: [{ name: "seconds", type: "int" }, { name: "why", type: { optional: "text" }, omittable: true }] }] },
     { kind: "record", name: "Unused", fields: [{ name: "x", type: "int" }] },
   ],
 };
+const model = { schema: "archkeel-contract-6", id: "model", responsibilities: ["Own types."],
+  types: [{ kind: "record", name: "Shared", fields: [{ name: "id", type: "text" }] }] };
 const view = (node: unknown, marker = "archkeel-contract-6") => ({ path: "api/.archkeel.json", marker, node });
-const dependency = { edge: {}, source: { id: "component:app" }, target: { id: "component:api" }, through: ["calls.fetch", "other.x"], rationale: null };
-const byBinding = { ...dependency, source: { id: "component:cli" }, through: ["pkg.api:fetch"] };
-const unmatched = { ...dependency, source: { id: "component:other" }, through: ["elsewhere.op"] };
+const grant = (component: string, through: string[]) => ({ component, rationale: "Use it.", through });
+const consumer = (id: string, requires: unknown[]) => ({ schema: "archkeel-contract-6", id, responsibilities: ["Use."], requires });
+const withModel = (node: unknown) => new Map([["component:api", view(node)], ["component:model", view(model)]]);
+const documents = (...extra: [string, unknown][]) => new Map([["component:api", view(api)], ["component:model", view(model)],
+  ...extra.map(([key, node]) => [key, { path: `${key}/.archkeel.json`, marker: "archkeel-contract-6", node }] as const)]);
 
 test("a marker-6 document gives its interface with signatures, errors, linked types and consumers", () => {
-  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(api)]]), [dependency, byBinding, unmatched]);
+  const { interfaces, skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", ["calls.fetch"])])]));
   assert.deepEqual(skipped.refused, []);
   assert.equal(interfaces.length, 1);
   const [calls] = interfaces;
   assert.equal(calls.origin, "declared");
   const fetch = calls.operations[0];
-  assert.deepEqual(fetch.parameters, [{ name: "cursor", type: "optional<text>" }, { name: "limit", type: "int" }]);
+  assert.deepEqual(fetch.parameters, [
+    { name: "cursor", type: "optional<text>", omittable: false }, { name: "limit", type: "int", omittable: true },
+    { name: "shared", type: "model.Shared", omittable: false }]);
   assert.equal(fetch.returns, "result<list<Page>, Failure>");
   assert.deepEqual(fetch.errors, ["Failure"]);
   assert.equal(fetch.async, true);
-  // An operation with no signature states no parameter and no return: nothing is invented.
-  assert.deepEqual([calls.operations[1].parameters, calls.operations[1].returns], [[], null]);
-  assert.deepEqual(calls.dataTypes.map(type => type.name), ["Page", "Failure"]);
-  assert.deepEqual(calls.dataTypes[0].fields, [
+  // An operation with no signature states no parameter and no return: nothing is invented, and it says so.
+  assert.deepEqual([calls.operations[1].parameters, calls.operations[1].returns, calls.operations[1].signatureStated], [[], null, false]);
+  assert.equal(fetch.signatureStated, true);
+  assert.equal(signatureLine(calls.operations[1]), "+ ping · signature not declared");
+  assert.equal(signatureLine(fetch), "+ fetch(cursor: optional<text>, limit?: int, shared: model.Shared): result<list<Page>, Failure> throws Failure «async»");
+  assert.deepEqual(calls.dataTypes.map(type => type.name), ["Shared", "Page", "Failure"]);
+  // A type of another component resolves to its owner and shows the owner.
+  assert.equal(calls.dataTypes[0].owner, "component:model");
+  assert.equal(calls.dataTypes[0].qualifiedName, "component:model.Shared");
+  assert.deepEqual(calls.dataTypes[1].fields, [
     { name: "rows", type: "list<text>", omittable: false }, { name: "next", type: "text", omittable: true }]);
-  assert.deepEqual(calls.dataTypes[1].values, ["Gone", "Slow(seconds)"]);
-  // A name is no binding: `interface.operation` is `granted` (a declared dependency); only the published binding is `bound`.
+  assert.deepEqual(memberLines(calls.dataTypes[2]), ["Gone", "Slow(seconds: int, why?: optional<text>)"]);
+  // The methods of a data type reuse the operation model; planned shows.
+  assert.deepEqual(memberLines(calls.dataTypes[1]).slice(-1), ["+ size(): int «planned»"]);
+  // A grant whose reference resolves to one provider, interface and operation is a declared consumer.
   assert.deepEqual(calls.consumers, [
-    { componentId: "component:app", basis: "granted", operationIds: ["component:api:calls.fetch"] },
-    { componentId: "component:cli", basis: "bound", operationIds: ["component:api:calls.fetch"] },
+    { componentId: "component:app", basis: "declared", operationIds: ["component:api:calls.fetch"] },
   ]);
   assert.equal(calls.operations[0].id, "component:api:calls.fetch");
 });
 
 test("an entry that the schema refuses is named and not drawn; a marker-5 node is not read as marker 6", () => {
   const broken = { ...api, provides: [{ id: "calls", operations: [] }, ...api.provides], types: [{ kind: "record", name: "Bad" }] };
-  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(broken)]]), []);
+  const { interfaces, skipped } = interfacesFromDocuments(withModel(broken));
   assert.equal(interfaces.length, 1);
-  assert.deepEqual(skipped.refused, ["component:api: a type", "component:api: an interface"]);
-  assert.equal(interfacesFromDocuments(new Map([["component:api", view(api, "archkeel-contract-5")]]), []).interfaces.length, 0);
+  assert.deepEqual(skipped.refused, ["component:api: an interface", "component:api: a type"]);
+  assert.equal(interfacesFromDocuments(new Map([["component:api", view(api, "archkeel-contract-5")]])).interfaces.length, 0);
+});
+
+// Codex finding (#2506): a missing signature must not hide the errors that the contract does declare.
+test("an operation with errors and no signature shows both the notice and the errors", () => {
+  const bare = { ...api, provides: [{ id: "calls", operations: [{ name: "ping", async: true, errors: ["Failure"] }] }] };
+  const [declared] = interfacesFromDocuments(withModel(bare)).interfaces;
+  assert.equal(signatureLine(declared.operations[0]), "+ ping · signature not declared throws Failure «async»");
 });
 
 test("a type expression reads as text", () => {
@@ -67,47 +90,82 @@ test("a type expression reads as text", () => {
 
 // Only an Eval result per interface makes a card verified; none is published, so no projection may claim it.
 test("a card without an Eval result never reads verified", () => {
-  const { interfaces } = interfacesFromDocuments(new Map([["component:api", view(api)]]), [dependency]);
+  const { interfaces } = interfacesFromDocuments(documents());
   assert.ok(interfaces.every(entry => entry.origin !== "verified"));
   for (const origin of ["declared", "proposed", "observed"] as const) {
     assert.equal(verificationLabel(origin), "not verified");
   }
 });
 
-const twin = (name: string) => ({ id: name, operations: [{ name: "fetch" }] });
-const bare = { ...dependency, source: { id: "component:bare" }, through: ["fetch"] };
+test("a grant that resolves to no operation, or to none of one interface, gives no socket and is named", () => {
+  for (const reference of ["calls.nope", "nope.fetch", "calls", "calls.fetch.extra"]) {
+    const { interfaces, skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", [reference])])]));
+    assert.deepEqual(interfaces[0].consumers, [], reference);
+    assert.equal(skipped.refused.length, 1, reference);
+  }
+  const lost = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("elsewhere", ["calls.fetch"])])]));
+  assert.deepEqual([lost.interfaces[0].consumers.length, lost.skipped.refused.length], [0, 1]);
+});
 
-test("a bare operation name that two interfaces share is ambiguous; a unique bare name is only granted", () => {
-  const shared = { ...api, provides: [twin("one"), twin("two")], types: [] };
-  const { interfaces } = interfacesFromDocuments(new Map([["component:api", view(shared)]]), [bare]);
-  assert.deepEqual(interfaces.map(entry => entry.consumers.map(consumer => consumer.basis)), [["ambiguous"], ["ambiguous"]]);
-  const alone = { ...api, provides: [twin("one")], types: [] };
-  const single = interfacesFromDocuments(new Map([["component:api", view(alone)]]), [bare]).interfaces;
-  assert.deepEqual(single[0].consumers.map(consumer => consumer.basis), ["granted"]);
+test("a grant with the same reference twice is refused by the generated validator (uniqueItems, no require)", () => {
+  const { skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", ["calls.fetch", "calls.fetch"])])]));
+  assert.deepEqual(skipped.refused, ["component:app: a grant"]);
+});
+
+test("a type reference that resolves to no declared type is named, not drawn as a card", () => {
+  const lost = { ...api, provides: [{ id: "calls", operations: [{ name: "get", signature: { parameters: [], returns: "nowhere.Type" } }] }] };
+  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(lost)]]));
+  assert.deepEqual(interfaces[0].dataTypes, []);
+  assert.deepEqual(skipped.refused, ["component:api: type nowhere.Type does not resolve to a declared type"]);
+});
+
+// Review finding (#2506): two documents with one id made the last one win and gave a false declared socket.
+test("a contract id that two documents declare is no provider: no socket, no card, and it is named", () => {
+  const copy = (key: string, node: unknown) => [key, { path: `${key}/.archkeel.json`, marker: "archkeel-contract-6", node }] as const;
+  const twinApi = new Map([copy("component:api", api), copy("component:api2", api), copy("component:model", model),
+    copy("component:app", consumer("app", [grant("api", ["calls.fetch"])]))]);
+  const first = interfacesFromDocuments(twinApi);
+  assert.deepEqual(first.interfaces.map(entry => entry.consumers.length), [0, 0]);
+  assert.ok(first.skipped.refused.some(entry => entry.startsWith("contract id api is declared by component:api, component:api2")));
+  assert.ok(first.skipped.refused.some(entry => entry.includes("grant api.calls.fetch does not resolve")));
+  const twinModel = new Map([copy("component:api", api), copy("component:model", model), copy("component:model2", model)]);
+  const second = interfacesFromDocuments(twinModel);
+  assert.deepEqual(second.interfaces[0].dataTypes.map(type => type.name), ["Page", "Failure"], "no card for model.Shared");
+  assert.ok(second.skipped.refused.includes("component:api: type model.Shared does not resolve to a declared type"));
 });
 
 test("a provides or types that is no list is refused and named, not read as empty", () => {
   for (const key of ["provides", "types"]) {
-    const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view({ ...api, [key]: {} })]]), []);
+    const { interfaces, skipped } = interfacesFromDocuments(withModel({ ...api, [key]: {} }));
     assert.deepEqual(skipped.refused, [`component:api: ${key} is not a list`]);
     assert.equal(interfaces.length, key === "provides" ? 0 : 1);
   }
 });
 
-function drawing(through: string[]) {
+function drawing(requires: unknown[]) {
   const owner = { id: "component:api", name: "api", kind: "component" };
-  const consumer = { id: "component:app", name: "app", kind: "component" };
-  const deps = [{ ...dependency, through, source: consumer, target: owner }];
-  const [declared] = interfacesFromDocuments(new Map([["component:api", view(api)]]), deps).interfaces;
-  return buildInterfaceLayout({ view: "interface", owner, members: [owner], context: [consumer], provider: owner,
-    dependencies: deps, interfaces: [declared], contracts: new Map(), holds: [] } as never);
+  const caller = { id: "component:app", name: "app", kind: "component" };
+  const [declared] = interfacesFromDocuments(documents(["component:app", consumer("app", requires)])).interfaces;
+  return buildInterfaceLayout({ view: "interface", owner, members: [owner], context: [caller], provider: owner,
+    dependencies: [], interfaces: [declared], contracts: new Map(), holds: [] } as never);
 }
 
-test("the drawing gives a socket for a bound grant and a dashed dependency for a name-only grant", () => {
-  const bound = drawing(["pkg.api:fetch"]).lines.map(line => line.kind);
-  assert.ok(bound.includes("socket") && !bound.includes("declared-dependency"));
-  const named = drawing(["calls.fetch"]);
-  const kinds = named.lines.map(line => line.kind);
-  assert.ok(!kinds.includes("socket"), "a name is no binding");
-  assert.equal(named.lines.find(line => line.kind === "declared-dependency")?.label, "granted, binding not proven");
+test("the drawing gives a declared socket for a resolved grant and none for an unresolved one", () => {
+  const resolved = drawing([grant("api", ["calls.fetch"])]).lines.map(line => line.kind);
+  assert.ok(resolved.includes("socket"));
+  assert.ok(!drawing([grant("api", ["calls.nope"])]).lines.some(line => line.kind === "socket"));
+});
+
+// Codex finding (#2502): the Inspector showed the signature without errors, async and omittable. One formatter serves both.
+test("the Inspector shows the same signature as the card: errors, async, omittable, planned", () => {
+  const owner = { id: "component:api", name: "api", kind: "component" };
+  const [declared] = interfacesFromDocuments(documents()).interfaces;
+  const scope = { view: "interface", owner, members: [owner], context: [], provider: owner, dependencies: [],
+    interfaces: { state: "complete", items: [declared] }, contracts: new Map(), holds: [] } as never;
+  const model = interfaceModel(scope, declared);
+  const lines = model.operations.map(row => row.line);
+  assert.deepEqual(lines, declared.operations.map(signatureLine));
+  assert.match(lines[0], /limit\?: int/);
+  assert.match(lines[0], /throws Failure «async»$/);
+  assert.equal(lines[1], "+ ping · signature not declared");
 });

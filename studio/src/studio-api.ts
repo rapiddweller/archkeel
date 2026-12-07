@@ -3,7 +3,7 @@ import type {
 } from "./studio-model.js";
 import type { CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
-import generatedValidator from "./map-page-validate.js";
+import { isMapPage } from "./studio-api-map.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
@@ -357,67 +357,10 @@ export async function fetchChildren(parent: string, limit: number, cursor?: stri
   };
 }
 
-// The generated validator lists the errors of its last call on itself.
-interface MapPageValidator {
-  (value: unknown): boolean;
-  errors?: { instancePath: string; message?: string; params?: { additionalProperty?: string } }[] | null;
-}
-const validateMapPage: MapPageValidator = generatedValidator;
-
-// What the schema leaves open in a map node and in a map edge (AD-3419). Field types are the schema's; these checks
-// stay with the client: the `TypeShape` grammar, the relation vocabulary and one rule that joins two fields.
-function narrowsMapNode(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  const { parameters, returns_shape: shape, returns_error_index: errorIndex, context } = value;
-  if (Array.isArray(parameters) && !parameters.every(item => isRecord(item) && (item.shape === undefined || isTypeShape(item.shape)))) {
-    return false;
-  }
-  if (shape !== undefined && !isTypeShape(shape)) return false;
-  if (errorIndex !== undefined && !errorType(shape, errorIndex)) return false;
-  return !Array.isArray(context) || context.every(narrowsMapNode);
-}
-
-function narrowsMapEdge(value: unknown): boolean {
-  return isRecord(value) && isRelationKind(value.kind) && isResolution(value.resolution) &&
-    (value.provenance === undefined || value.provenance === "observed" ||
-      (value.kind === "interface" && value.resolution === "declared"));
-}
-
-function isMapPage(value: unknown, parent: string, view: string, cursor: string | null, limit: number): value is MapResponse {
-  // The schema states the shape (AD-3419). What follows depends on the request or narrows an open part of the schema.
-  if (!validateMapPage(value) || !isRecord(value)) return false;
-  if (value.parent !== parent || value.view !== view ||
-      !Array.isArray(value.items) || !value.items.every(narrowsMapNode) ||
-      !Array.isArray(value.groups) || !value.groups.every(narrowsMapNode) ||
-      !Array.isArray(value.scope_chain) || !value.scope_chain.every(narrowsMapNode) ||
-      !Array.isArray(value.stubs) || !value.stubs.every(narrowsMapNode) ||
-      !Array.isArray(value.edges) || !value.edges.every(narrowsMapEdge) ||
-      value.items.length > limit || value.groups.length > limit || value.stubs.length > limit ||
-      value.edges.length > limit ||
-      value.scope_complete !== (value.next_cursor === null)) {
-    return false;
-  }
-  const next = value.next_cursor;
-  const previous = cursor === null ? null : /^([0-9a-f]{64}):([0-9]+)$/.exec(cursor);
-  if (cursor !== null && previous === null) return false;
-  if (next === null) return true;
-  if (typeof next !== "string") return false;
-  const match = /^([0-9a-f]{64}):([0-9]+)$/.exec(next);
-  if (match === null) return false;
-  const previousOffset = previous === null ? 0 : Number(previous[2]);
-  const nextOffset = Number(match[2]);
-  return Number.isSafeInteger(previousOffset) && Number.isSafeInteger(nextOffset) &&
-    nextOffset === previousOffset + limit &&
-    (previous === null || match[1] === previous[1]);
-}
-
 export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
   const value = await request("map", { parent, view, cursor, limit });
-  if (!isMapPage(value, parent, view, cursor, limit)) {
-    // Name the first schema error, so a drift between the reply and the schema can be found.
-    const first = validateMapPage.errors?.[0];
-    throw new Error(first ? `Invalid map reply: ${first.instancePath || "/"} ${first.message}${first.params?.additionalProperty ? ` (${first.params.additionalProperty})` : ""}` : "Invalid map reply.");
-  }
+  let reason = "Invalid map reply.";
+  if (!isMapPage(value, parent, view, cursor, limit, why => { reason = why; })) throw new Error(reason);
   return value;
 }
 

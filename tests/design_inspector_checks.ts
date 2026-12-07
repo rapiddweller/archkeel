@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { interfaceItems, type DesignDependency, type DesignInterface, type DesignOperation, type DesignScope } from "../studio/src/design/contracts.js";
 import type { StudioItem } from "../studio/src/studio-model.js";
+import { signatureLine } from "../studio/src/design/contracts.js";
 import * as vm from "../studio/src/inspector/design/view-model.js";
 import { CORE, MODEL, SYSTEM, evaluationScope, item, modelSurfaceScope } from "./design_inspector_scope.js";
 
@@ -85,11 +86,11 @@ test("a component shows operation names only", () => {
 test("a signature line uses published text only", () => {
   const evaluate = interfaceItems(evaluationScope().interfaces)[0].operations[0];
   assert.ok(evaluate);
-  assert.equal(vm.signatureLine(evaluate), "+ evaluate(model: &Model, hold: Option<&Reason>): Vec<Outcome>");
-  assert.equal(vm.signatureLine(operation("ping")), "+ ping()");
-  assert.equal(vm.signatureLine(operation("f", { returns: "T" })), "+ f(): T");
-  assert.equal(vm.signatureLine(operation("g", { parameters: [{ name: "a", type: "A" }, { name: "b", type: null }] })), "+ g(a: A, b)");
-  assert.equal(vm.signatureLine(operation("h", { parameters: [{ name: "a", type: null }] })), "+ h(a)");
+  assert.equal(signatureLine(evaluate), "+ evaluate(model: &Model, hold: Option<&Reason>): Vec<Outcome>");
+  assert.equal(signatureLine(operation("ping")), "+ ping()");
+  assert.equal(signatureLine(operation("f", { returns: "T" })), "+ f(): T");
+  assert.equal(signatureLine(operation("g", { parameters: [{ name: "a", type: "A" }, { name: "b", type: null }] })), "+ g(a: A, b)");
+  assert.equal(signatureLine(operation("h", { parameters: [{ name: "a", type: null }] })), "+ h(a)");
 });
 
 test("the declared interface keeps its published signature, types and consumers", () => {

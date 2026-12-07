@@ -37,10 +37,10 @@ The contract is the authority for the components, their layers and their files. 
 | `studio-shell` | `presentation` | `shell/` |
 | `uml` | `presentation` | `uml/` |
 | `whiteboard` | `presentation` | `whiteboard/` |
-| `api` | `foundation` | `app/contract-overview.ts`, `studio-api-source.ts`, `studio-api.ts` |
-| `design-interface` | `foundation` | `design/declared-interface.ts`, `design/design-scope.ts` |
+| `api` | `foundation` | `app/contract-overview.ts`, `map-page-validate.ts`, `studio-api-map.ts`, `studio-api-source.ts`, `studio-api.ts` |
+| `design-interface` | `foundation` | `contract-validate.ts`, `design/declared-interface.ts`, `design/declared-v6.ts`, `design/design-scope.ts`, `generated/contract-6.ts` |
 | `design-model` | `foundation` | `design/contracts.ts` |
-| `model` | `foundation` | `story-model.ts`, `studio-model.ts`, `type-shape.ts` |
+| `model` | `foundation` | `generated/map-page.ts`, `story-model.ts`, `studio-model.ts`, `type-shape.ts` |
 | `workspace` | `foundation` | `app/architecture-tree.ts`, `app/contracts.ts`, `app/design-data.ts`, `app/design-navigation.ts`, `app/map-scope.ts`, `app/workspace-state.ts`, `app/workspace.ts` |
 
 The five responsibilities are concepts. They are not five mandatory layers. The contract keeps its layer names
@@ -85,7 +85,7 @@ each state in different words. `design/contracts.ts` owns the type.
 | One ELK call for every diagram | `uml/use-placement.ts` |
 | Hover, zoom, pan, a drag in progress, open panels, the expanded details of one Inspector section | the component that shows them |
 
-The Shell serves a fixed list of runtime modules: `studio-api.js`, `studio-api-source.js`, `type-shape.js` and
+The Shell serves a fixed list of runtime modules: `studio-api.js`, `studio-api-source.js`, `type-shape.js`, `studio-api-map.js` and
 `map-page-validate.js`. A new runtime import from `studio-api.js` must name one of them, or the page
 does not start.
 
@@ -143,7 +143,8 @@ The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1
 | `/studio-api.js` | `studio-api.ts` compiled | the bundle (external import `*/studio-api.js`) |
 | `/studio-api-source.js` | `studio-api-source.ts` compiled | `studio-api.js` |
 | `/type-shape.js` | `type-shape.ts` compiled | `studio-api.js` |
-| `/map-page-validate.js` | generated from `schema/studio-map-page.schema.json` (AD-3419), not versioned | `studio-api.js` |
+| `/studio-api-map.js` | `studio-api-map.ts` compiled | `studio-api.js` |
+| `/map-page-validate.js` | generated from `schema/studio-map-page.schema.json` (AD-3419), not versioned | `studio-api-map.js` |
 | `/explorer-story.css` | `explorer-story.css` | `explorer.html` |
 | `/report-placement.js` | `native/report/assets/explorer/report-placement.js` | `explorer.html` (sets `window.ArchkeelReportPlacement`) |
 | `/elkjs-0.12.0.bundled.js` | `native/report/assets/explorer/elkjs-0.12.0.bundled.js` | `explorer.html` |

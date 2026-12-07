@@ -142,8 +142,24 @@ await rejects(() => fetchMapPage("system", "components", null, 2), { ...map, sna
 await rejects(mapPage, { ...map, next_cursor: undefined });
 // The generated validator is the one authority for the shape (AD-3419). These replies pass every other check.
 await rejects(mapPage, { ...map, invented_key: 1 });
+// The reason comes with the failure. A client-check failure after a schema failure must not repeat the old error.
+body = { ...map, invented_key: 1 };
+await assert.rejects(mapPage, /invented_key/);
+body = { ...map, parent: "elsewhere" };
+await assert.rejects(mapPage, error => /client|check failed/.test(error.message) && !/invented_key/.test(error.message));
 await rejects(mapPage, { ...map, module_total: undefined });
 await rejects(mapPage, { ...map, group_total: -1 });
+// Codex findings (#2486, #2498): a reply with every supported declared-UML key and a part on edge evidence is valid.
+const richUml = { schema_version: "1.3.0",
+  scopes: [{ scope_id: "s", mode: "open", rationale: "r", provenance: ["p"], entity_kinds: ["method"] }],
+  entities: [{ id: "e", kind: "class", qualified_name: "a.E", language: "python", responsibilities: ["Do."],
+    modifiers: ["static"], file_path: "a/e.py", initializer: "1", provenance: ["p"] }],
+  relationships: [{ id: "r", kind: "references", source_id: "e", target_id: "e", expression: "x", provenance: ["p"] }] };
+assert.equal((await accepts(mapPage, { ...map, declared_uml: richUml })).declared_uml.entities.length, 1);
+await rejects(mapPage, { ...map, declared_uml: { ...richUml, invented: 1 } });
+const partEdge = { ...edge, scope_class: "internal", origin: "observed_static", drawn: true,
+  evidence: [{ path: "a.py", line: 1, part: "first" }] };
+assert.equal((await accepts(mapPage, { ...map, edges: [partEdge], edge_total: 1 })).edges.length, 1);
 // What the schema leaves open stays a client check: the TypeShape grammar of a map node.
 const placedItem = { ...item, kind: "function", parent: "system" };
 await rejects(mapPage, { ...map, items: [{ ...placedItem,

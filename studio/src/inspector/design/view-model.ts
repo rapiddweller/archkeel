@@ -1,4 +1,4 @@
-import { interfaceItems, interfaceNotice } from "../../design/contracts.js";
+import { interfaceItems, interfaceNotice, signatureLine } from "../../design/contracts.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, DesignScope,
   JsonValue,
@@ -149,19 +149,10 @@ function consumersOf(scope: DesignScope, id: string): readonly DependencyLink[] 
 const BASIS_LABEL: Record<DesignConsumer["basis"], string> = {
   calls: "declared call",
   "requires-through": "requires, through (text)",
-  bound: "requires, through a published binding",
-  granted: "granted by name, binding not proven",
-  ambiguous: "granted by a name that two interfaces share, binding not proven",
+  declared: "declared grant (provider, interface and operation exist)",
 };
 
 const interfacesOf = (scope: DesignScope): readonly DesignInterface[] => interfaceItems(scope.interfaces);
-
-export function signatureLine(operation: DesignOperation): string {
-  const parameters = operation.parameters
-    .map(parameter => (parameter.type === null ? parameter.name : `${parameter.name}: ${parameter.type}`))
-    .join(", ");
-  return `+ ${operation.name}(${parameters})${operation.returns === null ? "" : `: ${operation.returns}`}`;
-}
 
 function operationNames(declared: DesignInterface, ids: readonly string[]): readonly string[] {
   return ids.map(id => declared.operations.find(operation => operation.id === id)?.name ?? id);
@@ -176,10 +167,8 @@ function componentRef(scope: DesignScope, id: string): ComponentRef {
 function consumerRows(scope: DesignScope, declared: DesignInterface): readonly ConsumerRow[] {
   const ordered = [
     ...declared.consumers.filter(consumer => consumer.basis === "calls"),
-    ...declared.consumers.filter(consumer => consumer.basis === "bound"),
+    ...declared.consumers.filter(consumer => consumer.basis === "declared"),
     ...declared.consumers.filter(consumer => consumer.basis === "requires-through"),
-    ...declared.consumers.filter(consumer => consumer.basis === "granted"),
-    ...declared.consumers.filter(consumer => consumer.basis === "ambiguous"),
   ];
   return ordered.map(consumer => ({
     ref: componentRef(scope, consumer.componentId),
@@ -209,7 +198,7 @@ export function interfaceModel(scope: DesignScope, declared: DesignInterface): I
     badges: badgesOf(declared),
     provider: declared.providerId === null ? null : componentRef(scope, declared.providerId),
     operations: declared.operations.map(operation => ({
-      operation, line: signatureLine(operation), signed: operation.parameters.length > 0 || operation.returns !== null,
+      operation, line: signatureLine(operation), signed: operation.signatureStated ?? (operation.parameters.length > 0 || operation.returns !== null),
     })),
     dataTypes: declared.dataTypes.map(type => ({ type, referencedBy: operationNames(declared, type.referencedBy) })),
     consumers: consumerRows(scope, declared),

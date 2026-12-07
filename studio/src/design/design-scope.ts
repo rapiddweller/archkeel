@@ -92,7 +92,7 @@ function interfaceSetOf(
   const declaredGap = uml === undefined ? (documents === null ? "The artifact publishes no declared UML." : null)
     : uml !== null && uml.entities === undefined ? "The declared UML publishes no entity list." : null;
   if (declaredGap !== null) gaps.push(declaredGap);
-  if (documents?.refused.length) gaps.push(`Marker-6 entries that the schema refused: ${documents.refused.join(", ")}.`);
+  if (documents?.refused.length) gaps.push(`Marker-6 entries that the schema or the declared tree refused: ${documents.refused.join(", ")}.`);
   if (skipped.unresolvedComponents.length) {
     gaps.push(`Declared records name an unpublished component: ${skipped.unresolvedComponents.join(", ")}.`);
   }
@@ -124,7 +124,7 @@ export function interfacesForScope(
     dependencies: scope.dependencies,
   });
   const hasDocuments = [...scope.contracts.values()].some(view => view.marker === "archkeel-contract-6");
-  const v6 = interfacesFromDocuments(scope.contracts, scope.dependencies);
+  const v6 = interfacesFromDocuments(scope.contracts);
   const items = [...projection.interfaces, ...v6.interfaces].filter(entry => entry.providerId !== null &&
     (scope.view === "interface" ? entry.providerId === scope.owner.id : drawn.has(entry.providerId)));
   const unattributed = projection.interfaces.filter(entry => entry.providerId === null).length;

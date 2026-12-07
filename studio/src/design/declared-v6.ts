@@ -1,7 +1,7 @@
-import type { DataType, Interface, Operation, TypeExpr } from "../generated/contract-6.js";
-import { validateDataType, validateInterface } from "../contract-validate.js";
+import type { DataType, Grant, Interface, Operation, TypeExpr } from "../generated/contract-6.js";
+import { validateDataType, validateGrant, validateInterface } from "../contract-validate.js";
 import type {
-  ConsumerGrant, ContractNodeView, DesignConsumer, DesignDataType, DesignDependency, DesignInterface, DesignOperation, JsonValue,
+  ContractNodeView, DesignConsumer, DesignDataType, DesignInterface, DesignOperation, JsonValue,
 } from "./contracts.js";
 
 // Pure projection of the marker-6 documents that the Core publishes into the interface model of the UML views.
@@ -10,6 +10,10 @@ import type {
 
 function isInterface(value: unknown): value is Interface {
   return validateInterface(value) === true;
+}
+
+function isGrant(value: unknown): value is Grant {
+  return validateGrant(value) === true;
 }
 
 function isDataType(value: unknown): value is DataType {
@@ -41,24 +45,30 @@ function operationOf(interfaceId: string, operation: Operation): DesignOperation
     id: `${interfaceId}.${operation.name}`,
     name: operation.name,
     visibility: null,
-    parameters: operation.signature?.parameters.map(parameter => ({ name: parameter.name, type: typeText(parameter.type) })) ?? [],
+    parameters: operation.signature?.parameters.map(parameter => ({
+      name: parameter.name, type: typeText(parameter.type), omittable: parameter.omittable === true })) ?? [],
+    signatureStated: operation.signature !== undefined,
+    planned: operation.lifecycle === "planned",
     returns: operation.signature ? typeText(operation.signature.returns) : null,
     errors: (operation.errors ?? []).map(typeText),
     async: operation.async === true,
   };
 }
 
-function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly string[]): DesignDataType {
+function fieldsOf(fields: readonly { name: string; type: TypeExpr; omittable?: boolean }[]) {
+  return fields.map(field => ({ name: field.name, type: typeText(field.type), omittable: field.omittable === true }));
+}
+
+function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly string[], owner?: string): DesignDataType {
+  const id = `${interfaceId}:${owner === undefined ? "" : `${owner}:`}${type.name}`;
   const base = {
-    id: `${interfaceId}:${type.name}`, name: type.name, qualifiedName: type.name, referencedBy,
+    id, name: type.name, qualifiedName: owner === undefined ? type.name : `${owner}.${type.name}`, referencedBy, planned: type.lifecycle === "planned",
+    methods: type.methods?.map(method => operationOf(id, method)), ...(owner === undefined ? {} : { owner }),
   };
-  if (type.kind === "record") {
-    return { ...base, kind: "record", fields: type.fields.map(field => ({
-      name: field.name, type: typeText(field.type), omittable: field.omittable === true })) };
-  }
+  if (type.kind === "record") return { ...base, kind: "record", fields: fieldsOf(type.fields) };
   if (type.kind === "enumeration") {
     return { ...base, kind: "enumeration", values: type.values.map(value =>
-      typeof value === "string" ? value : `${value.name}(${value.fields.map(field => field.name).join(", ")})`) };
+      typeof value === "string" ? { name: value, fields: [] } : { name: value.name, fields: fieldsOf(value.fields) }) };
   }
   return { ...base, kind: "opaque" };
 }
@@ -75,59 +85,105 @@ export interface V6Projection {
 
 // `null`: the key is absent (no entries). `"refused"`: the key is present and holds no list, so the projection is
 // incomplete and says so.
-function entriesOf(document: JsonValue | null, key: "provides" | "types"): readonly JsonValue[] | null | "refused" {
+function entriesOf(document: JsonValue | null, key: "provides" | "types" | "requires"): readonly JsonValue[] | null | "refused" {
   if (typeof document !== "object" || document === null || Array.isArray(document)) return "refused";
   const found = Object.entries(document).find(([name]) => name === key);
   if (found === undefined) return null;
   return Array.isArray(found[1]) ? found[1] : "refused";
 }
 
-/**
- * The consumers of an interface. The Core publishes the `through` of a grant as the binding of each operation
- * (`pkg.api:fetch`). A grant is `bound` (a socket) only when an operation of this interface declares a `binding` that
- * equals an entry. An entry that matches by name is `granted`: a declared dependency, never a bound socket. A bare
- * operation name that operations of two interfaces of the provider share is `ambiguous`: it connects to none of them.
- */
-function consumersOf(
-  providerId: string, entry: Interface, siblings: readonly Interface[], dependencies: readonly DesignDependency[],
-): DesignConsumer[] {
-  const operationId = (operation: Operation) => `${providerId}:${entry.id}.${operation.name}`;
-  const sharesName = (name: string) => siblings.filter(other => other.operations.some(operation => operation.name === name)).length > 1;
-  return dependencies.filter(dependency => dependency.target.id === providerId).flatMap(dependency => {
-    const bound = entry.operations.filter(operation =>
-      operation.binding !== undefined && dependency.through.includes(operation.binding));
-    const unbound = entry.operations.filter(operation => !bound.includes(operation));
-    const named = unbound.filter(operation => dependency.through.includes(`${entry.id}.${operation.name}`) ||
-      (dependency.through.includes(operation.name) && !sharesName(operation.name)));
-    const bare = unbound.filter(operation => !named.includes(operation) &&
-      dependency.through.includes(operation.name) && sharesName(operation.name));
-    const consumer = (basis: ConsumerGrant, operations: readonly Operation[]): DesignConsumer[] =>
-      operations.length ? [{ componentId: dependency.source.id, basis, operationIds: operations.map(operationId) }] : [];
-    return [...consumer("bound", bound), ...consumer("granted", named), ...consumer("ambiguous", bare)];
-  });
+interface ParsedDocument {
+  componentId: string;
+  /** The `id` of the document: the name that a grant of another document uses. */
+  contractId: string | null;
+  entries: Interface[];
+  types: DataType[];
+  grants: Grant[];
 }
 
-export function interfacesFromDocuments(
-  documents: ReadonlyMap<string, ContractNodeView>, dependencies: readonly DesignDependency[],
-): V6Projection {
-  const interfaces: DesignInterface[] = [];
+function parse(componentId: string, view: ContractNodeView, refused: string[]): ParsedDocument {
+  const listOf = (key: "provides" | "types" | "requires"): readonly JsonValue[] => {
+    const found = entriesOf(view.node, key);
+    if (found === "refused") refused.push(`${componentId}: ${key} is not a list`);
+    return found === null || found === "refused" ? [] : found;
+  };
+  const entries: Interface[] = [];
+  for (const entry of listOf("provides")) {
+    if (isInterface(entry)) entries.push(entry); else refused.push(`${componentId}: an interface`);
+  }
+  const types: DataType[] = [];
+  for (const entry of listOf("types")) {
+    if (isDataType(entry)) types.push(entry); else refused.push(`${componentId}: a type`);
+  }
+  const grants: Grant[] = [];
+  for (const entry of listOf("requires")) {
+    if (isGrant(entry)) grants.push(entry); else refused.push(`${componentId}: a grant`);
+  }
+  const id = typeof view.node === "object" && view.node !== null && !Array.isArray(view.node)
+    ? Object.entries(view.node).find(([name]) => name === "id")?.[1] : undefined;
+  return { componentId, contractId: typeof id === "string" ? id : null, entries, types, grants };
+}
+
+/** Every document by its contract id. A provider exists only when the id names exactly one document. */
+function indexById(parsed: readonly ParsedDocument[]): Map<string, ParsedDocument[]> {
+  const index = new Map<string, ParsedDocument[]>();
+  for (const document of parsed) {
+    if (document.contractId !== null) index.set(document.contractId, [...(index.get(document.contractId) ?? []), document]);
+  }
+  return index;
+}
+
+function uniqueProvider(index: ReadonlyMap<string, readonly ParsedDocument[]>, id: string): ParsedDocument | undefined {
+  const found = index.get(id) ?? [];
+  return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * A declared consumer is a grant of a consumer document whose reference `interface.operation` names an interface and
+ * an operation that exist in the provider document, once each. It needs no source code and no binding. A reference
+ * that resolves to none or to more than one is named in `refused` and gives no socket.
+ */
+function declaredConsumers(
+  parsed: readonly ParsedDocument[], providers: ReadonlyMap<string, readonly ParsedDocument[]>, refused: string[],
+): Map<string, DesignConsumer[]> {
+  const consumers = new Map<string, Map<string, string[]>>();
+  for (const consumer of parsed) {
+    for (const grant of consumer.grants) {
+      const provider = uniqueProvider(providers, grant.component);
+      for (const reference of grant.through) {
+        const [interfaceId, operationName, ...rest] = reference.split(".");
+        const found = provider?.entries.filter(entry => entry.id === interfaceId) ?? [];
+        const operations = found.flatMap(entry => entry.operations.filter(operation => operation.name === operationName));
+        if (provider === undefined || rest.length || found.length !== 1 || operations.length !== 1) {
+          refused.push(`${consumer.componentId}: grant ${grant.component}.${reference} does not resolve to one interface operation`);
+          continue;
+        }
+        const key = `${provider.componentId}:${interfaceId}`;
+        const byConsumer = consumers.get(key) ?? new Map<string, string[]>();
+        byConsumer.set(consumer.componentId, [...(byConsumer.get(consumer.componentId) ?? []),
+          `${provider.componentId}:${reference}`]);
+        consumers.set(key, byConsumer);
+      }
+    }
+  }
+  return new Map([...consumers].map(([key, byConsumer]) => [key, [...byConsumer].map(([componentId, operationIds]) => ({
+    componentId, basis: "declared" as const, operationIds }))]));
+}
+
+export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractNodeView>): V6Projection {
   const refused: string[] = [];
-  for (const [componentId, view] of documents) {
-    if (view.marker !== "archkeel-contract-6") continue;
-    const declaredTypes: DataType[] = [];
-    const types = entriesOf(view.node, "types");
-    if (types === "refused") refused.push(`${componentId}: types is not a list`);
-    for (const entry of types === null || types === "refused" ? [] : types) {
-      if (isDataType(entry)) declaredTypes.push(entry); else refused.push(`${componentId}: a type`);
-    }
-    const provided = entriesOf(view.node, "provides");
-    if (provided === "refused") refused.push(`${componentId}: provides is not a list`);
-    const entries: Interface[] = [];
-    for (const entry of provided === null || provided === "refused" ? [] : provided) {
-      if (isInterface(entry)) entries.push(entry); else refused.push(`${componentId}: an interface`);
-    }
-    for (const entry of entries) {
-      const id = `${componentId}:${entry.id}`;
+  const parsed = [...documents].filter(([, view]) => view.marker === "archkeel-contract-6")
+    .map(([componentId, view]) => parse(componentId, view, refused));
+  const providers = indexById(parsed);
+  // A duplicate id is no provider: a reference to it gives no socket and no card, and the set says so.
+  for (const [id, documents] of providers) {
+    if (documents.length > 1) refused.push(`contract id ${id} is declared by ${documents.map(entry => entry.componentId).join(", ")}`);
+  }
+  const consumersOf = declaredConsumers(parsed, providers, refused);
+  const interfaces: DesignInterface[] = [];
+  for (const document of parsed) {
+    for (const entry of document.entries) {
+      const id = `${document.componentId}:${entry.id}`;
       const operations = entry.operations.map(operation => operationOf(id, operation));
       const referenced = new Map<string, string[]>();
       for (const operation of entry.operations) {
@@ -138,11 +194,26 @@ export function interfacesFromDocuments(
         ];
         for (const name of names) referenced.set(name, [...(referenced.get(name) ?? []), `${id}.${operation.name}`]);
       }
-      const dataTypes = declaredTypes.filter(type => referenced.has(type.name))
-        .map(type => dataTypeOf(type, id, [...new Set(referenced.get(type.name))]));
+      const dataTypes: DesignDataType[] = [];
+      for (const [name, users] of referenced) {
+        const operationIds = [...new Set(users)];
+        // A name with a dot is `component.Type`: it resolves to the document of that component, by published id.
+        const [ownerId, ...rest] = name.split(".");
+        if (rest.length === 1) {
+          const owner = uniqueProvider(providers, ownerId);
+          const type = owner?.types.find(candidate => candidate.name === rest[0]);
+          if (owner && type) dataTypes.push(dataTypeOf(type, id, operationIds, owner.componentId));
+          else refused.push(`${document.componentId}: type ${name} does not resolve to a declared type`);
+          continue;
+        }
+        // A bare name is a type of this document or a builtin. The grammar publishes no list of builtins, so a bare
+        // name that no type of this document declares is shown as no card, not as a missing type.
+        const type = document.types.find(candidate => candidate.name === name);
+        if (type) dataTypes.push(dataTypeOf(type, id, operationIds));
+      }
       interfaces.push({
-        id, name: entry.id, providerId: componentId, operations, dataTypes,
-        consumers: consumersOf(componentId, entry, entries, dependencies),
+        id, name: entry.id, providerId: document.componentId, operations, dataTypes,
+        consumers: consumersOf.get(id) ?? [],
         proposal: entry.operations.every(operation => operation.lifecycle === "planned"),
         origin: "declared",
       });
