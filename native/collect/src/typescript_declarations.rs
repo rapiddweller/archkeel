@@ -19,13 +19,15 @@ use std::time::{Duration, Instant};
 use archkeel_facts::data::{Declared, ValueData};
 use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::ids::FactId;
+use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::VisibilityDetail;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{Record, Section, SymbolFact};
 
-use crate::typescript_declarations_facts::{fact, field_identity, identity, Declaration, Document};
+use crate::typescript_declarations_facts::{
+    fact, field_identity, identity, Declaration, Document, Field, Place, Provider,
+};
 
 /// The operator switch. The repository can not set it (AD-1130).
 pub(crate) const ALLOW_TYPESCRIPT: &str = "ARCHKEEL_ALLOW_TYPESCRIPT";
@@ -178,6 +180,9 @@ fn run(root: &Path, ask: &Ask) -> Result<Document, String> {
         .map_err(|error| format!("provider_failed: provider output is not valid: {error}"))
 }
 
+type Links = HashMap<(String, i64, String), FactId>;
+type Named<'a> = (&'a Declaration, FactId, FileFact);
+
 fn admit(reply: &mut Reply, root: &Path, document: Document) {
     let Some(provider) = &document.provider else {
         let causes: Vec<_> = document
@@ -194,16 +199,7 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         );
         return;
     };
-    // The facts of the provider hold only when it measured the same bytes that the core selected.
-    let moved: Vec<&str> = document
-        .inputs
-        .iter()
-        .filter(|input| {
-            std::fs::read(root.join(&input.path))
-                .map_or(true, |bytes| sha256_hex(&bytes) != input.sha256)
-        })
-        .map(|input| input.path.as_str())
-        .collect();
+    let moved = moved_inputs(root, &document);
     if !moved.is_empty() {
         let reason = format!(
             "input_changed: a file changed while the TypeScript provider ran: {}",
@@ -221,9 +217,73 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         .iter()
         .map(|file| (file.rel_path.clone(), file.clone()))
         .collect();
-    let mut ids: HashMap<(String, i64, String), FactId> = HashMap::new();
+    let (named, ids) = named_declarations(&document, &files);
     let mut unread = 0usize;
-    let mut named: Vec<(&Declaration, FactId, FileFact)> = Vec::new();
+    let mut records = Vec::new();
+    let mut evidence = Vec::new();
+    for (declaration, id, file) in named {
+        let place = declaration
+            .alias_site
+            .as_ref()
+            .unwrap_or(&declaration.declaration);
+        let evidence_id = cite(root, place, &mut evidence);
+        let qualified = format!("{}.{}", file.module.as_str(), declaration.name);
+        let header = Declared {
+            module: file.module.clone(),
+            package: file.package.clone(),
+            name: declaration.name.clone(),
+            qualified_name: qualified.clone(),
+            parent: None,
+            lexical_parent_id: None,
+            unique: true,
+            visibility: VisibilityDetail {
+                basis: "declared".to_owned(),
+                kind: "public".to_owned(),
+                spelling: "export".to_owned(),
+            },
+        };
+        let Some(data) = fact(declaration, header, &evidence_id, &ids, &mut unread) else {
+            continue;
+        };
+        for field in declaration.fields.iter().flatten() {
+            let field_evidence = cite(root, &field.declaration, &mut evidence);
+            records.push(field_record(
+                (&file, &qualified, &id),
+                field,
+                field_evidence,
+            ));
+        }
+        records.push(Record {
+            id,
+            evidence_class: EvidenceClass::Fact,
+            area: Area::Source,
+            title: format!("{qualified} declaration"),
+            subjects: vec![qualified],
+            evidence_ids: vec![evidence_id],
+            fact_ids: Vec::new(),
+            data,
+        });
+    }
+    publish(reply, records, evidence);
+    if unread > 0 {
+        note(
+            reply,
+            &format!(
+                "typescript_shape_unread: {unread} written types could not be read as a shape"
+            ),
+        );
+    }
+    state_premise(reply, &document, provider);
+}
+
+/// Each declaration in a file that the scan holds, with its fact id, and the id of each
+/// definition place: the links of the written types read the second table.
+fn named_declarations<'a>(
+    document: &'a Document,
+    files: &HashMap<String, FileFact>,
+) -> (Vec<Named<'a>>, Links) {
+    let mut ids: HashMap<(String, i64, String), FactId> = HashMap::new();
+    let mut named: Vec<Named<'_>> = Vec::new();
     for declaration in &document.symbols {
         let Some(file) = files.get(&declaration.module) else {
             continue;
@@ -246,116 +306,12 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
         }
         named.push((declaration, id, file.clone()));
     }
-    let mut records = Vec::new();
-    let mut evidence = Vec::new();
-    for (declaration, id, file) in named {
-        let place = declaration
-            .alias_site
-            .as_ref()
-            .unwrap_or(&declaration.declaration);
-        let text = std::fs::read_to_string(root.join(&place.file)).unwrap_or_default();
-        let line = usize::try_from(place.line - 1)
-            .ok()
-            .and_then(|index| text.lines().nth(index))
-            .unwrap_or("")
-            .trim_end();
-        let column = i64::try_from(line.len() - line.trim_start().len()).unwrap_or(0);
-        let cited = Evidence::at(
-            &place.file,
-            place.line,
-            place.line,
-            column,
-            line.trim_start(),
-        );
-        let evidence_id = cited.id.clone();
-        if !evidence.iter().any(|known: &Evidence| known.id == cited.id) {
-            evidence.push(cited);
-        }
-        let qualified = format!("{}.{}", file.module.as_str(), declaration.name);
-        let header = Declared {
-            module: file.module.clone(),
-            package: file.package.clone(),
-            name: declaration.name.clone(),
-            qualified_name: qualified.clone(),
-            parent: None,
-            lexical_parent_id: None,
-            unique: true,
-            visibility: VisibilityDetail {
-                basis: "declared".to_owned(),
-                kind: "public".to_owned(),
-                spelling: "export".to_owned(),
-            },
-        };
-        let Some(data) = fact(declaration, header, &evidence_id, &ids, &mut unread) else {
-            continue;
-        };
-        for field in declaration.fields.iter().flatten() {
-            let at = &field.declaration;
-            let field_text = std::fs::read_to_string(root.join(&at.file)).unwrap_or_default();
-            let field_line = usize::try_from(at.line - 1)
-                .ok()
-                .and_then(|index| field_text.lines().nth(index))
-                .unwrap_or("")
-                .trim_end();
-            let field_column =
-                i64::try_from(field_line.len() - field_line.trim_start().len()).unwrap_or(0);
-            let cited = Evidence::at(
-                &at.file,
-                at.line,
-                at.line,
-                field_column,
-                field_line.trim_start(),
-            );
-            let field_evidence = cited.id.clone();
-            if !evidence.iter().any(|known: &Evidence| known.id == cited.id) {
-                evidence.push(cited);
-            }
-            let field_name = format!("{qualified}.{}", field.name);
-            let mut value = ValueData::declared(
-                Declared {
-                    module: file.module.clone(),
-                    package: file.package.clone(),
-                    name: field.name.clone(),
-                    qualified_name: field_name.clone(),
-                    parent: Some(qualified.clone()),
-                    lexical_parent_id: Some(id.clone()),
-                    unique: true,
-                    visibility: VisibilityDetail {
-                        basis: "declared".to_owned(),
-                        kind: "public".to_owned(),
-                        spelling: "export".to_owned(),
-                    },
-                },
-                None,
-            );
-            value.annotation = field
-                .written
-                .clone()
-                .map_or(Nullable::Null, Nullable::Value);
-            records.push(Record {
-                id: field_identity(file.module.as_str(), &qualified, field),
-                evidence_class: EvidenceClass::Fact,
-                area: Area::Source,
-                title: format!("{field_name} declaration"),
-                subjects: vec![field_name],
-                evidence_ids: vec![field_evidence],
-                fact_ids: Vec::new(),
-                data: SymbolFact::Attribute(value),
-            });
-        }
-        records.push(Record {
-            id,
-            evidence_class: EvidenceClass::Fact,
-            area: Area::Source,
-            title: format!("{qualified} declaration"),
-            subjects: vec![qualified],
-            evidence_ids: vec![evidence_id],
-            fact_ids: Vec::new(),
-            data,
-        });
-    }
+    (named, ids)
+}
+
+/// Add the records and their evidence to the reply: one row for a place that an import cites.
+fn publish(reply: &mut Reply, mut records: Vec<Record<SymbolFact>>, evidence: Vec<Evidence>) {
     records.sort_by(|left, right| left.id.cmp(&right.id));
-    // The same place can already be cited by an import record: one evidence id, one record.
     let known: std::collections::HashSet<String> = reply
         .facts
         .evidence
@@ -384,14 +340,86 @@ fn admit(reply: &mut Reply, root: &Path, document: Document) {
     {
         reply.facts.capabilities.sections.push(SectionName::Symbols);
     }
-    if unread > 0 {
-        note(
-            reply,
-            &format!(
-                "typescript_shape_unread: {unread} written types could not be read as a shape"
-            ),
-        );
+}
+
+/// The files of the provider run whose bytes differ from the bytes that the core selected.
+fn moved_inputs<'a>(root: &Path, document: &'a Document) -> Vec<&'a str> {
+    document
+        .inputs
+        .iter()
+        .filter(|input| {
+            std::fs::read(root.join(&input.path))
+                .map_or(true, |bytes| sha256_hex(&bytes) != input.sha256)
+        })
+        .map(|input| input.path.as_str())
+        .collect()
+}
+
+/// Cite the line of `place` once: a second request for the same place adds no row.
+fn cite(root: &Path, place: &Place, evidence: &mut Vec<Evidence>) -> EvidenceId {
+    let text = std::fs::read_to_string(root.join(&place.file)).unwrap_or_default();
+    let line = usize::try_from(place.line - 1)
+        .ok()
+        .and_then(|index| text.lines().nth(index))
+        .unwrap_or("")
+        .trim_end();
+    let column = i64::try_from(line.len() - line.trim_start().len()).unwrap_or(0);
+    let cited = Evidence::at(
+        &place.file,
+        place.line,
+        place.line,
+        column,
+        line.trim_start(),
+    );
+    let id = cited.id.clone();
+    if !evidence.iter().any(|known| known.id == cited.id) {
+        evidence.push(cited);
     }
+    id
+}
+
+/// The attribute record of one interface field.
+fn field_record(
+    (file, qualified, owner): (&FileFact, &str, &FactId),
+    field: &Field,
+    evidence_id: EvidenceId,
+) -> Record<SymbolFact> {
+    let field_name = format!("{qualified}.{}", field.name);
+    let mut value = ValueData::declared(
+        Declared {
+            module: file.module.clone(),
+            package: file.package.clone(),
+            name: field.name.clone(),
+            qualified_name: field_name.clone(),
+            parent: Some(qualified.to_owned()),
+            lexical_parent_id: Some(owner.clone()),
+            unique: true,
+            visibility: VisibilityDetail {
+                basis: "declared".to_owned(),
+                kind: "public".to_owned(),
+                spelling: "export".to_owned(),
+            },
+        },
+        None,
+    );
+    value.annotation = field
+        .written
+        .clone()
+        .map_or(Nullable::Null, Nullable::Value);
+    Record {
+        id: field_identity(file.module.as_str(), qualified, field),
+        evidence_class: EvidenceClass::Fact,
+        area: Area::Source,
+        title: format!("{field_name} declaration"),
+        subjects: vec![field_name],
+        evidence_ids: vec![evidence_id],
+        fact_ids: Vec::new(),
+        data: SymbolFact::Attribute(value),
+    }
+}
+
+/// State what the run measured and what it could not state, in the premise of the scan.
+fn state_premise(reply: &mut Reply, document: &Document, provider: &Provider) {
     let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for found in &document.gaps {
         *counts.entry(found.cause.as_str()).or_default() += 1;

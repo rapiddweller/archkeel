@@ -187,98 +187,8 @@ pub(crate) fn fact(
         return Some(SymbolFact::Alias(value));
     }
     match declaration.kind.as_str() {
-        "function" => {
-            let mut call = CallableData::declared(header, None);
-            call.is_async = declaration.is_async.then_some(true);
-            let returns = declaration.returns.as_ref();
-            let written = declaration
-                .parameters
-                .iter()
-                .all(|parameter| parameter.written.is_some())
-                && returns.is_some_and(|found| found.written.is_some());
-            // The text is complete only when each type is written: an inferred type is not shown.
-            call.signature_complete = Some(written);
-            call.parameters = declaration
-                .parameters
-                .iter()
-                .map(|parameter| Parameter {
-                    name: parameter.name.clone(),
-                    kind: if parameter.rest {
-                        "varargs"
-                    } else {
-                        "positional"
-                    }
-                    .to_owned(),
-                    annotation: parameter.written.clone(),
-                    annotation_evidence_id: None,
-                    position_evidence_id: None,
-                    default: parameter.default.clone(),
-                    default_known: true,
-                    shape: shape_of(&parameter.shape, ids, unread),
-                })
-                .collect();
-            call.returns = returns.and_then(|found| found.written.clone());
-            call.returns_shape = returns.and_then(|found| shape_of(&found.shape, ids, unread));
-            Some(SymbolFact::Function(call))
-        }
-        "interface" | "class" | "enum" => {
-            let kind = match declaration.kind.as_str() {
-                "interface" => ClassKind::Protocol,
-                "enum" => ClassKind::Enum,
-                _ => ClassKind::Class,
-            };
-            let visibility = header.visibility.clone();
-            let module = header.module.as_str().to_owned();
-            let qualified = header.qualified_name.clone();
-            let mut class = ClassData::declared(header, kind);
-            let field_ids: Vec<FactId> = declaration
-                .fields
-                .iter()
-                .flatten()
-                .map(|field| field_identity(&module, &qualified, field))
-                .collect();
-            // Both receipts are partial: method and index signatures and the members of a class are
-            // not read in this step.
-            let receipt = |kind, ids: Vec<FactId>, reason: &str| MemberInventory {
-                definition_ids: ids,
-                kind,
-                reason: Some(reason.to_owned()),
-                schema_version: "1.0.0".to_owned(),
-                status: InventoryStatus::Partial,
-            };
-            class.member_inventories = vec![
-                receipt(
-                    MemberKind::Attribute,
-                    field_ids.clone(),
-                    "Method and index signatures are not read",
-                ),
-                receipt(
-                    MemberKind::Method,
-                    Vec::new(),
-                    "Members of a class are not read",
-                ),
-            ];
-            class.attribute_declarations = declaration
-                .fields
-                .iter()
-                .flatten()
-                .zip(&field_ids)
-                .map(|(field, field_id)| AttributeDeclaration {
-                    annotation: field.written.clone(),
-                    constant: Nullable::Absent,
-                    decorator_evidence_ids: None,
-                    decorators: None,
-                    definition_id: field_id.clone(),
-                    evidence_ids: vec![evidence.clone()],
-                    inferred_builtin_type: None,
-                    literal_value: None,
-                    name: field.name.clone(),
-                    is_static: None,
-                    visibility: visibility.clone(),
-                })
-                .collect();
-            Some(SymbolFact::Class(class))
-        }
+        "function" => Some(callable(declaration, header, ids, unread)),
+        "interface" | "class" | "enum" => Some(class_like(declaration, header, evidence)),
         "type_alias" => {
             let mut value = ValueData::declared(header, Some(SymbolCategory::TypeAlias));
             value.alias = declaration.written.clone();
@@ -290,4 +200,109 @@ pub(crate) fn fact(
         ))),
         _ => None,
     }
+}
+
+/// The fact of an exported function: written parameter and return types as shapes.
+fn callable(
+    declaration: &Declaration,
+    header: Declared,
+    ids: &HashMap<(String, i64, String), FactId>,
+    unread: &mut usize,
+) -> SymbolFact {
+    let mut call = CallableData::declared(header, None);
+    call.is_async = declaration.is_async.then_some(true);
+    let returns = declaration.returns.as_ref();
+    let written = declaration
+        .parameters
+        .iter()
+        .all(|parameter| parameter.written.is_some())
+        && returns.is_some_and(|found| found.written.is_some());
+    // The text is complete only when each type is written: an inferred type is not shown.
+    call.signature_complete = Some(written);
+    call.parameters = declaration
+        .parameters
+        .iter()
+        .map(|parameter| Parameter {
+            name: parameter.name.clone(),
+            kind: if parameter.rest {
+                "varargs"
+            } else {
+                "positional"
+            }
+            .to_owned(),
+            annotation: parameter.written.clone(),
+            annotation_evidence_id: None,
+            position_evidence_id: None,
+            default: parameter.default.clone(),
+            default_known: true,
+            shape: shape_of(&parameter.shape, ids, unread),
+        })
+        .collect();
+    call.returns = returns.and_then(|found| found.written.clone());
+    call.returns_shape = returns.and_then(|found| shape_of(&found.shape, ids, unread));
+    SymbolFact::Function(call)
+}
+
+/// The fact of an interface, class or enum, with its fields and the partial member receipts.
+fn class_like(
+    declaration: &Declaration,
+    header: Declared,
+    evidence: &archkeel_facts::ids::EvidenceId,
+) -> SymbolFact {
+    let kind = match declaration.kind.as_str() {
+        "interface" => ClassKind::Protocol,
+        "enum" => ClassKind::Enum,
+        _ => ClassKind::Class,
+    };
+    let visibility = header.visibility.clone();
+    let module = header.module.as_str().to_owned();
+    let qualified = header.qualified_name.clone();
+    let mut class = ClassData::declared(header, kind);
+    let field_ids: Vec<FactId> = declaration
+        .fields
+        .iter()
+        .flatten()
+        .map(|field| field_identity(&module, &qualified, field))
+        .collect();
+    // Both receipts are partial: method and index signatures and the members of a class are
+    // not read in this step.
+    let receipt = |kind, ids: Vec<FactId>, reason: &str| MemberInventory {
+        definition_ids: ids,
+        kind,
+        reason: Some(reason.to_owned()),
+        schema_version: "1.0.0".to_owned(),
+        status: InventoryStatus::Partial,
+    };
+    class.member_inventories = vec![
+        receipt(
+            MemberKind::Attribute,
+            field_ids.clone(),
+            "Method and index signatures are not read",
+        ),
+        receipt(
+            MemberKind::Method,
+            Vec::new(),
+            "Members of a class are not read",
+        ),
+    ];
+    class.attribute_declarations = declaration
+        .fields
+        .iter()
+        .flatten()
+        .zip(&field_ids)
+        .map(|(field, field_id)| AttributeDeclaration {
+            annotation: field.written.clone(),
+            constant: Nullable::Absent,
+            decorator_evidence_ids: None,
+            decorators: None,
+            definition_id: field_id.clone(),
+            evidence_ids: vec![evidence.clone()],
+            inferred_builtin_type: None,
+            literal_value: None,
+            name: field.name.clone(),
+            is_static: None,
+            visibility: visibility.clone(),
+        })
+        .collect();
+    SymbolFact::Class(class)
 }
