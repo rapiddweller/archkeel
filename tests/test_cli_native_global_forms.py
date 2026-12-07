@@ -273,6 +273,54 @@ PRECISION = {
     "this-named-key": "class C { m() { this.x = 1; } x = 0; }\nexport const c = new C();",
 }
 
+# The plant form is an unapproved `typescript_runtime` window at the plant line of `src/b/b.ts`.
+# AD-2260 rule 9: the rule `WINDOWS-ACCEPTED` fails there, `REQUIRES` stays UNKNOWN (the code of
+# every module is unread), and the run fails. Each form was UNKNOWN as an aggregate before AD-2260.
+WINDOW_FORMS = {
+    ("CLOSED", "data-alias"): 5,
+    ("CLOSED", "navigation-alias"): 4,
+    ("CLOSED", "navigation-array-target"): 3,
+    ("CLOSED", "navigation-for-of-target"): 3,
+    ("CLOSED", "navigation-object-target"): 3,
+    ("CLOSED", "navigation-window-location-alias"): 4,
+    ("CLOSED", "pattern-assignment-in-for-of"): 4,
+    ("CLOSED", "pattern-catch-clause"): 3,
+    ("CLOSED", "pattern-declaration"): 4,
+    ("CLOSED", "pattern-default-value"): 4,
+    ("CLOSED", "pattern-for-of"): 3,
+    ("CLOSED", "pattern-parameter"): 3,
+    ("CLOSED", "pattern-parameter-alias"): 3,
+    ("CLOSED", "pattern-string-key"): 4,
+    ("CLOSED", "pattern-window-name"): 4,
+    ("CLOSED", "super-this-alias"): 3,
+    ("CLOSED", "super-this-alias-cast"): 3,
+    ("CLOSED", "this-array-pattern"): 3,
+    ("CLOSED", "this-for-of"): 3,
+    ("CLOSED", "this-object-pattern"): 3,
+    ("PINNED", "html-outer-key"): 3,
+    ("PINNED", "html-srcdoc-key"): 3,
+    ("PINNED", "html-string-key"): 3,
+    ("PINNED", "html-template-key"): 3,
+    ("PINNED", "pattern-assignment"): 4,
+    ("PINNED", "rest-pattern"): 4,
+    ("PINNED", "scheme-leading-control"): 3,
+    ("PINNED", "scheme-leading-space"): 3,
+    ("PINNED", "scheme-newline"): 3,
+    ("PINNED", "scheme-raw-tab"): 3,
+    ("PINNED", "scheme-tab"): 3,
+    ("PINNED", "scheme-template"): 3,
+    ("PINNED", "scheme-upper-case"): 3,
+}
+BOUNDED = [
+    "namespace-key",
+    "array-index",
+    "array-call",
+    "plain-pattern",
+    "array-pattern",
+    "this-literal-key",
+    "this-named-key",
+]
+
 
 def _gives_pass(tmp_path: Path, release_core: Path, text: str) -> tuple[int, str, dict]:
     root = _project(tmp_path, MODULE + DECLARE + text, "window.open();\n")
@@ -281,7 +329,9 @@ def _gives_pass(tmp_path: Path, release_core: Path, text: str) -> tuple[int, str
     return code, document["status"], document
 
 
-@pytest.mark.parametrize("name", sorted(CLOSED))
+@pytest.mark.parametrize(
+    "name", sorted(name for name in CLOSED if ("CLOSED", name) not in WINDOW_FORMS)
+)
 def test_a_closed_form_gives_no_pass(tmp_path: Path, release_core: Path, name: str) -> None:
     code, status, _ = _gives_pass(tmp_path, release_core, CLOSED[name])
     writes = {
@@ -296,7 +346,9 @@ def test_a_closed_form_gives_no_pass(tmp_path: Path, release_core: Path, name: s
     assert (code, status) == ((1, "FAIL") if name in writes else (2, "UNKNOWN")), name
 
 
-@pytest.mark.parametrize("name", sorted(PINNED))
+@pytest.mark.parametrize(
+    "name", sorted(name for name in PINNED if ("PINNED", name) not in WINDOW_FORMS)
+)
 def test_a_form_that_was_a_gap_stays_a_gap(tmp_path: Path, release_core: Path, name: str) -> None:
     code, status, _ = _gives_pass(tmp_path, release_core, PINNED[name])
     expected = (1, "FAIL") if name == "scheme-location-literal" else (2, "UNKNOWN")
@@ -313,3 +365,38 @@ def test_a_form_without_the_risk_keeps_its_pass(
     # The client reads window.open, so its global access remains undecided.
     expected = (1, "FAIL") if name == "literal-location" else (2, "UNKNOWN")
     assert (code, document["status"]) == expected, (name, document.get("frame"))
+
+
+@pytest.mark.parametrize(("group", "name"), sorted(WINDOW_FORMS))
+def test_an_open_form_is_an_unapproved_window_at_its_line(
+    tmp_path: Path, release_core: Path, group: str, name: str
+) -> None:
+    text = {"CLOSED": CLOSED, "PINNED": PINNED}[group][name]
+    code, status, document = _gives_pass(tmp_path, release_core, text)
+    frame = document["frame"]
+    windows = frame["windows"]["WINDOWS-ACCEPTED"]
+    sites = {
+        (frame["locations"][w["evidence"][0]]["path"], frame["locations"][w["evidence"][0]]["line"])
+        for w in windows
+        if w["window_kind"] == "typescript_runtime" and not w.get("approval")
+    }
+    assert ("src/b/b.ts", WINDOW_FORMS[(group, name)]) in sites, (name, sites)
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", name
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", name
+    assert (code, status) == (1, "FAIL"), name
+
+
+@pytest.mark.parametrize("name", BOUNDED)
+def test_the_same_code_in_a_bounded_form_reads_no_window(
+    tmp_path: Path, release_core: Path, name: str
+) -> None:
+    declared = "declare var open, Math, location: any;\n"
+    root = _project(tmp_path, MODULE + DECLARE + PRECISION[name], "window.open();\n", host=declared)
+    _, document = _verdict(root, release_core)
+    sites = [
+        w
+        for w in document["frame"]["windows"]["WINDOWS-ACCEPTED"]
+        if w["window_kind"] == "typescript_runtime"
+        and document["frame"]["locations"][w["evidence"][0]]["path"] == "src/b/b.ts"
+    ]
+    assert sites == [], name
