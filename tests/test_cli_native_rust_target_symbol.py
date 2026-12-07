@@ -17,7 +17,6 @@ with the trait-dispatch gap `app -> base.vocab` (AD-806), never PASS.
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
@@ -238,10 +237,6 @@ def test_source_names_do_not_read_execution(
     parts = (component("base", "base_crate"), component("app", "app", ("base",)))
     named = {**RULE, "id": "SOURCE-NAMES", "source_symbol_only": True}
     repository(tmp_path, release_core, files, parts, (RULE, named))
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.19.0"
-    path.write_text(json.dumps(contract, indent=2))
     commit_tree(tmp_path)
     _rustc_accepts(tmp_path)
     result = validate(tmp_path)
@@ -266,10 +261,6 @@ def test_each_rust_form_that_names_the_item_never_passes(
     }
     parts = (component("base", "base_crate"), component("app", "app", ("base",)))
     repository(tmp_path, core_binary, files, parts, (RULE,))
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.14.0"
-    path.write_text(json.dumps(contract, indent=2))
     commit_tree(tmp_path)
     _rustc_accepts(tmp_path)
     result = validate(tmp_path)
