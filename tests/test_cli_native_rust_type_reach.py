@@ -515,17 +515,29 @@ def test_an_attested_empty_build_has_complete_indirect_coverage(
     missing = validate(root, allow_build=False)["frame"]["rust_indirect_calls"]
     assert not missing["complete"] and missing["windows"] == []
 
+    # AD-3415: the analysis is `cargo check --release`. A failure in every configuration leaves no
+    # analysed unit: the inventory is incomplete, it lists no window, and the verdict is UNKNOWN.
     source = root / "crates/app/src/lib.rs"
+    clean = source.read_text()
     source.write_text(
-        source.read_text() + '\n#[cfg(not(debug_assertions))]\ncompile_error!("release refused");\n'
+        clean + '\n#[cfg(not(debug_assertions))]\ncompile_error!("release refused");\n'
     )
     commit_tree(root)
-    failed = validate(root)["frame"]["rust_indirect_calls"]
+    failed_run = validate(root)["frame"]
+    failed = failed_run["rust_indirect_calls"]
     assert not failed["complete"] and failed["windows"] == []
+    assert failed_run["status"] == "UNKNOWN"
 
+    # One configuration fails and another builds: the windows of the built one are kept, the
+    # inventory stays incomplete, and an unapproved window wins over the missing proof.
+    manifest = root / "crates/app/Cargo.toml"
+    manifest.write_text(manifest.read_text() + "\n[features]\nbad = []\n")
+    source.write_text(clean + '\n#[cfg(feature = "bad")]\ncompile_error!("bad refused");\n')
     base = root / "crates/base/src/lib.rs"
     base.write_text(base.read_text() + "\npub fn indirect(call: fn()) { call(); }\n")
     commit_tree(root)
-    partial = validate(root)["frame"]["rust_indirect_calls"]
+    partial_run = validate(root)["frame"]
+    partial = partial_run["rust_indirect_calls"]
     assert not partial["complete"]
+    assert partial_run["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert [row["kinds"] for row in partial["windows"]] == [["fn_pointer"]]

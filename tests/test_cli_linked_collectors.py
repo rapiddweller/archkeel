@@ -60,7 +60,7 @@ def test_a_failed_execution_cannot_publish_frame_bytes(
         assert code == 0 and prior["status"] == "PASS"
         frame = json.dumps(prior["frame"]).encode()
         monkeypatch.setattr(
-            core_only, "exchange", lambda *_: (frame[:20] if partial else frame, -6)
+            core_only, "exchange", lambda *_, **__: (frame[:20] if partial else frame, -6)
         )
         code, result = run("validate", "--root", str(root))
         assert code == 2 and result["outcome"] == "command_refused"

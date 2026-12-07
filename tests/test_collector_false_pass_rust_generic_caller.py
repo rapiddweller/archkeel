@@ -94,9 +94,13 @@ def test_a_generic_call_keeps_its_written_provider(
     if dynamic:
         inventory = result["frame"]["rust_indirect_calls"]
         # The coercion in `c` knows S. The virtual call in `a` has an erased receiver.
-        assert not any(row["site"]["file"] == "crates/app/src/c.rs" for row in inventory["windows"])
+        # The module `c` has its own directory: the old path (`c.rs`) would make this vacuous.
+        assert (root / "crates/app/src/c/mod.rs").is_file()
+        assert not any(
+            row["site"]["file"] == "crates/app/src/c/mod.rs" for row in inventory["windows"]
+        )
         assert any(
-            row["site"]["file"] == "crates/app/src/a.rs"
+            row["site"]["file"] == "crates/app/src/a/mod.rs"
             and row["site"]["line"] == 4
             and "virtual" in row["kinds"]
             for row in inventory["windows"]

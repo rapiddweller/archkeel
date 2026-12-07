@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use rustc_hir::attrs::CrateType;
-use rustc_hir::def::{DefKind, Res};
+use rustc_hir::def::{CtorOf, DefKind, Res};
 use rustc_hir::def_id::CRATE_DEF_ID;
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{
@@ -148,14 +148,17 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
             QPath::TypeRelative(base, segment) => {
                 let implicit_owner = matches!(base.kind, TyKind::Path(QPath::Resolved(_, path))
                     if matches!(path.res, Res::SelfTyAlias { .. } | Res::SelfTyParam { .. }));
-                Some((*segment, implicit_owner))
+                Some((*segment, implicit_owner, Some(*base)))
             }
             QPath::Resolved(_, binding) if matches!(binding.res, Res::Def(DefKind::AssocFn, _)) => {
-                binding.segments.last().map(|segment| (segment, false))
+                binding
+                    .segments
+                    .last()
+                    .map(|segment| (segment, false, None))
             }
             _ => None,
         };
-        if let Some((segment, implicit_owner)) = associated {
+        if let Some((segment, implicit_owner, base)) = associated {
             let source = at.owner.def_id.to_def_id();
             if crate::body::derived(self.tcx, source) {
                 // A generated path can still own an anonymous const body.
@@ -174,6 +177,14 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                 types.node_args(at),
                                 implicit_owner,
                             );
+                            if let Some(base) = base {
+                                self.type_item(source, segment.ident.span, base, types);
+                            }
+                        }
+                        Res::Def(DefKind::Variant | DefKind::Ctor(CtorOf::Variant, _), _) => {
+                            if let Some(base) = base {
+                                self.type_item(source, segment.ident.span, base, types);
+                            }
                         }
                         Res::Err => {
                             self.unresolved(source, segment.ident.span, Cause::UnresolvedBinding)

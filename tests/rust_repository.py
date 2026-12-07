@@ -80,7 +80,7 @@ CRATE_RULES = (
 
 
 _SUPPORTED = {
-    "id", "label", "packages", "exact_modules", "public", "responsibilities",
+    "id", "label", "packages", "exact_modules", "public", "layer", "responsibilities",
     "forbidden_responsibilities", "provenance", "requires", "decided_by",
 }  # fmt: skip
 
@@ -110,6 +110,13 @@ def _write_tree(
     dirs = _crate_dirs(sources)
     reads_public = any(rule["kind"] in {"interface_boundary", "unused_public"} for rule in rules)
     provided = {part["label"]: operations(part.get("public", ()), reads_public) for part in parts}
+    # A grant may name an item that its provider does not list as public: the provider then
+    # publishes it, because v6 refuses a grant through an operation that nobody declares.
+    for part in parts:
+        for need in part["requires"]:
+            for item in need.get("through") or ():
+                if ":" in item and need["component"] in provided:
+                    provided[need["component"]].setdefault(item.rsplit(":", 1)[-1], item)
     nodes: dict[str, dict[str, Any]] = {}
     for part in parts:
         extra = set(part) - _SUPPORTED
@@ -121,8 +128,13 @@ def _write_tree(
             for name in (*part["packages"], *part.get("exact_modules", ()))
             if not name.endswith(".cargo_toml") and not name.rsplit(".", 1)[-1].startswith("bin_")
         ]
-        assert len(owned) == 1, f"a v6 node owns one directory, not {owned}: migrate the test"
-        [package] = owned
+        # A component that owns a module and the modules below it owns the directory of the module:
+        # the node owns the whole directory, also the modules that no other component owns.
+        root_name = min(owned, key=len)
+        assert all(name == root_name or name.startswith(f"{root_name}.") for name in owned), (
+            f"a v6 node owns one directory, not {owned}: migrate the test"
+        )
+        package = root_name
         crate, *modules = package.removeprefix("native.").split(".")
         directory = dirs[crate]
         if modules:
@@ -134,6 +146,8 @@ def _write_tree(
         fields: dict[str, Any] = {"requires": grants(part["requires"], provided)}
         if provided[part["label"]]:
             fields["provides"] = provides(provided[part["label"]])
+        if "layer" in part:
+            fields["layer"] = part["layer"]
         nodes[directory] = node(part["label"], **fields)
     write_tree(root, node("native", rules=list(rules)), nodes)
 
