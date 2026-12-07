@@ -193,9 +193,9 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
 }
 
 #[test]
-fn the_reply_has_protocol_13_and_echoes_the_interpreter() {
+fn the_reply_has_protocol_15_and_echoes_the_interpreter() {
     let (reply, _) = decoded(&SHOP);
-    assert_eq!(reply.protocol_version, ProtocolVersion::V13);
+    assert_eq!(reply.protocol_version, ProtocolVersion::V15);
     let validation = &reply.facts.validation;
     assert_eq!(validation.standard_library, "archkeel-python-analyzer@3.12");
     let runtime = &reply.facts.runtime;

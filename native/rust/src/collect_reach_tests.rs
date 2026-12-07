@@ -26,17 +26,6 @@ fn reach(module: &str, file: &str, record: &str) -> crate::type_reach::Announced
 const BINDING: &str = r#"{"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}"#;
 const APP_FILE: &str = "crates/app/src/lib.rs";
 
-#[test]
-fn saved_reply_reads_the_written_site_extension() {
-    let reply = typed(reach("app", APP_FILE, BINDING));
-    let mut archive = serde_json::to_value(&reply).unwrap();
-    archive["protocol_version"] = serde_json::json!("14.0.0");
-    archive["facts"]["written_sites"] =
-        serde_json::to_value(reply.facts.written_sites.unwrap()).unwrap();
-    let saved: archkeel_facts::envelope::Reply = serde_json::from_value(archive).unwrap();
-    assert!(saved.facts.written_sites.unwrap().complete);
-}
-
 fn typed(announce: crate::type_reach::Announced) -> archkeel_facts::envelope::Reply {
     typed_source(announce, "pub fn g() {}")
 }
@@ -269,40 +258,6 @@ fn a_reply_with_bound_written_facts_names_the_host() {
 }
 
 #[test]
-fn saved_written_sites_keep_the_compiler_inventory_and_refuse_corruption() {
-    let records = concat!(
-        r#"{"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}"#,
-        "\n",
-        r#"{"k":"door_site","from":0,"file":1,"line":1,"col":0,"end_line":1,"site":null,"cause":"generic_or_virtual"}"#
-    );
-    let live = typed(reach("app", APP_FILE, records));
-    let written = live.facts.written_sites.as_ref().unwrap();
-    assert!(written.complete);
-    assert!(written
-        .configurations
-        .iter()
-        .any(|config| !config.sites.is_empty()));
-    let mut archive = serde_json::to_value(&live).unwrap();
-    archive["protocol_version"] = serde_json::json!("14.0.0");
-    archive["facts"]["written_sites"] = serde_json::to_value(written).unwrap();
-    let saved: archkeel_facts::envelope::Reply = serde_json::from_value(archive.clone()).unwrap();
-    assert_eq!(saved.facts.written_sites.as_ref(), Some(written));
-
-    archive["facts"]
-        .as_object_mut()
-        .unwrap()
-        .remove("written_sites");
-    let old: archkeel_facts::envelope::Reply = serde_json::from_value(archive.clone()).unwrap();
-    assert!(old.facts.written_sites.is_none());
-
-    archive["facts"]["written_sites"] = serde_json::json!({
-        "complete": true,
-        "configurations": [{"name": "default", "bindings": [], "sites": [{"source": 42}]}]
-    });
-    assert!(serde_json::from_value::<archkeel_facts::envelope::Reply>(archive).is_err());
-}
-
-#[test]
 fn old_reply_has_no_written_coverage_and_corrupt_inventory_is_refused() {
     let live = typed(reach("app", APP_FILE, BINDING));
     let mut old = serde_json::to_value(&live).unwrap();
@@ -394,7 +349,6 @@ fn a_failed_check_keeps_each_written_type_unproven() {
             })
         );
     }
-    assert!(reply.protocol_version.has_rust_signature_types());
     crate::claims::check(&reply.facts, None).unwrap();
 }
 

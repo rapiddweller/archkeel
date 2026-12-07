@@ -5,38 +5,12 @@
 //! The closed words of the envelope: the protocol versions, the profile and the section names.
 
 closed! {
-    /// The protocol versions of a compressed reply.
+    /// The protocol version of a compressed reply. The core reads one version; an older reply is
+    /// refused (AD-3429).
     pub enum ProtocolVersion {
-        /// Protocol 11: the facts carry the validation block (AD-688). The store reads no older
-        /// reply; the 8.0.0, 9.0.0 and 10.0.0 replies had no block.
-        V11 = "11.0.0",
-        /// Protocol 12: a saved reply can carry written-site observations.
-        V12 = "12.0.0",
-        /// Protocol 13: collection replies can carry written callable evidence.
-        V13 = "13.0.0",
-        /// Protocol 14: a saved reply can carry the protocol 13 records.
-        V14 = "14.0.0",
-        /// Protocol 15: a linked Rust reply can carry compiler signature types.
+        /// Protocol 15: a reply carries the validation block, the written callable evidence and the
+        /// compiler signature types.
         V15 = "15.0.0",
-        /// Protocol 16: a saved reply can carry the protocol 15 records.
-        V16 = "16.0.0",
-    }
-}
-
-impl ProtocolVersion {
-    /// Whether this version carries the written signature and call target fields.
-    pub fn has_callable_evidence(self) -> bool {
-        matches!(self, Self::V13 | Self::V14 | Self::V15 | Self::V16)
-    }
-
-    /// Whether this version carries compiler signature types.
-    pub fn has_rust_signature_types(self) -> bool {
-        matches!(self, Self::V15 | Self::V16)
-    }
-
-    /// Whether this version is an archive with optional saved-only statements.
-    pub fn is_saved(self) -> bool {
-        matches!(self, Self::V12 | Self::V14 | Self::V16)
     }
 }
 

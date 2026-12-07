@@ -41,20 +41,6 @@ pub(crate) fn schema() -> Value {
     })
 }
 
-/// The schema of the saved reply that the Store writes.
-#[cfg(test)]
-pub(crate) fn saved_reply_schema() -> Value {
-    let mut generator = SchemaSettings::draft2020_12()
-        .for_serialize()
-        .into_generator();
-    let root = generator.subschema_for::<crate::envelope::SavedReply<'static>>();
-    json!({
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$ref": root.get("$ref"),
-        "$defs": generator.take_definitions(true),
-    })
-}
-
 /// The path of the committed request schema, relative to the crate.
 pub(crate) const REQUEST_PATH: &str = "schema/archkeel-request.schema.json";
 

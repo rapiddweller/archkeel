@@ -12,12 +12,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{ConstructSupport, Facts, Profile, ProtocolVersion};
+use archkeel_facts::envelope::{ConstructSupport, Facts};
 use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::vocab::{
     EvidenceClass, InventoryStatus, MemberKind, ResolutionDimension, Status,
 };
-use archkeel_facts::{FactData, GapFact, IntoSection, Record, Section, SymbolFact};
+use archkeel_facts::{FactData, GapFact, IntoSection, Record, Section};
 
 use crate::bindings::Modules;
 use crate::stored::{visit, Visitor};
@@ -27,32 +27,6 @@ use crate::view::View;
 /// The feature under which a reply states script effects and their gaps (AD-688: the feature,
 /// which only a registered set can admit, is the condition; the profile adds nothing).
 const SCRIPT_FEATURE: &str = "script-globals-v1";
-
-pub(crate) fn signature_type_version(
-    facts: &Facts,
-    version: ProtocolVersion,
-) -> Result<(), String> {
-    if version.has_rust_signature_types() || facts.profile != Profile::Rust {
-        return Ok(());
-    }
-    let has_types = facts.sections.iter().any(|section| {
-        let Section::Symbols(rows) = section else {
-            return false;
-        };
-        rows.iter().any(|row| match &row.data {
-            SymbolFact::Function(call) | SymbolFact::Method(call) => {
-                call.returns_error_index.is_some()
-                    || call.returns_shape.is_some()
-                    || call.parameters.iter().any(|p| p.shape.is_some())
-            }
-            _ => false,
-        })
-    });
-    if has_types {
-        return Err("compiler signature types need Facts 15 or later".to_owned());
-    }
-    Ok(())
-}
 
 pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
     let sites = facts
