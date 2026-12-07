@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Direct lexical calls to module functions: inside one crate target, and into the library of
-//! one other workspace crate that the manifest names (AD-3425).
+//! the reason when a call names a function of another crate (AD-3425).
 
 use std::collections::BTreeMap;
 
@@ -18,12 +18,13 @@ use archkeel_facts::{CallFact, Record, SymbolFact};
 use crate::builder::Builder;
 use crate::crates::Workspace;
 use crate::definitions::{Call, Definition, Form, Owner};
+use crate::resolve::{classify, Found, Named};
 use crate::scan::{Site, Via};
 use crate::site::call_line_matches;
 use crate::symbols::{id, item_name};
 use crate::tree::Module;
 
-pub(super) struct Function<'a> {
+struct Function<'a> {
     module: &'a Module,
     definition: &'a Definition,
     name: String,
@@ -62,12 +63,11 @@ fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>
     Some((definition(&proof.source)?, definition(&proof.target)?))
 }
 
-pub(super) type Functions<'a> = BTreeMap<(usize, String, String), Function<'a>>;
-pub(super) type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
+type Functions<'a> = BTreeMap<(usize, String, String), Function<'a>>;
+type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
 
 impl Builder {
     pub(crate) fn calls(&mut self, workspace: &Workspace, modules: &[Module]) {
-        let silent = Silent::of(modules);
         let unique = self
             .symbols
             .iter()
@@ -91,12 +91,7 @@ impl Builder {
             let uses = direct_uses(module);
             let unique_root = module_counts.get(module.target.as_str()) == Some(&1);
             for call in module.scan.call_sites() {
-                self.call(
-                    module,
-                    call,
-                    (&functions, &uses, (workspace, &silent)),
-                    unique_root,
-                );
+                self.call(module, call, (&functions, &uses, workspace), unique_root);
             }
         }
         self.calls.sort_by(|a, b| a.id.cmp(&b.id));
@@ -106,7 +101,7 @@ impl Builder {
         &mut self,
         module: &Module,
         call: &Call,
-        (functions, uses, outside): (&Functions<'_>, &Uses<'_>, (&Workspace, &Silent)),
+        (functions, uses, workspace): (&Functions<'_>, &Uses<'_>, &Workspace),
         unique_root: bool,
     ) {
         let scope = qualified(&module.module, &call.scope);
@@ -125,7 +120,7 @@ impl Builder {
             None if call.self_method.is_some() => {
                 Err("The inherent impl has no unique local nominal type")
             }
-            None => target(module, call, (&scope, source), (functions, uses, outside)),
+            None => target(module, call, (&scope, source), (functions, uses, workspace)),
         };
         let (status, targets, reason) = match target {
             Ok(found) => (Status::Resolved, vec![found.name.clone()], None),
@@ -322,7 +317,7 @@ fn key(module: &Module, name: String) -> (usize, String, String) {
     (module.crate_index, module.target.clone(), name)
 }
 
-pub(super) fn qualified(base: &str, names: &[String]) -> String {
+fn qualified(base: &str, names: &[String]) -> String {
     names
         .iter()
         .fold(base.to_owned(), |base, name| format!("{base}.{name}"))
@@ -359,7 +354,7 @@ fn target<'a, 'm>(
     module: &'m Module,
     call: &Call,
     (scope, source): (&str, Option<&Function<'_>>),
-    (functions, uses, outside_ctx): (&'a Functions<'m>, &Uses<'_>, (&Workspace, &Silent)),
+    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
 ) -> Result<&'a Function<'m>, &'static str> {
     if let Some(reason) = call.reason {
         return Err(reason);
@@ -384,12 +379,42 @@ fn target<'a, 'm>(
     };
     match local {
         Some(function) => Ok(function),
-        None => match outside(module, call, (functions, uses, outside_ctx)) {
-            Outside::Found(function) => Ok(function),
-            Outside::Withheld(reason) => Err(reason),
-            Outside::Absent => Err(missing),
-        },
+        None if through_dependency(module, call, uses, workspace) => Err(CROSS_CRATE),
+        None => Err(missing),
     }
+}
+
+/// The reason of a call into another crate. A name does not prove the target there: a glob, a
+/// macro, an attribute or a manifest path can bind the name to another item. A target in another
+/// crate is published only when the compiler evidence proves it (AD-3425).
+const CROSS_CRATE: &str =
+    "cross_crate_target_not_proven: the target is in another crate and no compiler evidence proves it";
+
+/// Whether the call starts with a dependency of the manifest, written or reached by a `use`.
+fn through_dependency(
+    module: &Module,
+    call: &Call,
+    uses: &Uses<'_>,
+    workspace: &Workspace,
+) -> bool {
+    let Some(krate) = workspace.crates.get(module.crate_index) else {
+        return false;
+    };
+    let Some(head) = call.path.first() else {
+        return false;
+    };
+    let first = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
+        Some(Some(path)) => path.first(),
+        Some(None) => None,
+        None if call.path.len() > 1 => Some(head),
+        None => None,
+    };
+    first.is_some_and(|name| {
+        matches!(
+            classify(name, krate, &module.scan.shadows, false),
+            Some(Found::Edge(Named::Package(_) | Named::Registry(_)))
+        )
+    })
 }
 
 fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Option<String> {
@@ -438,17 +463,13 @@ fn direct_uses(module: &Module) -> Uses<'_> {
     uses
 }
 
-#[path = "calls_outside.rs"]
-mod outside_calls;
-use outside_calls::{outside, Outside, Silent};
+#[cfg(test)]
+#[path = "cross_crate_calls_tests.rs"]
+mod cross_crate_calls_tests;
 
 #[cfg(test)]
 #[path = "calls_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "cross_crate_calls_tests.rs"]
-mod cross_crate_calls_tests;
 
 #[cfg(test)]
 #[path = "self_method_tests.rs"]

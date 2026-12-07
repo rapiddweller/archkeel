@@ -23,7 +23,6 @@ fn krate() -> Crate {
             ("my_app".to_owned(), "my_app".to_owned()),
             ("registry_dep".to_owned(), "registry_dep".to_owned()),
         ]),
-        dependency_paths: BTreeMap::new(),
         declared: Vec::new(),
         remote: BTreeSet::from(["registry_dep".to_owned()]),
         unknown: Vec::new(),
@@ -34,7 +33,6 @@ fn krate() -> Crate {
     Crate {
         ident: "my_app".to_owned(),
         dir: String::new(),
-        workspace_dir: None,
         manifest,
         text: String::new(),
         lines: crate::manifest_lines::LineIndex::new(""),
