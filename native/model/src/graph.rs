@@ -127,8 +127,7 @@ impl Graph {
         let (split, configuration_imports) =
             import_inputs(facts, analysis, written_doors.as_ref(), &mut trojan_horses);
         let builtins = imports::builtins(facts, &settings, &split.imports);
-        let (module_edges, package_edges) =
-            edges::both(&facts.files, &split.imports, settings.namespace());
+        let (module_edges, package_edges) = edges::both(&facts.files, &split.imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
         let cycles = if let Some(configurations) = &configuration_imports {
@@ -136,7 +135,7 @@ impl Graph {
                 &modules,
                 &packages,
                 &facts.files,
-                settings.namespace(),
+                &settings,
                 configurations
                     .iter()
                     .map(|range| &split.imports[range.clone()]),

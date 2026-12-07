@@ -21,7 +21,6 @@ use archkeel_facts::identity::{stable_id, Part};
 
 use crate::condensation::condense;
 use crate::imports::Import;
-use crate::ownership::in_scope;
 
 /// The level of an edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,17 +117,22 @@ impl Edge {
 pub(crate) fn both(
     files: &[FileFact],
     imports: &[Import],
-    namespace: &str,
+    settings: &crate::settings::Settings,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let names: HashSet<&str> = files.iter().map(|file| file.module.as_str()).collect();
     (
-        edges(imports, Level::Module, &names, namespace),
-        edges(imports, Level::Package, &names, namespace),
+        edges(imports, Level::Module, &names, settings),
+        edges(imports, Level::Package, &names, settings),
     )
 }
 
 /// The edges of one level, in the order of their (source, target) pairs, with their ranks.
-fn edges(imports: &[Import], level: Level, modules: &HashSet<&str>, namespace: &str) -> Vec<Edge> {
+fn edges(
+    imports: &[Import],
+    level: Level,
+    modules: &HashSet<&str>,
+    settings: &crate::settings::Settings,
+) -> Vec<Edge> {
     let mut buckets: BTreeMap<(&str, &str), (Vec<&str>, usize)> = BTreeMap::new();
     for import in imports {
         let (source, target) = match level {
@@ -136,11 +140,11 @@ fn edges(imports: &[Import], level: Level, modules: &HashSet<&str>, namespace: &
             Level::Package => (import.source_package(), import.target_package()),
         };
         let inside = match level {
-            _ if namespace.is_empty() => {
+            _ if settings.namespace_is_open() => {
                 matches!(import.resolved(), crate::imports::Resolved::Local)
             }
             Level::Module => modules.contains(target),
-            Level::Package => in_scope(target, namespace),
+            Level::Package => settings.in_namespace(target),
         };
         if !inside || source == target {
             continue;
