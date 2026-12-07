@@ -183,15 +183,114 @@ fn an_item_grant_that_needs_symbol_facts_is_refused_not_passed() {
     );
 }
 
-#[test]
-fn a_flat_contract_and_marker_6_documents_are_refused_as_two_authorities() {
-    let repo = repository("v6-two");
-    let root: &Path = &repo;
-    fs::write(root.join(".archkeel.json"), authorized()[0].1.to_string()).unwrap();
-    let answered = crate::scan_answer(request(root).to_string().as_bytes());
-    let text = match answered {
+/// The text of a refused scan: a frame with a reason, or an error.
+fn refusal_text(root: &Path) -> String {
+    match crate::scan_answer(request(root).to_string().as_bytes()) {
         Ok(answered) => Value::Object(answered.frame).to_string(),
         Err(error) => format!("{error:?}"),
-    };
-    assert!(text.contains("one authority only"), "{text}");
+    }
+}
+
+#[test]
+fn a_marker_6_contract_at_another_configured_path_is_refused() {
+    let repo = repository("v6-nested");
+    let root: &Path = &repo;
+    fs::create_dir_all(root.join("docs/sub")).unwrap();
+    fs::write(
+        root.join("docs/sub/.archkeel.json"),
+        authorized()[0].1.to_string(),
+    )
+    .unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ncontract = \"docs/sub/.archkeel.json\"\ntsconfig = \"tsconfig.json\"\n",
+    )
+    .unwrap();
+    let text = refusal_text(root);
+    assert!(
+        text.contains("must be the repository root .archkeel.json, not docs/sub/.archkeel.json"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_flat_contract_is_the_one_authority_and_a_stray_marker_6_root_is_not_read() {
+    let plain = repository("v6-flat");
+    let flat = Value::Object(
+        crate::scan_answer(request(&plain).to_string().as_bytes())
+            .expect("the flat run")
+            .frame,
+    );
+    let stray = repository("v6-stray");
+    fs::write(stray.join(".archkeel.json"), authorized()[0].1.to_string()).unwrap();
+    // Even a malformed marker-6 file at the root is not read: the configuration names the flat file.
+    fs::create_dir_all(stray.join("src/domain")).unwrap();
+    fs::write(stray.join("src/domain/.archkeel.json"), "{ not json").unwrap();
+    let with = Value::Object(
+        crate::scan_answer(request(&stray).to_string().as_bytes())
+            .expect("the flat run")
+            .frame,
+    );
+    assert_eq!(flat["status"], with["status"]);
+    assert_eq!(flat["rules"], with["rules"]);
+    assert_eq!(flat["violations"], with["violations"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_node_is_a_named_refusal_not_a_silent_skip() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = repository("v6-unreadable");
+    let root: &Path = &repo;
+    for (path, value) in authorized() {
+        let file = root.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, value.to_string()).unwrap();
+    }
+    fs::remove_file(root.join("architecture-contract.json")).unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ncontract = \".archkeel.json\"\ntsconfig = \"tsconfig.json\"\n",
+    )
+    .unwrap();
+    let node = root.join("src/data/.archkeel.json");
+    fs::set_permissions(&node, fs::Permissions::from_mode(0o000)).unwrap();
+    let text = refusal_text(root);
+    fs::set_permissions(&node, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(text.contains("directory contract"), "{text}");
+}
+
+#[test]
+fn each_hold_type_gives_one_named_row() {
+    let mut x9 = authorized();
+    x9[0].1["requires"][0]["obligation"] = json!("required");
+    let mut signature = authorized();
+    signature[1].1["provides"] = json!([{"id": "ports", "operations": [{"name": "load",
+        "signature": {"parameters": [], "returns": "bool"}}]}]);
+    let mut member = authorized();
+    member[1].1["types"] =
+        json!([{"kind": "record", "name": "Order", "fields": [{"name": "id", "type": "text"}]}]);
+    member[2].1["requires"][0]["uses"] = json!([{"type": "Order", "members": ["id"]}]);
+    for (name, nodes, row) in [
+        ("x9", x9, "hygiene:X9 obligation:.archkeel.json"),
+        (
+            "signature",
+            signature,
+            "hygiene:S8 signature conformity:.archkeel.json",
+        ),
+        (
+            "member",
+            member,
+            "hygiene:S8 member conformity:.archkeel.json",
+        ),
+    ] {
+        let frame = run(&format!("v6-hold-{name}"), &nodes);
+        assert_eq!(frame["status"], "UNKNOWN", "{name}");
+        let rows: Vec<&String> = frame["unsupported"]["rules"]
+            .as_object()
+            .expect("rows")
+            .keys()
+            .collect();
+        assert_eq!(rows, [row], "{name}");
+    }
 }

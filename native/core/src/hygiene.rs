@@ -102,11 +102,17 @@ pub(crate) fn check(
             .enumerate()
             .map(|(at, mount)| (mount.path().as_str(), mount.contract(), Some(at))),
     );
+    let owners = if usable.directories {
+        archkeel_eval::Owners::Model
+    } else {
+        archkeel_eval::Owners::Declared
+    };
     for (place, contract, index) in contracts {
         let rows = archkeel_eval::contract_hygiene(
             contract,
             (namespace, sdk),
             models,
+            owners,
             (mounts, index),
             texts.as_deref(),
             compares_baseline,

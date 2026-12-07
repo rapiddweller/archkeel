@@ -111,6 +111,6 @@ A marker-6 directory tree reaches Eval as one flat contract (`ContractTree::flat
 
 `archkeel.toml` names `contract = ".archkeel.json"`. The root file is read by the bounded reader of `archkeel-collect`. When its marker is `archkeel-contract-6`, `scan_contracts::prepared_tree` walks the tree with the bounded directory reader (`ContractFiles::directories`) and `contract::directory_tree` gives one `Usable` (`directories: true`): one flat contract, no mount. The engine builds `ModelTree::of_directories` for it, so modules are owned by directory. Capability admission, collection, Eval and the frame run as for a flat contract.
 
-One authority: a flat contract named in the configuration and a marker-6 `.archkeel.json` at the repository root are refused (`one authority only`). A marker-5 repository does not take this path.
+One authority: `archkeel.toml` names one contract path. A marker-6 contract must be the repository root `.archkeel.json`, because the directory tree starts there; at any other path the run is refused with a named reason. A file at another path is not an authority and is not read.
 
-Public entries are judged by the owner of the model, so a directory contract does not report an entry as foreign because its components list no `packages`.
+Public entries are judged by the owner source that the usable contract carries (`Owners::Model` for a directory contract, `Owners::Declared` for every other contract), so a directory contract does not report an entry as foreign because its components list no `packages`.

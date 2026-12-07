@@ -98,18 +98,6 @@ pub(crate) fn file_sizes(
         .collect()
 }
 
-/// A repository has one contract authority: a flat contract and marker-6 documents at the root are refused.
-fn one_authority(files: &ContractFiles, max_bytes: u64) -> Result<(), Error> {
-    match files.read_inside(archkeel_contract::policy::NODE_FILE, max_bytes) {
-        Ok(Some((_, bytes))) if contract::is_directory(&bytes) => Err(Error::contract(format!(
-            "the repository holds the flat contract {} and the marker-6 contract {}: one authority only",
-            files.file.0,
-            archkeel_contract::policy::NODE_FILE
-        ))),
-        _ => Ok(()),
-    }
-}
-
 /// Follow the inside contract references before collection.
 fn prepared_tree(
     files: &ContractFiles,
@@ -118,8 +106,14 @@ fn prepared_tree(
 ) -> Result<(Usable, u64), Error> {
     let (path, bytes) = &files.file;
     if contract::is_directory(bytes) {
-        // A marker-6 contract is a tree of directory nodes: the root file names the repository, and the
-        // bounded directory reader walks the rest. No inside-contract reference exists.
+        // One configured path names the contract. A marker-6 contract is the tree under the repository root:
+        // any other path would leave the tree root and the named file apart.
+        if path != archkeel_contract::policy::NODE_FILE {
+            return Err(Error::contract(format!(
+                "the marker-6 contract must be the repository root {}, not {path}",
+                archkeel_contract::policy::NODE_FILE
+            )));
+        }
         let reader = files
             .directories(max_bytes)
             .map_err(|refusal| Error::contract(refusal.to_string()))?;
@@ -127,7 +121,6 @@ fn prepared_tree(
             contract::directory_tree(&RepositoryReader(reader)).map_err(Error::contract)?;
         return Ok((usable, 0));
     }
-    one_authority(files, max_bytes)?;
     let (mut count, mut total, mut exceeded) = (0, 0u64, None);
     let tree = contract::scan_tree(path, bytes, |reference| {
         if root_only || exceeded.is_some() {
