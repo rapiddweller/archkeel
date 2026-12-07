@@ -32,7 +32,6 @@ def _run(tmp_path: Path, release_core: Path, requires: tuple[str, ...], monkeypa
         tmp_path / "repo",
         release_core,
         rules=CRATE_RULES,
-        type_reach=True,
         components=(component("base", "base_crate"), component("app", "app", requires)),
         files={"crates/app/src/lib.rs": USES_BASE + UNRESOLVED},
     )

@@ -464,11 +464,8 @@ fn paired_held_failure_empty_and_named_sections_once() {
         assert!(got["unsupported"]["rules"]["hygiene:request"]
             .as_str()
             .is_some_and(|reason| reason.contains("provenance documents")));
-        let holds = got["rule_holds"][rule].as_array().unwrap();
-        assert!(holds
-            .iter()
-            .any(|row| row["reason"].as_str().is_some_and(|reason| reason
-                .contains("rust_type_reach is declared but has no approved decision"))));
+        // AD-3426: no premise stands beside the proven FAIL; its cited site is the evidence.
+        assert!(got["rule_holds"].get(rule).is_none(), "{got}");
         let details = got["details"][rule].as_array().unwrap();
         assert_eq!(got["violations"][rule], details.len());
         let cited = details

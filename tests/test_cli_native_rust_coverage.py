@@ -29,7 +29,6 @@ def _frame(
         tmp_path / "repo",
         release_core,
         rules=CRATE_RULES,
-        type_reach=True,
         components=(component("base", "base_crate"), component("app", "app", requires)),
         files={"crates/app/src/lib.rs": source, **(files or {})},
     )

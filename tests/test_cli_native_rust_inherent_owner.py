@@ -75,7 +75,6 @@ def test_a_concrete_trait_call_checks_the_selected_impl(
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]

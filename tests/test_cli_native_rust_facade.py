@@ -49,15 +49,9 @@ def test_a_facade_grant_covers_only_its_published_identities(
         },
         components=parts,
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["REQUIRES"][1] == ("FAIL" if denied else "UNKNOWN")
-    if not denied:
-        assert (
-            "rust_type_reach is declared but has no approved decision"
-            in frame["explained"]["REQUIRES"]
-        )
+    assert frame["rules"]["REQUIRES"][1] == ("FAIL" if denied else "PASS")
     sites = {
         (frame["locations"][key]["path"], frame["locations"][key]["line"], row["target"])
         for row in frame["details"].get("REQUIRES", [])
@@ -101,7 +95,6 @@ def test_an_unrelated_facade_does_not_authorize_an_operation(
         },
         components=(*parts, unrelated),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     findings = frame["details"].get("REQUIRES", [])

@@ -91,9 +91,7 @@ def _rustc_accepts(root: Path) -> None:
 
 
 def _scan(tmp_path: Path, core: Path, files: dict[str, str]) -> dict[str, Any]:
-    root = repository(
-        tmp_path / "repo", core, files, rules=(*CRATE_RULES, NO_A_TO_B), type_reach=True
-    )
+    root = repository(tmp_path / "repo", core, files, rules=(*CRATE_RULES, NO_A_TO_B))
     _rustc_accepts(root)
     return validate(root)["frame"]
 
@@ -191,9 +189,7 @@ def test_a_lexical_external_path_never_passes(
         dependency="trait_ext",
         exact_sources=["native.app.b", "native.app.cargo_toml"],
     )
-    root = repository(
-        tmp_path / "repo", release_core, files, rules=(*CRATE_RULES, scope), type_reach=True
-    )
+    root = repository(tmp_path / "repo", release_core, files, rules=(*CRATE_RULES, scope))
     _rustc_accepts(root)
     assert statuses(validate(root))["NO-EXTERNAL-IN-A"] in expected
 
@@ -225,7 +221,6 @@ def test_an_internal_dispatch_does_not_add_a_lexical_external_path(
         release_core,
         files,
         rules=(*CRATE_RULES, package, complete, local),
-        type_reach=True,
     )
     _rustc_accepts(root)
     verdicts = statuses(validate(root))
@@ -301,7 +296,7 @@ def test_an_external_reexport_can_name_an_unread_package(
         dependency="cc",
         exact_sources=["native.app.cargo_toml"],
     )
-    root = repository(tmp_path / "repo", release_core, files, rules=(scope,), type_reach=True)
+    root = repository(tmp_path / "repo", release_core, files, rules=(scope,))
     command = [
         "cargo",
         "run",

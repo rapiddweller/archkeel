@@ -29,7 +29,6 @@ def test_observed_generic_instances_do_not_close_the_callback_site(
         ),
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b")),
-        type_reach=True,
     )
     subprocess.run(
         ["cargo", "build", "--release", "--locked", "--offline"], cwd=root / "crates", check=True

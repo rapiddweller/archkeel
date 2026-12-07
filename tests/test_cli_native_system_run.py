@@ -53,7 +53,7 @@ def _system(
     interfaces: list[Any] | None = None,
 ) -> Path:
     """A Rust fixture with one configuration and contract for each part, and the system document."""
-    repository(root, core, type_reach=True)
+    repository(root, core)
     declarations = json.loads((root / "architecture-contract.json").read_text())["declarations"]
     components = [component("base", "base_crate"), component("app", "app", ("base",))]
     listed = []

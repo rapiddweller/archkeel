@@ -61,7 +61,6 @@ def test_a_path_that_ends_at_a_module_never_hides_the_item_of_its_name(
         files,
         (owner, component("app", "app", ("base",))),
         RULES,
-        type_reach=True,
     )
     _rustc_accepts(tmp_path)
     found = statuses(validate(tmp_path))

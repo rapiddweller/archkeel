@@ -156,9 +156,7 @@ def test_the_receiver_proof_gives_no_false_fail(
         target="native.app.b",
         include_type_checking=True,
     )
-    root = repository(
-        tmp_path, core_binary, {**BASE, **PLANTS[name]}, rules=(*CRATE_RULES, to_b), type_reach=True
-    )
+    root = repository(tmp_path, core_binary, {**BASE, **PLANTS[name]}, rules=(*CRATE_RULES, to_b))
     _rustc_accepts(root)
     assert _real_target(root) != "b"
     found = statuses(validate(root, capsys))
@@ -193,7 +191,7 @@ def test_a_shadowed_derive_on_a_type_of_another_crate_gives_no_false_fail(
         target="native.base_crate.implementation",
         include_type_checking=True,
     )
-    root = repository(tmp_path, core_binary, CROSS, rules=(*CRATE_RULES, to_impl), type_reach=True)
+    root = repository(tmp_path, core_binary, CROSS, rules=(*CRATE_RULES, to_impl))
     _rustc_accepts(root)
     found = statuses(validate(root, capsys))
     assert found.get("NO-APP-TO-IMPL") in {"PASS", "UNKNOWN"}, found

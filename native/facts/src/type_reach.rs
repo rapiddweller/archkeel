@@ -6,10 +6,6 @@
 //!
 use std::path::PathBuf;
 
-/// The name of the contract premise that the use of the facts needs. The contract crate has the same word
-/// (`premise_word`); a test of the model crate holds them equal.
-pub const PREMISE: &str = "rust_type_reach";
-
 /// The most features, over all workspace members, that the matrix covers one by one. A workspace with more
 /// features gets no facts: the producer never drops a configuration silently.
 pub const MAX_FEATURES: usize = 16;
@@ -181,7 +177,8 @@ closed! {
     pub enum RefusalCause {
         /// The operator did not allow compiler builds.
         OperatorNotAllowed = "operator_not_allowed",
-        /// The contract did not declare the compiler premise.
+        /// An earlier core wrote this cause when the contract lacked the compiler premise. The core no longer
+        /// produces it (AD-3426); an archive that holds it still reads.
         MissingPremise = "missing_premise",
         /// The descriptor does not name a configuration.
         NoConfiguration = "no_configuration",

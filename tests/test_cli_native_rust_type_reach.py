@@ -48,7 +48,7 @@ def _without_rustup(tmp_path: Path) -> str:
 def test_a_missing_toolchain_gives_unknown_with_the_exact_cause(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=True)
+    root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES)
     monkeypatch.setenv("PATH", _without_rustup(tmp_path))
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     result = validate(root)
@@ -80,7 +80,7 @@ def test_warm_compiler_receipts_keep_the_cold_frame_coverage_and_verdict(
 ) -> None:
     _facts_run(tmp_path, monkeypatch)
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-    root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=True)
+    root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES)
     cold = validate(root)["frame"]
     warm = validate(root)["frame"]
     assert warm["status"] == cold["status"]
@@ -113,7 +113,6 @@ def test_without_a_premise_the_complete_facts_decide_and_a_violation_is_a_fail(
             release_core,
             rules=CRATE_RULES,
             components=granted,
-            type_reach=False,
         )
     )
     assert clean["frame"]["rules"]["REQUIRES"][1] == "PASS", clean["frame"]["explained"]
@@ -125,7 +124,6 @@ def test_without_a_premise_the_complete_facts_decide_and_a_violation_is_a_fail(
             release_core,
             rules=CRATE_RULES,
             components=ungranted,
-            type_reach=False,
         )
     )
     assert broken["frame"]["rules"]["REQUIRES"][1] == "FAIL", broken["frame"]["explained"]
@@ -192,7 +190,7 @@ def _granted() -> tuple[dict, dict]:
 
 
 def _decided(tmp: Path, core: Path, files: dict[str, str] | None) -> tuple[int, dict]:
-    root = repository(tmp, core, files, rules=CRATE_RULES, components=_granted(), type_reach=False)
+    root = repository(tmp, core, files, rules=CRATE_RULES, components=_granted())
     return outcome(root, "validate", allow_build=True)
 
 
@@ -230,9 +228,7 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
     tmp_path: Path, release_core: Path
 ) -> None:
     """AD-1116: a premise declaration does not configure compiler facts."""
-    root = repository(
-        tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=False, declared=True
-    )
+    root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES)
     code, result = outcome(root, allow_build=False)
     assert code == 2, result
     # AD-3426: the declaration is no permission and no evidence: UNKNOWN with the cause.
@@ -244,7 +240,7 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
 
 
 @needs_rustc_dev
-def test_a_proven_rust_failure_keeps_its_site_and_unapproved_premise_hold(
+def test_a_proven_rust_failure_keeps_its_site_and_has_no_hold(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "repo"
@@ -259,15 +255,13 @@ def test_a_proven_rust_failure_keeps_its_site_and_unapproved_premise_hold(
     assert code == 1 and result["status"] == "FAIL", result
     assert frame["rules"][rule][1] == "FAIL"
     assert frame["details"][rule][0]["fact_ids"][0].startswith("SITE-")
-    assert (
-        "rust_type_reach is declared but has no approved decision"
-        in frame["rule_holds"][rule][0]["reason"]
-    )
+    # AD-3426: no premise stands beside the proven FAIL; its cited site is the evidence.
+    assert rule not in frame.get("rule_holds", {})
     assert rule not in frame.get("premises", {})
 
 
 @needs_rustc_dev
-def test_an_existing_unknown_keeps_its_hold_and_the_unapproved_premise_hold(
+def test_an_existing_unknown_keeps_its_hold(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "repo"
@@ -287,30 +281,8 @@ def test_an_existing_unknown_keeps_its_hold_and_the_unapproved_premise_hold(
     assert frame["rules"][rule][1] == "UNKNOWN"
     reasons = [hold["reason"] for hold in frame["rule_holds"][rule]]
     assert any("selects no module" in reason for reason in reasons), reasons
-    assert any(
-        "rust_type_reach is declared but has no approved decision" in reason for reason in reasons
-    )
+    assert not any("declared but has no approved decision" in reason for reason in reasons)
     assert rule not in frame.get("premises", {})
-
-
-@needs_rustc_dev
-def test_an_unapproved_premise_does_not_make_a_conditional_pass(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _facts_run(tmp_path, monkeypatch)
-    root = repository(tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=True)
-    result = validate(root)
-    frame = result["frame"]
-    assert frame["status"] == "UNKNOWN"
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
-    assert not any(
-        use["kind"] == "rust_type_reach"
-        for uses in frame.get("premises", {}).values()
-        for use in uses
-    )
-    assert (
-        "rust_type_reach is declared but has no approved decision" in frame["explained"]["REQUIRES"]
-    )
 
 
 @needs_rustc_dev
@@ -344,7 +316,6 @@ def test_cargo_requirement_is_survey_data_until_a_written_site_uses_it(
         parts,
         (*CRATE_RULES, forbid),
         drawn="    app --> base" if use_dependency else "",
-        type_reach=True,
     )
 
     result = validate(root)
@@ -385,7 +356,6 @@ def _marked(tmp_path: Path, release_core: Path) -> tuple[Path, Path]:
         tmp_path / "repo",
         release_core,
         rules=CRATE_RULES,
-        type_reach=True,
         files={"crates/base/build.rs": _MARKER_BUILD.replace("MARKER", str(marker))},
     )
     return root, marker
@@ -405,8 +375,6 @@ def test_the_setting_of_the_repository_alone_runs_no_cargo(
     assert not marker.exists()
     assert frame["status"] == "UNKNOWN"
     assert "PASS" not in {row[1] for row in frame["rules"].values()}
-    kinds = {use["kind"] for uses in frame.get("premises", {}).values() for use in uses}
-    assert "rust_type_reach" not in kinds
 
 
 @needs_rustc_dev
@@ -488,7 +456,6 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
         tmp_path / "repo",
         release_core,
         rules=(CRATE_RULES[0], CRATE_RULES[2]),
-        type_reach=False,
         files={
             "crates/app/src/lib.rs": _DYNAMIC,
             "crates/app/src/indirect.rs": _INDIRECT,
@@ -542,9 +509,7 @@ def test_an_attested_empty_build_has_complete_indirect_coverage(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _facts_run(tmp_path, monkeypatch)
-    root = repository(
-        tmp_path / "repo", release_core, rules=(CRATE_RULES[0], CRATE_RULES[2]), type_reach=True
-    )
+    root = repository(tmp_path / "repo", release_core, rules=(CRATE_RULES[0], CRATE_RULES[2]))
     empty = validate(root)["frame"]["rust_indirect_calls"]
     assert empty["complete"] and empty["windows"] == []
     assert "verdict" not in empty

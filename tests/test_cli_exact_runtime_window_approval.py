@@ -394,9 +394,7 @@ def test_rust_approval_binds_the_expression_and_its_witness(
     path = "crates/app/src/lib.rs"
     base = "crates/base/src/lib.rs"
     original = f"pub fn run({signature}) -> u32 {{ {written} }}\n"
-    root = repository(
-        tmp_path / "repo", release_core, {path: original, base: RUST_CALLBACK}, type_reach=True
-    )
+    root = repository(tmp_path / "repo", release_core, {path: original, base: RUST_CALLBACK})
     stability = edited is None and dependency is None
     if stability:
         manifest = root / "crates/app/Cargo.toml"

@@ -36,7 +36,6 @@ def _generic(tmp_path, release_core, monkeypatch, source, ports):  # noqa: ANN00
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     return validate(root)["frame"]
 
@@ -121,7 +120,6 @@ def _impl_elsewhere(tmp_path, release_core, monkeypatch, impl_needs):  # noqa: A
         },
         components=parts,
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     return validate(root)["frame"]
 

@@ -345,15 +345,6 @@ def project(root: Path, plant: tuple, rules: list[dict] | None = None) -> Path:
         "rules": [] if rust else (RULE if rules is None else rules),
         "declarations": {"uml": target},
     }
-    if rust:
-        contract["declarations"]["premises"] = [
-            {
-                "id": "RUST-FACTS",
-                "name": "rust_type_reach",
-                "rationale": "The fixture builds with its selected Rust toolchain.",
-                "provenance": PROVENANCE,
-            }
-        ]
     (root / "architecture-contract.json").write_text(json.dumps(contract))
     env = {
         **os.environ,

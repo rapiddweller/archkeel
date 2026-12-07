@@ -107,9 +107,6 @@ record!(
         /// The decisions on finite sets of open windows.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         window_patterns: Vec<WindowPattern>,
-        /// True when the contract spells the key or the field with the deprecated word `door`.
-        #[serde(skip)]
-        deprecated_spelling: bool,
         /// The premises that the contract declares (AD-764); an empty list is not written.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         premises: Vec<DeclaredPremise>,
@@ -154,7 +151,5 @@ record!(
         window_patterns: bool,
         /// The current reach list was written.
         trojan_horse_reach: bool,
-        /// The deprecated reach list was written.
-        door_reach: bool,
     }
 );

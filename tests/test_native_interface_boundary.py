@@ -397,7 +397,7 @@ def test_rust_decides_the_rule_and_names_a_component_without_public(
     built: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-    root = repository(tmp_path / "project", built / "archkeel-core", type_reach=True)
+    root = repository(tmp_path / "project", built / "archkeel-core")
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["rules"] = [
@@ -438,7 +438,7 @@ def test_rust_publication_controls(
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     files = {} if crossing else {"crates/app/src/lib.rs": "pub fn run() {}\n"}
-    root = repository(tmp_path / "project", built / "archkeel-core", files=files, type_reach=True)
+    root = repository(tmp_path / "project", built / "archkeel-core", files=files)
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["rules"] = [

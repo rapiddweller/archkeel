@@ -57,7 +57,6 @@ def test_target_symbol_needs_compiler_binding(
         },
         parts,
         rules,
-        type_reach=False,
     )
     path = tmp_path / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -107,7 +106,6 @@ def test_target_symbol_in_definition_module(release_core: Path, tmp_path: Path) 
         },
         parts,
         (forbidden,),
-        type_reach=False,
     )
     _rustc_accepts(tmp_path)
     _, result = outcome(tmp_path)
@@ -169,7 +167,6 @@ def test_intermediate_reexport_never_passes(release_core: Path, tmp_path: Path, 
         },
         parts,
         rules,
-        type_reach=False,
     )
     path = tmp_path / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -197,7 +194,7 @@ def test_unmeasured_macro_expansion_keeps_its_hold(release_core: Path, tmp_path:
         target_symbol="f",
         include_type_checking=True,
     )
-    repository(tmp_path, release_core, _files(source, D), rules=(forbidden,), type_reach=True)
+    repository(tmp_path, release_core, _files(source, D), rules=(forbidden,))
     _rustc_accepts(tmp_path)
     _, result = outcome(tmp_path)
     assert runtime_statuses(result)["NO-F"] in ("UNKNOWN", "FAIL"), result

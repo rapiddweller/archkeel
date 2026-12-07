@@ -77,7 +77,6 @@ def test_written_doors_use_the_compiler_owner(
             part("c", ("b",) if grant else c_needs),
         ),
         rules=(rule("REQUIRES", "complete_requires"), rule("INTERFACE", "interface_boundary")),
-        type_reach=True,
     )
     subprocess.run(
         [

@@ -83,19 +83,13 @@ fn an_unknown_name_an_old_version_and_a_repeated_name_refuse_the_contract() {
 }
 
 #[test]
-fn the_type_reach_premise_needs_contract_3_22_and_has_its_own_words() -> Result<(), String> {
+fn the_removed_type_reach_premise_is_refused_by_name() {
+    // AD-3426: the contract derives the compiler need; no premise asks for it.
     let reach = STDLIB.replace("standard_library_unchanged", "rust_type_reach");
-    let parsed = read(&contract("3.22.0", &reach))?;
-    let declarations = parsed.declarations().as_ref().ok_or("declarations")?;
-    let [premise] = declarations.premises().as_slice() else {
-        return Err("one premise".to_owned());
-    };
-    assert_eq!(*premise.name(), PremiseName::RustTypeReach);
-    assert!(assumption_words(*premise.name()).contains("written Rust inventory"));
-    let old = read(&contract("3.19.0", &reach)).err().unwrap_or_default();
+    let found = read(&contract("3.22.0", &reach)).err().unwrap_or_default();
     assert!(
-        old.contains("requires contract schema_version 3.22.0"),
-        "{old}"
+        found.contains("the premise rust_type_reach was removed in 5.0 (AD-3426)")
+            && found.contains("delete the declaration"),
+        "{found}"
     );
-    Ok(())
 }

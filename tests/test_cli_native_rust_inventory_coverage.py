@@ -42,7 +42,6 @@ def test_unused_public_requires_coverage_of_written_users(
             + (GAP if gap else ""),
         },
         rules=(rule("USERS", "unused_public", source="native.base_crate"),),
-        type_reach=False,
     )
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
@@ -84,7 +83,6 @@ def test_uml_imports_require_coverage_of_the_source(
             + (GAP if gap else ""),
         },
         rules=(CRATE_RULES[0],),
-        type_reach=True,
     )
     _declare_import(root)
     frame = validate(root)["frame"]
@@ -194,7 +192,6 @@ def test_one_callable_site_carries_coverage_to_every_door_reader(
         },
         components=(base, app, spare),
         rules=rules,
-        type_reach=True,
     )
     _declare_import(root)
     result = validate(root)

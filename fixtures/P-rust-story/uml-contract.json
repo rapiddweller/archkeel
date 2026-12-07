@@ -5,7 +5,6 @@
   ],
   "rules": [],
   "declarations": {
-    "premises": [{"id": "RUST-FACTS", "name": "rust_type_reach", "rationale": "The fixture builds with its selected Rust toolchain.", "provenance": ["docs/architecture/inventory.md"]}],
     "uml": {
       "schema_version": "1.1.0",
       "entities": [

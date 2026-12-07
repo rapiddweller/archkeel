@@ -131,7 +131,6 @@ def _scan(
         _sources(a, manifest),
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     return root, runtime_statuses(validate(root))
 
@@ -167,6 +166,5 @@ def _hit0_scan(
         {**_sources(A_CLOSURE_B), "crates/app/src/b.rs": B + hit0, **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     return root, validate(root)["frame"]

@@ -24,15 +24,5 @@
       "provenance": ["docs/architecture/inventory.md"],
       "decided_by": "architect"
     }
-  ],
-  "declarations": {
-    "premises": [
-      {
-        "id": "RUST-FACTS",
-        "name": "rust_type_reach",
-        "rationale": "The fixture builds with its selected Rust toolchain.",
-        "provenance": ["docs/architecture/inventory.md"]
-      }
-    ]
-  }
+  ]
 }
