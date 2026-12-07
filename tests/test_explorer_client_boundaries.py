@@ -144,6 +144,11 @@ await rejects(mapPage, { ...map, next_cursor: undefined });
 await rejects(mapPage, { ...map, invented_key: 1 });
 await rejects(mapPage, { ...map, module_total: undefined });
 await rejects(mapPage, { ...map, group_total: -1 });
+// What the schema leaves open stays a client check: the TypeShape grammar of a map node.
+const placedItem = { ...item, kind: "function", parent: "system" };
+await rejects(mapPage, { ...map, items: [{ ...placedItem,
+  parameters: [{ name: "a", shape: { shape: "invented", text: "x" } }] }] });
+await rejects(mapPage, { ...map, items: [{ ...placedItem, returns_shape: { shape: "invented", text: "x" } }] });
 await rejects(mapPage, { ...map, scope_counts: { ...emptyCounts, internal: { drawn: 0, underlying: 0 } } });
 const visibility = { kind: "package", basis: "declared", spelling: "pub(crate)" };
 const classifier = {

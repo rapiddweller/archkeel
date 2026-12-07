@@ -364,15 +364,34 @@ interface MapPageValidator {
 }
 const validateMapPage: MapPageValidator = generatedValidator;
 
+// What the schema leaves open in a map node and in a map edge (AD-3419). Field types are the schema's; these checks
+// stay with the client: the `TypeShape` grammar, the relation vocabulary and one rule that joins two fields.
+function narrowsMapNode(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { parameters, returns_shape: shape, returns_error_index: errorIndex, context } = value;
+  if (Array.isArray(parameters) && !parameters.every(item => isRecord(item) && (item.shape === undefined || isTypeShape(item.shape)))) {
+    return false;
+  }
+  if (shape !== undefined && !isTypeShape(shape)) return false;
+  if (errorIndex !== undefined && !errorType(shape, errorIndex)) return false;
+  return !Array.isArray(context) || context.every(narrowsMapNode);
+}
+
+function narrowsMapEdge(value: unknown): boolean {
+  return isRecord(value) && isRelationKind(value.kind) && isResolution(value.resolution) &&
+    (value.provenance === undefined || value.provenance === "observed" ||
+      (value.kind === "interface" && value.resolution === "declared"));
+}
+
 function isMapPage(value: unknown, parent: string, view: string, cursor: string | null, limit: number): value is MapResponse {
   // The schema states the shape (AD-3419). What follows depends on the request or narrows an open part of the schema.
   if (!validateMapPage(value) || !isRecord(value)) return false;
   if (value.parent !== parent || value.view !== view ||
-      !Array.isArray(value.items) || !value.items.every(isItem) ||
-      !Array.isArray(value.groups) || !value.groups.every(isItem) ||
-      !Array.isArray(value.scope_chain) || !value.scope_chain.every(isItem) ||
-      !Array.isArray(value.stubs) || !value.stubs.every(isItem) ||
-      !Array.isArray(value.edges) || !value.edges.every(isEdge) ||
+      !Array.isArray(value.items) || !value.items.every(narrowsMapNode) ||
+      !Array.isArray(value.groups) || !value.groups.every(narrowsMapNode) ||
+      !Array.isArray(value.scope_chain) || !value.scope_chain.every(narrowsMapNode) ||
+      !Array.isArray(value.stubs) || !value.stubs.every(narrowsMapNode) ||
+      !Array.isArray(value.edges) || !value.edges.every(narrowsMapEdge) ||
       value.items.length > limit || value.groups.length > limit || value.stubs.length > limit ||
       value.edges.length > limit ||
       value.scope_complete !== (value.next_cursor === null)) {
