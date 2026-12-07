@@ -19,7 +19,7 @@ from filelock import FileLock
 
 from archkeel.cli import core_only, native_scan
 from archkeel.cli.core_frame import CoreError, GapKind, read_frame
-from archkeel.cli.core_json import CoreStopped
+from archkeel.cli.core_json import CoreRefused
 
 PEAK_BOUND = 128 * 1024 * 1024
 
@@ -268,7 +268,8 @@ def test_a_real_scan_work_refusal_has_no_verdict_on_the_default_path(
     assert code == 2 and result["status"] is None
     assert "frame" not in result
     assert result["outcome"] == "command_refused"
-    assert result["refusal"]["kind"] == "core_error"
+    # The shell types the core refusal by its kind, not as a general core error.
+    assert result["refusal"]["kind"] == "parse_work_limit"
     assert "parse_work_limit" in result["refusal"]["message"]
 
 
@@ -283,7 +284,7 @@ def test_the_shell_refuses_a_stopped_frame_without_a_verdict(
     assert frame["mode"] == "verification" and frame["outcome"] == "refused"
     assert "status" not in frame and "rules" not in frame
     assert "parse_work_limit" in frame["reason"]
-    with pytest.raises(CoreStopped):
+    with pytest.raises(CoreRefused):
         read_frame(stdout, code, scan=True, require_protocol=True, request=request)
 
 
