@@ -223,3 +223,23 @@ fn an_observed_rust_failure_does_not_publish_a_pass_premise() {
     assert_eq!(finding["evidence_origin"], "observed");
     assert!(frame["premises"].get(rule).is_none());
 }
+
+/// A single scan names no part: the frame of one part carries no `part` key in any row (the rows of a system run do).
+#[test]
+fn a_single_part_frame_has_no_part_key() {
+    let root = fixture_repository("single-part-untagged", "Q-approved-window");
+    let mut request = request(&root);
+    request["explorer"] = json!(true);
+    request["topology"] = json!(true);
+    let (frame, _) = frame(&request);
+    assert_eq!(frame["outcome"], "completed");
+    assert!(!frame["explorer"].as_array().unwrap().is_empty());
+    assert!(!frame["coverage"].as_array().unwrap().is_empty());
+    // The coverage row keeps its old `"part": null`; no row names a part.
+    let text = frame.to_string();
+    assert!(
+        !text.contains("\"part\":\""),
+        "a single part is tagged: {text}"
+    );
+    assert_eq!(frame["coverage"][0]["part"], Value::Null);
+}

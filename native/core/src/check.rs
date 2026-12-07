@@ -113,6 +113,8 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             sdk_libraries: Vec::new(),
             scope_hold: None,
             entry_points: None,
+            part_id: None,
+            others: Vec::new(),
         },
         None::<&fn() -> std::time::Duration>,
     )

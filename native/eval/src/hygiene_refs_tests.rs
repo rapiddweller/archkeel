@@ -139,7 +139,7 @@ fn each_held_reference_stays_in_the_namespace() {
                 ),
             ],
         ),
-        "app",
+        &["app".to_owned()],
         &[],
     );
     assert_eq!(
@@ -171,13 +171,45 @@ fn a_forbidden_sdk_library_is_no_reference_outside_the_namespace() {
     let sdk = ["dart.io".to_owned()];
     let found = namespace(
         &contract(vec![component("a", json!({}))], rules),
-        "app",
+        &["app".to_owned()],
         &sdk,
     );
     assert_eq!(
         codes(found),
         ["reference.namespace /rules/1/target dart.nothing",]
     );
+}
+
+#[test]
+fn a_reference_of_another_part_is_inside_a_system_and_a_reference_of_no_part_is_not() {
+    let rules = vec![
+        rule(
+            "OF-A",
+            "forbidden_dependency",
+            json!({"source": "app.a", "target": "app.b", "include_type_checking": true}),
+        ),
+        rule(
+            "OF-LIB",
+            "forbidden_dependency",
+            json!({"source": "app.a", "target": "lib.x", "include_type_checking": true}),
+        ),
+        rule(
+            "OF-NONE",
+            "forbidden_dependency",
+            json!({"source": "app.a", "target": "zzz.q", "include_type_checking": true}),
+        ),
+    ];
+    let built = contract(vec![component("a", json!({}))], rules);
+    let alone = namespace(&built, &["app".to_owned()], &[]);
+    assert_eq!(
+        codes(alone),
+        [
+            "reference.namespace /rules/1/target lib.x",
+            "reference.namespace /rules/2/target zzz.q"
+        ]
+    );
+    let system = namespace(&built, &["app".to_owned(), "lib".to_owned()], &[]);
+    assert_eq!(codes(system), ["reference.namespace /rules/2/target zzz.q"]);
 }
 
 #[test]

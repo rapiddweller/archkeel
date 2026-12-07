@@ -90,7 +90,7 @@ fn found(usable: &Usable) -> super::Found {
         &Documents::of(&[]),
         Some(usable),
         Err(Reason::MissingInput(Input::Reply)),
-        "app",
+        &["app".to_owned()],
         &[],
         ".archkeel.json",
     )

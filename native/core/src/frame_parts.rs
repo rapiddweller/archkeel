@@ -29,6 +29,9 @@ pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) explorer: Vec<archkeel_report::ExplorerPart>,
     pub(super) measures: Option<archkeel_model::Measures>,
+    /// `NOT_MEASURED` when the run joins several parts: the measures of one part do not state the system.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) measures_state: Option<&'static str>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) file_sizes: archkeel_facts::data::file_sizes::FileSizeInventory,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -163,6 +166,16 @@ pub(super) struct SelfTest {
     pub(super) reply: ReplyCheck,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) collect: Option<Collect>,
+    /// The `collect` part of each further part of a system run, tagged by part.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) parts: Vec<PartCollect>,
+}
+
+/// The request that the core derived for one part of a system run and the digest of each of its contract files.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct PartCollect {
+    pub(crate) part: String,
+    pub(crate) collect: Collect,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -203,12 +216,12 @@ pub(super) enum ReplyCheck {
 pub(super) fn hygiene_of(
     engine: &mut crate::engine::Engine,
     (documents, sdk): (Option<&crate::provenance::Documents>, &[String]),
-    namespace: &str,
+    namespaces: &[String],
     path: &str,
 ) -> crate::hygiene::Found {
     let (usable, models) = engine.inputs();
     match documents {
-        Some(documents) => crate::hygiene::check(documents, usable, models, namespace, sdk, path),
+        Some(documents) => crate::hygiene::check(documents, usable, models, namespaces, sdk, path),
         None => crate::hygiene::unread(usable),
     }
 }

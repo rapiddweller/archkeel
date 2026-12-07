@@ -444,6 +444,8 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 sdk_libraries: Vec::new(),
                 scope_hold: None,
                 entry_points: None,
+                part_id: None,
+                others: Vec::new(),
             },
             None::<&fn() -> Duration>,
         )

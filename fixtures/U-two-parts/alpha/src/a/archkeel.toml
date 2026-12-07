@@ -1,0 +1,5 @@
+[scan]
+language = "python"
+roots = ["alpha/src"]
+namespace = "a"
+contract = ".archkeel.json"

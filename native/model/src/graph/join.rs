@@ -11,9 +11,11 @@
 //! - edges, measures and cycles: recomputed from the union, never merged;
 //! - the capabilities and the limits of the profile: equal for one profile, so the conjunction is the value itself
 //!   (limits that differ, or that a part does not state, are absent);
+//! - `linked`: true only when every part is linked;
+//! - the collection states of the streams: the worse state of the parts (`worse_state`);
 //! - the page loads of every part: union (the windows of the page boundary derive from them);
 //! - the runtime check: the worst of the parts (`worst_runtime`);
-//! - an authority that exists only for the part that produced it (`linked`, `scope_premise`, `scope_states`,
+//! - an authority that exists only for the part that produced it (`scope_premise`,
 //!   `rust_indirect_calls`, written doors, the declarations of trojan horse reach, public items, symbols): ABSENT, so each rule
 //!   that reads one holds UNKNOWN with its cause. A single part joins to itself unchanged.
 
@@ -23,6 +25,38 @@ use super::*;
 use crate::graph_join::{re_resolve, JoinRefusal};
 use crate::imports::MacroBody;
 use crate::observed::Runtime;
+use archkeel_facts::envelope::{CollectionState, ScopeStates};
+
+/// The worse of two collection states of one stream: a stream is complete only when every part covered it, and a
+/// stream that one part does not support is not supported for the system.
+pub(crate) fn worse_state(a: CollectionState, b: CollectionState) -> CollectionState {
+    use CollectionState::{Complete, NotRequested, Partial, Unsupported};
+    let rank = |state| match state {
+        Unsupported => 3,
+        NotRequested => 2,
+        Partial => 1,
+        Complete => 0,
+    };
+    if rank(a) >= rank(b) {
+        a
+    } else {
+        b
+    }
+}
+
+/// The scope states of the system: each stream takes the worse state of the parts; a part that states none leaves none.
+fn joined_states(parts: &[Graph]) -> Option<ScopeStates> {
+    let mut states = parts.iter().map(|part| part.observed.scope_states);
+    let first = states.next()??;
+    states.try_fold(first, |joined, state| {
+        let state = state?;
+        Some(ScopeStates {
+            source: worse_state(joined.source, state.source),
+            windows: worse_state(joined.windows, state.windows),
+            source_calls: worse_state(joined.source_calls, state.source_calls),
+        })
+    })
+}
 
 /// The worst of two runtime checks: a mismatch outranks an unread requirement, which outranks a satisfied one.
 pub(crate) fn worst_runtime(a: Runtime, b: Runtime) -> Runtime {
@@ -121,7 +155,7 @@ fn joined_observed(parts: &[Graph]) -> Observed {
         .any(|part| part.observed.page_loads.is_some())
         .then_some(loads);
     observed.rust_indirect_calls = None;
-    observed.scope_states = None;
+    observed.scope_states = joined_states(parts);
     observed
 }
 
@@ -189,6 +223,8 @@ impl Graph {
             (&package_measured, &package_edges),
         );
         let observed = joined_observed(&parts);
+        // The system is linked only when every part is: one saved reply cannot lend its coverage to the others.
+        let linked = parts.iter().all(Graph::linked);
         let lost_reach = parts.iter().any(|part| {
             !part.trojan_horses.applied().is_empty() || !part.trojan_horses.problems().is_empty()
         });
@@ -221,7 +257,7 @@ impl Graph {
             incomplete,
             gaps,
             windows,
-            linked: false,
+            linked,
             settings,
             imports,
             fixed_runtime_loads: loads,
