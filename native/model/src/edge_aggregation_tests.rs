@@ -179,3 +179,17 @@ fn a_module_belongs_to_a_namespace_of_the_set_and_a_module_of_no_part_does_not()
     assert!(!settings.in_namespace("zzz.q") && !settings.in_namespace("shopping.lib"));
     assert!(!shop().in_namespace("lib.m"));
 }
+
+/// The rule: an empty namespace holds every module that no part with a longer namespace holds (a Python package that
+/// the scan names without a prefix), in one part and in a joined system alike. A set without an empty namespace
+/// holds nothing beyond its own namespaces.
+#[test]
+fn an_empty_namespace_holds_every_module_and_only_an_empty_one_does() {
+    let single = shop().with_namespaces(vec![String::new()]);
+    let joined_with_empty = shop().with_namespaces(vec![String::new(), "lib".to_owned()]);
+    for settings in [&single, &joined_with_empty] {
+        assert!(settings.in_namespace("zzz.q") && settings.namespace_is_open());
+    }
+    assert!(joined_with_empty.in_namespace("lib.m"));
+    assert!(!joined().in_namespace("zzz.q") && !joined().namespace_is_open());
+}
