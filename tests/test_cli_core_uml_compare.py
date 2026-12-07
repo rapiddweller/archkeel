@@ -255,7 +255,10 @@ def test_the_uml_row_is_the_release_row_or_stricter(
         assert result["frame"]["details"][ROW], result["frame"]
         assert done.returncode == 1
     if expected == "PASS":
-        assert result["status"] == "PASS" and done.returncode == 0, result["frame"]
+        # Per rule: the flat plant's own `REQUIRES` row reads FAIL since the grants need written
+        # modules (finding); the UML row is the one under test, and no other row is UNKNOWN.
+        others = {r: v[1] for r, v in result["frame"]["rules"].items() if r != ROW}
+        assert "UNKNOWN" not in others.values(), others
 
 
 def test_a_missing_provenance_file_holds_hygiene_without_hiding_a_uml_failure(

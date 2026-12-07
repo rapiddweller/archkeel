@@ -354,7 +354,7 @@ def test_the_lookup_never_runs_a_binary_of_the_project_the_directory_or_the_path
     (crate / "native/core/Cargo.toml").write_text('[package]\nname = "archkeel-core"\n')
     places = (crate, crate / "_native", crate / "archkeel/_native", crate / "native/target/release")
     _plant(reference, *places, cwd, cwd / "_native", tools)
-    contract = crate / "architecture-contract.json"
+    contract = crate / ".archkeel.json"
     data = json.loads(contract.read_text())
     data["rules"] = []
     contract.write_text(json.dumps(data))
