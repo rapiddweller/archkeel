@@ -25,7 +25,7 @@ fn request(reply: &[u8]) -> Value {
         "contracts": {"architecture-contract.json": NO_RULES},
         "reply": {"hex": reply.iter().map(|b| format!("{b:02x}")).collect::<String>()},
         "sections": [], "namespace": "shop", "profile": golden_profile(),
-        "standard_library": [], "insides": [], "roots": [],
+        "standard_library": [], "insides": [], "roots": ["src"],
     })
 }
 

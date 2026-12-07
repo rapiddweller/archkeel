@@ -53,10 +53,8 @@ fn a_narrow_scan_scope_withholds_the_cycle_receipts_and_the_receipt_of_requires(
     assert_eq!(reason(&found, "MODULE-CYCLES"), receipt(outside));
     let domain = "a component domain lies outside the scan roots";
     assert_eq!(reason(&found, "REQUIRES"), receipt(domain));
-    assert_eq!(
-        found.0.get("LAYOUT").map(|(word, _)| word.as_str()),
-        Some("PASS")
-    );
+    // The layout rule reads the same coverage: a narrow scope no longer lets it pass on the components it saw.
+    assert_eq!(reason(&found, "LAYOUT"), receipt(domain));
 }
 
 #[test]
@@ -150,7 +148,12 @@ fn missing_scan_roots_do_not_hide_planning_or_ownership_holds() {
         contract["components"].as_array_mut().unwrap().push(planned);
     })
     .unwrap();
-    let model = Model::derive(&contract, &reply(unchanged).unwrap(), shop_settings()).unwrap();
+    let model = Model::derive(
+        &contract,
+        &reply(unchanged).unwrap(),
+        crate::tests::unrooted_settings(),
+    )
+    .unwrap();
     let results = crate::evaluate(&model, None);
     for id in ["REQUIRES", "COMPONENT-CYCLES", "MODULE-CYCLES"] {
         let holds = results

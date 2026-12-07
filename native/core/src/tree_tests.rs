@@ -70,7 +70,7 @@ fn request(leaf: Option<&[u8]>) -> Value {
         "baseline": null, "collector_argv": null,
         "contracts": {"architecture-contract.json": contract(leaf.is_some())},
         "reply": {"hex": hex_of(&golden_reply())}, "sections": [], "namespace": "shop",
-        "profile": golden_profile(), "standard_library": [], "insides": insides, "roots": [],
+        "profile": golden_profile(), "standard_library": [], "insides": insides, "roots": ["src"],
     })
 }
 
@@ -158,7 +158,8 @@ fn a_claim_outside_the_parent_holds_back_each_pass_of_the_tree() {
 fn engine(leaf: &[u8]) -> Engine {
     let mut engine = Engine::default();
     let settings = Settings::new("shop".to_owned(), golden_profile(), Vec::new())
-        .with_producer(Producer::Trusted);
+        .with_producer(Producer::Trusted)
+        .with_roots(vec!["src".to_owned()]);
     let _ = engine.answer(Request::Settings(settings));
     let mut input = crate::contract::ContractInput::root(contract(true).into_bytes());
     input.insides.push(crate::contract::InsideFile {

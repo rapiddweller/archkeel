@@ -11,8 +11,8 @@ use archkeel_model::{Cause, Incomplete, Part, Reason};
 use serde_json::{json, Value};
 
 use crate::direction_tests::{
-    both, not_complete, point, seen, set_rule, unchanged, unread, CONTRACT_PATH, LOCAL, PLAIN,
-    REMOTE, SOURCED,
+    both, not_complete, point, seen, seen_unrooted, set_rule, unchanged, unread, CONTRACT_PATH,
+    LOCAL, PLAIN, REMOTE, SOURCED,
 };
 
 /// A dynamic import limit of `source` with the type-only flag `flag` (`None`: no flag).
@@ -291,14 +291,14 @@ fn a_dynamic_import_does_not_reach_a_layer_order() {
 #[test]
 fn a_complete_requires_rule_names_its_scan_roots_and_fails_an_import_without_requires() {
     assert_eq!(
-        word(seen("REQUIRES", unchanged, unchanged, PLAIN)),
+        word(seen_unrooted("REQUIRES", unchanged, unchanged)),
         unknown(unread(Part::ScanRoots))
     );
     // `data` requires only `domain`: an import of `data.remote` from `data.local` stays inside
     // `data`, an import of `main` from `data.local` crosses to `app`.
     let inside = point(0, REMOTE.0, REMOTE.1, false);
     assert_eq!(
-        word(seen("REQUIRES", unchanged, inside, PLAIN)),
+        word(seen_unrooted("REQUIRES", unchanged, inside)),
         unknown(unread(Part::ScanRoots))
     );
     let crossing = point(
@@ -307,12 +307,12 @@ fn a_complete_requires_rule_names_its_scan_roots_and_fails_an_import_without_req
         crate::direction_tests::MAIN.1,
         true,
     );
-    let found = seen("REQUIRES", unchanged, crossing.clone(), PLAIN);
+    let found = seen_unrooted("REQUIRES", unchanged, crossing.clone());
     let edge = "shop.src.data.local_x2e_ts -> shop.src.main_x2e_ts".to_owned();
     assert_eq!(found, Some(("FAIL".to_owned(), None, vec![edge])));
     // A type-only import is out of a rule that leaves out type-only imports.
     let value_only = set_rule("REQUIRES", "include_type_checking", json!(false));
-    let found = seen("REQUIRES", value_only, crossing, PLAIN);
+    let found = seen_unrooted("REQUIRES", value_only, crossing);
     assert_eq!(word(found), unknown(unread(Part::ScanRoots)));
 }
 
@@ -332,20 +332,20 @@ fn through(ports: Value) -> impl FnOnce(&mut Value) + Clone {
 fn a_through_port_narrows_a_requires_entry() {
     // `data.*` import `domain.repository`.
     let port = through(json!(["shop.src.domain.repository_x2e_ts"]));
-    let found = seen("REQUIRES", port, unchanged, PLAIN);
+    let found = seen_unrooted("REQUIRES", port, unchanged);
     assert_eq!(word(found), unknown(unread(Part::ScanRoots)));
     // A package port covers each module below it.
     let package = through(json!(["shop.src.domain"]));
-    let found = seen("REQUIRES", package, unchanged, PLAIN);
+    let found = seen_unrooted("REQUIRES", package, unchanged);
     assert_eq!(word(found), unknown(unread(Part::ScanRoots)));
     let other = through(json!(["shop.src.domain.order_x2e_ts"]));
-    let found = seen("REQUIRES", other, unchanged, PLAIN).map(|(w, _, ids)| (w, ids.len()));
+    let found = seen_unrooted("REQUIRES", other, unchanged).map(|(w, _, ids)| (w, ids.len()));
     assert_eq!(found, Some(("FAIL".to_owned(), 2)));
     // With the symbol feature the profile judges a symbol port (`evaluate.py:1061`): the port
     // names `order`, so both imports of `repository` fail.
     let symbol = through(json!(["shop.src.domain.order_x2e_ts:Order"]));
     let found =
-        seen("REQUIRES", symbol.clone(), unchanged, PLAIN).map(|(w, _, ids)| (w, ids.len()));
+        seen_unrooted("REQUIRES", symbol.clone(), unchanged).map(|(w, _, ids)| (w, ids.len()));
     assert_eq!(found, Some(("FAIL".to_owned(), 2)));
     // Without it the import is left out: no row, and the profile limit names the entry.
     let without = |r: &mut Value| {
@@ -353,7 +353,7 @@ fn a_through_port_narrows_a_requires_entry() {
             features.retain(|feature| feature != "script-globals-v1");
         }
     };
-    let found = seen("REQUIRES", symbol, without, PLAIN);
+    let found = seen_unrooted("REQUIRES", symbol, without);
     let limit = not_complete(Cause::ProfileLimit("COMP-DATA".to_owned()));
     assert_eq!(found, Some(("UNKNOWN".to_owned(), limit, Vec::new())));
 }
@@ -368,12 +368,7 @@ fn a_dynamic_import_of_an_owned_module_holds_complete_requires_back() {
     );
     assert_eq!(word(found), unknown(not_complete(Cause::DynamicImport)));
     let value_only = set_rule("REQUIRES", "include_type_checking", json!(false));
-    let found = seen(
-        "REQUIRES",
-        value_only,
-        dynamic(DOMAIN_INDEX, Some(true)),
-        PLAIN,
-    );
+    let found = seen_unrooted("REQUIRES", value_only, dynamic(DOMAIN_INDEX, Some(true)));
     assert_eq!(word(found), unknown(unread(Part::ScanRoots)));
 }
 

@@ -103,7 +103,7 @@ fn a_kind_whose_receipt_the_model_does_not_know_gets_no_proof() {
     let (Some(own), Some(reply)) = (contract(unchanged), reply(unchanged)) else {
         return assert_eq!("the inputs load", "");
     };
-    let Ok(model) = Model::derive(&own, &reply, shop_settings()) else {
+    let Ok(model) = Model::derive(&own, &reply, crate::tests::unrooted_settings()) else {
         return assert_eq!("the model derives", "");
     };
     for rule in own.rules() {
@@ -113,16 +113,18 @@ fn a_kind_whose_receipt_the_model_does_not_know_gets_no_proof() {
             .next();
         use archkeel_contract::RuleKind as K;
         let expected = match kind {
+            // Every kind that ranges over the model reads the scan roots: `needs_scan_coverage` (AD-380, AD-384,
+            // and the coverage of every kind). The receipt of the kind itself would come first.
             K::CompleteAssignment
             | K::RootLayout
             | K::ExternalDependencyScope
             | K::CompleteExternalScope
             | K::ForbiddenDependency
-            | K::SiblingIsolation => None,
-            // S5 and S7: these receipts read the scan roots (AD-380, AD-384).
-            K::CompleteRequires | K::NoComponentCycles => Some(Reason::Unsupported(
-                Unsupported::ScopeProof(archkeel_model::Part::ScanRoots),
-            )),
+            | K::SiblingIsolation
+            | K::CompleteRequires
+            | K::NoComponentCycles => Some(Reason::Unsupported(Unsupported::ScopeProof(
+                archkeel_model::Part::ScanRoots,
+            ))),
             other => Some(Reason::Unsupported(Unsupported::Rule(other))),
         };
         assert_eq!(reason, expected);

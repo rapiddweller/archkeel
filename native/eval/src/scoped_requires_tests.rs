@@ -14,7 +14,6 @@ use serde_json::{json, Value};
 
 use crate::direction_tests::{both, unchanged, MAIN};
 use crate::gap_scope_tests::{failed, gap, rooted, run, word, Run, INDEX, LOCAL, ORDER, PAGE};
-use crate::tests::shop_settings;
 
 /// The reply as the reply of the runtime that can carry the proof.
 fn proving(reply: &mut Value) {
@@ -160,7 +159,9 @@ fn incomplete_publication_and_undecided_permission_both_hold_requires() {
             }
         })
         .expect("complete contract");
-        let model = archkeel_model::Model::derive(&contract, &reply, shop_settings()).unwrap();
+        let model =
+            archkeel_model::Model::derive(&contract, &reply, crate::tests::unrooted_settings())
+                .unwrap();
         let outcomes = crate::evaluate(&model, None);
         let requires = outcomes
             .iter()
@@ -226,7 +227,7 @@ fn a_coverage_gap_follows_the_runtime_too() {
 fn a_kept_gap_without_the_scan_roots_comes_before_the_missing_receipt() {
     // No roots: the receipt of the rule is missing (`Part::ScanRoots`). The gap is a fact for
     // this runtime, and a fact comes before a part.
-    let unrooted: Settings = shop_settings();
+    let unrooted: Settings = crate::tests::unrooted_settings();
     let found = run(unchanged, gap(PAGE, MAIN.0), unrooted.clone()).unwrap_or_else(failed);
     assert!(kept(&found, 1), "{:?}", requires(&found));
     let clean = run(unchanged, unchanged, unrooted).unwrap_or_else(failed);
@@ -234,5 +235,6 @@ fn a_kept_gap_without_the_scan_roots_comes_before_the_missing_receipt() {
         Part::ScanRoots,
     )));
     assert_eq!(requires(&clean), ("UNKNOWN".to_owned(), missing));
-    assert_eq!(word(&clean, "ASSIGNMENT"), "PASS");
+    // Without roots no rule states its coverage: the assignment rule is UNKNOWN too, never PASS.
+    assert_eq!(word(&clean, "ASSIGNMENT"), "UNKNOWN");
 }

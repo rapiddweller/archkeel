@@ -247,8 +247,10 @@ fn a_module_outside_the_rule_source_is_not_counted() {
         unchanged,
     );
     assert!(names(&outcomes, "ASSIGNMENT").is_empty());
+    // The package `shop.src.store` holds no module under the scan roots: the component has no evidence, so the
+    // rule is UNKNOWN (the coverage of every kind), not PASS.
     assert!(
-        decision(&outcomes, "ASSIGNMENT").is_some_and(|d| matches!(d.verdict(), Verdict::Pass(_)))
+        decision(&outcomes, "ASSIGNMENT").is_some_and(|d| matches!(d.verdict(), Verdict::Unknown))
     );
 }
 
@@ -393,7 +395,7 @@ fn a_cycle_rule_without_the_scan_roots_names_them() {
         fail("the H-typescript contract and reply load");
         return;
     };
-    let Ok(model) = Model::derive(&contract, &reply, shop_settings()) else {
+    let Ok(model) = Model::derive(&contract, &reply, crate::tests::unrooted_settings()) else {
         fail("the model derives");
         return;
     };
@@ -479,8 +481,16 @@ fn fail(message: &str) {
     assert_eq!(message, "", "the test setup failed");
 }
 
-/// The settings that the shell sends for H-typescript: its namespace, and no standard library.
+/// The settings that the shell sends for H-typescript: its namespace, its scan root, and no standard library.
+/// The scan roots are part of the settings: without them no rule can state its coverage.
 pub(crate) fn shop_settings() -> Settings {
+    Settings::new("shop".to_owned(), shop_profile(), Vec::new())
+        .with_producer(Producer::Trusted)
+        .with_roots(vec!["src".to_owned()])
+}
+
+/// The settings of a run whose shell sent no scan roots: no rule can state its coverage.
+pub(crate) fn unrooted_settings() -> Settings {
     Settings::new("shop".to_owned(), shop_profile(), Vec::new()).with_producer(Producer::Trusted)
 }
 
