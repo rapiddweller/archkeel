@@ -95,5 +95,9 @@ ran on fallback settings, so its facts are not those of the project; each error 
 measured input is taken from the bytes that the compiler host read, in the same read (a file that changes after the read
 cannot pair new bytes with an old text). (3) The public surface of an overloaded function is its overload signatures; the
 implementation signature is not published. (4) An alias of an overload set names the first overload and a gap
-`alias_overloads_not_carried` says that the others are not carried. (5) A compiler that Node finds through `NODE_PATH` is
-not part of the snapshot key (the provider runs with a cleared environment, so it never finds one that way): not a gap.
+`alias_overloads_not_carried` says that the others are not carried. (5) The compiler is a `node_modules/typescript` of the folder of the tsconfig or of a folder above it, the same folders
+that the snapshot key reads. A compiler that only a global folder of Node holds (`NODE_PATH`, `~/.node_modules`) is refused
+with the gap `typescript_not_found`, because the key could not see it change. (6) A tsconfig that cannot be read is the gap
+`tsconfig_unreadable` and the provider reports no run. Limits: the tsconfig and the files that it `extends` are not
+digested inputs of the snapshot (the digest of the tsconfig is evidence only); the default name `tsconfig.json` stands in
+`native/collect/src/config.rs` and in `core_explorer_identity.py`.

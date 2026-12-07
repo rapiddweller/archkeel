@@ -430,8 +430,8 @@ def _unknowns(
         condition, params = condition + " AND kind=?", (kind,)
 
     stated = _scan_premise(db)
-    # A snapshot without a frame says so by name: an empty text would read as 'no premise'.
-    premise = _untrusted(stated) if stated is not None else {"state": "no_frame"}
+    # One shape with and without a frame: `frame` says whether an empty text is a stated premise.
+    premise = {**_untrusted(stated or ""), "frame": stated is not None}
 
     def shape(items: list[Row]) -> Row:
         return {

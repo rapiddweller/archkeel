@@ -35,13 +35,17 @@ def _ask(db: sqlite3.Connection) -> dict:
 def test_the_unknowns_answer_carries_the_premise_of_the_frame() -> None:
     answer = _ask(_snapshot(frame={"premise": "typescript_not_found: no compiler"}))
     assert answer["scope_premise"]["text"] == "typescript_not_found: no compiler"
+    assert answer["scope_premise"]["frame"] is True
     assert len(answer["items"]) == 1
 
 
 def test_the_unknowns_answer_of_a_snapshot_without_a_frame_still_answers_and_says_so() -> None:
     answer = _ask(_snapshot(frame=None))
     assert len(answer["items"]) == 1  # the recorded unknowns are still given
-    assert answer["scope_premise"] == {"state": "no_frame"}
+    premise = answer["scope_premise"]
+    assert premise["text"] == "" and premise["frame"] is False
+    # The same keys as with a frame: a consumer reads `text` in both cases.
+    assert premise.keys() == _ask(_snapshot(frame={"premise": "x"}))["scope_premise"].keys()
 
 
 def test_a_frame_without_a_premise_is_an_empty_premise_not_a_missing_frame() -> None:

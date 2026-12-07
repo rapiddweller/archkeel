@@ -38,16 +38,22 @@ def provide(
     files: dict[str, str],
     *,
     toolchain: bool = True,
-    tsconfig: str = TSCONFIG,
+    tsconfig: str | None = TSCONFIG,
+    node_path: str = "",
     preload: Path | None = None,
 ) -> dict:
     """Write a project, run the provider on it, and return its document."""
-    (project / "tsconfig.json").write_text(tsconfig, encoding="utf-8")
+    if tsconfig is not None:
+        (project / "tsconfig.json").write_text(tsconfig, encoding="utf-8")
     for name, text in files.items():
         (project / "src" / name).parent.mkdir(parents=True, exist_ok=True)
         (project / "src" / name).write_bytes(text.encode("utf-8"))
-    # A temporary project has no node_modules: its compiler is reached through NODE_PATH here.
-    environment = {**os.environ, "NODE_PATH": str(COMPILER) if toolchain else ""}
+    # The compiler of a project stands in its `node_modules`: the tests link the one of the repo.
+    modules = project / "node_modules"
+    if toolchain and not modules.exists():
+        modules.mkdir()
+        (modules / "typescript").symlink_to(COMPILER / "typescript")
+    environment = {**os.environ, "NODE_PATH": node_path}
     done = subprocess.run(
         [
             "node", *(["--require", str(preload)] if preload else []), str(PROVIDER),
@@ -241,3 +247,20 @@ fs.readFileSync = function (file, ...rest) {
     (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == "src/a.ts"]
     assert target.read_text(encoding="utf-8") != original  # the file did change during the run
     assert digest == hashlib.sha256(original.encode()).hexdigest()
+
+
+def test_a_missing_tsconfig_is_tsconfig_unreadable_and_not_a_failed_run(tmp_path: Path) -> None:
+    document = provide(tmp_path, {"a.ts": "export const a = 1;\n"}, tsconfig=None)
+    assert [gap["cause"] for gap in document["gaps"]] == ["tsconfig_unreadable"], document["gaps"]
+    assert document["symbols"] == []
+
+
+def test_a_compiler_that_only_a_global_folder_holds_is_not_the_compiler_of_the_project(
+    tmp_path: Path,
+) -> None:
+    # `NODE_PATH` is a global search folder of Node: the snapshot key never sees what it holds.
+    document = provide(
+        tmp_path, {"a.ts": "export const a = 1;\n"}, toolchain=False, node_path=str(COMPILER)
+    )
+    assert [gap["cause"] for gap in document["gaps"]] == ["typescript_not_found"]
+    assert document["symbols"] == []

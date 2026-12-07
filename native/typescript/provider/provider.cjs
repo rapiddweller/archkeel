@@ -37,17 +37,37 @@ const gap = (cause, reason, at) => out.gaps.push({ cause, reason, ...(at ? { at 
 
 if (!tsconfigPath || !root) { gap("usage", "node provider.cjs --tsconfig <path> --root <dir>"); finish(2); }
 
+// The compiler is the one of the project: a `node_modules/typescript` of the folder of the tsconfig
+// or of a folder above it. Node also searches global folders; a compiler found only there is not
+// part of the snapshot key (`core_explorer_identity.py`), so it is refused (AD-3420).
+const compilerOf = (folder) => {
+  const found = createRequire(path.join(folder, "noop.js")).resolve("typescript/package.json");
+  for (let dir = folder; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, "node_modules", "typescript", "package.json");
+    if (fs.existsSync(candidate) && fs.realpathSync(candidate) === found) return found;
+    if (path.dirname(dir) === dir) throw new Error("global");
+  }
+};
 let ts;
 try {
-  ts = createRequire(path.join(path.dirname(tsconfigPath), "noop.js"))("typescript");
+  const folder = path.dirname(tsconfigPath);
+  compilerOf(folder);
+  ts = createRequire(path.join(folder, "noop.js"))("typescript");
 } catch (error) {
-  gap("typescript_not_found", `the project has no typescript package reachable from ${path.dirname(tsconfigPath)}`);
+  gap("typescript_not_found", `the project has no typescript package in a node_modules folder at or above ${path.dirname(tsconfigPath)}`);
+  finish(0);
+}
+let tsconfigBytes;
+try {
+  tsconfigBytes = fs.readFileSync(tsconfigPath);
+} catch (error) {
+  gap("tsconfig_unreadable", `${path.relative(root, tsconfigPath)}: ${error.code || error.message}`);
   finish(0);
 }
 out.provider = {
   typescript: ts.version, node: process.version,
   script_sha256: sha256(fs.readFileSync(__filename)),
-  tsconfig: path.relative(root, tsconfigPath), tsconfig_sha256: sha256(fs.readFileSync(tsconfigPath)),
+  tsconfig: path.relative(root, tsconfigPath), tsconfig_sha256: sha256(tsconfigBytes),
 };
 
 const config = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
