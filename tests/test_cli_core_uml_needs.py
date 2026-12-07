@@ -25,7 +25,7 @@ from core_support import run
 from archkeel.cli import core_only
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-ROW = "UML-TARGET-a2e40c5592b1b06a"
+UML = "UML-TARGET-"
 # Fixtures of the three source languages of the core. H-typescript has a UML target of its own.
 NAMES = [
     "H-typescript",
@@ -48,11 +48,18 @@ def _commit(root: Path, message: str) -> None:
         subprocess.run([*GIT, *command], cwd=root, check=True, capture_output=True)
 
 
+def _contracts(root: Path) -> list[Path]:
+    """The root document and the mounted documents: a marker-6 tree or a flat contract."""
+    if (root / ".archkeel.json").is_file():
+        return [root / ".archkeel.json"]
+    return [root / "architecture-contract.json", *sorted((root / "contracts").glob("*.json"))]
+
+
 def _copy(tmp_path: Path, name: str) -> Path:
     """A clean repository of the fixture without a UML target in any of its contracts."""
     root = tmp_path / name
     shutil.copytree(FIXTURES / name, root)
-    for path in [root / "architecture-contract.json", *sorted((root / "contracts").glob("*.json"))]:
+    for path in _contracts(root):
         contract = json.loads(path.read_text(encoding="utf-8"))
         declarations = contract.get("declarations", {})
         declarations.pop("uml", None)
@@ -67,15 +74,20 @@ def _copy(tmp_path: Path, name: str) -> Path:
 def _declare(root: Path) -> None:
     """Add a UML target with one module entity: the run now has the need of the UML target."""
     scan = tomllib.loads((root / "archkeel.toml").read_text(encoding="utf-8"))["scan"]
-    path = root / "architecture-contract.json"
+    path = _contracts(root)[0]
     contract = json.loads(path.read_text(encoding="utf-8"))
+    provenance = (
+        contract["components"][0]["provenance"]
+        if "components" in contract
+        else contract["rules"][0]["provenance"]
+    )
     module = {
         "id": "m",
         "kind": "module",
         "qualified_name": f"{scan['namespace']}.nothing",
         "language": scan.get("language", "python"),
         "presence": "planned",
-        "provenance": contract["components"][0]["provenance"],
+        "provenance": provenance,
         "responsibilities": ["Hold it."],
     }
     uml = {"schema_version": "1.1.0", "entities": [module], "relationships": [], "scopes": []}
@@ -97,7 +109,7 @@ def _without_target(value: Any) -> Any:
         return {
             key: _without_target(item)
             for key, item in value.items()
-            if ROW not in key and "declarations/uml" not in key and key != "git_head"
+            if UML not in key and "declarations/uml" not in key and key != "git_head"
         }
     return value
 
@@ -113,17 +125,17 @@ def _audit_rows(frame: dict[str, Any]) -> list[dict[str, Any]]:
 def test_a_uml_target_adds_its_row_and_changes_nothing_else(tmp_path: Path, name: str) -> None:
     root = _copy(tmp_path, name)
     plain = _frame(root)
-    assert ROW not in plain["rules"]
+    assert not [rule for rule in plain["rules"] if rule.startswith(UML)]
     _declare(root)
     needed = _frame(root)
-    assert ROW in needed["rules"]
+    [row] = [rule for rule in needed["rules"] if rule.startswith(UML)]
     for frame in (plain, needed):
         for owned in ("contract_digest", "status"):
             frame.pop(owned)
         frame["self_test"]["collect"].pop("contract_files")
     needed_rows = _audit_rows(needed)
-    [uml] = [row for row in needed_rows if row["rule"] == ROW]
+    [uml] = [item for item in needed_rows if item["rule"] == row]
     assert uml["uml"]["kind"] == "undecided_assessments"
     # One new row can move all the following rows across page boundaries.
-    assert [row for row in needed_rows if row["rule"] != ROW] == _audit_rows(plain)
+    assert [item for item in needed_rows if item["rule"] != row] == _audit_rows(plain)
     assert _without_target(needed) == _without_target(plain)
