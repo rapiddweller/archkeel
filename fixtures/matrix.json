@@ -31,7 +31,7 @@
     "E-runtime": {
       "language": "python",
       "runs": [
-      {"name": "E-runtime", "showcase": false, "verification": false, "verification_reason": "Runtime example without a contract rule or verdict expectation.", "root": "E-runtime", "command": "report", "contract": ["docs/architecture/architecture-contract.json"]}
+      {"name": "E-runtime", "showcase": false, "verification": false, "verification_reason": "Runtime example without a contract rule or verdict expectation.", "root": "E-runtime", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "F-architecture": {
@@ -46,7 +46,7 @@
     "F-typescript-story": {
       "language": "typescript",
       "runs": [
-      {"name": "F-typescript-story", "showcase": false, "verification": false, "verification_reason": "Collector import example without a CLI verdict expectation.", "root": "F-typescript-story", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "F-typescript-story", "showcase": false, "verification": false, "verification_reason": "Collector import example without a CLI verdict expectation.", "root": "F-typescript-story", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "G-dart": {
