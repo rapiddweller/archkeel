@@ -34,7 +34,10 @@ STATIC = [
 def test_a_release_window_keeps_the_check_profile_gap(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
-    """The compiler analysis receipt proves the window. The check profile has no matching window receipt."""
+    """The compiler analysis receipt proves the window.
+
+    The check profile has no matching window receipt.
+    """
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
