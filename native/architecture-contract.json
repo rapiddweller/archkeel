@@ -2549,6 +2549,7 @@
       "packages": [
         "native.archkeel_core.base",
         "native.archkeel_core.check",
+        "native.archkeel_core.contract_edit",
         "native.archkeel_core.contract_operation",
         "native.archkeel_core.contract_result",
         "native.archkeel_core.refusal",

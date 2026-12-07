@@ -143,9 +143,9 @@ The edit `init_contract` (`id`, `responsibilities`) creates the root `.archkeel.
 
 ## The Core read takes the revision from the tree it assembled
 
-`archkeel_contract::tree_revision` is the one source of the document revision for a Core read (decision of the architect). The Core assembles the tree once and asks this function for the revision of THAT tree, so the documents and the revision of one answer describe one snapshot. The component `COMP-NATIVE-CONTRACT` publishes it for `core-requests`. The read takes the advisory lock where the store has one (Unix) and runs unguarded where it has none (writes are unsupported there): the lock is an optional guard of one code path, not a second assembly path. Writes keep the exclusive lock.
+`archkeel_contract::tree_revision` is the one source of the document revision for a Core read (decision of the architect). The Core assembles the tree once and asks this function for the revision of THAT tree, so the documents and the revision of one answer describe one snapshot. The component `COMP-NATIVE-CONTRACT` publishes it for `COMP-NATIVE-CORE-REQUESTS`, the component of `contract_operation.rs` and of `contract_edit.rs` (the `contract edit` request handler). The read takes the advisory lock where the store has one (Unix) and runs unguarded where it has none (writes are unsupported there): the lock is an optional guard of one code path, not a second assembly path. Writes keep the exclusive lock. **Limit on a platform without the lock (non-Unix):** the layout file is read a second time, after the assembly, and nothing excludes a hand edit during the read; the revision of that answer can then differ from its documents. A write needs the lock, so this limit touches a read only.
 
-### The published symbols of the writer (architect decision; each has a production consumer in `core`)
+### The published symbols of the writer (architect decision; each has a production consumer in `COMP-NATIVE-CORE-REQUESTS`)
 
 | Symbol | Consumer |
 |---|---|
