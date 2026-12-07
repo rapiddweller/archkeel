@@ -199,11 +199,14 @@ def _stale(db: sqlite3.Connection, repo: Path, paths: set[str], head: object) ->
     # A file that the snapshot does not hold is added when it is new since the commit of the
     # measurement. An older file may be a test source that the scan left out.
     known = tracked_at(repo, head) if isinstance(head, str) else set()
-    folders = {str(Path(path).parent): Path(path).suffix for path in paths}
+    # A new file of a scanned language below a scanned top folder counts, also in a new folder:
+    # a new crate adds a component that the snapshot does not know.
+    tops = {Path(path).parts[0] for path in paths}
+    suffixes = {Path(path).suffix for path in paths}
     added = sorted(
         file.as_posix()
         for file in tracked_and_unignored(repo, pathspec=("--", ".")) - known
-        if file.as_posix() not in paths and folders.get(str(file.parent)) == file.suffix
+        if file.as_posix() not in paths and file.parts[0] in tops and file.suffix in suffixes
     )
     if added:
         raise SnapshotRefused(

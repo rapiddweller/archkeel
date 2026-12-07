@@ -328,6 +328,26 @@ def test_a_source_file_added_after_the_snapshot_is_refused_by_name(tmp_path: Pat
         derive(path, repo)
 
 
+def test_a_source_file_in_a_new_folder_after_the_snapshot_is_refused_by_name(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path / "repo")
+    path = _snapshot(repo, [], [])
+    (repo / "native/newcrate/src").mkdir(parents=True)
+    (repo / "native/newcrate/src/lib.rs").write_text("pub fn late() {}\n")
+    with pytest.raises(SnapshotRefused, match="source files are not in it.*newcrate"):
+        derive(path, repo)
+
+
+def test_a_new_file_of_another_language_or_outside_the_scan_is_no_addition(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    path = _snapshot(repo, [], [])
+    (repo / "native/core/notes.md").write_text("notes\n")
+    (repo / "docs").mkdir()
+    (repo / "docs/new.rs").write_text("// outside the scanned folder\n")
+    assert derive(path, repo).components == ["core", "eval", "orphan"]
+
+
 def test_an_unreadable_or_incomplete_snapshot_is_refused_by_name(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
     empty = tmp_path / "empty.sqlite3"
