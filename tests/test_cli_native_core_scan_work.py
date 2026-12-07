@@ -71,6 +71,7 @@ def project(root: Path, files: int, depth: int, language: str = "typescript") ->
         # The TypeScript nodes of the fixture name TypeScript modules: a Rust crate has none.
         for node in (root / "src").glob("*/.archkeel.json"):
             node.unlink()
+        contract.pop("requires", None)
         contract["rules"] = [
             rule
             for rule in contract["rules"]
@@ -118,6 +119,15 @@ def project(root: Path, files: int, depth: int, language: str = "typescript") ->
         "root": str(canonical(root)),
         "config": "archkeel.toml",
     }
+
+
+def generate_lock(root: Path) -> None:
+    """No lock file: no facts, so a Rust run reads UNKNOWN. Cargo never writes one into a scan."""
+    subprocess.run(
+        ["cargo", "generate-lockfile", "--offline", "--manifest-path", str(root / "Cargo.toml")],
+        check=False,
+        capture_output=True,
+    )
 
 
 def measured_scan(

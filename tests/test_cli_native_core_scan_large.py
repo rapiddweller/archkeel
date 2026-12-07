@@ -1,7 +1,17 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-420: large ordinary source is not deep source, and repeated reads retain one input."""
+"""AD-420: large ordinary source is not deep source, and repeated reads retain one input.
+
+The frame of a linked scan was once compared with the frame of the same collector reply through
+the `check` request of a standalone collector binary. That binary is gone (commit 0be594a8c, one
+native executable): the test keeps the part that still holds: the core gives a decided frame for
+large honest source and refuses by name only above the operator work limit. The refusal of a
+forged or unverified collector reply is tested in `native/core/src/check_tests.rs`
+(`an_unverified_reply_cannot_prove_a_violation`,
+`a_reply_of_another_adapter_with_the_digest_of_this_build_is_not_verified`,
+`a_request_that_states_trust_is_refused`).
+"""
 
 from __future__ import annotations
 
@@ -11,11 +21,25 @@ import time
 from pathlib import Path
 
 import pytest
-from core_support import EMPTY_GRAPH, ROOT, SUFFIX
-from test_cli_native_core_scan_work import input_measurement, measured_scan, project
+from core_support import EMPTY_GRAPH, ROOT
+from test_cli_native_core_scan_work import (
+    generate_lock,
+    input_measurement,
+    measured_scan,
+    project,
+)
 
 from archkeel.cli import native_scan
-from archkeel.cli.core_json import CoreError
+
+
+def assert_refusal(done: subprocess.CompletedProcess[bytes], kind: str, reason: str) -> None:
+    """A refusal is a frame without a verdict: outcome `refused`, its kind and reason, exit 3."""
+    assert done.returncode == 3, done.stderr
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["outcome"] == "refused", frame
+    assert frame["refusal_kind"] == kind, frame
+    assert reason in frame["reason"], frame
+    assert "rules" not in frame and "status" not in frame, frame
 
 
 @pytest.mark.parametrize("shape", ["addition", "casts"])
@@ -27,9 +51,7 @@ def test_a_flat_rust_expression_refuses_without_aborting(
     expression = "1+" * 2_000_000 + "1" if shape == "addition" else "1" + " as u8" * 600_000
     (root / "src/deep0.rs").write_text(f"pub fn value() -> u8 {{ {expression} }}")
     done, peak = measured_scan(release_core, request)
-    assert done.returncode == 2, done.stderr
-    assert done.stdout == b""
-    assert b"parse_work_limit" in done.stderr and b"Rust operator-work units" in done.stderr
+    assert_refusal(done, "parse_work_limit", "Rust operator-work units")
     assert peak is None or peak < 1 << 30
 
 
@@ -74,9 +96,7 @@ def test_two_hundred_thousand_tiny_files_hit_the_survey_budget(
         for number in range(1000):
             (directory / f"file{number:04}.ts").touch()
     done, peak = measured_scan(release_core, request)
-    frame = json.loads(done.stdout)["frame"]
-    assert frame["status"] == "UNKNOWN"
-    assert "more than 100000 entries" in json.dumps(frame["gaps"])
+    assert_refusal(done, "unsupported", "more than 100000 entries")
     assert peak is None or peak < 1 << 30
 
 
@@ -92,10 +112,8 @@ OPERATOR_WORK_REFUSED = {
 
 
 def assert_refused_by_operator_work(core: Path, request: dict) -> None:
-    with pytest.raises(CoreError) as refused:
-        native_scan.exchange(str(core), "scan", json.dumps(request).encode())
-    text = str(refused.value)
-    assert "parse_work_limit" in text and "8192 active Rust operator-work units" in text, text
+    done, _ = measured_scan(core, request)
+    assert_refusal(done, "parse_work_limit", "8192 active Rust operator-work units")
 
 
 def complete_contract(root: Path) -> None:
@@ -149,103 +167,11 @@ def honest_source(language: str, shape: str, size: int) -> str:
     return text + " " * (size - len(text))
 
 
-def assert_unguarded_frame(built: Path, core: Path, frame: dict) -> None:
-    """Check the linked scan fields and compare the rest with the byte-reply frame."""
-    plain = unguarded_frame(built, core, frame)
-    # AD-540: linked collectors state a premise, but the wire reply carries none.
-    premise = frame.pop("premise")
-    assert isinstance(premise, str) and premise, premise
-    assert frame["self_test"].pop("collect")["request"]["resolver"]["language"] in {
-        "typescript",
-        "rust",
-    }
-    # AD-466: the byte-reply harness cannot pass without provenance.
-    frame.pop("status")
-    # AD-1770 and AD-1800 add rules for linked scans only.
-    for rule, kind in (
-        ("FIXED-RUNTIME-LOAD", "fixed_runtime_load"),
-        ("WINDOWS-ACCEPTED", "windows_accepted"),
-    ):
-        assert frame["rules"].pop(rule) == [kind, "PASS"]
-        assert frame["explain"]["rules"].pop(rule) == {
-            "kind": kind,
-            "direction": "none",
-            "source": [],
-            "target": [],
-        }
-    assert frame["rule_rationales"].pop("FIXED-RUNTIME-LOAD") == (
-        "A plain import makes the dependency explicit."
-    )
-    assert frame.pop("windows") == {"WINDOWS-ACCEPTED": []}
-    assert frame.pop("window_inventory") == {"WINDOWS-ACCEPTED": {"complete": True, "count": 0}}
-    receipts = frame.pop("scope_holds")
-    assert set(receipts) == {"WINDOWS-ACCEPTED"}
-    receipt = receipts["WINDOWS-ACCEPTED"]
-    assert receipt["complete"] is True and receipt["count"] == len(receipt["holds"])
-    assert frame == plain
-
-
-def unguarded_frame(built: Path, core: Path, frame: dict) -> dict:
-    """The frame of the same reply through the `check` request of the harness build (#1095)."""
-    request = frame["self_test"]["collect"]["request"]
-    language = request["resolver"]["language"]
-    reply = subprocess.run(
-        [str(built / f"archkeel-{language}-collector{SUFFIX}")],
-        input=json.dumps(request).encode(),
-        capture_output=True,
-        check=True,
-        timeout=600,
-    ).stdout
-    root = Path(request["snapshot"]["root"])
-    payload = {
-        "protocol": "archkeel-core-check-2",
-        "contract": {
-            "path": "architecture-contract.json",
-            "hex": (root / "architecture-contract.json").read_bytes().hex(),
-        },
-        "insides": [],
-        "reply": {"hex": reply.hex()},
-        "roots": request["scope"]["roots"],
-        "namespace": request["scope"]["namespace"],
-        "base": None,
-    }
-    stdout, _ = native_scan.exchange(str(core), "check", json.dumps(payload).encode())
-    plain = json.loads(stdout)
-    # The harness core says so in its engine; the code digest is the one of the release core.
-    assert plain["engine"] == frame["engine"] + "+harness"
-    plain["engine"] = frame["engine"]
-    # AD-466: a check request reads no provenance document. It names that gap and never passes.
-    hygiene = plain["unsupported"]["rules"].pop("hygiene:request")
-    assert hygiene.startswith("unsupported: the contract hygiene of the request"), hygiene
-    # AD-546: the list of gaps with their kinds names the same row once more.
-    row = plain["gaps"].pop()
-    assert (row["kind"], row["subject"]) == ("contract_hygiene_not_read", "hygiene:request")
-    assert row["reason"] == hygiene and plain["gaps"] == []
-    # AD-484: the part `explain` names the same cause once more, without a gap.
-    assert plain["explain"]["holds"]["rules"].pop("hygiene:request")["kind"] == "other"
-    assert plain["explain"].pop("audit") == {
-        "pages": [
-            [
-                {
-                    "rule": "hygiene:request",
-                    "blocker": hygiene,
-                    "first_action": "Resolve the named blocker and run the scan again.",
-                }
-            ]
-        ],
-        "total": 1,
-    }
-    assert plain.pop("status") != "PASS"
-    return plain
-
-
 @pytest.mark.parametrize("size", [100_000, 1_000_000, (4 << 20) - 1])
 @pytest.mark.parametrize("shape", ["functions", "table"])
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-def test_large_honest_source_has_the_unguarded_frame(
-    built: Path,
+def test_large_honest_source_keeps_a_decided_frame(
     release_core: Path,
-    harness_core: Path,
     tmp_path: Path,
     language: str,
     shape: str,
@@ -257,17 +183,18 @@ def test_large_honest_source_has_the_unguarded_frame(
     path = root / ("src/large.ts" if language == "typescript" else "src/lib.rs")
     path.write_text(honest_source(language, shape, size))
     assert path.stat().st_size == size
+    if language == "rust":
+        generate_lock(root)
     if (language, shape, size) in OPERATOR_WORK_REFUSED:
         return assert_refused_by_operator_work(release_core, request)
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
     frame = json.loads(stdout)["frame"]
     assert code == 0, frame["unsupported"]
     assert frame["rules"]["LARGE-COMPLETE"][1] == "PASS"
-    assert_unguarded_frame(built, harness_core, frame)
 
 
 def test_repeated_package_reads_do_not_refuse_a_small_distinct_project(
-    built: Path, release_core: Path, harness_core: Path, tmp_path: Path
+    release_core: Path, tmp_path: Path
 ) -> None:
     root = tmp_path / "project"
     request = project(root, 0, 0)
@@ -295,7 +222,6 @@ def test_repeated_package_reads_do_not_refuse_a_small_distinct_project(
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
     frame = json.loads(stdout)["frame"]
     assert code == 0, frame["unsupported"]
-    assert_unguarded_frame(built, harness_core, frame)
 
 
 def test_ad420_states_linear_units_distinct_input_and_the_way_back() -> None:
@@ -348,10 +274,8 @@ def chain_source(language: str, shape: str, count: int) -> str:
         ("methods", 2000),
     ],
 )
-def test_flat_chains_keep_the_unguarded_frame(
-    built: Path,
+def test_flat_chains_keep_a_decided_frame(
     release_core: Path,
-    harness_core: Path,
     tmp_path: Path,
     language: str,
     shape: str,
@@ -367,7 +291,6 @@ def test_flat_chains_keep_the_unguarded_frame(
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
     frame = json.loads(stdout)["frame"]
     assert code == 0, frame["unsupported"]
-    assert_unguarded_frame(built, harness_core, frame)
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
@@ -382,8 +305,7 @@ def test_six_hundred_brackets_still_refuse_without_a_frame(
         check=False,
         timeout=60,
     )
-    assert done.returncode == 2 and done.stdout == b"", done.stderr
-    assert b"parse_work_limit" in done.stderr
+    assert_refusal(done, "parse_work_limit", "nesting levels")
 
 
 @pytest.mark.parametrize("links", [20_000, 200_000])
