@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Every TypeScript test of the Studio under `tests/ts` runs under pytest, so a new file cannot be forgotten."""
+"""Every TypeScript test file under `tests/ts` runs under pytest, so none can be forgotten."""
 
 from pathlib import Path
 
