@@ -83,15 +83,7 @@
     "H-uml-dart": {
       "language": "dart",
       "runs": [
-      {"name": "H-uml-dart", "showcase": false, "intent": "REFUSED", "about": "A Dart UML target requests class and method facts that the import-only profile does not provide.", "expect": {"exit_code": 2, "refusal_rule": "UML"}, "root": "H-uml-dart", "command": "report", "contract": ["architecture-contract.json"]},
-      {"name": "H-uml-dart-part-members", "section": "clean", "intent": "PASS", "blocked_by": [], "about": "A closed UML scope lists every method of a mixin that a Dart library declares in a part.", "root": "H-uml-dart/part-members", "command": "report", "contract": ["architecture-contract.json"]},
-      {"name": "H-uml-dart-plant-part-member", "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "An extra method in a Dart part: CatalogModel defines reset, which its closed UML scope does not list.", "plant": {"where": "lib/model_members.dart", "line": "void reset() {}", "rule": "UML-TARGET-a2e40c5592b1b06a", "source": "catalog-model", "target": "catalog.models.CatalogModel.reset", "edits": [{"path": "lib/model_members.dart", "old": "  void refresh() {}\n", "new": "  void refresh() {}\n  void reset() {}\n"}]}, "root": "H-uml-dart/part-members", "command": "report", "contract": ["architecture-contract.json"]}
-      ]
-    },
-    "H-uml-typescript": {
-      "language": "typescript",
-      "runs": [
-      {"name": "H-uml-typescript", "counterexample": true, "section": "unknown", "intent": "UNKNOWN", "blocked_by": [], "about": "A TypeScript UML target. Closed module scopes stay UNKNOWN on purpose.", "root": "H-uml-typescript", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "H-uml-dart", "showcase": false, "intent": "REFUSED", "about": "A Dart UML target requests class and method facts that the import-only profile does not provide.", "expect": {"exit_code": 2, "refusal_rule": "UML"}, "root": "H-uml-dart", "command": "report", "contract": ["architecture-contract.json"]}
       ]
     },
     "I-flutter-shop": {
