@@ -1,0 +1,21 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain-orders",
+  "responsibilities": [
+    "Define order values, lifecycle labels, and the order persistence port."
+  ],
+  "modules": [
+    "shop.domain.orders.order",
+    "shop.domain.orders.order_repository"
+  ],
+  "requires": [
+    {
+      "component": "domain-cart",
+      "rationale": "Create an order snapshot from cart lines.",
+      "through": [],
+      "modules": [
+        "shop.domain.cart.cart"
+      ]
+    }
+  ]
+}

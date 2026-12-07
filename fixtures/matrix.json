@@ -89,7 +89,8 @@
     "I-flutter-shop": {
       "language": "dart",
       "runs": [
-      {"name": "I-flutter-shop", "section": "unknown", "intent": "UNKNOWN", "blocked_by": [], "about": "A Flutter shop with a deep UML target. Nine local constructor types are proven. The UML target has 26 undecided assessments involving references, unresolved calls, or ambiguous relationship endpoints.", "root": "I-flutter-shop", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "I-flutter-shop", "section": "clean", "intent": "PASS", "blocked_by": [], "about": "A Flutter shop whose component tree grants each edge between its areas. Not claimed in 5.0: the deep UML target (Dart is import-level: unsupported language capability).", "root": "I-flutter-shop", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "I-flutter-shop-plant-domain-presentation", "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "The domain order imports a presentation page: no grant allows that edge.", "plant": {"where": "lib/domain/orders/order.dart", "line": "import 'package:shop/presentation/orders/orders_page.dart';", "rule": "REQUIRES-COMPLETE", "source": "shop.domain.orders.order", "target": "shop.presentation.orders.orders_page", "edits": [{"path": "lib/domain/orders/order.dart", "old": "import 'package:shop/domain/cart/cart.dart';\n", "new": "import 'package:shop/domain/cart/cart.dart';\nimport 'package:shop/presentation/orders/orders_page.dart';\n"}]}, "expect": {"exit_code": 1, "rules": {"REQUIRES-COMPLETE": "FAIL"}}, "root": "I-flutter-shop", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "J-compass": {
