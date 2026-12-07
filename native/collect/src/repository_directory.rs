@@ -88,6 +88,11 @@ impl ContractDirectories {
         Ok(Some(bytes))
     }
 
+    /// Contract writes need open directory handles; this platform has none in this build.
+    pub fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), DirectoryReadError> {
+        Err(Unreadable)
+    }
+
     /// List immediate real directories as repository-relative paths. `""` names the root.
     pub fn child_dirs(&self, dir: &str) -> Result<Vec<String>, DirectoryReadError> {
         let path = self.directory(dir)?;

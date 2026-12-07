@@ -6,11 +6,13 @@
 
 use std::cell::Cell;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
 use std::path::Component;
 
-use rustix::fs::{open, openat, statat, AtFlags, Dir, FileType, Mode, OFlags};
+use rustix::fs::{
+    mkdirat, open, openat, renameat, statat, unlinkat, AtFlags, Dir, FileType, Mode, OFlags,
+};
 use rustix::io::Errno;
 
 use super::{Root, MAX_ENTRIES};
@@ -102,6 +104,43 @@ impl ContractDirectories {
         let left = limit.checked_sub(bytes.len() as u64).ok_or(TooMany)?;
         self.bytes_left.set(left);
         Ok(Some(bytes))
+    }
+
+    /// Replace or create a regular file below the root. Each parent directory is opened, or created, through
+    /// the handle of the one before it, so no link is followed. The bytes go to a new temporary file in the
+    /// same directory, are flushed, and are renamed over the target: a reader sees the old file or the new
+    /// one. Several files are not one transaction.
+    pub fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
+        if path.is_empty() || !relative(path) {
+            return Err(Escape);
+        }
+        let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let mut dir =
+            openat(&self.handle, ".", DIR_FLAGS, Mode::empty()).map_err(directory_error)?;
+        for part in parent.split('/').filter(|part| !part.is_empty()) {
+            dir = match openat(&dir, part, DIR_FLAGS, Mode::empty()) {
+                Ok(handle) => handle,
+                Err(Errno::NOENT) => {
+                    mkdirat(&dir, part, Mode::from_bits_truncate(0o755)).map_err(|_| Unreadable)?;
+                    openat(&dir, part, DIR_FLAGS, Mode::empty()).map_err(directory_error)?
+                }
+                Err(error) => return Err(directory_error(error)),
+            };
+        }
+        let temp = format!(".{name}.tmp-{}", std::process::id());
+        let flags =
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let handle =
+            openat(&dir, &temp, flags, Mode::from_bits_truncate(0o644)).map_err(|_| Unreadable)?;
+        let mut file = File::from(handle);
+        let written = file.write_all(bytes).and_then(|()| file.sync_all());
+        let renamed = written
+            .map_err(|_| Unreadable)
+            .and_then(|()| renameat(&dir, &temp, &dir, name).map_err(|_| Unreadable));
+        if renamed.is_err() {
+            let _ = unlinkat(&dir, &temp, AtFlags::empty());
+        }
+        renamed
     }
 
     /// List immediate real directories as repository-relative paths. `""` names the root.
@@ -286,5 +325,39 @@ mod tests {
         File::from(fd).write_all(b"outside").unwrap();
         assert_eq!(fs::read(outside.join("child/node")).unwrap(), b"outside");
         assert_eq!(files.read("child/node"), Err(Unreadable));
+    }
+
+    #[test]
+    fn a_write_replaces_a_file_and_creates_directories_without_leaving_a_temporary_file() {
+        let root = scratch("contract-write");
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        files.write("a/b/.archkeel.json", b"one").unwrap();
+        files.write("a/b/.archkeel.json", b"two").unwrap();
+        assert_eq!(fs::read(root.join("a/b/.archkeel.json")).unwrap(), b"two");
+        let names: Vec<_> = fs::read_dir(root.join("a/b"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 1, "{names:?}");
+    }
+
+    #[test]
+    fn a_write_refuses_an_escape_and_does_not_follow_a_link() {
+        let root = scratch("contract-write-link");
+        let outside = scratch("contract-write-outside");
+        symlink(&outside, root.join("link")).unwrap();
+        fs::write(outside.join("target"), b"keep").unwrap();
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        for path in ["../x", "a/../x", "/abs", "link/target", "a\\b", ""] {
+            assert!(files.write(path, b"bad").is_err(), "{path}");
+        }
+        assert_eq!(fs::read(outside.join("target")).unwrap(), b"keep");
+        // A link in the place of the file is replaced by a file; the link target is not written.
+        symlink(outside.join("target"), root.join("node.json")).unwrap();
+        files.write("node.json", b"new").unwrap();
+        assert_eq!(fs::read(outside.join("target")).unwrap(), b"keep");
+        assert_eq!(fs::read(root.join("node.json")).unwrap(), b"new");
     }
 }

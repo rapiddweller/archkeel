@@ -349,3 +349,29 @@ fn sm20_two_nodes_in_one_directory_are_refused() {
     ];
     assert!(check(&apart).is_ok());
 }
+
+#[test]
+fn a_type_only_grant_stays_in_the_document_even_when_the_projection_drops_it() {
+    // The provider declares no bound item, so the Eval projection has nothing to select and drops the grant.
+    // The v6 document is the authority: it keeps the grant, `through: []` and all.
+    let core = {
+        let mut core = node("core");
+        core["requires"] =
+            json!([{"component": "eval", "rationale": "Name its types.", "through": []}]);
+        core
+    };
+    let eval = node("eval");
+    let tree = assemble_directory_tree(&repo(core.clone(), &[("eval", eval)])).unwrap();
+    assert_eq!(
+        tree.root().components()[0].requires(),
+        &None,
+        "the projection permits nothing"
+    );
+    assert_eq!(
+        tree.documents().as_ref().unwrap()[NODE_FILE],
+        core,
+        "the document keeps the grant"
+    );
+    let kept = tree.documents().as_ref().unwrap()[NODE_FILE]["requires"][0]["through"].clone();
+    assert_eq!(kept, json!([]));
+}

@@ -61,6 +61,13 @@
         }
       ]
     },
+    "document_revision": {
+      "description": "The revision of the marker-6 document, for `contract_edit`: the node files and the layout file.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "git_head": {
       "type": [
         "string",

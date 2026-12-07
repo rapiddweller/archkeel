@@ -1,0 +1,410 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The one Contract Writer (AD-3405, slice S4). Studio, the command line and MCP edit a marker-6 contract
+//! through this module and no other. An edit is a typed operation on the document of one file; the writer
+//! checks the revision that the caller read, builds the whole new tree in memory and assembles it, and only
+//! then writes the changed files through the repository boundary. A stale, invalid or unsafe edit writes
+//! nothing and the last confirmed state stays. The writer does not claim a crash-atomic change of several
+//! files: each file is replaced whole by the store, and an edit changes one file.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::model::ContractDigest;
+use crate::node6_parse::{parse_layout6, LAYOUT6_SCHEMA, NODE6_SCHEMA};
+use crate::policy::{assemble_directory_tree, ReadFailure, TreeReader, NODE_FILE};
+
+/// The layout file beside the root node: positions only, outside the authorization identity.
+pub const LAYOUT_FILE: &str = ".archkeel.layout.json";
+
+/// Why a file could not be written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteFailure {
+    /// The path escapes the repository or uses a symbolic link.
+    Escape,
+    /// The store cannot write the file.
+    Unwritable,
+}
+
+/// A repository that the writer can read and change. The store owns the safety of its paths.
+pub trait ContractStore: TreeReader {
+    /// Replace or create one repository-relative file with these bytes. Parent directories are created.
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure>;
+}
+
+/// Why an edit changed nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WriteError {
+    /// The document changed after the caller read it.
+    Stale {
+        /// The revision the caller holds.
+        expected: String,
+        /// The revision on disk.
+        current: String,
+    },
+    /// The edit or the resulting tree is not valid: the reason, as the reader words it.
+    Invalid(String),
+    /// A path of the edit is not safe, or the store refused it.
+    Unsafe(String),
+    /// The store failed.
+    Store(String),
+}
+
+/// The result of an applied edit: the new revision and the files that changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipt {
+    /// The revision of the document after the edit.
+    pub revision: String,
+    /// The repository-relative files that the edit wrote.
+    pub files: Vec<String>,
+}
+
+/// One position of the layout file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Place {
+    id: String,
+    x: f64,
+    y: f64,
+}
+
+/// A typed edit. One operation changes one file.
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Edit {
+    AddComponent {
+        directory: String,
+        id: String,
+        responsibilities: Vec<String>,
+    },
+    AddResponsibility {
+        component: String,
+        text: String,
+    },
+    RemoveResponsibility {
+        component: String,
+        text: String,
+    },
+    AddInterface {
+        component: String,
+        id: String,
+        operation: Value,
+    },
+    AddOperation {
+        component: String,
+        interface: String,
+        operation: Value,
+    },
+    AddType {
+        component: String,
+        data_type: Value,
+    },
+    AddGrant {
+        component: String,
+        grant: Value,
+    },
+    SetLayout {
+        positions: Vec<Place>,
+    },
+}
+
+/// The tree as the caller sees it: the files, with the changed ones replaced.
+struct Overlay<'a, S> {
+    base: &'a S,
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl<S: TreeReader> TreeReader for Overlay<'_, S> {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+        if let Some(bytes) = self.files.get(path) {
+            return Ok(Some(bytes.clone()));
+        }
+        match self.base.read(path) {
+            // A directory that only the edit creates does not exist in the repository yet: no file is there.
+            Err(ReadFailure::Unreadable) => {
+                let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
+                let below = format!("{parent}/");
+                if !parent.is_empty() && self.files.keys().any(|file| file.starts_with(&below)) {
+                    Ok(None)
+                } else {
+                    Err(ReadFailure::Unreadable)
+                }
+            }
+            other => other,
+        }
+    }
+
+    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+        let created = !dir.is_empty()
+            && self
+                .files
+                .keys()
+                .any(|file| file.starts_with(&format!("{dir}/")));
+        let held = match self.base.child_dirs(dir) {
+            Err(ReadFailure::Unreadable) if created => Vec::new(),
+            other => other?,
+        };
+        let mut dirs: std::collections::BTreeSet<String> = held.into_iter().collect();
+        let prefix = if dir.is_empty() {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
+        for file in self.files.keys() {
+            let Some(rest) = file.strip_prefix(&prefix) else {
+                continue;
+            };
+            if let Some((child, _)) = rest.split_once('/') {
+                dirs.insert(format!("{prefix}{child}"));
+            }
+        }
+        Ok(dirs.into_iter().collect())
+    }
+}
+
+/// The revision of the document: the node files, and the layout file beside them.
+fn revision(reader: &impl TreeReader) -> Result<(String, BTreeMap<String, Value>), WriteError> {
+    let tree =
+        assemble_directory_tree(reader).map_err(|error| WriteError::Invalid(error.to_string()))?;
+    let layout = reader
+        .read(LAYOUT_FILE)
+        .map_err(|failure| WriteError::Store(format!("{failure:?}")))?
+        .map_or_else(
+            || "none".to_owned(),
+            |bytes| ContractDigest::of_bytes(&bytes).as_text().to_owned(),
+        );
+    let tree_digest = tree
+        .revision()
+        .as_ref()
+        .map(|revision| revision.digest().as_text().to_owned())
+        .unwrap_or_default();
+    let documents = tree.documents().clone().unwrap_or_default();
+    Ok((format!("{tree_digest}:{layout}"), documents))
+}
+
+/// The revision that a caller reads before an edit, and the documents it shows.
+///
+/// # Errors
+/// A tree that does not assemble, or a store that cannot read.
+pub fn read_revision(store: &impl ContractStore) -> Result<String, WriteError> {
+    revision(store).map(|(revision, _)| revision)
+}
+
+/// The file of the component with this id.
+fn file_of(documents: &BTreeMap<String, Value>, component: &str) -> Result<String, WriteError> {
+    documents
+        .iter()
+        .find(|(_, document)| document["id"] == component)
+        .map(|(file, _)| file.clone())
+        .ok_or_else(|| WriteError::Invalid(format!("no component {component:?}")))
+}
+
+fn list<'a>(document: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value>, WriteError> {
+    let object = document
+        .as_object_mut()
+        .ok_or_else(|| WriteError::Invalid("a node is an object".to_owned()))?;
+    object
+        .entry(key)
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .ok_or_else(|| WriteError::Invalid(format!("{key} is not a list")))
+}
+
+/// A directory below the repository with plain names only: no escape, no hidden part, no empty part.
+fn safe_directory(directory: &str) -> Result<(), WriteError> {
+    let plain = !directory.is_empty()
+        && directory.split('/').all(|part| {
+            !part.is_empty()
+                && !part.starts_with('.')
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        });
+    if plain {
+        Ok(())
+    } else {
+        Err(WriteError::Unsafe(format!(
+            "the directory {directory:?} is not a plain repository directory"
+        )))
+    }
+}
+
+impl Edit {
+    /// The component that this edit changes inside its own file; `None` for an edit of another kind.
+    fn component(&self) -> Option<&str> {
+        match self {
+            Edit::AddResponsibility { component, .. }
+            | Edit::RemoveResponsibility { component, .. }
+            | Edit::AddInterface { component, .. }
+            | Edit::AddOperation { component, .. }
+            | Edit::AddType { component, .. }
+            | Edit::AddGrant { component, .. } => Some(component),
+            Edit::AddComponent { .. } | Edit::SetLayout { .. } => None,
+        }
+    }
+
+    /// Change the document of the component. The typed reader checks the result afterwards.
+    fn apply(self, document: &mut Value) -> Result<(), WriteError> {
+        match self {
+            Edit::AddResponsibility { text, .. } => {
+                list(document, "responsibilities")?.push(json!(text))
+            }
+            Edit::RemoveResponsibility { component, text } => {
+                let items = list(document, "responsibilities")?;
+                let before = items.len();
+                items.retain(|item| item != &json!(text));
+                if items.len() == before {
+                    return Err(WriteError::Invalid(format!(
+                        "{component:?} has no such responsibility"
+                    )));
+                }
+            }
+            Edit::AddInterface { id, operation, .. } => {
+                list(document, "provides")?.push(json!({"id": id, "operations": [operation]}));
+            }
+            Edit::AddOperation {
+                component,
+                interface,
+                operation,
+            } => {
+                let found = list(document, "provides")?
+                    .iter_mut()
+                    .find(|item| item["id"] == interface);
+                let Some(found) = found else {
+                    return Err(WriteError::Invalid(format!(
+                        "{component:?} has no interface {interface:?}"
+                    )));
+                };
+                list(found, "operations")?.push(operation);
+            }
+            Edit::AddType { data_type, .. } => list(document, "types")?.push(data_type),
+            Edit::AddGrant { grant, .. } => list(document, "requires")?.push(grant),
+            Edit::AddComponent { .. } | Edit::SetLayout { .. } => {}
+        }
+        Ok(())
+    }
+}
+
+fn pretty(document: &Value) -> Result<Vec<u8>, WriteError> {
+    let mut bytes = serde_json::to_vec_pretty(document)
+        .map_err(|error| WriteError::Invalid(error.to_string()))?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+/// Apply the edit to the documents. Return the files that change, as bytes.
+fn change(
+    edit: Edit,
+    documents: &BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, Vec<u8>>, WriteError> {
+    let mut files = BTreeMap::new();
+    if let Some(component) = edit.component() {
+        let file = file_of(documents, component)?;
+        let mut document = documents[&file].clone();
+        edit.apply(&mut document)?;
+        files.insert(file, pretty(&document)?);
+        return Ok(files);
+    }
+    match edit {
+        Edit::AddComponent {
+            directory,
+            id,
+            responsibilities,
+        } => {
+            safe_directory(&directory)?;
+            let file = format!("{directory}/{NODE_FILE}");
+            if documents.contains_key(&file) {
+                return Err(WriteError::Invalid(format!("{file} exists")));
+            }
+            files.insert(file, pretty(&json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": responsibilities}))?);
+        }
+        Edit::SetLayout { positions } => {
+            let known: Vec<&str> = documents
+                .values()
+                .filter_map(|document| document["id"].as_str())
+                .collect();
+            if let Some(place) = positions
+                .iter()
+                .find(|place| !known.contains(&place.id.as_str()))
+            {
+                return Err(WriteError::Invalid(format!(
+                    "SM9 the layout names {:?}, which no component declares",
+                    place.id
+                )));
+            }
+            let places: Vec<Value> = positions
+                .iter()
+                .map(|p| json!({"id": p.id, "x": p.x, "y": p.y}))
+                .collect();
+            files.insert(
+                LAYOUT_FILE.to_owned(),
+                pretty(&json!({"schema": LAYOUT6_SCHEMA, "positions": places}))?,
+            );
+        }
+        _ => {}
+    }
+    Ok(files)
+}
+
+/// The layout file is the only changed file that the tree assembly does not read: check it here. Every node
+/// file is read by the typed reader when the new tree assembles.
+fn typed_layout(files: &BTreeMap<String, Vec<u8>>) -> Result<(), WriteError> {
+    match files.get(LAYOUT_FILE) {
+        Some(bytes) => parse_layout6(bytes)
+            .map(|_| ())
+            .map_err(|error| WriteError::Invalid(format!("{LAYOUT_FILE}: {}", error.message))),
+        None => Ok(()),
+    }
+}
+
+/// Apply one typed edit, given as JSON, to the contract of `store`, if the document is still at `expected`.
+///
+/// Nothing is written unless the revision matches, the edit is typed, and the whole new tree assembles.
+///
+/// # Errors
+/// `Stale`, `Invalid`, `Unsafe` or `Store`; the repository is unchanged in each case except `Store`
+/// after a partial failure of a single replace, which the store reports.
+pub fn edit_contract(
+    store: &impl ContractStore,
+    expected: &str,
+    edit: &[u8],
+) -> Result<Receipt, WriteError> {
+    let edit: Edit =
+        serde_json::from_slice(edit).map_err(|error| WriteError::Invalid(error.to_string()))?;
+    let (_, documents) = revision(store)?;
+    let files = change(edit, &documents)?;
+    typed_layout(&files)?;
+    let overlay = Overlay {
+        base: store,
+        files: files.clone(),
+    };
+    revision(&overlay)?;
+    // The one revision check, as close to the write as the store allows: the check and the write are two
+    // steps, not a lock.
+    let (current, _) = revision(store)?;
+    if current != expected {
+        return Err(WriteError::Stale {
+            expected: expected.to_owned(),
+            current,
+        });
+    }
+    for (file, bytes) in &files {
+        store.write(file, bytes).map_err(|failure| match failure {
+            WriteFailure::Escape => WriteError::Unsafe(format!("the store refuses {file}")),
+            WriteFailure::Unwritable => WriteError::Store(format!("the store cannot write {file}")),
+        })?;
+    }
+    let (revision, _) = revision(store)?;
+    Ok(Receipt {
+        revision,
+        files: files.into_keys().collect(),
+    })
+}
+
+#[cfg(test)]
+#[path = "writer_tests.rs"]
+mod tests;

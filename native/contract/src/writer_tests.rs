@@ -1,0 +1,187 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use std::cell::RefCell;
+
+use super::*;
+
+/// A repository in memory. `refuse` names a path that the store treats as an escape.
+struct Memory {
+    files: RefCell<BTreeMap<String, Vec<u8>>>,
+    refuse: Option<&'static str>,
+}
+
+impl TreeReader for Memory {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+        // Like the repository reader: a file in a directory that does not exist cannot be read.
+        let files = self.files.borrow();
+        if let Some((parent, _)) = path.rsplit_once('/') {
+            let below = format!("{parent}/");
+            if !files.keys().any(|file| file.starts_with(&below)) {
+                return Err(ReadFailure::Unreadable);
+            }
+        }
+        Ok(files.get(path).cloned())
+    }
+
+    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+        let prefix = if dir.is_empty() {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
+        let children: std::collections::BTreeSet<String> = self
+            .files
+            .borrow()
+            .keys()
+            .filter_map(|file| file.strip_prefix(&prefix))
+            .filter_map(|rest| {
+                rest.split_once('/')
+                    .map(|(child, _)| format!("{prefix}{child}"))
+            })
+            .collect();
+        Ok(children.into_iter().collect())
+    }
+}
+
+impl ContractStore for Memory {
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
+        if self.refuse == Some(path) {
+            return Err(WriteFailure::Escape);
+        }
+        self.files
+            .borrow_mut()
+            .insert(path.to_owned(), bytes.to_vec());
+        Ok(())
+    }
+}
+
+fn node(id: &str) -> Vec<u8> {
+    json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": ["Own its directory."]})
+        .to_string()
+        .into_bytes()
+}
+
+fn repository(refuse: Option<&'static str>) -> Memory {
+    let mut files = BTreeMap::new();
+    files.insert(NODE_FILE.to_owned(), node("app"));
+    let mut eval = json!({"schema": NODE6_SCHEMA, "id": "eval", "responsibilities": ["Decide."]});
+    eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide"}]}]);
+    files.insert(
+        format!("native/eval/{NODE_FILE}"),
+        eval.to_string().into_bytes(),
+    );
+    Memory {
+        files: RefCell::new(files),
+        refuse,
+    }
+}
+
+fn apply(store: &Memory, edit: Value) -> Result<Receipt, WriteError> {
+    let expected = read_revision(store).expect("the tree assembles");
+    edit_contract(store, &expected, edit.to_string().as_bytes())
+}
+
+fn snapshot(store: &Memory) -> BTreeMap<String, Vec<u8>> {
+    store.files.borrow().clone()
+}
+
+#[test]
+fn a_typed_edit_changes_one_file_and_moves_the_revision() {
+    let store = repository(None);
+    let before = read_revision(&store).unwrap();
+    let receipt = apply(
+        &store,
+        json!({"op": "add_responsibility", "component": "eval", "text": "Fold the results."}),
+    )
+    .unwrap();
+    assert_eq!(receipt.files, [format!("native/eval/{NODE_FILE}")]);
+    assert_ne!(receipt.revision, before);
+    assert_eq!(receipt.revision, read_revision(&store).unwrap());
+    let written =
+        String::from_utf8(snapshot(&store)[&format!("native/eval/{NODE_FILE}")].clone()).unwrap();
+    assert!(written.contains("Fold the results."), "{written}");
+}
+
+#[test]
+fn every_operation_has_a_valid_case() {
+    let store = repository(None);
+    let edits = [
+        json!({"op": "add_component", "directory": "native/core", "id": "core", "responsibilities": ["Start the process."]}),
+        json!({"op": "add_interface", "component": "eval", "id": "reports", "operation": {"name": "report"}}),
+        json!({"op": "add_operation", "component": "eval", "interface": "reports", "operation": {"name": "explain"}}),
+        json!({"op": "add_type", "component": "eval", "data_type": {"kind": "opaque", "name": "Outcome"}}),
+        json!({"op": "add_grant", "component": "core", "grant": {"component": "eval", "rationale": "Ask.", "through": ["verdicts.decide"]}}),
+        json!({"op": "remove_responsibility", "component": "eval", "text": "Decide."}),
+        json!({"op": "set_layout", "positions": [{"id": "core", "x": 1.0, "y": 2.0}, {"id": "eval", "x": 3.0, "y": 4.0}]}),
+    ];
+    for edit in edits {
+        let name = edit["op"].as_str().unwrap().to_owned();
+        let result = apply(&store, edit);
+        assert!(result.is_ok(), "{name}: {result:?}");
+    }
+    assert!(snapshot(&store).contains_key(LAYOUT_FILE));
+    assert!(snapshot(&store).contains_key(&format!("native/core/{NODE_FILE}")));
+}
+
+#[test]
+fn a_stale_revision_is_refused_and_the_files_stay() {
+    let store = repository(None);
+    let old = read_revision(&store).unwrap();
+    apply(
+        &store,
+        json!({"op": "add_responsibility", "component": "eval", "text": "First."}),
+    )
+    .unwrap();
+    let before = snapshot(&store);
+    let edit =
+        json!({"op": "add_responsibility", "component": "eval", "text": "Second."}).to_string();
+    let error = edit_contract(&store, &old, edit.as_bytes()).unwrap_err();
+    assert!(matches!(error, WriteError::Stale { .. }), "{error:?}");
+    assert_eq!(snapshot(&store), before);
+}
+
+#[test]
+fn an_invalid_edit_writes_nothing() {
+    let store = repository(None);
+    let before = snapshot(&store);
+    let invalid = [
+        // The typed reader refuses the name.
+        json!({"op": "add_operation", "component": "eval", "interface": "verdicts", "operation": {"name": "not a name"}}),
+        // The tree refuses the grant: no such operation (SM3).
+        json!({"op": "add_grant", "component": "app", "grant": {"component": "eval", "rationale": "Ask.", "through": ["verdicts.ghost"]}}),
+        // The tree refuses a repeated interface (SM1).
+        json!({"op": "add_interface", "component": "eval", "id": "verdicts", "operation": {"name": "other"}}),
+        // The layout names no component (SM9).
+        json!({"op": "set_layout", "positions": [{"id": "ghost", "x": 0.0, "y": 0.0}]}),
+        // The component does not exist.
+        json!({"op": "add_responsibility", "component": "ghost", "text": "x"}),
+        // An unknown operation of the writer.
+        json!({"op": "delete_everything"}),
+    ];
+    for edit in invalid {
+        let error = apply(&store, edit.clone()).unwrap_err();
+        assert!(matches!(error, WriteError::Invalid(_)), "{edit}: {error:?}");
+        assert_eq!(snapshot(&store), before, "{edit}");
+    }
+}
+
+#[test]
+fn an_unsafe_path_is_refused_by_the_writer_and_by_the_store() {
+    let store = repository(None);
+    let before = snapshot(&store);
+    for directory in ["../outside", "/etc", "native/../x", ".hidden", "a b", ""] {
+        let error = apply(&store, json!({"op": "add_component", "directory": directory, "id": "x", "responsibilities": []})).unwrap_err();
+        assert!(
+            matches!(error, WriteError::Unsafe(_)),
+            "{directory:?}: {error:?}"
+        );
+    }
+    assert_eq!(snapshot(&store), before);
+    let blocked = repository(Some("native/core/.archkeel.json"));
+    let before = snapshot(&blocked);
+    let error = apply(&blocked, json!({"op": "add_component", "directory": "native/core", "id": "core", "responsibilities": []})).unwrap_err();
+    assert!(matches!(error, WriteError::Unsafe(_)), "{error:?}");
+    assert_eq!(snapshot(&blocked), before);
+}

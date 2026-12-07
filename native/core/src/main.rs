@@ -21,6 +21,7 @@ mod baseline;
 mod baseline_frame;
 mod capability;
 mod contract;
+mod contract_edit;
 mod contract_operation;
 mod contract_result;
 mod decode;
@@ -168,6 +169,10 @@ fn write_scan(input: &[u8], out: &mut dyn Write) -> (u8, Option<refusal::Error>)
             Ok(()) => (0, None),
             Err(error) => (1, Some(error.to_string().into())),
         },
+        Ok(scan::ScanResult::Edit(result)) => match serde_json::to_writer(out, &result) {
+            Ok(()) => (0, None),
+            Err(error) => (1, Some(error.to_string().into())),
+        },
         Err(error) => (2, Some(error)),
     }
 }
@@ -178,7 +183,9 @@ fn scan_answer(input: &[u8]) -> Result<dual_run::Answered, refusal::Error> {
     let now = || started.get_or_init(std::time::Instant::now).elapsed();
     match scan::operation(input, &now)? {
         scan::ScanResult::Measured(answer) => Ok(*answer),
-        scan::ScanResult::Contract(_) => Err("expected a measurement result".to_owned().into()),
+        scan::ScanResult::Contract(_) | scan::ScanResult::Edit(_) => {
+            Err("expected a measurement result".to_owned().into())
+        }
     }
 }
 
