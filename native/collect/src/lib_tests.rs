@@ -265,9 +265,7 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
     use archkeel_facts::envelope::CollectionState;
 
     let root = repository("H-typescript");
-    let config = root.join("archkeel.toml");
-    let text = fs::read_to_string(&config).unwrap();
-    fs::write(&config, text.replace(".archkeel.json", "absent.json")).unwrap();
+    fs::remove_file(root.join(".archkeel.json")).unwrap();
     let input = identity(root.to_str().unwrap());
     let clock = None::<&fn() -> Duration>;
     assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
