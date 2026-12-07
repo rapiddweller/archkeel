@@ -73,6 +73,7 @@ mod paths;
 pub mod policy;
 mod premises;
 mod read;
+mod removed;
 mod rule;
 mod rules;
 mod scan_scope;

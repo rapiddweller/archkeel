@@ -194,9 +194,7 @@ def _check(
     tmp_path: Path, binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
 ) -> tuple[dict[str, Any], str]:
     rules = (*CRATE_RULES, NO_A_TO_B)
-    result = validate(
-        repository(tmp_path, binary, _sources(files), rules=rules, type_reach=True), capsys
-    )
+    result = validate(repository(tmp_path, binary, _sources(files), rules=rules), capsys)
     return result, statuses(result)["NO-A-TO-B"]
 
 
@@ -319,9 +317,7 @@ def test_an_unselected_impl_does_not_create_a_dependency(
     requires: tuple[str, ...],
 ) -> None:
     components = _modules(requires)
-    root = repository(
-        tmp_path, core_binary, BASE_TYPE, components=components, drawn=OBSERVED, type_reach=True
-    )
+    root = repository(tmp_path, core_binary, BASE_TYPE, components=components, drawn=OBSERVED)
     result = validate(root, capsys)
 
     assert statuses(result)["REQUIRES"] == "PASS", claims(result)
@@ -344,7 +340,7 @@ def test_a_blanket_method_does_not_add_a_door_to_the_impl_that_runs_inside_it(
         target="native.base_crate.b",
         include_type_checking=True,
     )
-    root = repository(tmp_path, core_binary, files, rules=(*CRATE_RULES, cross), type_reach=True)
+    root = repository(tmp_path, core_binary, files, rules=(*CRATE_RULES, cross))
     result = validate(root, capsys)
 
     # AD-2260: the selected blanket method `to_string` does not add its internal calls.

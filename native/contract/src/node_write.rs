@@ -70,9 +70,6 @@ impl Serialize for Declarations<'_> {
         if presence.trojan_horse_reach {
             map.serialize_entry("trojan_horse_reach", &ReachList(&value.trojan_horse_reach))?;
         }
-        if presence.door_reach {
-            map.serialize_entry("door_reach", &ReachList(&value.trojan_horse_reach))?;
-        }
         map.end()
     }
 }
@@ -98,12 +95,7 @@ impl Serialize for Reach<'_> {
         map.serialize_entry("id", &reach.id)?;
         map.serialize_entry("module", &reach.module)?;
         if !reach.trojan_horse.is_empty() {
-            let key = if reach.presence.door {
-                "door"
-            } else {
-                "trojan_horse"
-            };
-            map.serialize_entry(key, &reach.trojan_horse)?;
+            map.serialize_entry("trojan_horse", &reach.trojan_horse)?;
         }
         if let Some(value) = &reach.site_name {
             map.serialize_entry("name", value)?;

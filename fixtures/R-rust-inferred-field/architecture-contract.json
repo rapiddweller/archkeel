@@ -53,14 +53,5 @@
       "rationale": "The fixture states this rule.", "provenance": ["docs/target.md"],
       "decided_by": "architect"
     }
-  ],
-  "declarations": {
-    "premises": [
-      {
-        "id": "PREMISE-RUST-TYPE-REACH", "name": "rust_type_reach",
-        "rationale": "The fixture is the whole program and builds with its toolchain.",
-        "provenance": ["docs/target.md"]
-      }
-    ]
-  }
+  ]
 }

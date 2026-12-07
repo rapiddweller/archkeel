@@ -109,7 +109,6 @@ def macro_results(
             for name, (crate, _) in cases.items()
             for target in (("b", "d") if name in CONTROLS else ("b",))
         ),
-        type_reach=True,
     )
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("ARCHKEEL_FACTS_CACHE", str(directory / "cache"))

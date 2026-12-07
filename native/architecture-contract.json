@@ -182,7 +182,6 @@
         "native.archkeel_facts.type_reach:FactsRefusal",
         "native.archkeel_facts.type_reach:Field",
         "native.archkeel_facts.type_reach:MAX_FEATURES",
-        "native.archkeel_facts.type_reach:PREMISE",
         "native.archkeel_facts.type_reach:RefusalCause",
         "native.archkeel_facts.type_reach:Unavailable",
         "native.archkeel_facts.type_reach:matrix",
@@ -5390,17 +5389,5 @@
       ],
       "decided_by": "architect"
     }
-  ],
-  "declarations": {
-    "premises": [
-      {
-        "id": "PREMISE-RUST-TYPE-REACH",
-        "name": "rust_type_reach",
-        "rationale": "The self-check reads the Rust of native/ with compiler facts. The facts come from the rustc of native/rust-toolchain.toml, over the files with the hashes that the check compares, under the three cfg sets of the matrix (default, no default features, all features), the Cargo.lock of native/ and the host target. native/ is the whole program of its binaries and has no downstream crate. The repository is trusted: cargo check runs its build scripts and proc macros, and --offline does not stop their network access.",
-        "provenance": [
-          "docs/architecture/decisions/ad-1047-rust-dispatch-gaps-use-compiler-type-reach.md"
-        ]
-      }
-    ]
-  }
+  ]
 }

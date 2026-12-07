@@ -13,7 +13,7 @@ use crate::identity::{stable_id, Part};
 use crate::ids::{EvidenceId, FactId, ModuleName};
 use crate::record::Record;
 use crate::sections::GapFact;
-use crate::type_reach::{FactsRefusal, PREMISE};
+use crate::type_reach::FactsRefusal;
 use crate::vocab::{Area, EvidenceClass, ResolutionDimension};
 
 impl GapData {
@@ -62,13 +62,17 @@ impl GapFact {
     }
 }
 
+/// The subject of the gap of missing compiler facts, and a part of its id. The value is the word of the removed
+/// premise; the gap ids of saved baselines hold it, so it stays (AD-3426).
+const SUBJECT: &str = "rust_type_reach";
+
 impl Record<GapFact> {
     /// A missing set of compiler facts. Only the typed cause, subject and site identify it.
     pub fn compiler_facts_refusal(refusal: &FactsRefusal) -> Self {
         let cause = refusal.cause.as_str();
         let mut parts = vec![
             Part::Text("compiler_facts_refusal"),
-            Part::Text(PREMISE),
+            Part::Text(SUBJECT),
             Part::Text(cause),
         ];
         parts.extend(refusal.site.as_deref().map(Part::Text));
@@ -83,7 +87,7 @@ impl Record<GapFact> {
             refusal
                 .site
                 .as_ref()
-                .map_or_else(|| PREMISE.to_owned(), |site| format!("{PREMISE} ({site})")),
+                .map_or_else(|| SUBJECT.to_owned(), |site| format!("{SUBJECT} ({site})")),
         );
         record
     }

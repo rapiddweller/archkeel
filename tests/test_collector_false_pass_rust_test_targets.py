@@ -62,7 +62,6 @@ def test_a_test_target_does_not_add_a_production_door(
         {**_files(path), "crates/app/src/lib.rs": ""},
         rules=(unused,),
         drawn="",
-        type_reach=True,
     )
     result = validate(root, capsys)
 
@@ -85,9 +84,7 @@ def test_a_request_that_excludes_tests_leaves_a_test_target_out_without_a_gap(
         target="native.base_crate",
         include_type_checking=True,
     )
-    root = repository(
-        tmp_path, core_binary, _files(path), rules=(*CRATE_RULES, forbidden), type_reach=True
-    )
+    root = repository(tmp_path, core_binary, _files(path), rules=(*CRATE_RULES, forbidden))
     _exclude_tests(root)
     result = validate(root, capsys)
 
@@ -166,9 +163,7 @@ def test_a_macro_of_a_function_body_never_hides_its_path(
         target="native.app.b",
         include_type_checking=True,
     )
-    root = repository(
-        tmp_path, core_binary, sources, rules=(*CRATE_RULES, forbidden), type_reach=True
-    )
+    root = repository(tmp_path, core_binary, sources, rules=(*CRATE_RULES, forbidden))
     result = validate(root, capsys)
 
     status = statuses(result).get(NO_B)
@@ -183,7 +178,7 @@ TWO_MODULES = "is the file of two modules"
 def test_a_test_target_that_the_request_leaves_out_is_no_second_owner_of_a_production_file(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    root = repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC, type_reach=True)
+    root = repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC)
     _exclude_tests(root)
     result = validate(root, capsys)
 
@@ -194,9 +189,7 @@ def test_a_test_target_that_the_request_leaves_out_is_no_second_owner_of_a_produ
 def test_a_test_target_that_the_request_keeps_is_still_a_second_owner_of_a_production_file(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    result = validate(
-        repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC, type_reach=True), capsys
-    )
+    result = validate(repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC), capsys)
 
     assert [c for c in claims(result) if TWO_MODULES in c], claims(result)
     assert result["status"] == "UNKNOWN"

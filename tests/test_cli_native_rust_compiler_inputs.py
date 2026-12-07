@@ -139,7 +139,6 @@ def test_release_door_coverage_requires_verified_receipts(
         rules=(CRATE_RULES[0], forbidden, check_door, release_feature, reverse)
         if configured
         else (CRATE_RULES[0],),
-        type_reach=False,
     )
     trace = _observe_cargo(tmp_path, monkeypatch, release_fault)
     frame = validate(root)["frame"]
@@ -218,7 +217,6 @@ def test_unbuilt_workspace_keeps_its_door_unknown(
             "other/app/src/lib.rs": "pub fn run() { other_base::make(); }\n",
         },
         rules=(covered, unbuilt),
-        type_reach=False,
     )
     subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root / "other", check=True)
     path = root / "archkeel.toml"

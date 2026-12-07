@@ -48,7 +48,6 @@ def test_generic_callback_doors_start_where_the_target_is_written(
             "crates/app/src/c.rs": "pub fn target() {}\n",
         },
         rules=(*rules, cycles),
-        type_reach=True,
     )
     subprocess.run(
         ["cargo", "check", "--locked", "--offline"],
@@ -104,7 +103,6 @@ def test_written_callback_cycles_use_one_build(
         files,
         components=_parts(),
         rules=(cycles, edge),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert runtime_status(frame, edge["id"]) == "FAIL", frame

@@ -47,21 +47,10 @@ impl Premise {
 /// A note of the run: a fact that the reader must see and that changes no verdict (AD-1054).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub(crate) struct Note {
-    /// The stable code of the note, such as `deprecated.trojan_horse_reach`.
+    /// The stable code of the note.
     code: &'static str,
     /// The note in words.
     text: String,
-}
-
-/// The note of a contract that spells its trojan horse keys with the deprecated word `door`.
-fn deprecated_spelling() -> Note {
-    Note {
-        code: "deprecated.trojan_horse_reach",
-        text:
-            "The contract spells the key door_reach or the field door. Use trojan_horse_reach and \
-               trojan_horse. The old spelling stops working at the next major version."
-                .to_owned(),
-    }
 }
 
 /// The premises of a run as the frame writes them. The first two keys are the keys of AD-664.
@@ -100,8 +89,10 @@ impl Premises {
         findings: BTreeMap<&'static str, String>,
     ) -> Self {
         let trojan_horse_reach = once(rows(models));
-        let mut notes = notes_of(models);
-        notes.extend(findings.into_iter().map(|(code, text)| Note { code, text }));
+        let notes: Vec<Note> = findings
+            .into_iter()
+            .map(|(code, text)| Note { code, text })
+            .collect();
         Premises {
             notes,
             trojan_horse_reach,
@@ -146,15 +137,6 @@ pub(crate) struct TrojanHorseRow {
 /// True for a count of zero, which the frame leaves out.
 fn is_zero(count: &usize) -> bool {
     *count == 0
-}
-
-/// The notes of the run: one for a contract that uses the deprecated word `door` (AD-1054).
-fn notes_of(models: Option<&ModelTree>) -> Vec<Note> {
-    if models.is_some_and(ModelTree::deprecated_spelling) {
-        vec![deprecated_spelling()]
-    } else {
-        Vec::new()
-    }
 }
 
 /// The applied declarations of the run, in contract order; none without models.

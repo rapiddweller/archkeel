@@ -148,7 +148,6 @@ def test_a_leaf_that_reaches_no_member_needs_the_full_resolve_to_pass(
         files=layout,
         components=PARTS,
         rules=_forbid(True),
-        type_reach=True,
     )
     assert _run(root, "crates/app/Cargo.toml") == "app ran\n"
     trace = _observe_cargo(tmp_path, monkeypatch, fail_resolve=fail_resolve)

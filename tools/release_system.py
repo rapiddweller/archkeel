@@ -160,12 +160,14 @@ def rustc_version(root: Path) -> str | None:
 def compiler_facts(frame: object, allow_build: bool) -> str:
     if not allow_build:
         return "compiler facts unavailable: type reach not allowed by the operator"
-    premises = frame.get("premises") if isinstance(frame, dict) else None
-    if isinstance(premises, dict) and any(
-        isinstance(premise, dict) and premise.get("kind") == "rust_type_reach"
-        for rows in premises.values()
-        if isinstance(rows, list)
-        for premise in rows
+    # The compiler inventory of the scan names the compiler that produced it (`provenance`).
+    parts = frame.get("coverage") if isinstance(frame, dict) else None
+    if isinstance(parts, list) and any(
+        isinstance(part, dict)
+        and isinstance(part.get("source_observations"), dict)
+        and isinstance(part["source_observations"].get("compiler_indirect_calls"), dict)
+        and part["source_observations"]["compiler_indirect_calls"].get("provenance")
+        for part in parts
     ):
         return "compiler facts used"
     return "compiler facts not confirmed by the frame"

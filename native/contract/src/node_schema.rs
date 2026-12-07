@@ -195,8 +195,6 @@ fn document_definitions(defs: &mut Map<String, Value>) -> Option<()> {
     }
     uml_text(defs)?;
     let declarations = properties(defs.get_mut("Declarations")?)?;
-    let reach = declarations["trojan_horse_reach"].clone();
-    declarations.insert("door_reach".into(), reach);
     for name in ["facade_budgets", "coupling_budgets"] {
         let field = declarations.get_mut(name)?;
         if let Some(Value::Array(types)) = field.as_object_mut()?.get_mut("type") {
@@ -205,8 +203,6 @@ fn document_definitions(defs: &mut Map<String, Value>) -> Option<()> {
     }
     let uml = declarations.get_mut("uml")?;
     *uml = json!({"$ref": "#/$defs/Target"});
-    let reach = properties(defs.get_mut("TrojanHorseReach")?)?;
-    reach.insert("door".into(), reach["trojan_horse"].clone());
     declaration_text(defs)?;
     document_paths(defs)
 }

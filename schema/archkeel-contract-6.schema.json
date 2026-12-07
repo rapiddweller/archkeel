@@ -920,13 +920,6 @@
         },
         "uml": {
           "$ref": "#/$defs/NodeDocumentTarget"
-        },
-        "door_reach": {
-          "description": "The declared reach of each trojan horse site (AD-664); an empty list is not written.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/NodeDocumentTrojanHorseReach"
-          }
         }
       },
       "required": [],
@@ -1227,11 +1220,6 @@
           "description": "No code of the run changes a module of the standard library of the language (#1538).",
           "type": "string",
           "const": "standard_library_unchanged"
-        },
-        {
-          "description": "The compiler type-reach facts of the pinned toolchain prove that no body can run an impl (AD-1047).",
-          "type": "string",
-          "const": "rust_type_reach"
         },
         {
           "description": "The code that a declared user-code site runs is user input, not a module of the product: it\nadds no product edge and changes no product module, no `sys.modules` entry, no import hook\nand no builtin (#2239, AD-1620).",
@@ -2346,10 +2334,6 @@
           "items": {
             "type": "string"
           }
-        },
-        "door": {
-          "description": "The form of the trojan horse, as the collector words it (`eval`, `loader`, ...). A record\nnames its site by this or by `name`, not by both; empty when `name` names it.",
-          "type": "string"
         }
       },
       "required": [

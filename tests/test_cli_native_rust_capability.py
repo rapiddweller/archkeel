@@ -40,7 +40,7 @@ def test_unsupported_rule_is_refused_before_compiler_collection(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     allowed = rule("ALLOW", "allowed_dependency", source="native.app", target="native.base_crate")
-    root = repository(tmp_path / "project", release_core, rules=(allowed,), type_reach=True)
+    root = repository(tmp_path / "project", release_core, rules=(allowed,))
     cache = tmp_path / "compiler-cache"
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
     code, result = outcome(root, allow_build=True)
@@ -55,7 +55,7 @@ def test_unsupported_rule_is_refused_before_compiler_collection(
 def test_rust_uml_import_never_passes_without_compiler_facts(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, configured: bool
 ) -> None:
-    root = repository(tmp_path / "uml", release_core, rules=(ASSIGNED,), type_reach=configured)
+    root = repository(tmp_path / "uml", release_core, rules=(ASSIGNED,))
     path = root / "architecture-contract.json"
     contract = json.loads(path.read_text())
     contract["schema_version"] = "3.26.0"
@@ -105,7 +105,7 @@ def test_rust_uml_import_never_passes_without_compiler_facts(
 def test_a_door_rule_without_the_permission_is_unknown_with_its_cause(
     tmp_path: Path, release_core: Path
 ) -> None:
-    root = repository(tmp_path / "off", release_core, rules=(ASSIGNED, REQUIRES), type_reach=False)
+    root = repository(tmp_path / "off", release_core, rules=(ASSIGNED, REQUIRES))
     code, document = outcome(root, "validate", allow_build=False)
     frame = document["frame"]
     assert (code, document["status"]) == (2, "UNKNOWN"), document
@@ -117,7 +117,7 @@ def test_a_door_rule_without_the_permission_is_unknown_with_its_cause(
 def test_a_layout_only_rust_contract_without_facts_is_not_refused(
     tmp_path: Path, release_core: Path
 ) -> None:
-    root = repository(tmp_path / "layout", release_core, rules=(ASSIGNED,), type_reach=False)
+    root = repository(tmp_path / "layout", release_core, rules=(ASSIGNED,))
     code, document = outcome(root, "validate", allow_build=False)
     assert "Rust door rules need compiler facts" not in json.dumps(document)
     assert document["frame"]["rules"]["ASSIGNED"][1] == "PASS", document["frame"]["explained"]
@@ -130,7 +130,7 @@ def test_a_layout_only_rust_contract_without_facts_is_not_refused(
 def test_each_door_without_the_permission_is_unknown_with_its_cause(
     tmp_path: Path, release_core: Path, name: str, kind: str
 ) -> None:
-    root = repository(tmp_path / "off", release_core, rules=DOORS, type_reach=False)
+    root = repository(tmp_path / "off", release_core, rules=DOORS)
     code, result = outcome(root, allow_build=False)
     assert code == 2, result
     assert result["frame"]["rules"][name][1] == "UNKNOWN", result["frame"]["rules"]
@@ -141,7 +141,7 @@ def test_each_door_without_the_permission_is_unknown_with_its_cause(
 def test_each_door_is_unknown_when_the_configured_compiler_fails(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = repository(tmp_path / "project", release_core, rules=DOORS, type_reach=True)
+    root = repository(tmp_path / "project", release_core, rules=DOORS)
     monkeypatch.setenv("PATH", _without_rustup(tmp_path))
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
     code, result = outcome(root)
@@ -207,7 +207,6 @@ def test_external_scope_reads_the_written_facade(
             "crates/app/src/lib.rs": source,
         },
         rules=rules,
-        type_reach=True,
     )
     subprocess.run(
         ["cargo", "check", "--locked", "--offline", "--target-dir", str(tmp_path / "oracle")],
@@ -251,7 +250,6 @@ def test_observed_instances_do_not_close_a_generic_callback_site(
         release_core,
         {"crates/app/src/lib.rs": "pub fn invoke<F: Fn()>(call: F) { call(); }\n" + caller},
         rules=(complete,),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["EXTERNALS-DECLARED"][1] == "UNKNOWN", frame["explained"]
@@ -294,7 +292,6 @@ def test_unused_public_reads_compiler_users_through_a_reexport(
             "crates/base/src/implementation.rs": "pub fn actual() {}",
         },
         rules=(unused,),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["HAS-USER"][1] == ("PASS" if uses_name else "FAIL"), frame["explained"]

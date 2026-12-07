@@ -90,7 +90,6 @@ def test_only_a_standard_harness_emits_a_written_registration(
         files={
             "crates/app/src/lib.rs": attributes + "#[test]\nfn registered() {}\n",
         },
-        type_reach=True,
     )
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")

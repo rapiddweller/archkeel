@@ -87,10 +87,8 @@ fn paired_held_failure_system_parts_once() {
         frame["rules"][rule],
         json!(["forbidden_dependency", "FAIL"])
     );
-    let holds = frame["rule_holds"][rule].as_array().unwrap();
-    assert!(holds.iter().any(|row| row["reason"].as_str().is_some_and(
-        |why| why.contains("rust_type_reach is declared but has no approved decision")
-    )));
+    // AD-3426: no premise stands beside the proven FAIL; its cited site is the evidence.
+    assert!(frame["rule_holds"].get(rule).is_none(), "{frame}");
     let finding = &frame["details"][rule][0];
     assert_eq!(finding["fact_ids"], json!(["SITE-12b092a0fa92d7ce"]));
 }

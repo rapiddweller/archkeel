@@ -176,7 +176,6 @@ def test_a_compiled_omission_is_a_scoped_gap(
             },
             components=(component("base", "base_crate"), component("app", "app")),
             rules=(affected, other),
-            type_reach=False,
         )
         frame = validate(root)["frame"]
         assert frame["rules"]["APP-TO-BASE"][1] == expected, frame["rules"]

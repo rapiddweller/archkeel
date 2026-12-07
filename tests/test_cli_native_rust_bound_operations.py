@@ -71,7 +71,6 @@ def test_bound_operation_names_the_authored_trait(
         },
         components=parts,
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
@@ -117,7 +116,6 @@ def test_opaque_operation_needs_the_trait_grant_and_no_hidden_impl_grant(
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == ("PASS" if grant_trait else "FAIL"), frame["explained"]
@@ -161,7 +159,6 @@ def test_a_granted_generic_or_dyn_call_passes_without_an_unresolved_site(
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
@@ -203,7 +200,6 @@ def test_a_derive_hides_no_authored_call_on_the_same_type(
         },
         components=parts,
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
@@ -255,7 +251,6 @@ def _associated(tmp_path, release_core, monkeypatch, source, port, files=None): 
         },
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     return validate(root)["frame"]
 
@@ -361,7 +356,6 @@ def test_a_keyword_segment_hides_no_denied_path(
         files,
         components=tuple(parts),
         rules=(CRATE_RULES[1],),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]

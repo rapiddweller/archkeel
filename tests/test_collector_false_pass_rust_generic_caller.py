@@ -84,7 +84,6 @@ def test_a_generic_call_keeps_its_written_provider(
         files,
         components=COMPONENTS,
         rules=(NO_B_TO_C,),
-        type_reach=True,
     )
     compiled = cargo(root, tmp_path / "target")
     assert compiled.returncode == 0, compiled.stderr
@@ -138,7 +137,7 @@ def test_generic_callee_does_not_get_its_callers_private_impl(
             "pub fn trigger() { let _: Hidden = crate::a::make(); }\n"
         ),
     }
-    root = repository(tmp_path / "repo", release_core, files, rules=(no_a_to_b,), type_reach=True)
+    root = repository(tmp_path / "repo", release_core, files, rules=(no_a_to_b,))
     compiled = cargo(root, tmp_path / "target")
     assert compiled.returncode == 0, compiled.stderr
     result = validate(root)
@@ -177,7 +176,6 @@ def test_a_cross_crate_reexport_belongs_to_the_facade(tmp_path: Path, release_co
         files,
         components=COMPONENTS,
         rules=(no_caller_to_impl, no_facade_to_impl),
-        type_reach=True,
     )
     compiled = cargo(root, tmp_path / "target")
     assert compiled.returncode == 0, compiled.stderr

@@ -2080,11 +2080,6 @@
           "const": "standard_library_unchanged"
         },
         {
-          "description": "The compiler type-reach facts of the pinned toolchain prove that no body can run an impl (AD-1047).",
-          "type": "string",
-          "const": "rust_type_reach"
-        },
-        {
           "description": "The code that a declared user-code site runs is user input, not a module of the product: it\nadds no product edge and changes no product module, no `sys.modules` entry, no import hook\nand no builtin (#2239, AD-1620).",
           "type": "string",
           "const": "user_code_outside_product"

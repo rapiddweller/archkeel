@@ -87,7 +87,6 @@ def _plant(tmp_path: Path, core: Path, extra: dict[str, str] | None = None) -> P
         files,
         components=parts,
         rules=(*CRATE_RULES, NO_A_TO_B),
-        type_reach=True,
     )
     _write(tmp_path / "replacement", FIXTURE["vendor"])
     return root

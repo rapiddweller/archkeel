@@ -85,7 +85,6 @@ pub fn drops() -> usize { DROPS.load(Ordering::Relaxed) }
 """,
         },
         rules=(RULE, BRIDGE_RULE),
-        type_reach=True,
     )
     subprocess.run(
         [

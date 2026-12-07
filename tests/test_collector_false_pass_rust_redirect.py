@@ -68,7 +68,6 @@ def test_a_git_url_of_this_repository_gives_a_gap(
         {"crates/Cargo.toml": WORKSPACE, "crates/app/Cargo.toml": manifest},
         components=PARTS,
         rules=RULES,
-        type_reach=True,
     )
     _cargo(root, tmp_path / "home")
 
@@ -79,9 +78,7 @@ def test_a_patch_in_a_cargo_config_outside_the_repository_gives_a_gap(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     files = {"crates/Cargo.toml": WORKSPACE, "crates/app/Cargo.toml": REGISTRY_APP}
-    root = repository(
-        tmp_path / "repo", core_binary, files, components=PARTS, rules=RULES, type_reach=True
-    )
+    root = repository(tmp_path / "repo", core_binary, files, components=PARTS, rules=RULES)
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(_patch(root))
@@ -94,9 +91,7 @@ def test_a_patch_on_the_command_line_gives_a_gap(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     files = {"crates/Cargo.toml": WORKSPACE, "crates/app/Cargo.toml": REGISTRY_APP}
-    root = repository(
-        tmp_path / "repo", core_binary, files, components=PARTS, rules=RULES, type_reach=True
-    )
+    root = repository(tmp_path / "repo", core_binary, files, components=PARTS, rules=RULES)
     path = f"{root.resolve()}/crates/base"
     _cargo(
         root,
@@ -117,7 +112,7 @@ def test_a_patch_in_the_repository_gives_a_gap(
         "crates/Cargo.toml": WORKSPACE + _patch(root),
         "crates/app/Cargo.toml": REGISTRY_APP,
     }
-    root = repository(root, core_binary, files, components=PARTS, rules=RULES, type_reach=True)
+    root = repository(root, core_binary, files, components=PARTS, rules=RULES)
     _cargo(root, tmp_path / "home", "--offline")
 
     assert _verdicts(root, capsys) == {"REQUIRES": "FAIL", "NO-APP-TO-BASE": "FAIL"}
@@ -140,8 +135,6 @@ def test_a_registry_name_that_the_scan_cannot_follow_is_unknown(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], extra: dict[str, str]
 ) -> None:
     files = {"crates/app/Cargo.toml": REGISTRY_APP, **extra}
-    root = repository(
-        tmp_path / "repo", core_binary, files, components=PARTS, rules=RULES, type_reach=True
-    )
+    root = repository(tmp_path / "repo", core_binary, files, components=PARTS, rules=RULES)
 
     assert _verdicts(root, capsys) == {"REQUIRES": "UNKNOWN", "NO-APP-TO-BASE": "UNKNOWN"}

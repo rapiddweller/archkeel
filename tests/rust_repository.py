@@ -10,7 +10,6 @@ below `crates/`. A test changes the sources or the contract and reads the verdic
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -91,19 +90,12 @@ def repository(
     components: tuple[dict[str, Any], ...] | None = None,
     rules: tuple[dict[str, Any], ...] = CRATE_RULES,
     drawn: str | None = None,
-    type_reach: bool | None = None,
-    premise: bool = True,
-    declared: bool = False,
 ) -> Path:
     """Write the fixture below `root`. A file in `files` replaces or adds a file of the default.
 
     `binary` is the core that decides the fixture (the `core_binary` fixture). The marked graph
     draws the `requires` edges, or the edges of `drawn` when the observed edges differ (AD-466).
-    `type_reach` declares the premise `rust_type_reach` in the contract, unless `premise` is false; `None`
-    reads `ARCHKEEL_TEST_TYPE_REACH`. The facts do not depend on it: the rules derive the compiler need and the
-    run allows the build (AD-3426). `declared` writes the declaration alone: a wish, no authorization.
     """
-    reach = bool(os.environ.get("ARCHKEEL_TEST_TYPE_REACH")) if type_reach is None else type_reach
     assert binary.is_file(), binary
     _CORES[root.resolve()] = binary
     sources = {
@@ -130,23 +122,14 @@ def repository(
     (root / "docs").mkdir(exist_ok=True)
     edges = edges if drawn is None else drawn
     (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
+    # 3.22.0 is the last version that the premise of the old mode needed; the tests that read or edit
+    # `declarations` rely on the key.
     contract: dict[str, Any] = {
-        "schema_version": "2.1.0",
+        "schema_version": "3.22.0",
         "components": list(parts),
         "rules": list(rules),
+        "declarations": {},
     }
-    if (reach and premise) or declared:
-        contract["schema_version"] = "3.22.0"
-        contract["declarations"] = {
-            "premises": [
-                {
-                    "id": "PREMISE-RUST-TYPE-REACH",
-                    "name": "rust_type_reach",
-                    "rationale": "The fixture is the whole program and builds with its toolchain.",
-                    "provenance": PROVENANCE,
-                }
-            ]
-        }
     (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
     (root / "archkeel.toml").write_text(
         "[scan]\n"

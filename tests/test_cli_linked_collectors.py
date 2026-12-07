@@ -35,7 +35,6 @@ def test_core_alone_collects_each_language(
             project,
             binary,
             rules=(rule("ASSIGNED", "complete_assignment", source="native"),),
-            type_reach=False,
         )
     else:
         with case_root(HONEST) as fixture:
