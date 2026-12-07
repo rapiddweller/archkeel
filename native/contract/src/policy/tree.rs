@@ -11,6 +11,7 @@ use crate::canonical::canonical_digest;
 use crate::contract::parse_file;
 use crate::document::{Contract, ParsedContract};
 use crate::model::{Component, ContractDigest};
+use crate::rule::Rule;
 use crate::policy::issue::{IssueKind, Place, SourceProblem, TreeError, TreeIssue};
 use crate::policy::reference::{identity, safe};
 use crate::policy::revision::ContractRevision;
@@ -72,6 +73,20 @@ record!(
 );
 
 impl ContractTree {
+    /// The contract of one part of a system: the components that `keep_component` accepts and the rules that
+    /// `keep_rule` accepts. The caller decides which part owns which component and rule; this only cuts.
+    #[must_use]
+    pub fn for_part(
+        &self,
+        keep_component: impl Fn(&Component) -> bool,
+        keep_rule: impl Fn(&Rule) -> bool,
+    ) -> Contract {
+        let mut part = self.flat_contract();
+        part.components.retain(keep_component);
+        part.rules.retain(keep_rule);
+        part
+    }
+
     /// The contract of a marker-6 directory tree as Eval reads it: every component in one flat contract,
     /// with no mount (AD-3405). The v6 documents stay in the tree; this is the derived projection.
     #[must_use]

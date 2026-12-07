@@ -423,3 +423,17 @@ fn posix(value: &str) -> String {
 #[cfg(test)]
 #[path = "config_tests.rs"]
 mod tests;
+
+/// The namespace that a part declares in its `archkeel.toml`: the text of `[scan] namespace`. The system run reads
+/// it to decide which part a rule belongs to; the scan of the part reads the whole table with `parse`.
+///
+/// # Errors
+/// The text is not TOML, or `[scan] namespace` is no text.
+pub fn scan_namespace(payload: &[u8]) -> Result<String, String> {
+    let text = std::str::from_utf8(payload).map_err(|error| error.to_string())?;
+    let table = text.parse::<Table>().map_err(|error| error.to_string())?;
+    match table.get("scan").and_then(|scan| scan.get("namespace")) {
+        Some(Value::String(namespace)) => Ok(namespace.clone()),
+        _ => Err("[scan] namespace is no text".to_owned()),
+    }
+}

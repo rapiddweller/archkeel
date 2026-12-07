@@ -305,10 +305,30 @@ pub(crate) fn is_directory(bytes: &[u8]) -> bool {
 }
 
 /// Read a marker-6 directory contract through the bounded repository reader, as a scan does.
-pub(crate) fn directory_tree(reader: &impl TreeReader) -> Result<Usable, String> {
-    assemble_directory_tree(reader)
-        .map(|tree| directory_usable(&tree))
-        .map_err(|error| format!("directory contract: {error}"))
+///
+/// A configuration in the repository root reads the whole tree. A configuration in a directory reads the part
+/// that the tree mounts there: its components, and the rules that it judges (`part`).
+pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Result<Usable, String> {
+    let tree =
+        assemble_directory_tree(reader).map_err(|error| format!("directory contract: {error}"))?;
+    let mut usable = directory_usable(&tree);
+    if config_dir.is_empty() {
+        return Ok(usable);
+    }
+    let parts = crate::part::parts_of(&tree, reader)?;
+    let index = crate::part::part_at(&parts, config_dir)?;
+    usable.root = crate::part::restrict(&tree, &parts, index)?;
+    usable.uml = uml_target(&usable.root, std::iter::empty());
+    let kept: Vec<&str> = usable
+        .root
+        .components()
+        .iter()
+        .map(|c| c.id().as_text())
+        .collect();
+    usable
+        .holds
+        .retain(|hold| kept.contains(&hold.component.as_str()));
+    Ok(usable)
 }
 
 fn usable(tree: ContractTree) -> Usable {

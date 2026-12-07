@@ -41,7 +41,7 @@ pub(super) fn preflight(
         Ok(prepared) => prepared,
         Err(PrepareError::Configuration { refusal, contract }) => {
             if let Some(files) = contract {
-                prepared_tree(&files, max_bytes, root_only)?;
+                prepared_tree(&files, max_bytes, root_only, identity.config)?;
             }
             return Err(Error::Refused(refusal));
         }
@@ -54,7 +54,7 @@ pub(super) fn preflight(
         .contract
         .as_ref()
         .ok_or_else(|| Error::contract("verification requires a contract"))?;
-    let contracts = prepared_tree(contract, max_bytes, root_only)?;
+    let contracts = prepared_tree(contract, max_bytes, root_only, identity.config)?;
     let intent = contracts.0.collection_intent();
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
@@ -100,6 +100,7 @@ fn prepared_tree(
     files: &ContractFiles,
     max_bytes: u64,
     root_only: bool,
+    config: &str,
 ) -> Result<(Usable, u64), Error> {
     let (path, bytes) = &files.file;
     if contract::is_directory(bytes) {
@@ -114,8 +115,11 @@ fn prepared_tree(
         let reader = files
             .directories(max_bytes)
             .map_err(|refusal| Error::contract(refusal.to_string()))?;
-        let usable =
-            contract::directory_tree(&RepositoryReader(reader)).map_err(Error::contract)?;
+        let usable = contract::directory_tree(
+            &RepositoryReader(reader),
+            config.rsplit_once('/').map_or("", |(dir, _)| dir),
+        )
+        .map_err(Error::contract)?;
         return Ok((usable, 0));
     }
     let (mut count, mut total, mut exceeded) = (0, 0u64, None);
