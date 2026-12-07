@@ -202,7 +202,7 @@ impl Workspace {
     }
 
     /// The index and the library root of the one workspace crate named `package`. A name that
-    /// two crates share, or a crate without a library, names no crate (AD-3422).
+    /// two crates share, or a crate without a library, names no crate (AD-3423).
     pub(crate) fn unique_library(&self, package: &str) -> Option<(usize, &Root)> {
         let mut named = self
             .crates
