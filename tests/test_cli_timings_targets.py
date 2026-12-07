@@ -137,7 +137,7 @@ def test_a_file_that_appears_during_the_run_is_not_replaced(
     real = core_only.exchange
     target = tmp_path / "timings.json"
 
-    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes]) -> Any:
+    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes], **_kw) -> Any:
         answer = real(binary, kind, request, stderr_sink)
         if racer == "file":
             target.write_bytes(SENTINEL)

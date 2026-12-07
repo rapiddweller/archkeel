@@ -167,7 +167,7 @@ def test_old_or_forged_html_parts_refuse_before_any_file_write(
     frame = real["frame"]
     if part is not None:
         frame["html"] = part
-    monkeypatch.setattr(core_only, "exchange", lambda *args: (json.dumps(frame).encode(), 0))
+    monkeypatch.setattr(core_only, "exchange", lambda *args, **_kw: (json.dumps(frame).encode(), 0))
     target = tmp_path / "report.html"
     code, found = run("report", "--root", str(root), "--output", str(target))
     assert code == 2 and found["refusal"]["kind"] == "core_error"
@@ -182,7 +182,7 @@ def test_no_accepted_frame_means_no_file(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
 
-    def dead(*args: object) -> None:
+    def dead(*args: object, **_kw) -> None:
         raise core_only.CoreError("the core did not answer")
 
     monkeypatch.setattr(core_only, "exchange", dead)

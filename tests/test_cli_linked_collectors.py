@@ -60,7 +60,7 @@ def test_a_failed_execution_cannot_publish_frame_bytes(
         assert code == 0 and prior["status"] == "PASS"
         frame = json.dumps(prior["frame"]).encode()
         monkeypatch.setattr(
-            core_only, "exchange", lambda *_: (frame[:20] if partial else frame, -6)
+            core_only, "exchange", lambda *_, **_kw: (frame[:20] if partial else frame, -6)
         )
         code, result = run("validate", "--root", str(root))
         assert code == 2 and result["outcome"] == "command_refused"
@@ -159,7 +159,7 @@ def test_a_release_collector_panic_fails_the_whole_run(
         previous = target.read_bytes()
         exchanges: list[tuple[bytes, int, bytes]] = []
 
-        def capture(path: str, kind: str, request: bytes) -> tuple[bytes, int]:
+        def capture(path: str, kind: str, request: bytes, **_kw) -> tuple[bytes, int]:
             stderr: list[bytes] = []
             answer = native_scan.exchange(path, kind, request, stderr_sink=stderr)
             exchanges.append((*answer, stderr[0]))

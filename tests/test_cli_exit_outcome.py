@@ -68,7 +68,7 @@ def test_a_missing_core_exits_1_under_a_baseline_and_2_without(
 
 
 def _raises(error: Exception) -> Callable[..., tuple[bytes, int]]:
-    def exchange(*_: object) -> tuple[bytes, int]:
+    def exchange(*_: object, **_kw) -> tuple[bytes, int]:
         raise error
 
     return exchange

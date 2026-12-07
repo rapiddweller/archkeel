@@ -43,7 +43,7 @@ def test_an_unbound_other_projects_pass_is_a_refusal(
         document["self_test"]["contract"]["rules"] = {"OTHER": "complete_assignment"}
     monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_: (json.dumps(document).encode(), 0))
+    monkeypatch.setattr(core_only, "exchange", lambda *_, **_kw: (json.dumps(document).encode(), 0))
     assert core_only.run(["validate", "--root", str(tmp_path), "--json"]) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
     assert refusal["kind"] == "request_mismatch"
@@ -58,7 +58,7 @@ def test_a_contract_changed_after_the_real_scan_is_refused(
     with case_root(HONEST) as root:
         binary = built / f"archkeel-core{SUFFIX}"
 
-        def changed(binary: str, command: str, payload: bytes) -> tuple[bytes, int]:
+        def changed(binary: str, command: str, payload: bytes, **_kw) -> tuple[bytes, int]:
             answer = exchange(binary, command, payload)
             path = root / "architecture-contract.json"
             path.write_bytes(path.read_bytes() + b"\n")

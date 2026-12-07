@@ -141,7 +141,7 @@ def test_each_refused_part_keeps_its_fix(message: str, start: str) -> None:
 def test_a_parse_work_refusal_of_the_core_has_its_own_kind_and_fix(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refused(*_: object) -> tuple[bytes, int]:
+    def refused(*_: object, **_kw) -> tuple[bytes, int]:
         gap = Gap(GapKind.PARSE_WORK_LIMIT, "src/deep.ts", "too deep")
         raise CoreError("the core refused the request (exit 2): too deep", gap=gap)
 
@@ -167,7 +167,7 @@ def test_a_refusal_prints_the_paths_that_the_core_gives(
         "duplicate source record id: a/vendor/httpx2/x.py, b/vendor/httpx2/x.py"
     )
 
-    def refused(*_: object) -> tuple[bytes, int]:
+    def refused(*_: object, **_kw) -> tuple[bytes, int]:
         raise CoreError(message)
 
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")

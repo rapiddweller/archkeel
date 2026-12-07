@@ -195,7 +195,7 @@ def test_a_nested_only_change_refuses_the_frame(
         original = (root / "architecture-contract.json").read_bytes()
         saved: tuple[bytes, int] | None = None
 
-        def changed(binary: str, kind: str, payload: bytes) -> tuple[bytes, int]:
+        def changed(binary: str, kind: str, payload: bytes, **_kw) -> tuple[bytes, int]:
             nonlocal saved
             path = root / "deep.json"
             if when in {"before-read", "backdated-write"}:
@@ -236,7 +236,7 @@ def test_a_future_mtime_keeps_the_digest_check(
         monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
         saved: tuple[bytes, int] | None = None
 
-        def remembered(binary: str, kind: str, payload: bytes) -> tuple[bytes, int]:
+        def remembered(binary: str, kind: str, payload: bytes, **_kw) -> tuple[bytes, int]:
             nonlocal saved
             saved = exchange(binary, kind, payload)
             return saved
@@ -248,7 +248,7 @@ def test_a_future_mtime_keeps_the_digest_check(
         path = root / "deep.json"
         if changed:
             path.write_bytes(path.read_bytes() + b"\n")
-            monkeypatch.setattr(core_only, "exchange", lambda *_: saved)
+            monkeypatch.setattr(core_only, "exchange", lambda *_, **_kw: saved)
         future = time_ns() + 86_400_000_000_000
         os.utime(path, ns=(future, future))
         for _ in range(2):
@@ -277,7 +277,7 @@ def test_the_binding_refuses_incomplete_or_changed_file_identity(
         tree(root)
         monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
 
-        def planted(binary: str, kind: str, payload: bytes) -> tuple[bytes, int]:
+        def planted(binary: str, kind: str, payload: bytes, **_kw) -> tuple[bytes, int]:
             stdout, code = exchange(binary, kind, payload)
             frame = json.loads(stdout)
             files = frame["self_test"]["collect"]["contract_files"]
@@ -317,7 +317,7 @@ def test_a_tree_of_two_mount_levels_starts_one_core_process(
     calls: list[str] = []
     real = core_only.exchange
 
-    def counted(binary: str, kind: str, request: bytes) -> tuple[bytes, int]:
+    def counted(binary: str, kind: str, request: bytes, **_kw) -> tuple[bytes, int]:
         calls.append(kind)
         return real(binary, kind, request)
 

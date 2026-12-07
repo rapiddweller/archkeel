@@ -34,7 +34,9 @@ def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) ->
     names_parts = bool(document["gaps"] or document["unsupported"]["rules"])
     code = 3 if names_parts else 0
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(core_only, "exchange", lambda *_: (json.dumps(document).encode(), code))
+        patch.setattr(
+            core_only, "exchange", lambda *_, **_kw: (json.dumps(document).encode(), code)
+        )
         done = core_only.run(argv)
     return done, capsys.readouterr().out
 

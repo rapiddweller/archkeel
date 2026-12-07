@@ -368,7 +368,7 @@ def test_a_page_change_after_the_run_refuses_the_replay(
         (root / "untracked").write_text("dirty")
         saved: tuple[bytes, int] | None = None
 
-        def replay(binary: str, kind: str, payload: bytes) -> tuple[bytes, int]:
+        def replay(binary: str, kind: str, payload: bytes, **_kw) -> tuple[bytes, int]:
             nonlocal saved
             saved = saved or exchange(binary, kind, payload)
             return saved
