@@ -1,41 +1,44 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Derive a draft marker-6 contract from an admitted Discovery snapshot (AD-3247, work package F1).
+"""Derive a draft marker-6 contract from an admitted Discovery snapshot (AD-3422, work package F1).
 
 The input is the snapshot that `archkeel explore --discovery` already published: this module reads
-it through the Shared Query tables and collects nothing. The component boundaries come from the
-layout of the manifests (`init_areas`), the one owner of that knowledge. Each module of the
-snapshot belongs to the one component that claims its name, as the model claims it (`in_scope`).
+it through the Shared Query store and collects nothing.
 
-The draft states intent that the facts support and nothing else:
+Observed use is never authorization. The draft DOCUMENTS hold the intent skeleton only: one node for
+the repository and one for each component directory, with `TODO` responsibilities and no
+`decided_by`. They hold no `requires`, no `provides` and no operation, so the Core reads no grant
+from them: an import across components is a violation until a person writes the grant. The
+proposals live in the sidecar `.archkeel.draft.json`, a file that the Core never reads.
 
-* an import from one component into another (the written door, resolved by the collector) is a
-  PROPOSED grant (`requires`). The imported name is a PROPOSED operation of the provider
-  (`provides`) when it is the one public function of that name. Each has its source line in the
-  sidecar. The Rust collector resolves no call across crates, so a call is no evidence here;
-* every text that a person must write (`responsibilities`, each `rationale`) is `TODO`, the word the
-  report already shows as open; no `decided_by` is set, because nobody has decided;
-* what the facts do not prove is a gap in the sidecar, never a guess: no signature is written when
-  a type is not proven, a name with no or several public items is not mapped, and a component
-  without a module in the snapshot gets no interface.
+The sidecar lists:
+* a proposed grant for each resolved import across two components, with its source lines;
+* a proposed operation only when the snapshot proves it: the import states a complete route
+  (`route_complete`) that ends in one public function that the snapshot defines. A name match is
+  no proof;
+* each gap by component and cause: an import with no owner, an unresolved import, a name whose
+  route the collector does not prove, a component with no module in the snapshot.
 
-The documents go into a new directory, never into the contract of the repository. A person reads
-the draft, edits it and moves it. The sidecar `.archkeel.draft.json` is not part of the contract
-grammar: the reader ignores it.
+The writer part of this module is `_nodes`, `sidecar` and `write_draft`. It writes the grammar of
+the node as JSON, checks it against the frozen schema and refuses to write an invalid draft. The
+typed writer of S4 replaces that part; the reader of the snapshot stays.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from archkeel.explorer_queries import query
 from archkeel.explorer_store import SnapshotIdentity, open_snapshot
 
+from .core_schema import check_node6
 from .init_areas import Layout, NothingToDraft
 from .init_draft import Draft, File, _detect, write_missing
 
@@ -44,21 +47,23 @@ SIDECAR = ".archkeel.draft.json"
 _MARKER = "archkeel-contract-6"
 _OPEN = "TODO"
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
-_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 Row = dict[str, object]
+
+
+class SnapshotRefused(ValueError):
+    """The snapshot cannot give a draft: it is incomplete, not a Discovery snapshot, or stale."""
 
 
 @dataclass(frozen=True)
 class Component:
-    """One component of the layout: its id, its directory below the repository, its packages."""
+    """One proposed component: its id and its directory below the repository."""
 
     id: str
     directory: str
-    packages: tuple[str, ...]
 
-    def claims(self, module: str) -> bool:
-        """The collector names a module `<package>` or `<package>.<path>`."""
-        return any(module == name or module.startswith(name + ".") for name in self.packages)
+    def owns(self, path: str) -> bool:
+        """The v6 grammar owns by directory: a file belongs to the folder that holds it."""
+        return path.startswith(self.directory + "/")
 
 
 @dataclass(frozen=True)
@@ -67,12 +72,12 @@ class Gap:
 
     component: str
     cause: str
-    detail: str
+    subject: str
 
 
 @dataclass(frozen=True)
 class Edge:
-    """A written dependency of one component on another: the evidence of one proposed grant."""
+    """A resolved import of one component into another: one proposed grant."""
 
     consumer: str
     provider: str
@@ -80,25 +85,32 @@ class Edge:
 
 
 @dataclass(frozen=True)
-class Use:
-    """One operation of a provider that a consumer calls, with the call sites that show it."""
+class Operation:
+    """An operation of the provider that the snapshot proves, with the consumers that import it."""
 
-    consumer: str
     provider: str
-    module: str
-    name: str
-    evidence: tuple[str, ...]
-    signature: tuple[tuple[str, str], ...] | None
+    binding: str
+    consumers: tuple[str, ...]
 
 
 @dataclass
 class Derived:
-    """The documents, with their path below the output folder, and what the facts left open."""
+    """The documents by path, the proposals of the sidecar, and what the facts left open."""
 
     nodes: dict[str, Row] = field(default_factory=dict)
     edges: list[Edge] = field(default_factory=list)
-    uses: list[Use] = field(default_factory=list)
+    operations: list[Operation] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
+    snapshot: Row = field(default_factory=dict)
+    namespace: str = ""
+    language: str = ""
+
+    def gap_counts(self) -> dict[str, dict[str, int]]:
+        """The number of gaps for each component and cause."""
+        counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        for gap in self.gaps:
+            counts[gap.component][gap.cause] += 1
+        return {name: dict(sorted(causes.items())) for name, causes in sorted(counts.items())}
 
 
 def components_of(layout: Layout) -> tuple[Component, ...]:
@@ -110,256 +122,184 @@ def components_of(layout: Layout) -> tuple[Component, ...]:
         )
     found = []
     for part, crate in zip(layout.parts, layout.crates, strict=True):
-        slug = part.label.replace("_", "-").lower()
-        found.append(Component(slug if _SLUG.fullmatch(slug) else part.label, crate, part.packages))
+        identifier = part.label.replace("_", "-").lower()
+        if not _SLUG.fullmatch(identifier):
+            raise NothingToDraft(f"the crate label {part.label!r} is no component id")
+        found.append(Component(identifier, crate))
+    ids = [item.id for item in found]
+    if layout.namespace.replace("_", "-").lower() in ids:
+        raise NothingToDraft("the repository id equals a component id; rename a crate")
     return tuple(found)
 
 
-def _layout_of(repo: Path, modules: set[str]) -> Layout:
-    """The one language area of the repository whose packages claim a module of the snapshot."""
-    found = [
-        area.layout
-        for area in _detect(repo, observed=True)
-        if any(
-            Component(part.label, "", part.packages).claims(name)
-            for part in area.layout.parts
-            for name in modules
-        )
-    ]
-    if len(found) != 1:
-        raise NothingToDraft(
-            f"the snapshot matches {len(found)} language areas of {repo}; it must match one"
-        )
-    return found[0]
-
-
-def _owner(components: tuple[Component, ...], module: str) -> str | None:
-    """The one claimant of a module; none or several leave it without an owner."""
-    claimants = [item.id for item in components if item.claims(module)]
-    return claimants[0] if len(claimants) == 1 else None
+def _owner(components: tuple[Component, ...], path: str) -> str | None:
+    """The component whose folder holds the file; the deepest folder wins."""
+    holders = [item for item in components if item.owns(path)]
+    return max(holders, key=lambda item: len(item.directory)).id if holders else None
 
 
 def _object(value: object) -> Row:
     return value if isinstance(value, dict) else {}
 
 
-def _body(row: sqlite3.Row) -> Row:
-    return _object(json.loads(row["body"]))
-
-
-# The builtin names of the grammar, for the scalars that a collector proves.
-_SCALARS = {
-    "bool": "bool",
-    "i8": "integer",
-    "i16": "integer",
-    "i32": "integer",
-    "i64": "integer",
-    "u8": "integer",
-    "u16": "integer",
-    "u32": "integer",
-    "u64": "integer",
-    "usize": "integer",
-    "isize": "integer",
-    "f32": "number",
-    "f64": "number",
-    "str": "text",
-    "String": "text",
-}
-
-
-def _builtin(shape: object) -> str | None:
-    """The grammar builtin for a proven scalar position, else `None`: the type is not proven."""
-    item = _object(shape)
-    if item.get("shape") == "nothing":
-        return "unit"
-    if item.get("shape") != "primitive":
-        return None
-    name = item.get("name")
-    return _SCALARS.get(name) if isinstance(name, str) else None
-
-
-def _signature(body: Row) -> tuple[tuple[str, str], ...] | None:
-    """`(name, builtin)` for each parameter, then `("->", builtin)`; `None` unless all are proven.
-
-    A named type, a generic and an unproven binding are not written: S8 will check a signature
-    against the source, and a guessed type would fail there."""
-    parameters = body.get("parameters")
-    if not isinstance(parameters, list) or body.get("signature_complete") is not True:
-        return None
-    pairs: list[tuple[str, str]] = []
-    for parameter in parameters:
-        item = _object(parameter)
-        name, builtin = item.get("name"), _builtin(item.get("shape"))
-        if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name) or builtin is None:
-            return None
-        pairs.append((name, builtin))
-    returns = _builtin(body.get("returns_shape"))
-    return None if returns is None else (*pairs, ("->", returns))
+def _body(text: str) -> Row:
+    return _object(json.loads(text))
 
 
 def _places(body: Row) -> tuple[str, ...]:
-    places = []
     evidence = body.get("evidence")
+    found = []
     for item in evidence if isinstance(evidence, list) else []:
         place = _object(item)
         if isinstance(place.get("path"), str) and isinstance(place.get("line"), int):
-            places.append(f"{place['path']}:{place['line']}")
-    return tuple(places)
+            found.append(f"{place['path']}:{place['line']}")
+    return tuple(found)
 
 
-def _definitions(db: sqlite3.Connection) -> dict[str, Row]:
-    """Each defined symbol of the snapshot by its element id."""
-    rows = db.execute("SELECT id,name,kind,body FROM element WHERE kind != 'module'")
-    return {row["id"]: _body(row) | {"kind": row["kind"]} for row in rows}
-
-
-def _public_items(definitions: dict[str, Row]) -> dict[str, list[Row]]:
-    """The public definitions at module level by short name; a method is a member, not an item."""
-    found: dict[str, list[Row]] = defaultdict(list)
-    for body in definitions.values():
-        public = _object(body.get("visibility_detail")).get("kind") == "public"
-        if public and body["kind"] != "method" and not body.get("lexical_parent_id"):
-            found[str(body.get("display_name"))].append(body)
-    return found
-
-
-def _derive(db: sqlite3.Connection, layout: Layout, modules: set[str]) -> Derived:
-    components = components_of(layout)
-    result = Derived()
-    definitions = _definitions(db)
-    for item in components:
-        if not any(item.claims(name) for name in modules):
-            result.gaps.append(
-                Gap(item.id, "no_source_evidence", "no module of the snapshot belongs to it")
-            )
-    public = {
-        item.id: _public_items(
-            {
-                key: body
-                for key, body in definitions.items()
-                if _owner(components, str(body.get("module", ""))) == item.id
-            }
+def _stale(rows: list[tuple[str, str]], repo: Path) -> None:
+    """Refuse a snapshot whose source files differ from the tree: the draft would name old facts."""
+    changed = []
+    for name, digest in rows:
+        try:
+            with (repo / name).open("rb") as stream:
+                now = hashlib.file_digest(stream, "sha256").hexdigest()
+        except OSError:
+            now = "missing"
+        if now != digest:
+            changed.append(name)
+    if changed:
+        raise SnapshotRefused(
+            f"the snapshot does not match the tree of {repo}: {len(changed)} of {len(rows)} "
+            f"source files differ (first: {changed[0]}); run `archkeel explore --discovery` again"
         )
-        for item in components
+
+
+def _layout_of(repo: Path, paths: set[str]) -> Layout:
+    """The one language area whose crate folders hold the modules of the snapshot."""
+    found = [
+        area.layout
+        for area in _detect(repo, observed=True)
+        if any(path.startswith(crate + "/") for path in paths for crate in area.layout.crates)
+    ]
+    if len(found) != 1:
+        raise NothingToDraft(
+            f"the snapshot matches {len(found)} Cargo workspaces of {repo}; it must match one"
+        )
+    return found[0]
+
+
+def derive(snapshot: Path, repo: Path) -> Derived:
+    """Derive the draft from a published Discovery snapshot of `repo`; the snapshot is read only."""
+    try:
+        with open_snapshot(snapshot) as db:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema")}
+            if "declared_node" in tables:
+                raise SnapshotRefused("a target snapshot holds no source facts")
+            identity = _identity(db)
+            overview = query(snapshot, repo, "overview", {}).get("identity")
+            _stale(
+                [
+                    (row["path"], row["digest"])
+                    for row in db.execute(
+                        "SELECT DISTINCT path,digest FROM location WHERE digest IS NOT NULL"
+                    )
+                ],
+                repo,
+            )
+            paths = {
+                str(row["name"]): str(_body(row["body"]).get("path"))
+                for row in db.execute("SELECT name,body FROM element WHERE kind='module'")
+            }
+            layout = _layout_of(repo, set(paths.values()))
+            result = _derive(db, components_of(layout), paths)
+    except (ValueError, sqlite3.Error) as error:
+        if isinstance(error, SnapshotRefused | NothingToDraft):
+            raise
+        raise SnapshotRefused(f"{snapshot}: {error}") from error
+    result.language, result.namespace = layout.language, layout.namespace
+    result.snapshot = {
+        "id": snapshot.stem,
+        "revision": identity.revision,
+        "contract": identity.contract,
+        "source": identity.source,
+        "measured": overview,
     }
+    result.nodes = _nodes(layout)
+    return result
+
+
+def _identity(db: sqlite3.Connection) -> SnapshotIdentity:
+    row = db.execute("SELECT revision,contract,source FROM snapshot WHERE complete=1").fetchone()
+    if row is None:
+        raise SnapshotRefused("the snapshot is not complete")
+    return SnapshotIdentity(row["revision"], row["contract"], row["source"])
+
+
+def _derive(
+    db: sqlite3.Connection, components: tuple[Component, ...], paths: dict[str, str]
+) -> Derived:
+    result = Derived()
+    owners = {name: _owner(components, path) for name, path in paths.items()}
+    for item in components:
+        if item.id not in owners.values():
+            result.gaps.append(Gap(item.id, "no_source_evidence", item.directory))
+    functions: dict[str, tuple[str | None, str]] = {}
+    for row in db.execute("SELECT name,body FROM element WHERE kind='function'"):
+        body = _body(row["body"])
+        public = _object(body.get("visibility_detail")).get("kind") == "public"
+        if public and not body.get("lexical_parent_id"):
+            module = str(body.get("module"))
+            functions[str(row["name"])] = (
+                owners.get(module),
+                f"{module}:{body.get('display_name')}",
+            )
     edges: dict[tuple[str, str], set[str]] = defaultdict(set)
-    uses: dict[tuple[str, str, str, str], Use] = {}
-    unresolved: dict[str, int] = defaultdict(int)
-    # The written door is the import: the collector resolves it across crates, and it does not
-    # resolve a call across crates. The route from the name to its definition is not proven
-    # (`route_complete` is false), so the definition is the one public item of that name.
+    consumers: dict[tuple[str, str], set[str]] = defaultdict(set)
     for row in db.execute("SELECT body FROM relation WHERE kind='import_site'"):
-        body = _body(row)
-        consumer = _owner(components, str(body.get("source_module", "")))
+        body = _body(row["body"])
         resolution = body.get("resolution")
-        if consumer is None or resolution in {"external", "builtin"}:
+        if resolution in {"external", "builtin"}:
             continue
-        provider = _owner(components, str(body.get("target_module", "")))
+        source, target = str(body.get("source_module")), str(body.get("target_module"))
+        consumer, provider = owners.get(source), owners.get(target)
+        if consumer is None:
+            result.gaps.append(Gap("(no owner)", "unowned_module", source))
+            continue
         if resolution != "local":
-            unresolved[consumer] += 1
+            result.gaps.append(Gap(consumer, "unresolved_import", str(body.get("specifier"))))
             continue
-        if provider is None or provider == consumer:
+        if provider is None:
+            result.gaps.append(Gap(consumer, "unowned_module", target))
+            continue
+        if provider == consumer:
             continue
         edges[(consumer, provider)].update(_places(body))
-        symbol = body.get("symbol")
+        symbol, chain = body.get("symbol"), body.get("reexport_chain")
         if not isinstance(symbol, str):
             continue
-        chain = body.get("reexport_chain")
-        ends = str(chain[-1]).rpartition(".")[0] if isinstance(chain, list) and chain else None
-        origin = provider if ends is None else _owner(components, ends)
-        named = public[provider].get(symbol, []) if origin == provider else []
-        if len(named) != 1:
-            result.gaps.append(
-                Gap(
-                    provider,
-                    "symbol_not_mapped",
-                    f"{consumer} imports {symbol}: {len(named)} public items of {provider} "
-                    f"have this name"
-                    + ("" if origin == provider else f"; the route ends in {origin}"),
-                )
-            )
-            continue
-        target = named[0]
-        if target["kind"] != "function":
-            result.gaps.append(
-                Gap(
-                    provider,
-                    "member_not_derived",
-                    f"{consumer} imports {target['qualified_name']} ({target['kind']}): "
-                    "only a public function becomes an operation now",
-                )
-            )
-            continue
-        module, name = str(target["module"]), str(target["display_name"])
-        key = (consumer, provider, module, name)
-        known = uses[key].evidence if key in uses else ()
-        places = tuple(sorted({*known, *_places(body)}))
-        uses[key] = Use(consumer, provider, module, name, places, _signature(target))
+        # The route is proven only when the collector says so and the last hop is a public
+        # function of the provider that the snapshot defines. A name match proves nothing.
+        last = chain[-1] if isinstance(chain, list) and chain else None
+        found = functions.get(str(last))
+        if body.get("route_complete") is True and found is not None and found[0] == provider:
+            consumers[(provider, found[1])].add(consumer)
+        else:
+            result.gaps.append(Gap(consumer, "route_not_proven", f"{provider}:{symbol}"))
     result.edges = [
         Edge(consumer, provider, tuple(sorted(places)))
         for (consumer, provider), places in sorted(edges.items())
     ]
-    result.uses = sorted(uses.values(), key=lambda use: (use.consumer, use.provider, use.name))
-    for consumer, count in sorted(unresolved.items()):
-        result.gaps.append(
-            Gap(consumer, "unresolved_imports", f"{count} imports have no resolved target")
-        )
-    for use in result.uses:
-        if use.signature is None:
-            result.gaps.append(
-                Gap(
-                    use.provider,
-                    "signature_not_proven",
-                    f"{use.module}.{use.name}: a type is not proven",
-                )
-            )
-    result.gaps = list(dict.fromkeys(result.gaps))
-    result.nodes = _nodes(components, layout, result.edges, result.uses)
+    result.operations = [
+        Operation(provider, binding, tuple(sorted(users)))
+        for (provider, binding), users in sorted(consumers.items())
+    ]
+    result.gaps = sorted(set(result.gaps), key=lambda gap: (gap.component, gap.cause, gap.subject))
     return result
 
 
-def derive(snapshot: Path, repo: Path) -> tuple[Derived, SnapshotIdentity, Layout]:
-    """Derive the draft from a published Discovery snapshot of `repo`; the snapshot is read only."""
-    with open_snapshot(snapshot) as db:
-        row = db.execute(
-            "SELECT revision,contract,source FROM snapshot WHERE complete=1"
-        ).fetchone()
-        identity = SnapshotIdentity(row["revision"], row["contract"], row["source"])
-        modules = {
-            str(item["name"]) for item in db.execute("SELECT name FROM element WHERE kind='module'")
-        }
-        layout = _layout_of(repo, modules)
-        return _derive(db, layout, modules), identity, layout
-
-
-def _interface_id(module: str) -> str:
-    last = module.rsplit(".", 1)[-1].lower().replace("_", "-")
-    return last if _SLUG.fullmatch(last) else "api"
-
-
-def _operation(use: Use) -> Row:
-    operation: Row = {"name": use.name, "binding": f"{use.module}:{use.name}"}
-    if use.signature is not None:
-        *parameters, (_, returns) = use.signature
-        operation["signature"] = {
-            "parameters": [{"name": name, "type": kind} for name, kind in parameters],
-            "returns": returns,
-        }
-    return operation
-
-
-def _nodes(
-    components: tuple[Component, ...], layout: Layout, edges: list[Edge], uses: list[Use]
-) -> dict[str, Row]:
-    provided: dict[str, dict[str, dict[str, Row]]] = defaultdict(lambda: defaultdict(dict))
-    # A dependency with no proven operation is a type-only grant: `through` is empty.
-    required: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
-    for edge in edges:
-        required[edge.consumer][edge.provider] = set()
-    for use in uses:
-        interface = _interface_id(use.module)
-        provided[use.provider][interface][use.name] = _operation(use)
-        required[use.consumer][use.provider].add(f"{interface}.{use.name}")
+def _nodes(layout: Layout) -> dict[str, Row]:
+    """The documents: the intent skeleton. Nothing observed enters them."""
+    components = components_of(layout)
     nodes: dict[str, Row] = {
         NODE: {
             "schema": _MARKER,
@@ -373,30 +313,20 @@ def _nodes(
         }
     }
     for item in components:
-        node: Row = {"schema": _MARKER, "id": item.id, "responsibilities": [_OPEN]}
-        if provided[item.id]:
-            node["provides"] = [
-                {"id": interface, "operations": [operations[name] for name in sorted(operations)]}
-                for interface, operations in sorted(provided[item.id].items())
-            ]
-        if required[item.id]:
-            node["requires"] = [
-                {"component": provider, "rationale": _OPEN, "through": sorted(through)}
-                for provider, through in sorted(required[item.id].items())
-            ]
-        nodes[f"{item.directory}/{NODE}"] = node
+        nodes[f"{item.directory}/{NODE}"] = {
+            "schema": _MARKER,
+            "id": item.id,
+            "responsibilities": [_OPEN],
+        }
     return nodes
 
 
-def sidecar(derived: Derived, identity: SnapshotIdentity) -> Row:
-    """The facts behind the draft: each grant and operation is `proposed`, with its source lines."""
+def sidecar(derived: Derived) -> Row:
+    """The facts behind the draft. The Core never reads this file; no entry is a decision."""
     return {
         "schema": "archkeel-draft-1",
-        "snapshot": {
-            "revision": identity.revision,
-            "contract": identity.contract,
-            "source": identity.source,
-        },
+        "snapshot": derived.snapshot,
+        "documents": "intent skeleton only: no requires, no provides, no operation",
         "proposed_grants": [
             {
                 "status": "proposed",
@@ -409,35 +339,41 @@ def sidecar(derived: Derived, identity: SnapshotIdentity) -> Row:
         "proposed_operations": [
             {
                 "status": "proposed",
-                "consumer": use.consumer,
-                "provider": use.provider,
-                "operation": f"{_interface_id(use.module)}.{use.name}",
-                "binding": f"{use.module}:{use.name}",
-                "signature": "written" if use.signature else "not written",
-                "evidence": list(use.evidence),
+                "provider": operation.provider,
+                "binding": operation.binding,
+                "consumers": list(operation.consumers),
             }
-            for use in derived.uses
+            for operation in derived.operations
         ],
-        "needs_human_decision": ["decided_by", "rationale", "responsibilities"],
-        "gaps": [asdict(gap) for gap in derived.gaps],
+        "needs_human_decision": ["decided_by", "rationale", "responsibilities", "grants"],
+        "gaps": {
+            name: {
+                cause: sorted(
+                    {g.subject for g in derived.gaps if (g.component, g.cause) == (name, cause)}
+                )
+                for cause in causes
+            }
+            for name, causes in derived.gap_counts().items()
+        },
     }
 
 
-def write_draft(
-    out: Path, derived: Derived, identity: SnapshotIdentity, layout: Layout
-) -> list[str]:
-    """Write the draft into a folder where no document exists, and return the names written.
+def write_draft(out: Path, derived: Derived) -> list[str]:
+    """Check each document against the frozen schema, then write the draft into a folder where no
+    document exists. Return the names written.
 
     Refuses when any target exists: a contract of the user is never replaced, not even in part."""
+    for path, node in derived.nodes.items():
+        check_node6(node, root=path == NODE)
     texts = {path: json.dumps(node, indent=2) + "\n" for path, node in derived.nodes.items()}
-    texts[SIDECAR] = json.dumps(sidecar(derived, identity), indent=2) + "\n"
+    texts[SIDECAR] = json.dumps(sidecar(derived), indent=2) + "\n"
     taken = sorted(path for path in texts if (out / path).exists())
     if taken:
         raise FileExistsError(f"{out} holds {', '.join(taken)} already; init replaces none")
     plan = Draft(
         tuple(File(path, text) for path, text in sorted(texts.items())),
-        layout.language,
-        layout.namespace,
-        tuple(path for path in texts if path != SIDECAR),
+        derived.language,
+        derived.namespace,
+        tuple(sorted(path for path in derived.nodes)),
     )
     return write_missing(out, plan)

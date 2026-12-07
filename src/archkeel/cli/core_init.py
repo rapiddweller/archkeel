@@ -4,7 +4,6 @@
 """Write a draft only when the user runs `init`."""
 
 import json
-from dataclasses import asdict
 
 from .core_arguments import Options
 from .core_binding import ProjectRoot
@@ -39,19 +38,24 @@ def _run_snapshot(as_json: bool, options: Options) -> int:
     """`archkeel init --from-snapshot`: marker-6 documents from a Discovery snapshot."""
     if options.from_snapshot is None or options.out is None:
         raise ValueError("--from-snapshot and --out go together")
-    derived, identity, layout = derive(options.from_snapshot, ProjectRoot.top(options.root).path)
-    files = write_draft(options.out, derived, identity, layout)
+    derived = derive(options.from_snapshot, ProjectRoot.top(options.root).path)
+    files = write_draft(options.out, derived)
     code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    counts = derived.gap_counts()
     if as_json:
         document = envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}
-        print(json.dumps(document | {"gaps": [asdict(gap) for gap in derived.gaps]}))
+        document |= {"proposed_grants": len(derived.edges), "gaps": counts}
+        document |= {"proposed_operations": len(derived.operations)}
+        print(json.dumps(document))
         return code
     print(f"Drafted {len(files)} files in {options.out} from the snapshot {options.from_snapshot}:")
     print("\n".join(f"  {name}" for name in files))
     print(
-        f"Proposed grants: {len(derived.edges)}. Proposed operations: {len(derived.uses)}. "
-        f"Gaps: {len(derived.gaps)} (see the sidecar)."
+        "The documents hold the intent skeleton only. The sidecar holds "
+        f"{len(derived.edges)} proposed grants and {len(derived.operations)} proposed operations."
     )
+    for name, causes in counts.items():
+        print(f"  gaps {name}: " + ", ".join(f"{cause} {count}" for cause, count in causes.items()))
     return code
 
 
