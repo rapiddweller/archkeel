@@ -127,22 +127,10 @@ impl Engine {
         sections: &[Section],
     ) -> Result<crate::rules::Ruled, String> {
         let tree = self.contract.as_ref().map(crate::rules::Tree::of);
-        let not_judged = self
-            .contract
-            .as_ref()
-            .map(|usable| (usable.withheld.clone(), usable.notes.clone()));
         let (contract, derived) = self.derived();
         let models = derived.models();
         let core = crate::rules::named(contract, models.clone(), tree);
         named.rules.extend(core.rules);
-        if let Some((withheld, notes)) = not_judged {
-            // A rule that this scan does not judge is a named UNKNOWN, never a verdict from local evidence.
-            for (id, why) in withheld {
-                let reason = Reason::from(Cause::InputHold(GapKind::TreeScope, why));
-                named.rules.insert(id, reason);
-            }
-            named.notes.extend(notes);
-        }
         if let Some(reason) = models.as_ref().err().filter(|reason| {
             named.rules.is_empty()
                 && matches!(

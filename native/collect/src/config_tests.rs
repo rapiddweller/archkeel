@@ -259,30 +259,3 @@ fn the_declarations_key_is_a_boolean_of_a_typescript_scan_only() {
         assert!(matches!(bad, Err(Refused::Invalid(_))));
     }
 }
-
-// --- `scan_namespace`: the one key that the system run reads of the configuration of another part ---------------
-
-#[test]
-fn scan_namespace_reads_the_text_and_accepts_the_empty_namespace_of_a_python_part() {
-    assert_eq!(
-        scan_namespace(b"[scan]\nroots = [\"src\"]\nnamespace = \"app\"\n"),
-        Ok("app".to_owned())
-    );
-    assert_eq!(
-        scan_namespace(b"[scan]\nnamespace = \"\"\n"),
-        Ok(String::new())
-    );
-}
-
-#[test]
-fn scan_namespace_refuses_a_configuration_that_names_no_namespace_text() {
-    for bad in [
-        b"[scan]\nroots = [\"src\"]\n".as_slice(),
-        b"[scan]\nnamespace = 3\n".as_slice(),
-        b"[other]\nnamespace = \"app\"\n".as_slice(),
-        b"not toml = = =".as_slice(),
-        &[0xff, 0xfe],
-    ] {
-        assert!(scan_namespace(bad).is_err(), "{bad:?}");
-    }
-}

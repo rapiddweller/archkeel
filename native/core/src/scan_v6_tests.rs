@@ -349,10 +349,10 @@ fn rule_of(id: &str, kind: &str, fields: Value) -> Value {
     rule
 }
 
-/// Review of #2520 (H2): a part frame never carries a verdict for a joined rule. The rule is a named UNKNOWN in the
-/// frame, and the status of the part is not a PASS because of it.
+/// A part scan judges the whole tree on the evidence of its own roots. A rule that needs a component outside them
+/// reads UNKNOWN from Eval (`needed.rs`), never PASS; the part does not place or withhold a rule.
 #[test]
-fn a_part_frame_names_a_joined_rule_as_unknown_and_gives_it_no_verdict() {
+fn a_part_frame_judges_every_rule_and_never_passes_one_whose_components_lie_outside_its_roots() {
     let frame = run_part(
         "part-joined",
         json!([
@@ -361,22 +361,13 @@ fn a_part_frame_names_a_joined_rule_as_unknown_and_gives_it_no_verdict() {
         ]),
     );
     assert_eq!(frame["outcome"], "completed", "{frame}");
-    assert!(
-        frame["rules"].get("JOINED").is_none(),
-        "no verdict for a joined rule: {}",
-        frame["rules"]
-    );
-    let named = frame["unsupported"]["rules"]["JOINED"]
-        .as_str()
-        .unwrap_or_default();
-    assert!(
-        named.contains("judged on the system frame, not by this part"),
-        "{frame}"
-    );
-    // The rule of the part's own namespace is judged here.
-    assert!(frame["rules"].get("OWN").is_some(), "{}", frame["rules"]);
-    assert_ne!(
-        frame["status"], "PASS",
-        "a part with a withheld rule never passes: {frame}"
-    );
+    for id in ["JOINED", "OWN"] {
+        assert!(
+            frame["rules"][id].is_array(),
+            "{id} has a row: {}",
+            frame["rules"]
+        );
+        assert_ne!(frame["rules"][id][1], "PASS", "{id}: {}", frame["rules"]);
+    }
+    assert_ne!(frame["status"], "PASS", "{frame}");
 }

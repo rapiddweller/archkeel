@@ -20,7 +20,6 @@
 #![deny(unreachable_pub)]
 
 mod config;
-pub use config::scan_namespace;
 mod dart;
 mod entry_points;
 mod facts_lock;

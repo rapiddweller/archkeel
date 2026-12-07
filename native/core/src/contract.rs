@@ -106,10 +106,6 @@ pub(crate) struct Usable {
     /// The path and digest of each node file of a marker-6 tree, children included. The frame binds them
     /// independently of how the model reads the tree (Codex #2496).
     pub(crate) node_files: Vec<(String, String)>,
-    /// The rules of the contract that this scan does not judge, each with the reason. Each is UNKNOWN in the frame.
-    pub(crate) withheld: Vec<(String, String)>,
-    /// What the frame states about the domain of the scan (a part that excludes a nested part).
-    pub(crate) notes: Vec<(&'static str, String)>,
 }
 
 impl Usable {
@@ -233,8 +229,6 @@ fn standalone(root: Contract) -> Usable {
         holds: Vec::new(),
         directories: false,
         node_files: Vec::new(),
-        withheld: Vec::new(),
-        notes: Vec::new(),
     }
 }
 
@@ -295,8 +289,6 @@ pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
             .flat_map(|revision| revision.files())
             .map(|(path, digest)| (path.clone(), digest.as_text().to_owned()))
             .collect(),
-        withheld: Vec::new(),
-        notes: Vec::new(),
     }
 }
 
@@ -314,31 +306,18 @@ pub(crate) fn is_directory(bytes: &[u8]) -> bool {
 
 /// Read a marker-6 directory contract through the bounded repository reader, as a scan does.
 ///
-/// A configuration in the repository root reads the whole tree. A configuration in a directory reads the part
-/// that the tree mounts there: its components, and the rules that it judges (`part`).
+/// A configuration reads the whole tree. One in a directory must belong to a part of the tree (`part`).
 pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Result<Usable, String> {
     let tree =
         assemble_directory_tree(reader).map_err(|error| format!("directory contract: {error}"))?;
-    let mut usable = directory_usable(&tree);
+    let usable = directory_usable(&tree);
     if config_dir.is_empty() {
         return Ok(usable);
     }
+    // A part scan judges the whole tree on the evidence of its own roots: Eval reads UNKNOWN for each rule whose
+    // components lie outside them. The configuration must belong to a part of the tree.
     let parts = crate::part::parts_of(&tree, reader)?;
-    let index = crate::part::part_at(&parts, config_dir)?;
-    let restricted = crate::part::restrict(&tree, &parts, index)?;
-    usable.root = restricted.contract;
-    usable.withheld = restricted.withheld;
-    usable.notes = restricted.notes;
-    usable.uml = uml_target(&usable.root, std::iter::empty());
-    let kept: Vec<&str> = usable
-        .root
-        .components()
-        .iter()
-        .map(|c| c.id().as_text())
-        .collect();
-    usable
-        .holds
-        .retain(|hold| kept.contains(&hold.component.as_str()));
+    crate::part::part_at(&parts, config_dir)?;
     Ok(usable)
 }
 
@@ -358,8 +337,6 @@ fn usable(tree: ContractTree) -> Usable {
         holds: Vec::new(),
         directories: false,
         node_files: Vec::new(),
-        withheld: Vec::new(),
-        notes: Vec::new(),
         tree: Some(tree),
     }
 }

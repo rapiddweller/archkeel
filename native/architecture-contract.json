@@ -2695,7 +2695,6 @@
         "native.archkeel_collect:Identity",
         "native.archkeel_collect:Over",
         "native.archkeel_collect:PrepareError",
-        "native.archkeel_collect:scan_namespace",
         "native.archkeel_collect:LanguagePrepared",
         "native.archkeel_collect:Refusal",
         "native.archkeel_collect:RefusalKind",
