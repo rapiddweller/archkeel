@@ -208,9 +208,9 @@ def test_the_installed_core_has_the_digest_that_the_wheel_records(
     ("status", "code", "page"),
     [
         ("PASS", 0, None),
-        ("FAIL", 1, "import app.service.model as model\nimport app.service.secret\n"),
-        ("UNKNOWN", 2, "import app.service.model as model\nimport app.missing\n"),
-        ("FAIL", 1, "import app.service.model as model\n"),
+        ("FAIL", 1, "from app.service.model import run\nimport app.service.secret\n"),
+        ("UNKNOWN", 2, "from app.service.model import run\nimport app.missing\n"),
+        ("FAIL", 1, "from app.service.model import run\n"),
     ],
 )
 def test_the_installed_wheel_gives_its_cores_verdict_and_report(
@@ -222,7 +222,7 @@ def test_the_installed_wheel_gives_its_cores_verdict_and_report(
     else:
         edit = {
             "path": "src/app/client/page.py",
-            "old": "import app.service.model as model\n",
+            "old": "from app.service.model import run\n",
             "new": page,
         }
         edits = [edit]

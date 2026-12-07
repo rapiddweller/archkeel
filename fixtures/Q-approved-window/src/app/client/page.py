@@ -1,1 +1,1 @@
-import app.service.model as model
+from app.service.model import run

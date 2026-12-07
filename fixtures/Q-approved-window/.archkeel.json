@@ -1,0 +1,112 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "app",
+  "responsibilities": [
+    "Own the application modules."
+  ],
+  "rules": [
+    {
+      "id": "CLIENT-NO-SECRET",
+      "kind": "forbidden_dependency",
+      "source": "app.client",
+      "target": "app.service.secret",
+      "include_type_checking": true,
+      "rationale": "Keep the boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SERVICE-NO-CLIENT",
+      "kind": "forbidden_dependency",
+      "source": "app.service",
+      "target": "app.client",
+      "include_type_checking": true,
+      "rationale": "Keep the boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "ASSIGN",
+      "kind": "complete_assignment",
+      "source": "app",
+      "rationale": "Keep the boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "LAYOUT",
+      "kind": "root_layout",
+      "root": "app",
+      "allowed_children": [
+        "app.client",
+        "app.service"
+      ],
+      "rationale": "Keep the boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "CYCLES",
+      "kind": "no_component_cycles",
+      "rationale": "Keep the boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "EXTERNAL",
+      "kind": "complete_external_scope",
+      "source": "app",
+      "rationale": "Keep the boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "REQUIRES",
+      "kind": "complete_requires",
+      "rationale": "Keep the boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "architect"
+    }
+  ],
+  "declarations": {
+    "window_patterns": [
+      {
+        "id": "REVIEW-WRITER",
+        "premise_id": "P-USER",
+        "window_kind": "python_writer",
+        "site": {
+          "path": "src/app/service/model.py",
+          "caller": "app.service.model",
+          "witness": {
+            "python_writer": {
+              "anchor": "ada33f4d8f75df571115e5f29200ea8c1f0aa73398329800c5c9d8cbb6e24682",
+              "statement": "secret\u001f.\u001fVALUE\u001f=\u001fvalue\u001f",
+              "modules": [
+                "app.service.secret"
+              ]
+            }
+          }
+        },
+        "decided_by": "architect",
+        "authored_by": "agent",
+        "approved_by": "Project architect",
+        "rationale": "Accept this write to the service module.",
+        "entry_digest": "e41c1f14e69d17b33a15e1a11b31b30ddb57e501beef9efcf209ee009e0d6844"
+      }
+    ]
+  }
+}
