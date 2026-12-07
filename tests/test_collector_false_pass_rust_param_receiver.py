@@ -231,7 +231,9 @@ def test_a_conditional_non_lint_lists_its_platform_row(
 ) -> None:
     # AD-2406: the host is `unix`, so `cfg(not(unix))` removes the fn here and Windows builds it.
     # The condition is a platform condition: the fn is listed in `platform_coverage` and holds no
-    # rule. Before the driver read `cfg_attr`, the fn vanished without a row.
+    # rule. Before the driver read `cfg_attr`, the fn vanished without a row. PASS is the verdict
+    # of the host scope (AD-2406): it proves that the excluded item is listed, not that the call
+    # that only Windows builds conforms.
     call = "pub fn f(s: &crate::c::S) -> u8 {\n    s.m(1)\n}\n"
     result, verdict = _check(
         tmp_path / "gated", core_binary, capsys, _plant(f"{attribute}\n{call}")

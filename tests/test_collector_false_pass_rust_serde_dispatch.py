@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from core_support import runtime_statuses as statuses
-from rust_repository import APP, BASE, component, repository, rule, validate
+from rust_repository import APP, BASE, claims, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="Rust runs the fixtures")
 
@@ -180,4 +180,4 @@ def test_derive_with_an_array_length_has_complete_written_coverage(
         rules=(rule("REQUIRES", "complete_requires"),),
     )
     result = validate(root)
-    assert statuses(result)["REQUIRES"] == "PASS", result["frame"]["explain"]["holds"].get("audit")
+    assert statuses(result)["REQUIRES"] == "PASS", claims(result)

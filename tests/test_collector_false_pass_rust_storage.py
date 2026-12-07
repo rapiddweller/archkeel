@@ -316,4 +316,11 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
         windows = result["frame"]["rust_indirect_calls"]["windows"]
         assert actual["WINDOWS-ACCEPTED"] == "FAIL", result["frame"]["explained"]
         assert windows, "the boxing site in b is a window"
-        assert not any(row["site"]["file"] == "crates/app/src/a.rs" for row in windows), windows
+        # The fixture writer gives the module `a` its own directory: `a.rs` is `a/mod.rs`. The old
+        # path would make the check below vacuous, so the file is named and must exist.
+        assert (root / "crates/app/src/a/mod.rs").is_file()
+        assert not any(row["site"]["file"] == "crates/app/src/a/mod.rs" for row in windows), windows
+        assert {row["site"]["file"] for row in windows} <= {
+            "crates/app/src/b/mod.rs",
+            "crates/app/src/slot/mod.rs",
+        }, windows

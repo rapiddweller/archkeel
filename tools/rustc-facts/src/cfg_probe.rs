@@ -5,8 +5,10 @@
 //! The cfg-gated items of the source that the compiler parsed (AD-2406).
 //!
 //! The parser reads each Rust source before cfg removal. An item is built when the compiler's own item
-//! tree holds an item with the same span. Known limits are in the decision record: cfg inside a macro
-//! body, cfg in `include!` files, `cfg_attr`, and cfg on expressions and statements.
+//! tree holds an item with the same span. A `cfg` or `cfg_attr` on any other node (statement,
+//! expression, arm, block, field, variant, parameter) is read through the one attribute hook and decided
+//! by the cfg set of this build. Known limits are in the decision record: cfg inside a macro body and
+//! cfg in `include!` files.
 
 use rustc_ast::ast_traits::HasAttrs;
 use rustc_ast::visit::{self, Visitor};
@@ -16,7 +18,7 @@ use rustc_middle::ty::TyCtxt;
 use rustc_parse::lexer::StripTokens;
 use rustc_session::parse::ParseSess;
 use rustc_span::source_map::{FileLoader, FilePathMapping, RealFileLoader, SourceMap};
-use rustc_span::{sym, SourceFileHash, SourceFileHashAlgorithm, Span};
+use rustc_span::{sym, SourceFileHash, SourceFileHashAlgorithm, Span, Symbol};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -124,12 +126,19 @@ pub(crate) struct Gate {
     class: Class,
     cfg: String,
     built: bool,
+    /// Decided by the cfg set of this build (an attribute that is no item attribute), not by the
+    /// compiler's item tree.
+    decided: bool,
 }
 
 struct Scan<'a> {
     sm: &'a SourceMap,
     file: &'a str,
     found: Vec<Gate>,
+    /// Whether this build sets `(name, value)`: the host cfg set.
+    host: &'a dyn Fn(Symbol, Option<Symbol>) -> bool,
+    /// The attributes that an item gate already read.
+    read: Vec<Span>,
 }
 
 impl Scan<'_> {
@@ -151,6 +160,7 @@ impl Scan<'_> {
         let mut class = None;
         let mut text = Vec::new();
         for attr in attrs {
+            self.read.push(attr.span);
             let mut classes = Vec::new();
             let list = attr.meta_item_list();
             conditions(attr.has_name(sym::cfg_attr), list.as_deref(), &mut classes);
@@ -161,11 +171,7 @@ impl Scan<'_> {
                 continue;
             }
             for one in classes {
-                class = Some(match (class, one) {
-                    (Some(Class::Test), _) | (_, Class::Test) => Class::Test,
-                    (Some(Class::Other), _) | (_, Class::Other) => Class::Other,
-                    _ => Class::Platform,
-                });
+                class = Some(class.map_or(one, |known| join(known, one)));
             }
             let snippet = self.sm.span_to_snippet(attr.span).unwrap_or_default();
             text.push(
@@ -181,8 +187,46 @@ impl Scan<'_> {
                 class,
                 cfg: text.join(", "),
                 built: false,
+                decided: false,
             });
         }
+    }
+
+    /// A `cfg` or `cfg_attr` on any node that is no item (statement, expression, arm, block,
+    /// field, variant, parameter): one gate for the attribute, decided by the cfg set of the build.
+    fn attribute(&mut self, attr: &Attribute) {
+        if self.read.contains(&attr.span) {
+            return;
+        }
+        let is_cfg = attr.has_name(sym::cfg);
+        let list = attr.meta_item_list();
+        let mut classes = Vec::new();
+        conditions(attr.has_name(sym::cfg_attr), list.as_deref(), &mut classes);
+        if is_cfg {
+            classes.extend(self.cfg_class(attr));
+        }
+        let Some(class) = classes.into_iter().reduce(join) else {
+            return;
+        };
+        let args = list.as_deref().unwrap_or_default();
+        // `cfg(any())` builds in no configuration: the removed node is no edge in any build.
+        if is_cfg && args.iter().all(is_empty_any) && !args.is_empty() {
+            return;
+        }
+        let name = if is_cfg { sym::cfg } else { sym::cfg_attr };
+        let stays = stays(name, args, self.host);
+        let snippet = self.sm.span_to_snippet(attr.span).unwrap_or_default();
+        self.found.push(Gate {
+            position: self.position(attr.span),
+            class,
+            cfg: snippet
+                .trim_start_matches("#[")
+                .trim_end_matches(']')
+                .to_owned(),
+            // A condition that this build cannot evaluate counts as not built: a hold, not a PASS.
+            built: stays == Some(true),
+            decided: true,
+        });
     }
 
     fn cfg_class(&self, attr: &Attribute) -> Vec<Class> {
@@ -194,6 +238,60 @@ impl Scan<'_> {
             _ => vec![Class::Other],
         }
     }
+}
+
+fn join(known: Class, one: Class) -> Class {
+    match (known, one) {
+        (Class::Test, _) | (_, Class::Test) => Class::Test,
+        (Class::Other, _) | (_, Class::Other) => Class::Other,
+        _ => Class::Platform,
+    }
+}
+
+fn is_empty_any(inner: &MetaItemInner) -> bool {
+    inner.name() == Some(sym::any) && inner.meta_item_list().is_some_and(<[_]>::is_empty)
+}
+
+/// Whether the condition holds in this build; `None` when this build cannot evaluate the form.
+fn truth(inner: &MetaItemInner, host: &dyn Fn(Symbol, Option<Symbol>) -> bool) -> Option<bool> {
+    match (inner.name(), inner.meta_item_list()) {
+        (Some(name), Some([one])) if name == sym::not => truth(one, host).map(|held| !held),
+        (Some(name), Some(list)) if name == sym::any => list
+            .iter()
+            .try_fold(false, |any, one| truth(one, host).map(|held| any || held)),
+        (Some(name), Some(list)) if name == sym::all => list
+            .iter()
+            .try_fold(true, |all, one| truth(one, host).map(|held| all && held)),
+        (Some(name), None) => Some(host(name, inner.value_str())),
+        _ => None,
+    }
+}
+
+/// Whether the node that carries `cfg(args)` or `cfg_attr(args)` stays in this build.
+fn stays(
+    name: Symbol,
+    args: &[MetaItemInner],
+    host: &dyn Fn(Symbol, Option<Symbol>) -> bool,
+) -> Option<bool> {
+    if name == sym::cfg {
+        return match args {
+            [one] => truth(one, host),
+            _ => None,
+        };
+    }
+    let (condition, applied) = args.split_first()?;
+    if !truth(condition, host)? {
+        return Some(true);
+    }
+    let mut stays_all = true;
+    for item in applied {
+        if let (Some(inner), Some(list)) = (item.name(), item.meta_item_list()) {
+            if inner == sym::cfg || inner == sym::cfg_attr {
+                stays_all &= stays(inner, list, host)?;
+            }
+        }
+    }
+    Some(stays_all)
 }
 
 /// The classes of the conditions that a `cfg_attr` adds to its item: its own condition and each `cfg`
@@ -240,6 +338,12 @@ impl<'a> Visitor<'a> for Scan<'_> {
     fn visit_foreign_item(&mut self, item: &'a ForeignItem) {
         self.gate(item.attrs(), item.span);
         visit::walk_item(self, item);
+    }
+
+    /// The one hook of the attributes: each `cfg` and `cfg_attr` is read wherever it stands.
+    fn visit_attribute(&mut self, attr: &'a Attribute) {
+        self.attribute(attr);
+        visit::walk_attribute(self, attr);
     }
 }
 
@@ -307,10 +411,15 @@ pub(crate) fn inspect(tcx: TyCtxt<'_>, root: &str, parsed: &ParsedFiles) {
         match parser {
             Ok(mut parser) => match parser.parse_crate_mod() {
                 Ok(krate) if psess.dcx().has_errors().is_none() => {
+                    let host = |name: Symbol, value: Option<Symbol>| {
+                        tcx.sess.config.contains(&(name, value))
+                    };
                     let mut scan = Scan {
                         sm: &sm,
                         file: &file,
                         found: Vec::new(),
+                        host: &host,
+                        read: Vec::new(),
                     };
                     visit::walk_crate(&mut scan, &krate);
                     gates.extend(scan.found);
@@ -321,7 +430,7 @@ pub(crate) fn inspect(tcx: TyCtxt<'_>, root: &str, parsed: &ParsedFiles) {
             Err(errors) => errors.into_iter().for_each(|error| error.cancel()),
         };
     }
-    for gate in &mut gates {
+    for gate in gates.iter_mut().filter(|gate| !gate.decided) {
         gate.built = built.1.contains(&gate.position);
     }
     // An item inside an unbuilt item is part of it: one row for the outermost.

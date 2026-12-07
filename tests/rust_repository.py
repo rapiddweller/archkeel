@@ -110,10 +110,16 @@ def _crate_dirs(sources: dict[str, str]) -> dict[str, str]:
     return found
 
 
-def _operations(public: Any) -> dict[str, str]:
-    """A public item `module:symbol` is the operation `symbol` of the node, bound to the item."""
-    found = {item.rsplit(":", 1)[-1]: item for item in public}
-    assert len(found) == len(public), f"two public items with one name: {public}"
+def _operations(public: Any, reads_public: bool) -> dict[str, str]:
+    """A public item `module:symbol` is the operation `symbol` of the node, bound to the item.
+
+    A whole module in the list (`native.app.b`) has no operation in v6. A rule that reads the public
+    list needs it, so such a test must migrate; any other rule never reads it, so it is left out.
+    """
+    items = [item for item in public if ":" in item]
+    assert not reads_public or len(items) == len(public), f"migrate the module items: {public}"
+    found = {item.rsplit(":", 1)[-1]: item for item in items}
+    assert len(found) == len(items), f"two public items with one name: {public}"
     return found
 
 
@@ -129,16 +135,18 @@ def _write_tree(
     file `a.rs` moves to `a/mod.rs`, so the module keeps its path.
     """
     dirs = _crate_dirs(sources)
-    provided = {part["label"]: _operations(part.get("public", ())) for part in parts}
+    reads_public = any(rule["kind"] in {"interface_boundary", "unused_public"} for rule in rules)
+    provided = {part["label"]: _operations(part.get("public", ()), reads_public) for part in parts}
     (root / ".archkeel.json").write_text(json.dumps(_node("native", rules=list(rules))))
     for part in parts:
         extra = set(part) - _SUPPORTED
         assert not extra, f"a v6 node has no field {sorted(extra)}: migrate or delete the test"
-        # The module of a Cargo manifest is no directory: the node of its crate owns the manifest.
+        # The manifest and the targets of a crate (`cargo_toml`, `bin_*`) are no directory: the node
+        # of the crate owns them.
         owned = [
             name
             for name in (*part["packages"], *part.get("exact_modules", ()))
-            if not name.endswith(".cargo_toml")
+            if not name.endswith(".cargo_toml") and not name.rsplit(".", 1)[-1].startswith("bin_")
         ]
         assert len(owned) == 1, f"a v6 node owns one directory, not {owned}: migrate the test"
         [package] = owned
@@ -192,8 +200,9 @@ def repository(
         "crates/app/src/lib.rs": APP_SOURCE,
         **(files or {}),
     }
+    # v6 grants the operations that a consumer may call (`through`): the default `app` calls `make`.
     parts = components or (
-        component("base", "base_crate"),
+        {**component("base", "base_crate"), "public": ["native.base_crate:make"]},
         component("app", "app", ("base",)),
     )
     for name, text in sources.items():
