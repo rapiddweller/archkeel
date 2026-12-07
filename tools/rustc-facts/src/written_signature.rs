@@ -8,8 +8,9 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
 
 use rustc_hir::{
-    AssocItemConstraintKind, FnDecl, FnRetTy, GenericArg, GenericArgsParentheses, GenericBound,
-    Path, PredicateOrigin, QPath, Term, Ty, TyKind, WherePredicateKind,
+    AssocItemConstraintKind, FnDecl, FnRetTy, GenericArg, GenericArgs, GenericArgsParentheses,
+    GenericBound, Path, PredicateOrigin, QPath, Term, TraitBoundModifiers, Ty, TyKind,
+    WherePredicateKind,
 };
 
 use rustc_middle::ty;
@@ -103,13 +104,30 @@ impl Written<'_, '_> {
     ) -> Option<String> {
         let binding = self.signature_binding(path.res);
         let last = path.segments.last()?;
+        // Only the last segment can carry written arguments in a supported shape: an argument on an
+        // earlier segment is a form that this builder does not state.
+        if path
+            .segments
+            .iter()
+            .rev()
+            .skip(1)
+            .any(|segment| segment.args.is_some_and(|args| !args.args.is_empty()))
+        {
+            return Some(unproven(text, "unsupported_form"));
+        }
         let Some(args) = last
             .args
             .filter(|args| !args.span_ext.is_empty() && !args.span_ext.is_dummy())
         else {
             return Some(named(text, &binding));
         };
-        if args.parenthesized != GenericArgsParentheses::No || !span.contains(args.span_ext) {
+        // A closed list: type and lifetime arguments and nothing else. A const argument, an
+        // inferred one or an associated-type constraint is not stated in part, the whole path is
+        // unsupported (the default is unsupported).
+        if args.parenthesized != GenericArgsParentheses::No
+            || !span.contains(args.span_ext)
+            || !plain_arguments(args)
+        {
             return Some(unproven(text, "unsupported_form"));
         }
         let sm = self.tcx.sess.source_map();
@@ -144,13 +162,15 @@ impl Written<'_, '_> {
         text: &str,
         depth: usize,
     ) -> Option<String> {
-        let mut traits = bounds.iter().filter_map(|bound| match bound {
-            GenericBound::Trait(poly) => Some(poly),
-            _ => None,
-        });
-        let (Some(poly), None) = (traits.next(), traits.next()) else {
+        // A closed list: ONE trait bound with no modifier (`?Sized`, `!`, `~const`) and no
+        // higher-ranked parameter (`for<'a>`). A lifetime bound (`+ 'a`) or a second bound is a form
+        // that this builder does not state: the whole type is unsupported.
+        let [GenericBound::Trait(poly)] = bounds else {
             return Some(unproven(text, "unsupported_form"));
         };
+        if poly.modifiers != TraitBoundModifiers::NONE || !poly.bound_generic_params.is_empty() {
+            return Some(unproven(text, "unsupported_form"));
+        }
         let path = poly.trait_ref.path;
         let last = path.segments.last()?;
         let sm = self.tcx.sess.source_map();
@@ -296,6 +316,15 @@ impl<'tcx> Written<'_, 'tcx> {
                 _ => None,
             })
     }
+}
+
+/// Type and lifetime arguments, no constraint: the only generic arguments that a shape states.
+fn plain_arguments(args: &GenericArgs<'_>) -> bool {
+    args.constraints.is_empty()
+        && args
+            .args
+            .iter()
+            .all(|arg| matches!(arg, GenericArg::Type(_) | GenericArg::Lifetime(_)))
 }
 
 fn named(text: &str, binding: &str) -> String {

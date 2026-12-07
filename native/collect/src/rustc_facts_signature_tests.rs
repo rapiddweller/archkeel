@@ -47,6 +47,64 @@ fn shapes_of(name: &str, source: &str) -> std::collections::BTreeMap<String, Val
     shapes
 }
 
+/// The builder of a shape is a closed list: a path with type and lifetime arguments only, a
+/// reference, a slice, `Self`, the primitives and the never type; one plain trait bound for an
+/// `impl Trait`. Every other form, argument or constraint makes the WHOLE shape unsupported: there
+/// is no exception list per example (the default is unsupported). Each source below is a
+/// counter-example of a review; the last group is what stays stated.
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
+fn a_form_outside_the_closed_list_is_unsupported_and_the_listed_forms_stay_stated() {
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let shapes = shapes_of(
+        "signature-closed-list",
+        "pub struct Model;\n\
+         pub struct Buf<const N: usize>;\n\
+         pub trait Tr<'a> {}\n\
+         pub fn const_argument(x: Buf<3>) {}\n\
+         pub fn array<const N: usize>(x: Vec<[u8; N]>) {}\n\
+         pub fn projection_bound<T: Iterator>(x: T) where T::Item: Clone {}\n\
+         pub fn higher_ranked(x: impl for<'a> Tr<'a>) {}\n\
+         pub fn outlives<'a>(x: impl Iterator<Item = u8> + 'a) {}\n\
+         pub fn object(x: &dyn Iterator<Item = u8>) {}\n\
+         pub fn returned() -> impl Iterator<Item: Into<u8>> { std::iter::empty::<u8>() }\n\
+         pub fn plain(x: &Model, y: &[Model], z: Vec<Model>, w: impl IntoIterator<Item = Model>) {}\n",
+    );
+    let cause = |text: &str| shapes[text]["binding"]["cause"].as_str().map(str::to_owned);
+    let binding = |text: &str| {
+        shapes[text]["binding"]["binding"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    // Unsupported as a whole: no head, no child that could read as complete.
+    for text in [
+        "Buf<3>",
+        "impl for<'a> Tr<'a>",
+        "impl Iterator<Item = u8> + 'a",
+        "&dyn Iterator<Item = u8>",
+        "impl Iterator<Item: Into<u8>>",
+    ] {
+        assert_eq!(
+            cause(text).as_deref(),
+            Some("unsupported_form"),
+            "{text}: {shapes:#?}"
+        );
+        assert!(shapes[text].get("head").is_none(), "{text}");
+    }
+    // The array inside `Vec<..>` is an unsupported child, never dropped.
+    let array = &shapes["Vec<[u8; N]>"]["args"][0];
+    assert_eq!(array["binding"]["cause"], "unsupported_form", "{array}");
+    // A type parameter with a projection bound in the where clause stays a generic parameter.
+    assert_eq!(cause("T").as_deref(), Some("generic_parameter"));
+    // The listed forms are still stated.
+    assert_eq!(binding("&Model").as_deref(), Some("source"));
+    assert!(shapes["Vec<Model>"].get("head").is_some());
+    let opaque = &shapes["impl IntoIterator<Item = Model>"];
+    assert!(
+        opaque.get("head").is_some() && opaque["args"].as_array().is_some_and(|a| a.len() == 1)
+    );
+}
+
 /// An opaque type with a constraint that is no equality of a type is not stated in part: a bound
 /// (`Item: Into<T>`) or a const argument would read as complete if it were dropped.
 #[test]
