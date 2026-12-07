@@ -77,6 +77,8 @@ mod removed;
 mod rule;
 mod rules;
 mod scan_scope;
+#[cfg(feature = "test-support")]
+pub mod testing;
 pub use scan_scope::ScanScope;
 mod structure;
 mod trojan_horse_reach;
