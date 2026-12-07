@@ -109,7 +109,16 @@ fn a_planned_claimless_component_withholds_the_interface_receipt_too() {
         .0
         .get("INTERFACE-BOUNDARY")
         .map(|(word, _)| word.as_str());
-    assert_ne!(word, Some("PASS"), "{:?}", found.0);
+    assert_eq!(word, Some("UNKNOWN"), "{:?}", found.0);
+    // The TypeScript reply gives the rule another hold first (no publication surface), which would hide the
+    // planned hold: ask the receipt itself.
+    let (Some(contract), Some(reply)) = (contract(planned), reply(unchanged)) else {
+        return assert_eq!("the planned contract and the reply load", "");
+    };
+    let model = Model::derive(&contract, &reply, rooted()).expect("model");
+    let holds = crate::receipts::interface(&model, Err(Vec::new()));
+    let planned_hold: Reason = Cause::Receipt(PLANNED).into();
+    assert!(holds.contains(&planned_hold), "{holds:?}");
 }
 
 #[test]
