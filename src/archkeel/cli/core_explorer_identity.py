@@ -46,11 +46,13 @@ def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
 def _fingerprint(
     project: ProjectRoot, binary: Path, *, discovery: bool = False
 ) -> tuple[SnapshotIdentity, dict[str, str]]:
-    # Saving a checked story does not change the architecture it describes.
+    # Saving a checked story or the sidecar of proposals does not change the architecture that
+    # they describe; the sidecar names the identity of the measurement and cannot be inside it.
     inputs = (
         "--",
         ".",
         ":(exclude,glob).archkeel/stories/*.story.json",
+        ":(exclude).archkeel.draft.json",
     )
     state = identity(project.path, pathspec=inputs)
     if state is None:

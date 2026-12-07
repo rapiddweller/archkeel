@@ -6,8 +6,8 @@ import { compile } from "json-schema-to-typescript";
 
 const [schemaPath, typesPath, validatorPath] = process.argv.slice(2);
 const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
-const types = await compile(schema, "MapResponse", {
-  bannerComment: "// Generated from schema/studio-map-page.schema.json. Do not edit; not versioned.",
+const types = await compile(schema, schema.title, {
+  bannerComment: `// Generated from ${schemaPath.split("/").pop()}. Do not edit; not versioned.`,
   unreachableDefinitions: true,
 });
 writeFileSync(typesPath, types);
