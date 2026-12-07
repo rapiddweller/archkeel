@@ -136,7 +136,7 @@ fn model_of(nodes: &[(&str, Value)]) -> Model {
 
 /// The frozen reply of a scan that read only the files below `root`: the records of the other files are gone.
 /// `root` is one scan root, or several separated by a comma: the reply keeps the files below each of them.
-fn narrowed(value: &mut Value, root: &str) {
+pub(crate) fn narrowed(value: &mut Value, root: &str) {
     let roots: Vec<&str> = root.split(',').collect();
     let below = |file: &str| {
         roots

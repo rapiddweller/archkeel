@@ -90,6 +90,7 @@ mod interface_lifecycle;
 mod interface_written;
 mod layout;
 mod limits;
+mod needed;
 mod pair_reads;
 mod premises;
 mod proof;
@@ -433,6 +434,10 @@ mod drop_rule_tests;
 #[cfg(test)]
 #[path = "coverage_tests.rs"]
 mod coverage_tests;
+
+#[cfg(test)]
+#[path = "coverage_matrix_tests.rs"]
+mod coverage_matrix_tests;
 #[cfg(test)]
 #[path = "directory_tree_tests.rs"]
 mod directory_tree_tests;
