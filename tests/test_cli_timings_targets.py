@@ -162,5 +162,6 @@ def test_a_refused_scan_writes_no_timings_file_and_is_no_error(built: Path, tmp_
     with case_root(HONEST) as root:
         (root / "archkeel.toml").write_text("[scan\n", encoding="utf-8")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--timings", str(target))
-    assert done.returncode == 2 and "UNKNOWN" in done.stdout, done.stdout + done.stderr
+    # AD-735: a refusal has no verdict.
+    assert done.returncode == 2 and "command_refused" in done.stdout, done.stdout + done.stderr
     assert not target.exists()

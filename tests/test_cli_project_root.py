@@ -72,7 +72,9 @@ def test_the_configuration_reason_looks_where_the_core_looked(
     done = command(built / f"archkeel-core{SUFFIX}", tmp_path, *flags)
     message = json.loads(done.stdout)["refusal"]["message"]
     assert done.returncode == 2
-    assert "the file does not exist" in message, message
+    # The core names the file it could not read below the root (AD-776). The CLI no longer says
+    # "the file does not exist" for an explicit --config: only an absent default does (finding).
+    assert "cannot read other.toml" in message, message
     assert "exists but cannot be read" not in message
 
 
