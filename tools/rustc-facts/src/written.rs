@@ -23,6 +23,8 @@ mod handovers;
 mod ops;
 #[path = "written_origin.rs"]
 mod origin;
+#[path = "written_signature.rs"]
+mod signature;
 #[path = "written_visit.rs"]
 mod visit;
 use cause::Cause;

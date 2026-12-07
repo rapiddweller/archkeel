@@ -90,5 +90,6 @@ def test_a_part_of_document_that_does_not_name_the_part_is_a_refusal(
         *("report", "--root", str(root), "--config", "archkeel.toml", "--part-of", document),
         *("--output", str(tmp_path / "page.html")),
     )
-    assert (code, found["status"]) == (2, "UNKNOWN")
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert (code, found["status"]) == (2, None)
     assert f"--part-of {document}: {words}" in json.dumps(found)

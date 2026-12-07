@@ -57,7 +57,8 @@ def test_a_refusal_starts_with_the_head(
     code, document = _json(capsys, "validate", "--root", str(tmp_path))
     assert list(document)[:4] == HEAD and code == 2
     assert document["command"] == "validate" and document["outcome"] == "command_refused"
-    assert (document["status"], document["exit_code"]) == ("UNKNOWN", 2)
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert (document["status"], document["exit_code"]) == (None, 2)
     assert document["refusal"] == {  # type: ignore[comparison-overlap]
         "kind": "core_binary_not_found",
         "message": "the core binary is missing",

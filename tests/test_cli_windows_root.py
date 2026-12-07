@@ -191,4 +191,5 @@ def test_a_mount_spelled_in_another_way_than_its_file_never_gives_pass(
     done = command(release_core, root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
     assert "PASS" not in done.stdout
-    assert json.loads(done.stdout)["status"] == "UNKNOWN"
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert json.loads(done.stdout)["status"] is None

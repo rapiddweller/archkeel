@@ -140,3 +140,18 @@ The cause is a separate field: `stale`, `invalid`, `unsafe`, `store`, `exists`. 
 ## Creating a Contract
 
 The edit `init_contract` (`id`, `responsibilities`) creates the root `.archkeel.json` through the same grammar, validation, lock and store, with the expected revision `none`. It never overwrites: a repository that holds a root document of any generation is refused with the cause `exists`. The scan configuration (`archkeel.toml`: languages, roots, namespaces, compiler permission) is a separate responsibility: it is not part of the Contract and the writer never writes it.
+
+## The Core read takes the revision from the tree it assembled
+
+`archkeel_contract::tree_revision` is the one source of the document revision for a Core read (decision of the architect). The Core assembles the tree once and asks this function for the revision of THAT tree, so the documents and the revision of one answer describe one snapshot. The component `COMP-NATIVE-CONTRACT` publishes it for `COMP-NATIVE-CORE-REQUESTS`, the component of `contract_operation.rs` and of `contract_edit.rs` (the `contract edit` request handler). The read takes the advisory lock where the store has one (Unix) and runs unguarded where it has none (writes are unsupported there): the lock is an optional guard of one code path, not a second assembly path. Writes keep the exclusive lock. **Limit on a platform without the lock (non-Unix):** the layout file is read a second time, after the assembly, and nothing excludes a hand edit during the read; the revision of that answer can then differ from its documents. A write needs the lock, so this limit touches a read only.
+
+### The published symbols of the writer (architect decision; each has a production consumer in `COMP-NATIVE-CORE-REQUESTS`)
+
+| Symbol | Consumer |
+|---|---|
+| `tree_revision` | `native/core/src/contract_operation.rs:57` (the revision of a Core read) |
+| `edit_contract` | `native/core/src/contract_edit.rs:203` (the `contract_edit` request) |
+| `ContractStore`, `WriteFailure` | `native/core/src/contract_edit.rs:19,20` (the store of the repository implements them) |
+| `Receipt`, `WriteError` | `native/core/src/contract_edit.rs:213,219` (the answer of the request) |
+
+Not published, and no longer public: `read_revision` (only tests used it: now `cfg(test)`), `LAYOUT_FILE` and `NO_CONTRACT_REVISION` (only the writer uses them: now `pub(crate)`). No blanket publication.

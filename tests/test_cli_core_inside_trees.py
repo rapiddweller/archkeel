@@ -171,7 +171,8 @@ def test_an_invalid_mount_never_gives_pass(release_core: Path, tmp_path: Path, f
             assert "PASS" not in done.stdout
             if form == "--json":
                 result = json.loads(done.stdout)
-                assert result["status"] == "UNKNOWN" and result["exit_code"] == 2
+                # AD-735: a refusal has no verdict, so its status is null.
+                assert result["status"] is None and result["exit_code"] == 2
                 assert (
                     result.get("refusal")
                     or result["gaps"]
@@ -300,7 +301,8 @@ def test_the_binding_refuses_incomplete_or_changed_file_identity(
         monkeypatch.setattr(core_only, "exchange", planted)
         assert core_only.run(["report", "--root", str(root), "--json"]) == 2
         result = json.loads(capsys.readouterr().out)
-        assert result["status"] == "UNKNOWN"
+        # AD-735: a refusal has no verdict, so its status is null.
+        assert result["status"] is None
         # The schema of the frame refuses a missing list before the binding reads it.
         assert result["refusal"]["kind"] == (
             "core_error" if fault == "no-list" else "request_mismatch"

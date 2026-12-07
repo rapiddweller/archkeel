@@ -441,7 +441,8 @@ def test_a_file_nested_beyond_the_work_limit_is_a_typed_refusal_and_never_a_verd
         tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, type_reach=None
     )
 
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert (result["status"], result["exit_code"]) == (None, 2)
     assert statuses(result) == {}
     assert any("parse_work_limit: crates/app/src/lib.rs" in claim for claim in claims(result))
 
