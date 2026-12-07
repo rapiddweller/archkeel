@@ -12,11 +12,8 @@ function isJson(value: unknown): value is JsonValue {
     (isRecord(value) && Object.values(value).every(isJson));
 }
 
-// The reply key of the body, by marker (`explorer_queries.py` `_DECLARED_BODY`).
-const bodyKey: Readonly<Record<string, string | undefined>> = {
-  "archkeel-contract-5": "contract_node",
-  "archkeel-contract-6": "contract_document",
-};
+// Studio reads marker 6 only (S1). The document is the whole file, under `contract_document`.
+const MARKER = "archkeel-contract-6";
 
 export async function fetchContractNode(
   id: string, snapshot: string, revision: string | undefined,
@@ -33,15 +30,13 @@ export async function fetchContractNode(
       typeof value.contract_marker !== "string" || !value.contract_marker) {
     throw new Error("The Target publishes an invalid contract node.");
   }
-  // The marker decides which key holds the body; a body under the other key is refused, never read.
-  const body = bodyKey[value.contract_marker];
-  const others = Object.values(bodyKey).flatMap(key => key === undefined || key === body ? [] : [key]);
-  if (others.some(key => value[key] !== undefined)) {
-    throw new Error("The Target publishes a contract body that its marker does not name.");
+  // A marker-5 node is gone from the reply: its key is refused, never read.
+  if (value.contract_node !== undefined) {
+    throw new Error("The Target publishes a marker-5 node; Studio reads marker 6 only.");
   }
-  // A marker that this client does not know has no body here. The path stays; the content stays unknown.
-  if (body === undefined) return { path: value.contract_path, marker: value.contract_marker, node: null };
-  const node = value[body];
+  // Another marker has no body here. The path stays; the content stays unknown.
+  if (value.contract_marker !== MARKER) return { path: value.contract_path, marker: value.contract_marker, node: null };
+  const node = value.contract_document;
   if (!isRecord(node) || !isJson(node)) throw new Error("The Target publishes an invalid contract node.");
   return { path: value.contract_path, marker: value.contract_marker, node };
 }
