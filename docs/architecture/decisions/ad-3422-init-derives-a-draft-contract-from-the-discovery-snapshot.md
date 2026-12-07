@@ -26,13 +26,13 @@ Rules:
 - The Rust collector resolves no call across crates (3,252 of 47,202 calls resolved, none across a crate). A call is no
   evidence. The import site is the written door.
 - The snapshot must be a complete verification snapshot of this repository. Each source file that it cites must equal the
-  file now, and no source file may be new since the measured commit. Else init refuses by name (`SnapshotRefused`).
+  file now, and no source file of a scanned language may be new since the measured commit, also in a new folder. Else init refuses by name (`SnapshotRefused`).
 - Validity. Step 1 checks each document against the one frozen schema, `schema/archkeel-contract-6.schema.json`, with no
   Core, and refuses to write an invalid document. The reader freeze test reads the same file. The Python code that writes
   the grammar is `_nodes`, `write_skeleton`, `sidecar` and `write_sidecar`. The typed writer of S4 replaces it.
 - Never replace. If any target file exists, nothing is written.
 
-**Numbers (ArchKeel `native/`, skeleton as contract, no compiler facts).** 18 components (17 crates and the repository
+**Numbers (ArchKeel `native/` of commit `e9b691d76`, native tree `a1e4a72fd`; skeleton as contract; no compiler facts; not rerun on later commits).** 18 components (17 crates and the repository
 node). The Core reads the skeleton as 18 components, 0 requires, 0 holds. The sidecar has 47 proposed grants, 103 proposed
 operations and 879 gaps (878 `route_not_proven`, 1 `no_source_evidence` for the repository node). Core to Eval: 1 proposed
 grant (16 source lines), 0 proven operations. 103 operations are proven for other pairs, where the collector states a
