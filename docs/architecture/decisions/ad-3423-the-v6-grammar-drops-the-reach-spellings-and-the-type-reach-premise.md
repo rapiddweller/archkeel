@@ -8,7 +8,7 @@ The frozen v6 input still accepts three things that Doors, Windows and trusted a
 
 | Field | Where the frozen grammar names it |
 |---|---|
-| `declarations.door_reach` | `native/contract/src/schema/archkeel-contract-6.schema.json:924`; the alias is read in `native/contract/src/trojan_horse_reach.rs:110-130` |
+| `declarations.door_reach` | `schema/archkeel-contract-6.schema.json:924`; the alias is read in `native/contract/src/trojan_horse_reach.rs:110-130` |
 | `door` (the old name of `trojan_horse` in a reach record) | `schema/archkeel-contract-6.schema.json:2350` |
 | `declarations.premises[].name = "rust_type_reach"` | `schema/archkeel-contract-6.schema.json:1234`; `native/contract/src/premises.rs:31,43,52,71,152` |
 
@@ -25,7 +25,7 @@ ArchKeel 5.0 has no mandate to read obsolete contract generations. A spelling th
 | Part | Change |
 |---|---|
 | Frozen grammar | `schema/archkeel-contract-6.schema.json`: delete the three entries above and record the new freeze (file hash and grammar digest) in AD-3405's table |
-| Generated schema and digest test | `native/contract/src/node6_schema.rs` and `node6_tests.rs` follow the new file; the digest constant changes |
+| Generated schema and digest test | `native/contract/src/node6_schema.rs` and `node6_tests.rs` (`include_str!("../../../schema/archkeel-contract-6.schema.json")`) follow the new file; the digest constant changes |
 | Readers | `declarations.rs:32,165` (field list, presence), `node_schema.rs:199`, `trojan_horse_reach.rs:110-130` (alias branch and its note), `node_write.rs:153` (writer), `model_declarations.rs:158` (presence flag), `premises.rs` and `version.rs:149,171` (premise name and feature) |
 | Tests | `node_tests.rs`, `trojan_horse_reach_tests.rs`, `premises_tests.rs`, `user_code_tests.rs`: remove the cases that require the old spellings; add one refusal control for each removed spelling |
 | Docs | the reference of the declarations and the release notes |
