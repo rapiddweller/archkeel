@@ -281,3 +281,58 @@ fn a_partial_written_set_is_not_reused_and_its_coverage_is_not_complete() {
         }
     }
 }
+
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
+fn a_unit_without_a_receipt_is_not_covered_even_when_the_index_agrees() {
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let tools = real_tools();
+    let (root, store) = (scratch("coverage-workspace"), scratch("coverage-cache"));
+    let (dir, cache) = (root.canonicalize().unwrap(), store.canonicalize().unwrap());
+    workspace(&dir);
+    let manifest = dir.join("Cargo.toml");
+    let first = tools
+        .produce(&dir, &manifest, &cache)
+        .map_err(|e| e.describe())
+        .unwrap();
+    assert!(first.analysis.runs.iter().all(|run| run.complete));
+    let base = work_dirs(&cache)
+        .remove(0)
+        .join("indirect-analysis/default");
+    // Remove the receipt of member `b` and its entry in the index: the files and the index agree, so the
+    // sealed set is valid. Only the units that Cargo reports can show that `b` has no receipt.
+    let raw = base.join("raw");
+    let gone = std::fs::read_dir(&raw)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("b-"))
+        .unwrap();
+    let name = gone.file_name().unwrap().to_string_lossy().into_owned();
+    std::fs::remove_file(&gone).unwrap();
+    let index = raw.with_extension("index");
+    let mut held: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+    held["receipts"]
+        .as_object_mut()
+        .unwrap()
+        .remove(&name)
+        .unwrap();
+    std::fs::write(&index, serde_json::to_vec(&held).unwrap()).unwrap();
+    let again = tools
+        .produce(&dir, &manifest, &cache)
+        .map_err(|e| e.describe())
+        .unwrap();
+    let log = std::fs::read_to_string(base.join("cargo.log")).unwrap();
+    assert!(
+        log.contains("Checking b "),
+        "the missing unit was not analyzed again: {log}"
+    );
+    for run in &again.analysis.runs {
+        assert!(run.complete);
+        assert!(
+            run.run.units.iter().any(|unit| unit.starts_with("b-")),
+            "{:?}",
+            run.run.units
+        );
+    }
+}
