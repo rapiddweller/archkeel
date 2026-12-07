@@ -289,7 +289,7 @@ fn a_file_that_went_elsewhere_is_never_reported_as_a_success() {
     let edit = json!({"op": "add_responsibility", "component": "eval", "text": "x"}).to_string();
     let error = edit_contract(&store, &expected, edit.as_bytes()).unwrap_err();
     assert!(
-        matches!(&error, WriteError::Unsafe(text) if text.starts_with("unsafe after write")),
+        matches!(&error, WriteError::UnsafeAfterWrite(text) if text.contains("was renamed")),
         "{error:?}"
     );
 }

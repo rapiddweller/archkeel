@@ -88,6 +88,7 @@ pub(crate) fn edit(
         ),
         Err(WriteError::Invalid(message)) => refused("invalid", message, None),
         Err(WriteError::Unsafe(message)) => refused("unsafe", message, None),
+        Err(WriteError::UnsafeAfterWrite(message)) => refused("unsafe_after_write", message, None),
         Err(WriteError::Store(message)) => refused("store", message, None),
     }
 }

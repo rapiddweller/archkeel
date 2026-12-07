@@ -203,6 +203,7 @@ commands:
   rules      List the supported rule forms, built-in rules and declarations.
   studio     Open the local architecture whiteboard and report.
   init       Draft archkeel.toml and a first contract from the folder layout.
+  contract   Edit the marker-6 contract through the Core: revision, edit (writes draft intent).
   skill      Install the agent skill: archkeel skill install {{claude,codex}}
 
 {output}

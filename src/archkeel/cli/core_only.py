@@ -55,6 +55,10 @@ def run(argv: Sequence[str]) -> int:
         if not argv or argv[0] in {"-h", "--help"}:
             print(help_for(None), end="")
             return 0
+        if argv[0] == "contract":
+            from .core_contract import run as run_contract
+
+            return run_contract(argv[1:])
         if argv[0] == "--version":
             print(f"archkeel {installed_version()}")
             return 0

@@ -67,8 +67,10 @@ pub enum WriteError {
     },
     /// The edit or the resulting tree is not valid: the reason, as the reader words it.
     Invalid(String),
-    /// A path of the edit is not safe, or the store refused it.
+    /// A path of the edit is not safe, or the store refused it. Nothing was written.
     Unsafe(String),
+    /// The rename happened, and the file is not at its path from the root. The write DID happen.
+    UnsafeAfterWrite(String),
     /// The store failed.
     Store(String),
 }
@@ -434,8 +436,8 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
             WriteFailure::Residue => WriteError::Store(format!(
                 "the write of {file} failed and a temporary file of the writer may remain; {file} was not replaced"
             )),
-            WriteFailure::Misplaced => WriteError::Unsafe(format!(
-                "unsafe after write: {file} was renamed, but it is not at its path from the repository root (a directory moved in the window); it is in the moved directory, outside the root tree"
+            WriteFailure::Misplaced => WriteError::UnsafeAfterWrite(format!(
+                "{file} was renamed, but it is not at its path from the repository root (a directory moved in the window); it is in the moved directory, outside the root tree"
             )),
             WriteFailure::Changed => WriteError::Stale {
                 expected: expected.to_owned(),

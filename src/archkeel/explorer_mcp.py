@@ -177,6 +177,28 @@ def _story_tools(server: "FastMCP", path: Path, root: Path) -> None:
         server.tool(operation)
 
 
+def _contract_tools(server: "FastMCP", root: Path) -> None:
+    from .cli.core_binary import locate_core
+    from .cli.core_contract import AUTHORIZATION, apply_edit, read_revision
+
+    def contract_revision() -> Row:
+        """Read the revision of the marker-6 contract that the next edit must carry."""
+        return {"revision": read_revision(root, locate_core())}
+
+    def contract_edit(expected_revision: str, edit: Row) -> Row:
+        # The description below is what an agent reads: it must not suggest an authorization.
+        """Send one typed edit to the one Contract Writer. It writes DRAFT intent;
+        authorization is the protected Git review of the revision. An edit by an agent authorizes
+        nothing: the answer always says authorized=false. Refusals: stale, invalid, unsafe, store,
+        unsafe_after_write (the file may already have been written: read the message)."""
+        result = apply_edit(root, locate_core(), expected_revision, dict(edit))
+        return result.as_json()
+
+    contract_edit.__doc__ = (contract_edit.__doc__ or "") + f" ({AUTHORIZATION}.)"
+    for operation in (contract_revision, contract_edit):
+        server.tool(operation)
+
+
 def main() -> None:
     """Bind a trusted snapshot and repository before the client connects."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -218,6 +240,7 @@ def main() -> None:
         fingerprint = None if session.target else lambda: configured_identity(root, session.config)
         _verdict_tools(server, path, root, fingerprint)
         _story_tools(server, path, root)
+        _contract_tools(server, root)
         server.run(transport="stdio")
 
 
