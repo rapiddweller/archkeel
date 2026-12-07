@@ -9,10 +9,12 @@
 //! - modules, packages, imports, gaps, windows, the coverage lists and the excluded sources: union;
 //! - an import that one part marked external and another part holds: local (`re_resolve`, the one inference);
 //! - edges, measures and cycles: recomputed from the union, never merged;
-//! - the capabilities of the profile: equal for one profile, so the conjunction is the value itself;
+//! - the capabilities and the limits of the profile: equal for one profile, so the conjunction is the value itself
+//!   (limits that differ, or that a part does not state, are absent);
+//! - the page loads of every part: union (the windows of the page boundary derive from them);
 //! - the runtime check: the worst of the parts (`worst_runtime`);
 //! - an authority that exists only for the part that produced it (`linked`, `scope_premise`, `scope_states`,
-//!   `page_loads`, `rust_indirect_calls`, written doors, trojan horses, public items, symbols): ABSENT, so each rule
+//!   `rust_indirect_calls`, written doors, the declarations of trojan horse reach, public items, symbols): ABSENT, so each rule
 //!   that reads one holds UNKNOWN with its cause. A single part joins to itself unchanged.
 
 use std::collections::HashSet;
@@ -109,7 +111,15 @@ fn joined_observed(parts: &[Graph]) -> Observed {
         observed.profile_limits = None;
     }
     observed.scope_premise = None;
-    observed.page_loads = None;
+    // The page loads of every part: the windows of the page boundary derive from them when the model is built.
+    let loads: Vec<_> = parts
+        .iter()
+        .flat_map(|part| part.observed.page_loads.iter().flatten().cloned())
+        .collect();
+    observed.page_loads = parts
+        .iter()
+        .any(|part| part.observed.page_loads.is_some())
+        .then_some(loads);
     observed.rust_indirect_calls = None;
     observed.scope_states = None;
     observed
@@ -130,18 +140,6 @@ fn admit(parts: &[Graph]) -> Result<(), JoinRefusal> {
         .position(|part| part.configuration_imports.is_some())
     {
         return Err(JoinRefusal::PerConfigurationImports { part });
-    }
-    for (part, graph) in parts.iter().enumerate() {
-        let held = [
-            (graph.observed.page_loads.is_some(), "page loads"),
-            (
-                !graph.trojan_horses.applied().is_empty(),
-                "declared trojan horse reach",
-            ),
-        ];
-        if let Some((_, authority)) = held.into_iter().find(|(present, _)| *present) {
-            return Err(JoinRefusal::PerPartAuthority { part, authority });
-        }
     }
     Ok(())
 }
@@ -191,6 +189,9 @@ impl Graph {
             (&package_measured, &package_edges),
         );
         let observed = joined_observed(&parts);
+        let lost_reach = parts.iter().any(|part| {
+            !part.trojan_horses.applied().is_empty() || !part.trojan_horses.problems().is_empty()
+        });
         let mut named = imports::Names::default();
         let mut builtins: Vec<String> = Vec::new();
         let (mut incomplete, mut gaps, mut windows, mut loads, mut unresolved) = (
@@ -242,6 +243,7 @@ impl Graph {
             trojan_horses: TrojanHorses::default(),
             unresolved_imports: unresolved,
             joined: true,
+            lost_reach,
         })
     }
 }

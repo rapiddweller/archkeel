@@ -105,6 +105,10 @@ fn a_proven_violation_in_the_evidence_stays_fail_beside_the_hold() {
 fn a_kind_that_reads_no_authority_is_not_touched() {
     let cases = [
         one("no_component_cycles", json!({})),
+        one(
+            "file_size",
+            json!({"source": {"include": ["src/**"]}, "max_lines": 500}),
+        ),
         one("complete_assignment", json!({"source": "shop.src.data"})),
         one(
             "sibling_isolation",

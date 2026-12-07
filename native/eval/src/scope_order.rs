@@ -397,6 +397,15 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
         .iter()
         .filter(|authority| model.graph().authority_lost(**authority))
         .map(|authority| Cause::Receipt(authority.hold()).into())
+        .chain(
+            // The declared reach narrows effects that a rule reads; a joined graph keeps the narrowing and not the
+            // declaration, so every rule that reads an effect names it.
+            (model
+                .graph()
+                .authority_lost(archkeel_model::Authority::TrojanHorseReach)
+                && crate::gap_effects::reads_page_loads(model, rule))
+            .then(|| Cause::Receipt(archkeel_model::Authority::TrojanHorseReach.hold()).into()),
+        )
         .collect();
     let outside = crate::needed::needed(rule)
         .map(|needed| receipts::coverage(model, scan_roots(model), needed))

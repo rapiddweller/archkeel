@@ -45,6 +45,8 @@ pub enum Authority {
     PublicItems,
     /// The construct inventory of a part.
     ConstructEvidence,
+    /// The declared trojan horse reach of a part, when a part declared some.
+    TrojanHorseReach,
 }
 
 impl Authority {
@@ -56,6 +58,9 @@ impl Authority {
             }
             Authority::WrittenDoors => "authority exists only per part, not joined: written doors",
             Authority::PublicItems => "authority exists only per part, not joined: public items",
+            Authority::TrojanHorseReach => {
+                "authority exists only per part, not joined: declared trojan horse reach"
+            }
             Authority::ConstructEvidence => {
                 "authority exists only per part, not joined: construct evidence"
             }
@@ -100,6 +105,9 @@ pub struct Graph {
     /// True for the join of the graphs of several parts (`Graph::join`): an authority that exists only for the part
     /// that produced it is absent.
     joined: bool,
+    /// True when a part of the join had declared trojan horse reach: the join keeps the narrowed effects of each part,
+    /// but not the declarations that justify them.
+    lost_reach: bool,
 }
 
 impl Graph {
@@ -240,6 +248,7 @@ impl Graph {
             trojan_horses,
             unresolved_imports: split.unknown,
             joined: false,
+            lost_reach: false,
         })
     }
 
@@ -255,6 +264,7 @@ impl Graph {
             && match authority {
                 Authority::ProfileLimits => self.observed.profile_limits.is_none(),
                 Authority::WrittenDoors => self.observed.analysis.written_sites_required,
+                Authority::TrojanHorseReach => self.lost_reach,
                 Authority::PublicItems | Authority::ConstructEvidence => true,
             }
     }
