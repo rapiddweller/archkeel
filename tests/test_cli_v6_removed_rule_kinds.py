@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A rule kind that the grammar removed is refused by name, and no verdict is given (AD-2260 r.13, r.14).
+"""A removed rule kind is refused by name and gives no verdict (AD-2260 r.13, r.14).
 
 The flat-contract form of this guarantee ran five kinds through four languages at contract load.
 The marker-6 grammar removed those kinds, so the refusal is the `command_refused` envelope that
