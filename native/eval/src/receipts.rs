@@ -9,12 +9,16 @@ use archkeel_contract::{CycleLevel, Lifecycle, NoComponentCycles, Rule, RuleKind
 use archkeel_model::{claims, in_scope, Cause, Model, Part, Reason, Roots};
 
 /// True when the contract has a planned component.
-fn planned(model: &Model) -> bool {
+/// The one hold of a planned component, for every receipt: a planned component claims nothing, so no scan
+/// check can show that its domain was read. The cycle receipts and, through `ownership`, the receipts of
+/// `complete_requires` and `interface_boundary` all take it from here.
+fn planned_hold(model: &Model) -> Option<Reason> {
     model
         .contract()
         .components()
         .iter()
         .any(|component| component.lifecycle() == &Some(Lifecycle::Planned))
+        .then(|| Cause::Receipt("the contract has a planned component").into())
 }
 
 /// The receipt of a `no_component_cycles` rule. A rule that selects no owned module has none.
@@ -49,16 +53,21 @@ pub(crate) fn cycle(
                 holds.push(Reason::NoSubjects);
             }
             holds.extend(check_scan(scan, |roots| {
-                if model.contract().components().iter().any(|component| {
-                    let packages: Vec<&str> =
-                        component.packages().iter().map(|p| p.as_text()).collect();
-                    let exact: Vec<&str> = component
-                        .exact_modules()
-                        .iter()
-                        .map(|e| e.as_text())
-                        .collect();
-                    !roots.covers(&packages, &exact)
-                }) {
+                if model
+                    .components()
+                    .iter()
+                    .map(|(_, row)| row)
+                    .any(|component| {
+                        let packages: Vec<&str> =
+                            component.packages().iter().map(|p| p.as_text()).collect();
+                        let exact: Vec<&str> = component
+                            .exact_modules()
+                            .iter()
+                            .map(|e| e.as_text())
+                            .collect();
+                        !roots.covers(&packages, &exact) || !directory_scanned(roots, component)
+                    })
+                {
                     return Err(Cause::Receipt("a component lies outside the scan roots").into());
                 }
                 Ok(())
@@ -91,9 +100,7 @@ pub(crate) fn cycle(
             }));
         }
     }
-    if planned(model) {
-        holds.push(Cause::Receipt("the contract has a planned component").into());
-    }
+    holds.extend(planned_hold(model));
     holds
 }
 
@@ -138,19 +145,30 @@ fn check_scan(
     }
 }
 
+/// A component that owns a directory has scanned it: a directory outside the roots has no module in the
+/// reply, so its (empty) claim would pass every check (Codex #2495).
+fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component) -> bool {
+    match component.path().as_deref() {
+        Some(directory) => roots.covers_directory(directory),
+        // No directory: a flat component. The parser refuses a flat component with no claim unless it is
+        // planned; `planned_hold` withholds every receipt that reads this check (cycle, requires, interface),
+        // so an unplanned pathless component always has a claim here. A marker-6 component has a directory.
+        None => true,
+    }
+}
+
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
 fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
-    let contract = model.contract();
     let (parent_packages, parent_exact) = model.parent_scopes();
     let packages: Vec<&str> = parent_packages
         .iter()
         .map(String::as_str)
         .chain(
-            contract
+            model
                 .components()
                 .iter()
-                .flat_map(|component| component.packages())
+                .flat_map(|(_, component)| component.packages())
                 .map(|package| package.as_text()),
         )
         .collect();
@@ -158,14 +176,19 @@ fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
         .iter()
         .map(String::as_str)
         .chain(
-            contract
+            model
                 .components()
                 .iter()
-                .flat_map(|component| component.exact_modules())
+                .flat_map(|(_, component)| component.exact_modules())
                 .map(|exact| exact.as_text()),
         )
         .collect();
-    if !roots.covers(&packages, &exact) {
+    if !roots.covers(&packages, &exact)
+        || !model
+            .components()
+            .iter()
+            .all(|(_, component)| directory_scanned(roots, component))
+    {
         return Err(Cause::Receipt("a component domain lies outside the scan roots").into());
     }
     Ok(())
@@ -185,9 +208,7 @@ pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
     if modules.is_empty() {
         holds.push(Reason::NoSubjects);
     }
-    if planned(model) {
-        holds.push(Cause::Receipt("the contract has a planned component").into());
-    }
+    holds.extend(planned_hold(model));
     if modules.iter().any(|(id, _)| model.owner(*id).is_none()) {
         holds.push(Cause::Receipt("a module has not exactly one owner").into());
     }

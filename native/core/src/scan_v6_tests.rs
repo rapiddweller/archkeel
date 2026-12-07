@@ -294,3 +294,20 @@ fn each_hold_type_gives_one_named_row() {
         assert_eq!(rows, [row], "{name}");
     }
 }
+
+/// Codex #2496 P2. The frame binds the bytes of every contract file that the scan read, children included:
+/// a child grant that changes during the collection must change the frame binding.
+#[test]
+fn the_frame_binds_every_node_file_with_its_digest() {
+    let nodes = authorized();
+    let frame = run("v6-bound", &nodes);
+    let files = &frame["self_test"]["collect"]["contract_files"];
+    for (path, value) in &nodes {
+        let digest = archkeel_facts::identity::sha256_hex(value.to_string().as_bytes());
+        assert_eq!(
+            files[*path].as_str(),
+            Some(digest.as_str()),
+            "{path} is bound: {files}"
+        );
+    }
+}

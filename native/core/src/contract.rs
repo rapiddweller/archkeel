@@ -103,6 +103,9 @@ pub(crate) struct Usable {
     pub(crate) holds: Vec<Hold>,
     /// True for a marker-6 directory contract: the model owns modules by directory (S5a).
     pub(crate) directories: bool,
+    /// The path and digest of each node file of a marker-6 tree, children included. The frame binds them
+    /// independently of how the model reads the tree (Codex #2496).
+    pub(crate) node_files: Vec<(String, String)>,
 }
 
 impl Usable {
@@ -225,6 +228,7 @@ fn standalone(root: Contract) -> Usable {
         uml,
         holds: Vec::new(),
         directories: false,
+        node_files: Vec::new(),
     }
 }
 
@@ -279,6 +283,12 @@ pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
         inside: Vec::new(),
         holds: tree.holds().clone(),
         directories: true,
+        node_files: tree
+            .revision()
+            .iter()
+            .flat_map(|revision| revision.files())
+            .map(|(path, digest)| (path.clone(), digest.as_text().to_owned()))
+            .collect(),
     }
 }
 
@@ -316,6 +326,7 @@ fn usable(tree: ContractTree) -> Usable {
         uml,
         holds: Vec::new(),
         directories: false,
+        node_files: Vec::new(),
         tree: Some(tree),
     }
 }

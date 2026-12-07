@@ -131,10 +131,101 @@ fn by_operation() -> Vec<(&'static str, Value)> {
 }
 
 fn model_of(nodes: &[(&str, Value)]) -> Model {
+    model_scanning(nodes, "src")
+}
+
+/// The frozen reply of a scan that read only the files below `root`: the records of the other files are gone.
+fn narrowed(value: &mut Value, root: &str) {
+    let below = |file: &str| file.starts_with(&format!("{root}/"));
+    let keep = |item: &Value, key: &str| item[key].as_str().is_some_and(below);
+    let facts = &mut value["facts"];
+    facts["source"]["scope"] = json!([format!("{root}/**")]);
+    let kept: Vec<Value> = facts["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| keep(f, "rel_path"))
+        .cloned()
+        .collect();
+    facts["files"] = json!(kept);
+    facts["coverage"]["selected_files"] = json!(facts["coverage"]["selected_files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f.as_str().is_some_and(below))
+        .cloned()
+        .collect::<Vec<_>>());
+    facts["coverage"]["files_parsed"] = json!(kept.len());
+    facts["coverage"]["files_read"] = json!(kept.len());
+    facts["evidence"] = json!(facts["evidence"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|e| keep(e, "file"))
+        .cloned()
+        .collect::<Vec<_>>());
+    facts["inputs"] = json!(facts["inputs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|i| i["role"] != "selected" || keep(i, "path"))
+        .cloned()
+        .collect::<Vec<_>>());
+    let evidence: Vec<String> = facts["evidence"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["id"].as_str().map(str::to_owned))
+        .collect();
+    for section in facts["sections"].as_array_mut().into_iter().flatten() {
+        let records: Vec<Value> = section["records"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|r| {
+                r["evidence_ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .all(|id| {
+                        id.as_str()
+                            .is_some_and(|id| evidence.iter().any(|e| e == id))
+                    })
+            })
+            .cloned()
+            .collect();
+        section["records"] = json!(records);
+    }
+    let kept_imports: Vec<String> = facts["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["name"] == "imports")
+        .flat_map(|s| s["records"].as_array().cloned().unwrap_or_default())
+        .filter_map(|r| r["id"].as_str().map(str::to_owned))
+        .collect();
+    facts["imports"] = json!(facts["imports"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|i| i["import_id"]
+            .as_str()
+            .is_some_and(|id| kept_imports.iter().any(|k| k == id)))
+        .cloned()
+        .collect::<Vec<_>>());
+}
+
+/// The same tree, with a scan whose root is narrower than the directories of the tree.
+fn model_scanning(nodes: &[(&str, Value)], root: &str) -> Model {
     let tree = assemble_directory_tree(&repo(nodes)).expect("the tree assembles");
     let graph = Graph::derive(
-        &reply(|_| {}).expect("reply"),
-        shop_settings().with_roots(vec!["src".to_owned()]),
+        &crate::tests::reply_or_refusal(|value| {
+            if root != "src" {
+                narrowed(value, root)
+            }
+        })
+        .expect("reply"),
+        shop_settings().with_roots(vec![root.to_owned()]),
     )
     .expect("graph");
     Model::of_directories(&tree.flat_contract(), graph, None)
@@ -144,7 +235,11 @@ fn model_of(nodes: &[(&str, Value)]) -> Model {
 
 /// The word, the cited sites and the exact reason of the rule `REQ`; the rule must have an outcome.
 fn requires_verdict(nodes: &[(&str, Value)]) -> (String, Vec<String>, String) {
-    let outcomes = crate::evaluate(&model_of(nodes), None);
+    verdict_of(&model_of(nodes))
+}
+
+fn verdict_of(model: &Model) -> (String, Vec<String>, String) {
+    let outcomes = crate::evaluate(model, None);
     assert!(
         crate::tree_tests::find(&outcomes, "REQ").is_some(),
         "the rule REQ has an outcome"
@@ -152,6 +247,18 @@ fn requires_verdict(nodes: &[(&str, Value)]) -> (String, Vec<String>, String) {
     let (word, reason) = crate::tree_tests::verdict(&outcomes, "REQ");
     let why = reason.map(|reason| reason.to_string()).unwrap_or_default();
     (word, crate::tree_tests::rows(&outcomes, "REQ"), why)
+}
+
+/// Codex #2495 P1. Components whose directories lie outside the scan root claim no module, so a receipt
+/// that reads the claims finds nothing to check: the rule must not pass for files that were never scanned.
+#[test]
+fn a_component_directory_outside_the_scan_root_is_unknown_and_never_pass() {
+    let (word, rows, why) = verdict_of(&model_scanning(&authorized(), "src/domain"));
+    assert_ne!(
+        word, "PASS",
+        "data and presentation were not scanned: {rows:?} {why}"
+    );
+    assert_eq!(word, "UNKNOWN", "{rows:?} {why}");
 }
 
 #[test]
@@ -307,4 +414,29 @@ fn the_owner_source_is_typed_a_directory_contract_reads_the_model_and_a_flat_one
         flat.components().len()
     );
     assert_eq!(owner_findings(&flat, &paired, crate::Owners::Declared), 1);
+}
+
+/// Review of #2507: the receipts treat a component with no directory as one that has a claim. That holds because
+/// the flat parser refuses an unplanned component with no claim, and a marker-6 component always has a
+/// directory.
+#[test]
+fn a_pathless_component_always_has_a_claim_and_a_marker_6_component_always_has_a_directory() {
+    let mut contract: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/H-typescript/architecture-contract.json"
+    ))
+    .expect("the flat fixture");
+    contract["components"].as_array_mut().expect("components").push(json!({
+        "id": "COMP-GHOST", "label": "ghost", "packages": [], "public": [], "forbidden_responsibilities": [],
+        "responsibilities": ["Hold nothing yet."], "provenance": ["docs/architecture/shop.md"], "requires": []
+    }));
+    let refused = archkeel_contract::parse(contract.to_string().as_bytes());
+    assert!(
+        matches!(&refused, Err(error) if error.message.contains("must claim at least one package or exact module")),
+        "{refused:?}"
+    );
+    let model = model_of(&authorized());
+    assert!(model
+        .components()
+        .iter()
+        .all(|(_, component)| component.path().is_some()));
 }
