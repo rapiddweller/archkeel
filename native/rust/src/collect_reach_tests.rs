@@ -495,20 +495,12 @@ fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
         cause(&call.parameters[0].shape),
         Some(Unproven::UnsupportedForm)
     );
-    let Some(TypeShape::Applied { head, args, .. }) = &call.parameters[1].shape else {
-        panic!("Vec<[u8; 3]> keeps its head");
-    };
     assert!(matches!(
-        head.as_ref(),
-        TypeShape::Named {
-            binding: Binding::Imported { .. },
-            ..
-        }
+        &call.parameters[1].shape,
+        Some(TypeShape::Applied { head, args, .. })
+            if matches!(head.as_ref(), TypeShape::Named { binding: Binding::Imported { .. }, .. })
+                && cause(&args.first().cloned()) == Some(Unproven::UnsupportedForm)
     ));
-    assert_eq!(
-        cause(&Some(args[0].clone())),
-        Some(Unproven::UnsupportedForm)
-    );
     // A guessed link on the unsupported form is a claim that no definition backs: refused.
     call.parameters[0].shape = Some(TypeShape::Named {
         text: "impl Iterator<Item: Into<u8>>".to_owned(),
