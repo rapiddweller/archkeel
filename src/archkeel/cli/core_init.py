@@ -4,11 +4,13 @@
 """Write a draft only when the user runs `init`."""
 
 import json
+from pathlib import Path
 
 from .core_arguments import Options
 from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for
 from .core_frame import CoreCommand as Command
+from .init_discovery import derive, skeleton, write_sidecar, write_skeleton
 from .init_draft import CONFIG, DOCUMENT, Draft, draft, write_missing
 
 
@@ -33,8 +35,50 @@ def _interfaces(result: Draft) -> str:
     )
 
 
+def _run_skeleton(as_json: bool, options: Options) -> int:
+    """`archkeel init --out`: the marker-6 skeleton of the layout; no snapshot, no grant."""
+    plan = skeleton(ProjectRoot.top(options.root).path, options.area)
+    files = write_skeleton(options.out or Path(), plan)
+    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    if as_json:
+        print(json.dumps(envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}))
+        return code
+    print(f"Drafted {len(files)} files in {options.out}: the intent skeleton, no grant:")
+    print("\n".join(f"  {name}" for name in files))
+    print("Adopt it as the contract, run `archkeel explore`, then `init --from-snapshot`.")
+    return code
+
+
+def _run_snapshot(as_json: bool, options: Options) -> int:
+    """`archkeel init --from-snapshot`: the sidecar of proposals from a published snapshot."""
+    if options.from_snapshot is None or options.out is None:
+        raise ValueError("--from-snapshot and --out go together")
+    derived = derive(options.from_snapshot, ProjectRoot.top(options.root).path)
+    files = write_sidecar(options.out, derived)
+    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    counts = derived.gap_counts()
+    if as_json:
+        document = envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}
+        document |= {"proposed_grants": len(derived.edges), "gaps": counts}
+        document |= {"proposed_operations": len(derived.operations)}
+        print(json.dumps(document))
+        return code
+    print(f"Wrote {', '.join(files)} in {options.out} from the snapshot {options.from_snapshot}.")
+    print(
+        f"{len(derived.edges)} proposed grants and {len(derived.operations)} proposed operations; "
+        "no document of the contract changed."
+    )
+    for name, causes in counts.items():
+        print(f"  gaps {name}: " + ", ".join(f"{cause} {count}" for cause, count in causes.items()))
+    return code
+
+
 def _run_init(as_json: bool, options: Options) -> int:
     """The command `archkeel init`: draft the files, or refuse and write nothing."""
+    if options.from_snapshot is not None:
+        return _run_snapshot(as_json, options)
+    if options.out is not None:
+        return _run_skeleton(as_json, options)
     root, shape = ProjectRoot.top(options.root).path, options.shape()
     result = draft(root, shape=shape)
     files = write_missing(root, result)

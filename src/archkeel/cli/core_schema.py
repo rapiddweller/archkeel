@@ -23,8 +23,9 @@ from .core_json import CoreError
 _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
 _CONTRACT_NAME: Final = "archkeel-core-contract-2.schema.json"
+_NODE6_NAME: Final = "archkeel-contract-6.schema.json"
 # Keywords that describe and never constrain.
-_NOTES: Final = frozenset({"$schema", "title", "description", "format", "$defs"})
+_NOTES: Final = frozenset({"$schema", "title", "description", "format", "$defs", "x-tag"})
 _CHECKS: Final = frozenset(
     {
         "$ref",
@@ -109,6 +110,17 @@ def check_refusal(refusal: object) -> None:
 def check_contract(contract: object) -> None:
     """Refuse a contract result that the Core schema does not accept."""
     _check(contract, _CONTRACT_NAME, "contract")
+
+
+def check_node6(node: object, *, root: bool) -> None:
+    """Refuse a marker-6 node document that the frozen grammar schema does not accept.
+
+    The schema is a filter for necessary conditions: the Rust reader stays the authority."""
+    schema = _schema(_NODE6_NAME)
+    entry = {"$ref": "#/$defs/" + ("RootNode" if root else "ChildNode")}
+    problem = _problem(node, entry, schema, "node")
+    if problem is not None:
+        raise CoreError(f"the draft node breaks the marker-6 schema: {problem}")
 
 
 def _check(value: object, name: str, what: str) -> None:

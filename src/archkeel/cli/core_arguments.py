@@ -138,6 +138,9 @@ class Options(argparse.Namespace):
     discovery: bool = False
     target: bool = False
     preset: Preset | None = None
+    from_snapshot: Path | None = None
+    out: Path | None = None
+    area: str | None = None
     layers: tuple[str, ...] = ()
     adapters: tuple[str, ...] = ()
 
@@ -300,6 +303,9 @@ def parse(argv: Sequence[str]) -> Options:
         parser.add_argument("--core-only", action="store_true")
         if command is Command.INIT:
             _add_preset_arguments(parser)
+            parser.add_argument("--from-snapshot", type=Path)
+            parser.add_argument("--out", type=Path)
+            parser.add_argument("--area")
         else:
             parser.add_argument("--config", default="archkeel.toml")
         if command is Command.EXPLORE:

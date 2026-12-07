@@ -221,7 +221,7 @@ fn canonical(value: &Value) -> String {
 }
 
 /// The frozen schema file of the review freeze `068c980f8` (`FREEZE-HASHES.txt`, `contract.schema.json`), unchanged.
-const FROZEN_FILE: &str = include_str!("node6_frozen.schema.json");
+const FROZEN_FILE: &str = include_str!("../../../schema/archkeel-contract-6.schema.json");
 const FROZEN_FILE_SHA256: &str = "fbb5a0da37d0452c028c0deb3856c92c8f7a1df80680805ad1bce16915441dfb";
 
 #[test]
