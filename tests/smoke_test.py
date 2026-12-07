@@ -78,11 +78,11 @@ def cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def refusal(run: subprocess.CompletedProcess[str], kind: str) -> str:
-    """The message of a typed refusal: exit 2, status UNKNOWN, no verdict and no traceback."""
+    """The message of a typed refusal: exit 2, no verdict (status null, AD-735) and no traceback."""
     assert run.returncode == 2, (run.stdout, run.stderr)
     assert "Traceback" not in run.stderr, run.stderr
     result = json.loads(run.stdout)
-    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2, result
+    assert result["status"] is None and result["exit_code"] == 2, result  # AD-735
     assert set(result) == {"command", "outcome", "status", "exit_code", "refusal"}, result
     assert result["outcome"] == "command_refused", result  # AD-735: the head of every result
     assert result["refusal"]["kind"] == kind, result

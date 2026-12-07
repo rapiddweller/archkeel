@@ -46,7 +46,8 @@ def test_a_bundled_core_that_changes_after_the_lookup_is_refused_at_the_start(
 
     monkeypatch.setattr(core_only, "locate_core", changed_after_the_lookup)
     code, result = run("validate", "--root", str(root))
-    assert code == 2 and result["status"] == "UNKNOWN"
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert code == 2 and result["status"] is None
     assert "digest does not match" in result["refusal"]["message"], result
 
 

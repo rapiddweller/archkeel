@@ -132,7 +132,8 @@ def test_an_unparseable_uml_target_refuses_the_contract(
     assert envelope["outcome"] == "command_refused"
     assert "frame" not in envelope
     assert message in envelope["refusal"]["message"]
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert (code, envelope["status"]) == (2, None)
 
 
 def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
@@ -153,7 +154,8 @@ def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
     code, envelope = run("validate", "--root", str(root))
     assert "frame" not in envelope
     assert "contract digest differs" in envelope["refusal"]["message"]
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert (code, envelope["status"]) == (2, None)
 
 
 def test_the_python_uml_fixture_decides_the_annotation(tmp_path: Path) -> None:
@@ -198,10 +200,12 @@ def test_a_mounted_contract_with_a_symbol_target_is_refused_before_collection() 
         code, envelope = run("validate", "--root", str(root))
         assert "frame" not in envelope
         assert "symbol-level UML target" in envelope["refusal"]["message"]
-        assert (code, envelope["status"]) == (2, "UNKNOWN")
+        # AD-735: a refusal has no verdict, so its status is null.
+        assert (code, envelope["status"]) == (2, None)
         _target(root / "architecture-contract.json", ["root-string", "root-string-2"])
         _target(root / "deep.json", ["deep-string"])
         code, envelope = run("validate", "--root", str(root))
         assert "frame" not in envelope
         assert "symbol-level UML target" in envelope["refusal"]["message"]
-        assert (code, envelope["status"]) == (2, "UNKNOWN")
+        # AD-735: a refusal has no verdict, so its status is null.
+        assert (code, envelope["status"]) == (2, None)
