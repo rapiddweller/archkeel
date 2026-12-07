@@ -1078,7 +1078,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "additionalProperties": false,
+            "additionalProperties": true,
             "required": [
               "id",
               "kind",
@@ -1209,14 +1209,15 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "description": "Open: the projection is the contract's own record, and the contract grammar allows more keys than these (for example modifiers, evidence_ids, expression, through). Only the keys that Studio reads are typed."
           }
         },
         "relationships": {
           "type": "array",
           "items": {
             "type": "object",
-            "additionalProperties": false,
+            "additionalProperties": true,
             "required": [
               "id",
               "kind",
@@ -1244,7 +1245,8 @@
                   "type": "string"
                 }
               }
-            }
+            },
+            "description": "Open: the projection is the contract's own record, and the contract grammar allows more keys than these (for example modifiers, evidence_ids, expression, through). Only the keys that Studio reads are typed."
           }
         },
         "scopes": {

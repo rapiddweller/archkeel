@@ -14,7 +14,7 @@ from typing import Any
 
 from explorer_support import Browser, browser
 
-from archkeel.cli import core_explorer_http
+from archkeel.cli import core_explorer_http, core_target
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer_queries import populate
 from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
@@ -88,7 +88,7 @@ def as_target(revision: str) -> Callable[..., Row]:
             return {"snapshot": "s", "status": "not_available", "reason": "no verification"}
         result = real(path, root, operation, args, **options)
         if operation in {"overview", "map"}:
-            # Only the overview carries the artifact; the map reply schema closes the object (AD-3419).
+            # Only the overview carries the artifact; the map schema closes the reply (AD-3419).
             if operation == "overview":
                 result["artifact"] = {"kind": "target", "contract_revision": revision}
             result["coverage"] = None
@@ -217,3 +217,60 @@ def assert_scope_shows_reply_for(page: Browser, element: str) -> None:
             return
         time.sleep(0.1)
     raise AssertionError(f"scope {element}: last reply {last}, drawn {sorted(drawn)}")
+
+
+def marker_6_documents() -> dict[str, Row]:
+    """A marker-6 tree: a root that requires `api`, and `api` with one operation. The core holds both."""
+    api = {
+        "schema": "archkeel-contract-6",
+        "id": "api",
+        "responsibilities": ["Serve one call."],
+        "provides": [
+            {
+                "id": "calls",
+                "operations": [
+                    {
+                        "name": "fetch",
+                        "binding": "pkg.api:fetch",
+                        "async": True,
+                        "signature": {
+                            "parameters": [{"name": "cursor", "type": {"optional": "text"}}],
+                            "returns": "bool",
+                        },
+                        "errors": ["Failure"],
+                    }
+                ],
+            }
+        ],
+        "types": [
+            {"kind": "record", "name": "Failure", "fields": [{"name": "message", "type": "text"}]}
+        ],
+    }
+    root = {
+        "schema": "archkeel-contract-6",
+        "id": "app",
+        "responsibilities": ["Use the api."],
+        "requires": [
+            {
+                "component": "api",
+                "rationale": "Fetch.",
+                "through": ["calls.fetch"],
+                "obligation": "required",
+            }
+        ],
+    }
+    return {".archkeel.json": root, "api/.archkeel.json": api}
+
+
+def publish_target_tree(folder: Path, documents: dict[str, Row], core_binary: Path) -> Path:
+    """Write the documents, let the real core read them, and publish the Target snapshot."""
+    for name, body in documents.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(body), encoding="utf-8")
+    result = core_target.read_contract(folder.resolve(), core_binary)
+    snapshot = folder / "target.sqlite"
+    core_target.publish_target(
+        snapshot, folder, SnapshotIdentity("rev", "policy", "source"), result
+    )
+    return snapshot
