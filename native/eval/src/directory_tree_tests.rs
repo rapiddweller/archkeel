@@ -44,7 +44,7 @@ pub(crate) fn node(id: &str) -> Value {
     json!({"schema": "archkeel-contract-6", "id": id, "responsibilities": ["Own its directory."]})
 }
 
-pub(crate) fn repo(nodes: &[(&str, Value)]) -> Repo {
+fn repo(nodes: &[(&str, Value)]) -> Repo {
     let mut repo = Repo::default();
     for (dir, value) in nodes {
         let file = if dir.is_empty() {

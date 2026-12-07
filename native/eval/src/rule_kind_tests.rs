@@ -9,7 +9,7 @@
 use archkeel_model::Model;
 use serde_json::{json, Value};
 
-use crate::directory_tree_tests::{authorized, model_scanning};
+use crate::directory_tree_tests::authorized;
 
 /// A rule that fails in every document: `data` imports `domain`. It sits beside the rule under test.
 fn noise() -> Value {
@@ -41,10 +41,6 @@ fn word(model: &Model, id: &str) -> String {
         "{id} has an outcome"
     );
     crate::tree_tests::verdict(&outcomes, id).0
-}
-
-fn judged(rules: Vec<Value>, root: &str, id: &str) -> String {
-    word(&model_scanning(&tree(rules), root), id)
 }
 
 /// One more import of the frozen reply, from the module `from` to the module `to` (names without the namespace).
@@ -95,11 +91,13 @@ fn judge(nodes: &[(&'static str, Value)], root: &str, edge: Option<(&str, &str)>
 
 /// The three cases of one kind: the tree for a valid document, a violating one, and a scan that did not read
 /// everything. `R` is the rule under test; `NOISE` fails in all three.
+type NodeChange = fn(&mut [(&'static str, Value)]);
+
 struct Kind {
     rules: Vec<Value>,
     violating_rules: Option<Vec<Value>>,
     violating_edge: Option<(&'static str, &'static str)>,
-    violating_nodes: Option<fn(&mut Vec<(&'static str, Value)>)>,
+    violating_nodes: Option<NodeChange>,
 }
 
 fn run(kind: Kind) -> [String; 3] {
@@ -117,7 +115,7 @@ fn only(kind: &str, fields: Value) -> Vec<Value> {
     vec![rule("R", kind, fields)]
 }
 
-fn data_requires_nothing(nodes: &mut Vec<(&'static str, Value)>) {
+fn data_requires_nothing(nodes: &mut [(&'static str, Value)]) {
     nodes[2].1["requires"] = json!([]);
 }
 
@@ -254,7 +252,7 @@ fn forbidden_dependency_has_its_three_verdicts() {
     assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
 }
 
-fn with_layers(nodes: &mut Vec<(&'static str, Value)>) {
+fn with_layers(nodes: &mut [(&'static str, Value)]) {
     nodes[1].1["layer"] = json!("Core");
     nodes[2].1["layer"] = json!("Adapters");
     nodes[3].1["layer"] = json!("Edge");
