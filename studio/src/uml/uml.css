@@ -299,3 +299,14 @@
 }
 .ak-uml-stage .react-flow__controls button:hover { color: var(--uml-amber); }
 .ak-uml-stage .react-flow__controls button svg { fill: currentColor; }
+
+.ak-uml-data-type .ak-uml-member { display: block; font-size: 11px; text-align: left; white-space: nowrap; }
+
+/* The origin of a drawn record. Declared is written in the contract; proposed lives only in the Init sidecar. */
+.ak-uml-origin { margin-left: 8px; padding: 0 6px; border-radius: 8px; font-size: 10px; border: 1px solid currentColor; }
+.ak-uml-origin[data-origin="declared"] { color: #9ad1a0; }
+.ak-uml-origin[data-origin="proposed"] { color: #e0b455; border-style: dashed; }
+.ak-uml-origin[data-origin="observed"] { color: #8fb8ee; }
+.ak-uml-origin[data-origin="verified"] { color: #b9a0ee; }
+
+.ak-uml-verification { margin-left: 8px; font-size: 10px; color: #8a96a8; }

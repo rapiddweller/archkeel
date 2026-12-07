@@ -50,7 +50,6 @@ SIDECAR = ".archkeel.draft.json"
 _MARKER = "archkeel-contract-6"
 _OPEN = "TODO"
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
-Row = dict[str, object]
 
 
 class SnapshotRefused(ValueError):
@@ -92,7 +91,7 @@ class Derived:
     operations: list[Operation] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
     components: list[str] = field(default_factory=list)
-    snapshot: Row = field(default_factory=dict)
+    snapshot: dict[str, object] = field(default_factory=dict)
 
     def gap_counts(self) -> dict[str, dict[str, int]]:
         """The number of gaps for each component and cause."""
@@ -106,7 +105,7 @@ class Derived:
 class Skeleton:
     """The intent documents by path, with the layout that they come from."""
 
-    nodes: dict[str, Row]
+    nodes: dict[str, dict[str, object]]
     language: str
     namespace: str
 
@@ -131,7 +130,7 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
             "a draft supports a Cargo workspace now; "
             f"the layout is {layout.language}. TypeScript waits for its published facts (#2491)"
         )
-    nodes: dict[str, Row] = {
+    nodes: dict[str, dict[str, object]] = {
         NODE: {
             "schema": _MARKER,
             "id": layout.namespace.replace("_", "-").lower(),
@@ -154,19 +153,19 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
     return Skeleton(nodes, layout.language, layout.namespace)
 
 
-def _node(identifier: str) -> Row:
+def _node(identifier: str) -> dict[str, object]:
     return {"schema": _MARKER, "id": identifier, "responsibilities": [_OPEN]}
 
 
-def _object(value: object) -> Row:
+def _object(value: object) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
 
 
-def _body(text: str) -> Row:
+def _body(text: str) -> dict[str, object]:
     return _object(json.loads(text))
 
 
-def _places(body: Row) -> tuple[str, ...]:
+def _places(body: dict[str, object]) -> tuple[str, ...]:
     evidence = body.get("evidence")
     found = []
     for item in evidence if isinstance(evidence, list) else []:
@@ -319,7 +318,7 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
     return result
 
 
-def sidecar(derived: Derived) -> Row:
+def sidecar(derived: Derived) -> dict[str, object]:
     """The facts behind the draft. The Core never reads this file; no entry is a decision."""
     return {
         "schema": "archkeel-draft-1",

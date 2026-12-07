@@ -4,7 +4,8 @@ import type { Route } from "./placement.js";
 import { CardActions } from "./board-actions.js";
 import { EntityCard } from "./EntityCard.js";
 import type { Rectangle } from "./uml-geometry.js";
-import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
+import { verificationLabel } from "../design/contracts.js";
+import { cardName, memberLines, type UmlCard, type UmlLine } from "./uml-layout.js";
 
 export type BoardNode = Node<{ card: UmlCard }, "umlCard">;
 export type BoardEdge = Edge<{
@@ -65,7 +66,11 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
         event.stopPropagation();
         actions?.onSelectInterface?.(card.definition.id);
       }}>
-        <span className="ak-uml-classifier-head"><span>«interface»</span><strong>{name}</strong></span>
+        <span className="ak-uml-classifier-head"><span>«interface»</span><strong>{name}</strong>
+          <small className="ak-uml-origin" data-origin={card.definition.origin ?? "declared"}>
+            {card.definition.origin ?? "declared"}{card.definition.proposal ? " · planned" : ""}
+          </small>
+          <small className="ak-uml-verification">{verificationLabel(card.definition.origin ?? "declared")}</small></span>
         <span className="ak-uml-signatures">
           {card.operations.map((signature, index) =>
             <code key={card.definition.operations[index].id}>{signature}</code>)}
@@ -77,6 +82,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     return <div className="ak-uml-data-type" role="group" aria-label={`${name}, ${card.dataType.kind}`}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <span>«{card.dataType.kind}»</span><strong>{name}</strong><small>{card.dataType.qualifiedName}</small>
+      {memberLines(card.dataType).map(line => <code key={line} className="ak-uml-member">{line}</code>)}
     </div>;
   }
   const { item } = card;
@@ -107,6 +113,9 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
       onClick={event => { event.stopPropagation(); actions?.onOpenComponent?.(item); }}
       onDoubleClick={event => event.stopPropagation()}>↗</button>}
     {kind === "surface" && <div className="ak-uml-operations">
+      {/* The UML views read a Target. Its public names are declared in the contract, never measured. */}
+      <small className="ak-uml-origin" data-origin="declared">declared</small>
+      <small className="ak-uml-verification">{verificationLabel("declared")}</small>
       {card.operations.map(({ identity, name: operation }) => <button key={identity} className="nodrag nopan"
         type="button" onClick={event => { event.stopPropagation(); actions?.onSelect?.(item.id); }}>+ {operation}()</button>)}
       <small>{surfaceCaption}</small>

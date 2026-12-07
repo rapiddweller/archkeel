@@ -76,3 +76,35 @@ fn a_scan_that_asks_without_the_switch_states_the_cause_and_no_symbol() {
         "{premise}"
     );
 }
+
+/// A byte that changed after the provider measured it is refused, and nothing of the run is admitted.
+#[test]
+fn a_changed_byte_in_a_measured_file_is_refused_as_a_moved_input() {
+    let root = crate::tests::repository("H-typescript-checkout");
+    let file = "src/domain/order.ts";
+    let measured = sha256_hex(&std::fs::read(root.join(file)).unwrap());
+    let document = |sha: &str| -> Document {
+        serde_json::from_value(json!({
+            "provider": {"typescript": "5.9.3", "node": "v26", "script_sha256": "0".repeat(64),
+                "tsconfig_sha256": "0".repeat(64), "diagnostics": null},
+            "inputs": [{"path": file, "sha256": sha}],
+        }))
+        .unwrap()
+    };
+    assert!(moved_inputs(&root, &document(&measured)).is_empty());
+    std::fs::write(root.join(file), "export const changed = 1;\n").unwrap();
+    assert_eq!(moved_inputs(&root, &document(&measured)), [file]);
+
+    crate::tests::commit(&root);
+    let text = root.to_str().unwrap();
+    let scanned = crate::tests::scan(&crate::tests::identity(text), 1 << 26).unwrap();
+    let mut reply = scanned.reply.reply().clone();
+    admit(&mut reply, &root, document(&measured));
+    assert!(!reply
+        .facts
+        .sections
+        .iter()
+        .any(|section| matches!(section, Section::Symbols(_))));
+    let premise = reply.facts.scope_premise.unwrap_or_default();
+    assert!(premise.contains("input_changed"), "{premise}");
+}

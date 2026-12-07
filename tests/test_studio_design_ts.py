@@ -31,3 +31,10 @@ def test_workspace_selection_and_stale_replies(tmp_path: Path) -> None:
 def test_placement_library_api(tmp_path: Path) -> None:
     result = run_ts_tests(TS_TESTS / "placement_api.test.ts", tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
+@pytest.mark.usefixtures("studio_assets")
+def test_design_declared_v6(tmp_path: Path) -> None:
+    result = run_ts_tests(TS_TESTS / "design_declared_v6.test.ts", tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr

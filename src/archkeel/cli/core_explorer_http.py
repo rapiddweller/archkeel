@@ -51,7 +51,12 @@ _OPERATIONS = frozenset(
         "verify",
         "unknowns",
         "windows",
+        "proposals",
     }
+)
+# These reads compare the snapshot with the tree: a stale answer is never served as current.
+_FINGERPRINTED = frozenset(
+    {"verdict", "verify", "findings", "unknowns", "rules", "windows", "proposals"}
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
@@ -266,7 +271,7 @@ class _Browse(BaseHTTPRequestHandler):
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
         try:
-            if operation in {"verdict", "verify", "findings", "unknowns", "rules", "windows"}:
+            if operation in _FINGERPRINTED:
                 current = self.server.fingerprint() if self.server.fingerprint else None
                 result = query(
                     self.server.snapshot, self.server.root, operation, arguments, current=current

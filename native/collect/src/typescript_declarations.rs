@@ -342,7 +342,8 @@ fn publish(reply: &mut Reply, mut records: Vec<Record<SymbolFact>>, evidence: Ve
     }
 }
 
-/// The files of the provider run whose bytes differ from the bytes that the core selected.
+/// The files of the provider run whose bytes differ from the bytes that the core selected: the
+/// facts of the provider hold only when it measured the same bytes that the core selected.
 fn moved_inputs<'a>(root: &Path, document: &'a Document) -> Vec<&'a str> {
     document
         .inputs

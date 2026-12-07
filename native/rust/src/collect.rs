@@ -110,7 +110,7 @@ pub(crate) fn collect_with(
     written_sites.complete &= !workspace.unlisted_root;
     builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
     builder_ref.check_extracted(&walked.modules);
-    builder_ref.calls(&walked.modules);
+    builder_ref.calls(&workspace, &walked.modules);
     let taken: BTreeSet<&str> = modules.values().copied().collect();
     builder_ref.declare_dependencies(&workspace, &request.scope.namespace, &taken, &mut source);
     let mut selected = rust_sources(&files, &walked);

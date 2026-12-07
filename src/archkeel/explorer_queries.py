@@ -21,6 +21,7 @@ from .explorer_map import (
     _map_search,
     _map_view,
 )
+from .explorer_proposals import proposals
 from .explorer_records import (
     _OPEN_MODULE,
     _artifact,
@@ -253,6 +254,8 @@ def query(
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
         if operation in _ANSWERS:
             return _ANSWERS[operation](db, root, args, path.stem, current)
+        if operation == "proposals":
+            return dict(proposals(db, root, path.stem, current))
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
         if operation == "overview":
             result["artifact"] = artifact

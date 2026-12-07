@@ -242,8 +242,13 @@ impl Model { pub fn many(items: impl IntoIterator<Item = Self>, id: &Self) -> Se
             binding: Binding::Defined { definition_id: Some(id), .. }, ..
         } if id == &model_id)
     };
-    let TypeShape::Applied { args, .. } = call.parameters[0].shape.as_ref().unwrap() else {
-        panic!("impl Trait is an applied shape");
+    let applied = call.parameters[0].shape.as_ref();
+    assert!(
+        matches!(applied, Some(TypeShape::Applied { .. })),
+        "impl Trait is an applied shape"
+    );
+    let Some(TypeShape::Applied { args, .. }) = applied else {
+        return;
     };
     assert!(
         defined(&args[0]),
