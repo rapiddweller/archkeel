@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """A removed rule kind is refused by name and gives no verdict (AD-2260 r.13, r.14).
 
-The flat-contract form of this guarantee ran five kinds through four languages, and the matrix ran five more through one at contract load.
+The flat-contract form of this guarantee ran five kinds through four languages at contract load,
+and the matrix ran five more through one.
 The marker-6 grammar removed those kinds, so the refusal is the `command_refused` envelope that
 names the kind and the release. The core refuses before it collects, so the language only selects
 the scan configuration. A control tree with a kind that exists gives a verdict, so the refusal
