@@ -51,6 +51,7 @@ _OPERATIONS = frozenset(
         "verify",
         "unknowns",
         "windows",
+        "proposals",
     }
 )
 _CSP = (
