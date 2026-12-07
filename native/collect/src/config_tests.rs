@@ -233,9 +233,8 @@ fn the_removed_type_reach_key_is_refused() {
         rust("rust_type_reach = false\n"),
     ] {
         // The refusal names the removed key and the decision (one list of removed keys).
-        let Err(Refused::Invalid(message)) = bad else {
-            panic!("{bad:?}")
-        };
+        let message = format!("{bad:?}");
+        assert!(matches!(bad, Err(Refused::Invalid(_))), "{message}");
         assert!(
             message.contains("scan.rust_type_reach was removed"),
             "{message}"
