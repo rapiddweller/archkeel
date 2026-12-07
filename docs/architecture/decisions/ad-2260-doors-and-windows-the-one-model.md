@@ -94,3 +94,11 @@ window: a write on another parameter, a module or an imported object, an alias, 
 another module (also a scanned one), a metaclass, a decorated class or method, a function that is no
 method. The probes are in `tests/test_cli_v6_python_own_state_writes.py`. A base from another scanned
 module is not followed: no fixture needs it.
+
+**A written path (rule 1).** A written path is a door of the item that its last segment binds, also
+through aliases and re-exports. A path whose last segment binds an item inside a type (a variant, an
+associated function or constant) is a door of that type, also when its base is a type alias, a
+re-export or a `use` rename. The bare name of an alias in a type position stays a door of the alias
+item, and a function that returns the type is a door of the function. The driver writes the entry of
+the type next to the path, so that a forbidden type cannot be reached through an alias that the
+provider publishes. The probes are in `tests/test_cli_native_rust_written_path_last_segment.py`.

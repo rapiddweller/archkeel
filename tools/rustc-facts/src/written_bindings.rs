@@ -6,7 +6,7 @@
 
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CrateNum, DefId};
-use rustc_hir::{Item, Path};
+use rustc_hir::{Item, Path, QPath, TyKind};
 use rustc_metadata::creader::CStore;
 use rustc_middle::ty;
 use rustc_span::{Span, Symbol};
@@ -71,6 +71,37 @@ impl Written<'_, '_> {
         let module = self.identity(module);
         let original = self.state.names.text(original.as_str());
         format!("[{module},{original}]")
+    }
+
+    /// A path whose last segment binds an item inside a type (a variant, an associated function or
+    /// constant) is a door of that type. When the base of the path is an alias, a re-export or a `use`
+    /// rename, its written name is not the name of the type: write the entry of the type itself, so
+    /// that the type is named as it is when the path writes it directly (AD-2260 rule 1). The bare name
+    /// of an alias, in a type position, stays a door of the alias item.
+    pub(super) fn type_item(
+        &mut self,
+        source: DefId,
+        span: Span,
+        base: &rustc_hir::Ty<'_>,
+        types: &ty::TypeckResults<'_>,
+    ) {
+        let Some(adt) = types
+            .node_type_opt(base.hir_id)
+            .and_then(|written| written.ty_adt_def())
+        else {
+            return;
+        };
+        let def = adt.did();
+        let name = self.tcx.item_name(def);
+        let written = match base.kind {
+            TyKind::Path(QPath::Resolved(_, path)) => path.segments.last().map(|s| s.ident.name),
+            _ => None,
+        };
+        let provider = self.tcx.parent(def);
+        if written == Some(name) || self.tcx.def_kind(provider) != DefKind::Mod {
+            return;
+        }
+        self.entry(source, span, provider, name, def, false);
     }
 
     pub(super) fn record_enum_route<R>(
