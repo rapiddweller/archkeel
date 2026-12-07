@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from corpus_support import commit_tree
-from rust_repository import GRAPH_PAGE, component, rule
+from rust_repository import component, rule
 from test_cli_core_only_scan import command
 
 from archkeel.cli.core_frame import CoreError, read_frame
@@ -43,9 +43,7 @@ def declared_frame(release_core: Path, root: Path) -> dict[str, Any]:
         'contract = "architecture-contract.json"\n'
     )
     (root / "docs").mkdir()
-    (root / "docs/target.md").write_text(
-        GRAPH_PAGE.format(edges="    app --> base\n    spare --> base")
-    )
+    (root / "docs/target.md").write_text("# Target\n")
     commit_tree(root)
     done = command(release_core, root, "--json", "--topology", verb="report")
     result = json.loads(done.stdout)

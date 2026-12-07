@@ -38,16 +38,6 @@ base-crate = { path = "../base" }
 """
 BASE_SOURCE = "pub fn make() {}\n"
 APP_SOURCE = "use base_crate::make;\npub fn run() { make(); }\n"
-# Only `test_cli_report_output` and `test_cli_report_topology_declared` still import this page; the
-# writer of the fixture does not write a marked graph any more.
-GRAPH_PAGE = """# Target
-
-<!-- archkeel-component-graph -->
-```mermaid
-flowchart LR
-{edges}
-```
-"""
 PROVENANCE = ["docs/target.md"]
 
 
@@ -157,8 +147,7 @@ def repository(
 ) -> Path:
     """Write the fixture below `root`. A file in `files` replaces or adds a file of the default.
 
-    `binary` is the core that decides the fixture (the `core_binary` fixture). The marked graph
-    draws the `requires` edges.
+    `binary` is the core that decides the fixture (the `core_binary` fixture).
     """
     assert binary.is_file(), binary
     _CORES[root.resolve()] = binary
