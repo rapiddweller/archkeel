@@ -104,6 +104,23 @@ fn the_shapes_that_broke_the_name_fallback_stay_unresolved() {
     assert_not_proven(&outside, "base::f");
 }
 
+/// A re-export of a dependency function, a type alias of a dependency type and a glob import of a
+/// dependency leave no path that starts with the dependency: unresolved, with the plain reason
+/// (AD-3425).
+#[test]
+fn a_re_export_a_type_alias_and_a_glob_of_a_dependency_stay_unresolved() {
+    let reexport = caller("pub use base::f;\nfn caller() { crate::f(); }\n", NEAR);
+    let alias = caller("type T = base::Thing;\nfn caller() { T::new(); }\n", NEAR);
+    let glob = caller("use base::*;\nfn caller() { f(); }\n", NEAR);
+    for (found, expression) in [(&reexport, "crate::f"), (&alias, "T::new"), (&glob, "f")] {
+        let call = call(found, expression);
+        assert_eq!(call.status, Status::Unresolved, "{call:#?}");
+        assert!(call.targets.is_empty() && call.target_evidence_ids.is_none());
+        let reason = call.reason.as_deref().unwrap_or_default();
+        assert!(!reason.starts_with(REASON), "{expression}: {reason}");
+    }
+}
+
 /// Resolution inside one crate target is as it was: a name proves a function there.
 #[test]
 fn a_call_inside_one_crate_target_still_resolves() {
