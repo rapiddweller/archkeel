@@ -225,11 +225,8 @@ def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
         yield json.dumps(edge)
 
 
-# The reply key of a declared body, by the marker of its contract. An unknown marker: no body.
-_DECLARED_BODY = {
-    "archkeel-contract-5": "contract_node",
-    "archkeel-contract-6": "contract_document",
-}
+# A Target holds marker-6 contracts only. The reply still names the marker for its client.
+_CONTRACT_MARKER = "archkeel-contract-6"
 
 
 def query(
@@ -271,20 +268,20 @@ def query(
                     declared_rules=json.loads(rules), declarations=json.loads(declarations)
                 )
                 if db.execute(
-                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_node'"
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_document'"
                 ).fetchone():
-                    node = db.execute(
-                        "SELECT declared_node.path,declared_node.marker,declared_node.body "
-                        "FROM element JOIN declared_node ON declared_node.path="
+                    document = db.execute(
+                        "SELECT declared_document.path,declared_document.body "
+                        "FROM element JOIN declared_document ON declared_document.path="
                         "json_extract(element.body,'$.contract_path') WHERE element.id=?",
                         (_text(args, "parent", "system"),),
                     ).fetchone()
-                    if node is not None:
-                        # The marker decides the shape: a marker-6 body is never a marker-5 node.
-                        key = _DECLARED_BODY.get(node[1])
-                        result.update(contract_path=node[0], contract_marker=node[1])
-                        if key is not None:
-                            result[key] = json.loads(node[2])
+                    if document is not None:
+                        result.update(
+                            contract_path=document[0],
+                            contract_marker=_CONTRACT_MARKER,
+                            contract_document=json.loads(document[1]),
+                        )
         if operation == "containing_module":
             return result | {"module": _containing_module(db, _text(args, "parent"))}
         if operation == "windows":
