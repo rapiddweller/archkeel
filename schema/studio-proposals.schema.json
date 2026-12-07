@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "archkeel-studio-proposals",
   "title": "ProposalsReply",
-  "description": "The reply of GET /api/v1/proposals. The authority for Studio and for the Python Shared Query. Every entry is PROPOSED: the Core never reads the sidecar `.archkeel.draft.json`, and no entry is declared or authorized (AD-3422). A key in `required` is always present. A type with `null` may hold null. A key outside `required` may be absent. A key that no property names is refused.",
+  "description": "The reply of GET /api/v1/proposals. The authority for Studio and for the Python Shared Query. Every entry is PROPOSED: the Core never reads the sidecar `.archkeel.draft.json`, and no entry is declared or authorized (AD-3422). A key in `required` is always present. A type with `null` may hold null. A key outside `required` may be absent. A key that no property names is refused. Proposals are suggestions. A matching identity means only that the proposal belongs to this snapshot. It proves no authorization and no authentic measurement.",
   "type": "object",
   "additionalProperties": false,
   "required": [

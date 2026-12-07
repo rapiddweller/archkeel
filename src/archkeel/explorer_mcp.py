@@ -155,7 +155,15 @@ def _verdict_tools(
             current=fingerprint() if fingerprint else None,
         )
 
-    for operation in (verdict, verify, findings, unknowns, windows, rules):
+    def proposals() -> Row:
+        """Read the proposals of `archkeel init` (grants, operations, gaps): read-only, the same
+        reply as GET /api/v1/proposals. Proposals are suggestions: an identity match only means the
+        proposal belongs to this snapshot. It proves no authorization and no authentic measurement.
+        A refusal has a named reason: identity_mismatch, tree_changed, tree_unknown, invalid or
+        unreadable."""
+        return query(path, root, "proposals", {}, current=fingerprint() if fingerprint else None)
+
+    for operation in (verdict, verify, findings, unknowns, windows, rules, proposals):
         server.tool(operation)
     server.tool(rule_catalog)
 

@@ -22,7 +22,7 @@ from typing import Any, get_type_hints
 import jsonschema
 import pytest
 
-from archkeel import explorer_proposals
+from archkeel import explorer_mcp, explorer_proposals
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_identity import _fingerprint, current_identity
@@ -390,3 +390,84 @@ def test_http_refuses_the_sidecar_when_the_tree_cannot_be_measured(
         assert served.get()["reason"] == "tree_unknown"
     finally:
         served.close()
+
+
+# --- the same query over MCP ----------------------------------------------------------------------
+
+
+def _mcp_tool(served: _Served, *, fingerprint: bool = True) -> Any:
+    registered: dict[str, Any] = {}
+
+    class Server:
+        def tool(self, operation: Any) -> None:
+            registered[operation.__name__] = operation
+
+    current = (lambda: current_identity(served.project, Path(__file__))) if fingerprint else None
+    explorer_mcp._verdict_tools(Server(), served.server.snapshot, served.repo, current)
+    return registered["proposals"]
+
+
+def test_mcp_answers_with_the_same_reply_as_http(served: _Served) -> None:
+    answer = _mcp_tool(served)()
+    VALIDATOR.validate(answer)
+    assert answer == served.get()
+    assert answer["status"] == "proposed"
+
+
+def test_mcp_refuses_a_stale_sidecar_by_name_like_http(served: _Served) -> None:
+    (served.repo / "a.rs").write_text("fn a() { /* edited */ }\n")
+    answer = _mcp_tool(served)()
+    assert (answer["status"], answer["reason"]) == ("refused", "tree_changed")
+    assert answer == served.get()
+    assert answer["grants"] == answer["operations"] == answer["gaps"] == []
+
+
+def test_mcp_refuses_an_unknown_tree_by_name(served: _Served) -> None:
+    answer = _mcp_tool(served, fingerprint=False)()
+    assert (answer["status"], answer["reason"]) == ("refused", "tree_unknown")
+
+
+def test_mcp_refuses_another_identity_invalid_and_unreadable_sidecars_by_name(
+    served: _Served,
+) -> None:
+    tool = _mcp_tool(served)
+    path = served.repo / SIDECAR
+    document = json.loads(path.read_text())
+    document["snapshot"]["source"] = "older"
+    path.write_text(json.dumps(document))
+    assert tool()["reason"] == "identity_mismatch"
+    path.write_text("{not json")
+    assert tool()["reason"] == "invalid"
+    path.unlink()
+    path.mkdir()
+    assert tool()["reason"] == "unreadable"
+
+
+def test_the_mcp_tool_and_the_schema_say_what_an_identity_match_means(served: _Served) -> None:
+    sentence = "identity match only means the proposal belongs to this snapshot"
+    assert sentence in " ".join((_mcp_tool(served).__doc__ or "").split())
+    assert "matching identity means only that the proposal belongs to this snapshot" in " ".join(
+        SCHEMA["description"].split()
+    )
+    assert "no authorization and no authentic measurement" in SCHEMA["description"]
+
+
+def test_a_new_source_file_in_a_new_directory_changes_the_identity_and_the_sidecar_does_not(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.rs").write_text("fn a() {}\n")
+    for command in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-qm", "x"],
+    ):
+        subprocess.run(["git", *command], cwd=repo, check=True)
+    project = ProjectRoot.of(repo, "archkeel.toml")
+    before = _fingerprint(project, Path(__file__))[0]
+    (repo / SIDECAR).write_text(json.dumps(_sidecar()), encoding="utf-8")
+    assert _fingerprint(project, Path(__file__))[0] == before
+    (repo / "newdir" / "deeper").mkdir(parents=True)
+    (repo / "newdir" / "deeper" / "c.rs").write_text("fn c() {}\n")
+    assert _fingerprint(project, Path(__file__))[0] != before

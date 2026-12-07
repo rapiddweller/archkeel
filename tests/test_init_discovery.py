@@ -339,6 +339,17 @@ def test_a_source_file_in_a_new_folder_after_the_snapshot_is_refused_by_name(
         derive(path, repo)
 
 
+def test_the_sidecar_itself_is_no_addition_but_a_new_directory_is(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    path = _snapshot(repo, [], [])
+    (repo / ".archkeel.draft.json").write_text("{}\n")
+    assert derive(path, repo).components == ["core", "eval", "orphan"]
+    (repo / "native/deeper/newer").mkdir(parents=True)
+    (repo / "native/deeper/newer/lib.rs").write_text("pub fn late() {}\n")
+    with pytest.raises(SnapshotRefused, match="source files are not in it.*deeper/newer/lib.rs"):
+        derive(path, repo)
+
+
 def test_a_new_file_of_another_language_or_outside_the_scan_is_no_addition(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
     path = _snapshot(repo, [], [])

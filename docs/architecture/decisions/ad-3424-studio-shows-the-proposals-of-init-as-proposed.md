@@ -23,7 +23,12 @@ authorized, or show a proposal of an older measurement as current.
 5. The sidecar is no input of the snapshot identity: `_fingerprint` excludes `.archkeel.draft.json`, as it excludes the
    story files, because the sidecar names the identity of the measurement and cannot be part of it.
 
-**Not done.** The Studio panel (the Studio owner). An MCP tool for the operation. Fields `git_head`, `dirty` and the
+6. The same operation is an MCP tool, `proposals`, in the fingerprinted tools of `explorer_mcp.py`. It calls the same
+   `query`, is read-only and returns the same reply. Its description and the schema say: proposals are suggestions; a
+   matching identity only means that the proposal belongs to this snapshot, and proves no authorization and no
+   authentic measurement.
+
+**Not done.** The Studio panel (the Studio owner). Fields `git_head`, `dirty` and the
 measured digest in `SnapshotIdentity` (the Data owner is unifying them); the sidecar already stores them under
 `snapshot.measured`, and the comparison moves to them when the type has them.
 
