@@ -1,4 +1,4 @@
-# AD-3423: A manifest dependency names the function of another workspace crate
+# AD-3424: A manifest dependency names the function of another workspace crate
 
 **Status.** Proposed by the Data owner. It extends AD-622 (each target is a crate) for direct calls only.
 

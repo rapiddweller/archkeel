@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Direct lexical calls to module functions: inside one crate target, and into the library of
-//! one other workspace crate that the manifest names (AD-3423).
+//! one other workspace crate that the manifest names (AD-3424).
 
 use std::collections::BTreeMap;
 
