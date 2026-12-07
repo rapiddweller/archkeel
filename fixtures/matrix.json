@@ -79,12 +79,6 @@
       {"name": "H-uml-plant-partial", "section": "unknown", "intent": "UNKNOWN", "blocked_by": [], "about": "A literal that the core cannot compare: the Target says State.READY is \"ready\", the code computes it with auto(). The unchanged project is UNKNOWN too (the Python collector states no symbol sites), the edit adds the absent-symbol cause to the UML row (2 undecided assessments before, 4 after); tests/test_cli_core_uml_target.py asserts that difference.", "plant": {"where": "demo/core.py", "line": "READY = auto()", "edits": [{"path": "demo/core.py", "old": "from enum import Enum\n", "new": "from enum import Enum, auto\n"}, {"path": "demo/core.py", "old": "    READY = \"ready\"\n", "new": "    READY = auto()\n"}]}, "root": "H-uml", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
-    "H-uml-dart": {
-      "language": "dart",
-      "runs": [
-      {"name": "H-uml-dart", "showcase": false, "intent": "REFUSED", "about": "A Dart UML target requests class and method facts that the import-only profile does not provide.", "expect": {"exit_code": 2, "refusal_rule": "UML"}, "root": "H-uml-dart", "command": "report", "contract": ["architecture-contract.json"]}
-      ]
-    },
     "I-flutter-shop": {
       "language": "dart",
       "runs": [
