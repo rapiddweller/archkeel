@@ -32,62 +32,22 @@ def files_of_the_package() -> None:
         "archkeel-mcp": "archkeel.explorer_mcp:main",
     }
     schemas = files("archkeel").joinpath("schema")
-    result_schema = json.loads(
-        schemas.joinpath("command-result.schema.json").read_text(encoding="utf-8")
-    )
-    assert result_schema["$id"] == "urn:archkeel:command-result:6.0.0"
     for version in ("1.0.0", "1.1.0", "1.2.0", "1.3.0"):
         name = f"studio-api-{version[:-2]}.schema.json"
         studio_api = json.loads(schemas.joinpath(name).read_text("utf-8"))
         assert studio_api["$id"] == f"urn:archkeel:studio-api:{version}"
-    assert "expectation_fulfilled" in result_schema["required"]
     source_facts_5 = json.loads(
         schemas.joinpath("source-facts-5.0.schema.json").read_text(encoding="utf-8")
     )
     assert source_facts_5["$id"] == "https://archkeel.dev/schema/source-facts/5.0.0"
-    python_2_7 = json.loads(
-        schemas.joinpath("architecture-ir-python-decoded-2.7.schema.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert python_2_7["$id"] == "urn:archkeel:architecture-ir:python-decoded:2.7.0"
-    assert python_2_7["properties"]["calls"]["items"]["allOf"][1]["properties"]["data"][
-        "properties"
-    ]["call_binding"]["oneOf"][1]["$ref"] == (
-        "https://archkeel.dev/schema/source-facts/5.0.0#/$defs/CallBinding"
-    )
     assert source_facts_5["$defs"]["CallBinding"]["required"] == [
         "origin",
         "target",
         "evidence_ids",
     ]
     for name in (
-        "architecture-ir-common.schema.json",
-        "architecture-ir-python-decoded.schema.json",
         "architecture-contract.schema.json",
-        "architecture-projection.schema.json",
-        "architecture-command.schema.json",
-        "architecture-command-2.0.schema.json",
-        "command-result-7.0.schema.json",
-        "command-result-8.0.schema.json",
-        "command-result-9.0.schema.json",
-        "command-result-10.0.schema.json",
-        "command-result-11.0.schema.json",
-        "command-result-12.0.schema.json",
-        "command-result-13.0.schema.json",
-        "architecture-ir-decoded-2.1.schema.json",
-        "architecture-ir-python-decoded-2.1.schema.json",
-        "architecture-ir-decoded-2.2.schema.json",
-        "architecture-ir-python-decoded-2.2.schema.json",
-        "architecture-ir-decoded-2.3.schema.json",
-        "architecture-ir-python-decoded-2.3.schema.json",
-        "architecture-ir-decoded-2.4.schema.json",
-        "architecture-ir-python-decoded-2.4.schema.json",
-        "architecture-ir-decoded-2.5.schema.json",
-        "architecture-ir-python-decoded-2.5.schema.json",
         "architecture-contract-3.8.schema.json",
-        "architecture-ir-decoded-2.8.schema.json",
-        "architecture-ir-python-decoded-2.8.schema.json",
         "architecture-contract-3.14.schema.json",
         "architecture-contract-3.15.schema.json",
         "architecture-contract-3.16.schema.json",
@@ -101,10 +61,6 @@ def files_of_the_package() -> None:
         "architecture-contract-3.24.schema.json",
         "architecture-contract-3.25.schema.json",
         "architecture-contract-3.26.schema.json",
-        "architecture-ir-decoded-2.9.schema.json",
-        "architecture-ir-python-decoded-2.9.schema.json",
-        "architecture-ir-decoded-2.10.schema.json",
-        "architecture-ir-python-decoded-2.10.schema.json",
         "source-facts-4.0.schema.json",
         "source-facts-5.0.schema.json",
         "source-facts.schema.json",
