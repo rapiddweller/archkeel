@@ -93,7 +93,9 @@ fn deep_nesting_and_a_very_long_string_are_refused_without_a_crash() {
     ))
     .unwrap();
     refused(nested.to_string().as_bytes());
-    for field in ["config", "git_head", "baseline"] {
+    // `baseline` leaves with the baseline comparison (the Data branch removes the field, and an unknown field is
+    // refused): without a budget in the contract an unreadable baseline file no longer changes the status.
+    for field in ["config", "git_head"] {
         let mut long = request(&root);
         long[field] = json!("a".repeat(900_000));
         if let Ok(status) = outcome(long.to_string().as_bytes()) {

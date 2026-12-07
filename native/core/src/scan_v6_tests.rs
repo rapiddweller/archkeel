@@ -213,29 +213,6 @@ fn a_marker_6_contract_at_another_configured_path_is_refused() {
     );
 }
 
-#[test]
-fn a_flat_contract_is_the_one_authority_and_a_stray_marker_6_root_is_not_read() {
-    let plain = repository("v6-flat");
-    let flat = Value::Object(
-        crate::scan_answer(request(&plain).to_string().as_bytes())
-            .expect("the flat run")
-            .frame,
-    );
-    let stray = repository("v6-stray");
-    fs::write(stray.join(".archkeel.json"), authorized()[0].1.to_string()).unwrap();
-    // Even a malformed marker-6 file at the root is not read: the configuration names the flat file.
-    fs::create_dir_all(stray.join("src/domain")).unwrap();
-    fs::write(stray.join("src/domain/.archkeel.json"), "{ not json").unwrap();
-    let with = Value::Object(
-        crate::scan_answer(request(&stray).to_string().as_bytes())
-            .expect("the flat run")
-            .frame,
-    );
-    assert_eq!(flat["status"], with["status"]);
-    assert_eq!(flat["rules"], with["rules"]);
-    assert_eq!(flat["violations"], with["violations"]);
-}
-
 #[cfg(unix)]
 #[test]
 fn an_unreadable_node_is_a_named_refusal_not_a_silent_skip() {

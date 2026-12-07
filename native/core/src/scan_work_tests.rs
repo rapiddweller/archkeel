@@ -44,11 +44,7 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     let root = repository("discovery-without-contract");
     let before = COLLECTION_STARTS.get();
     let request = request(&root);
-    std::fs::rename(
-        root.join("architecture-contract.json"),
-        root.join("unused.json"),
-    )
-    .unwrap();
+    std::fs::rename(root.join(".archkeel.json"), root.join("unused.json")).unwrap();
     assert_refusal(&request, "contract", "cannot read the contract");
 
     let mut discovery = request;
@@ -277,7 +273,7 @@ fn invalid_contracts_do_not_start_a_collector() {
     ] {
         let mut contract = empty_contract();
         contract[field] = value;
-        write_contract(&root, "architecture-contract.json", &contract);
+        write_contract(&root, ".archkeel.json", &contract);
         assert_refusal(&request(&root), "contract", expected);
     }
 }
@@ -287,11 +283,7 @@ fn a_parse_work_refusal_has_no_verdict_or_partial_evidence() {
     let contract = serde_json::json!({
         "schema_version": "3.26.0", "components": [], "rules": []
     });
-    std::fs::write(
-        root.join("architecture-contract.json"),
-        contract.to_string(),
-    )
-    .unwrap();
+    std::fs::write(root.join(".archkeel.json"), contract.to_string()).unwrap();
     let text = format!("{}0{};", "(".repeat(50_000), ")".repeat(50_000));
     std::fs::write(root.join("src/deep.ts"), text).unwrap();
     let mut out = Vec::new();
@@ -396,10 +388,10 @@ fn retired_items_in_the_root_or_a_mount_do_not_start_a_collector() {
     let mut mounted = empty_contract();
     mounted["components"] = json!([mount("inside.json")]);
     for (expected, body) in cases {
-        write_contract(&root, "architecture-contract.json", &body);
+        write_contract(&root, ".archkeel.json", &body);
         assert_refusal(&request, "contract", expected);
 
-        write_contract(&root, "architecture-contract.json", &mounted);
+        write_contract(&root, ".archkeel.json", &mounted);
         write_contract(&root, "inside.json", &body);
         let reason = assert_refusal(&request, "contract", expected);
         assert!(reason.contains("inside.json"), "{reason}");
