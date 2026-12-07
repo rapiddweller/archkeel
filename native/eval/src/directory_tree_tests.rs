@@ -244,3 +244,67 @@ fn s6a_an_empty_through_permits_nothing() {
     assert_eq!(rows, ["local -> repository", "remote -> repository"]);
     assert_eq!(why, "");
 }
+
+fn owner_findings(
+    contract: &archkeel_contract::Contract,
+    model: &archkeel_model::ModelTree,
+    owners: crate::Owners,
+) -> usize {
+    let rows = crate::contract_hygiene(
+        contract,
+        ("shop", &[]),
+        Some(model),
+        owners,
+        (&[], None),
+        None,
+        false,
+    );
+    rows.findings
+        .iter()
+        .filter(|(finding, _)| finding.0 == archkeel_facts::reason::GapKind::ReferencePublicOwner)
+        .count()
+}
+
+#[test]
+fn the_owner_source_is_typed_a_directory_contract_reads_the_model_and_a_flat_one_its_declarations()
+{
+    // v6: the components list no package; the model owns by directory.
+    let tree = assemble_directory_tree(&repo(&authorized())).expect("the tree assembles");
+    let contract = tree.flat_contract();
+    let graph = Graph::derive(
+        &reply(|_| {}).expect("reply"),
+        shop_settings().with_roots(vec!["src".to_owned()]),
+    )
+    .expect("graph");
+    let models = archkeel_model::ModelTree::of_directories(&contract, graph, None)
+        .map_err(|e| e.1.to_string())
+        .expect("models");
+    assert_eq!(owner_findings(&contract, &models, crate::Owners::Model), 0);
+    assert!(
+        owner_findings(&contract, &models, crate::Owners::Declared) > 0,
+        "without the model the same entries read as foreign: the discriminator is the only difference"
+    );
+
+    // A flat contract: its declared packages decide, whatever model it is paired with. The entry of `data`
+    // names a module of `domain`; the row count of the model equals the component count.
+    let text = include_str!("../../../fixtures/H-typescript/architecture-contract.json");
+    let mut value: Value = serde_json::from_str(text).expect("the contract is JSON");
+    for component in value["components"].as_array_mut().expect("components") {
+        if component["label"] == "data" {
+            component["public"] = json!([REPO]);
+        }
+    }
+    let parsed = archkeel_contract::parse(value.to_string().as_bytes()).expect("flat contract");
+    let archkeel_contract::ParsedContract::Complete(flat) = parsed else {
+        return;
+    };
+    let graph = Graph::derive(&reply(|_| {}).expect("reply"), shop_settings()).expect("graph");
+    let paired = archkeel_model::ModelTree::of_directories(&contract, graph, None)
+        .map_err(|e| e.1.to_string())
+        .expect("a model of another contract with the same component count");
+    assert_eq!(
+        paired.root().component_rows().count(),
+        flat.components().len()
+    );
+    assert_eq!(owner_findings(&flat, &paired, crate::Owners::Declared), 1);
+}

@@ -28,18 +28,48 @@ impl HygieneRows {
     }
 }
 
+/// Where the owner of a public entry comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owners {
+    /// The packages and modules that the contract declares: every flat contract.
+    Declared,
+    /// The root model: a marker-6 directory contract owns by directory, which no declaration shows.
+    Model,
+}
+
+/// The `reference.public_*` findings of the contract, with the owners that `owners` names.
+fn public_rows(
+    rows: &mut HygieneRows,
+    (contract, tree, index): (&Contract, Option<&ModelTree>, Option<usize>),
+    owners: Owners,
+) {
+    match (owners, tree) {
+        (Owners::Declared, _) => rows.add(hygiene_refs::public(contract.components())),
+        (Owners::Model, Some(tree)) if index.is_none() => {
+            let modeled: Vec<archkeel_contract::Component> =
+                tree.root().component_rows().cloned().collect();
+            rows.add(hygiene_refs::public(&modeled));
+        }
+        (Owners::Model, _) => rows.unread.push((
+            "reference",
+            "reference.public_owner, reference.public_underscore",
+        )),
+    }
+}
+
 /// Check the declared contract and any available scan or document evidence.
 pub fn contract_hygiene(
     contract: &Contract,
     (namespace, sdk): (&str, &[String]),
     tree: Option<&ModelTree>,
+    owners: Owners,
     (mounts, index): (&[InsideMount], Option<usize>),
     documents: Option<&[(String, String)]>,
     compares_baseline: bool,
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
     rows.add(hygiene_refs::namespace(contract, namespace, sdk));
-    rows.add(hygiene_refs::public(contract));
+    public_rows(&mut rows, (contract, tree, index), owners);
     rows.add(hygiene_refs::responsibility(contract));
     if contract
         .rules()
