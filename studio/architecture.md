@@ -175,6 +175,7 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 | `verify` | none (not used by Studio) | | `explorer_verdict` |
 | `unknowns` | none (not used by Studio) | | `explorer_verdict` |
 | `windows` | none (not used by Studio) | | `explorer_verdict` |
+| `proposals` | none (not used by Studio) | `schema/studio-proposals.schema.json` | `explorer_queries` |
 <!-- /studio-operations -->
 
 `GET /api/v1/stories` lists the stories; `?id=<story>` reads one (`StorySummary[]`, `CheckedStory`).
