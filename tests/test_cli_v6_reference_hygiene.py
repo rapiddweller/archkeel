@@ -3,11 +3,14 @@
 # SPDX-License-Identifier: MIT
 """A reference of a marker-6 contract that does not hold keeps the run from PASS (AD-466).
 
-Two hygiene codes remain in 5.0: `reference.provenance` (a rule cites a file that is missing, not a
-plain file inside the repository, or written in another form of the path) and
-`reference.public_owner` (a node publishes a module that it does not own). Each defect has the
-same tree as its control: the control reads PASS, the defect reads UNKNOWN with the code. The drawn
-graph, the closed-world, decision, budget, compat and inside codes of the flat contract are gone.
+These hygiene codes run on a marker-6 tree: `reference.provenance` (a rule cites a file that is
+missing, not a plain file inside the repository, or written in another form of the path),
+`reference.public_owner`, `reference.public_underscore`, `reference.namespace`,
+`rationale.placeholder`, `rationale.repeated`, `responsibility.missing`, `api_surface.missing` and
+the named gap `contract_hygiene_not_ported` for a `compat` entry. Each defect has the same tree as
+its control: the control reads PASS, the defect reads UNKNOWN with the code. Gone from the Core:
+the drawn graph (`graph.count`, `graph.drift`, commit fcfa64d12). Findings that did not fire on a
+marker-6 plant (`reference.package_unscanned`, `closed_world.*`) are in the report of the change.
 """
 
 from __future__ import annotations
@@ -107,3 +110,114 @@ def test_a_node_that_publishes_a_module_of_another_node_keeps_the_run_from_pass(
     )
     assert envelope["status"] == "UNKNOWN"
     assert "reference.public_owner" in [gap["kind"] for gap in envelope["gaps"]]
+
+
+def _node(identifier: str, **fields: object) -> dict:
+    return {
+        "schema": "archkeel-contract-6",
+        "id": identifier,
+        "responsibilities": ["Own it."],
+        **fields,
+    }
+
+
+def _plain(identifier: str, source: str = "app", **fields: object) -> dict:
+    return rule(identifier, "complete_assignment", source=source, provenance=[PAGE], **fields)
+
+
+def _forbid(**fields: object) -> dict:
+    return rule(
+        "FORBID",
+        "forbidden_dependency",
+        source="app.a",
+        target="app.b",
+        include_type_checking=True,
+        provenance=[PAGE],
+        **fields,
+    )
+
+
+HYGIENE = {
+    "placeholder": (
+        "rationale.placeholder",
+        {"rules": [_plain("R", rationale="TODO: say why.")]},
+    ),
+    "repeated": (
+        "rationale.repeated",
+        {"rules": [_forbid(rationale="app.a does not depend on app.b.")]},
+    ),
+    "responsibility": (
+        "responsibility.missing",
+        {
+            "rules": [_plain("R")],
+            "nodes": {"src/app/a": _node("a", responsibilities=["TODO"], decided_by="architect")},
+        },
+    ),
+    "namespace": (
+        "reference.namespace",
+        {
+            "rules": [
+                rule(
+                    "R",
+                    "forbidden_dependency",
+                    source="other.x",
+                    target="app.b",
+                    include_type_checking=True,
+                    provenance=[PAGE],
+                )
+            ]
+        },
+    ),
+    "public-underscore": (
+        "reference.public_underscore",
+        {
+            "rules": [_plain("R")],
+            "nodes": {
+                "src/app/a": _node(
+                    "a",
+                    provides=[{"id": "api", "operations": [{"name": "_x", "binding": "app.a:_x"}]}],
+                )
+            },
+        },
+    ),
+    "api-surface": (
+        "api_surface.missing",
+        {
+            "rules": [_plain("R")],
+            "declarations": {"public_api": ["app.ghost:f"], "public_api_provenance": [PAGE]},
+        },
+    ),
+    "compat": (
+        "contract_hygiene_not_ported",
+        {
+            "rules": [_plain("R")],
+            "nodes": {"src/app/a": _node("a"), "src/app/b": _node("b")},
+            "declarations": {
+                "compat": [{"module": "app.a", "target": "app.b", "lifetime": "permanent"}]
+            },
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(HYGIENE))
+def test_a_hygiene_defect_keeps_the_run_from_pass_and_its_control_passes(
+    release_core: Path, tmp_path: Path, name: str
+) -> None:
+    code, plant = HYGIENE[name]
+    control = project(tmp_path / "control", "python", FILES, rules=[_plain("R")])
+    assert _validate(release_core, control)["status"] == "PASS"
+    root = project(
+        tmp_path / "defect",
+        "python",
+        FILES,
+        rules=plant["rules"],
+        nodes=plant.get("nodes"),
+        declarations=plant.get("declarations"),
+    )
+    envelope = _validate(release_core, root)
+    assert envelope["status"] == "UNKNOWN", name
+    kinds = {gap["kind"] for gap in envelope["gaps"]} | {
+        gap["kind"] for gap in envelope["frame"]["collection_gaps"]
+    }
+    assert code in kinds, (name, sorted(kinds))
