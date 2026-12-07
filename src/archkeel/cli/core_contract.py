@@ -5,21 +5,24 @@
 
 The shell holds no grammar and no edit logic. It sends the typed `edit` and the
 `expected_revision` that the caller read to the Core request `contract_edit` (the one Contract
-Writer, AD-3405), and it prints the answer of the Core. Studio, the command line and MCP use this
-one request.
+Writer, AD-3405), and it shows the answer of the Core. Studio, the command line and MCP use this
+one request. A new Contract starts with the edit `init_contract` and the revision `none`; the scan
+configuration (`archkeel.toml`) is not part of the Contract and this command never writes it.
 
 An edit writes DRAFT INTENT into the working tree. It authorizes nothing: authorization is the
 protected Git review of the revision. The answer always says `"authorized": false`.
 
-Outcomes (exit codes of `archkeel contract edit`):
-* `applied` (0): the one file was replaced.
-* `refused` (1): STRICTLY nothing was written. Classes: stale, invalid, unsafe, store.
-* `could_not_run` (2): the request never reached the Core (bad input, too large, no Core binary).
-* `failed_after_write` (3): a write may or did happen and the edit failed. Classes:
-  unsafe_after_write, store_after_write. The files that are known are named. Read the revision
-  before the next edit.
-* `could_not_read_answer` (3): the request reached the Core and its answer cannot be read. A write
-  may have happened: read the revision before retrying.
+OUTCOMES (one definition: the Core enum; the exit code of `archkeel contract edit` follows):
+
+* `applied` (0): the edit succeeded; one file was replaced.
+* `refused` (1): no Contract content changed. The `cause` says why.
+* `could_not_run` (2): the request was not executed (bad input, an edit over the bound, no Core
+  binary, a request that is not an edit).
+* `failed_after_write` (3): a write may or did happen. Read the current revision before retrying.
+* `unknown_outcome` (3): the answer was lost or cannot be trusted. Read the current revision
+  before retrying.
+
+CAUSES are a separate field: stale, invalid, unsafe, store, exists.
 """
 
 from __future__ import annotations
@@ -40,46 +43,54 @@ from .native_scan import SCAN_PROTOCOL, exchange
 AUTHORIZATION: Final = (
     "writes DRAFT intent; authorization is the protected Git review of the revision"
 )
-EXIT_APPLIED: Final = 0
-EXIT_REFUSED: Final = 1
-EXIT_COULD_NOT_RUN: Final = 2
-EXIT_MAY_HAVE_WRITTEN: Final = 3
+OUTCOME_TABLE: Final = (
+    "outcomes and exit codes: applied 0; refused 1 (no Contract content changed); "
+    "could_not_run 2 (the request was not executed); failed_after_write 3 and unknown_outcome 3 "
+    "(a write may or did happen, or the answer is lost: read the current revision before retrying)"
+)
+# The revision of a repository that holds no Contract: what `init_contract` expects.
+INITIAL_REVISION: Final = "none"
 # The Core reads one request of at most 1 MiB. The edit may use half of it: the rest is envelope.
 MAX_EDIT_BYTES: Final = 512 << 10
-_EDIT_SCHEMA: Final = "archkeel-core-edit-1"
+_EDIT_SCHEMA: Final = "archkeel-core-edit-2"
 _MAX_RESPONSE_BYTES: Final = 64 << 20
-_MARKER_6: Final = "archkeel-contract-6"
 
 
 class Outcome(StrEnum):
-    """What an edit came to."""
+    """What an edit came to, as the Core defines it. Only the shell can state `could_not_run` for a
+    request that was not sent and `unknown_outcome` for an answer that is lost."""
 
     APPLIED = "applied"
     REFUSED = "refused"
+    COULD_NOT_RUN = "could_not_run"
     FAILED_AFTER_WRITE = "failed_after_write"
+    UNKNOWN_OUTCOME = "unknown_outcome"
 
 
-class Refusal(StrEnum):
-    """The classes of `refused`: nothing was written."""
+class Cause(StrEnum):
+    """Why an edit did not apply: separate from the outcome."""
 
     STALE = "stale"
     INVALID = "invalid"
     UNSAFE = "unsafe"
     STORE = "store"
+    EXISTS = "exists"
 
 
-class AfterWrite(StrEnum):
-    """The classes of `failed_after_write`: the write may or did happen."""
-
-    UNSAFE_AFTER_WRITE = "unsafe_after_write"
-    STORE_AFTER_WRITE = "store_after_write"
+_EXIT: Final = {
+    Outcome.APPLIED: 0,
+    Outcome.REFUSED: 1,
+    Outcome.COULD_NOT_RUN: 2,
+    Outcome.FAILED_AFTER_WRITE: 3,
+    Outcome.UNKNOWN_OUTCOME: 3,
+}
+_READ_BEFORE_RETRY: Final = {Outcome.FAILED_AFTER_WRITE, Outcome.UNKNOWN_OUTCOME}
 
 
 class RevisionReason(StrEnum):
     """Why the revision could not be read."""
 
     CORE_REFUSED_THE_CONTRACT = "core_refused_the_contract"
-    NOT_MARKER_6 = "not_marker_6"
     NO_DOCUMENT_REVISION = "no_document_revision"
 
 
@@ -96,21 +107,15 @@ class EditTooLarge(CoreError):
 
 
 class AnswerUnreadable(CoreError):
-    """The request reached the Core and its answer cannot be read: a write may have happened."""
-
-    def __init__(self, detail: str) -> None:
-        super().__init__(
-            f"could_not_read_answer: {detail}; a write may have happened: "
-            "read the revision before retrying"
-        )
+    """The request reached the Core and its answer cannot be read."""
 
 
 @dataclass(frozen=True)
 class EditResult:
-    """The answer of the Core to one edit. The writer authorizes nothing: `authorized` is false."""
+    """The answer to one edit. The writer authorizes nothing: `authorized` is false."""
 
     outcome: Outcome
-    kind: Refusal | AfterWrite | None
+    cause: Cause | None
     revision: str | None
     files: tuple[str, ...]
     message: str | None
@@ -122,20 +127,18 @@ class EditResult:
 
     def exit_code(self) -> int:
         """The exit code of the command for this result."""
-        return {
-            Outcome.APPLIED: EXIT_APPLIED,
-            Outcome.REFUSED: EXIT_REFUSED,
-            Outcome.FAILED_AFTER_WRITE: EXIT_MAY_HAVE_WRITTEN,
-        }[self.outcome]
+        return _EXIT[self.outcome]
 
     def as_json(self) -> dict[str, object]:
         """The result as the command line and MCP show it."""
         return {
             "outcome": self.outcome.value,
-            "kind": self.kind.value if self.kind else None,
+            "cause": self.cause.value if self.cause else None,
             "revision": self.revision,
             "files": list(self.files),
             "message": self.message,
+            "exit_code": self.exit_code(),
+            "read_revision_before_retry": self.outcome in _READ_BEFORE_RETRY,
             "authorized": False,
             "authorization": AUTHORIZATION,
         }
@@ -159,18 +162,19 @@ def read_revision(root: Path, binary: Path) -> str:
     raw = _ask(root, binary, {"mode": "contract_v2"})
     try:
         document = as_object(json.loads(raw, object_pairs_hook=unique_fields), "contract")
-        outcome = as_text(document["outcome"], "outcome")
-        schema = document.get("contract_schema")
         revision = document.get("document_revision")
-        issues = document.get("issues")
-        if outcome != "completed":
-            detail = json.dumps(issues)[:300]
+        if isinstance(revision, str):
+            return revision
+        if as_text(document["outcome"], "outcome") != "completed":
+            detail = json.dumps(document.get("issues"))[:300]
             raise RevisionUnavailable(RevisionReason.CORE_REFUSED_THE_CONTRACT, detail)
-        if schema != _MARKER_6:
-            raise RevisionUnavailable(RevisionReason.NOT_MARKER_6, f"contract_schema is {schema!r}")
-        if revision is None:
-            raise RevisionUnavailable(RevisionReason.NO_DOCUMENT_REVISION, "the Core gave none")
-        return as_text(revision, "document_revision")
+        generation = document.get("contract_schema")
+        cause = document.get("document_revision_error")
+        raise RevisionUnavailable(
+            RevisionReason.NO_DOCUMENT_REVISION,
+            f"the Core names the contract generation {generation!r} and gives no revision"
+            + (f" ({cause})" if isinstance(cause, str) else ""),
+        )
     except RevisionUnavailable:
         raise
     except (ValueError, KeyError, TypeError, RecursionError, CoreError) as error:
@@ -185,34 +189,63 @@ def parse_answer(raw: bytes) -> EditResult:
         answer = as_object(json.loads(raw, object_pairs_hook=unique_fields), "edit result")
         if as_text(answer["schema_version"], "schema_version") != _EDIT_SCHEMA:
             raise CoreError("another version of the edit answer")
-        if extra := sorted(
-            set(answer) - {"schema_version", "outcome", "kind", "revision", "files", "message"}
-        ):
+        allowed = {"schema_version", "outcome", "cause", "revision", "files", "message"}
+        if extra := sorted(set(answer) - allowed):
             raise CoreError(f"unknown fields: {', '.join(extra)}")
         outcome = Outcome(as_text(answer["outcome"], "outcome"))
-        files = as_text_list(answer.get("files", []), "files")
+        files = as_text_list(answer["files"], "files")
+        cause = Cause(as_text(answer["cause"], "cause")) if "cause" in answer else None
         message = as_text(answer["message"], "message") if "message" in answer else None
         revision = as_text(answer["revision"], "revision") if "revision" in answer else None
-        if outcome is Outcome.APPLIED:
-            if revision is None or answer.get("kind") is not None or len(files) != 1:
-                raise CoreError("an applied edit names one file and a revision, and no class")
-            return EditResult(outcome, None, revision, files, None)
-        text = as_text(answer["kind"], "kind")
-        if outcome is Outcome.REFUSED:
-            return EditResult(outcome, Refusal(text), revision, files, message)
-        if revision is not None:
-            raise CoreError("a failed write has no revision")
-        return EditResult(outcome, AfterWrite(text), None, files, message)
+        _check_shape(outcome, cause, revision, files)
+        return EditResult(outcome, cause, revision, files, message)
     except (ValueError, KeyError, TypeError, RecursionError, CoreError) as error:
         raise AnswerUnreadable(repr(error)) from error
+
+
+def _check_shape(
+    outcome: Outcome, cause: Cause | None, revision: str | None, files: tuple[str, ...]
+) -> None:
+    """Each outcome has one shape. A mixed answer cannot be trusted."""
+    if outcome is Outcome.APPLIED:
+        ok = cause is None and revision is not None and len(files) == 1
+    elif outcome is Outcome.REFUSED:
+        ok = (
+            cause is not None and not files
+        )  # a refusal that names a file is malformed: a write happened
+    elif outcome is Outcome.COULD_NOT_RUN:
+        ok = cause is not None and not files and revision is None
+    elif outcome is Outcome.FAILED_AFTER_WRITE:
+        ok = cause in (Cause.UNSAFE, Cause.STORE) and len(files) == 1 and revision is None
+    else:
+        ok = False  # the Core never sends unknown_outcome
+    if not ok:
+        raise CoreError(f"the answer does not have the shape of {outcome.value}")
+
+
+def shell_result(outcome: Outcome, message: str) -> EditResult:
+    """A result that only the shell can state: the request was not sent, or the answer is lost."""
+    return EditResult(outcome, None, None, (), message)
+
+
+def run_edit(
+    root: Path, binary: Path, expected_revision: str, edit: dict[str, object]
+) -> EditResult:
+    """Send one typed edit and ALWAYS return the typed answer, for the command line and for MCP."""
+    try:
+        return apply_edit(root, binary, expected_revision, edit)
+    except AnswerUnreadable as error:
+        text = f"{error}; a write may have happened: read the current revision before retrying"
+        return shell_result(Outcome.UNKNOWN_OUTCOME, text)
+    except (CoreError, OSError, ValueError, RecursionError) as error:
+        return shell_result(Outcome.COULD_NOT_RUN, str(error))
 
 
 def apply_edit(
     root: Path, binary: Path, expected_revision: str, edit: dict[str, object]
 ) -> EditResult:
-    """Send one typed edit. The Core decides; this reads its answer strictly."""
-    encoded = json.dumps(edit)
-    if len(encoded.encode()) > MAX_EDIT_BYTES:
+    """Send one typed edit. Raises `EditTooLarge` before sending, `AnswerUnreadable` after."""
+    if len(json.dumps(edit).encode()) > MAX_EDIT_BYTES:
         raise EditTooLarge(f"the edit is over {MAX_EDIT_BYTES} bytes; it was not sent")
     try:
         raw = _ask(
@@ -229,12 +262,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="archkeel contract",
         description=f"Edit the marker-6 contract through the Core. An edit {AUTHORIZATION}.",
-        epilog=(
-            "exit codes of edit: 0 applied; 1 refused (strictly nothing was written: stale, "
-            "invalid, unsafe, store); 2 could not run (nothing was sent); 3 a write may or did "
-            "happen (failed_after_write, or could_not_read_answer): read the revision before "
-            "the next edit"
-        ),
+        epilog=OUTCOME_TABLE
+        + ". A new Contract starts with the edit init_contract and the revision none.",
     )
     sub = parser.add_subparsers(dest="action", required=True)
     for name, text in (
@@ -271,19 +300,10 @@ def run(argv: Sequence[str]) -> int:
         binary = locate_core()
         if options.action == "revision":
             print(json.dumps({"revision": read_revision(root, binary)}))
-            return EXIT_APPLIED
-        edit = _read_edit(options)
-        result = apply_edit(root, binary, options.expected_revision, edit)
-    except AnswerUnreadable as error:
-        print(
-            json.dumps(
-                {"outcome": "could_not_read_answer", "message": str(error), "authorized": False}
-            )
-        )
-        return EXIT_MAY_HAVE_WRITTEN
+            return 0
+        result = run_edit(root, binary, options.expected_revision, _read_edit(options))
     except (CoreError, OSError, ValueError, RecursionError) as error:
-        print(json.dumps({"outcome": "could_not_run", "message": str(error), "authorized": False}))
-        return EXIT_COULD_NOT_RUN
+        result = shell_result(Outcome.COULD_NOT_RUN, str(error))
     print(json.dumps(result.as_json()))
     return result.exit_code()
 

@@ -32,17 +32,55 @@ fn failure(error: archkeel_collect::DirectoryReadError) -> WriteFailure {
         archkeel_collect::DirectoryReadError::Changed => WriteFailure::Changed,
         archkeel_collect::DirectoryReadError::Residue => WriteFailure::Residue,
         archkeel_collect::DirectoryReadError::Misplaced => WriteFailure::Misplaced,
+        archkeel_collect::DirectoryReadError::Leftover => WriteFailure::Leftover,
         _ => WriteFailure::Unwritable,
     }
 }
 
-/// The answer to an edit request: applied with the new revision, or refused with the reason and nothing written.
+/// What an edit came to. The one definition: the command line, MCP and Studio only show it.
+///
+/// * `applied`: the edit succeeded; one file was replaced.
+/// * `refused`: no Contract content changed. The `cause` says why.
+/// * `could_not_run`: the request was not executed.
+/// * `failed_after_write`: a write may or did happen. Read the current revision before retrying.
+/// * `unknown_outcome`: the answer was lost or cannot be trusted. Only a caller that lost the answer can
+///   report it; the Core never sends it. Read the current revision before retrying.
+///
+/// Exit codes of the command line: 0 applied, 1 refused, 2 could_not_run, 3 failed_after_write and
+/// unknown_outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Outcome {
+    Applied,
+    Refused,
+    CouldNotRun,
+    FailedAfterWrite,
+}
+
+/// Why an edit did not apply. A cause is separate from the outcome: the outcome says what happened to the
+/// Contract; the cause says what went wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Cause {
+    /// The document changed after the caller read it.
+    Stale,
+    /// The edit or the resulting tree is not valid.
+    Invalid,
+    /// A path or the store refused the write as unsafe.
+    Unsafe,
+    /// The store failed.
+    Store,
+    /// A Contract exists already; `init_contract` never overwrites one.
+    Exists,
+}
+
+/// The answer to an edit request.
 #[derive(Serialize)]
 pub(crate) struct EditResult {
     schema_version: &'static str,
-    outcome: &'static str,
+    outcome: Outcome,
     #[serde(skip_serializing_if = "Option::is_none")]
-    kind: Option<&'static str>,
+    cause: Option<Cause>,
     #[serde(skip_serializing_if = "Option::is_none")]
     revision: Option<String>,
     files: Vec<String>,
@@ -50,15 +88,37 @@ pub(crate) struct EditResult {
     message: Option<String>,
 }
 
-fn refused(kind: &'static str, message: String, revision: Option<String>) -> EditResult {
+fn answer(
+    outcome: Outcome,
+    cause: Option<Cause>,
+    files: Vec<String>,
+    message: Option<String>,
+) -> EditResult {
     EditResult {
-        schema_version: "archkeel-core-edit-1",
-        outcome: "refused",
-        kind: Some(kind),
-        revision,
-        files: Vec::new(),
-        message: Some(message),
+        schema_version: "archkeel-core-edit-2",
+        outcome,
+        cause,
+        revision: None,
+        files,
+        message,
     }
+}
+
+fn refused(cause: Cause, message: String, revision: Option<String>) -> EditResult {
+    EditResult {
+        revision,
+        ..answer(Outcome::Refused, Some(cause), Vec::new(), Some(message))
+    }
+}
+
+/// The request cannot be executed: it is not an edit request.
+pub(crate) fn could_not_run(message: &str) -> EditResult {
+    answer(
+        Outcome::CouldNotRun,
+        Some(Cause::Invalid),
+        Vec::new(),
+        Some(message.to_owned()),
+    )
 }
 
 /// Apply one typed edit, if the document is still at `expected`.
@@ -70,7 +130,7 @@ pub(crate) fn edit(
 ) -> EditResult {
     let store = match ContractFiles::directory(identity, budget) {
         Ok(directories) => RepositoryReader(directories),
-        Err(error) => return refused("store", error.to_string(), None),
+        Err(error) => return refused(Cause::Store, error.to_string(), None),
     };
     result_of(edit_contract(
         &store,
@@ -79,45 +139,41 @@ pub(crate) fn edit(
     ))
 }
 
-/// The answer for the outcome of the writer. `refused` means strictly that nothing was written; a write that
+/// The answer for the outcome of the writer. `refused` means that no Contract content changed; a write that
 /// may or did happen is `failed_after_write` with the files that are known. The class comes from the typed
 /// error, never from its message.
 pub(crate) fn result_of(outcome: Result<archkeel_contract::Receipt, WriteError>) -> EditResult {
     match outcome {
         Ok(receipt) => EditResult {
-            schema_version: "archkeel-core-edit-1",
-            outcome: "applied",
-            kind: None,
             revision: Some(receipt.revision),
-            files: receipt.files,
-            message: None,
+            ..answer(Outcome::Applied, None, receipt.files, None)
         },
         Err(WriteError::Stale { expected, current }) => refused(
-            "stale",
+            Cause::Stale,
             format!("the document changed since the revision {expected}"),
             current,
         ),
-        Err(WriteError::Invalid(message)) => refused("invalid", message, None),
-        Err(WriteError::Unsafe(message)) => refused("unsafe", message, None),
-        Err(WriteError::Store(message)) => refused("store", message, None),
+        Err(WriteError::Invalid(message)) => refused(Cause::Invalid, message, None),
+        Err(WriteError::Unsafe(message)) => refused(Cause::Unsafe, message, None),
+        Err(WriteError::Store(message)) => refused(Cause::Store, message, None),
+        Err(WriteError::Exists(message)) => refused(Cause::Exists, message, None),
         Err(WriteError::UnsafeAfterWrite { file, message }) => {
-            failed_after_write("unsafe_after_write", file, message)
+            failed_after_write(Cause::Unsafe, file, message)
         }
         Err(WriteError::StoreAfterWrite { file, message }) => {
-            failed_after_write("store_after_write", file, message)
+            failed_after_write(Cause::Store, file, message)
         }
     }
 }
 
-fn failed_after_write(kind: &'static str, file: String, message: String) -> EditResult {
-    EditResult {
-        schema_version: "archkeel-core-edit-1",
-        outcome: "failed_after_write",
-        kind: Some(kind),
-        revision: None,
-        files: vec![file],
-        message: Some(message),
-    }
+fn failed_after_write(cause: Cause, file: String, message: String) -> EditResult {
+    let message = format!("{message}; read the current revision before retrying");
+    answer(
+        Outcome::FailedAfterWrite,
+        Some(cause),
+        vec![file],
+        Some(message),
+    )
 }
 
 #[cfg(test)]

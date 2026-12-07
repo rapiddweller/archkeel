@@ -135,9 +135,11 @@ pub(crate) fn operation(
         ))),
         ScanMode::Contract(ContractMode::Edit) => {
             let (Some(expected), Some(edit)) = (&request.expected_revision, &request.edit) else {
-                return Err(crate::refusal::Error::contract(
-                    "contract_edit needs expected_revision and edit",
-                ));
+                return Ok(ScanResult::Edit(Box::new(
+                    crate::contract_edit::could_not_run(
+                        "contract_edit needs expected_revision and edit",
+                    ),
+                )));
             };
             Ok(ScanResult::Edit(Box::new(crate::contract_edit::edit(
                 &identity, MAX_BYTES, expected, edit,

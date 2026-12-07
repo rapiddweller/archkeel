@@ -43,6 +43,8 @@ pub enum WriteFailure {
     Residue,
     /// The rename succeeded, but the file is not at its path from the root.
     Misplaced,
+    /// The write is done; earlier temporary files of this file could not be removed.
+    Leftover,
 }
 
 /// A repository that the writer can read and change. The store owns the safety of its paths.
@@ -69,6 +71,8 @@ pub enum WriteError {
     Invalid(String),
     /// A path of the edit is not safe, or the store refused it. Nothing was written.
     Unsafe(String),
+    /// A Contract exists already: `init_contract` never overwrites one. Nothing was written.
+    Exists(String),
     /// The rename happened, and the file is not at its path from the root. The write DID happen.
     UnsafeAfterWrite {
         /// The repository-relative file that the writer replaced.
@@ -106,10 +110,18 @@ struct Place {
     y: f64,
 }
 
+/// The revision of a repository that holds no Contract: what `init_contract` expects.
+pub const NO_CONTRACT_REVISION: &str = "none";
+
 /// A typed edit. One operation changes one file.
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Edit {
+    /// Create the root document of a new Contract. It refuses when a Contract exists.
+    InitContract {
+        id: String,
+        responsibilities: Vec<String>,
+    },
     AddComponent {
         directory: String,
         id: String,
@@ -281,7 +293,7 @@ impl Edit {
             | Edit::AddOperation { component, .. }
             | Edit::AddType { component, .. }
             | Edit::AddGrant { component, .. } => Some(component),
-            Edit::AddComponent { .. } | Edit::SetLayout { .. } => None,
+            Edit::InitContract { .. } | Edit::AddComponent { .. } | Edit::SetLayout { .. } => None,
         }
     }
 
@@ -321,7 +333,7 @@ impl Edit {
             }
             Edit::AddType { data_type, .. } => list(document, "types")?.push(data_type),
             Edit::AddGrant { grant, .. } => list(document, "requires")?.push(grant),
-            Edit::AddComponent { .. } | Edit::SetLayout { .. } => {}
+            Edit::InitContract { .. } | Edit::AddComponent { .. } | Edit::SetLayout { .. } => {}
         }
         Ok(())
     }
@@ -439,7 +451,13 @@ fn after_write(
         WriteFailure::Residue => WriteError::StoreAfterWrite {
             file: file.to_owned(),
             message: format!(
-                "the write of {file} failed and a temporary file of the writer may remain; {file} was not replaced"
+                "the write of {file} failed and what the writer made (a temporary file or a directory) may remain; {file} was not replaced"
+            ),
+        },
+        WriteFailure::Leftover => WriteError::StoreAfterWrite {
+            file: file.to_owned(),
+            message: format!(
+                "{file} WAS written, but earlier temporary files of the writer could not be removed"
             ),
         },
         WriteFailure::Misplaced => WriteError::UnsafeAfterWrite {
@@ -458,6 +476,15 @@ fn after_write(
 /// The work of one edit, under the lock: the revision, the new tree and the writes all read the repository as
 /// it is now, so the tree that is checked is the tree that is written.
 fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Receipt, WriteError> {
+    let edit = match edit {
+        Edit::InitContract {
+            id,
+            responsibilities,
+        } => {
+            return initialize(store, expected, &id, &responsibilities);
+        }
+        other => other,
+    };
     let (current, documents) = revision(store)?;
     if current != expected {
         return Err(WriteError::Stale {
@@ -466,6 +493,44 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
         });
     }
     let (file, bytes) = change(edit, &documents)?;
+    commit(store, expected, file, bytes)
+}
+
+/// Create the root document of a new Contract, through the same grammar, validation, lock and store as every
+/// edit. It never overwrites: a repository that holds a root document (of any generation) is refused.
+/// The scan configuration (`archkeel.toml`) is not part of the Contract and is not written here.
+fn initialize(
+    store: &impl ContractStore,
+    expected: &str,
+    id: &str,
+    responsibilities: &[String],
+) -> Result<Receipt, WriteError> {
+    match store.read(NODE_FILE) {
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            return Err(WriteError::Exists(format!(
+                "{NODE_FILE} exists: init_contract creates a Contract and never overwrites one"
+            )));
+        }
+        Err(failure) => return Err(WriteError::Store(format!("{NODE_FILE}: {failure:?}"))),
+    }
+    if expected != NO_CONTRACT_REVISION {
+        return Err(WriteError::Invalid(format!(
+            "init_contract expects the revision {NO_CONTRACT_REVISION:?}"
+        )));
+    }
+    let bytes =
+        pretty(&json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": responsibilities}))?;
+    commit(store, expected, NODE_FILE.to_owned(), bytes)
+}
+
+/// Validate the whole new tree, write the one file, and report what is known. A failure after the write says so.
+fn commit(
+    store: &impl ContractStore,
+    expected: &str,
+    file: String,
+    bytes: Vec<u8>,
+) -> Result<Receipt, WriteError> {
     typed_layout(&file, &bytes)?;
     let overlay = Overlay {
         base: store,

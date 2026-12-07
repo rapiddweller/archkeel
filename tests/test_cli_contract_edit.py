@@ -17,11 +17,10 @@ import pytest
 from archkeel import explorer_mcp
 from archkeel.cli import core_contract
 from archkeel.cli.core_contract import (
-    AfterWrite,
     AnswerUnreadable,
+    Cause,
     EditTooLarge,
     Outcome,
-    Refusal,
     RevisionReason,
     RevisionUnavailable,
 )
@@ -88,7 +87,7 @@ def test_a_valid_edit_changes_exactly_one_file_and_moves_the_revision(
     edit = {"op": "add_responsibility", "component": "eval", "text": "Fold the results."}
     code, done = _edit(repository, capsys, first, edit)
     assert code == 0, done
-    assert done["outcome"] == "applied" and done["kind"] is None
+    assert done["outcome"] == "applied" and done["cause"] is None
     assert done["files"] == ["eval/.archkeel.json"]
     assert done["revision"] != first and done["revision"] == _revision(repository, capsys)
     after = _files(repository)
@@ -107,16 +106,16 @@ def test_a_refusal_means_that_nothing_was_written_and_stale_gives_the_current_re
     current = _revision(repository, capsys)
     two = {"op": "add_responsibility", "component": "eval", "text": "Two."}
     code, stale = _edit(repository, capsys, first, two)
-    assert (code, stale["outcome"], stale["kind"]) == (1, "refused", "stale"), stale
+    assert (code, stale["outcome"], stale["cause"]) == (1, "refused", "stale"), stale
     assert stale["revision"] == current, "the revision field holds a revision"
     assert stale["files"] == []
     ghost = {"component": "eval", "rationale": "Ask.", "through": ["verdicts.ghost"]}
     invalid = {"op": "add_grant", "component": "app", "grant": ghost}
     code, refused = _edit(repository, capsys, current, invalid)
-    assert (code, refused["outcome"], refused["kind"]) == (1, "refused", "invalid"), refused
+    assert (code, refused["outcome"], refused["cause"]) == (1, "refused", "invalid"), refused
     escape = {"op": "add_component", "directory": "../outside", "id": "x", "responsibilities": []}
     code, refused = _edit(repository, capsys, current, escape)
-    assert (code, refused["outcome"], refused["kind"]) == (1, "refused", "unsafe"), refused
+    assert (code, refused["outcome"], refused["cause"]) == (1, "refused", "unsafe"), refused
     assert refused["authorized"] is False
     assert _files(repository) == moved
 
@@ -138,13 +137,13 @@ def test_two_edits_from_one_revision_apply_exactly_once(
     answers = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert sorted(codes) == [0, 1], answers
     assert sorted(answer["outcome"] for answer in answers) == ["applied", "refused"], answers
-    assert [a["kind"] for a in answers if a["outcome"] == "refused"] == ["stale"]
+    assert [a["cause"] for a in answers if a["outcome"] == "refused"] == ["stale"]
     written = (repository / "eval" / ".archkeel.json").read_text(encoding="utf-8")
     assert written.count("Writer ") == 1
 
 
 def _answer(**fields: object) -> bytes:
-    return json.dumps({"schema_version": "archkeel-core-edit-1", **fields}).encode()
+    return json.dumps({"schema_version": "archkeel-core-edit-2", **fields}).encode()
 
 
 def _canned(monkeypatch: pytest.MonkeyPatch, raw: bytes, status: int = 0) -> None:
@@ -153,32 +152,43 @@ def _canned(monkeypatch: pytest.MonkeyPatch, raw: bytes, status: int = 0) -> Non
     monkeypatch.setattr(core_contract, "exchange", lambda *_a, **_k: (raw, status))
 
 
-def test_refusal_classes_and_write_classes_map_to_distinct_outcomes_and_exit_codes(
+def test_each_outcome_has_one_exit_code_and_a_cause_is_a_separate_field(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for kind in Refusal:
-        raw = _answer(outcome="refused", kind=kind.value, files=[], message="text")
+    for cause in Cause:
+        raw = _answer(outcome="refused", cause=cause.value, files=[], message="text")
         _canned(monkeypatch, raw)
         result = core_contract.apply_edit(tmp_path, Path("core"), "r", {"op": "x"})
-        assert (result.outcome, result.kind, result.exit_code()) == (Outcome.REFUSED, kind, 1)
-    for kind in AfterWrite:
+        assert (result.outcome, result.cause, result.exit_code()) == (Outcome.REFUSED, cause, 1)
+        assert result.as_json()["read_revision_before_retry"] is False
+    for cause in (Cause.UNSAFE, Cause.STORE):
         raw = _answer(
-            outcome="failed_after_write", kind=kind.value, files=["a/.archkeel.json"], message="m"
+            outcome="failed_after_write", cause=cause.value, files=["a/.archkeel.json"], message="m"
         )
         _canned(monkeypatch, raw)
         result = core_contract.apply_edit(tmp_path, Path("core"), "r", {"op": "x"})
-        assert result.outcome is Outcome.FAILED_AFTER_WRITE and result.kind is kind
+        assert (result.outcome, result.cause) == (Outcome.FAILED_AFTER_WRITE, cause)
         assert result.files == ("a/.archkeel.json",) and result.exit_code() == 3
+        assert result.as_json()["read_revision_before_retry"] is True
         assert result.as_json()["authorized"] is False
+    raw = _answer(outcome="could_not_run", cause="invalid", files=[], message="m")
+    _canned(monkeypatch, raw)
+    assert core_contract.apply_edit(tmp_path, Path("core"), "r", {}).exit_code() == 2
+    assert Outcome.UNKNOWN_OUTCOME.value == "unknown_outcome"
 
 
 MALFORMED = {
     "missing field": _answer(outcome="refused", files=[]),
-    "unknown class": _answer(outcome="refused", kind="allowed", files=[], message="m"),
-    "refusal class on a write failure": _answer(
-        outcome="failed_after_write", kind="stale", files=[]
+    "files is required": _answer(outcome="refused", cause="stale"),
+    "unknown cause": _answer(outcome="refused", cause="allowed", files=[], message="m"),
+    "a refusal that names a file": _answer(outcome="refused", cause="stale", files=["a"]),
+    "a refusal cause on a write failure": _answer(
+        outcome="failed_after_write", cause="stale", files=["a"]
     ),
+    "a failed write with no file": _answer(outcome="failed_after_write", cause="store", files=[]),
     "applied without a revision": _answer(outcome="applied", files=["a"]),
+    "applied with a cause": _answer(outcome="applied", cause="stale", revision="r", files=["a"]),
+    "the Core sends unknown_outcome": _answer(outcome="unknown_outcome", cause="store", files=[]),
     "unknown field": _answer(outcome="applied", revision="r", files=["a"], extra=1),
     "not json": b"{not json",
     "deep json": b"[" * 100000 + b"]" * 100000,
@@ -187,7 +197,7 @@ MALFORMED = {
 
 
 @pytest.mark.parametrize("name", sorted(MALFORMED))
-def test_a_malformed_answer_says_that_a_write_may_have_happened(
+def test_a_malformed_answer_is_an_unknown_outcome_with_exit_3(
     name: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -201,7 +211,8 @@ def test_a_malformed_answer_says_that_a_write_may_have_happened(
     code = core_contract.run(argv)
     shown = json.loads(capsys.readouterr().out)
     assert code == 3, "a write may have happened: not exit 2"
-    assert shown["outcome"] == "could_not_read_answer"
+    assert shown["outcome"] == "unknown_outcome"
+    assert shown["read_revision_before_retry"] is True
     assert "a write may have happened" in shown["message"]
 
 
@@ -212,23 +223,21 @@ def test_a_request_that_ends_without_an_answer_is_exit_3_and_input_errors_are_ex
     monkeypatch.setattr(core_contract, "locate_core", lambda: Path("core"))
     base = ["edit", "--root", str(tmp_path), "--expected-revision", "r"]
     assert core_contract.run([*base, "--edit", '{"op": "x"}']) == 3
-    assert json.loads(capsys.readouterr().out)["outcome"] == "could_not_read_answer"
+    assert json.loads(capsys.readouterr().out)["outcome"] == "unknown_outcome"
     assert core_contract.run([*base, "--edit", "{not json"]) == 2
     assert json.loads(capsys.readouterr().out)["outcome"] == "could_not_run"
     big = tmp_path / "edit.json"
-    big.write_text(
-        json.dumps({"op": "add_responsibility", "text": "x" * (core_contract.MAX_EDIT_BYTES)})
-    )
+    big.write_text(json.dumps({"op": "x", "text": "x" * core_contract.MAX_EDIT_BYTES}))
     assert core_contract.run([*base, "--edit-file", str(big)]) == 2
     shown = json.loads(capsys.readouterr().out)
     assert shown["outcome"] == "could_not_run" and "over" in shown["message"]
     with pytest.raises(EditTooLarge):
         core_contract.apply_edit(
-            tmp_path, Path("core"), "r", {"text": "x" * core_contract.MAX_EDIT_BYTES}
+            tmp_path, Path("core"), "r", {"t": "x" * core_contract.MAX_EDIT_BYTES}
         )
 
 
-def test_the_revision_read_names_why_it_failed(
+def test_the_revision_read_names_why_it_failed_and_holds_no_grammar_knowledge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def read(document: dict[str, object]) -> str:
@@ -238,22 +247,34 @@ def test_the_revision_read_names_why_it_failed(
     with pytest.raises(RevisionUnavailable) as refused:
         read({"outcome": "refused", "issues": [{"kind": "missing_root"}]})
     assert refused.value.reason is RevisionReason.CORE_REFUSED_THE_CONTRACT
-    with pytest.raises(RevisionUnavailable) as other:
-        read({"outcome": "completed", "contract_schema": "archkeel-contract-5"})
-    assert other.value.reason is RevisionReason.NOT_MARKER_6
     with pytest.raises(RevisionUnavailable) as none:
-        read({"outcome": "completed", "contract_schema": "archkeel-contract-6"})
+        read({"outcome": "completed", "contract_schema": "some-generation"})
     assert none.value.reason is RevisionReason.NO_DOCUMENT_REVISION
-    assert (
-        read(
-            {
-                "outcome": "completed",
-                "contract_schema": "archkeel-contract-6",
-                "document_revision": "r",
-            }
-        )
-        == "r"
-    )
+    assert "'some-generation'" in str(none.value), "the generation is the Core's word, not Python's"
+    with pytest.raises(RevisionUnavailable) as cause:
+        read({"outcome": "completed", "document_revision_error": "StoreAfterRead"})
+    assert "StoreAfterRead" in str(cause.value), "the cause of the failed read is named"
+    assert read({"outcome": "completed", "document_revision": "r"}) == "r"
+
+
+def test_init_contract_creates_the_root_and_never_overwrites_or_writes_the_scan_configuration(
+    tmp_path: Path,
+    core_binary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(core_contract, "locate_core", lambda: core_binary)
+    root = tmp_path / "fresh"
+    root.mkdir()
+    init = {"op": "init_contract", "id": "system", "responsibilities": ["Own the system."]}
+    code, done = _edit(root, capsys, core_contract.INITIAL_REVISION, init)
+    assert code == 0, done
+    assert done["files"] == [".archkeel.json"]
+    assert sorted(path.name for path in root.iterdir()) == [".archkeel.json"], "no archkeel.toml"
+    before = _files(root)
+    code, again = _edit(root, capsys, core_contract.INITIAL_REVISION, init)
+    assert (code, again["outcome"], again["cause"]) == (1, "refused", "exists"), again
+    assert _files(root) == before
 
 
 class _Server:
@@ -264,7 +285,7 @@ class _Server:
         self.tools[function.__name__] = function
 
 
-def test_an_agent_edit_through_mcp_is_never_reported_as_authorized(
+def test_mcp_returns_the_typed_answer_for_every_outcome_and_never_authorizes(
     repository: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from archkeel.cli import core_binary as binary_module
@@ -277,12 +298,20 @@ def test_an_agent_edit_through_mcp_is_never_reported_as_authorized(
         "writes DRAFT intent; authorization is the protected Git review of the revision"
         in description
     )
-    assert "failed_after_write" in description and "not refreshed" in description
+    for word in ("failed_after_write", "unknown_outcome", "could_not_run", "not refreshed"):
+        assert word in description
+    edit_tool: Callable[..., dict[str, object]] = server.tools["contract_edit"]  # type: ignore[assignment]
     revision = server.tools["contract_revision"]()["revision"]  # type: ignore[index, operator]
     edit = {"op": "add_responsibility", "component": "eval", "text": "By an agent."}
-    answer = server.tools["contract_edit"](revision, edit)  # type: ignore[operator]
-    assert answer["outcome"] == "applied" and answer["authorized"] is False  # type: ignore[index]
-    assert answer["pinned_snapshot_refreshed"] is False  # type: ignore[index]
-    assert "protected Git review" in str(answer["authorization"])  # type: ignore[index]
-    with pytest.raises(EditTooLarge):
-        server.tools["contract_edit"](revision, {"text": "x" * core_contract.MAX_EDIT_BYTES})  # type: ignore[operator]
+    answer = edit_tool(revision, edit)
+    assert answer["outcome"] == "applied" and answer["authorized"] is False
+    assert answer["pinned_snapshot_refreshed"] is False
+    assert "protected Git review" in str(answer["authorization"])
+    # No exception reaches the agent: the answer is returned, with its exit class.
+    oversize = edit_tool(revision, {"text": "x" * core_contract.MAX_EDIT_BYTES})
+    assert (oversize["outcome"], oversize["exit_code"]) == ("could_not_run", 2)
+    assert oversize["authorized"] is False
+    monkeypatch.setattr(core_contract, "exchange", lambda *_a, **_k: (b"{not json", 0))
+    lost = edit_tool(revision, edit)
+    assert (lost["outcome"], lost["exit_code"]) == ("unknown_outcome", 3)
+    assert lost["read_revision_before_retry"] is True and lost["authorized"] is False

@@ -21,7 +21,7 @@ fn a_refusal_means_that_nothing_was_written() {
         current: Some("b".into()),
     }));
     assert_eq!(
-        (&stale["outcome"], &stale["kind"], &stale["revision"]),
+        (&stale["outcome"], &stale["cause"], &stale["revision"]),
         (&json!("refused"), &json!("stale"), &json!("b"))
     );
     assert!(
@@ -37,10 +37,11 @@ fn a_refusal_means_that_nothing_was_written() {
         (WriteError::Invalid("x".into()), "invalid"),
         (WriteError::Unsafe("x".into()), "unsafe"),
         (WriteError::Store("x".into()), "store"),
+        (WriteError::Exists("x".into()), "exists"),
     ] {
         let found = answer(Err(error));
         assert_eq!(
-            (&found["outcome"], &found["kind"], &found["files"]),
+            (&found["outcome"], &found["cause"], &found["files"]),
             (&json!("refused"), &json!(kind), &json!([]))
         );
     }
@@ -54,21 +55,24 @@ fn a_write_that_may_have_happened_is_never_a_refusal() {
                 file: "eval/.archkeel.json".into(),
                 message: "moved".into(),
             },
-            "unsafe_after_write",
+            "unsafe",
         ),
         (
             WriteError::StoreAfterWrite {
                 file: "eval/.archkeel.json".into(),
                 message: "WAS written".into(),
             },
-            "store_after_write",
+            "store",
         ),
     ] {
         let found = answer(Err(error));
         assert_eq!(found["outcome"], "failed_after_write", "{found}");
-        assert_eq!(found["kind"], kind);
+        assert_eq!(found["cause"], kind);
         assert_eq!(found["files"], json!(["eval/.archkeel.json"]));
-        assert!(found["message"].is_string());
+        assert!(found["message"]
+            .as_str()
+            .unwrap()
+            .contains("read the current revision before retrying"));
     }
 }
 
@@ -82,4 +86,15 @@ fn an_applied_edit_names_its_revision_and_file() {
         (&found["outcome"], &found["revision"], &found["files"]),
         (&json!("applied"), &json!("r"), &json!(["a"]))
     );
+}
+
+#[test]
+fn a_request_that_is_not_executed_is_could_not_run() {
+    let found = serde_json::to_value(super::could_not_run("not an edit request")).unwrap();
+    assert_eq!(
+        (&found["outcome"], &found["cause"]),
+        (&json!("could_not_run"), &json!("invalid"))
+    );
+    assert_eq!(found["files"], json!([]));
+    assert_eq!(found["schema_version"], "archkeel-core-edit-2");
 }

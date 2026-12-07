@@ -179,26 +179,41 @@ def _story_tools(server: "FastMCP", path: Path, root: Path) -> None:
 
 def _contract_tools(server: "FastMCP", root: Path) -> None:
     from .cli.core_binary import locate_core
-    from .cli.core_contract import AUTHORIZATION, apply_edit, read_revision
+    from .cli.core_contract import (
+        AUTHORIZATION,
+        OUTCOME_TABLE,
+        Outcome,
+        read_revision,
+        run_edit,
+        shell_result,
+    )
+    from .cli.core_json import CoreError
 
     def contract_revision() -> Row:
         """Read the revision of the marker-6 contract that the next edit must carry."""
         return {"revision": read_revision(root, locate_core())}
 
     def contract_edit(expected_revision: str, edit: Row) -> Row:
-        """Send one typed edit to the one Contract Writer.
+        """Send one typed edit to the one Contract Writer; the answer is always returned.
 
         It writes DRAFT intent; authorization is the protected Git review of the revision.
         An edit by an agent authorizes nothing: the answer always says authorized=false.
-        outcome refused: strictly nothing was written (stale, invalid, unsafe, store).
-        outcome failed_after_write: a write may or did happen (unsafe_after_write,
-        store_after_write): read the revision before the next edit.
+        outcome applied: the edit succeeded. refused: no Contract content changed (see cause:
+        stale, invalid, unsafe, store, exists). could_not_run: the request was not executed.
+        failed_after_write and unknown_outcome: a write may or did happen, or the answer was
+        lost: read the current revision (contract_revision) before retrying.
+        A new Contract starts with the edit init_contract and expected_revision none.
         The pinned snapshot of this server is not refreshed by an edit: restart it to see it.
         """
-        result = apply_edit(root, locate_core(), expected_revision, dict(edit))
+        try:
+            binary = locate_core()
+        except (CoreError, OSError) as error:
+            result = shell_result(Outcome.COULD_NOT_RUN, str(error))
+        else:
+            result = run_edit(root, binary, expected_revision, dict(edit))
         return result.as_json() | {"pinned_snapshot_refreshed": False}
 
-    contract_edit.__doc__ = (contract_edit.__doc__ or "") + f"\n({AUTHORIZATION}.)"
+    contract_edit.__doc__ = (contract_edit.__doc__ or "") + f"\n({AUTHORIZATION}.) {OUTCOME_TABLE}."
     for operation in (contract_revision, contract_edit):
         server.tool(operation)
 

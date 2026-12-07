@@ -111,7 +111,7 @@ fn a_stale_an_invalid_and_an_unsafe_edit_leave_the_files_as_they_were() {
         json!({"op": "add_responsibility", "component": "eval", "text": "Two."}),
     );
     assert_eq!(
-        (stale["outcome"].as_str(), stale["kind"].as_str()),
+        (stale["outcome"].as_str(), stale["cause"].as_str()),
         (Some("refused"), Some("stale")),
         "{stale}"
     );
@@ -124,13 +124,13 @@ fn a_stale_an_invalid_and_an_unsafe_edit_leave_the_files_as_they_were() {
         json!({"op": "add_grant", "component": "app",
         "grant": {"component": "eval", "rationale": "Ask.", "through": ["verdicts.ghost"]}}),
     );
-    assert_eq!(invalid["kind"], "invalid", "{invalid}");
+    assert_eq!(invalid["cause"], "invalid", "{invalid}");
     let unsafe_path = edit(
         &root.0,
         &current,
         json!({"op": "add_component", "directory": "../outside", "id": "x", "responsibilities": []}),
     );
-    assert_eq!(unsafe_path["kind"], "unsafe", "{unsafe_path}");
+    assert_eq!(unsafe_path["cause"], "unsafe", "{unsafe_path}");
     assert_eq!(snapshot(&root.0), moved);
     assert_eq!(revision(&root.0), current);
 }
@@ -183,8 +183,8 @@ fn two_edits_from_one_revision_apply_exactly_once_and_the_other_is_stale() {
             two["outcome"].as_str().unwrap_or(""),
         ];
         let kinds = [
-            one["kind"].as_str().unwrap_or(""),
-            two["kind"].as_str().unwrap_or(""),
+            one["cause"].as_str().unwrap_or(""),
+            two["cause"].as_str().unwrap_or(""),
         ];
         assert_eq!(
             outcomes.iter().filter(|word| **word == "applied").count(),
@@ -255,4 +255,37 @@ fn an_edit_creates_no_lock_file_and_changes_exactly_one_file_of_the_whole_tree()
     assert_eq!(changed, ["eval/.archkeel.json"]);
     let read = ask(&root.0, "contract_v2", json!({}));
     assert_eq!(read["document_revision"], done["revision"]);
+}
+
+#[test]
+fn init_contract_creates_the_root_through_the_request_and_never_overwrites_it() {
+    let root = std::env::temp_dir().join(format!("archkeel-edit-init-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let root = Folder(fs::canonicalize(root).unwrap());
+    let init =
+        json!({"op": "init_contract", "id": "system", "responsibilities": ["Own the system."]});
+    let done = edit(&root.0, "none", init.clone());
+    assert_eq!(done["outcome"], "applied", "{done}");
+    assert_eq!(done["files"], json!([".archkeel.json"]));
+    let files = tree_files(&root.0);
+    assert_eq!(
+        files
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        [".archkeel.json"]
+    );
+    assert_eq!(done["revision"], revision(&root.0).as_str());
+    let second = edit(&root.0, "none", init);
+    assert_eq!(
+        (second["outcome"].as_str(), second["cause"].as_str()),
+        (Some("refused"), Some("exists")),
+        "{second}"
+    );
+    assert_eq!(
+        tree_files(&root.0),
+        files,
+        "the Contract is not overwritten"
+    );
 }
