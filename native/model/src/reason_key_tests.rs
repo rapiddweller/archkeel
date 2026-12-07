@@ -79,7 +79,7 @@ fn a_hygiene_row_has_the_file_as_subject_and_ignores_the_pointer_in_its_text() {
     let make = |pointer: &str| {
         let detail = format!("c.json{pointer} entry: claim 3");
         Reason::Hygiene(Hygiene::keyed(
-            archkeel_facts::reason::GapKind::GraphDrift,
+            archkeel_facts::reason::GapKind::ReferencePublicOwner,
             detail,
             "c.json",
             vec!["entry".to_owned()],
@@ -90,7 +90,7 @@ fn a_hygiene_row_has_the_file_as_subject_and_ignores_the_pointer_in_its_text() {
         stable(&make("/components/9"))
     );
     let found = stable(&make("/components/1"));
-    assert_eq!(found[0].kind, "hygiene.graph.drift");
+    assert_eq!(found[0].kind, "hygiene.reference.public_owner");
     assert_eq!(found[0].subject.as_deref(), Some("c.json"));
     assert_eq!(found[0].reason, "entry");
 }
@@ -124,10 +124,10 @@ fn the_shell_kinds_are_the_words_that_the_text_prefixes_gave() {
     );
     assert_eq!(
         kind(Reason::Hygiene(Hygiene::new(
-            archkeel_facts::reason::GapKind::GraphDrift,
+            archkeel_facts::reason::GapKind::ReferencePublicOwner,
             String::new(),
         ))),
-        "graph.drift"
+        "reference.public_owner"
     );
     assert_eq!(kind(Reason::NoSubjects), "other");
 }

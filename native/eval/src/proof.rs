@@ -90,7 +90,7 @@ fn state_with(model: &Model, tree: Option<&ModelTree>, graph: &Graph) -> Scope {
     // AD-450 review: the reference engine refuses a contract that names a module outside the
     // namespace, so no rule of such a run passes here.
     holds.extend(
-        outside_namespace(contract, graph.settings().namespace())
+        outside_namespace(contract, graph.settings())
             .into_iter()
             .map(|reference| Cause::OutsideNamespace(reference).into()),
     );
@@ -211,10 +211,10 @@ fn hold(limit: Limit, holds: &mut Vec<Reason>, unread: &mut Vec<Part>) {
 
 /// Each module reference of a component outside the namespace: a package, an exact module,
 /// a public, planned or `through` entry (the module part before a colon).
-fn outside_namespace(contract: &Contract, namespace: &str) -> Vec<String> {
-    if namespace.is_empty() {
-        return Vec::new();
-    }
+pub(crate) fn outside_namespace(
+    contract: &Contract,
+    settings: &archkeel_model::Settings,
+) -> Vec<String> {
     contract
         .components()
         .iter()
@@ -235,7 +235,7 @@ fn outside_namespace(contract: &Contract, namespace: &str) -> Vec<String> {
                 .collect::<Vec<&str>>()
         })
         .map(|entry| entry.split(':').next().unwrap_or(entry))
-        .filter(|module| !in_scope(module, namespace))
+        .filter(|module| !settings.in_namespace(module))
         .map(str::to_owned)
         .collect()
 }

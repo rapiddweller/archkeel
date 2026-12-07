@@ -130,6 +130,47 @@ pub(crate) fn symbol_counts(
     )
 }
 
+/// The module and package tables of one part.
+pub(crate) type PartTables<'a> = (&'a Table<ModuleId, Module>, &'a Table<PackageId, Package>);
+
+/// The tables of a joined system: the modules of every part, and the packages with the modules of each, by name.
+/// A package name that two parts share holds the modules of both; a module name that two parts share is refused
+/// before this call (`re_resolve`).
+pub(crate) fn union(parts: &[PartTables<'_>]) -> Result<Tables, Reason> {
+    let mut by_package: BTreeMap<&str, Vec<&Module>> = BTreeMap::new();
+    for (modules, packages) in parts {
+        for (_, module) in modules.iter() {
+            let package = packages
+                .get(module.package())
+                .map(Package::name)
+                .ok_or(Reason::TooManyRows("packages"))?;
+            by_package.entry(package).or_default().push(module);
+        }
+    }
+    let mut rows = Vec::new();
+    let mut members = Vec::new();
+    for (package, modules) in &by_package {
+        let at = members.len();
+        let mut ids = Vec::with_capacity(modules.len());
+        for module in modules {
+            ids.push(module_id(rows.len()));
+            rows.push(Module {
+                package: package_id(at),
+                ..(*module).clone()
+            });
+        }
+        members.push(Package {
+            name: (*package).to_owned(),
+            modules: ids,
+            fact_id: stable_id("PKG", &[Part::Text(package)]),
+        });
+    }
+    Ok((
+        Table::<ModuleId, Module>::of_rows(rows).ok_or(Reason::TooManyRows("modules"))?,
+        Table::<PackageId, Package>::of_rows(members).ok_or(Reason::TooManyRows("packages"))?,
+    ))
+}
+
 /// The modules and packages of the files of a reply.
 pub(crate) fn tables(files: &[FileFact]) -> Result<Tables, Reason> {
     // The reference engine sorts the package names as `str`: by code point, as `BTreeMap` does for UTF-8.

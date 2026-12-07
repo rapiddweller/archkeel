@@ -29,9 +29,44 @@ use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
 
+pub(crate) mod join;
 mod written;
 
 pub use written::DoorInventory;
+
+/// An authority that exists only for the part that produced it: a joined graph does not have it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Authority {
+    /// The typed statements of the profile of the linked collector, unless every part states the same ones.
+    ProfileLimits,
+    /// The compiler's written-site inventory, for a profile that requires it.
+    WrittenDoors,
+    /// The public module-level items of a part.
+    PublicItems,
+    /// The construct inventory of a part.
+    ConstructEvidence,
+    /// The declared trojan horse reach of a part, when a part declared some.
+    TrojanHorseReach,
+}
+
+impl Authority {
+    /// The hold text of a rule that needs this authority from a joined graph.
+    pub fn hold(self) -> &'static str {
+        match self {
+            Authority::ProfileLimits => {
+                "authority exists only per part, not joined: profile limits"
+            }
+            Authority::WrittenDoors => "authority exists only per part, not joined: written doors",
+            Authority::PublicItems => "authority exists only per part, not joined: public items",
+            Authority::TrojanHorseReach => {
+                "authority exists only per part, not joined: declared trojan horse reach"
+            }
+            Authority::ConstructEvidence => {
+                "authority exists only per part, not joined: construct evidence"
+            }
+        }
+    }
+}
 
 /// The reply part of the model of one run.
 #[derive(Debug)]
@@ -67,6 +102,12 @@ pub struct Graph {
     /// The declared reach of the trojan horse sites (AD-664).
     trojan_horses: TrojanHorses,
     unresolved_imports: Vec<imports::UnresolvedImport>,
+    /// True for the join of the graphs of several parts (`Graph::join`): an authority that exists only for the part
+    /// that produced it is absent.
+    joined: bool,
+    /// True when a part of the join had declared trojan horse reach: the join keeps the narrowed effects of each part,
+    /// but not the declarations that justify them.
+    lost_reach: bool,
 }
 
 impl Graph {
@@ -127,8 +168,7 @@ impl Graph {
         let (split, configuration_imports) =
             import_inputs(facts, analysis, written_doors.as_ref(), &mut trojan_horses);
         let builtins = imports::builtins(facts, &settings, &split.imports);
-        let (module_edges, package_edges) =
-            edges::both(&facts.files, &split.imports, settings.namespace());
+        let (module_edges, package_edges) = edges::both(&facts.files, &split.imports, &settings);
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
         let cycles = if let Some(configurations) = &configuration_imports {
@@ -136,7 +176,7 @@ impl Graph {
                 &modules,
                 &packages,
                 &facts.files,
-                settings.namespace(),
+                &settings,
                 configurations
                     .iter()
                     .map(|range| &split.imports[range.clone()]),
@@ -207,7 +247,26 @@ impl Graph {
             configuration_imports,
             trojan_horses,
             unresolved_imports: split.unknown,
+            joined: false,
+            lost_reach: false,
         })
+    }
+
+    /// True for the join of several parts: each authority of `Authority` that a part held on its own is then absent.
+    pub fn is_joined(&self) -> bool {
+        self.joined
+    }
+
+    /// True when a joined graph lacks the authority that a rule of its kind needs. A graph of one part never does:
+    /// its absences are the ordinary ones of its reply.
+    pub fn authority_lost(&self, authority: Authority) -> bool {
+        self.joined
+            && match authority {
+                Authority::ProfileLimits => self.observed.profile_limits.is_none(),
+                Authority::WrittenDoors => self.observed.analysis.written_sites_required,
+                Authority::TrojanHorseReach => self.lost_reach,
+                Authority::PublicItems | Authority::ConstructEvidence => true,
+            }
     }
 
     /// The declared reach of the trojan horse sites, matched to the trojan horses of the reply (AD-664).

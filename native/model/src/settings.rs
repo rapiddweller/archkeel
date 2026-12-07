@@ -45,7 +45,8 @@ const STANDARD_NAME_LIMIT: usize = 128;
 /// The settings of one run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
-    namespace: String,
+    /// One namespace for a part; the namespaces of all parts for a joined system.
+    namespaces: Vec<String>,
     profile: String,
     standard_library: Vec<String>,
     producer: Producer,
@@ -79,7 +80,7 @@ impl Settings {
     /// The settings of a namespace, the profile that the shell read and its standard library.
     pub fn new(namespace: String, profile: String, standard_library: Vec<String>) -> Self {
         Settings {
-            namespace,
+            namespaces: vec![namespace],
             profile,
             standard_library,
             producer: Producer::External,
@@ -203,9 +204,79 @@ impl Settings {
         Settings { producer, ..self }
     }
 
-    /// The dotted namespace of the configuration.
-    pub fn namespace(&self) -> &str {
-        &self.namespace
+    /// The settings of a joined system of parts of one profile: the namespaces and the scan roots of ALL parts (a part
+    /// without roots leaves the joined run without roots); the producer is trusted only when every part is.
+    pub(crate) fn joined(parts: &[&Settings]) -> Option<Settings> {
+        let first = parts.first()?;
+        let mut namespaces: Vec<String> = Vec::new();
+        let mut standard_library: Vec<String> = Vec::new();
+        for part in parts {
+            let new: Vec<String> = part
+                .namespaces
+                .iter()
+                .filter(|namespace| !namespaces.contains(*namespace))
+                .cloned()
+                .collect();
+            namespaces.extend(new);
+            let new: Vec<String> = part
+                .standard_library
+                .iter()
+                .filter(|name| !standard_library.contains(*name))
+                .cloned()
+                .collect();
+            standard_library.extend(new);
+        }
+        let roots = parts
+            .iter()
+            .map(|part| part.roots.as_ref())
+            .collect::<Option<Vec<_>>>()
+            .map(|all| {
+                let mut roots: Vec<String> = Vec::new();
+                for root in all.into_iter().flatten() {
+                    let seen = roots.contains(root);
+                    roots.extend((!seen).then(|| root.clone()));
+                }
+                roots
+            });
+        let producer = if parts.iter().all(|part| part.producer == Producer::Trusted) {
+            Producer::Trusted
+        } else {
+            Producer::External
+        };
+        Some(Settings {
+            namespaces,
+            standard_library,
+            roots,
+            producer,
+            door_rules: parts.iter().all(|part| part.door_rules),
+            ..(*first).clone()
+        })
+    }
+
+    /// The profile that the shell read.
+    pub fn profile_name(&self) -> &str {
+        &self.profile
+    }
+
+    /// The settings of a joined system: the namespaces of ALL its parts.
+    #[must_use]
+    pub fn with_namespaces(mut self, namespaces: Vec<String>) -> Self {
+        self.namespaces = namespaces;
+        self
+    }
+
+    /// True when `name` lies in the namespace of the run, or in one of the namespaces of the parts of a joined
+    /// system. A module that lies in none of them is foreign (a part names no module outside its own namespace).
+    pub fn in_namespace(&self, name: &str) -> bool {
+        self.namespaces
+            .iter()
+            .any(|namespace| namespace.is_empty() || in_scope(name, namespace))
+    }
+
+    /// True when a namespace of the run is empty (a Python package scanned without a prefix): every resolved-local
+    /// import then lies inside.
+    pub fn namespace_is_open(&self) -> bool {
+        self.namespaces.iter().any(String::is_empty)
     }
 
     /// True when `root` is a top-level name of the standard library of the profile.
@@ -245,12 +316,13 @@ impl Settings {
     /// The module refused by name, unless it and its package lie in the namespace
     /// (`evaluate_source` raises a protocol error for the same files).
     pub(crate) fn admits(&self, module: &str, package: &str) -> Result<(), Refusal> {
-        let namespace = self.namespace.as_str();
-        let import_roots = namespace.is_empty() && self.roots.is_some();
+        let import_roots = self.namespace_is_open() && self.roots.is_some();
         let inside = in_scope(module, package)
             && (import_roots
-                || (in_scope(module, namespace)
-                    && (in_scope(package, namespace) || in_scope(namespace, package))));
+                || self.namespaces.iter().any(|namespace| {
+                    in_scope(module, namespace)
+                        && (in_scope(package, namespace) || in_scope(namespace, package))
+                }));
         if inside {
             Ok(())
         } else {

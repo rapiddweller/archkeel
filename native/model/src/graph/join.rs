@@ -1,0 +1,253 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The graph of a system of several parts of ONE profile: the derived graphs of the parts, joined. The Model owns
+//! the topology, so the union, the one re-resolution and the recomputed edges and cycles live here.
+//!
+//! What joins, and how:
+//! - modules, packages, imports, gaps, windows, the coverage lists and the excluded sources: union;
+//! - an import that one part marked external and another part holds: local (`re_resolve`, the one inference);
+//! - edges, measures and cycles: recomputed from the union, never merged;
+//! - the capabilities and the limits of the profile: equal for one profile, so the conjunction is the value itself
+//!   (limits that differ, or that a part does not state, are absent);
+//! - the page loads of every part: union (the windows of the page boundary derive from them);
+//! - the runtime check: the worst of the parts (`worst_runtime`);
+//! - an authority that exists only for the part that produced it (`linked`, `scope_premise`, `scope_states`,
+//!   `rust_indirect_calls`, written doors, the declarations of trojan horse reach, public items, symbols): ABSENT, so each rule
+//!   that reads one holds UNKNOWN with its cause. A single part joins to itself unchanged.
+
+use std::collections::HashSet;
+
+use super::*;
+use crate::graph_join::{re_resolve, JoinRefusal};
+use crate::imports::MacroBody;
+use crate::observed::Runtime;
+
+/// The worst of two runtime checks: a mismatch outranks an unread requirement, which outranks a satisfied one.
+pub(crate) fn worst_runtime(a: Runtime, b: Runtime) -> Runtime {
+    match (a, b) {
+        (Runtime::Mismatch, _) | (_, Runtime::Mismatch) => Runtime::Mismatch,
+        (Runtime::Unread, _) | (_, Runtime::Unread) => Runtime::Unread,
+        (Runtime::Satisfied, Runtime::Satisfied) => Runtime::Satisfied,
+    }
+}
+
+/// The imports of the parts, with the external imports into another part re-resolved to local.
+fn resolved_imports(parts: &mut [Graph]) -> Result<Vec<Vec<Import>>, JoinRefusal> {
+    let mut imports: Vec<Vec<Import>> = parts
+        .iter_mut()
+        .map(|part| std::mem::take(&mut part.imports))
+        .collect();
+    let names: Vec<Vec<&str>> = parts
+        .iter()
+        .map(|part| {
+            part.modules
+                .iter()
+                .map(|(_, module)| module.name())
+                .collect()
+        })
+        .collect();
+    re_resolve(&names, &mut imports)?;
+    Ok(imports)
+}
+
+/// The macro bodies of the parts, as the topology reads them.
+fn macro_bodies_of(pairs: &[(String, String)]) -> Vec<MacroBody> {
+    pairs
+        .iter()
+        .map(|(source, target)| MacroBody {
+            source_module: source.clone(),
+            target_module: target.clone(),
+        })
+        .collect()
+}
+
+/// The scan facts of the joined system: lists unite, conjunctions hold for every part, the runtime is the worst, and
+/// each authority that exists only for the part that produced it is absent.
+fn joined_observed(parts: &[Graph]) -> Observed {
+    let mut observed = parts[0].observed.clone();
+    for part in &parts[1..] {
+        let other = &part.observed;
+        observed
+            .excluded_sources
+            .extend(other.excluded_sources.iter().cloned());
+        observed
+            .namespace_packages
+            .extend(other.namespace_packages.iter().cloned());
+        observed.pair_gaps.extend(other.pair_gaps.iter().cloned());
+        observed
+            .effect_gaps
+            .extend(other.effect_gaps.iter().cloned());
+        observed
+            .dynamic_imports
+            .extend(other.dynamic_imports.iter().cloned());
+        observed
+            .runtime_load_gaps
+            .extend(other.runtime_load_gaps.iter().cloned());
+        observed
+            .owned_files
+            .extend(other.owned_files.iter().cloned());
+        for (pair, whole) in &other.named_sites {
+            let slot = observed.named_sites.entry(pair.clone()).or_insert(*whole);
+            *slot &= *whole;
+        }
+        observed.git_unknown |= other.git_unknown;
+        observed.runtime = worst_runtime(observed.runtime, other.runtime);
+        observed
+            .constructs
+            .retain(|kind| other.constructs.contains(kind));
+        observed.construct_selectors &= other.construct_selectors;
+        observed.symbol_feature &= other.symbol_feature;
+        observed.inventory_complete &= other.inventory_complete;
+        observed.scope_receipt &= other.scope_receipt;
+    }
+    // The statements of one profile are the same in every part; a part that differs or states none leaves none.
+    let limits = parts[0].observed.profile_limits;
+    if parts
+        .iter()
+        .any(|part| part.observed.profile_limits != limits)
+    {
+        observed.profile_limits = None;
+    }
+    observed.scope_premise = None;
+    // The page loads of every part: the windows of the page boundary derive from them when the model is built.
+    let loads: Vec<_> = parts
+        .iter()
+        .flat_map(|part| part.observed.page_loads.iter().flatten().cloned())
+        .collect();
+    observed.page_loads = parts
+        .iter()
+        .any(|part| part.observed.page_loads.is_some())
+        .then_some(loads);
+    observed.rust_indirect_calls = None;
+    observed.scope_states = None;
+    observed
+}
+
+/// The refusals that no union can answer: parts of two profiles, or a part with one import set for each build
+/// configuration.
+fn admit(parts: &[Graph]) -> Result<(), JoinRefusal> {
+    let first = parts[0].settings.profile_name().to_owned();
+    if let Some(other) = parts
+        .iter()
+        .position(|part| part.settings.profile_name() != first)
+    {
+        return Err(JoinRefusal::ProfileMismatch { parts: [0, other] });
+    }
+    if let Some(part) = parts
+        .iter()
+        .position(|part| part.configuration_imports.is_some())
+    {
+        return Err(JoinRefusal::PerConfigurationImports { part });
+    }
+    Ok(())
+}
+
+impl Graph {
+    /// Join the derived graphs of the parts of a system.
+    ///
+    /// # Errors
+    /// No part, two profiles, a module held by two parts, a part with one import set for each build configuration,
+    /// or more rows than a table holds: each is a named refusal, never a reduced scope.
+    pub fn join(mut parts: Vec<Graph>) -> Result<Graph, JoinRefusal> {
+        match parts.len() {
+            0 => return Err(JoinRefusal::NoParts),
+            1 => return Ok(parts.remove(0)),
+            _ => {}
+        }
+        admit(&parts)?;
+        let imports = resolved_imports(&mut parts)?;
+        let capacity = |reason: Reason| JoinRefusal::Capacity(reason.to_string());
+        let tables = modules::union(
+            &parts
+                .iter()
+                .map(|part| (&part.modules, &part.packages))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(capacity)?;
+        let (modules, packages) = tables;
+        // No check that a module lies outside every namespace: each part was admitted under its own namespace when it
+        // was derived (`Settings::admits`, tested in `eval/src/external_tests.rs:348`), and this set is their union.
+        let settings =
+            Settings::joined(&parts.iter().map(|part| &part.settings).collect::<Vec<_>>())
+                .ok_or(JoinRefusal::NoParts)?;
+        let imports: Vec<Import> = imports.into_iter().flatten().collect();
+        let macro_bodies: Vec<(String, String)> = parts
+            .iter()
+            .flat_map(|part| part.macro_bodies.iter().cloned())
+            .collect();
+        let bodies = macro_bodies_of(&macro_bodies);
+        let names: HashSet<&str> = modules.iter().map(|(_, module)| module.name()).collect();
+        let (module_edges, package_edges) = edges::of_names(&names, &imports, &settings);
+        let module_measured = topology::modules(&modules, &module_edges, &bodies);
+        let package_measured = topology::packages(&packages, &package_edges);
+        let cycles = cycles::cycles(
+            &modules,
+            &packages,
+            (&module_measured, &module_edges),
+            (&package_measured, &package_edges),
+        );
+        let observed = joined_observed(&parts);
+        let lost_reach = parts.iter().any(|part| {
+            !part.trojan_horses.applied().is_empty() || !part.trojan_horses.problems().is_empty()
+        });
+        let mut named = imports::Names::default();
+        let mut builtins: Vec<String> = Vec::new();
+        let (mut incomplete, mut gaps, mut windows, mut loads, mut unresolved) = (
+            Vec::new(),
+            Vec::new(),
+            std::collections::BTreeMap::new(),
+            Vec::new(),
+            Vec::new(),
+        );
+        for part in parts {
+            named.extend(part.names);
+            let new: Vec<String> = part
+                .builtins
+                .into_iter()
+                .filter(|builtin| !builtins.contains(builtin))
+                .collect();
+            builtins.extend(new);
+            incomplete.extend(part.incomplete);
+            gaps.extend(part.gaps);
+            windows.extend(part.windows);
+            loads.extend(part.fixed_runtime_loads);
+            unresolved.extend(part.unresolved_imports);
+        }
+        Ok(Graph {
+            modules,
+            packages,
+            incomplete,
+            gaps,
+            windows,
+            linked: false,
+            settings,
+            imports,
+            fixed_runtime_loads: loads,
+            names: named,
+            macro_bodies,
+            published: None,
+            module_edges,
+            package_edges,
+            module_measures: module_measured.measures,
+            package_measures: package_measured.measures,
+            symbol_counts: None,
+            cycles,
+            observed,
+            builtins,
+            constructs: Constructs::default(),
+            symbols: None,
+            written_doors: None,
+            configuration_imports: None,
+            trojan_horses: TrojanHorses::default(),
+            unresolved_imports: unresolved,
+            joined: true,
+            lost_reach,
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "join_tests.rs"]
+mod tests;

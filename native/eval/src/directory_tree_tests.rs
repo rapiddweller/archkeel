@@ -416,7 +416,6 @@ fn owner_findings(
         Some(model),
         owners,
         (&[], None),
-        None,
         false,
     );
     rows.findings

@@ -299,6 +299,12 @@ pub(crate) struct Names {
 }
 
 impl Names {
+    /// The names of another part of a joined system.
+    pub(crate) fn extend(&mut self, other: Names) {
+        self.renamed.extend(other.renamed);
+        self.declared.extend(other.declared);
+    }
+
     /// True when a record binds `symbol` under another name (AD-668).
     pub(crate) fn renamed(&self, symbol: &str) -> bool {
         self.renamed.contains(symbol)

@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::{Contract, Rule};
 use archkeel_model::Model;
 
-use crate::hygiene_graph::Pair;
+/// A component pair: the source label and the target label.
+pub(crate) type Pair = (String, String);
 
 /// One pair finding: the code, the subject and the claim.
 pub(crate) type Finding = (archkeel_facts::reason::GapKind, String, String);
@@ -34,32 +35,6 @@ pub(crate) fn observed(model: &Model) -> BTreeSet<Pair> {
         .collect()
 }
 
-/// The component edges that only a dropped pair gap names (#1021): the contract allows the pair
-/// and the collector could not tell whether the call reaches it. Such an edge is neither observed
-/// nor absent. The value is the module of the call. An edge that the code also observes is not in
-/// the map.
-pub(crate) fn unconfirmed(model: &Model, observed: &BTreeSet<Pair>) -> BTreeMap<Pair, String> {
-    let mut held = BTreeMap::new();
-    for gap in model
-        .pairs()
-        .iter()
-        .filter(|gap| crate::requires::pair_dropped(model, gap))
-    {
-        let [Some(from), Some(to)] = gap.owners.map(|owner| {
-            model
-                .component_by_id(owner?)
-                .map(|component| component.label().as_text())
-        }) else {
-            continue;
-        };
-        let pair = (from.to_owned(), to.to_owned());
-        if from != to && !observed.contains(&pair) {
-            held.entry(pair).or_insert_with(|| gap.source.clone());
-        }
-    }
-    held
-}
-
 /// The pairs that the forbidden rules decide, with repeats, in rule order.
 fn decided(contract: &Contract) -> Vec<Pair> {
     let components = contract.components();
@@ -77,19 +52,6 @@ fn decided(contract: &Contract) -> Vec<Pair> {
             _ => None,
         })
         .collect()
-}
-
-/// The declared grant pairs for the target graph. A pair alone authorizes no import.
-pub(crate) fn declared_grants(contract: &Contract) -> BTreeSet<Pair> {
-    let requires = contract.components().iter().flat_map(|component| {
-        let source = component.label().as_text();
-        component
-            .requires()
-            .iter()
-            .flatten()
-            .map(move |entry| (source.to_owned(), entry.component().as_text().to_owned()))
-    });
-    requires.collect()
 }
 
 fn repeated(items: &[Pair]) -> BTreeSet<Pair> {

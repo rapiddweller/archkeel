@@ -82,7 +82,6 @@ mod external;
 mod file_size;
 mod gap_effects;
 mod hygiene;
-mod hygiene_graph;
 mod hygiene_pairs;
 mod hygiene_refs;
 mod interface;
@@ -438,9 +437,21 @@ mod coverage_tests;
 #[cfg(test)]
 #[path = "coverage_matrix_tests.rs"]
 mod coverage_matrix_tests;
+
 #[cfg(test)]
 #[path = "directory_tree_tests.rs"]
 mod directory_tree_tests;
+#[cfg(test)]
+#[path = "namespace_tests.rs"]
+mod namespace_tests;
+
+#[cfg(test)]
+#[path = "join_tests.rs"]
+mod join_tests;
+
+#[cfg(test)]
+#[path = "joined_authority_tests.rs"]
+mod joined_authority_tests;
 #[cfg(test)]
 #[path = "rule_kind_tests.rs"]
 mod rule_kind_tests;

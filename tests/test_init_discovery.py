@@ -18,8 +18,6 @@ import pytest
 from core_support import release_core, run  # noqa: F401  (release_core is a session fixture)
 
 from archkeel.cli import core_only, core_target
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.core_schema import check_node6
 from archkeel.cli.init_areas import NothingToDraft
 from archkeel.cli.init_discovery import (
     NODE,
@@ -28,7 +26,6 @@ from archkeel.cli.init_discovery import (
     derive,
     skeleton,
     write_sidecar,
-    write_skeleton,
 )
 from archkeel.explorer_queries import populate
 from archkeel.explorer_records import ContractRevision
@@ -154,23 +151,12 @@ def _causes(derived: Any, cause: str) -> list[Any]:
 # --- the skeleton: step 1 ------------------------------------------------------------------------
 
 
-def test_the_skeleton_holds_the_intent_only_and_validates_without_the_core(tmp_path: Path) -> None:
+def test_the_skeleton_names_the_root_and_one_component_for_each_crate(tmp_path: Path) -> None:
     plan = skeleton(_repo(tmp_path / "repo"), None)
-    assert set(plan.nodes) == {NODE, *(f"native/{n}/{NODE}" for n in ("core", "eval", "orphan"))}
-    for path, node in plan.nodes.items():
-        assert set(node) <= {"schema", "id", "responsibilities", "scan"}, path
-        assert node["responsibilities"] == ["TODO"]
-        check_node6(node, root=path == NODE)
-    assert plan.nodes["native/eval/" + NODE]["id"] == "archkeel-eval"
-
-
-def test_init_refuses_to_write_an_invalid_skeleton(tmp_path: Path) -> None:
-    plan = skeleton(_repo(tmp_path / "repo"), None)
-    plan.nodes["native/core/" + NODE]["requires"] = [{"component": "x", "rationale": "y"}]
-    out = tmp_path / "draft"
-    with pytest.raises(CoreError, match="marker-6 schema"):
-        write_skeleton(out, plan)
-    assert not out.exists()
+    assert plan.components == [(f"native/{n}", f"archkeel-{n}") for n in ("core", "eval", "orphan")]
+    assert plan.root_id == "native"
+    # The root holds no `scan` block: the scan roots are the part of `archkeel.toml` alone.
+    assert 'contract = ".archkeel.json"' in plan.config and 'roots = ["native"]' in plan.config
 
 
 def test_a_named_area_that_does_not_exist_is_refused(tmp_path: Path) -> None:
@@ -408,7 +394,7 @@ def test_the_two_steps_write_the_skeleton_and_then_the_sidecar(tmp_path: Path) -
     code, document = run("init", "--root", str(repo), "--out", str(out))
     assert code == 0
     assert sorted(document["files"]) == sorted(
-        [NODE, *(f"native/{n}/{NODE}" for n in ("core", "eval", "orphan"))]
+        ["archkeel.toml", NODE, *(f"native/{n}/{NODE}" for n in ("core", "eval", "orphan"))]
     )
     snapshot = _snapshot(
         repo, [_function("decide_system", EVAL_MODULE)], [_import("decide_system")]
@@ -449,11 +435,6 @@ def _live_repo(tmp_path: Path) -> Path:
     (repo / "native/eval/src/lib.rs").write_text("pub fn decide_system() -> bool { true }\n")
     (repo / "native/core/src/lib.rs").write_text(
         "use archkeel_eval::decide_system;\npub fn run() -> bool { decide_system() }\n"
-    )
-    (repo / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "rust"\nroots = ["native"]\nnamespace = "native"\n'
-        'contract = ".archkeel.json"\nexclude_test_sources = true\n',
-        encoding="utf-8",
     )
     subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=repo / "native", check=True)
     (repo / "docs").mkdir()

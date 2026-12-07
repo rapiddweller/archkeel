@@ -53,10 +53,6 @@ fn whole_package_rules_decide_pairs_and_name_the_closed_world_defects() {
             "closed_world.duplicate b -> a"
         ]
     );
-    assert_eq!(
-        declared_grants(&contract),
-        [("a".to_owned(), "b".to_owned())].into()
-    );
 
     input["rules"] = json!([{
         "id": "R", "kind": "complete_requires", "rationale": "Declare every dependency.",

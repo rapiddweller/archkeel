@@ -8,7 +8,7 @@ use archkeel_contract::{policy::InsideMount, Contract, Rule};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{ModelTree, TrojanHorseProblem};
 
-use crate::{hygiene_graph, hygiene_pairs, hygiene_refs, interface_lifecycle};
+use crate::{hygiene_pairs, hygiene_refs, interface_lifecycle};
 
 /// The findings and coverage gaps of a root or mounted contract.
 #[derive(Default)]
@@ -64,7 +64,6 @@ pub fn contract_hygiene(
     tree: Option<&ModelTree>,
     owners: Owners,
     (mounts, index): (&[InsideMount], Option<usize>),
-    documents: Option<&[(String, String)]>,
     compares_baseline: bool,
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
@@ -154,16 +153,5 @@ pub fn contract_hygiene(
             .into_iter()
             .map(|(code, subject, claim)| (code, "/rules".to_owned(), subject, claim)),
     );
-    if let Some(documents) = documents {
-        let unconfirmed = hygiene_pairs::unconfirmed(model, &observed);
-        let declared = hygiene_pairs::declared_grants(contract);
-        let incomplete =
-            graph.observed().analysis().written_sites_required && !model.has_written_coverage();
-        rows.add(
-            hygiene_graph::findings(documents, (&observed, &unconfirmed), &declared, incomplete)
-                .into_iter()
-                .map(|(code, subject, claim)| (code, "/components".to_owned(), subject, claim)),
-        );
-    }
     rows
 }

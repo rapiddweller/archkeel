@@ -12,10 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_arguments, core_only
+from archkeel.cli import core_arguments, core_only, init_discovery
 from archkeel.cli.core_arguments import OutputMode
 from archkeel.cli.core_binary import CoreBinaryNotFound
-from tests.test_cli_init import plant
+from tests.plant_project import plant
+from tests.test_cli_auto_init import cargo_workspace
 
 HEAD = ["command", "outcome", "status", "exit_code"]
 
@@ -74,9 +75,13 @@ def test_an_unknown_command_has_no_command_in_the_head(
 
 
 def test_init_and_skill_complete_without_a_status(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    root = plant(tmp_path / "p")
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    root = cargo_workspace(tmp_path / "p")
     code, document = _json(capsys, "init", "--root", str(root))
     assert list(document)[:4] == HEAD and code == 0
     assert (document["command"], document["outcome"], document["status"]) == (
@@ -86,8 +91,9 @@ def test_init_and_skill_complete_without_a_status(
     )
     assert document["files"] == [  # type: ignore[comparison-overlap]
         "archkeel.toml",
-        "architecture-contract.json",
-        "docs/architecture/architecture.md",
+        ".archkeel.json",
+        "crates/core-a/.archkeel.json",
+        "crates/util/.archkeel.json",
     ]
     code, document = _json(capsys, "skill", "install", "claude", "--root", str(root))
     assert list(document)[:4] == HEAD and code == 0

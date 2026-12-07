@@ -72,12 +72,12 @@ pub(crate) fn compiled<'a>(
     modules: &Table<ModuleId, Module>,
     packages: &Table<PackageId, Package>,
     files: &[FileFact],
-    namespace: &str,
+    settings: &crate::settings::Settings,
     configurations: impl Iterator<Item = &'a [Import]>,
 ) -> Vec<Cycle> {
     let mut found = Vec::new();
     for imports in configurations {
-        let (me, pe) = crate::edges::both(files, imports, namespace);
+        let (me, pe) = crate::edges::both(files, imports, settings);
         let mm = crate::topology::modules(modules, &me, &[]);
         let pm = crate::topology::packages(packages, &pe);
         found.extend(cycles(modules, packages, (&mm, &me), (&pm, &pe)));

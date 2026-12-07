@@ -15,7 +15,7 @@ from archkeel.cli import core_only
 from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.cli.core_frame import CoreCommand
 from archkeel.cli.init_draft import SYSTEM
-from tests.test_cli_init import plant
+from tests.plant_project import plant
 
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
 CRATE = '[package]\nname = "{}"\nversion = "0.1.0"\nedition = "2021"\n'
@@ -140,22 +140,6 @@ def test_the_json_refusal_has_no_verdict_or_draft(
     assert "init" not in document and "frame" not in document
 
 
-def test_an_existing_file_is_never_overwritten(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = plant(tmp_path)
-    contract = root / "architecture-contract.json"
-    contract.write_text('{"mine": true}', encoding="utf-8")
-    code, _ = run(capsys, root, "init", "--text")
-    assert code == 0
-    assert contract.read_text(encoding="utf-8") == '{"mine": true}'
-    assert (root / "archkeel.toml").is_file() and not (root / "docs").exists()
-    config = (root / "archkeel.toml").read_bytes()
-    code, out = run(capsys, root, "validate", "--text")
-    assert (root / "archkeel.toml").read_bytes() == config and "ArchKeel created" not in out
-    assert code == 2
-
-
 @pytest.mark.parametrize("command", ["validate", "report"])
 def test_the_legacy_no_init_flag_still_refuses_without_writing(
     tmp_path: Path,
@@ -223,18 +207,6 @@ def test_an_unconfigured_layout_is_refused_with_the_guide(
     assert code == 2 and drafted(root) == set() and "onboarding.md" in text
 
 
-def test_init_prints_text_by_default_and_json_on_request(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = plant(tmp_path)
-    code, text = run(capsys, root, "init")
-    assert code == 0 and text.startswith("Drafted 3 files for python")
-    assert "Components (4): billing, catalog, orders, root" in text and "Guide: " in text
-    (root / "archkeel.toml").unlink()
-    code, out = run(capsys, root, "init", "--json")
-    assert code == 0 and json.loads(out)["files"] == ["archkeel.toml"]
-
-
 def test_a_folder_inside_a_repository_is_not_the_project_of_an_explicit_root(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -244,15 +216,3 @@ def test_a_folder_inside_a_repository_is_not_the_project_of_an_explicit_root(
     inner.mkdir()
     code, out = run(capsys, inner, "validate", "--json")
     assert code == 2 and "init" not in json.loads(out) and drafted(repository) == set()
-
-
-def test_verification_after_explicit_init_reports_the_graph_cycle(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = plant(tmp_path)
-    write(root, {"src/shop/catalog/back.py": "from shop.billing import pay\n"})
-    subprocess.run([*GIT, "add", "-A"], cwd=root, check=True)
-    subprocess.run([*GIT, "commit", "-qm", "cycle"], cwd=root, check=True)
-    assert run(capsys, root, "init", "--text")[0] == 0
-    code, text = run(capsys, root, "validate", "--text")
-    assert code == 1 and "contract graph cycle" in text, text
