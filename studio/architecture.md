@@ -85,7 +85,7 @@ each state in different words. `design/contracts.ts` owns the type.
 | One ELK call for every diagram | `uml/use-placement.ts` |
 | Hover, zoom, pan, a drag in progress, open panels, the expanded details of one Inspector section | the component that shows them |
 
-The Shell serves a fixed list of runtime modules: `studio-api.js`, `studio-api-source.js`, `type-shape.js` and
+The Shell serves a fixed list of runtime modules: `studio-api.js`, `studio-api-source.js`, `type-shape.js`, `studio-api-map.js` and
 `map-page-validate.js`. A new runtime import from `studio-api.js` must name one of them, or the page
 does not start.
 
@@ -143,6 +143,7 @@ The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1
 | `/studio-api.js` | `studio-api.ts` compiled | the bundle (external import `*/studio-api.js`) |
 | `/studio-api-source.js` | `studio-api-source.ts` compiled | `studio-api.js` |
 | `/type-shape.js` | `type-shape.ts` compiled | `studio-api.js` |
+| `/studio-api-map.js` | `studio-api-map.ts` compiled | `studio-api.js` |
 | `/map-page-validate.js` | generated from `schema/studio-map-page.schema.json` (AD-3419), not versioned | `studio-api.js` |
 | `/explorer-story.css` | `explorer-story.css` | `explorer.html` |
 | `/report-placement.js` | `native/report/assets/explorer/report-placement.js` | `explorer.html` (sets `window.ArchkeelReportPlacement`) |
