@@ -309,20 +309,58 @@ def test_six_hundred_brackets_still_refuse_without_a_frame(
 
 
 @pytest.mark.parametrize("links", [20_000, 200_000])
-def test_a_long_call_chain_is_a_named_gap(release_core: Path, tmp_path: Path, links: int) -> None:
+def test_a_long_call_chain_without_an_import_reads_pass(
+    release_core: Path, tmp_path: Path, links: int
+) -> None:
+    """The gap "is too long to record" is gone (retired in 0b1e77caa with the symbol collector).
+
+    The survey walks every node once with a cursor (`native/typescript/src/scan.rs:199`), so the
+    chain is not truncated. PASS is honest only because the test below shows that an import
+    inside the chain is still seen.
+    """
     root = tmp_path / "project"
     request = project(root, 1, 0, "typescript")
     (root / "src/deep0.ts").write_text("export const v = a" + ".b()" * links + ";\n")
-    contract = root / ".archkeel.json"
-    data = json.loads(contract.read_text())
-    data["rules"] = [rule for rule in data["rules"] if rule["id"] == "MODULE-CYCLES"]
-    contract.write_text(json.dumps(data))
+    restrict_to_cycles(root)
     started = time.monotonic()
     done, peak = measured_scan(release_core, request)
     elapsed = time.monotonic() - started
     frame = json.loads(done.stdout)["frame"]
-    assert frame["status"] == "UNKNOWN"
-    assert "is too long to record" in json.dumps(frame["collection_gaps"])
+    assert frame["status"] == "PASS" and frame["scope"] == "complete"
+    assert frame["collection_gaps"] == []
     assert peak is None or peak < 1 << 30
-    # A quiet machine needs 1.3 s for 200,000 links; a quadratic scan needs 20 s.
     assert elapsed < 10, elapsed
+
+
+@pytest.mark.parametrize(
+    ("links", "where", "call"),
+    [
+        (20_000, "last", "import"),
+        (20_000, "middle", "import"),
+        (200_000, "last", "import"),
+        (20_000, "last", "require"),
+        (20_000, "middle", "require"),
+    ],
+)
+def test_an_import_inside_a_long_call_chain_is_seen(
+    release_core: Path, tmp_path: Path, links: int, where: str, call: str
+) -> None:
+    """The cycle exists only through the import hidden in the chain: PASS would be a false PASS."""
+    root = tmp_path / "project"
+    request = project(root, 1, 0, "typescript")
+    chain = [".b()"] * links
+    chain[links - 1 if where == "last" else links // 2] = f".b({call}('./other'))"
+    (root / "src/deep0.ts").write_text("export const v = a" + "".join(chain) + ";\n")
+    (root / "src/other.ts").write_text("import './deep0';\nexport const o = 1;\n")
+    restrict_to_cycles(root)
+    done, _ = measured_scan(release_core, request)
+    frame = json.loads(done.stdout)["frame"]
+    assert frame["rules"]["MODULE-CYCLES"] == ["no_component_cycles", "FAIL"]
+    assert frame["status"] == "FAIL"
+
+
+def restrict_to_cycles(root: Path) -> None:
+    contract = root / ".archkeel.json"
+    data = json.loads(contract.read_text())
+    data["rules"] = [rule for rule in data["rules"] if rule["id"] == "MODULE-CYCLES"]
+    contract.write_text(json.dumps(data))
