@@ -6,15 +6,18 @@
 The documents hold the intent skeleton only; every proposal is in the sidecar. Each guarantee has a
 valid case and a negative control. The tests of the documents run without the Core."""
 
+import contextlib
+import io
 import json
 import sqlite3
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 from core_support import release_core, run  # noqa: F401  (release_core is a session fixture)
 
-from archkeel.cli import core_target
+from archkeel.cli import core_only, core_target
 from archkeel.cli.core_json import CoreError
 from archkeel.cli.core_schema import check_node6
 from archkeel.cli.init_areas import NothingToDraft
@@ -89,7 +92,7 @@ def _repo(root: Path, crates: tuple[str, ...] = ("core", "eval", "orphan")) -> P
     for name in crates:
         (root / "native" / name / "src").mkdir(parents=True)
         (root / "native" / name / "Cargo.toml").write_text(
-            f'[package]\nname = "archkeel-{name}"\nversion = "0.0.0"\n'
+            f'[package]\nname = "archkeel-{name}"\nversion = "0.0.0"\nedition = "2021"\n'
         )
     for path in MODULES.values():
         if path.startswith("native/") and path.split("/")[1] in crates:
@@ -347,3 +350,104 @@ def test_the_marker_6_reader_accepts_the_draft(tmp_path: Path, release_core: Pat
     assert {item["id"] for item in result.components} >= {"archkeel-core", "archkeel-eval"}
     # The documents grant nothing: the Core reads no requires and no hold from the draft.
     assert result.requires == () and result.holds == ()
+
+
+def _live_repo(tmp_path: Path) -> Path:
+    """A real two-crate Rust workspace where `core` imports `eval`."""
+    repo = _repo(tmp_path / "repo", crates=("core", "eval"))
+    for path in MODULES.values():
+        if path.startswith("native/") and not path.endswith("lib.rs"):
+            (repo / path).unlink(missing_ok=True)
+    manifest = repo / "native/core/Cargo.toml"
+    manifest.write_text(
+        manifest.read_text() + '\n[dependencies]\narchkeel-eval = { path = "../eval" }\n'
+    )
+    (repo / "native/eval/src/lib.rs").write_text("pub fn decide_system() -> bool { true }\n")
+    (repo / "native/core/src/lib.rs").write_text(
+        "use archkeel_eval::decide_system;\npub fn run() -> bool { decide_system() }\n"
+    )
+    (repo / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "rust"\nroots = ["native"]\nnamespace = "native"\n'
+        'contract = ".archkeel.json"\nexclude_test_sources = true\nrust_type_reach = true\n',
+        encoding="utf-8",
+    )
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=repo / "native", check=True)
+    (repo / "docs").mkdir()
+    (repo / "docs/why.md").write_text("A grant is a human decision.\n")
+    return repo
+
+
+def _commit(repo: Path) -> None:
+    for command in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-qm", "d"],
+    ):
+        subprocess.run(["git", *command], cwd=repo, check=True)
+
+
+def _verdict(repo: Path, binary: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        core_only.run(["validate", "--root", str(repo), "--json"])
+    frame = json.loads(output.getvalue())
+    assert isinstance(frame, dict)
+    return frame
+
+
+def _without_git(value: object) -> object:
+    """The frame minus the Git state of the test commit and the wall-clock time."""
+    if isinstance(value, dict):
+        return {
+            k: _without_git(v)
+            for k, v in value.items()
+            if k not in {"dirty", "git_head", "milliseconds"}
+        }
+    if isinstance(value, list):
+        return [_without_git(item) for item in value]
+    return value
+
+
+def test_the_draft_folder_as_the_contract_authorizes_no_import(
+    tmp_path: Path,
+    release_core: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    repo = _live_repo(tmp_path)
+    snapshot = _snapshot(repo, [], [_import("decide_system")])
+    assert _run("--root", str(repo), "--from-snapshot", str(snapshot), "--out", str(repo))[0] == 0
+    # The person decides one rule: an import across components needs a written grant.
+    root = json.loads((repo / NODE).read_text())
+    root["rules"] = [
+        {
+            "id": "REQ",
+            "kind": "complete_requires",
+            "rationale": "A dependency needs a written grant.",
+            "provenance": ["docs/why.md"],
+            "decided_by": "architect",
+        }
+    ]
+    root["declarations"] = {
+        "premises": [
+            {
+                "id": "PREMISE-RUST-TYPE-REACH",
+                "name": "rust_type_reach",
+                "rationale": "The tiny workspace is trusted and has no downstream crate.",
+                "provenance": ["docs/why.md"],
+            }
+        ]
+    }
+    (repo / NODE).write_text(json.dumps(root))
+    sidecar = (repo / SIDECAR).read_text()
+    (repo / SIDECAR).unlink()
+    _commit(repo)
+    without = _verdict(repo, release_core, monkeypatch)
+    # No grant is active: the import of core into eval is a violation of the rule.
+    assert without["status"] == "FAIL", without
+    assert without["frame"]["violations"] == {"REQ": 1}
+    # The same folder plus the sidecar gives the same verdict.
+    (repo / SIDECAR).write_text(sidecar)
+    with_sidecar = _verdict(repo, release_core, monkeypatch)
+    assert _without_git(with_sidecar) == _without_git(without)
