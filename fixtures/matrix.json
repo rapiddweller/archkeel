@@ -96,7 +96,8 @@
     "J-compass": {
       "language": "dart",
       "runs": [
-      {"name": "J-compass", "section": "real", "intent": "PASS", "blocked_by": [1762], "about": "The Flutter samples Compass app at 5541c59 (BSD-3-Clause), with all 37 pubspec files in the upstream workspace layout. All six requires rules PASS. The UML target has 13 undecided assessments: ten type annotations and three call relationships (#1762).", "root": "J-compass", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "J-compass", "section": "real", "intent": "PASS", "blocked_by": [], "about": "The Flutter samples Compass app at 5541c59 (BSD-3-Clause), with all 37 pubspec files in the upstream workspace layout. The directory tree of 28 nodes grants each edge between the areas, and complete_requires passes. Not claimed in 5.0: the UML target (Dart is import-level: unsupported language capability).", "root": "J-compass", "command": "report", "contract": [".archkeel.json"]},
+      {"name": "J-compass-plant-domain-ui", "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "The user model of the domain imports a home widget: no grant allows that edge.", "plant": {"where": "compass_app/app/lib/domain/models/user/user.dart", "line": "import 'package:compass_app/ui/home/widgets/home_title.dart';", "rule": "REQUIRES-COMPLETE", "source": "compass.domain.models.user.user", "target": "compass.ui.home.widgets.home_title", "edits": [{"path": "compass_app/app/lib/domain/models/user/user.dart", "old": "import 'package:freezed_annotation/freezed_annotation.dart';\n", "new": "import 'package:freezed_annotation/freezed_annotation.dart';\nimport 'package:compass_app/ui/home/widgets/home_title.dart';\n"}]}, "expect": {"exit_code": 1, "rules": {"REQUIRES-COMPLETE": "FAIL"}}, "root": "J-compass", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "K-python-realworld": {
