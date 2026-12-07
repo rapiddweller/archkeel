@@ -306,41 +306,22 @@ fn links_a_call_with_string_and_char_arguments_on_the_same_line() {
         .is_some());
 }
 
+/// A reply with another protocol version is refused: the reader accepts Facts 15 only (AD-3429).
 #[test]
-fn current_callable_evidence_round_trips_without_granting_archive_authority() {
+fn a_reply_with_an_older_protocol_version_is_refused() {
     let reply = fixture();
-    assert_eq!(reply.protocol_version, ProtocolVersion::V13);
-    let stored = archkeel_store::ingest_typed(reply.clone()).unwrap();
-    let bytes = archkeel_store::save_reply(&stored).unwrap();
-    let archive = archkeel_store::ingest_reply(&bytes, 1 << 26).unwrap();
-    assert_eq!(archive.reply().protocol_version, ProtocolVersion::V14);
-    assert_eq!(archive.reply().facts.sections, reply.facts.sections);
-    assert!(!archive.linked());
-    assert!(archkeel_store::ingest_typed(archive.reply().clone()).is_err());
-    for version in [ProtocolVersion::V11, ProtocolVersion::V12] {
-        let mut mistagged = reply.clone();
-        mistagged.protocol_version = version;
-        assert!(archkeel_store::ingest_reply(&compress(&mistagged), 1 << 26).is_err());
-        let mut legacy = observe("pub struct Marker;\n");
-        legacy.protocol_version = version;
-        assert!(archkeel_store::ingest_reply(&compress(&legacy), 1 << 26).is_ok());
+    assert_eq!(reply.protocol_version, ProtocolVersion::V15);
+    assert!(archkeel_store::ingest_typed(reply.clone()).is_ok());
+    for old in ["11.0.0", "12.0.0", "13.0.0", "14.0.0", "16.0.0"] {
+        let mut value = serde_json::to_value(&reply).unwrap();
+        value["protocol_version"] = serde_json::json!(old);
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        serde_json::to_writer(&mut encoder, &value).unwrap();
+        assert!(
+            archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 26).is_err(),
+            "{old}"
+        );
     }
-}
-
-/// Both files were written by `release/5.0` at `65896d117`, before Facts 15 (see the README next to them).
-#[test]
-fn the_current_reader_reads_frozen_facts_13_and_archive_14() {
-    let facts = include_bytes!("../testdata/frozen/facts-13.reply.zlib");
-    let archive_bytes = include_bytes!("../testdata/frozen/archive-14.bin");
-
-    let reply = archkeel_store::ingest_reply(facts, 1 << 26).unwrap();
-    assert_eq!(reply.reply().protocol_version, ProtocolVersion::V13);
-    assert!(archkeel_store::ingest_typed(reply.reply().clone()).is_ok());
-
-    let archive = archkeel_store::ingest_reply(archive_bytes, 1 << 26).unwrap();
-    assert_eq!(archive.reply().protocol_version, ProtocolVersion::V14);
-    assert!(!archive.linked());
-    assert_eq!(archive.reply().facts.sections, reply.reply().facts.sections);
 }
 
 fn compress(reply: &Reply) -> Vec<u8> {

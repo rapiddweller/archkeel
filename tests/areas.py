@@ -80,6 +80,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_native_standard_library.py",
         "test_native_versions.py",
         "test_scan_premise_without_frame.py",
+        "test_facts_schema_history.py",
         "test_rust_*.py",
         "test_browser_*.py",
         "test_publish_release.py",

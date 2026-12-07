@@ -6,26 +6,6 @@ use std::path::Path;
 
 use super::{request_schema, request_text, schema, text, PATH, REQUEST_PATH};
 
-#[test]
-fn saved_reply_schema_comes_from_the_writer_type() {
-    let schema = super::saved_reply_schema();
-    let saved = &schema["$defs"]["SavedReply"];
-    assert_eq!(
-        saved["properties"]["protocol_version"]["enum"],
-        serde_json::json!(["14.0.0", "16.0.0"])
-    );
-    let facts = &schema["$defs"]["SavedFacts"];
-    assert!(facts.to_string().contains("written_sites"));
-    assert!(facts.to_string().contains("scope_premise"));
-    assert_eq!(facts["additionalProperties"], false);
-    assert_eq!(facts["properties"]["scope_premise"]["type"], "string");
-    assert_eq!(
-        facts["properties"]["written_sites"]["$ref"],
-        "#/$defs/WrittenSites"
-    );
-    assert!(schema["$defs"]["WrittenSites"].is_object());
-}
-
 /// The words of a closed vocabulary: a plain `enum`, or a `oneOf` of `const` words once the
 /// variants carry documents.
 fn words(definition: &serde_json::Value) -> Vec<&str> {
@@ -116,7 +96,7 @@ fn every_request_version_gets_the_current_collection_reply() {
     use crate::protocol::Version;
     for version in Version::ALL {
         let reply = reply_version(*version).compressed();
-        assert_eq!(reply, Some(ProtocolVersion::V13), "{version:?}");
+        assert_eq!(reply, Some(ProtocolVersion::V15), "{version:?}");
     }
     assert_eq!(Version::V3.compressed(), None);
 }

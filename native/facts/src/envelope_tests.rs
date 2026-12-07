@@ -37,7 +37,7 @@ fn an_older_file_without_a_class_receipt_remains_unread() {
 
 fn reply() -> Value {
     json!({
-        "protocol_version": "11.0.0",
+        "protocol_version": "15.0.0",
         "provider_sources": [],
         "facts": {
             "profile": "archkeel-typescript-imports",
@@ -92,13 +92,6 @@ fn shared_source_facts_keep_their_wire_bytes() {
         serde_json::to_string(&decoded.facts.coverage).unwrap(),
         r#"{"files_parsed":0,"files_read":0,"full_scope":true,"gaps":[],"selected_files":[]}"#
     );
-    let saved = super::SavedReply::new(&decoded);
-    let saved: Value = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
-    assert_eq!(saved["protocol_version"], "14.0.0");
-    assert_eq!(saved["facts"]["source"], reply()["facts"]["source"]);
-    assert_eq!(saved["facts"]["coverage"], reply()["facts"]["coverage"]);
-    assert!(saved["facts"].get("written_sites").is_none());
-    assert!(saved["facts"].get("scope_premise").is_none());
 }
 
 #[test]

@@ -22,7 +22,7 @@ impl Builder {
         index: &Index<'_>,
         modules: &[Module],
         orphans: &[String],
-    ) -> (WrittenSites, bool) {
+    ) -> WrittenSites {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
         let mut result = WrittenSites {
@@ -46,8 +46,7 @@ impl Builder {
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             let analysis = facts.analysis_written.take();
-            // No analysis for this configuration (it failed, or the matrix was not available) leaves the
-            // written inventory partial: the release profile can see doors that the check does not.
+            // No analysis for a configuration leaves the inventory partial: release can see more doors.
             result.complete &= analysis.is_some();
             let config = &facts.configuration;
             let check = (config.cfg_name(), checked);
@@ -65,8 +64,8 @@ impl Builder {
                 parsed.push(written);
             }
         }
-        // An item that no configuration builds was not examined (AD-2406). Test code is outside the scope. A
-        // platform condition is listed and holds no rule. Any other condition holds the rules over its module.
+        // An item that no configuration builds was not examined (AD-2406): a platform condition is
+        // listed, test code is outside the scope, any other condition holds the rules over its module.
         let (platform, other) = Written::unbuilt(&parsed);
         result.platform_coverage.extend(
             platform
@@ -98,8 +97,13 @@ impl Builder {
                 first.sites.sort_unstable();
             }
         }
-        // A file in no module tree has no module. Its nearest module by directory holds the rules that
-        // read that scope.
+        self.orphan_sites(modules, orphans, &mut result);
+        self.attach_signature_types(index, &parsed);
+        result
+    }
+
+    /// A file in no module tree: its nearest module by directory holds the rules that read it.
+    fn orphan_sites(&mut self, modules: &[Module], orphans: &[String], result: &mut WrittenSites) {
         for rel in orphans {
             let nearest = modules
                 .iter()
@@ -128,12 +132,11 @@ impl Builder {
             });
             first.sites.sort_unstable();
         }
-        (result, self.attach_signature_types(index, &parsed))
     }
 
-    fn attach_signature_types(&mut self, index: &Index<'_>, written: &[Written]) -> bool {
+    fn attach_signature_types(&mut self, index: &Index<'_>, written: &[Written]) {
         if self.facts_missing == Some(Unavailability::NotConfigured) {
-            return false;
+            return;
         }
         let mut positions: BTreeMap<_, Option<(&CompilerShape, Option<u8>)>> = BTreeMap::new();
         for receipt in written.iter().flat_map(|facts| &facts.signature_types) {
@@ -166,7 +169,6 @@ impl Builder {
                 .and_modify(|value| *value = None)
                 .or_insert(Some((row.id.clone(), target.to_owned())));
         }
-        let mut has_shapes = false;
         for row in &mut self.symbols {
             let (SymbolFact::Function(call) | SymbolFact::Method(call)) = &mut row.data else {
                 continue;
@@ -182,15 +184,12 @@ impl Builder {
                     .as_ref()
                     .and_then(at)
                     .map(|(shape, _)| shape);
-                has_shapes |= parameter.shape.is_some();
             }
             if let Some((shape, error)) = call.returns_evidence_id.as_ref().and_then(at) {
                 call.returns_shape = Some(shape);
                 call.returns_error_index = error;
-                has_shapes = true;
             }
         }
-        has_shapes
     }
 }
 

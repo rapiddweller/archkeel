@@ -39,18 +39,18 @@ impl Version {
     }
 
     /// The version of the compressed reply for this request version, or `None` when the version
-    /// has no compressed reply of its own. Each native collector writes the 13.0.0 reply.
+    /// has no compressed reply of its own. Each native collector writes the 15.0.0 reply.
     /// A 3.0.0 request is answered as 8.0.0 (`reply_version`), with the same reply version.
     pub fn compressed(self) -> Option<ProtocolVersion> {
         match self {
             Self::V3 => None,
-            Self::V8 | Self::V9 | Self::V10 => Some(ProtocolVersion::V13),
+            Self::V8 | Self::V9 | Self::V10 => Some(ProtocolVersion::V15),
         }
     }
 }
 
 /// The request version that a collector answers for a request version: a 3.0.0 request is read as
-/// 8.0.0. The compressed reply of each is 13.0.0 (`Version::compressed`, AD-3028).
+/// 8.0.0. The compressed reply of each is 15.0.0 (`Version::compressed`, AD-3028).
 pub fn reply_version(request: Version) -> Version {
     match request {
         Version::V3 | Version::V8 => Version::V8,

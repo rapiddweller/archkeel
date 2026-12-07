@@ -43,55 +43,6 @@ pub struct Reply<F = Facts> {
     pub facts: F,
 }
 
-/// Protocol 14 or 16 writes a saved observation, not a linked producer.
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SavedReply<'a> {
-    /// The saved reply version.
-    #[schemars(extend("enum" = ["14.0.0", "16.0.0"]))]
-    protocol_version: ProtocolVersion,
-    /// Reserved; always empty.
-    provider_sources: NoEntries,
-    /// The saved facts and their written-site observations.
-    facts: SavedFacts<'a>,
-}
-
-/// The facts that a saved observation holds.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(extend("additionalProperties" = false))]
-pub struct SavedFacts<'a> {
-    /// The common collector facts.
-    #[serde(flatten)]
-    pub facts: &'a Facts,
-    /// The compiler inventory, when the producer supplied one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "WrittenSites")]
-    pub written_sites: &'a Option<WrittenSites>,
-    /// The producer's scope statement, when present.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "String")]
-    pub scope_premise: &'a Option<String>,
-}
-
-impl<'a> SavedReply<'a> {
-    /// Save a reply without making its observations live.
-    pub fn new(reply: &'a Reply) -> Self {
-        Self {
-            protocol_version: if reply.protocol_version.has_rust_signature_types() {
-                ProtocolVersion::V16
-            } else {
-                ProtocolVersion::V14
-            },
-            provider_sources: reply.provider_sources,
-            facts: SavedFacts {
-                facts: &reply.facts,
-                written_sites: &reply.facts.written_sites,
-                scope_premise: &reply.facts.scope_premise,
-            },
-        }
-    }
-}
-
 pub(crate) mod source;
 pub use source::{
     Coverage, Dirty, EntityFact, EntityKind, Evidence, EvidenceFacts, Input, Source,

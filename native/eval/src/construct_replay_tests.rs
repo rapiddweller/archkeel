@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 fn recorded(case: &Value) -> Result<Ingested, String> {
     let reply = serde_json::from_value(json!({
-        "protocol_version": "11.0.0",
+        "protocol_version": "15.0.0",
         "provider_sources": [],
         "facts": case["facts"],
     }))

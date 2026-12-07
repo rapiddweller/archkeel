@@ -19,7 +19,7 @@ fn ours(value: &mut Value) {
 }
 
 #[test]
-fn a_saved_rust_inventory_cannot_become_linked_coverage() -> Result<(), &'static str> {
+fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
     let root = super::attribute_repository("saved-rust-inventory");
     let identity = archkeel_collect::Identity {
         root: root.to_str().unwrap(),
@@ -57,14 +57,7 @@ fn a_saved_rust_inventory_cannot_become_linked_coverage() -> Result<(), &'static
         ..Default::default()
     });
     let live = archkeel_store::ingest_typed(reply).unwrap();
-    let saved =
-        archkeel_store::ingest_reply(&archkeel_store::save_reply(&live).unwrap(), 1 << 26).unwrap();
     assert!(live.linked());
-    assert!(!saved.linked());
-    assert_eq!(
-        saved.reply().facts.written_sites,
-        live.reply().facts.written_sites
-    );
     let standard =
         archkeel_store::standard_library(&live.reply().facts.validation.standard_library)
             .into_iter()
@@ -76,29 +69,14 @@ fn a_saved_rust_inventory_cannot_become_linked_coverage() -> Result<(), &'static
         standard,
     )
     .with_producer(archkeel_model::Producer::Trusted);
-    let live_graph = archkeel_model::Graph::derive(&live, settings.clone()).unwrap();
-    let saved_graph = archkeel_model::Graph::derive(&saved, settings).unwrap();
+    let live_graph = archkeel_model::Graph::derive(&live, settings).unwrap();
     assert!(live_graph.written_doors().unwrap().complete());
-    assert!(saved_graph.written_doors().is_none());
-    let contract = std::fs::read(root.join("architecture-contract.json")).unwrap();
-    let archkeel_contract::ParsedContract::Complete(contract) =
-        archkeel_contract::parse(&contract).unwrap()
-    else {
-        return Err("complete contract");
-    };
-    let model = archkeel_model::Model::of(&contract, saved_graph, None).unwrap();
-    let outcomes = archkeel_eval::evaluate(&model, None);
-    let rule = outcomes
-        .iter()
-        .find(|row| row.rule() == "NO-HIDDEN")
-        .unwrap();
-    assert_eq!(rule.decision().verdict(), &archkeel_eval::Verdict::Unknown);
     Ok(())
 }
 
 #[test]
 #[ignore = "requires retained compiler receipts and the pinned Rust toolchain"]
-fn real_compiler_inventory_is_saved_without_verdict_authority() -> Result<(), &'static str> {
+fn real_compiler_inventory_is_complete_for_a_linked_reply() -> Result<(), &'static str> {
     use archkeel_facts::envelope::Dirty;
     use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
     use archkeel_facts::type_reach::{
@@ -185,10 +163,10 @@ fn real_compiler_inventory_is_saved_without_verdict_authority() -> Result<(), &'
         },
         resolver: RustSettings {},
     };
-    check_saved_compiler_inventory(&request, &receipts)
+    check_linked_compiler_inventory(&request, &receipts)
 }
 
-fn check_saved_compiler_inventory(
+fn check_linked_compiler_inventory(
     request: &archkeel_facts::request::RustRequest,
     receipts: &archkeel_facts::type_reach::CompilerReceipts,
 ) -> Result<(), &'static str> {
@@ -231,47 +209,7 @@ fn check_saved_compiler_inventory(
         .iter()
         .any(|config| !config.sites.is_empty()));
     let live = archkeel_store::ingest_typed(reply).unwrap();
-    let saved =
-        archkeel_store::ingest_reply(&archkeel_store::save_reply(&live).unwrap(), 1 << 26).unwrap();
-    assert_eq!(
-        live.reply().facts.written_sites,
-        saved.reply().facts.written_sites
-    );
-    assert!(!saved.linked());
-    saved_inventory_cannot_decide(&saved)
-}
-
-fn saved_inventory_cannot_decide(saved: &Ingested) -> Result<(), &'static str> {
-    use archkeel_facts::envelope::Profile;
-    let contract = serde_json::json!({"schema_version":"2.1.0", "components":[],
-        "rules":[{"id":"NO-EDGE", "kind":"forbidden_dependency", "source":"app.app.caller",
-        "target":"app.app.base", "include_type_checking":true, "rationale":"Check the door.",
-        "provenance":["test"], "decided_by":"architect"}]});
-    let archkeel_contract::ParsedContract::Complete(contract) =
-        archkeel_contract::parse(contract.to_string().as_bytes()).unwrap()
-    else {
-        return Err("contract");
-    };
-    let settings = archkeel_model::Settings::new(
-        "app".to_owned(),
-        Profile::Rust.as_str().to_owned(),
-        archkeel_store::standard_library(Profile::Rust.as_str())
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-    )
-    .with_producer(archkeel_model::Producer::Trusted);
-    let model = archkeel_model::Model::derive(&contract, saved, settings).unwrap();
-    let outcomes = archkeel_eval::evaluate(&model, None);
-    assert_eq!(
-        outcomes
-            .iter()
-            .find(|row| row.rule() == "NO-EDGE")
-            .unwrap()
-            .decision()
-            .verdict(),
-        &archkeel_eval::Verdict::Unknown
-    );
+    assert!(live.linked());
     Ok(())
 }
 

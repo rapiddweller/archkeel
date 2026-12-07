@@ -51,6 +51,11 @@ pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
 
 fn equal(request: &[u8]) {
     let binary = public_reply(request);
+    // The bytes of the real writer, read by the real store reader: Facts 15, with no compiler facts.
+    assert_eq!(
+        binary.reply().protocol_version,
+        archkeel_facts::envelope::ProtocolVersion::V15
+    );
     let linked = run::collect(Profile::Rust, request).unwrap();
     // Linked-only route and scope states have no archive witness; all other facts remain equal.
     let mut stated = linked.reply().clone();
@@ -84,66 +89,10 @@ fn the_rust_fixtures_use_the_same_validated_facts_and_request() {
     }
 }
 
+/// A decoded reply is an observation without live authority, and it carries no written-site
+/// inventory: only a collector in this process states one (AD-3429).
 #[test]
-fn a_saved_rust_reply_keeps_its_written_inventory_without_live_authority() {
-    let root = repository();
-    let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
-    let live = &scanned.reply;
-    assert!(live.linked());
-    let written = live.reply().facts.written_sites.as_ref().unwrap();
-    assert!(!written.complete);
-
-    let bytes = archkeel_store::save_reply(live).unwrap();
-    let saved = archkeel_store::ingest_reply(&bytes, 1 << 26).unwrap();
-    assert!(!saved.linked());
-    assert_eq!(saved.reply().facts.written_sites.as_ref(), Some(written));
-    assert_eq!(
-        saved.reply().facts.scope_premise,
-        live.reply().facts.scope_premise
-    );
-    assert_eq!(
-        saved.reply().protocol_version,
-        archkeel_facts::envelope::ProtocolVersion::V14
-    );
-}
-
-#[test]
-fn reads_a_version_12_archive_written_by_the_previous_tool() {
-    use archkeel_facts::envelope::ProtocolVersion;
-    use archkeel_facts::vocab::Status;
-    use archkeel_facts::{CommonData, Section};
-
-    // The Rust collector and Store writer at ec7c2c372 captured functions, methods, and calls.
-    let bytes = include_bytes!("../tests/fixtures/rust-v12.zlib");
-    let saved = archkeel_store::ingest_reply(bytes, 1 << 26).unwrap();
-    assert!(!saved.linked());
-    let reply = saved.reply();
-    assert_eq!(reply.protocol_version, ProtocolVersion::V12);
-    run::check(&reply.facts).unwrap();
-    assert!(reply.facts.written_sites.is_some());
-    assert!(reply.facts.scope_premise.is_some());
-    let calls = reply
-        .facts
-        .sections
-        .iter()
-        .find_map(|section| match section {
-            Section::Calls(rows) => Some(rows),
-            _ => None,
-        })
-        .unwrap();
-    assert_eq!(calls.len(), 4);
-    assert!(calls
-        .iter()
-        .any(|row| row.data.data().status == Status::Resolved));
-    assert!(calls
-        .iter()
-        .all(|row| row.data.data().written_target.is_none()));
-}
-
-#[test]
-fn rust_archive_reads_current_replies_and_rejects_a_damaged_inventory() {
-    use std::io::Read;
-
+fn a_decoded_reply_is_unlinked_and_cannot_carry_written_sites() {
     let root = repository();
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let live = &scanned.reply;
@@ -152,49 +101,29 @@ fn rust_archive_reads_current_replies_and_rejects_a_damaged_inventory() {
         serde_json::to_writer(&mut encoder, value).unwrap();
         encoder.finish().unwrap()
     };
-    let legacy = serde_json::to_value(live.reply()).unwrap();
-    let old = archkeel_store::ingest_reply(&compressed(&legacy), 1 << 26).unwrap();
-    assert!(!old.linked());
-    assert!(old.reply().facts.written_sites.is_none());
-
-    let saved = archkeel_store::save_reply(live).unwrap();
-    let mut json = String::new();
-    flate2::read::ZlibDecoder::new(saved.as_slice())
-        .read_to_string(&mut json)
-        .unwrap();
-    let mut damaged: Value = serde_json::from_str(&json).unwrap();
-    let mut missing = damaged.clone();
-    missing["facts"]
+    let mut bare = serde_json::to_value(live.reply()).unwrap();
+    bare["facts"]
         .as_object_mut()
         .unwrap()
         .remove("written_sites");
-    missing["facts"]
+    bare["facts"]
         .as_object_mut()
         .unwrap()
         .remove("scope_premise");
-    let missing = archkeel_store::ingest_reply(&compressed(&missing), 1 << 26).unwrap();
-    assert!(!missing.linked());
-    assert!(missing.reply().facts.written_sites.is_none());
-    assert!(missing.reply().facts.scope_premise.is_none());
-    let mut bad_scope = damaged.clone();
+    let decoded = archkeel_store::ingest_reply(&compressed(&bare), 1 << 26).unwrap();
+    assert!(!decoded.linked());
+    assert!(decoded.reply().facts.written_sites.is_none());
+    let mut carrying = bare.clone();
+    carrying["facts"]["written_sites"] =
+        serde_json::to_value(live.reply().facts.written_sites.as_ref().unwrap()).unwrap();
+    assert!(archkeel_store::ingest_reply(&compressed(&carrying), 1 << 26).is_err());
+    let mut bad_scope = bare;
     bad_scope["facts"]["scope_premise"] = serde_json::json!(42);
     assert!(archkeel_store::ingest_reply(&compressed(&bad_scope), 1 << 26).is_err());
-    damaged["facts"]["written_sites"] = serde_json::json!({
-        "complete": true,
-        "configurations": [{"name": "default", "bindings": [], "sites": [{"source": 42}]}]
-    });
-    assert!(archkeel_store::ingest_reply(&compressed(&damaged), 1 << 26).is_err());
-    damaged["protocol_version"] = serde_json::json!("11.0.0");
-    damaged["facts"]["written_sites"] =
-        serde_json::to_value(live.reply().facts.written_sites.as_ref().unwrap()).unwrap();
-    assert!(archkeel_store::ingest_reply(&compressed(&damaged), 1 << 26).is_err());
-    let mut old_extra = legacy;
-    old_extra["facts"]["written_sites"] = Value::Null;
-    assert!(archkeel_store::ingest_reply(&compressed(&old_extra), 1 << 26).is_err());
 }
 
 #[test]
-fn written_sites_must_cite_existing_evidence_in_both_store_doors() {
+fn written_sites_must_cite_existing_evidence() {
     let root = repository();
     let scanned = scan(&identity(root.to_str().unwrap()), 1 << 26).unwrap();
     let mut reply = scanned.reply.reply().clone();
@@ -218,26 +147,10 @@ fn written_sites_must_cite_existing_evidence_in_both_store_doors() {
         ..Default::default()
     });
     let valid = archkeel_store::ingest_typed(reply.clone()).unwrap();
-    let saved = archkeel_store::ingest_reply(&archkeel_store::save_reply(&valid).unwrap(), 1 << 26)
-        .unwrap();
-    assert!(!saved.linked());
-    assert!(!saved.reply().facts.written_sites.as_ref().unwrap().complete);
-    assert_eq!(
-        saved.reply().facts.written_sites,
-        valid.reply().facts.written_sites
-    );
+    assert!(!valid.reply().facts.written_sites.as_ref().unwrap().complete);
     reply.facts.written_sites.as_mut().unwrap().configurations[0].sites[0].evidence =
         "EVD-not-present".to_owned();
-    let archived = serde_json::to_value(archkeel_facts::envelope::SavedReply::new(&reply)).unwrap();
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    serde_json::to_writer(&mut encoder, &archived).unwrap();
     let expected = "dangling source evidence reference: EVD-not-present";
-    assert_eq!(
-        archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 26)
-            .err()
-            .as_deref(),
-        Some(expected)
-    );
     assert_eq!(
         archkeel_store::ingest_typed(reply).err().as_deref(),
         Some(expected)
