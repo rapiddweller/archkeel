@@ -204,6 +204,60 @@ impl Settings {
         Settings { producer, ..self }
     }
 
+    /// The settings of a joined system of parts of one profile: the namespaces and the scan roots of ALL parts (a part
+    /// without roots leaves the joined run without roots); the producer is trusted only when every part is.
+    pub(crate) fn joined(parts: &[&Settings]) -> Option<Settings> {
+        let first = parts.first()?;
+        let mut namespaces: Vec<String> = Vec::new();
+        let mut standard_library: Vec<String> = Vec::new();
+        for part in parts {
+            let new: Vec<String> = part
+                .namespaces
+                .iter()
+                .filter(|namespace| !namespaces.contains(*namespace))
+                .cloned()
+                .collect();
+            namespaces.extend(new);
+            let new: Vec<String> = part
+                .standard_library
+                .iter()
+                .filter(|name| !standard_library.contains(*name))
+                .cloned()
+                .collect();
+            standard_library.extend(new);
+        }
+        let roots = parts
+            .iter()
+            .map(|part| part.roots.as_ref())
+            .collect::<Option<Vec<_>>>()
+            .map(|all| {
+                let mut roots: Vec<String> = Vec::new();
+                for root in all.into_iter().flatten() {
+                    let seen = roots.contains(root);
+                    roots.extend((!seen).then(|| root.clone()));
+                }
+                roots
+            });
+        let producer = if parts.iter().all(|part| part.producer == Producer::Trusted) {
+            Producer::Trusted
+        } else {
+            Producer::External
+        };
+        Some(Settings {
+            namespaces,
+            standard_library,
+            roots,
+            producer,
+            door_rules: parts.iter().all(|part| part.door_rules),
+            ..(*first).clone()
+        })
+    }
+
+    /// The profile that the shell read.
+    pub fn profile_name(&self) -> &str {
+        &self.profile
+    }
+
     /// The settings of a joined system: the namespaces of ALL its parts.
     #[must_use]
     pub fn with_namespaces(mut self, namespaces: Vec<String>) -> Self {

@@ -29,6 +29,7 @@ use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::topology::{self, Measure};
 
+pub(crate) mod join;
 mod written;
 
 pub use written::DoorInventory;

@@ -69,3 +69,14 @@ fn an_import_into_its_own_part_is_not_changed() {
     re_resolve(&modules, &mut imports).unwrap();
     assert_eq!(imports[0][0].resolved, Resolved::External("a.y".to_owned()));
 }
+
+#[test]
+fn the_joined_runtime_is_the_worst_of_the_parts() {
+    use crate::graph::join::worst_runtime;
+    use crate::observed::Runtime::{Mismatch, Satisfied, Unread};
+    assert_eq!(worst_runtime(Satisfied, Satisfied), Satisfied);
+    assert_eq!(worst_runtime(Satisfied, Unread), Unread);
+    assert_eq!(worst_runtime(Unread, Satisfied), Unread);
+    assert_eq!(worst_runtime(Unread, Mismatch), Mismatch);
+    assert_eq!(worst_runtime(Mismatch, Satisfied), Mismatch);
+}

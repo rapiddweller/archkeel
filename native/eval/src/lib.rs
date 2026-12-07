@@ -444,6 +444,10 @@ mod directory_tree_tests;
 #[cfg(test)]
 #[path = "namespace_tests.rs"]
 mod namespace_tests;
+
+#[cfg(test)]
+#[path = "join_tests.rs"]
+mod join_tests;
 #[cfg(test)]
 #[path = "rule_kind_tests.rs"]
 mod rule_kind_tests;
