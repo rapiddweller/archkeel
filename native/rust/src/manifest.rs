@@ -95,14 +95,6 @@ pub(crate) struct Target {
     pub path: String,
 }
 
-/// The `path` of one path dependency, as written.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct DependencyPath {
-    pub path: String,
-    /// The workspace manifest wrote it, so the path is relative to that manifest.
-    pub inherited: bool,
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct Manifest {
     pub package: String,
@@ -117,9 +109,6 @@ pub(crate) struct Manifest {
     pub build: Option<Option<String>>,
     /// The name that source writes, and the package it stands for.
     pub dependencies: BTreeMap<String, String>,
-    /// The `path` of each path dependency by the name that source writes, and the manifest that
-    /// wrote it: the workspace entry for an inherited dependency. Registry and git entries have none.
-    pub dependency_paths: BTreeMap<String, DependencyPath>,
     /// Each declared dependency, in the order of the sections and of the names.
     pub declared: Vec<Declared>,
     /// The packages that only a registry or git entry names. Cargo fetches them from elsewhere,
@@ -178,7 +167,6 @@ pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
         .filter(|name| *name != package && *name != ident(&package))
         .map(str::to_owned);
     let mut dependencies = BTreeMap::new();
-    let mut dependency_paths = BTreeMap::new();
     let mut declared = Vec::new();
     let mut unknown = unknown_tables(table);
     let (mut local, mut remote) = (BTreeSet::new(), BTreeSet::new());
@@ -200,9 +188,6 @@ pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
             }
         };
         dependencies.insert(ident(name), package.clone());
-        if let Some(found) = dependency_path(value, workspace.get(name)) {
-            dependency_paths.insert(ident(name), found);
-        }
         declared.push(Declared {
             key: name.clone(),
             package,
@@ -222,7 +207,6 @@ pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
         build: build(table),
         package,
         dependencies,
-        dependency_paths,
         declared,
         remote: remote.difference(&local).cloned().collect(),
         unknown,
@@ -358,27 +342,6 @@ fn locality(value: &Value, inherited: Option<&Value>) -> Locality {
         Some(_) => Locality::Remote,
         None => Locality::Missing,
     }
-}
-
-/// The `path` that a dependency names: its own, or the one of `[workspace.dependencies]` when the
-/// entry says `workspace = true`.
-fn dependency_path(value: &Value, inherited: Option<&Value>) -> Option<DependencyPath> {
-    let entry = value.table()?;
-    if let Some(path) = entry.get("path").and_then(Value::text) {
-        return Some(DependencyPath {
-            path: path.to_owned(),
-            inherited: false,
-        });
-    }
-    let shared = entry
-        .contains_key("workspace")
-        .then_some(inherited)
-        .flatten()?
-        .table()?;
-    Some(DependencyPath {
-        path: shared.get("path").and_then(Value::text)?.to_owned(),
-        inherited: true,
-    })
 }
 
 /// The package behind a dependency name: `package = "x"` renames it, and `workspace = true`

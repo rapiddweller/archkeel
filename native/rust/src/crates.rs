@@ -50,8 +50,6 @@ pub(crate) struct Crate {
     pub ident: String,
     /// The directory of the manifest, relative to the snapshot.
     pub dir: String,
-    /// The directory of the workspace manifest above, when there is one.
-    pub workspace_dir: Option<String>,
     pub manifest: Manifest,
     /// The text of `Cargo.toml`, read once, and the line of each dependency in it.
     pub text: String,
@@ -231,13 +229,7 @@ impl Workspace {
             above.as_ref().map(|p| (p.dir.as_str(), &p.table)),
             &read,
         );
-        let before = self.crates.len();
         self.add(dir, read, registry, &parsed.text, files, namespace);
-        if self.crates.len() > before {
-            if let Some(added) = self.crates.last_mut() {
-                added.workspace_dir = above.as_ref().map(|above| above.dir.clone());
-            }
-        }
     }
 
     fn add(
@@ -321,7 +313,6 @@ impl Workspace {
             primary,
             library: has_lib,
             registry,
-            workspace_dir: None,
         });
     }
 
