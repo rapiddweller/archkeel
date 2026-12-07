@@ -51,7 +51,7 @@ def pickle_declaration() -> dict[str, Any]:
 def run(
     root: Path, files: dict[str, str], declared: list[dict[str, Any]], binary: Path
 ) -> dict[str, Any]:
-    return scanned(binary, root, files, declared, version=VERSION)
+    return scanned(binary, root, files, declared)
 
 
 def imports_secret(root: Path) -> bool:
