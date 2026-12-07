@@ -83,8 +83,13 @@ if (parsed.errors.length) finish(0);
 // The digest of a measured input is taken from the bytes that the compiler parsed, in the same
 // read: a file that changes after the read cannot give new bytes with an old text (AD-3420).
 const digests = new Map();
+// The decoding of `ts.sys.readFile`: a UTF-16 byte-order mark in either order, else UTF-8.
 const decode = (buffer) => {
   if (buffer[0] === 0xff && buffer[1] === 0xfe) return buffer.toString("utf16le").replace(/^\ufeff/, "");
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) {
+    const swapped = Buffer.from(buffer.subarray(0, buffer.length - (buffer.length % 2))).swap16();
+    return swapped.toString("utf16le").replace(/^\ufeff/, "");
+  }
   return buffer.toString("utf8").replace(/^\ufeff/, "");
 };
 const host = ts.createCompilerHost({ ...parsed.options, noEmit: true });

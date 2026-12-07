@@ -101,3 +101,5 @@ with the gap `typescript_not_found`, because the key could not see it change. (6
 `tsconfig_unreadable` and the provider reports no run. Limits: the tsconfig and the files that it `extends` are not
 digested inputs of the snapshot (the digest of the tsconfig is evidence only); the default name `tsconfig.json` stands in
 `native/collect/src/config.rs` and in `core_explorer_identity.py`.
+The input read of the compiler host decodes as `ts.sys.readFile` does: a UTF-16 byte-order mark in either order, else UTF-8.
+The digest is always that of the raw bytes.

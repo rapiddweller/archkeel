@@ -35,7 +35,7 @@ TSCONFIG = json.dumps(
 
 def provide(
     project: Path,
-    files: dict[str, str],
+    files: dict[str, str | bytes],
     *,
     toolchain: bool = True,
     tsconfig: str | None = TSCONFIG,
@@ -47,7 +47,9 @@ def provide(
         (project / "tsconfig.json").write_text(tsconfig, encoding="utf-8")
     for name, text in files.items():
         (project / "src" / name).parent.mkdir(parents=True, exist_ok=True)
-        (project / "src" / name).write_bytes(text.encode("utf-8"))
+        (project / "src" / name).write_bytes(
+            text if isinstance(text, bytes) else text.encode("utf-8")
+        )
     # The compiler of a project stands in its `node_modules`: the tests link the one of the repo.
     modules = project / "node_modules"
     if toolchain and not modules.exists():
@@ -264,3 +266,22 @@ def test_a_compiler_that_only_a_global_folder_holds_is_not_the_compiler_of_the_p
     )
     assert [gap["cause"] for gap in document["gaps"]] == ["typescript_not_found"]
     assert document["symbols"] == []
+
+
+def test_a_utf_16_file_is_read_as_the_compiler_reads_it_and_digested_as_bytes(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+
+    source = "export function f(x: string): string { return x; }\n"
+    for name, bom, codec in (
+        ("be.ts", b"\xfe\xff", "utf-16-be"),
+        ("le.ts", b"\xff\xfe", "utf-16-le"),
+    ):
+        raw = bom + source.encode(codec)
+        document = (
+            provide(tmp_path / codec, {name: raw}) if (tmp_path / codec).mkdir() is None else {}
+        )
+        assert "f" in {record["name"] for record in document["symbols"]}, codec
+        (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == f"src/{name}"]
+        assert digest == hashlib.sha256(raw).hexdigest(), codec
