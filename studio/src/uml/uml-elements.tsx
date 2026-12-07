@@ -4,7 +4,7 @@ import type { Route } from "./placement.js";
 import { CardActions } from "./board-actions.js";
 import { EntityCard } from "./EntityCard.js";
 import type { Rectangle } from "./uml-geometry.js";
-import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
+import { cardName, memberLines, type UmlCard, type UmlLine } from "./uml-layout.js";
 
 export type BoardNode = Node<{ card: UmlCard }, "umlCard">;
 export type BoardEdge = Edge<{
@@ -77,6 +77,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     return <div className="ak-uml-data-type" role="group" aria-label={`${name}, ${card.dataType.kind}`}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <span>«{card.dataType.kind}»</span><strong>{name}</strong><small>{card.dataType.qualifiedName}</small>
+      {memberLines(card.dataType).map(line => <code key={line} className="ak-uml-member">{line}</code>)}
     </div>;
   }
   const { item } = card;

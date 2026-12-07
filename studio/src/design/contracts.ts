@@ -40,6 +40,10 @@ export interface DesignOperation {
   visibility: string | null;
   parameters: readonly DesignParameter[];
   returns: string | null;
+  /** The named errors of the operation. Absent: the source states none (marker 5). */
+  errors?: readonly string[];
+  /** `true` when the reply comes later. Absent: not stated. */
+  async?: boolean;
 }
 
 // A data type that a declared operation references.
@@ -50,6 +54,16 @@ export interface DesignDataType {
   qualifiedName: string;
   /** The operations that reference this type, by operation id. */
   referencedBy: readonly string[];
+  /** The fields of a record, as declared. Absent: not stated. */
+  fields?: readonly DesignField[];
+  /** The values of an enumeration, as declared. A value that carries fields shows them in the name. */
+  values?: readonly string[];
+}
+
+export interface DesignField {
+  name: string;
+  type: string;
+  omittable: boolean;
 }
 
 // How a consumer reaches an interface. `calls` is a declared UML relationship to an operation.
@@ -71,7 +85,13 @@ export interface DesignInterface {
   dataTypes: readonly DesignDataType[];
   /** True when the contract marks the interface as planned: a modelling proposal, not an observed fact. */
   proposal: boolean;
+  /** Where the record comes from. A drawing that mixes origins marks each one. */
+  origin?: DesignOrigin;
 }
+
+// The origin of a drawn record. `declared`: written in the contract. `proposed`: only in the Init sidecar, never
+// authorized. `observed`: measured in the source. `verified`: a verdict of Eval covers it.
+export type DesignOrigin = "declared" | "proposed" | "observed" | "verified";
 
 // What the published records say about the interfaces of a scope. An empty list alone cannot tell
 // "none exist" from "not loaded", "not published" or "some records were skipped", so each case has a state.

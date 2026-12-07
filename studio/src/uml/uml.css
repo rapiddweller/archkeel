@@ -299,3 +299,5 @@
 }
 .ak-uml-stage .react-flow__controls button:hover { color: var(--uml-amber); }
 .ak-uml-stage .react-flow__controls button svg { fill: currentColor; }
+
+.ak-uml-data-type .ak-uml-member { display: block; font-size: 11px; text-align: left; white-space: nowrap; }

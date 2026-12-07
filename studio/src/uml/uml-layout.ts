@@ -186,10 +186,19 @@ const interfaceLayering = {
   "elk.spacing.nodeNode": "26",
 };
 
-export function signatureLine({ name, parameters, returns }: DesignOperation) {
+export function signatureLine({ name, parameters, returns, errors, async }: DesignOperation) {
   const args = parameters.map(parameter => parameter.type == null ? parameter.name
     : `${parameter.name}: ${parameter.type}`).join(", ");
-  return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}`;
+  const raises = errors?.length ? ` throws ${errors.join(", ")}` : "";
+  return `+ ${name}(${args})${returns == null ? "" : `: ${returns}`}${raises}${async ? " «async»" : ""}`;
+}
+
+// The member lines of a data type card: the fields of a record or the values of an enumeration, as declared.
+export function memberLines(type: { fields?: readonly { name: string; type: string; omittable: boolean }[]; values?: readonly string[] }) {
+  return [
+    ...(type.fields ?? []).map(field => `${field.name}${field.omittable ? "?" : ""}: ${field.type}`),
+    ...(type.values ?? []),
+  ];
 }
 
 export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
@@ -267,7 +276,9 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     const typeCards = definition.dataTypes.map(dataType => {
       const key = id("type", dataType.id);
       cards.set(key, { id: key, kind: "type", dataType });
-      return { id: key, width: Math.max(193, dataType.qualifiedName.length * 7 + 24), height: 76 };
+      const lines = memberLines(dataType);
+      const widest = Math.max(dataType.qualifiedName.length, ...lines.map(line => line.length));
+      return { id: key, width: Math.max(193, widest * 7 + 24), height: 76 + lines.length * 18 };
     });
     const detail = id("detail");
     lines.push({ id: detail, kind: "classifier-link", source: row, target: classifier, joint, label: "" });
