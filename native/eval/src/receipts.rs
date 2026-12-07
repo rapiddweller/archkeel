@@ -9,12 +9,16 @@ use archkeel_contract::{CycleLevel, Lifecycle, NoComponentCycles, Rule, RuleKind
 use archkeel_model::{claims, in_scope, Cause, Model, Part, Reason, Roots};
 
 /// True when the contract has a planned component.
-fn planned(model: &Model) -> bool {
+/// The one hold of a planned component, for every receipt: a planned component claims nothing, so no scan
+/// check can show that its domain was read. The cycle receipts and, through `ownership`, the receipts of
+/// `complete_requires` and `interface_boundary` all take it from here.
+fn planned_hold(model: &Model) -> Option<Reason> {
     model
         .contract()
         .components()
         .iter()
         .any(|component| component.lifecycle() == &Some(Lifecycle::Planned))
+        .then(|| Cause::Receipt("the contract has a planned component").into())
 }
 
 /// The receipt of a `no_component_cycles` rule. A rule that selects no owned module has none.
@@ -96,9 +100,7 @@ pub(crate) fn cycle(
             }));
         }
     }
-    if planned(model) {
-        holds.push(Cause::Receipt("the contract has a planned component").into());
-    }
+    holds.extend(planned_hold(model));
     holds
 }
 
@@ -149,8 +151,8 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
     match component.path().as_deref() {
         Some(directory) => roots.covers_directory(directory),
         // No directory: a flat component. The parser refuses a flat component with no claim unless it is
-        // planned, and a planned component withholds these receipts by its own hold; so `covers` has a claim
-        // to check here. A marker-6 component always has a directory (tests in `directory_tree_tests`).
+        // planned; `planned_hold` withholds every receipt that reads this check (cycle, requires, interface),
+        // so an unplanned pathless component always has a claim here. A marker-6 component has a directory.
         None => true,
     }
 }
@@ -206,9 +208,7 @@ pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
     if modules.is_empty() {
         holds.push(Reason::NoSubjects);
     }
-    if planned(model) {
-        holds.push(Cause::Receipt("the contract has a planned component").into());
-    }
+    holds.extend(planned_hold(model));
     if modules.iter().any(|(id, _)| model.owner(*id).is_none()) {
         holds.push(Cause::Receipt("a module has not exactly one owner").into());
     }

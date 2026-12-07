@@ -83,6 +83,35 @@ fn a_planned_component_withholds_the_cycle_receipts_and_the_receipt_of_requires(
     assert_eq!(reason(&found, "MODULE-CYCLES"), receipt(PLANNED));
 }
 
+/// Review of #2507: a planned flat component claims nothing, so the combined claims of the other components
+/// cover the scan. Every receipt must still hold: the interface receipt too, never PASS.
+#[test]
+fn a_planned_claimless_component_withholds_the_interface_receipt_too() {
+    let planned = |contract: &mut Value| {
+        contract["schema_version"] = json!("2.4.0");
+        let mut component = contract["components"][3].clone();
+        component["id"] = json!("COMP-PLAN");
+        component["label"] = json!("plan");
+        component["packages"] = json!([]);
+        component["public"] = json!([]);
+        component["lifecycle"] = json!("planned");
+        contract["components"]
+            .as_array_mut()
+            .expect("components")
+            .push(component);
+        contract["rules"].as_array_mut().expect("rules").push(json!({
+            "id": "INTERFACE-BOUNDARY", "kind": "interface_boundary", "rationale": "Meet only at declared names.",
+            "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"
+        }));
+    };
+    let found = run(planned, unchanged, rooted()).unwrap_or_else(failed);
+    let word = found
+        .0
+        .get("INTERFACE-BOUNDARY")
+        .map(|(word, _)| word.as_str());
+    assert_ne!(word, Some("PASS"), "{:?}", found.0);
+}
+
 #[test]
 fn an_unowned_module_withholds_the_receipt_of_requires() {
     // presentation claims `main` too: the module has two owners.
