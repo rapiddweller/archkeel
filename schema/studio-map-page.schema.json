@@ -145,6 +145,12 @@
     },
     "declared_uml": {
       "$ref": "#/definitions/DeclaredUml"
+    },
+    "declared_hold": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DeclaredHold"
+      }
     }
   },
   "definitions": {
@@ -679,6 +685,14 @@
               },
               "evidence_id": {
                 "type": "string"
+              },
+              "end_line": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }
@@ -1064,7 +1078,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "additionalProperties": false,
+            "additionalProperties": true,
             "required": [
               "id",
               "kind",
@@ -1185,15 +1199,25 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "language": {
+                "type": "string"
+              },
+              "responsibilities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
-            }
+            },
+            "description": "Open: the projection is the contract's own record, and the contract grammar allows more keys than these (for example modifiers, evidence_ids, expression, through). Only the keys that Studio reads are typed."
           }
         },
         "relationships": {
           "type": "array",
           "items": {
             "type": "object",
-            "additionalProperties": false,
+            "additionalProperties": true,
             "required": [
               "id",
               "kind",
@@ -1221,6 +1245,49 @@
                   "type": "string"
                 }
               }
+            },
+            "description": "Open: the projection is the contract's own record, and the contract grammar allows more keys than these (for example modifiers, evidence_ids, expression, through). Only the keys that Studio reads are typed."
+          }
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scope_id",
+              "mode",
+              "rationale",
+              "provenance"
+            ],
+            "properties": {
+              "scope_id": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "rationale": {
+                "type": "string"
+              },
+              "provenance": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "entity_kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "relationship_kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -1241,6 +1308,31 @@
         "runtime_observed",
         "unknown"
       ]
+    },
+    "DeclaredHold": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A marker-6 declaration that this build reads but cannot check yet (AD-3405). A verdict must not rest on it.",
+      "required": [
+        "capability",
+        "component",
+        "field",
+        "item"
+      ],
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "component": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        }
+      }
     }
   }
 }

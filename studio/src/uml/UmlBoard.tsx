@@ -282,6 +282,12 @@ export function UmlBoard(props: DesignBoardProps) {
       : <p role="alert">The diagram layout failed.</p>}
     {view === "interface" && interfaceNotice(interfaces) !== null &&
       <p className="ak-uml-count" role="status" data-interface-state={interfaces.state}>{interfaceNotice(interfaces)}</p>}
+    {props.scope.holds.length > 0 && <details className="ak-uml-count" data-holds={props.scope.holds.length}>
+      <summary>{props.scope.holds.length} declared {props.scope.holds.length === 1 ? "item is" : "items are"} held, not checked</summary>
+      <ul>{props.scope.holds.map(hold => <li key={[hold.capability, hold.component, hold.item, hold.field].join("|")}>
+        {hold.component} · {hold.item} ({hold.field}): held until {hold.capability}
+      </li>)}</ul>
+    </details>}
     {drawing.dropped > 0 && <p className="ak-uml-count" role="status">
       {named
         ? `${drawing.dropped} interface ${drawing.dropped === 1 ? "participant has" : "participants have"} no component card.`

@@ -76,7 +76,7 @@ export function useDesignData(input: {
   const published = useMemo(() => {
     if (!projection || !result) return null;
     if (!contracts) return { scope: projection.scope, skipped: noSkipped };
-    const scope = { ...projection.scope, contracts };
+    const scope = { ...projection.scope, contracts, holds: result.response.declared_hold ?? [] };
     const { interfaces, skipped } = interfacesForScope(scope, result.response.declared_uml, components);
     return { scope: { ...scope, interfaces }, skipped };
   }, [projection, result, contracts, components]);

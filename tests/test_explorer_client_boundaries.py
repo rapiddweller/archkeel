@@ -19,6 +19,7 @@ import {
   fetchAggregate, fetchArtifact, fetchChildren, fetchMapPage, fetchRules,
   fetchSearch, fetchStories, fetchStory, draftStory,
 } from "./src/archkeel/cli/assets/studio-api.js";
+import { fetchContractNode } from "./src/archkeel/cli/assets/app/contract-overview.js";
 
 let body;
 let status = 200;
@@ -40,6 +41,7 @@ const map = {
   snapshot: "snapshot", parent: "system", view: "components", items: [], groups: [],
   scope_chain: [], stubs: [], edges: [], scope_counts: emptyCounts,
   next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+  coverage: null, module_overview: false, module_total: null,
 };
 const legacyOverview = {
   snapshot: "old-snapshot", coverage: { total: {}, parts: [] }, items: [], next_cursor: null,
@@ -111,6 +113,23 @@ await rejects(() => fetchChildren("x", 1), {
   items: [{ ...item, parameters: [{ name: "a", shape: { shape: "invented", text: "str" } }] }],
 });
 
+// A contract node: the marker names the key of its body. No body is invented, and a body under the other key is refused.
+const target = { snapshot: "s", artifact: { kind: "target", contract_revision: "r" } };
+const node = () => fetchContractNode("component:api", "s", "r");
+const five = { ...target, contract_path: "api/.archkeel.json", contract_marker: "archkeel-contract-5", contract_node: { id: "api" } };
+const six = { ...target, contract_path: "api/.archkeel.json", contract_marker: "archkeel-contract-6", contract_document: { id: "api" } };
+assert.deepEqual(await accepts(node, five),
+  { path: "api/.archkeel.json", marker: "archkeel-contract-5", node: { id: "api" } });
+assert.deepEqual(await accepts(node, six),
+  { path: "api/.archkeel.json", marker: "archkeel-contract-6", node: { id: "api" } });
+assert.deepEqual(await accepts(node, target), { path: null, marker: null, node: null });
+assert.deepEqual(await accepts(node, { ...target, contract_path: "x/.archkeel.json", contract_marker: "archkeel-contract-9" }),
+  { path: "x/.archkeel.json", marker: "archkeel-contract-9", node: null });
+await rejects(node, { ...six, contract_node: { id: "api" } });
+await rejects(node, { ...five, contract_marker: "archkeel-contract-6" });
+await rejects(node, { ...six, contract_document: undefined });
+await rejects(node, { ...six, contract_marker: undefined });
+
 const mapPage = () => fetchMapPage("system", "components", null, 2);
 assert.equal((await accepts(mapPage, map)).snapshot, "snapshot");
 assert.equal((await accepts(() => fetchMapPage("system", "components", null, 2), {
@@ -121,6 +140,16 @@ await rejects(() => fetchMapPage("system", "components", null, 200), {
 });
 await rejects(() => fetchMapPage("system", "components", null, 2), { ...map, snapshot: undefined });
 await rejects(mapPage, { ...map, next_cursor: undefined });
+// The generated validator is the one authority for the shape (AD-3419). These replies pass every other check.
+await rejects(mapPage, { ...map, invented_key: 1 });
+await rejects(mapPage, { ...map, module_total: undefined });
+await rejects(mapPage, { ...map, group_total: -1 });
+// What the schema leaves open stays a client check: the TypeShape grammar of a map node.
+const placedItem = { ...item, kind: "function", parent: "system" };
+await rejects(mapPage, { ...map, items: [{ ...placedItem,
+  parameters: [{ name: "a", shape: { shape: "invented", text: "x" } }] }] });
+await rejects(mapPage, { ...map, items: [{ ...placedItem, returns_shape: { shape: "invented", text: "x" } }] });
+await rejects(mapPage, { ...map, scope_counts: { ...emptyCounts, internal: { drawn: 0, underlying: 0 } } });
 const visibility = { kind: "package", basis: "declared", spelling: "pub(crate)" };
 const classifier = {
   ...item, visibility_detail: visibility, class_kind: "enum", enum_members: ["Ready"],
@@ -136,8 +165,8 @@ const shape = {
 };
 const callable = { ...item, kind: "function", returns_shape: shape };
 assert.deepEqual((await accepts(mapPage, {
-  ...map, items: [classifier], total: 1,
-})).items, [classifier]);
+  ...map, items: [{ ...classifier, parent: "system" }], total: 1,
+})).items, [{ ...classifier, parent: "system" }]);
 assert.deepEqual((await accepts(() => fetchChildren("x", 1), {
   ...children, items: [callable],
 })).items, [callable]);
@@ -295,6 +324,10 @@ const identity = {
   parts: [{ part: "core", git_head: "a".repeat(40), dirty: false, source_digest: "b".repeat(64) }],
   contract_digest: "sha256:" + "c".repeat(64), contract_revision: null,
 };
+// An overview with no artifact and with an identity is still the old shape: AD-3418 adds the key.
+assert.deepEqual(await accepts(() => fetchArtifact(), { ...legacyOverview, identity }),
+  { kind: "verification", identity });
+await rejects(() => fetchArtifact(), { ...legacyOverview, identity: { ...identity, git_head: 7 } });
 const withIdentity = { ...legacyOverview, artifact: { kind: "verification" }, identity };
 const identityOf = async (reply) => (await accepts(() => fetchArtifact(), reply)).identity;
 assert.deepEqual(await identityOf(withIdentity), identity);

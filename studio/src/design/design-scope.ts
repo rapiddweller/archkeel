@@ -41,7 +41,7 @@ export function scopeFromPublished(
   return {
     scope: { view, owner, members, context: [...context.values()], dependencies,
       provider: view === "interface" ? owner : null, contracts,
-      interfaces: { state: "not-loaded" } },
+      interfaces: { state: "not-loaded" }, holds: [] },
     dropped,
   };
 }

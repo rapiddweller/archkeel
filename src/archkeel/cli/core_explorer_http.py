@@ -29,6 +29,7 @@ _ROUTES = {
     "/studio-api.js": ("studio-api.js", "text/javascript; charset=utf-8"),
     "/studio-api-source.js": ("studio-api-source.js", "text/javascript; charset=utf-8"),
     "/type-shape.js": ("type-shape.js", "text/javascript; charset=utf-8"),
+    "/map-page-validate.js": ("map-page-validate.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
     "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
     "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),

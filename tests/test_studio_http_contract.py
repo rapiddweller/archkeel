@@ -8,16 +8,23 @@ No spelling of a quote can hide an operation or an import.
 """
 
 import ast
+import json
 import re
+import subprocess
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.request import urlopen
 
 import pytest
 from ts_runner import read_syntax, toolchain_missing
 
 from archkeel.cli import core_explorer_http
+from archkeel.cli.core_explorer_http import _ExplorerServer
 
 ROOT = Path(__file__).resolve().parents[1]
 STUDIO = ROOT / "studio"
+_SCOPE_CLASSES = ("internal", "boundary", "external", "untargeted")
 pytestmark = pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
 
 
@@ -87,7 +94,11 @@ def test_declared_operations_equal_the_shell_operations() -> None:
 
 def test_every_runtime_module_and_external_import_has_a_route(tmp_path: Path) -> None:
     routes = set(core_explorer_http._ROUTES)
-    assert _runtime_imports(tmp_path) == {"/studio-api-source.js", "/type-shape.js"}
+    assert _runtime_imports(tmp_path) == {
+        "/map-page-validate.js",
+        "/studio-api-source.js",
+        "/type-shape.js",
+    }
     assert _runtime_imports(tmp_path) <= routes
     assert _externals() == {"/studio-api.js"}
     assert _externals() <= routes
@@ -150,3 +161,56 @@ def test_a_runtime_import_is_found_and_a_type_import_is_not(tmp_path: Path) -> N
     for name in "cde":
         (src / f"{name}.ts").write_text("export const x = 1;\n", encoding="utf-8")
     assert _runtime_imports(tmp_path, src) == {"/c.js", "/d.js", "/e.js"}
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_the_shell_serves_the_generated_map_validator(tmp_path: Path) -> None:
+    built = ROOT / "src/archkeel/cli/assets/map-page-validate.js"
+    with (
+        _ExplorerServer(tmp_path / "unused.db", ROOT, None, 0) as server,
+        ThreadPoolExecutor() as pool,
+    ):
+        running = pool.submit(server.serve_forever)
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/map-page-validate.js"
+            with urlopen(url, timeout=5) as reply:
+                assert reply.headers["Content-Type"].startswith("text/javascript")
+                served = reply.read()
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+    assert served == built.read_bytes()
+    # The bytes are the validator of the schema: they accept a reply and refuse an extra key.
+    module = tmp_path / "served-validator.mjs"
+    module.write_bytes(served)
+    counts = {key: {"drawn": 0, "underlying": 0, "not_drawn": 0} for key in _SCOPE_CLASSES}
+    reply = {
+        "snapshot": "s", "parent": "system", "view": "components", "items": [], "groups": [],
+        "scope_chain": [], "stubs": [], "edges": [], "scope_counts": counts, "next_cursor": None,
+        "total": 0, "group_total": 0, "stub_total": 0, "edge_total": 0, "scope_complete": True,
+        "coverage": None, "module_overview": False, "module_total": None,
+    }  # fmt: skip
+    (tmp_path / "reply.json").write_text(json.dumps(reply), encoding="utf-8")
+    script = (
+        f'import validate from "{module.as_uri()}";'
+        'import { readFileSync } from "node:fs";'
+        f'const reply = JSON.parse(readFileSync("{tmp_path / "reply.json"}", "utf8"));'
+        "console.log(JSON.stringify([validate(reply), validate({ ...reply, invented: 1 })]));"
+    )
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=False
+    )
+    assert result.stdout.strip() == "[true,false]", result.stderr
+
+
+def test_the_wheel_artifact_list_names_every_built_module() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    artifacts = set(project["tool"]["hatch"]["build"]["artifacts"])
+    forced = set(project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"].values())
+    built = {
+        f"/src/archkeel/cli/assets/{filename}"
+        for filename, _ in core_explorer_http._ROUTES.values()
+        if filename.endswith(".js") and f"archkeel/cli/assets/{filename}" not in forced
+    }
+    assert "/src/archkeel/cli/assets/map-page-validate.js" in built
+    assert built <= artifacts, built - artifacts

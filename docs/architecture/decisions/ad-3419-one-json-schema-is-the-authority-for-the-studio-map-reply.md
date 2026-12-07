@@ -1,16 +1,14 @@
 # AD-3419: One JSON Schema is the authority for the Studio map reply
 
-**Status.** Accepted for the Python side; **half delivered**. First instance: the reply of `GET /api/v1/map`.
-- Delivered by this change: the schema, the Python projection and the Python tests.
-- Not delivered: the Studio side. Until Studio adopts the schema there are TWO authorities for the map reply:
-  this schema and the hand-written Studio types. The decision is met only when the Studio change lands and the
-  hand-written duplicate is deleted. The Studio owner adopts right after this change merges.
-- The Studio files that change: `studio/src/studio-model.ts` (`MapResponse`, `StudioItem`, `StudioEdge`, `MapEdge`,
-  `ScopeCounts`, `ScopeClass`, `RelationOrigin`, `StudioCoverage`, `DeclaredUml` and its entity types: replaced by
-  the generated types), `studio/src/studio-api.ts` (`isMapPage`, `isItem`, `isEdge`, `isMapEdge`, `isCoverage`:
-  replaced by the generated validator; the request-dependent checks stay), `studio/package.json` and
-  `tools/studio_ui.py` (the dev dependencies `ajv` 8 and `json-schema-to-typescript` 16 and the generate step;
-  the generated files are not versioned, AD-3244).
+**Status.** Accepted. First instance: the reply of `GET /api/v1/map`. Python and Studio both adopt the schema.
+- Python: the schema, the projection and the Python tests.
+- Studio: `studio/generate-schema.mjs` (run by `tools/studio_ui.py`) writes the types (`json-schema-to-typescript` 16)
+  and the validator (`ajv` 8 standalone, served as `/map-page-validate.js`). Neither file is versioned (AD-3244).
+  `MapResponse`, `MapEdge`, `RelationOrigin`, `StudioCoverage` and `DeclaredUml` come from the generated types.
+  `isMapPage` calls the generated validator and keeps only the checks that depend on the request.
+- Left open, by point 5: the symbol record is open in the schema. `StudioItem` and `StudioEdge` stay hand-written
+  for their `TypeShape` and vocabulary checks and for the replies that are not the map. They go when the schema closes
+  the symbol record and the other replies get a schema.
 
 **Problem.** Three descriptions of the map reply drift apart: the private Python `TypedDict`s, the TypeScript
 interfaces and guards of Studio, and the real reply. On three real replies of the Studio snapshot, Python sent 7 edge

@@ -1,8 +1,9 @@
 import type {
-  MapEdge, MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioIdentity, StudioItem,
+  MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioIdentity, StudioItem,
 } from "./studio-model.js";
 import type { CheckedStory, StorySummary } from "./story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
+import generatedValidator from "./map-page-validate.js";
 import { errorType, isTypeShape } from "./type-shape.js";
 
 export interface Page<T> {
@@ -31,7 +32,7 @@ export async function fetchArtifact(): Promise<StudioArtifact> {
   if (!isRecord(value)) throw new Error("Invalid overview reply.");
   if (!("artifact" in value)) {
     if (!isLegacyOverview(value)) throw new Error("Invalid overview reply.");
-    return { kind: "verification" };
+    return { kind: "verification", ...(isIdentity(value.identity) ? { identity: value.identity } : {}) };
   }
   const artifact = value.artifact;
   if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
@@ -64,8 +65,10 @@ function isIdentity(value: unknown): value is StudioIdentity {
 }
 
 function isLegacyOverview(value: Record<string, unknown>): boolean {
-  const keys = Object.keys(value);
+  // The overview also publishes `identity` (AD-3418). It is no part of the old four-key shape, and it must be valid.
+  const keys = Object.keys(value).filter(key => key !== "identity");
   return keys.length === 4 && ["snapshot", "coverage", "items", "next_cursor"].every(key => key in value) &&
+    (value.identity === undefined || isIdentity(value.identity)) &&
     typeof value.snapshot === "string" && value.snapshot.length > 0 &&
     (value.coverage === null || isCoverage(value.coverage)) &&
     Array.isArray(value.items) && value.items.every(isItem) &&
@@ -280,15 +283,6 @@ function isItem(value: unknown): value is StudioItem {
   return value.context === undefined || (Array.isArray(value.context) && value.context.every(isItem));
 }
 
-function isMapEdge(value: unknown): value is MapEdge {
-  return isRecord(value) && isEdge(value) &&
-    (value.scope_class === "internal" || value.scope_class === "boundary" ||
-      value.scope_class === "external" || value.scope_class === "untargeted") &&
-    (value.origin === "declared" || value.origin === "observed_static" ||
-      value.origin === "runtime_observed" || value.origin === "unknown") &&
-    typeof value.drawn === "boolean";
-}
-
 function isCoverage(value: unknown): boolean {
   if (!isRecord(value)) return false;
   for (const key of ["observed_only", "truncated", "complete"]) {
@@ -363,36 +357,51 @@ export async function fetchChildren(parent: string, limit: number, cursor?: stri
   };
 }
 
-function isMapPage(value: unknown, parent: string, view: string, cursor: string | null, limit: number): value is MapResponse {
-  if (!isRecord(value) || typeof value.snapshot !== "string" || !value.snapshot ||
-      value.parent !== parent || value.view !== view ||
-      !Array.isArray(value.items) || !value.items.every(isItem) ||
-      !Array.isArray(value.groups) || !value.groups.every(isItem) ||
-      !Array.isArray(value.scope_chain) || !value.scope_chain.every(isItem) ||
-      !Array.isArray(value.stubs) || !value.stubs.every(isItem) ||
-      !Array.isArray(value.edges) || !value.edges.every(isMapEdge) ||
-      value.items.length > limit || value.groups.length > limit || value.stubs.length > limit ||
-      value.edges.length > limit ||
-      (value.total !== null && !isCount(value.total)) ||
-      !isCount(value.group_total) || !isCount(value.stub_total) || !isCount(value.edge_total) ||
-      typeof value.scope_complete !== "boolean" ||
-      value.scope_complete !== (value.next_cursor === null) ||
-      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
-      !isRecord(value.scope_counts) ||
-      (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage)) ||
-      (value.module_overview !== undefined && typeof value.module_overview !== "boolean") ||
-      (value.module_total !== undefined && value.module_total !== null && !isCount(value.module_total)) ||
-      (value.scope_truncated !== undefined && typeof value.scope_truncated !== "boolean")) {
+// The generated validator lists the errors of its last call on itself.
+interface MapPageValidator {
+  (value: unknown): boolean;
+  errors?: { instancePath: string; message?: string; params?: { additionalProperty?: string } }[] | null;
+}
+const validateMapPage: MapPageValidator = generatedValidator;
+
+// What the schema leaves open in a map node and in a map edge (AD-3419). Field types are the schema's; these checks
+// stay with the client: the `TypeShape` grammar, the relation vocabulary and one rule that joins two fields.
+function narrowsMapNode(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { parameters, returns_shape: shape, returns_error_index: errorIndex, context } = value;
+  if (Array.isArray(parameters) && !parameters.every(item => isRecord(item) && (item.shape === undefined || isTypeShape(item.shape)))) {
     return false;
   }
-  const counts = value.scope_counts;
-  if (!["internal", "boundary", "external", "untargeted"].every(key =>
-    isRecord(counts[key]) && isCount(counts[key].drawn) &&
-    isCount(counts[key].underlying) && isCount(counts[key].not_drawn))) return false;
+  if (shape !== undefined && !isTypeShape(shape)) return false;
+  if (errorIndex !== undefined && !errorType(shape, errorIndex)) return false;
+  return !Array.isArray(context) || context.every(narrowsMapNode);
+}
+
+function narrowsMapEdge(value: unknown): boolean {
+  return isRecord(value) && isRelationKind(value.kind) && isResolution(value.resolution) &&
+    (value.provenance === undefined || value.provenance === "observed" ||
+      (value.kind === "interface" && value.resolution === "declared"));
+}
+
+function isMapPage(value: unknown, parent: string, view: string, cursor: string | null, limit: number): value is MapResponse {
+  // The schema states the shape (AD-3419). What follows depends on the request or narrows an open part of the schema.
+  if (!validateMapPage(value) || !isRecord(value)) return false;
+  if (value.parent !== parent || value.view !== view ||
+      !Array.isArray(value.items) || !value.items.every(narrowsMapNode) ||
+      !Array.isArray(value.groups) || !value.groups.every(narrowsMapNode) ||
+      !Array.isArray(value.scope_chain) || !value.scope_chain.every(narrowsMapNode) ||
+      !Array.isArray(value.stubs) || !value.stubs.every(narrowsMapNode) ||
+      !Array.isArray(value.edges) || !value.edges.every(narrowsMapEdge) ||
+      value.items.length > limit || value.groups.length > limit || value.stubs.length > limit ||
+      value.edges.length > limit ||
+      value.scope_complete !== (value.next_cursor === null)) {
+    return false;
+  }
   const next = value.next_cursor;
   const previous = cursor === null ? null : /^([0-9a-f]{64}):([0-9]+)$/.exec(cursor);
   if (cursor !== null && previous === null) return false;
   if (next === null) return true;
+  if (typeof next !== "string") return false;
   const match = /^([0-9a-f]{64}):([0-9]+)$/.exec(next);
   if (match === null) return false;
   const previousOffset = previous === null ? 0 : Number(previous[2]);
@@ -404,7 +413,11 @@ function isMapPage(value: unknown, parent: string, view: string, cursor: string 
 
 export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
   const value = await request("map", { parent, view, cursor, limit });
-  if (!isMapPage(value, parent, view, cursor, limit)) throw new Error("Invalid map reply.");
+  if (!isMapPage(value, parent, view, cursor, limit)) {
+    // Name the first schema error, so a drift between the reply and the schema can be found.
+    const first = validateMapPage.errors?.[0];
+    throw new Error(first ? `Invalid map reply: ${first.instancePath || "/"} ${first.message}${first.params?.additionalProperty ? ` (${first.params.additionalProperty})` : ""}` : "Invalid map reply.");
+  }
   return value;
 }
 

@@ -76,6 +76,7 @@ artifacts = [
     "/src/archkeel/cli/assets/studio-api.js",
     "/src/archkeel/cli/assets/studio-api-source.js",
     "/src/archkeel/cli/assets/type-shape.js",
+    "/src/archkeel/cli/assets/map-page-validate.js",
 ]
 
 [tool.hatch.build.targets.wheel]
