@@ -1,40 +1,28 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""TypeScript tests of the Studio design projections run under pytest."""
+"""Every TypeScript test of the Studio under `tests/ts` runs under pytest, so a new file cannot be forgotten."""
 
 from pathlib import Path
 
 import pytest
 from ts_runner import TS_TESTS, run_ts_tests, toolchain_missing
 
-
-@pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
-def test_design_interface_projection(tmp_path: Path) -> None:
-    result = run_ts_tests(TS_TESTS / "design_interface_projection.test.ts", tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
-@pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
-def test_interface_set_states(tmp_path: Path) -> None:
-    result = run_ts_tests(TS_TESTS / "interface_set.test.ts", tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
-@pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
-def test_workspace_selection_and_stale_replies(tmp_path: Path) -> None:
-    result = run_ts_tests(TS_TESTS / "workspace_selection.test.ts", tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
-@pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
-def test_placement_library_api(tmp_path: Path) -> None:
-    result = run_ts_tests(TS_TESTS / "placement_api.test.ts", tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
+FILES = sorted(TS_TESTS.glob("*.test.ts"))
 
 
 @pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
 @pytest.mark.usefixtures("studio_assets")
-def test_design_declared_v6(tmp_path: Path) -> None:
-    result = run_ts_tests(TS_TESTS / "design_declared_v6.test.ts", tmp_path)
+@pytest.mark.parametrize("test_file", FILES, ids=lambda path: path.stem)
+def test_typescript_test_file(test_file: Path, tmp_path: Path) -> None:
+    result = run_ts_tests(test_file, tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_glob_finds_the_known_files() -> None:
+    # A rename or a move that hides a file from the glob fails here, not silently.
+    assert {path.name for path in FILES} >= {
+        "design_declared_v6.test.ts",
+        "design_interface_projection.test.ts",
+        "workspace_selection.test.ts",
+    }
