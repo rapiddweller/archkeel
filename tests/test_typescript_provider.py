@@ -279,9 +279,9 @@ def test_a_utf_16_file_is_read_as_the_compiler_reads_it_and_digested_as_bytes(
         ("le.ts", b"\xff\xfe", "utf-16-le"),
     ):
         raw = bom + source.encode(codec)
-        document = (
-            provide(tmp_path / codec, {name: raw}) if (tmp_path / codec).mkdir() is None else {}
-        )
+        project = tmp_path / codec
+        project.mkdir()
+        document = provide(project, {name: raw})
         assert "f" in {record["name"] for record in document["symbols"]}, codec
         (digest,) = [row["sha256"] for row in document["inputs"] if row["path"] == f"src/{name}"]
         assert digest == hashlib.sha256(raw).hexdigest(), codec
