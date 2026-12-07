@@ -1,0 +1,60 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "composition",
+  "responsibilities": [
+    "Compose the Nest application and keep the ORM registry: the entry point, the root module, the generated entities and the ORM config."
+  ],
+  "modules": [
+    "nestjs.realworld.src.config_x2e_ts",
+    "nestjs.realworld.src.entities_x2e_generated_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "publishing",
+      "rationale": "API composition directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.article.article_x2e_entity_x2e_ts",
+        "nestjs.realworld.src.article.article_x2e_module_x2e_ts",
+        "nestjs.realworld.src.article.comment_x2e_entity_x2e_ts"
+      ]
+    },
+    {
+      "component": "profile",
+      "rationale": "API composition directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.profile.profile_x2e_module_x2e_ts"
+      ]
+    },
+    {
+      "component": "tags",
+      "rationale": "API composition directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.tag.tag_x2e_entity_x2e_ts",
+        "nestjs.realworld.src.tag.tag_x2e_module_x2e_ts"
+      ]
+    },
+    {
+      "component": "account",
+      "rationale": "API composition directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.user.user_x2e_entity_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_module_x2e_ts"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "REQUIRES-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "Direct internal source imports must cross declared responsibility boundaries.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent"
+    }
+  ]
+}

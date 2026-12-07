@@ -109,7 +109,7 @@
     "L-nest-realworld": {
       "language": "typescript",
       "runs": [
-      {"name": "L-nest-realworld", "section": "unknown", "intent": "UNKNOWN", "blocked_by": [], "about": "Real project: the mikro-orm nestjs-realworld app, pinned. The computed import(id) in src/mikro-orm.config.ts has no declared reach. The fixture does not state which modules the caller can load, so the affected rules stay UNKNOWN.", "root": "L-nest-realworld", "command": "report", "contract": ["architecture-contract.json"]}
+      {"name": "L-nest-realworld", "section": "violation", "intent": "FAIL", "blocked_by": [], "about": "Real project: the mikro-orm nestjs-realworld app, pinned. The computed import(id) in src/mikro-orm.config.ts is an unapproved window, so the run fails (AD-2260 rule 9; before it read UNKNOWN). complete_requires stays UNKNOWN: 154 imports are unresolved. The tree is one node for each source directory: file-level components of one directory are not claimed (no v6 form). Property writes such as `o.favorited = ...` in the entities also read as typescript_runtime windows; that is a precision limit of the instrument, not a code defect.", "expect": {"exit_code": 1, "rules": {"REQUIRES-COMPLETE": "UNKNOWN", "WINDOWS-ACCEPTED": "FAIL"}, "windows": {"WINDOWS-ACCEPTED": {"path": "src/mikro-orm.config.ts", "line": 16}}}, "root": "L-nest-realworld", "command": "report", "contract": [".archkeel.json"]}
       ]
     },
     "M-review-workflow": {

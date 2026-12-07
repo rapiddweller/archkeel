@@ -23,7 +23,7 @@ RUNS = {
     "shell": (None, "docs/architecture/shell.toml", None),
     "H-typescript": ("fixtures/H-typescript", "archkeel.toml", "UNKNOWN"),
     "L-nest-realworld": ("fixtures/L-nest-realworld", "archkeel.toml", "FAIL"),
-    "I-flutter-shop": ("fixtures/I-flutter-shop", "archkeel.toml", "UNKNOWN"),
+    "I-flutter-shop": ("fixtures/I-flutter-shop", "archkeel.toml", "PASS"),
 }
 
 
@@ -205,7 +205,8 @@ def test_the_page_of_an_unknown_run_names_its_cause_and_at_most_five_held_rules(
         assert len(named) == len(held)
 
 
-@pytest.mark.parametrize("name", ["H-typescript", "L-nest-realworld", "I-flutter-shop"])
+# I-flutter-shop decides every rule in 5.0 (its UML target is not claimed), so it is no unknown run.
+@pytest.mark.parametrize("name", ["H-typescript", "L-nest-realworld"])
 def test_no_box_cell_or_edge_of_an_unknown_run_shows_pass(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
 ) -> None:
@@ -218,9 +219,10 @@ def test_no_box_cell_or_edge_of_an_unknown_run_shows_pass(
     data = re.search(r'<script id="flow-data" type="application/json">(.*?)</script>', text)
     assert data
     atlas = json.loads(data.group(1))["atlas"]
-    shown = [c["status"] for c in atlas["components"]]
+    # A box or edge without a decided status carries no `status` key: that is not a PASS.
+    shown = [c.get("status") for c in atlas["components"]]
     shown += [cell[3] for cell in atlas["cells"]]
-    shown += [edge["status"] for level in atlas["levels"] for edge in level["edges"]]
+    shown += [edge.get("status") for level in atlas["levels"] for edge in level["edges"]]
     assert shown and "PASS" not in shown
 
 
