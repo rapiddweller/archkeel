@@ -29,7 +29,9 @@ evidence a scan collects.
 4. **The collector produces the requested facts and coverage.** `RustPlan` has one mode: `bind(requirements)` sets
    `needed` and `written` from the rule set. Discovery (no contract) still asks for the positions when the build is
    allowed.
-5. **The key `rust_type_reach` in `[scan]` is removed.** A configuration that holds it is refused as an unknown key.
+5. **The key `rust_type_reach` in `[scan]` is removed.** A configuration that holds it is refused by name, with a pointer
+   to this decision. The collector has one list of removed keys (`REMOVED` in `config.rs`); the test
+   `the_removed_type_reach_key_is_refused` checks the message.
 6. **Eval decides conformance.** It reads the premise `rust_type_reach` of a contract only as a declared premise with
    no approved decision (AD-2665). That reader, the contract grammar and the Facts enum value `MissingPremise` stay
    until the Contract owner removes the premise name (AD-3423). The collector no longer produces `MissingPremise`.
@@ -67,7 +69,17 @@ evidence a scan collects.
 premise is not read). Fixtures and the self contract lose the key. `schema/archkeel.schema.json` and `docs/reference.md`
 lose the key. The grammar files of the contract are not touched.
 
+## Schema policy
+
+`schema/archkeel.schema.json` (`$id` `urn:archkeel:configuration:1`) loses the property `scan.rust_type_reach`. No repository rule
+versions this schema: its `$id` has stayed `:1` through all 6 edits since 2026-09-14 (new keys such as `root` and the
+Python target version came in without a bump). AD-345 item 6 (a published schema never changes) covers the Facts
+schemas only. The key was never in a tagged release: the schema of the tag 4.0.1 does not hold it (4.0.1 has no Rust
+profile); it exists only on `main` (the main build) and `release/5.0`. So the removal needs no new schema version. The
+runtime refuses the old key by name, so a configuration that still holds it gets a clear message.
+
 ## Verification
 
-`tests/test_cli_native_rust_one_path.py`: seven controls through `archkeel validate` with a mutation for each, and two
+`tests/test_cli_native_rust_type_reach.py`: three negative controls with the named coverage gap (no usable receipt,
+a file in no module tree, a cfg gate on a module), each with a mutation. `tests/test_cli_native_rust_one_path.py`: seven controls through `archkeel validate` with a mutation for each, and two
 code mutations (the collector does not ask for the written coverage; no refusal receipt without the permission).

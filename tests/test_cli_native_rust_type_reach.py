@@ -131,6 +131,72 @@ def test_without_a_premise_the_complete_facts_decide_and_a_violation_is_a_fail(
     assert broken["frame"]["rules"]["REQUIRES"][1] == "FAIL", broken["frame"]["explained"]
 
 
+# AD-3426: the rule under test stays and the written coverage is incomplete in a way that the
+# product names.
+# Each plant is added to a granted crate that is otherwise PASS; the verdict must be UNKNOWN
+# with the named hold and
+# the named gap, never PASS. The clean crate is the mutation of each control: it must not
+# satisfy the check.
+INCOMPLETE = {
+    "no usable compiler receipt": (
+        {"crates/app/src/lib.rs": "pub fn run( {\n"},
+        "cargo_check_failed",
+        "compiler type-reach facts are unavailable",
+    ),
+    "partial coverage: a file in no module tree": (
+        {"crates/app/src/orphan.rs": "pub fn x() { base_crate::make(); }\n"},
+        "unresolved Rust written sites",
+        "Source file is in no module tree",
+    ),
+    "partial coverage: a cfg gate on a module": (
+        {
+            "crates/app/src/lib.rs": '#[cfg(feature = "nope")]\nmod gated;\npub fn run() {}\n',
+            "crates/app/src/gated.rs": "pub fn g() { base_crate::make(); }\n",
+        },
+        "unresolved Rust written sites",
+        "A cfg condition gates a module",
+    ),
+}
+
+
+def _granted() -> tuple[dict, dict]:
+    base = component("base", "base_crate")
+    base["public"] = ["native.base_crate:make"]
+    return (base, component("app", "app", ("base",)))
+
+
+def _decided(tmp: Path, core: Path, files: dict[str, str] | None) -> tuple[int, dict]:
+    root = repository(tmp, core, files, rules=CRATE_RULES, components=_granted(), type_reach=False)
+    return outcome(root, "validate", allow_build=True)
+
+
+def _holds_unknown_with(result: tuple[int, dict], hold: str, gap: str) -> None:
+    code, document = result
+    frame = document["frame"]
+    assert (code, document["status"], frame["rules"]["REQUIRES"][1]) == (2, "UNKNOWN", "UNKNOWN")
+    reasons = [item["reason"] for item in frame["rule_holds"]["REQUIRES"]]
+    assert any(hold in why for why in reasons), reasons
+    assert any(gap in item["reason"] for item in frame["collection_gaps"]), frame["collection_gaps"]
+
+
+@pytest.mark.parametrize("name", INCOMPLETE)
+def test_incomplete_written_coverage_holds_the_rule_unknown_with_a_named_gap(
+    tmp_path: Path, release_core: Path, name: str
+) -> None:
+    files, hold, gap = INCOMPLETE[name]
+    _holds_unknown_with(_decided(tmp_path, release_core, files), hold, gap)
+
+
+@pytest.mark.parametrize("name", INCOMPLETE)
+def test_mutation_the_complete_crate_holds_no_coverage_gap(
+    tmp_path: Path, release_core: Path, name: str
+) -> None:
+    # The same check on the crate without the plant: REQUIRES is PASS, so the check must raise.
+    _, hold, gap = INCOMPLETE[name]
+    with pytest.raises(AssertionError):
+        _holds_unknown_with(_decided(tmp_path, release_core, None), hold, gap)
+
+
 def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
     tmp_path: Path, release_core: Path
 ) -> None:

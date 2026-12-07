@@ -32,6 +32,12 @@ const OPTIONAL: [&str; 14] = [
     // AD-776: the folder of the scan root, from the folder of this file. The shell reads it.
     "root",
 ];
+/// The keys that an earlier release read. Each is refused by name, with the decision that removed it.
+const REMOVED: [(&str, &str); 1] = [(
+    "rust_type_reach",
+    "AD-3426: the rules of the contract derive the need for compiler facts and the operator allows \
+     the build with ARCHKEEL_ALLOW_BUILD=1; delete the key",
+)];
 /// The characters that `_path` refuses: NUL, backslash, colon and the glob tokens.
 const UNSAFE: [char; 10] = ['\0', '\\', ':', '*', '?', '[', ']', '{', '}', '!'];
 /// `threading.TIMEOUT_MAX` on the 64-bit platforms of the wheel.
@@ -118,6 +124,9 @@ fn settings(
 ) -> Result<Config, Refused> {
     if !only_scan {
         return Err(invalid("configuration must contain only [scan]"));
+    }
+    if let Some((key, why)) = REMOVED.iter().find(|(key, _)| scan.contains_key(*key)) {
+        return Err(invalid(&format!("scan.{key} was removed; {why}")));
     }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
     if !REQUIRED.iter().all(|key| scan.contains_key(*key))
