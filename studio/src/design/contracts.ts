@@ -66,11 +66,16 @@ export interface DesignField {
   omittable: boolean;
 }
 
+// How a grant of a marker-6 contract reaches an interface. Only `bound` is a proven connection: the operation's
+// published binding equals an entry of `through`. A name is no binding (owner rule), so a name-only grant is a
+// declared dependency (`granted`), and a bare name that two interfaces of one provider share is `ambiguous`.
+export type ConsumerGrant = "bound" | "granted" | "ambiguous";
+
 // How a consumer reaches an interface. `calls` is a declared UML relationship to an operation.
 // `requires-through` is the text of a component `requires` entry and names operations only as text.
 export interface DesignConsumer {
   componentId: string;
-  basis: "calls" | "requires-through";
+  basis: "calls" | "requires-through" | ConsumerGrant;
   operationIds: readonly string[];
 }
 
@@ -92,6 +97,12 @@ export interface DesignInterface {
 // The origin of a drawn record. `declared`: written in the contract. `proposed`: only in the Init sidecar, never
 // authorized. `observed`: measured in the source. `verified`: a verdict of Eval covers it.
 export type DesignOrigin = "declared" | "proposed" | "observed" | "verified";
+
+// Only an Eval result per interface makes a card verified. No operation publishes one by interface today, so no
+// projection sets `verified` and every card reads "not verified". Never infer it from declared or observed data.
+export function verificationLabel(origin: DesignOrigin): string {
+  return origin === "verified" ? "verified (Eval result)" : "not verified";
+}
 
 // What the published records say about the interfaces of a scope. An empty list alone cannot tell
 // "none exist" from "not loaded", "not published" or "some records were skipped", so each case has a state.

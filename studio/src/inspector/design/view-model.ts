@@ -149,6 +149,9 @@ function consumersOf(scope: DesignScope, id: string): readonly DependencyLink[] 
 const BASIS_LABEL: Record<DesignConsumer["basis"], string> = {
   calls: "declared call",
   "requires-through": "requires, through (text)",
+  bound: "requires, through a published binding",
+  granted: "granted by name, binding not proven",
+  ambiguous: "granted by a name that two interfaces share, binding not proven",
 };
 
 const interfacesOf = (scope: DesignScope): readonly DesignInterface[] => interfaceItems(scope.interfaces);
@@ -173,7 +176,10 @@ function componentRef(scope: DesignScope, id: string): ComponentRef {
 function consumerRows(scope: DesignScope, declared: DesignInterface): readonly ConsumerRow[] {
   const ordered = [
     ...declared.consumers.filter(consumer => consumer.basis === "calls"),
+    ...declared.consumers.filter(consumer => consumer.basis === "bound"),
     ...declared.consumers.filter(consumer => consumer.basis === "requires-through"),
+    ...declared.consumers.filter(consumer => consumer.basis === "granted"),
+    ...declared.consumers.filter(consumer => consumer.basis === "ambiguous"),
   ];
   return ordered.map(consumer => ({
     ref: componentRef(scope, consumer.componentId),

@@ -39,5 +39,11 @@ def test_the_interface_view_draws_a_marker_6_interface(tmp_path: Path, core_bina
         assert "Use the api." in board, board
         origin = page.evaluate("document.querySelector('.ak-uml-origin').dataset.origin")
         assert origin == "declared"
+        # No Eval result per interface exists, so no card reads verified.
+        assert page.evaluate("document.querySelector('[data-origin=verified]') === null")
+        labels = page.evaluate(
+            "[...document.querySelectorAll('.ak-uml-verification')].map(node => node.textContent)"
+        )
+        assert labels and set(labels) == {"not verified"}, labels
         # A complete set carries no state note.
         assert page.evaluate("document.querySelector('[data-interface-state]') === null")

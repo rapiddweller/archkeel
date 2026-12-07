@@ -308,3 +308,5 @@
 .ak-uml-origin[data-origin="proposed"] { color: #e0b455; border-style: dashed; }
 .ak-uml-origin[data-origin="observed"] { color: #8fb8ee; }
 .ak-uml-origin[data-origin="verified"] { color: #b9a0ee; }
+
+.ak-uml-verification { margin-left: 8px; font-size: 10px; color: #8a96a8; }
