@@ -98,20 +98,37 @@ def test_warm_compiler_receipts_keep_the_cold_frame_coverage_and_verdict(
     assert warm_coverage == cold_coverage
 
 
-def test_a_scan_that_asks_for_facts_without_the_premise_does_not_pass(
+def test_without_a_premise_the_complete_facts_decide_and_a_violation_is_a_fail(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # AD-3426: no key asks for the facts and no premise is needed: the rules derive the need.
+    # A clean crate is decided on complete facts; without the grant of `app` it is a proven FAIL.
     _facts_run(tmp_path, monkeypatch)
-    root = repository(
-        tmp_path / "repo", release_core, rules=CRATE_RULES, type_reach=True, premise=False
+    base = component("base", "base_crate")
+    base["public"] = ["native.base_crate:make"]  # a grant gives the public list of the provider
+    granted = (base, component("app", "app", ("base",)))
+    clean = validate(
+        repository(
+            tmp_path / "clean",
+            release_core,
+            rules=CRATE_RULES,
+            components=granted,
+            type_reach=False,
+        )
     )
-    result = validate(root)
-    reasons = [gap["reason"] for gap in result["frame"]["collection_gaps"]]
-    cause = (
-        "The compiler type-reach facts are unavailable: the contract does not declare the premise"
+    assert clean["frame"]["rules"]["REQUIRES"][1] == "PASS", clean["frame"]["explained"]
+    assert not any("premise" in gap["reason"] for gap in clean["frame"]["collection_gaps"])
+    ungranted = (component("base", "base_crate"), component("app", "app"))
+    broken = validate(
+        repository(
+            tmp_path / "broken",
+            release_core,
+            rules=CRATE_RULES,
+            components=ungranted,
+            type_reach=False,
+        )
     )
-    assert any(reason.startswith(cause) for reason in reasons), reasons
-    assert "PASS" not in {row[1] for row in result["frame"]["rules"].values()}
+    assert broken["frame"]["rules"]["REQUIRES"][1] == "FAIL", broken["frame"]["explained"]
 
 
 def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
@@ -123,9 +140,12 @@ def test_a_declared_premise_without_facts_is_not_named_in_the_receipt(
     )
     code, result = outcome(root, allow_build=False)
     assert code == 2, result
-    assert result["outcome"] == "command_refused"
-    assert "Rust door rules need compiler facts" in result["refusal"]["message"]
-    assert "frame" not in result
+    # AD-3426: the declaration is no permission and no evidence: UNKNOWN with the cause.
+    assert result["outcome"] == "verdict"
+    rows = result["frame"]["rules"]
+    assert "PASS" not in {rows[name][1] for name in ("REQUIRES", "NO-CYCLES")}, rows
+    reasons = [hold["reason"] for hold in result["frame"]["rule_holds"]["REQUIRES"]]
+    assert any("operator_not_allowed" in why for why in reasons), reasons
 
 
 @needs_rustc_dev
@@ -382,8 +402,12 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     )
     code, before = outcome(root, allow_build=False)
     assert code == 2, before
-    assert "Rust door rules need compiler facts" in before["refusal"]["message"]
-    assert "frame" not in before
+    # AD-3426: no permission gives UNKNOWN with its cause; the run is no verdict of the inventory.
+    assert before["frame"]["rules"]["NO-CYCLES"][1] == "UNKNOWN", before["frame"]["rules"]
+    assert any(
+        "operator_not_allowed" in hold["reason"]
+        for hold in before["frame"]["rule_holds"]["NO-CYCLES"]
+    )
 
     frame = validate(root)["frame"]
     result = frame["rust_indirect_calls"]

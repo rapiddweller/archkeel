@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-3424: one production path for the compiler evidence of a Rust scan, through `archkeel
+"""AD-3426: one production path for the compiler evidence of a Rust scan, through `archkeel
 validate`.
 
 The rules of the contract derive the need for compiler facts. The operator only allows the
@@ -39,7 +39,7 @@ Check = Callable[[Result], None]
 def make(tmp: Path, core: Path, *, migrated: bool, violation: bool) -> Path:
     root = tmp / "repo"
     shutil.copytree(ROOT / "fixtures/P-rust-story", root)
-    for name in ("archkeel-uml.toml", "archkeel-uml-unconfigured.toml", "uml-contract.json"):
+    for name in ("archkeel-uml.toml", "uml-contract.json"):
         (root / name).unlink()
     if not violation:
         path = root / "src/reservation.rs"

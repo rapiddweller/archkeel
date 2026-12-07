@@ -1,5 +1,7 @@
 # AD-2400: Rust door rules need compiler facts
 
+**Superseded in part by [AD-3426](ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).** A run without the permission to build is now UNKNOWN with the cause `operator_not_allowed`; it is no longer refused at load.
+
 ## Context
 
 Rust door rules need the compiler to resolve written sites. Missing capability and missing

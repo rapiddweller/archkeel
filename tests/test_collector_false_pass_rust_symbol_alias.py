@@ -67,8 +67,14 @@ def test_target_symbol_needs_compiler_binding(
     _rustc_accepts(tmp_path)
     code, result = outcome(tmp_path, allow_build=allow_build)
     if expected == "REFUSED":
+        # AD-3426: no permission to build gives UNKNOWN with its cause, never a PASS.
         assert code == 2
-        assert "Rust door rules need compiler facts" in result["refusal"]["message"]
+        assert result["status"] == "UNKNOWN"
+        assert runtime_statuses(result)["NO-PROFILE"] == "UNKNOWN"
+        assert any(
+            "operator_not_allowed" in hold["reason"]
+            for hold in result["frame"]["rule_holds"]["NO-PROFILE"]
+        )
         return
     statuses = runtime_statuses(result)
     assert statuses["NO-PROFILE"] == expected, result

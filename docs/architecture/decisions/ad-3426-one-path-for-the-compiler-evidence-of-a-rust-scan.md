@@ -1,0 +1,73 @@
+# AD-3426: One path for the compiler evidence of a Rust scan
+
+**Status.** Proposed with the change. It needs the independent acceptance of the soundness claim below.
+It supersedes the refusal part of [AD-2400](ad-2400-rust-door-rules-need-compiler-facts.md) for a run without the
+permission, and it removes the legacy mode that [AD-1047](ad-1047-rust-dispatch-gaps-use-compiler-type-reach.md)
+and [AD-1130](ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) left beside the derived path.
+
+## Context
+
+A Rust scan had two ways to ask for compiler facts:
+
+1. The collector setting `rust_type_reach = true` in `archkeel.toml` (the legacy mode). In it, the premise
+   `rust_type_reach` in the contract decided whether the collector asked for the written-site coverage.
+   A contract without the premise got no coverage: a proven FAIL became UNKNOWN (measured in the proposal
+   AD-3423 on `fixtures/P-rust-story`).
+2. The rules of the contract. `Capability::requirements` derives, from the rule kinds, which rules need compiler facts.
+
+A premise that a person declares is not an authorization (AD-2665). So the premise must not decide which
+evidence a scan collects.
+
+## Decision
+
+1. **The contract derives the evidence.** The rules decide whether the scan needs compiler facts. No key and no
+   premise asks for them.
+2. **The operator controls only the permission to run the compiler** (`ARCHKEEL_ALLOW_BUILD=1`, AD-1130).
+3. **Without the permission no compiler runs.** Each rule that needs compiler facts is UNKNOWN. Its hold names the
+   cause (`operator_not_allowed`, text "type reach not allowed by the operator"). The run is a verdict with this
+   hold, not a refusal. Rules that need no compiler facts are decided as before.
+4. **The collector produces the requested facts and coverage.** `RustPlan` has one mode: `bind(requirements)` sets
+   `needed` and `written` from the rule set. Discovery (no contract) still asks for the positions when the build is
+   allowed.
+5. **The key `rust_type_reach` in `[scan]` is removed.** A configuration that holds it is refused as an unknown key.
+6. **Eval decides conformance.** It reads the premise `rust_type_reach` of a contract only as a declared premise with
+   no approved decision (AD-2665). That reader, the contract grammar and the Facts enum value `MissingPremise` stay
+   until the Contract owner removes the premise name (AD-3423). The collector no longer produces `MissingPremise`.
+
+## Production path
+
+| Step | Before | After |
+|---|---|---|
+| Entry | `archkeel validate` reads `archkeel.toml` and the contract | The same, without the key `rust_type_reach` |
+| Requirement derivation | `Capability::requirements(rules)`; the premise of the contract also read (`declared_premise_id`) | `Capability::requirements(rules)` only |
+| Permission | `build_allowed()`; a legacy scan without it kept a refusal receipt, a derived scan was refused at load | `build_allowed()`; without it the refusal receipt `operator_not_allowed` holds each rule that needs facts |
+| Collector request | `written = premise` (legacy) or `written = !requirements.is_empty()` (derived) | `written = !requirements.is_empty()` |
+| Facts and coverage | The same producer | The same producer |
+| Eval | Holds on missing coverage and on an unapproved declared premise | Unchanged |
+
+## Claim for the review (soundness)
+
+**Removing the premise never turns a FAIL or an UNKNOWN into a PASS.**
+
+- The premise only changed what the collector asked for (`written`). The new request is `!requirements.is_empty()`:
+  it asks for the written coverage whenever a rule needs it. Asking for more evidence cannot make a rule pass
+  without evidence: Eval still holds a rule on missing coverage and on an incomplete compiler inventory.
+- A proven violation stays a FAIL with its site. A declared premise without approval still holds the rule beside it
+  (the flat control).
+- Without the permission no receipt exists, so each rule that needs facts is UNKNOWN. This replaces a refusal
+  (no verdict) with a verdict that is UNKNOWN: equal or stronger, never PASS.
+- The one expectation that moved from UNKNOWN to PASS is a clean crate in a scan that has the facts. Before, the
+  legacy mode without the premise did not request the coverage. Now the coverage is requested and complete, and the
+  rule is decided on it. The migration controls show the same classes as the flat run.
+
+## What changes
+
+`archkeel-collect`: `config.rs` (key removed), `rustc_facts_preparation.rs` (`legacy`, the premise argument, the
+`MissingPremise` refusal, the refusal at load), `producer.rs`, `lib.rs`. `archkeel-core`: `scan_contracts.rs` (the
+premise is not read). Fixtures and the self contract lose the key. `schema/archkeel.schema.json` and `docs/reference.md`
+lose the key. The grammar files of the contract are not touched.
+
+## Verification
+
+`tests/test_cli_native_rust_one_path.py`: seven controls through `archkeel validate` with a mutation for each, and two
+code mutations (the collector does not ask for the written coverage; no refusal receipt without the permission).

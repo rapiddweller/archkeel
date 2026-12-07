@@ -37,10 +37,7 @@ FAILING = (
         include_type_checking=True,
     ),
 )
-SCAN = (
-    '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\n'
-    'contract = "{}"\n'
-)
+SCAN = '[scan]\nlanguage = "rust"\nroots = ["crates"]\nnamespace = "native"\ncontract = "{}"\n'
 
 
 @pytest.fixture(autouse=True)
