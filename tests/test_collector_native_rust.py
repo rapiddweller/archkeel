@@ -68,7 +68,7 @@ def test_a_rename_in_cargo_toml_does_not_hide_an_edge(
     assert any(APP_TO_BASE in claim for claim in claims(result))
 
 
-def test_a_crate_that_no_component_owns_fails(
+def test_a_crate_in_a_directory_without_a_node_belongs_to_the_root_node(
     tmp_path: Path, core_binary: Path, capsys: Capsys
 ) -> None:
     files = {
@@ -78,8 +78,10 @@ def test_a_crate_that_no_component_owns_fails(
     }
     result = _verdict(tmp_path, core_binary, capsys, files)
 
-    assert statuses(result)["ASSIGNED"] == "FAIL"
-    assert any("native.extra" in claim for claim in claims(result))
+    # v6 gives each directory to the nearest node above it (directory ownership, AD-3405): the crate
+    # `extra` belongs to the root node, so no module is unowned. The flat contract owned packages.
+    assert statuses(result)["ASSIGNED"] == "PASS"
+    assert not any("native.extra" in claim for claim in claims(result))
 
 
 def test_a_component_cycle_across_crates_fails(
@@ -142,10 +144,12 @@ def test_what_the_scan_cannot_read_is_unknown_with_its_reason(
     result = _verdict(tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source})
 
     assert result["status"] == "UNKNOWN"
-    # AD-2260: lexical diagnostics do not supply a verdict for Rust door rules.
-    assert statuses(result) == {}
+    # AD-3426: the compiler facts decide. What the scan cannot read holds the rules that read the
+    # module tree (UNKNOWN), and no rule reads FAIL from it. The reason is cited.
+    found = statuses(result)
+    assert found["ASSIGNED"] == "UNKNOWN", found
+    assert "FAIL" not in found.values(), found
     findings = claims(result)
-    assert any("Rust door rules need compiler facts" in claim for claim in findings), findings
     assert any(reason in claim for claim in findings), findings
 
 
@@ -313,8 +317,12 @@ def test_a_local_name_equal_to_a_crate_name_is_unknown_never_pass(
     files = {"crates/app/src/lib.rs": source}
     result = _verdict(tmp_path, core_binary, capsys, files, components=parts)
     if index == 0:
-        assert "PASS" not in statuses(result).values()
-        assert result["status"] in {"FAIL", "UNKNOWN"}
+        # AD-2406: the only use of `base_crate` is in test-only code (`cfg(test)`), outside the
+        # checked scope: the rule `REQUIRES` reads PASS and the frame says so. The gap of the
+        # shadowing name keeps the run UNKNOWN.
+        assert statuses(result)["REQUIRES"] == "PASS"
+        assert "`cfg(test)`" in result["frame"]["premise"]
+        assert result["status"] == "UNKNOWN"
     else:
         # Cargo resolves rows 1, 2 and 5–7 only when the external dependency exists.
         expected = "UNKNOWN" if index in (3, 4) else "FAIL"
@@ -364,9 +372,10 @@ def test_an_unbound_attribute_path_cannot_establish_a_door(
         keep_gaps=True,
     )
 
-    # A string in an attribute is no compiler binding (AD-2260).
-    assert statuses(result) == {}
-    assert any("Rust door rules need compiler facts" in claim for claim in claims(result))
+    # A string in an attribute is no compiler binding (AD-2260): it is no door. rustc rejects the
+    # unknown attribute, the compiler facts fail, and every rule is UNKNOWN: never FAIL, never PASS.
+    assert set(statuses(result).values()) == {"UNKNOWN"}, statuses(result)
+    assert any("can add code that the scan does not read" in c for c in claims(result))
 
 
 def test_a_path_in_a_bound_string_is_an_edge_and_one_that_does_not_read_is_unknown(
