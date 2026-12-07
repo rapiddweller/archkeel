@@ -30,6 +30,7 @@ mod engine;
 mod gap_key;
 mod hygiene;
 mod ingest;
+mod part;
 mod provenance;
 mod refusal;
 mod report;

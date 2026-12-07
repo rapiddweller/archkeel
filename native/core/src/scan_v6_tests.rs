@@ -311,3 +311,63 @@ fn the_frame_binds_every_node_file_with_its_digest() {
         );
     }
 }
+
+/// The H-typescript shop as a PART of a system: every file of the fixture moves into `shop/`, whose
+/// `archkeel.toml` is the configuration of the part; the root of the repository holds the contract tree.
+fn run_part(name: &str, rules: Value) -> Value {
+    let repo = repository(name);
+    let root: &Path = &repo;
+    let _ = fs::remove_file(root.join("architecture-contract.json"));
+    let _ = fs::remove_file(root.join("archkeel.toml"));
+    fs::create_dir_all(root.join("shop")).unwrap();
+    for entry in fs::read_dir(root).unwrap() {
+        let name = entry.unwrap().file_name();
+        if name != ".git" && name != "shop" {
+            fs::rename(root.join(&name), root.join("shop").join(&name)).unwrap();
+        }
+    }
+    fs::write(
+        root.join("shop/archkeel.toml"),
+        "[scan]\nroot = \"..\"\nlanguage = \"typescript\"\nroots = [\"shop/src\"]\nnamespace = \"shop\"\ncontract = \".archkeel.json\"\ntsconfig = \"shop/tsconfig.json\"\n",
+    )
+    .unwrap();
+    let mut system = node("system");
+    system["rules"] = rules;
+    fs::write(root.join(".archkeel.json"), system.to_string()).unwrap();
+    fs::write(root.join("shop/.archkeel.json"), node("shop").to_string()).unwrap();
+    let mut asked = request(root);
+    asked["config"] = json!("shop/archkeel.toml");
+    let answered = crate::scan_answer(asked.to_string().as_bytes()).expect("the scan answers");
+    Value::Object(answered.frame)
+}
+
+fn rule_of(id: &str, kind: &str, fields: Value) -> Value {
+    let mut rule = json!({"id": id, "kind": kind, "rationale": "Keep it.", "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"});
+    for (key, value) in fields.as_object().into_iter().flatten() {
+        rule[key] = value.clone();
+    }
+    rule
+}
+
+/// A part scan judges the whole tree on the evidence of its own roots. A rule that needs a component outside them
+/// reads UNKNOWN from Eval (`needed.rs`), never PASS; the part does not place or withhold a rule.
+#[test]
+fn a_part_frame_judges_every_rule_and_never_passes_one_whose_components_lie_outside_its_roots() {
+    let frame = run_part(
+        "part-joined",
+        json!([
+            rule_of("JOINED", "complete_requires", json!({})),
+            rule_of("OWN", "complete_assignment", json!({"source": "shop"})),
+        ]),
+    );
+    assert_eq!(frame["outcome"], "completed", "{frame}");
+    for id in ["JOINED", "OWN"] {
+        assert!(
+            frame["rules"][id].is_array(),
+            "{id} has a row: {}",
+            frame["rules"]
+        );
+        assert_ne!(frame["rules"][id][1], "PASS", "{id}: {}", frame["rules"]);
+    }
+    assert_ne!(frame["status"], "PASS", "{frame}");
+}

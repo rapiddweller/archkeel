@@ -305,10 +305,20 @@ pub(crate) fn is_directory(bytes: &[u8]) -> bool {
 }
 
 /// Read a marker-6 directory contract through the bounded repository reader, as a scan does.
-pub(crate) fn directory_tree(reader: &impl TreeReader) -> Result<Usable, String> {
-    assemble_directory_tree(reader)
-        .map(|tree| directory_usable(&tree))
-        .map_err(|error| format!("directory contract: {error}"))
+///
+/// A configuration reads the whole tree. One in a directory must belong to a part of the tree (`part`).
+pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Result<Usable, String> {
+    let tree =
+        assemble_directory_tree(reader).map_err(|error| format!("directory contract: {error}"))?;
+    let usable = directory_usable(&tree);
+    if config_dir.is_empty() {
+        return Ok(usable);
+    }
+    // A part scan judges the whole tree on the evidence of its own roots: Eval reads UNKNOWN for each rule whose
+    // components lie outside them. The configuration must belong to a part of the tree.
+    let parts = crate::part::parts_of(&tree, reader)?;
+    crate::part::part_at(&parts, config_dir)?;
+    Ok(usable)
 }
 
 fn usable(tree: ContractTree) -> Usable {
