@@ -1,51 +1,34 @@
-# AD-3425: A manifest dependency names the function of another workspace crate
+# AD-3425: A call into another crate is not bound by a name
 
-**Status.** Proposed by the Data owner. It extends AD-622 (each target is a crate) for direct calls only.
+**Status.** Amended by the owner mandate: the name-based cross-crate fallback of #2504 and #2505 is removed. The title of the
+first version ("A manifest dependency names the function of another workspace crate") is superseded.
 
-**Problem.** The Rust call reader resolved a call only inside one crate target. A call such as
-`archkeel_model::door_reach::decide(..)` from another crate of the workspace stayed `unresolved`, so the Explorer
-showed no callee for most calls between crates.
+**What was built and why it is gone.** #2504 resolved a direct call `dep::m::f()` or `use dep::m::f; f()` into the library
+of another workspace crate by names: the manifest dependency name, the package name, a directory check. Its soundness
+depended on a list of exceptions that grew with each review: a glob import, a macro in item or statement position, a
+`macro_rules!` with the name of a silent `std` macro in the crate or in another file (`#[macro_use]`), an attribute or a
+derive, a dependency path outside the scan roots. Each review found another way for a local item to bind the dependency
+name, and two more stayed open (`#[macro_use] extern crate` of an unscanned crate; a macro in an `include!`d file). A name
+cannot prove a target that macros, globs and attributes can rebind. The scan has no compiler to say which one Rust picks.
 
 **Decision.**
-1. A direct call resolves into another crate only when ALL of these hold:
-   - the first name of the written path (or of the `use` that binds it) is a dependency in the manifest of the calling
-     crate, and no local name or conditional binding hides it (`classify`, the rule of the import edges);
-   - the dependency is a workspace package, not a registry or git package, and not a crate of the sysroot;
-   - exactly one workspace crate has that package name, and it has a library target;
-   - the DIRECTORY of that crate is the directory that the manifest of the calling crate writes for the dependency
-     (`path`, normalized; an inherited `workspace = true` path is relative to the workspace manifest). A package of
-     the same name elsewhere is another package (`Workspace::dependency_library`);
-   - the file holds no glob import (`use x::*`), no macro call in item or statement place that is no silent
-     macro of `std`, no `macro_rules!` anywhere in the calling crate (a `#[macro_use] mod` brings one from another file), and none in a
-     workspace crate when the calling crate has an `extern crate`, that takes the name of a silent `std` macro (it
-     shadows the `std` one), no `use` of such a name, and no attribute or derive that the scan cannot read
-     (`scan.concerns`). A derive of `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord` or
-     `Default`, the attributes `derive` and `test`, add no module and are not withheld, unless a `use` rebinds the name: such a file can bind the
-     dependency name to a local item, and `scan.shadows` holds none of those names;
-   - the rest of the path names an unconditional function with a unique binding at its definition site in that library.
-2. A function that the library only re-exports (`pub use`) is not found at the written path: the call stays
-   `unresolved`. No re-export graph is read in this step.
-3. An ambiguous crate name stays `unresolved`. The old "first crate of a name wins" rule is not used for calls.
-4. The written-call proof (`written_target`) stays for calls inside the calling crate. A cross-crate call states
-   `targets` and `target_evidence_ids` only.
-5. No Facts field changes: Facts 15 and archive 16.
+1. A call into another crate is bound ONLY when the compiler evidence (rustc facts) proves the target. No code of the scan
+   binds it by a name.
+2. A call whose path starts with a dependency of the manifest (a workspace package or a registry package, written or reached
+   by a `use`) and that no name inside the crate target proves is `unresolved` with the reason
+   `cross_crate_target_not_proven`. A call into `std` keeps the plain reason.
+3. Resolution inside one crate target is unchanged.
+4. No compiler-proven cross-crate call binding exists today: the rustc facts give the door inventory (`WrittenSites`, with the
+   compiler definition hash of each resolved item) and do not yet produce call facts. A cross-crate call fact built from that
+   evidence is a separate change; until then no call across crates is resolved.
 
-**Check.** `native/rust/src/cross_crate_calls_tests.rs`: a call through a manifest dependency resolves (direct path and
-`use` alias); a missing function, a re-export and a registry crate stay `unresolved`; two crates of one name stay
-`unresolved`; a binary crate is no target. Mutation: dropping the uniqueness test makes the ambiguous-name test fail.
+**What is lost.** On the native tree of this repository (47971 calls, scope `native`, tests excluded) the resolved calls go from
+3434, of which 136 across crates, to 3298, of which 0 across crates; 713 calls now carry the named reason. The Inspector shows
+no callee for a call into another crate, and a symbol rule that reads such a call (`target_symbol`, a `through` port) sees no
+site: it stays UNKNOWN. A withheld edge never turns a rule into PASS.
 
-**Amended after the Codex review of #2504.** The first version published a guessed binding in three cases, each with a
-compiled counter-example: a glob import that binds `base` to a local module; a macro that generates `mod base`; a
-dependency path outside the scan roots while an unrelated scanned package has the same name. The three rules above close
-them. A call in such a file or with an unverified dependency directory stays `unresolved`. A guess is never published.
-
-**Amended after the independent review of #2505.** A local `macro_rules!` or a `use` with the name of a silent `std` macro,
-and an attribute or derive that can add items, also withhold the target. The library at the snapshot root is a valid
-target (`path = ".."` from a crate below it). Each withheld call names its reason: a glob import, a macro, an attribute or
-derive, or a dependency that is not one scanned library at the directory that the manifest writes. A `package =` rename
-resolves through the manifest and the directory, never through the written name. `[patch]` cannot redirect a path
-dependency, so it is not read. The scan does not follow a symlinked crate directory: the crate is not found, so the call
-stays unresolved.
-
-**Amended after the re-review of #2505.** The macro rule reads the whole crate, because the textual scope of a macro crosses
-files. The attribute rule withholds every attribute or derive that is not in the fixed list above.
+**Check.** `native/rust/src/cross_crate_calls_tests.rs`: a call through a dependency stays unresolved with the named reason; the
+counter-examples of the reviews (glob, macro in item position, silent-name macro, `#[macro_use]` from another file,
+`#[macro_use] extern crate`, `include!`, an unreadable derive, a path outside the scan roots) stay unresolved by construction,
+with no exception list; a call inside one crate target still resolves. Mutation: restoring the name fallback fails two controls.
+`measure_calls_of_a_real_tree` (ignored) counts the calls of a real tree.
