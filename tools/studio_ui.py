@@ -78,7 +78,7 @@ def _write_licenses(output: Path, metafile: Path) -> None:
 
 
 def generate_schema_files(node: str) -> None:
-    """Write the map types and validator from the one schema (AD-3419). Neither file is versioned (AD-3244)."""
+    """Write the map types and validator from the one schema (AD-3419); neither file is versioned."""
     (STUDIO / "src/generated").mkdir(exist_ok=True)
     subprocess.run(
         [
@@ -94,7 +94,7 @@ def generate_schema_files(node: str) -> None:
 
 
 def generate_contract_files(node: str) -> None:
-    """Write the marker-6 interface and data-type types and validators from the frozen schema (not versioned)."""
+    """Write the marker-6 interface and data-type types and validator from the frozen schema."""
     subprocess.run(
         [
             node,
