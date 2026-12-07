@@ -155,7 +155,6 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
 fn covered(model: &Model, roots: &Roots<'_>) -> Result<(), Reason> {
-    let contract = model.contract();
     let (parent_packages, parent_exact) = model.parent_scopes();
     let packages: Vec<&str> = parent_packages
         .iter()

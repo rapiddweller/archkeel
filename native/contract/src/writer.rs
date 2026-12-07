@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 
 use crate::model::ContractDigest;
 use crate::node6_parse::{parse_layout6, LAYOUT6_SCHEMA, NODE6_SCHEMA};
-use crate::policy::{assemble_directory_tree, ReadFailure, TreeReader, NODE_FILE};
+use crate::policy::{assemble_directory_tree, ContractTree, ReadFailure, TreeReader, NODE_FILE};
 
 /// The layout file beside the root node: positions only, outside the authorization identity.
 pub const LAYOUT_FILE: &str = ".archkeel.layout.json";
@@ -216,6 +216,22 @@ impl<S: TreeReader> TreeReader for Overlay<'_, S> {
 fn revision(reader: &impl TreeReader) -> Result<(String, BTreeMap<String, Value>), WriteError> {
     let tree =
         assemble_directory_tree(reader).map_err(|error| WriteError::Invalid(error.to_string()))?;
+    revision_of(&tree, reader)
+}
+
+/// The revision of an assembled tree: its node files come from THAT tree, not from a second read, so the
+/// revision and the documents of one answer describe one snapshot. Only the layout file is read here.
+///
+/// # Errors
+/// A store that cannot read the layout file, or a tree that is not a marker-6 document.
+pub fn tree_revision(tree: &ContractTree, reader: &impl TreeReader) -> Result<String, WriteError> {
+    revision_of(tree, reader).map(|(revision, _)| revision)
+}
+
+fn revision_of(
+    tree: &ContractTree,
+    reader: &impl TreeReader,
+) -> Result<(String, BTreeMap<String, Value>), WriteError> {
     let layout = reader
         .read(LAYOUT_FILE)
         .map_err(|failure| WriteError::Store(format!("{failure:?}")))?
@@ -536,17 +552,12 @@ fn commit(
         base: store,
         files: BTreeMap::from([(file.clone(), bytes.clone())]),
     };
-    revision(&overlay)?;
+    // The revision of the tree that is about to exist. After the write the answer needs no further read: a
+    // read after the commit could exhaust the shared read budget and make a written edit look failed.
+    let (revision, _) = revision(&overlay)?;
     store
         .write(&file, &bytes)
         .map_err(|failure| after_write(failure, &file, expected, store))?;
-    // The file is written now. A failure from here on must say so: it never claims that nothing changed.
-    let (revision, _) = revision(store).map_err(|error| WriteError::StoreAfterWrite {
-        file: file.clone(),
-        message: format!(
-            "{file} WAS written, but the new revision could not be read ({error:?}); read the revision again before the next edit"
-        ),
-    })?;
     Ok(Receipt {
         revision,
         files: vec![file],

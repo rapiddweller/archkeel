@@ -147,10 +147,6 @@ fn narrowed(value: &mut Value, root: &str) {
         .filter(|f| keep(f, "rel_path"))
         .cloned()
         .collect();
-    let modules: Vec<String> = kept
-        .iter()
-        .filter_map(|f| f["module"].as_str().map(str::to_owned))
-        .collect();
     facts["files"] = json!(kept);
     facts["coverage"]["selected_files"] = json!(facts["coverage"]["selected_files"]
         .as_array()
