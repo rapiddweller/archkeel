@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 import pytest
+from archkeel_target_fixture import ARCHKEEL_TARGET_IS_MARKER_5
 
 from archkeel.cli import core_explorer, core_target
 from archkeel.explorer_queries import query
@@ -211,9 +212,7 @@ def test_real_core_refuses_invalid_uml(tmp_path: Path, release_core: Path, inval
         core_target.read_contract(root, release_core)
 
 
-@pytest.mark.skip(
-    reason="fixtures/archkeel-target is still marker-5: the Contract owner migrates it to marker-6 (S1); the test then runs unchanged"
-)
+@ARCHKEEL_TARGET_IS_MARKER_5
 @pytest.mark.parametrize("with_nodes", [True, False])
 def test_owner_target_publishes_the_scoped_node(
     tmp_path: Path, release_core: Path, with_nodes: bool

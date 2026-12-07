@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Check real Target replies against the map schema (AD-3419).
 
-The `declared_uml` of a reply comes from the contract, so the schema must not be narrower than its grammar.
+The `declared_uml` of a reply comes from the contract, so the schema must not be narrower
+than its grammar.
 """
 
 import json

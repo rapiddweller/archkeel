@@ -343,7 +343,7 @@ def test_new_reader_rejects_old_response_version(
 def test_contract_decoder_covers_schema_properties() -> None:
     path = Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json"
     schema = json.loads(path.read_text())
-    # The revision of the document for the writer is read by the contract edit flow, not here.
+    # `core_contract.py` reads these two for the edit flow; the Target publisher needs neither.
     writer_only = {"document_revision", "document_revision_error"}
     assert set(schema["properties"]) - writer_only == {
         field.name for field in fields(core_target.ContractResult)
