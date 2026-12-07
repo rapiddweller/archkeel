@@ -1694,26 +1694,6 @@
             "$ref": "#/$defs/Compat"
           }
         },
-        "facade_budgets": {
-          "description": "The budgets of the names of a facade.",
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "$ref": "#/$defs/FacadeBudget"
-          }
-        },
-        "coupling_budgets": {
-          "description": "The budgets of the coupling between two components.",
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "$ref": "#/$defs/CouplingBudget"
-          }
-        },
         "uml": {
           "description": "The declared UML target.",
           "anyOf": [
@@ -2119,67 +2099,6 @@
           "type": "string",
           "const": "migration"
         }
-      ]
-    },
-    "FacadeBudget": {
-      "description": "A budget for the names of one facade.",
-      "type": "object",
-      "properties": {
-        "component": {
-          "description": "The component that is required.",
-          "$ref": "#/$defs/ComponentLabel"
-        },
-        "max_names": {
-          "description": "The most names that the budget accepts.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "provenance": {
-          "description": "Where the item comes from.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "component",
-        "max_names",
-        "provenance"
-      ]
-    },
-    "CouplingBudget": {
-      "description": "A budget for the names that one component imports from another.",
-      "type": "object",
-      "properties": {
-        "source": {
-          "description": "The selector of the modules that the rule judges.",
-          "$ref": "#/$defs/ComponentLabel"
-        },
-        "target": {
-          "description": "The selector of the modules that the rule names as the other side.",
-          "$ref": "#/$defs/ComponentLabel"
-        },
-        "max_names": {
-          "description": "The most names that the budget accepts.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "provenance": {
-          "description": "Where the item comes from.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "source",
-        "target",
-        "max_names",
-        "provenance"
       ]
     },
     "Target": {
@@ -3380,24 +3299,12 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0
-        },
-        "facade_budgets": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
-        },
-        "coupling_budgets": {
-          "type": "integer",
-          "format": "uint",
-          "minimum": 0
         }
       },
       "additionalProperties": false,
       "required": [
         "premises",
-        "window_patterns",
-        "facade_budgets",
-        "coupling_budgets"
+        "window_patterns"
       ]
     },
     "PremiseSummary": {

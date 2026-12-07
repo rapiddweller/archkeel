@@ -153,26 +153,6 @@ fn an_interface_boundary_without_the_feature_holds_only_itself() {
 }
 
 #[test]
-fn a_declaration_that_no_rule_reads_holds_the_run_and_no_rule() {
-    let roots = |c: &mut Value| {
-        c["declarations"]["facade_budgets"] =
-            json!([{"component": "domain", "max_names": 5, "provenance": ["d.md"]}]);
-    };
-    let Some(result) = found(roots, unchanged) else {
-        assert_eq!("the contract and the reply load", "not loaded");
-        return;
-    };
-    for rule in DECIDED {
-        let row = result.rules.get(rule);
-        assert_eq!(row, Some(&("PASS".to_owned(), None)), "{rule}");
-    }
-    let subject = "declarations.facade_budgets".to_owned();
-    let held = not_complete(Cause::ProfileLimit(subject));
-    assert_eq!(result.run, Err(held.clone()));
-    assert_eq!(result.proof, Some(RunGap::Scope(held)));
-}
-
-#[test]
 fn all_symbol_subjects_hold_their_rules_in_either_component_order() {
     let reply = reply(|value| {
         value["facts"]["capabilities"]["resolution_features"]

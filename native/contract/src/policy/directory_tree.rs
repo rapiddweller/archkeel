@@ -6,10 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::budgets::check_interface_budgets;
 use crate::canonical::canonical_digest;
 use crate::contract::{check_rule_components, rule_declaration_ids};
-use crate::declarations::budgets;
 use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
 use crate::graph::check_declared_graph;
@@ -281,8 +279,6 @@ fn check_policy(contract: &Contract) -> Parsed<()> {
     let rules = &contract.rules;
     let declarations = contract.declarations.as_ref();
     check_rule_components(components, rules)?;
-    let (facades, pairs) = declarations.map(budgets).unwrap_or_default();
-    check_interface_budgets(components, rules, facades, pairs)?;
     if let Some(declarations) = declarations {
         if let Some(target) = &declarations.uml {
             check_declared_graph(

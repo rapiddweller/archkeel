@@ -506,9 +506,8 @@ comparable inputs. Stable counts can hide replacements; fingerprints cover
 supported changes, not design quality. Existing UNKNOWN remains UNKNOWN even if
 nothing regresses. `check` runs them; it is not on `main` ([state of `main`](reference.md#state-of-main)).
 
-Facade/coupling budgets (`max_names`) constrain names, so swaps cannot hide behind stable counts.
-No rule decides them yet: a declared budget holds the run UNKNOWN. The measurement budgets are
-retired with the baseline.
+The facade, coupling and measurement budgets are not carried into 5.0 ([AD-3431](architecture/decisions/ad-3431-name-budgets-are-not-carried-into-5-0.md)):
+an `interface_boundary` rule and the `through` list of a `requires` entry name what may cross.
 
 Use the [target-first loop of release 4.0.1](https://github.com/rapiddweller/archkeel/blob/4.0.1/docs/target-first.md) to preserve intent and
 gate widening. New permissions, removed restrictions and unclassified changes

@@ -4,7 +4,7 @@
 
 //! The `declarations` object of a contract (`ContractDeclarations` in `ir/model.py`).
 
-use crate::model::{ComponentLabel, Package, Selector};
+use crate::model::{Package, Selector};
 use crate::model_uml::Target;
 use crate::premises::DeclaredPremise;
 use crate::trojan_horse_reach::TrojanHorseReach;
@@ -35,34 +35,6 @@ record!(
 
 record!(
     pub(crate),
-    /// A budget for the names of one facade.
-    FacadeBudget {
-        /// The component that is required.
-        component: ComponentLabel,
-        /// The most names that the budget accepts.
-        max_names: u64,
-        /// Where the item comes from.
-        provenance: Vec<String>,
-    }
-);
-
-record!(
-    pub(crate),
-    /// A budget for the names that one component imports from another.
-    CouplingBudget {
-        /// The selector of the modules that the rule judges.
-        source: ComponentLabel,
-        /// The selector of the modules that the rule names as the other side.
-        target: ComponentLabel,
-        /// The most names that the budget accepts.
-        max_names: u64,
-        /// Where the item comes from.
-        provenance: Vec<String>,
-    }
-);
-
-record!(
-    pub(crate),
     /// The declarations. `None` keeps a list that the contract does not name out of the bytes.
     Declarations {
         /// The declared reach of each trojan horse site (AD-664); an empty list is not written.
@@ -80,12 +52,6 @@ record!(
         public_api_provenance: Vec<String>,
         /// The entries that stay for compatibility.
         compat: Vec<Compat>,
-        /// The budgets of the names of a facade.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        facade_budgets: Option<Vec<FacadeBudget>>,
-        /// The budgets of the coupling between two components.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        coupling_budgets: Option<Vec<CouplingBudget>>,
         /// The declared UML target.
         #[serde(skip_serializing_if = "Option::is_none")]
         uml: Option<Target>,

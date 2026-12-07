@@ -143,8 +143,6 @@ pub(crate) struct RuleSummary {
 pub(crate) struct DeclarationSummary {
     pub(crate) premises: Vec<PremiseSummary>,
     pub(crate) window_patterns: usize,
-    pub(crate) facade_budgets: usize,
-    pub(crate) coupling_budgets: usize,
 }
 
 #[derive(Serialize, JsonSchema)]

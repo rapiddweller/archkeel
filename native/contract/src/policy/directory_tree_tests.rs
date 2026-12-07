@@ -63,9 +63,6 @@ fn shop() -> MemoryTree {
     root["rules"] = json!([{"kind": "no_component_cycles", "id": "cycles",
         "rationale": "Keep the dependency direction.", "provenance": ["policy.md"],
         "decided_by": "architect", "components": ["billing"]}]);
-    root["declarations"] = json!({"facade_budgets": [
-        {"component": "billing", "max_names": 2, "provenance": ["policy.md"]}
-    ]});
     repo.add("", root);
     repo.add("z-orders", node("orders"));
     let mut billing = node("billing");
@@ -211,14 +208,18 @@ fn rule_and_budget_references_are_checked_against_the_whole_tree() {
         if error.message.contains("rules[0].components"))
     );
     root["rules"] = json!([]);
-    root["declarations"] = json!({"facade_budgets": [
-        {"component": "billing", "max_names": 2, "provenance": ["policy.md"]}
-    ]});
-    repo.add("", root);
-    assert!(
-        matches!(assemble_directory_tree(&repo), Err(TreeError::Node { error, .. })
-        if error.message.contains("facade_budgets[0].component"))
-    );
+    for budget in ["facade_budgets", "coupling_budgets", "measurement_budgets"] {
+        // The name budgets are not carried into 5.0 (AD-3431): the key is refused by name.
+        root["declarations"] = json!({ budget: [
+            {"component": "billing", "max_names": 2, "provenance": ["policy.md"]}
+        ]});
+        repo.add("", root.clone());
+        assert!(
+            matches!(assemble_directory_tree(&repo), Err(TreeError::Node { error, .. })
+            if error.message.contains(&format!("{budget} was removed in 5.0"))),
+            "{budget}"
+        );
+    }
 }
 
 #[test]

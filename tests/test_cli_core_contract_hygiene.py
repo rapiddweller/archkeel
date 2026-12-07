@@ -140,7 +140,6 @@ def _inside_claims_data(root: Path) -> None:
     _mount(root, [], "shop.src.data")
 
 
-PAGE_BUDGET = {"provenance": [PAGE]}
 
 # Each plant: the code that 4.0.1 names, and the change of the fixture.
 PLANTS: dict[str, tuple[str, Callable[[Path], None]]] = {
@@ -202,20 +201,6 @@ PLANTS: dict[str, tuple[str, Callable[[Path], None]]] = {
     "trailing-slash": ("reference.provenance", _cite("docs/architecture/shop.md/")),
     "absolute-path": ("reference.provenance", _cite("absolute")),
     "backslash-path": ("reference.provenance", _cite("docs\\architecture\\shop.md")),
-    "facade-budget": (
-        "budget",
-        _declare({"facade_budgets": [{"component": "domain", "max_names": 0} | PAGE_BUDGET]}),
-    ),
-    "coupling-budget": (
-        "budget",
-        _declare(
-            {
-                "coupling_budgets": [
-                    {"source": "data", "target": "domain", "max_names": 0} | PAGE_BUDGET
-                ]
-            }
-        ),
-    ),
     "compat": (
         "compatibility.invalid",
         _declare(
@@ -277,7 +262,7 @@ NOT_PORTED = frozenset({"compat", "inside-allows-forbidden"})
 USAGE_UNKNOWN = frozenset({"interface"})
 # The core holds these runs by a gap that it already had: a profile limit, a refused contract or
 # the domain of a mount. The hygiene check is not reached, as in 4.0.1, which also stops earlier.
-EARLIER = frozenset({"facade-budget", "coupling-budget", "inside-claims-outside"})
+EARLIER = frozenset({"inside-claims-outside"})
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))

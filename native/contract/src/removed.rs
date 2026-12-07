@@ -29,9 +29,24 @@ impl Kind {
 }
 
 /// The removed word, and what to use instead.
-const REMOVED: [(Kind, &str, &str); 3] = [
+const REMOVED: [(Kind, &str, &str); 6] = [
     (Kind::DeclarationKey, "door_reach", "use trojan_horse_reach"),
     (Kind::RecordField, "door", "use trojan_horse"),
+    (
+        Kind::DeclarationKey,
+        "facade_budgets",
+        "a ceiling on facade names is not enforced in 5.0 (AD-3431); an interface_boundary rule and the through list of a requires entry replace it",
+    ),
+    (
+        Kind::DeclarationKey,
+        "coupling_budgets",
+        "a ceiling on coupling names is not enforced in 5.0 (AD-3431); an interface_boundary rule and the through list of a requires entry replace it",
+    ),
+    (
+        Kind::DeclarationKey,
+        "measurement_budgets",
+        "a numeric ratchet is not carried into 5.0 (AD-3431); the verdicts of the rules replace it",
+    ),
     (
         Kind::PremiseName,
         "rust_type_reach",

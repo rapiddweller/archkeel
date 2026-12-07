@@ -21,7 +21,6 @@ mod catalog;
 pub use catalog::{
     declaration_forms, rule_field_versions, rule_forms, DeclarationForm, FieldVersion, RuleForm,
 };
-mod budgets;
 mod canonical;
 mod component;
 mod construct;

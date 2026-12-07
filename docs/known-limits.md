@@ -257,8 +257,8 @@ See the [CLI reference](reference.md) for current commands and baselines.
   give a row that keeps the run from PASS. A cited path must be in normal form. An `interface_boundary`
   rule gets the interface lifecycle rows of AD-514. A contract with `declarations.compat`, and a mounted
   contract with an `allowed_dependency` rule, get a named gap: these checks are not ported. The
-  measurement budgets are retired with the baseline; `declarations.facade_budgets` and
-  `declarations.coupling_budgets` stay declared and hold the run UNKNOWN (no rule decides them yet).
+  name and measurement budgets are not carried into 5.0: a contract that declares `facade_budgets`,
+  `coupling_budgets` or `measurement_budgets` is refused by name ([AD-3431](architecture/decisions/ad-3431-name-budgets-are-not-carried-into-5-0.md)).
 - Source that nests deeper than the parse work limit is the typed refusal `parse_work_limit` (AD-735).
 - A `collector_argv` in `archkeel.toml` is refused. The core starts only its own collectors.
 - The survey refuses a root with more than 1 GiB of file bytes or more than 100,000 entries, by name.

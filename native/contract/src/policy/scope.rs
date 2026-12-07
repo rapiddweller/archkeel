@@ -58,18 +58,6 @@ pub fn provenance_paths(contract: &Contract) -> BTreeSet<String> {
 
 fn declaration_provenance<'a>(declarations: &'a Declarations, lists: &mut Vec<&'a Vec<String>>) {
     let d = declarations;
-    lists.extend(
-        d.facade_budgets
-            .iter()
-            .flatten()
-            .map(|item| &item.provenance),
-    );
-    lists.extend(
-        d.coupling_budgets
-            .iter()
-            .flatten()
-            .map(|item| &item.provenance),
-    );
     if let Some(target) = &d.uml {
         lists.extend(target.entities.iter().map(|item| &item.provenance));
         lists.extend(target.relationships.iter().map(|item| &item.provenance));
@@ -88,11 +76,6 @@ pub(crate) fn unsupported_fields(contract: &Contract) -> Vec<&'static str> {
         ("public_api", Some(d.public_api.len())),
         ("public_api_provenance", Some(d.public_api_provenance.len())),
         ("compat", Some(d.compat.len())),
-        ("facade_budgets", d.facade_budgets.as_ref().map(Vec::len)),
-        (
-            "coupling_budgets",
-            d.coupling_budgets.as_ref().map(Vec::len),
-        ),
     ];
     fields
         .into_iter()

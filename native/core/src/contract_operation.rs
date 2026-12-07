@@ -165,8 +165,6 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
                     })
                     .collect(),
                 window_patterns: declared.window_patterns().len(),
-                facade_budgets: declared.facade_budgets().iter().flatten().count(),
-                coupling_budgets: declared.coupling_budgets().iter().flatten().count(),
             }),
     }
 }

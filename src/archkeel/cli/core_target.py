@@ -139,8 +139,6 @@ class DeclarationSummary(TypedDict):
 
     premises: tuple[PremiseSummary, ...]
     window_patterns: int
-    facade_budgets: int
-    coupling_budgets: int
 
 
 class TargetRefused(CoreError):
@@ -240,8 +238,6 @@ def _declarations(value: object) -> DeclarationSummary | None:
             for item in _rows(row["premises"], "premises")
         ),
         "window_patterns": as_count(row["window_patterns"], "window_patterns"),
-        "facade_budgets": as_count(row["facade_budgets"], "facade_budgets"),
-        "coupling_budgets": as_count(row["coupling_budgets"], "coupling_budgets"),
     }
 
 

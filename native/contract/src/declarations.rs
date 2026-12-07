@@ -6,25 +6,19 @@
 
 use crate::error::{invalid, Parsed};
 use crate::json::{field, has, Json, Object};
-use crate::model::{ComponentLabel, ItemId, Package};
-use crate::model_declarations::{
-    Compat, CouplingBudget, DeclarationPresence, Declarations, FacadeBudget,
-};
+use crate::model::{ItemId, Package};
+use crate::model_declarations::{Compat, DeclarationPresence, Declarations};
 use crate::model_uml::{GraphSchemaVersion, Target};
 use crate::names::dotted_name;
-use crate::read::{
-    count, fields, listed_strings, nonempty_field, present, repeats, strings_field, text,
-};
+use crate::read::{fields, listed_strings, present, repeats, text};
 use crate::uml::target;
 use crate::version::{ContractVersion, Feature};
 use crate::words::value_of;
 
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 8] = [
     "public_api",
     "public_api_provenance",
     "compat",
-    "facade_budgets",
-    "coupling_budgets",
     "uml",
     "trojan_horse_reach",
     "premises",
@@ -82,26 +76,6 @@ pub(crate) fn record_ids(records: &Declarations) -> Vec<&ItemId> {
         .collect()
 }
 
-/// The budgets of step 2, for the interface budget check.
-pub(crate) fn budgets(records: &Declarations) -> (&[FacadeBudget], &[CouplingBudget]) {
-    (
-        records.facade_budgets.as_deref().unwrap_or_default(),
-        records.coupling_budgets.as_deref().unwrap_or_default(),
-    )
-}
-
-fn optional_records<T>(
-    object: &Object,
-    key: &str,
-    parse: impl Fn(&Json, &str) -> Parsed<T>,
-) -> Parsed<Option<Vec<T>>> {
-    if has(object, key) {
-        each(object, key, parse).map(Some)
-    } else {
-        Ok(None)
-    }
-}
-
 /// The records after the components.
 pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed<Declarations> {
     let compat = each(object, "compat", compat)?;
@@ -111,8 +85,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
             "contract.declarations.compat modules must be unique",
         ));
     }
-    let facade_budgets = optional_records(object, "facade_budgets", facade_budget)?;
-    let coupling_budgets = optional_records(object, "coupling_budgets", coupling_budget)?;
     let uml = uml(object, version)?;
     let premises = crate::premises::premises(object, version)?;
     let trojan_horse_reach = crate::trojan_horse_reach::trojan_horse_reach(object, version)?;
@@ -140,8 +112,6 @@ pub(crate) fn later_records(object: &Object, version: ContractVersion) -> Parsed
         public_api: Vec::new(),
         public_api_provenance: Vec::new(),
         compat,
-        facade_budgets,
-        coupling_budgets,
         uml,
         trojan_horse_reach,
         premises,
@@ -207,35 +177,5 @@ fn compat(raw: &Json, label: &str) -> Parsed<Compat> {
         module: Package(module.to_owned()),
         target: Package(target.to_owned()),
         lifetime,
-    })
-}
-
-fn facade_budget(raw: &Json, label: &str) -> Parsed<FacadeBudget> {
-    let item = fields(raw, &["component", "max_names", "provenance"], &[], label)?;
-    Ok(FacadeBudget {
-        component: nonempty_field(item, "component", label)?,
-        max_names: count(
-            present(item, "max_names", label)?,
-            &format!("{label}.max_names"),
-        )?,
-        provenance: strings_field(item, "provenance", label, true)?,
-    })
-}
-
-fn coupling_budget(raw: &Json, label: &str) -> Parsed<CouplingBudget> {
-    let item = fields(
-        raw,
-        &["source", "target", "max_names", "provenance"],
-        &[],
-        label,
-    )?;
-    Ok(CouplingBudget {
-        source: nonempty_field::<ComponentLabel>(item, "source", label)?,
-        target: nonempty_field(item, "target", label)?,
-        max_names: count(
-            present(item, "max_names", label)?,
-            &format!("{label}.max_names"),
-        )?,
-        provenance: strings_field(item, "provenance", label, true)?,
     })
 }

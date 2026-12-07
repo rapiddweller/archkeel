@@ -47,8 +47,7 @@ pub(crate) enum Limit {
 
 /// The profile limits that hold the run and no rule (AD-644), in the order of
 /// `profile_failures`: a symbol entry of a component (a rule that reads it is held by
-/// `rule_limit`), and a declaration that no rule reads. The core decides no declaration, so each
-/// one keeps the run UNKNOWN.
+/// `rule_limit`). No declaration is left that no rule reads (AD-3431).
 pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
     let symbols = |subject: &str| symbol_limit(graph, subject);
     let mut found = Vec::new();
@@ -56,31 +55,6 @@ pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
         let id = component.id().as_text();
         if has_symbol_public(component) || has_symbol_port(component) {
             found.extend(symbols(id));
-        }
-    }
-    if let Some(declarations) = contract.declarations() {
-        let declared = [
-            (
-                "facade_budgets",
-                declarations
-                    .facade_budgets()
-                    .iter()
-                    .flatten()
-                    .next()
-                    .is_some(),
-            ),
-            (
-                "coupling_budgets",
-                declarations
-                    .coupling_budgets()
-                    .iter()
-                    .flatten()
-                    .next()
-                    .is_some(),
-            ),
-        ];
-        for (name, _) in declared.iter().filter(|(_, declared)| *declared) {
-            found.push(Limit::Certain(format!("declarations.{name}")));
         }
     }
     found
