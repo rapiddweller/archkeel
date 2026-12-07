@@ -16,8 +16,14 @@ const OUTSIDE: &str = "outside the scan roots";
 
 /// The word of the rule `R` and the texts of all its holds.
 fn judge(kind: &str, fields: &Value, root: &str) -> (String, Vec<String>) {
+    // `complete_external_scope` reads the declarations of the contract: the declaring rule sits beside it.
+    let mut rules = vec![rule("R", kind, fields.clone())];
+    if kind == "complete_external_scope" {
+        let scope = json!({"dependency": "@shop/transport", "allowed_sources": ["shop.src.data"]});
+        rules.push(rule("SCOPE", "external_dependency_scope", scope));
+    }
     let mut nodes = authorized();
-    nodes[0].1["rules"] = json!([rule("R", kind, fields.clone())]);
+    nodes[0].1["rules"] = json!(rules);
     if kind == "layer_order" {
         with_layers(&mut nodes);
     }
@@ -37,57 +43,130 @@ fn judge(kind: &str, fields: &Value, root: &str) -> (String, Vec<String>) {
     (word, holds)
 }
 
-/// Every kind that ranges over the model. `file_size` is the one that needs no scan coverage (below).
-fn kinds() -> Vec<(&'static str, Value)> {
+/// One kind, with the evidence under test. `inside` is the root that keeps the rule's OWN subjects in the evidence
+/// and puts the other components outside it: the rule would reach `baseline` there if coverage did not decide.
+struct Case {
+    kind: &'static str,
+    fields: Value,
+    inside: &'static str,
+    baseline: &'static str,
+}
+
+/// Kinds whose coverage check is PROVED: with the roots at `full` the rule is `baseline`, with the roots at `inside`
+/// every subject of the rule is in the evidence and nothing but coverage can make the rule UNKNOWN.
+fn proved() -> Vec<Case> {
+    let local = "shop.src.data.local_x2e_ts";
+    let remote = "shop.src.data.remote_x2e_ts";
+    let case = |kind, fields, inside, baseline| Case {
+        kind,
+        fields,
+        inside,
+        baseline,
+    };
     vec![
-        ("complete_requires", json!({})),
-        ("complete_assignment", json!({"source": "shop"})),
-        (
-            "root_layout",
-            json!({"root": "shop.src", "allowed_children": ["shop.src.domain", "shop.src.data", "shop.src.presentation", "shop.src.main_x2e_ts"]}),
+        case("complete_requires", json!({}), "src/domain", "PASS"),
+        case("no_component_cycles", json!({}), "src/domain", "PASS"),
+        case(
+            "complete_assignment",
+            json!({"source": "shop.src.data"}),
+            "src/data,src/domain",
+            "PASS",
         ),
-        ("complete_external_scope", json!({"source": "shop"})),
-        (
+        case(
+            "root_layout",
+            json!({"root": "shop.src.data", "allowed_children": [local, remote]}),
+            "src/data,src/domain",
+            "PASS",
+        ),
+        case(
             "external_dependency_scope",
             json!({"dependency": "@shop/transport", "allowed_sources": ["shop.src.data"]}),
+            "src/data,src/domain",
+            "PASS",
         ),
-        ("no_component_cycles", json!({})),
-        ("interface_boundary", json!({})),
-        (
+        case(
+            "complete_external_scope",
+            json!({"source": "shop.src.data"}),
+            "src/data,src/domain",
+            "PASS",
+        ),
+        case(
             "sibling_isolation",
-            json!({"members": ["shop.src.data.local_x2e_ts", "shop.src.data.remote_x2e_ts"]}),
+            json!({"members": [local, remote]}),
+            "src/data,src/domain",
+            "PASS",
         ),
-        (
+        case(
             "forbidden_dependency",
-            json!({"source": "shop.src.domain", "target": "shop.src.data", "include_type_checking": true}),
+            json!({"source": local, "target": remote, "include_type_checking": true}),
+            "src/data,src/domain",
+            "PASS",
         ),
-        (
+        case(
             "layer_order",
             json!({"layers": ["Core", "Adapters", "Edge"]}),
+            "src/data,src/domain",
+            "PASS",
+        ),
+    ]
+}
+
+/// Kinds whose coverage check is NOT proved here: the rule is UNKNOWN for another reason even with full coverage
+/// (the TypeScript reply cannot state the evidence). The coverage hold is present, but nothing shows that the check
+/// alone decides. The next Eval PR builds their fixtures with a language that supports them.
+fn masked() -> Vec<(&'static str, Value, &'static str)> {
+    vec![
+        (
+            "interface_boundary",
+            json!({}),
+            "the TypeScript reply gives no publication surface",
         ),
         (
             "forbidden_construct",
             json!({"source": "shop", "constructs": ["string_literal_compare"]}),
+            "construct absence is not completely observed by this adapter",
         ),
-        ("unused_public", json!({"source": "shop"})),
+        (
+            "unused_public",
+            json!({"source": "shop"}),
+            "the collector does not state every public symbol",
+        ),
     ]
 }
 
+/// Two fixtures of one kind: the rule reaches `baseline` at the full roots, and UNKNOWN with the coverage hold at the
+/// roots that keep only its own subjects.
 #[test]
-fn no_rule_kind_reads_pass_when_a_component_lies_outside_the_evidence() {
+fn coverage_is_proved_for_the_kinds_that_otherwise_reach_their_verdict() {
     let mut failures = Vec::new();
-    for (kind, fields) in kinds() {
-        let (word, holds) = judge(kind, &fields, "src/domain");
+    for case in proved() {
+        let (baseline, _) = judge(case.kind, &case.fields, "src");
+        let (word, holds) = judge(case.kind, &case.fields, case.inside);
         let named = holds.iter().any(|hold| hold.contains(OUTSIDE));
-        if word != "UNKNOWN" || !named {
-            failures.push(format!("{kind}: {word}, coverage hold named: {named}"));
+        if baseline != case.baseline || word != "UNKNOWN" || !named {
+            failures.push(format!(
+                "{}: full roots {baseline} (want {}), roots {}: {word}, coverage hold named: {named}",
+                case.kind, case.baseline, case.inside
+            ));
         }
     }
-    assert!(
-        failures.is_empty(),
-        "UNKNOWN with the coverage hold is required:\n{}",
-        failures.join("\n")
-    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Coverage NOT proved: each of these kinds is UNKNOWN at the full roots too, for the reason named. The test only
+/// checks that the coverage hold is listed beside it and that the kind never reads PASS.
+#[test]
+fn coverage_is_not_proved_for_the_masked_kinds_but_never_reads_pass() {
+    for (kind, fields, why) in masked() {
+        let (full, _) = judge(kind, &fields, "src");
+        assert_eq!(full, "UNKNOWN", "{kind}: masked by {why}");
+        let (word, holds) = judge(kind, &fields, "src/domain");
+        assert_eq!(word, "UNKNOWN", "{kind}");
+        assert!(
+            holds.iter().any(|hold| hold.contains(OUTSIDE)),
+            "{kind}: {holds:?}"
+        );
+    }
 }
 
 /// `file_size` is judged on the Git listing of its own globs, which the Core measures for the repository: it does
@@ -121,24 +200,4 @@ fn a_proven_violation_stays_fail_and_the_missing_coverage_stays_visible() {
     let (word, holds) = judge("forbidden_dependency", &fields, "src/domain");
     assert_eq!(word, "FAIL", "{holds:?}");
     assert!(holds.iter().any(|hold| hold.contains(OUTSIDE)), "{holds:?}");
-}
-
-/// With every component inside the roots the same rules keep their verdicts: the precondition removes no PASS
-/// that the evidence supports.
-#[test]
-fn full_coverage_keeps_the_verdicts() {
-    for (kind, expected) in [
-        ("complete_requires", "PASS"),
-        ("complete_assignment", "PASS"),
-        ("root_layout", "PASS"),
-        ("no_component_cycles", "PASS"),
-        ("layer_order", "PASS"),
-    ] {
-        let fields = kinds()
-            .into_iter()
-            .find(|(name, _)| *name == kind)
-            .map(|(_, f)| f)
-            .unwrap_or_default();
-        assert_eq!(judge(kind, &fields, "src").0, expected, "{kind}");
-    }
 }
