@@ -81,10 +81,8 @@ def _snapshot(tmp_path: Path, *, declared: bool = False) -> Path:
     def build(db: sqlite3.Connection) -> None:
         populate(db, topology, tmp_path)
         if declared:
-            db.execute("CREATE TABLE declared_node(path TEXT PRIMARY KEY,marker TEXT,body TEXT)")
-            db.execute(
-                "INSERT INTO declared_node VALUES ('.archkeel.json','archkeel-contract-6','{}')"
-            )
+            db.execute("CREATE TABLE declared_document(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
+            db.execute("INSERT INTO declared_document VALUES ('.archkeel.json','{}')")
             db.execute("CREATE TABLE declared_hold(body TEXT NOT NULL)")
 
     path = tmp_path / "snapshot.sqlite3"

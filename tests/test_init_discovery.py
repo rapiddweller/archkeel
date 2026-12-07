@@ -376,7 +376,7 @@ def test_a_target_snapshot_is_refused_by_name(tmp_path: Path) -> None:
 
     def build(db: sqlite3.Connection) -> None:
         populate(db, topology, repo)
-        db.execute("CREATE TABLE declared_node(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
+        db.execute("CREATE TABLE declared_document(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
 
     publish_snapshot(path, SnapshotIdentity("r", "c", "s"), build, "UNKNOWN")
     with pytest.raises(SnapshotRefused, match="target snapshot"):
