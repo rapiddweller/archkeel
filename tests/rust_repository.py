@@ -39,8 +39,8 @@ base-crate = { path = "../base" }
 BASE_SOURCE = "pub fn make() {}\n"
 APP_SOURCE = "use base_crate::make;\npub fn run() { make(); }\n"
 # The Core still holds a run at UNKNOWN (`graph.count`, `graph.drift`) when no cited page has one
-# marked component graph. The writer draws the `requires` edges until the integrator retires that hygiene
-# (the Drift gates of the owner decision); `test_cli_report_output` and
+# marked component graph. The writer draws the `requires` edges until the integrator retires that
+# hygiene (the Drift gates of the owner decision); `test_cli_report_output` and
 # `test_cli_report_topology_declared` write their own pages from the same text.
 GRAPH_PAGE = """# Target
 
