@@ -20,6 +20,10 @@ pub enum DirectoryReadError {
     Escape,
     /// The read exceeds the repository work budget.
     TooMany,
+    /// A write found the target or a parent directory changed between the check and the rename.
+    Changed,
+    /// The write failed, and the temporary file of the writer could not be removed.
+    Residue,
 }
 
 use DirectoryReadError::{Escape, TooMany, Unreadable};
@@ -86,6 +90,11 @@ impl ContractDirectories {
         let left = limit.checked_sub(bytes.len() as u64).ok_or(TooMany)?;
         self.bytes_left.set(left);
         Ok(Some(bytes))
+    }
+
+    /// Contract writes need open directory handles and a lock; this platform has none in this build.
+    pub fn exclusive<T>(&self, _work: impl FnOnce() -> T) -> Result<T, DirectoryReadError> {
+        Err(Unreadable)
     }
 
     /// Contract writes need open directory handles; this platform has none in this build.

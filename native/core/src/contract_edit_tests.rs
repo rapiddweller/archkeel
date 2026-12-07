@@ -154,3 +154,68 @@ fn a_link_in_the_repository_is_not_followed_by_a_write() {
     assert!(!written, "the write followed the link");
     assert_eq!(refused["outcome"], "refused", "{refused}");
 }
+
+/// Two edits that start together from the same revision.
+fn two_writers(root: &Path, first: &str) -> (Value, Value) {
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        let run = |text: &'static str| {
+            let barrier = &barrier;
+            scope.spawn(move || {
+                barrier.wait();
+                let op = json!({"op": "add_responsibility", "component": "eval", "text": text});
+                edit(root, first, op)
+            })
+        };
+        let (a, b) = (run("Writer one."), run("Writer two."));
+        (a.join().unwrap(), b.join().unwrap())
+    })
+}
+
+#[test]
+fn two_edits_from_one_revision_apply_exactly_once_and_the_other_is_stale() {
+    for round in 0..5 {
+        let root = repository(&format!("race-{round}"));
+        let first = revision(&root.0);
+        let (one, two) = two_writers(&root.0, &first);
+        let outcomes = [
+            one["outcome"].as_str().unwrap_or(""),
+            two["outcome"].as_str().unwrap_or(""),
+        ];
+        let kinds = [
+            one["kind"].as_str().unwrap_or(""),
+            two["kind"].as_str().unwrap_or(""),
+        ];
+        assert_eq!(
+            outcomes.iter().filter(|word| **word == "applied").count(),
+            1,
+            "{one} {two}"
+        );
+        assert_eq!(
+            kinds.iter().filter(|word| **word == "stale").count(),
+            1,
+            "{one} {two}"
+        );
+        let text = fs::read_to_string(root.0.join("eval/.archkeel.json")).unwrap();
+        assert_eq!(text.matches("Writer ").count(), 1, "{text}");
+    }
+}
+
+#[test]
+fn the_lock_file_is_not_part_of_the_revision_or_the_contract() {
+    let root = repository("lock-file");
+    let before = revision(&root.0);
+    let done = edit(
+        &root.0,
+        &before,
+        json!({"op": "add_responsibility", "component": "eval", "text": "One."}),
+    );
+    assert_eq!(done["outcome"], "applied", "{done}");
+    assert!(root.0.join(".archkeel.lock").is_file());
+    let read = ask(&root.0, "contract_v2", json!({}));
+    assert_eq!(read["document_revision"], done["revision"]);
+    assert!(!read.to_string().contains("archkeel.lock"));
+    // Removing the lock file changes nothing the revision reads.
+    fs::remove_file(root.0.join(".archkeel.lock")).unwrap();
+    assert_eq!(revision(&root.0), done["revision"].as_str().unwrap());
+}

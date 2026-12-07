@@ -29,7 +29,9 @@ impl TreeReader for RepositoryReader {
 
 fn read_failure(error: DirectoryReadError) -> ReadFailure {
     match error {
-        DirectoryReadError::Unreadable => ReadFailure::Unreadable,
+        DirectoryReadError::Unreadable
+        | DirectoryReadError::Changed
+        | DirectoryReadError::Residue => ReadFailure::Unreadable,
         DirectoryReadError::Escape => ReadFailure::Escape,
         DirectoryReadError::TooMany => ReadFailure::TooMany,
     }

@@ -114,3 +114,11 @@ A marker-6 directory tree reaches Eval as one flat contract (`ContractTree::flat
 One authority: `archkeel.toml` names one contract path. A marker-6 contract must be the repository root `.archkeel.json`, because the directory tree starts there; at any other path the run is refused with a named reason. A file at another path is not an authority and is not read.
 
 Public entries are judged by the owner source that the usable contract carries (`Owners::Model` for a directory contract, `Owners::Declared` for every other contract), so a directory contract does not report an entry as foreign because its components list no `packages`.
+
+## The writer writes draft intent (S4)
+
+`contract_edit` and the Contract Writer behind it write DRAFT INTENT into the working tree. The writer is not an authorization. Authorization is the protected Git review of the revision (O1, O2), a separate decision. A caller that sends an edit, an agent included, authorizes nothing, and `add_grant` writes intent only.
+
+The writer edits marker-6 documents only. A marker-5 tree and a flat contract are refused, and nothing was added for them.
+
+All writers take one advisory lock of the contract root (`.archkeel.lock`, not part of the revision or the contract) from the first read to the last write. Two edits from one revision cannot both apply: the second finds the new revision and is `stale`. The lock is advisory; a process that does not ask for it is not stopped. Before a rename the store checks that the root and every parent directory are still the entries that name them, and that the target is the file the writer saw. Between that check and the rename a process that ignores the lock can still move a directory: the check narrows the window and does not close it.

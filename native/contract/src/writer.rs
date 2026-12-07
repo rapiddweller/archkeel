@@ -2,12 +2,20 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The one Contract Writer (AD-3405, slice S4). Studio, the command line and MCP edit a marker-6 contract
+//! The one Contract Writer (AD-3405, slice S4).
+//!
+//! **This writer writes DRAFT INTENT into the working tree. It authorizes nothing.** A grant, an
+//! interface or a type that it writes is a proposal. The authorization of a revision is the protected
+//! review in Git (O1, O2), which is a separate decision; a caller, an agent included, that calls this
+//! writer authorizes nothing, and `add_grant` writes intent only.
+//! Studio, the command line and MCP edit a marker-6 contract
 //! through this module and no other. An edit is a typed operation on the document of one file; the writer
 //! checks the revision that the caller read, builds the whole new tree in memory and assembles it, and only
 //! then writes the changed files through the repository boundary. A stale, invalid or unsafe edit writes
 //! nothing and the last confirmed state stays. The writer does not claim a crash-atomic change of several
-//! files: each file is replaced whole by the store, and an edit changes one file.
+//! files: each file is replaced whole by the store, and an edit changes one file. All writers hold one
+//! advisory lock of the store from the first read to the last write, so two edits from one revision cannot
+//! both apply: the second finds the new revision and is `stale`.
 
 use std::collections::BTreeMap;
 
@@ -28,12 +36,20 @@ pub enum WriteFailure {
     Escape,
     /// The store cannot write the file.
     Unwritable,
+    /// The target or a parent directory changed between the check and the rename.
+    Changed,
+    /// The write failed and the temporary file of the writer could not be removed.
+    Residue,
 }
 
 /// A repository that the writer can read and change. The store owns the safety of its paths.
 pub trait ContractStore: TreeReader {
     /// Replace or create one repository-relative file with these bytes. Parent directories are created.
     fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure>;
+
+    /// Run `work` while this process holds the one exclusive lock of the contract. The writer reads, checks and
+    /// writes inside it.
+    fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure>;
 }
 
 /// Why an edit changed nothing.
@@ -182,7 +198,11 @@ fn revision(reader: &impl TreeReader) -> Result<(String, BTreeMap<String, Value>
         .as_ref()
         .map(|revision| revision.digest().as_text().to_owned())
         .unwrap_or_default();
-    let documents = tree.documents().clone().unwrap_or_default();
+    let Some(documents) = tree.documents().clone() else {
+        return Err(WriteError::Invalid(
+            "the writer edits a marker-6 contract only: this tree is not one".to_owned(),
+        ));
+    };
     Ok((format!("{tree_digest}:{layout}"), documents))
 }
 
@@ -375,7 +395,24 @@ pub fn edit_contract(
 ) -> Result<Receipt, WriteError> {
     let edit: Edit =
         serde_json::from_slice(edit).map_err(|error| WriteError::Invalid(error.to_string()))?;
-    let (_, documents) = revision(store)?;
+    store
+        .exclusive(|| apply(store, expected, edit))
+        .map_err(|failure| match failure {
+            WriteFailure::Escape => WriteError::Unsafe("the store refuses the lock".to_owned()),
+            _ => WriteError::Store("the store cannot take the lock".to_owned()),
+        })?
+}
+
+/// The work of one edit, under the lock: the revision, the new tree and the writes all read the repository as
+/// it is now, so the tree that is checked is the tree that is written.
+fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Receipt, WriteError> {
+    let (current, documents) = revision(store)?;
+    if current != expected {
+        return Err(WriteError::Stale {
+            expected: expected.to_owned(),
+            current,
+        });
+    }
     let files = change(edit, &documents)?;
     typed_layout(&files)?;
     let overlay = Overlay {
@@ -383,19 +420,17 @@ pub fn edit_contract(
         files: files.clone(),
     };
     revision(&overlay)?;
-    // The one revision check, as close to the write as the store allows: the check and the write are two
-    // steps, not a lock.
-    let (current, _) = revision(store)?;
-    if current != expected {
-        return Err(WriteError::Stale {
-            expected: expected.to_owned(),
-            current,
-        });
-    }
     for (file, bytes) in &files {
         store.write(file, bytes).map_err(|failure| match failure {
             WriteFailure::Escape => WriteError::Unsafe(format!("the store refuses {file}")),
             WriteFailure::Unwritable => WriteError::Store(format!("the store cannot write {file}")),
+            WriteFailure::Residue => WriteError::Store(format!(
+                "the write of {file} failed and left a temporary file"
+            )),
+            WriteFailure::Changed => WriteError::Stale {
+                expected: expected.to_owned(),
+                current: format!("{file} changed during the write"),
+            },
         })?;
     }
     let (revision, _) = revision(store)?;

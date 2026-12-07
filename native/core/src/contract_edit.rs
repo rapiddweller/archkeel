@@ -2,7 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Edit the marker-6 contract through the one Contract Writer (AD-3405, slice S4). Studio, the command
+//! Edit the marker-6 contract through the one Contract Writer (AD-3405, slice S4).
+//!
+//! `contract_edit` writes DRAFT INTENT into the working tree. It authorizes nothing: authorization is the
+//! protected Git review of the revision (O1, O2), a separate decision. A caller that sends an edit, an agent
+//! included, authorizes nothing. Studio, the command
 //! line and MCP send the same request; the writer in `archkeel-contract` decides, the repository boundary of
 //! `archkeel-collect` writes.
 
@@ -14,10 +18,20 @@ use crate::contract_operation::RepositoryReader;
 
 impl ContractStore for RepositoryReader {
     fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
-        self.0.write(path, bytes).map_err(|error| match error {
-            archkeel_collect::DirectoryReadError::Escape => WriteFailure::Escape,
-            _ => WriteFailure::Unwritable,
-        })
+        self.0.write(path, bytes).map_err(failure)
+    }
+
+    fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure> {
+        self.0.exclusive(work).map_err(failure)
+    }
+}
+
+fn failure(error: archkeel_collect::DirectoryReadError) -> WriteFailure {
+    match error {
+        archkeel_collect::DirectoryReadError::Escape => WriteFailure::Escape,
+        archkeel_collect::DirectoryReadError::Changed => WriteFailure::Changed,
+        archkeel_collect::DirectoryReadError::Residue => WriteFailure::Residue,
+        _ => WriteFailure::Unwritable,
     }
 }
 

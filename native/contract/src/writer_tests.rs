@@ -6,10 +6,15 @@ use std::cell::RefCell;
 
 use super::*;
 
+/// What another writer does to the repository.
+type Another = Box<dyn FnOnce(&Memory)>;
+
 /// A repository in memory. `refuse` names a path that the store treats as an escape.
 struct Memory {
     files: RefCell<BTreeMap<String, Vec<u8>>>,
     refuse: Option<&'static str>,
+    /// What another writer does at the moment this one gets the lock.
+    at_lock: RefCell<Option<Another>>,
 }
 
 impl TreeReader for Memory {
@@ -55,6 +60,14 @@ impl ContractStore for Memory {
             .insert(path.to_owned(), bytes.to_vec());
         Ok(())
     }
+
+    fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure> {
+        let other = self.at_lock.borrow_mut().take();
+        if let Some(other) = other {
+            other(self);
+        }
+        Ok(work())
+    }
 }
 
 fn node(id: &str) -> Vec<u8> {
@@ -75,6 +88,7 @@ fn repository(refuse: Option<&'static str>) -> Memory {
     Memory {
         files: RefCell::new(files),
         refuse,
+        at_lock: RefCell::new(None),
     }
 }
 
@@ -184,4 +198,63 @@ fn an_unsafe_path_is_refused_by_the_writer_and_by_the_store() {
     let error = apply(&blocked, json!({"op": "add_component", "directory": "native/core", "id": "core", "responsibilities": []})).unwrap_err();
     assert!(matches!(error, WriteError::Unsafe(_)), "{error:?}");
     assert_eq!(snapshot(&blocked), before);
+}
+
+#[test]
+fn a_marker_5_or_flat_repository_is_refused_not_edited() {
+    // The writer edits marker-6 documents only: nothing is added for marker 5 or the flat file.
+    let marker_5 = Memory {
+        files: RefCell::new(BTreeMap::from([(
+            NODE_FILE.to_owned(),
+            json!({"schema": crate::NODE_SCHEMA, "id": "app", "responsibilities": [], "forbidden_responsibilities": []})
+                .to_string()
+                .into_bytes(),
+        )])),
+        refuse: None,
+        at_lock: RefCell::new(None),
+    };
+    let flat = Memory {
+        files: RefCell::new(BTreeMap::from([(
+            "architecture-contract.json".to_owned(),
+            b"{}".to_vec(),
+        )])),
+        refuse: None,
+        at_lock: RefCell::new(None),
+    };
+    for store in [&marker_5, &flat] {
+        let before = snapshot(store);
+        let edit = json!({"op": "add_responsibility", "component": "app", "text": "x"}).to_string();
+        let error = edit_contract(store, "any", edit.as_bytes()).unwrap_err();
+        assert!(matches!(error, WriteError::Invalid(_)), "{error:?}");
+        assert_eq!(snapshot(store), before);
+    }
+}
+
+#[test]
+fn the_tree_is_read_and_checked_under_the_lock_not_before_it() {
+    // Another writer finishes just before this one holds the lock. This one read revision R earlier; under
+    // the lock the revision is R', so the edit is stale and nothing is written, even though it was valid at R.
+    let store = repository(None);
+    let expected = read_revision(&store).unwrap();
+    *store.at_lock.borrow_mut() = Some(Box::new(|other: &Memory| {
+        let mut files = other.files.borrow_mut();
+        let file = format!("native/eval/{NODE_FILE}");
+        let mut document: Value = serde_json::from_slice(&files[&file]).unwrap();
+        document["responsibilities"] = json!(["Changed by another writer."]);
+        files.insert(file, document.to_string().into_bytes());
+    }));
+    let before_edit = snapshot(&store);
+    let edit =
+        json!({"op": "add_responsibility", "component": "eval", "text": "Mine."}).to_string();
+    let error = edit_contract(&store, &expected, edit.as_bytes()).unwrap_err();
+    assert!(matches!(error, WriteError::Stale { .. }), "{error:?}");
+    assert!(
+        !String::from_utf8_lossy(&snapshot(&store)[&format!("native/eval/{NODE_FILE}")])
+            .contains("Mine.")
+    );
+    assert_ne!(
+        snapshot(&store),
+        before_edit,
+        "only the other writer changed the files"
+    );
 }
