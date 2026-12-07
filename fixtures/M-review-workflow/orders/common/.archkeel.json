@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "common",
+  "responsibilities": [
+    "Hold the text helpers."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "slugify",
+          "binding": "orders.common.util:slugify"
+        }
+      ]
+    }
+  ]
+}

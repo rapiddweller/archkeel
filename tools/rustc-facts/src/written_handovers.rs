@@ -28,6 +28,18 @@ fn erased<'tcx>(mut ty: Ty<'tcx>, tcx: TyCtxt<'tcx>) -> bool {
     matches!(ty.kind(), ty::Dynamic(..) | ty::FnPtr(..))
 }
 
+/// A derive hands each field to a trait method as `&dyn Trait`: that coercion alone erases nothing.
+/// The field is erased when its own type is a trait object behind a reference, a box or a count
+/// (`Box<dyn Debug>`): the derived method then runs whatever the value holds. A derive never calls
+/// through a fn pointer or a closure field, so only trait objects count there (AD-2260 rule 2:
+/// the window is reported at the type door, AD-2616: an erased handover is a window).
+fn erased_field<'tcx>(mut ty: Ty<'tcx>, tcx: TyCtxt<'tcx>) -> bool {
+    while let Some(next) = pointee(tcx, ty) {
+        ty = next;
+    }
+    matches!(ty.kind(), ty::Dynamic(..))
+}
+
 fn written_callback(types: &ty::TypeckResults<'_>, mut expr: &Expr<'_>) -> bool {
     while let ExprKind::AddrOf(_, _, inner) | ExprKind::Cast(inner, _) = expr.kind {
         expr = inner;
@@ -46,9 +58,10 @@ impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn handover(&mut self, expr: &'tcx Expr<'tcx>) {
         let at = expr.hir_id;
         let source = at.owner.def_id.to_def_id();
-        if !self.analysis_pass || crate::body::derived(self.tcx, source) {
+        if !self.analysis_pass {
             return;
         }
+        let derived = crate::body::derived(self.tcx, source);
         let Some(types) = self.typeck(at) else {
             return;
         };
@@ -70,8 +83,18 @@ impl<'tcx> Written<'_, 'tcx> {
             .enumerate()
             .filter_map(|(index, input)| {
                 let adjusted = types.expr_ty_adjusted(input);
-                (erased(adjusted, self.tcx) && !written_callback(types, input))
-                    .then(|| (index, crate::names::type_path(adjusted)))
+                // A derived body is judged by the type of the field before the coercion.
+                let hidden = if derived {
+                    erased_field(types.expr_ty(input), self.tcx)
+                } else {
+                    erased(adjusted, self.tcx) && !written_callback(types, input)
+                };
+                let shown = if derived {
+                    types.expr_ty(input)
+                } else {
+                    adjusted
+                };
+                hidden.then(|| (index, crate::names::type_path(shown)))
             })
             .collect();
         if !unknown.is_empty() {

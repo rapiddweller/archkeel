@@ -19,7 +19,7 @@ from rust_repository import APP, CRATE_RULES, component, repository, rule, statu
 # the crate `base_crate`, so a path that names it must be a FAIL (an edge) or UNKNOWN, never a PASS.
 # The sources are the ones that hid an edge in a review: each family has its own list.
 SHADOWED = {
-    "module": "pub mod base_crate {}\n#[cfg(test)]\nmod tests { fn t() { base_crate::make(); } }\n",
+    "module": "pub mod base_crate {}\nmod tests { fn t() { base_crate::make(); } }\n",
     "type": "pub struct base_crate;\nmod m { fn t() { base_crate::make(); } }\n",
     "import of a function": "use crate::util::base_crate;\nfn t() { base_crate::make(); }\n",
     "function": "fn base_crate() {}\npub fn run() { base_crate::make(); }\n",
@@ -51,6 +51,28 @@ def test_a_rust_source_that_hides_a_crate_edge_gives_no_pass(
 
     assert statuses(result).get("REQUIRES") != "PASS"
     assert result["status"] in {"FAIL", "UNKNOWN"}
+
+
+# AD-2406 (accepted 2026-12-02): test-only code (`cfg(test)`) is outside the checked scope. The
+# probe `module` above has no `cfg(test)`, so its edge is production code and must not pass. The
+# same edge in test-only code is outside the scope: the rule `REQUIRES` reads PASS, and the frame
+# states the scope. The scan keeps its gap for the shadowing name, so the run is not PASS.
+TEST_ONLY = "pub mod base_crate {}\n#[cfg(test)]\nmod tests { fn t() { base_crate::make(); } }\n"
+
+
+def test_a_crate_edge_in_test_only_code_is_outside_the_checked_scope(
+    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parts = (component("base", "base_crate"), component("app", "app"))
+    files = {"crates/app/src/lib.rs": TEST_ONLY}
+    result = validate(repository(tmp_path, core_binary, files, components=parts), capsys)
+
+    assert statuses(result)["REQUIRES"] == "PASS"
+    assert (
+        "test-only code (`cfg(test)`) is not part of the checked scope"
+        in result["frame"]["premise"]
+    )
+    assert result["status"] == "UNKNOWN"
 
 
 # 5b-2c: the module `a` of the app crate must not use the module `b`. Each source below uses `b`
@@ -274,11 +296,13 @@ VENDOR_FILES = {
     "vendor/c/src/lib.rs": EXPORTED_MACRO,
 }
 HIDDEN_DEPENDENCY = {
+    # AD-2190, AD-3426: rustc expands the derive, so the compiler binds `::base_crate::make()` in
+    # `app` and the edge is proved: FAIL (the old scan could not read the expansion: UNKNOWN).
     "a proc-macro crate builds the path from a string": (
         PROC_FILES,
         ("base", "d", "app"),
         ("d",),
-        "UNKNOWN",
+        "FAIL",
     ),
     "an exported macro of a crate outside the scan": (
         {**VENDOR_FILES, **_app(VENDOR_DEPS, src__lib="pub fn f() { c::call_b!(); }\n")},

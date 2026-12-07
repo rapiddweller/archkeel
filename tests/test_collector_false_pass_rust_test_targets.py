@@ -61,7 +61,6 @@ def test_a_test_target_does_not_add_a_production_door(
         core_binary,
         {**_files(path), "crates/app/src/lib.rs": ""},
         rules=(unused,),
-        drawn="",
     )
     result = validate(root, capsys)
 

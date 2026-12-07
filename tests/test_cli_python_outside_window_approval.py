@@ -3,9 +3,7 @@
 # SPDX-License-Identifier: MIT
 """A Python import-system window needs approval of its exact expression."""
 
-import hashlib
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,12 +12,11 @@ import pytest
 from core_support import run
 from corpus_support import commit_tree
 from jsonschema import Draft202012Validator
-from python_interface_plants import Plant, build
+from v6_projects import CONTRACT, approve, project, rule
 
 from archkeel.cli import core_only
 
 
-@pytest.mark.parametrize("version", ["3.25", "3.26"])
 @pytest.mark.parametrize(
     ("kind", "witness"),
     [
@@ -27,12 +24,12 @@ from archkeel.cli import core_only
         ("typescript_outside_script", {"global_names": ["written"]}),
     ],
 )
-def test_window_pattern_schema_rejects_retired_forms(
-    version: str, kind: str, witness: dict
-) -> None:
+def test_window_pattern_schema_rejects_retired_forms(kind: str, witness: dict) -> None:
     root = Path(__file__).resolve().parents[1]
-    schema = json.loads((root / f"schema/architecture-contract-{version}.schema.json").read_text())
-    validator = Draft202012Validator({"$ref": "#/$defs/windowPattern", "$defs": schema["$defs"]})
+    schema = json.loads((root / "schema/archkeel-contract-6.schema.json").read_text())
+    validator = Draft202012Validator(
+        {"$ref": "#/$defs/NodeDocumentWindowPattern", "$defs": schema["$defs"]}
+    )
     pattern = {
         "id": "P",
         "premise_id": "P-1",
@@ -54,34 +51,49 @@ def test_window_pattern_schema_rejects_retired_forms(
     assert not validator.is_valid(pattern)
 
 
-def test_legacy_partial_approval_fixture_executes_both_imports() -> None:
-    root = (
-        Path(__file__).resolve().parents[1] / "native/contract/tests/fixtures/py-partial-approval"
-    )
-    code = (
-        "import runpy, sys; "
-        "sys.path.insert(0, 'src'); "
-        "site = runpy.run_path('src/app/a.py'); "
-        "assert site['first']('math').sqrt(4) == 2; "
-        "assert site['second']('app.b').b.VALUE == 2"
-    )
-    subprocess.run([sys.executable, "-I", "-B", "-c", code], cwd=root, check=True)
-
-
-def test_legacy_partial_approval_is_refused(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fixture = (
-        Path(__file__).resolve().parents[1] / "native/contract/tests/fixtures/py-partial-approval"
-    )
-    root = tmp_path / "repo"
-    shutil.copytree(fixture, root)
-    commit_tree(root)
+def _refused(release_core: Path, root: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     code, result = run("validate", "--root", str(root))
     assert code == 2, result
-    assert "trojan_horse_reach approvals are retired" in json.dumps(result), result
-    assert "window_patterns" in json.dumps(result), result
+    assert "frame" not in result, result
+    return json.dumps(result)
+
+
+FILES = {"src/app/__init__.py": "", "src/app/a.py": "value = 1\n"}
+PATTERN = {
+    "id": "P1",
+    "premise_id": "P1",
+    "window_kind": "dynamic_import",
+    "site": {"path": "src/app/a.py", "caller": "run", "witness": 2},
+    "decided_by": "agent",
+    "authored_by": "agent",
+    "approved_by": "fixture reviewer",
+    "rationale": "Review this operation.",
+    "entry_digest": "0" * 64,
+}
+
+
+@pytest.mark.parametrize(
+    ("key", "entries", "message"),
+    [
+        ("trojan_horse_reach", [{"path": "a"}], "trojan_horse_reach approvals are retired"),
+        ("window_approvals", [{"path": "outside/boot.js"}], "window_approvals are retired"),
+    ],
+)
+def test_a_retired_approval_form_is_refused_by_name(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    entries: list,
+    message: str,
+) -> None:
+    root = project(tmp_path, "python", FILES, declarations={key: entries})
+    assert message in _refused(release_core, root, monkeypatch)
+    # Mutation: the same tree without the retired key gives a verdict.
+    clean = project(tmp_path / "clean", "python", FILES)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    assert run("validate", "--root", str(clean))[1]["frame"]
 
 
 @pytest.mark.parametrize(
@@ -98,101 +110,33 @@ def test_legacy_partial_approval_is_refused(
 def test_window_pattern_without_an_exact_witness_is_refused(
     kind: str, message: str, tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fixture = (
-        Path(__file__).resolve().parents[1] / "native/contract/tests/fixtures/py-partial-approval"
-    )
-    root = tmp_path / "repo"
-    shutil.copytree(fixture, root)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.25.0"
-    contract["declarations"] = {
-        "window_patterns": [
-            {
-                "id": "P1",
-                "premise_id": "P1",
-                "window_kind": kind,
-                "site": {"path": "src/app/a.py", "caller": "run", "witness": 2},
-                "decided_by": "agent",
-                "authored_by": "agent",
-                "approved_by": "fixture reviewer",
-                "rationale": "Review this operation.",
-                "entry_digest": "0" * 64,
-            }
-        ]
-    }
+    pattern = {**PATTERN, "window_kind": kind}
     if kind == "rust_dispatch":
-        site = contract["declarations"]["window_patterns"][0]["site"]
-        site["caller"] = "app::run"
-        site["witness"] = {
-            "rust_dispatch": {"operations": [{"kind": "fn_pointer", "signature": "fn()"}]}
+        pattern["site"] = {
+            "path": "src/app/a.py",
+            "caller": "app::run",
+            "witness": {
+                "rust_dispatch": {"operations": [{"kind": "fn_pointer", "signature": "fn()"}]}
+            },
         }
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    code, result = run("validate", "--root", str(root))
-    assert code == 2, result
-    assert message in json.dumps(result), result
-
-
-def test_legacy_file_approval_is_refused(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fixture = (
-        Path(__file__).resolve().parents[1] / "native/contract/tests/fixtures/py-partial-approval"
-    )
-    root = tmp_path / "repo"
-    shutil.copytree(fixture, root)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["declarations"] = {"window_approvals": [{"path": "outside/boot.js"}]}
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
-    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    code, result = run("validate", "--root", str(root))
-    assert code == 2, result
-    assert "window_approvals are retired" in json.dumps(result), result
+    root = project(tmp_path, "python", FILES, declarations={"window_patterns": [pattern]})
+    assert message in _refused(release_core, root, monkeypatch)
 
 
 def test_python_import_system_approval_is_exact(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = tmp_path / "repo"
-    root.mkdir()
-    script = root / "src/app/start.py"
+    script = tmp_path / "src/app/start.py"
     original = "import sys\nsys.path.append('one')\n"
     assert subprocess.run([sys.executable, "-I", "-c", original], check=False).returncode == 0
-    build(
-        root,
-        Plant(
-            "outside",
-            "",
-            ("app.lib",),
-            {
-                "src/app/lib/__init__.py": "",
-                "src/app/start.py": original,
-            },
-        ),
-    )
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/lib/__init__.py": "",
+        "src/app/start.py": original,
+    }
+    assign = rule("ASSIGN", "complete_assignment", source="app")
+    root = project(tmp_path, "python", files, rules=[assign])
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    contract_path = root / "architecture-contract.json"
-    contract = json.loads(contract_path.read_text())
-    component = contract["components"][0]
-    component["packages"] = ["app"]
-    component["exact_modules"] = []
-    contract["components"] = [component]
-    contract["rules"] = [
-        {
-            "id": "ASSIGN",
-            "kind": "complete_assignment",
-            "source": "app",
-            "rationale": "Assign the modules.",
-            "provenance": ["docs/target.md"],
-            "decided_by": "architect",
-        }
-    ]
-    contract_path.write_text(json.dumps(contract))
-    commit_tree(root)
 
     def frame() -> dict:
         return run("validate", "--root", str(root))[1]["frame"]
@@ -205,24 +149,7 @@ def test_python_import_system_approval_is_exact(
     assert site["path"] == "src/app/start.py"
     assert "exact_operation" in site["witness"]
 
-    contract = json.loads(contract_path.read_text())
-    contract["schema_version"] = "3.25.0"
-    pattern = {
-        "id": "OUTSIDE-REVIEW",
-        "premise_id": "P-OUTSIDE",
-        "window_kind": "python_import_system",
-        "site": {key: site[key] for key in ("path", "caller", "witness")},
-        "decided_by": "agent",
-        "authored_by": "agent",
-        "approved_by": "fixture reviewer",
-        "rationale": "Review this exact expression.",
-    }
-    pattern["entry_digest"] = hashlib.sha256(
-        json.dumps(pattern, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-    contract.setdefault("declarations", {})["window_patterns"] = [pattern]
-    contract_path.write_text(json.dumps(contract))
-    commit_tree(root)
+    approve(root, "python_import_system", [site])
     approved = frame()
     assert approved["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", approved
     assert approved["status"] == "FAIL", approved
@@ -260,8 +187,7 @@ def test_python_import_system_approval_is_exact(
 
     script.write_text(original)
     broken.write_text("")
-    client = root / "src/app/client.py"
-    client.write_text("import app.lib\n")
+    (root / "src/app/client.py").write_text("import app.lib\n")
     subprocess.run(
         [
             sys.executable,
@@ -273,20 +199,13 @@ def test_python_import_system_approval_is_exact(
         cwd=root,
         check=True,
     )
-    contract = json.loads(contract_path.read_text())
-    contract["rules"] = [
-        {
-            "id": "NO-LIB",
-            "kind": "forbidden_dependency",
-            "source": "app.client",
-            "target": "app.lib",
-            "include_type_checking": True,
-            "rationale": "Keep the boundary.",
-            "provenance": ["docs/target.md"],
-            "decided_by": "architect",
-        }
-    ]
-    contract_path.write_text(json.dumps(contract))
+    document = json.loads((root / CONTRACT).read_text())
+    no_lib = rule(
+        "NO-LIB", "forbidden_dependency", source="app.client", target="app.lib",
+        include_type_checking=True,
+    )  # fmt: skip
+    document["rules"] = [no_lib]
+    (root / CONTRACT).write_text(json.dumps(document))
     commit_tree(root)
     violation = frame()
     assert violation["rules"]["NO-LIB"][1] == "FAIL", violation

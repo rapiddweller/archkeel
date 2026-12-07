@@ -315,7 +315,6 @@ def test_cargo_requirement_is_survey_data_until_a_written_site_uses_it(
         files,
         parts,
         (*CRATE_RULES, forbid),
-        drawn="    app --> base" if use_dependency else "",
     )
 
     result = validate(root)

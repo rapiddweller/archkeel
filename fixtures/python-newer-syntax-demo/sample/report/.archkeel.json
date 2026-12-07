@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "report",
+  "responsibilities": [
+    "Summarise cells; never delete data."
+  ]
+}

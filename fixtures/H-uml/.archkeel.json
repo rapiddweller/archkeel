@@ -1,27 +1,9 @@
 {
-  "schema_version": "2.2.0",
-  "components": [
-    {
-      "id": "demo-component",
-      "label": "demo",
-      "packages": [
-        "demo"
-      ],
-      "public": [
-        "demo.core",
-        "demo.app"
-      ],
-      "responsibilities": [
-        "Demonstrate static UML evidence and independent design intent."
-      ],
-      "forbidden_responsibilities": [],
-      "provenance": [
-        "docs/target.md"
-      ],
-      "decided_by": "architect"
-    }
+  "schema": "archkeel-contract-6",
+  "id": "demo",
+  "responsibilities": [
+    "Demonstrate static UML evidence and independent design intent."
   ],
-  "rules": [],
   "declarations": {
     "uml": {
       "schema_version": "1.1.0",
@@ -30,7 +12,7 @@
           "id": "core-module",
           "kind": "module",
           "qualified_name": "demo.core",
-          "parent_id": "demo-component",
+          "parent_id": "demo",
           "language": "python",
           "presence": "planned",
           "provenance": [
@@ -45,7 +27,7 @@
           "id": "app-module",
           "kind": "module",
           "qualified_name": "demo.app",
-          "parent_id": "demo-component",
+          "parent_id": "demo",
           "language": "python",
           "presence": "planned",
           "provenance": [

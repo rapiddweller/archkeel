@@ -133,7 +133,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
             )
 
         path, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
-        answer = query(path, root, "windows", {"component": "COMP-SERVICE"})
+        answer = query(path, root, "windows", {"component": "service"})
         registered = {}
 
         class Server:
@@ -141,12 +141,12 @@ def test_published_windows_keep_rejection_origin_and_evidence(
                 registered[operation.__name__] = operation
 
         explorer_mcp._verdict_tools(Server(), path, root)
-        assert registered["windows"]("COMP-SERVICE", limit=50) == answer
+        assert registered["windows"]("service", limit=50) == answer
         with _ExplorerServer(path, root, None, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
-                client.request("GET", "/api/windows?component=COMP-SERVICE")
+                client.request("GET", "/api/windows?component=service")
                 assert json.loads(client.getresponse().read()) == answer
             finally:
                 server.shutdown()
@@ -156,20 +156,20 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         assert window.get("approval") is None
         assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
         assert window["origin"]["id"] == window["id"]
-        assert window["component"]["component_id"] == "COMP-SERVICE"
+        assert window["component"]["component_id"] == "service"
         assert window["evidence"][0] in answer["locations"]
         assert answer["scoped_coverage"][0]["gap_ids"] == [window["id"]]
         current = current_identity(project, release_core)
         assert query(path, root, "windows", {}, current=current)["freshness"] == "fresh"
 
-        contract = root / "architecture-contract.json"
+        contract = root / ".archkeel.json"
         data = json.loads(contract.read_text())
         data["declarations"]["window_patterns"][0]["entry_digest"] = "0" * 64
         contract.write_text(json.dumps(data))
         current = current_identity(project, release_core)
         assert query(path, root, "windows", {}, current=current)["freshness"] == "stale"
         path, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
-        answer = query(path, root, "windows", {"component": "COMP-SERVICE"})
+        answer = query(path, root, "windows", {"component": "service"})
         (item,) = answer["items"]
         assert item["window"].get("approval") is None
         assert item["window"]["rejected_approvals"][0]["reason"] == "digest_changed"

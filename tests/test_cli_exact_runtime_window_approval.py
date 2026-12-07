@@ -3,8 +3,6 @@
 # SPDX-License-Identifier: MIT
 """An approval binds one concrete operation, even when its target is unknown."""
 
-import hashlib
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -14,44 +12,11 @@ from corpus_support import commit_tree
 from rust_repository import repository, validate
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 from test_cli_native_dart_imports import BASE as DART_BASE
-from test_cli_native_dart_imports import project as dart_project
 from test_cli_native_python_imports import BASE as PYTHON_BASE
-from test_cli_native_python_imports import project as python_project
 from test_cli_native_python_imports import verdict
-from test_collector_false_pass_sources import CONTRACT as TYPESCRIPT_CONTRACT
-from test_collector_false_pass_ts_outside_script import _page_contract
-from ts_validate import _validate
+from v6_projects import approve, project, window_pattern
 
 RULE = "WINDOWS-ACCEPTED"
-
-
-def _approve(root: Path, kind: str, sites: list[dict]) -> None:
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    _add_pattern(contract, kind, sites)
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
-
-
-def _add_pattern(contract: dict, kind: str, sites: list[dict]) -> None:
-    if contract["schema_version"] != "3.26.0":
-        contract["schema_version"] = "3.25.0"
-    patterns = []
-    for index, site in enumerate(sites):
-        pattern = {
-            "id": "REVIEW-OPERATION" if index == 0 else f"REVIEW-OPERATION-{index}",
-            "premise_id": "P-OPERATION" if index == 0 else f"P-OPERATION-{index}",
-            "window_kind": kind,
-            "site": {key: site[key] for key in ("path", "caller", "witness")},
-            "decided_by": "architect",
-            "authored_by": "agent",
-            "approved_by": "Fixture reviewer",
-            "rationale": "Accept the effect of this exact operation.",
-        }
-        encoded = json.dumps(pattern, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        pattern["entry_digest"] = hashlib.sha256(encoded.encode()).hexdigest()
-        patterns.append(pattern)
-    contract.setdefault("declarations", {})["window_patterns"] = patterns
 
 
 def _sites(frame: dict, path: str, kind: str) -> list[dict]:
@@ -105,11 +70,11 @@ def test_python_requires_the_reviewed_expression(
     args = "'math', 'json'" if kind == "dynamic_import" else "'1', '2'"
     invoke = f"assert run({args}) is not None\n"
     original = setup + source + "\n"
-    root = python_project(tmp_path, {**PYTHON_BASE, path: original}, contract_rules=[])
+    root = project(tmp_path, "python", {**PYTHON_BASE, path: original})
     subprocess.run([sys.executable, "-I", "-B", "-c", original + invoke], check=True)
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    _approve(root, kind, _sites(frame, path, kind))
+    approve(root, kind, _sites(frame, path, kind))
     changed = setup + changed + "\n"
     subprocess.run([sys.executable, "-I", "-B", "-c", changed + invoke], check=True)
     for label, code, expected, approved in _edits(original, original, changed, "#"):
@@ -144,10 +109,10 @@ def test_python_approval_survives_a_comment_but_reopens_after_an_operation_edit(
     path = "src/app/client.py"
     item = f"def run():\n    {operation}\n"
     original = f"{setup}\n{item}"
-    root = python_project(tmp_path, {**PYTHON_BASE, path: original}, contract_rules=[])
+    root = project(tmp_path, "python", {**PYTHON_BASE, path: original})
     before = verdict(release_core, root)["frame"]
     assert before["rules"][RULE][1] == "FAIL"
-    _approve(root, kind, _sites(before, path, kind))
+    approve(root, kind, _sites(before, path, kind))
 
     for label, code, expected, approved in _edits(
         original, item, item.replace(operation, changed), "#"
@@ -160,10 +125,10 @@ def test_python_approval_survives_a_comment_but_reopens_after_an_operation_edit(
 def test_python_reflective_write_binds_the_value(release_core: Path, tmp_path: Path) -> None:
     path = "src/app/client.py"
     code = "class Handler:\n    pass\nHandler.__call__ = lambda self: {}\n"
-    root = python_project(tmp_path, {**PYTHON_BASE, path: code.format(1)}, contract_rules=[])
+    root = project(tmp_path, "python", {**PYTHON_BASE, path: code.format(1)})
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    _approve(root, "python_runtime", _sites(frame, path, "python_runtime"))
+    approve(root, "python_runtime", _sites(frame, path, "python_runtime"))
     (root / path).write_text("# Unrelated comment.\n\n" + code.format(1))
     commit_tree(root)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
@@ -176,12 +141,12 @@ def test_python_reflective_write_binds_the_value(release_core: Path, tmp_path: P
 def test_python_outside_writes_keep_individual_sites(release_core: Path, tmp_path: Path) -> None:
     path = "tools/patch.py"
     code = "import app.service as service\nservice.VALUE = 2; service.OTHER = {}\n"
-    root = python_project(tmp_path, {**PYTHON_BASE, path: code.format(3)}, contract_rules=[])
+    root = project(tmp_path, "python", {**PYTHON_BASE, path: code.format(3)})
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
     sites = _sites(frame, path, "python_runtime")
     assert len(sites) == 2
-    _approve(root, "python_runtime", sites)
+    approve(root, "python_runtime", sites)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
 
     (root / path).write_text(code.format(4))
@@ -194,12 +159,10 @@ def test_python_outside_writes_keep_individual_sites(release_core: Path, tmp_pat
 def test_python_outside_literal_load_binds_the_call(release_core: Path, tmp_path: Path) -> None:
     path = "tools/load.py"
     code = "__import__({!r})\n"
-    root = python_project(
-        tmp_path, {**PYTHON_BASE, path: code.format("app.service")}, contract_rules=[]
-    )
+    root = project(tmp_path, "python", {**PYTHON_BASE, path: code.format("app.service")})
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
-    _approve(root, "dynamic_import", _sites(frame, path, "dynamic_import"))
+    approve(root, "dynamic_import", _sites(frame, path, "dynamic_import"))
     (root / path).write_text("# Unrelated comment.\n\n" + code.format("app.service"))
     commit_tree(root)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
@@ -207,6 +170,25 @@ def test_python_outside_literal_load_binds_the_call(release_core: Path, tmp_path
     (root / path).write_text(code.format("app.client"))
     commit_tree(root)
     assert verdict(release_core, root)["frame"]["rules"][RULE][1] == "FAIL"
+
+
+TYPESCRIPT_BASE = {
+    "src/a/a.ts": "export const a = 1;\n",
+    "src/b/b.ts": "export function hidden() {}\n",
+}
+PAGE_PREMISE = {
+    "id": "P-STATIC-PAGES",
+    "name": "static_pages_served_from_their_directory",
+    "rationale": "The pages are served from their directories.",
+    "provenance": ["README.md"],
+}
+
+
+def _typescript(
+    release_core: Path, root: Path, files: dict[str, str], declarations: dict | None = None
+) -> dict:
+    project(root, "typescript", {**TYPESCRIPT_BASE, **files}, declarations=declarations)
+    return verdict(release_core, root)
 
 
 @pytest.mark.parametrize(
@@ -221,27 +203,19 @@ def test_typescript_requires_the_reviewed_expression(
 ) -> None:
     path = "src/a/a.cts"
     code = "export function run(name: string, next: string) {{ {} }}\n"
-    frame = _validate(tmp_path / "open", release_core, {path: code.format(source)}, caller=path)[
-        "frame"
-    ]
-    assert frame["rules"][RULE][1] == "FAIL"
-    contract = {**TYPESCRIPT_CONTRACT}
-    _add_pattern(contract, kind, _sites(frame, path, kind))
     original = code.format(source)
+    frame = _typescript(release_core, tmp_path / "open", {path: original})["frame"]
+    assert frame["rules"][RULE][1] == "FAIL"
+    sites = _sites(frame, path, kind)
+    patterns = {"window_patterns": [window_pattern(i, kind, s) for i, s in enumerate(sites)]}
     for label, edited, expected, approved in _edits(original, original, code.format(changed), "//"):
-        files = {"architecture-contract.json": json.dumps(contract), path: edited}
-        observed = _validate(tmp_path / label, release_core, files, caller=path)["frame"]
+        observed = _typescript(release_core, tmp_path / label, {path: edited}, patterns)["frame"]
         _check(observed, label, expected, approved)
     for label, sources, expected in [
         ("unparsed", {path: "export function bad( {\n"}, "UNKNOWN"),
-        (
-            "independent-gap",
-            {path: code.format(source), "src/a/b.ts": "export function bad( {\n"},
-            "FAIL",
-        ),
+        ("independent-gap", {path: original, "src/b/bad.ts": "export function bad( {\n"}, "FAIL"),
     ]:
-        files = {"architecture-contract.json": json.dumps(contract), **sources}
-        result = _validate(tmp_path / label, release_core, files, caller=path)
+        result = _typescript(release_core, tmp_path / label, sources, patterns)
         assert result["frame"]["rules"][RULE][1] == expected, result
         if label == "independent-gap":
             [window] = result["frame"]["windows"][RULE]
@@ -255,21 +229,20 @@ def test_page_approval_binds_the_operation_in_its_item(release_core: Path, tmp_p
         'Reflect.set(globalThis, "counter", 7)',
         'Object.defineProperty(globalThis, "counter", {value: 7})',
     )
-    contract = _page_contract(premise=True)
-    files = {
-        "architecture-contract.json": json.dumps(contract),
-        "src/a/a.ts": "export const a = 1;\n",
-        "src/index.html": '<script type="module" src="../boot.js"></script>',
+    files = {"src/index.html": '<script type="module" src="../boot.js"></script>'}
+    premises = {"premises": [PAGE_PREMISE]}
+    before = _typescript(release_core, tmp_path / "open", {**files, path: source}, premises)
+    assert before["frame"]["rules"][RULE][1] == "FAIL"
+    sites = _sites(before["frame"], path, "typescript_outside_script")
+    patterns = {
+        **premises,
+        "window_patterns": [
+            window_pattern(i, "typescript_outside_script", s) for i, s in enumerate(sites)
+        ],
     }
-    before = _validate(tmp_path / "open", release_core, {**files, path: source})["frame"]
-    assert before["rules"][RULE][1] == "FAIL"
-    _add_pattern(
-        contract, "typescript_outside_script", _sites(before, path, "typescript_outside_script")
-    )
-    files["architecture-contract.json"] = json.dumps(contract)
     for edit, code, expected, approved in _edits(source, source, changed, "//"):
-        after = _validate(tmp_path / edit, release_core, {**files, path: code})["frame"]
-        _check(after, edit, expected, approved)
+        after = _typescript(release_core, tmp_path / edit, {**files, path: code}, patterns)
+        _check(after["frame"], edit, expected, approved)
 
 
 @pytest.mark.parametrize(
@@ -294,11 +267,11 @@ def test_dart_requires_the_reviewed_operation(
     release_core: Path, tmp_path: Path, kind: str, source: str, changed: str
 ) -> None:
     path = "lib/data/x.dart"
-    root = dart_project(tmp_path, {**DART_BASE, path: source})
+    root = project(tmp_path, "dart", {**DART_BASE, path: source})
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
     sites = _sites(frame, path, kind)
-    _approve(root, kind, sites)
+    approve(root, kind, sites)
     if "void run(" in source:
         item = "void run(" + source.split("void run(", 1)[1]
         for label, code, expected, approved in _edits(source, item, changed, "//"):
@@ -403,7 +376,7 @@ def test_rust_approval_binds_the_expression_and_its_witness(
     frame = validate(root)["frame"]
     assert frame["rules"][RULE][1] == "FAIL"
     sites = _sites(frame, path, "rust_dispatch")
-    _approve(root, "rust_dispatch", sites)
+    approve(root, "rust_dispatch", sites)
     assert validate(root)["frame"]["rules"][RULE][1] == "FAIL"
     assert validate(root, allow_build=False)["frame"]["rules"][RULE][1] == "UNKNOWN"
 

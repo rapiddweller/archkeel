@@ -245,7 +245,25 @@ fn attribute_repository(name: &str) -> Scratch {
         json!({"schema_version": "2.1.0", "components": [component], "rules": [rule]}).to_string(),
     )
     .unwrap();
+    lock(&root);
     root
+}
+
+/// The producer runs `cargo check --locked` and cargo never writes a lock into a scanned
+/// repository: without one the compiler facts fail (`cargo_check_failed`) and a rule that needs
+/// them reads UNKNOWN. The registry crates come from the cache of the workspace build.
+fn lock(root: &Path) {
+    let _ = fs::remove_file(root.join("crates/Cargo.lock"));
+    let made = std::process::Command::new("cargo")
+        .args(["generate-lockfile", "--offline", "--manifest-path"])
+        .arg(root.join("crates/Cargo.toml"))
+        .output()
+        .unwrap();
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
 }
 
 #[test]
@@ -305,11 +323,14 @@ fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
         format!("{text}serde = {{ version = \"1.0\", features = [\"derive\"] }}\n"),
     )
     .unwrap();
-    let lock = include_str!("../../../tests/rust_known_derives.lock")
-        .replace("name = \"app\"", "name = \"example\"");
-    fs::write(root.join("crates/Cargo.lock"), lock).unwrap();
+    lock(&root);
     fs::write(root.join("crates/example/src/a.rs"), "use serde::Serialize; #[derive(Serialize)] pub struct S { #[serde(with = \"crate::b::helper\")] x: u8 }").unwrap();
-    fs::write(root.join("crates/example/src/b.rs"), "pub mod helper {}").unwrap();
+    // The compiler reads the code that the derive writes: the helper must be valid Rust.
+    fs::write(
+        root.join("crates/example/src/b.rs"),
+        "pub mod helper { pub fn serialize<S: serde::Serializer>(_: &u8, s: S) -> Result<S::Ok, S::Error> { s.serialize_u8(0) } }",
+    )
+    .unwrap();
     let path = root.join("architecture-contract.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     contract["rules"][0]["source"] = json!("app.example.a");
@@ -322,12 +343,12 @@ fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
 
 #[test]
 fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
+    // AD-2190, AD-3426: the compiler binds each written site. A derive alias that names nothing
+    // (`mac::Hide`) is an unresolved written site of module `b`: it holds the rules that read
+    // module edges (the old scan told an import of `Marker` from a glob). The rows that read no
+    // edge stay PASS. A glob import of the alias makes `Default` ambiguous: rustc refuses the
+    // code, the compiler facts fail and every row is UNKNOWN. A fixture without the alias passes.
     let root = attribute_repository("glob-derive");
-    fs::write(
-        root.join("crates/example/src/b.rs"),
-        "macro_rules! words { () => { pub struct Marker; pub use mac::Hide as Default; }; } words!();",
-    )
-    .unwrap();
     let path = root.join("architecture-contract.json");
     let mut contract: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let rules = contract["rules"].as_array_mut().unwrap();
@@ -336,38 +357,44 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
     rules.push(json!({"id": "NO-CYCLES", "kind": "no_component_cycles", "level": "module",
         "rationale": "Modules have no cycle.", "provenance": ["docs/a.md"], "decided_by": "architect"}));
     fs::write(path, contract.to_string()).unwrap();
-    for (import, status) in [("Marker", "PASS"), ("*", "UNKNOWN")] {
+    let alias = "pub use mac::Hide as Default;";
+    for (import, alias, status) in [
+        ("Marker", alias, "UNKNOWN"),
+        ("*", alias, "UNKNOWN"),
+        ("Marker", "", "PASS"),
+    ] {
+        fs::write(
+            root.join("crates/example/src/b.rs"),
+            format!("macro_rules! words {{ () => {{ pub struct Marker; {alias} }}; }} words!();"),
+        )
+        .unwrap();
         fs::write(root.join("crates/example/src/a.rs"), format!("use crate::b::{import}; #[derive(Default)] pub struct S; pub fn x() {{}} fn marker(_: Marker) {{}}")).unwrap();
         let (found, _) = frame(&request(&root));
         let rows = found["rules"].as_object().unwrap();
         assert_eq!(rows.len(), 5, "{found}");
-        for id in ["ASSIGNED", "NO-CYCLES", "NO-HIDDEN"] {
+        let refused = import == "*";
+        let rest = if refused { "UNKNOWN" } else { "PASS" };
+        for id in ["NO-CYCLES", "NO-HIDDEN"] {
             assert_eq!(rows[id][1], status, "{found}");
         }
-        assert_eq!(rows[&FixedRuntimeLoadRule::Standalone.id()][1], "PASS");
-        // AD-2260 rules 9 and 12: this scan runs no compiler build, so the windows are not measured.
-        // The windows row is UNKNOWN with the typed cause `no_receipt`, and it holds the run.
-        assert_eq!(
-            rows[&FixedRuntimeLoadRule::Standalone.windows_id()][1],
-            "UNKNOWN",
-            "{found}"
-        );
-        assert_eq!(
-            found["unknown_kinds"]["WINDOWS-ACCEPTED"], "no_receipt",
-            "{found}"
-        );
-        assert_eq!(found["status"], "UNKNOWN", "{found}");
-        if status == "UNKNOWN" {
-            assert!(
-                found["scope"]
-                    .as_str()
-                    .unwrap()
-                    .contains("app.example.a -> "),
-                "{found}"
-            );
-        } else {
-            assert_eq!(found["scope"], "complete", "{found}");
+        for id in [
+            "ASSIGNED".to_owned(),
+            FixedRuntimeLoadRule::Standalone.id(),
+            FixedRuntimeLoadRule::Standalone.windows_id(),
+        ] {
+            assert_eq!(rows[&id][1], rest, "{found}");
         }
+        assert_eq!(
+            found.to_string().contains("cargo_check_failed"),
+            refused,
+            "{found}"
+        );
+        assert_eq!(found["status"], status, "{found}");
+        assert_eq!(
+            found.to_string().contains("missing_module_binding"),
+            status == "UNKNOWN" && !refused,
+            "{found}"
+        );
     }
 }
 

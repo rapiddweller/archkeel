@@ -1,0 +1,17 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "http",
+  "responsibilities": [
+    "Convert HTTP request payloads to domain orders."
+  ],
+  "requires": [
+    {
+      "component": "domain",
+      "rationale": "Convert the request to a domain order.",
+      "through": [],
+      "modules": [
+        "checkout.src.domain.order_x2e_ts"
+      ]
+    }
+  ]
+}

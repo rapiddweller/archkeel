@@ -25,6 +25,7 @@ from archkeel.cli import core_only
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 ROW = "UML-TARGET-a2e40c5592b1b06a"
+PYTHON_ROW = "UML-TARGET-c8154f2f7ddaf14c"
 UNDECIDED = "the UML target: {count} assessments cannot be decided: "
 NOTHING = "the UML target: the target gives no assessment that the core can make"
 Plant = Callable[[dict[str, Any]], None]
@@ -142,9 +143,9 @@ def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
     root = _copy(tmp_path, "H-uml")
     exchange = core_only.exchange
 
-    def stale(*arguments: Any) -> Any:
-        answer = exchange(*arguments)
-        path = root / "architecture-contract.json"
+    def stale(*arguments: Any, **keywords: Any) -> Any:
+        answer = exchange(*arguments, **keywords)
+        path = root / ".archkeel.json"
         contract = json.loads(path.read_text(encoding="utf-8"))
         _wrong_kind(contract)
         path.write_text(json.dumps(contract, indent=2), encoding="utf-8")
@@ -158,17 +159,22 @@ def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
     assert (code, envelope["status"]) == (2, None)
 
 
-def test_the_python_uml_fixture_decides_the_annotation(tmp_path: Path) -> None:
-    """AD-748 treats the bare annotation `_token` as a structural declaration."""
+def test_the_python_uml_fixture_holds_only_the_sites_that_the_collector_lacks(
+    tmp_path: Path,
+) -> None:
+    """AD-748 treats the bare annotation `_token` as a structural declaration. The Python collector
+    states no `creates` and no `instance_of` site, so exactly those two assessments hold the row.
+    """
     code, envelope = run("validate", "--root", str(_copy(tmp_path, "H-uml")))
     assert _rows(envelope) == {
-        ROW: ["uml_target", "PASS"],
+        PYTHON_ROW: ["uml_target", "UNKNOWN"],
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
         "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
     }
-    assert ROW not in envelope["frame"]["explained"]
-    assert envelope["gaps"] == []
-    assert (code, envelope["status"], envelope["frame"]["status"]) == (0, "PASS", "PASS")
+    reason = envelope["frame"]["explained"][PYTHON_ROW]
+    assert "2 assessments cannot be decided" in reason, reason
+    assert "unresolved creates site" in reason and "unresolved instance_of site" in reason, reason
+    assert (code, envelope["status"]) == (2, "UNKNOWN")
 
 
 def _symbol(identity: str) -> dict[str, Any]:

@@ -10,8 +10,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import runtime_statuses as statuses
-from rust_repository import component, repository, rule, validate
+from rust_repository import component, repository, rule, statuses, validate
 from rustc_dev_support import use_worker_facts_cache
 
 NO_B_TO_C = rule(
@@ -88,6 +87,8 @@ def test_a_generic_call_keeps_its_written_provider(
     compiled = cargo(root, tmp_path / "target")
     assert compiled.returncode == 0, compiled.stderr
     result = validate(root)
+    # The door row alone (AD-2260 rule 9): the unapproved window of the `dyn` form is its own
+    # finding below (`WINDOWS-ACCEPTED`), and the runtime fold would read it into the door row.
     verdict = statuses(result)["NO-B-TO-C"]
     assert verdict == ("FAIL" if form in {"direct", "named-type"} else "PASS"), result
     if dynamic:

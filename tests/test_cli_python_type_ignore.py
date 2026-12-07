@@ -156,7 +156,7 @@ def test_newer_syntax_demo_requires_an_exact_written_ignore(
             [tag] if tag else []
         )
 
-        contract = root / "docs/architecture/architecture-contract.json"
+        contract = root / ".archkeel.json"
         payload = json.loads(contract.read_bytes())
         rule = next(
             rule for rule in payload["rules"] if rule["id"] == "CONSTRUCT-EXACT-TYPE-IGNORE"
@@ -171,11 +171,8 @@ def test_newer_syntax_demo_requires_an_exact_written_ignore(
     assert [gap["kind"] for gap in frame["gaps"]] == (
         ["unused_allowance"] if expected == "FAIL" else []
     )
-    call_rule = "CALL-PURGE-MAINTENANCE-ONLY"
-    assert frame["rules"][call_rule] == ["call_owner", "FAIL"]
-    [detail] = frame["details"][call_rule]
-    assert detail["target"] == "sample.maintenance.purge"
-    assert {"path": "sample/report.py", "line": 9} in [
-        frame["locations"][site] for site in detail["evidence"]
-    ]
+    # call_owner has no v6 form: the report's import of the maintenance purge is the open grant.
+    assert frame["rules"]["REQUIRES"] == ["complete_requires", "FAIL"]
+    [detail] = frame["details"]["REQUIRES"]
+    assert (detail["source"], detail["target"]) == ("sample.report", "sample.maintenance")
     assert result["exit_code"] == 1
