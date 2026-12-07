@@ -32,7 +32,8 @@ fn read_failure(error: DirectoryReadError) -> ReadFailure {
         DirectoryReadError::Unreadable
         | DirectoryReadError::Changed
         | DirectoryReadError::Residue
-        | DirectoryReadError::Misplaced => ReadFailure::Unreadable,
+        | DirectoryReadError::Misplaced
+        | DirectoryReadError::Leftover => ReadFailure::Unreadable,
         DirectoryReadError::Escape => ReadFailure::Escape,
         DirectoryReadError::TooMany => ReadFailure::TooMany,
     }
@@ -54,7 +55,10 @@ pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
         Ok(tree) => {
             let mut result = completed(&tree, &reader.0);
             if tree.documents().is_some() {
-                result.document_revision = archkeel_contract::read_revision(&reader).ok();
+                match archkeel_contract::read_revision(&reader) {
+                    Ok(revision) => result.document_revision = Some(revision),
+                    Err(error) => result.document_revision_error = Some(format!("{error:?}")),
+                }
             }
             result
         }
@@ -119,6 +123,7 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
             })
             .collect(),
         document_revision: None,
+        document_revision_error: None,
         revision: tree.revision().as_ref().map(|revision| Revision {
             digest: revision.digest().as_text().to_owned(),
             files: revision
@@ -214,6 +219,7 @@ fn refused(issue: Issue) -> ContractResult {
         holds: Vec::new(),
         revision: None,
         document_revision: None,
+        document_revision_error: None,
         git_head: None,
         dirty: None,
         issues: vec![issue],

@@ -33,6 +33,9 @@ pub(crate) struct ContractResult {
     /// The revision of the marker-6 document, for `contract_edit`: the node files and the layout file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) document_revision: Option<String>,
+    /// Why the revision is absent for a marker-6 document: the reason that the read gave.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) document_revision_error: Option<String>,
     pub(crate) git_head: Option<String>,
     pub(crate) dirty: Option<bool>,
     pub(crate) issues: Vec<Issue>,

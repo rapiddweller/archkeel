@@ -68,6 +68,13 @@
         "null"
       ]
     },
+    "document_revision_error": {
+      "description": "Why the revision is absent for a marker-6 document: the reason that the read gave.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "git_head": {
       "type": [
         "string",

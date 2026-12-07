@@ -12,13 +12,22 @@ from test_cli_native_python_imports import BASE, project, rows, verdict
 @pytest.mark.parametrize(
     ("writer", "line"),
     [
-        ("import importlib as loader\nfrom builtins import setattr as put\nput(loader, 'import_module', other)\n", 3),
+        (
+            "import importlib as loader\nfrom builtins import setattr as put\nput(loader, 'import_module', other)\n",
+            3,
+        ),
         ("import importlib\nimportlib.import_module = other\n", 2),
         ("import importlib\nsetattr(importlib, 'import_module', f)\n", 2),
         ("import sys\nsys.modules['importlib'] = x\n", 2),
         ("import builtins\nbuiltins.__import__ = f\n", 2),
-        ("import importlib\nfrom builtins import delattr as remove\nremove(importlib, 'import_module')\n", 3),
-        ("import importlib\nfrom builtins import setattr as put\napply = put\napply(importlib, 'import_module', other)\n", 4),
+        (
+            "import importlib\nfrom builtins import delattr as remove\nremove(importlib, 'import_module')\n",
+            3,
+        ),
+        (
+            "import importlib\nfrom builtins import setattr as put\napply = put\napply(importlib, 'import_module', other)\n",
+            4,
+        ),
         ("import importlib\nmodule = importlib\nmodule.import_module = other\n", 3),
         ("import importlib\nimportlib.__setattr__('import_module', other)\n", 2),
         ("import importlib\nobject.__setattr__(importlib, 'import_module', other)\n", 2),
@@ -40,16 +49,12 @@ def test_loader_write_stays_in_inventory(
     assert rows(result)["FIXED-RUNTIME-LOAD"] == "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert any(
-        window["file"] == "src/app/writer.py"
-        and window["line"] == line
-        and window["cause"]
+        window["file"] == "src/app/writer.py" and window["line"] == line and window["cause"]
         for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
     )
 
 
-def test_lexically_shadowed_loader_is_not_a_fixed_load(
-    release_core: Path, tmp_path: Path
-) -> None:
+def test_lexically_shadowed_loader_is_not_a_fixed_load(release_core: Path, tmp_path: Path) -> None:
     source = "import importlib\ndef load(importlib):\n    importlib.import_module('app.service')\n"
     result = verdict(
         release_core,
@@ -91,8 +96,7 @@ def test_scanned_root_shadow_keeps_loader_identity_open(
     else:
         assert rows(result)["FIXED-RUNTIME-LOAD"] != "FAIL"
         assert any(
-            window["file"] == "src/app/client.py"
-            and "loader identity ambiguous" in window["cause"]
+            window["file"] == "src/app/client.py" and "loader identity ambiguous" in window["cause"]
             for window in result["frame"]["windows"]["WINDOWS-ACCEPTED"]
         )
 
@@ -166,9 +170,7 @@ def test_lambda_body_binding_does_not_shadow_enclosing_loader(
     assert rows(result)["FIXED-RUNTIME-LOAD"] == "FAIL"
 
 
-def test_header_without_binding_keeps_the_fixed_loader(
-    release_core: Path, tmp_path: Path
-) -> None:
+def test_header_without_binding_keeps_the_fixed_loader(release_core: Path, tmp_path: Path) -> None:
     source = "def f(x=1):\n    pass\n__import__('app')\n"
     result = verdict(
         release_core,
