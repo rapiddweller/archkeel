@@ -21,3 +21,9 @@ grants for its trait and type. Caller reach into that implementation is not chec
 This choice supersedes [AD-516](ad-516-a-trait-impl-in-a-third-module-gives-a-pair-gap-in-rust.md).
 Inferring implementation reach from values would add a second, speculative resolver.
 The inherent-owner and same-site rules are decisions, not a claim that every instrument fix has landed.
+
+**A facade that does not bind the owner.** The facade of a written operation is the module that the
+receiver was written through. When that module binds none of the owner's names (a returned `impl
+Trait`, or a returned type that the module does not re-export), it published nothing of the owner.
+The owner's own module then decides, with its own grant. A facade that binds the owner still decides
+alone. The probe is `tests/test_cli_native_rust_rebuild_doors.py` (`opaque().run()` with a grant).

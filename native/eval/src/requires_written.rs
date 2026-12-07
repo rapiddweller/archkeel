@@ -128,7 +128,9 @@ fn operation(
             )
         })
     };
-    if let Some(facade) = facade {
+    // A facade that binds none of the owner's names did not publish the owner (a returned `impl Trait`
+    // or a returned type that the facade does not re-export): the owner's own module decides.
+    if let Some(facade) = facade.filter(|facade| bindings.iter().any(|b| b.module == *facade)) {
         owner_of(model.components(), facade)?;
         return Some(
             bindings
