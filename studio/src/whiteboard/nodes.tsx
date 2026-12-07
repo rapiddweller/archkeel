@@ -1,7 +1,7 @@
 import { createContext, useContext, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import type { EdgeBundle, WhiteboardProps } from "../app/contracts.js";
-import type { StudioItem } from "../studio-model.js";
+import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
+import type { StudioItem } from "../model/studio-model.js";
 import { cardDetails, cardKind, isOperation, itemName } from "./card-details.js";
 import { relationStyle } from "./edges.js";
 import { bundleId } from "./relations.js";

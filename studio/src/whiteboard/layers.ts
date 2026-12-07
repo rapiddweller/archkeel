@@ -1,4 +1,4 @@
-import type { MapResponse } from "../studio-model.js";
+import type { MapResponse } from "../model/studio-model.js";
 import { publicCount } from "./card-details.js";
 
 type LayerPage = Pick<MapResponse, "groups" | "items">;

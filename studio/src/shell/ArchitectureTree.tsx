@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import type { ArchitectureTree as PublishedTree } from "../app/architecture-tree.js";
-import type { Workspace } from "../app/contracts.js";
-import type { StudioItem } from "../studio-model.js";
+import type { ArchitectureTree as PublishedTree } from "../workspace/architecture-tree.js";
+import type { Workspace } from "../workspace/contracts.js";
+import type { StudioItem } from "../model/studio-model.js";
 
 export function itemLabel(item: StudioItem, design: boolean, root = false): string {
   const name = item.display_name ?? item.name;

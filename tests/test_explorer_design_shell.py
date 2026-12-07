@@ -17,12 +17,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_design_shell_uses_only_published_records() -> None:
     probe = """
 import assert from "node:assert/strict";
-import { buildTree } from "./src/archkeel/cli/assets/app/architecture-tree.js";
+import { buildTree } from "./src/archkeel/cli/assets/workspace/architecture-tree.js";
 import {
   modeFor, modeRefusal, viewOwner,
-} from "./src/archkeel/cli/assets/app/design-navigation.js";
+} from "./src/archkeel/cli/assets/workspace/design-navigation.js";
 import { contractExport, scopeFromPublished }
-  from "./src/archkeel/cli/assets/design/design-scope.js";
+  from "./src/archkeel/cli/assets/design-interface/design-scope.js";
 
 const item = (id, parent, fields = {}) => ({ id, parent, name: id, kind: "component", ...fields });
 const system = item("system", null, { kind: "system" });

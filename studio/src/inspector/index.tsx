@@ -1,6 +1,6 @@
 import "./inspector.css";
-import type { InspectorProps } from "../app/contracts.js";
-import { errorType } from "../type-shape.js";
+import type { InspectorProps } from "../workspace/contracts.js";
+import { errorType } from "../model/type-shape.js";
 import { Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";

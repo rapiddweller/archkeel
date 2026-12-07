@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { MapEdge, StudioEdge } from "../studio-model.js";
+import type { MapEdge, StudioEdge } from "../model/studio-model.js";
 import { EvidenceSites } from "./EvidenceSites.js";
 import { count, relationKind } from "./view-model.js";
 

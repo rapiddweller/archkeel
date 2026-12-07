@@ -49,14 +49,16 @@ def _names(command: str, file: Path, work: Path) -> set[str]:
 def _runtime_imports(work: Path, root: Path = STUDIO / "src") -> set[str]:
     """The routes of the modules that `studio-api.ts` imports at run time: no type-only import."""
     seen: set[str] = set()
-    pending = [root / "studio-api.ts"]
+    pending = [root / "api/studio-api.ts"]
     while pending:
         source = pending.pop()
         for specifier in _names("imports", source, work):
-            route = f"/{specifier}.js"
+            # A specifier is relative to the importing file; the route is the path below `src`.
+            target = (source.parent / specifier).resolve().relative_to(root.resolve())
+            route = f"/{target}.js"
             if route not in seen:
                 seen.add(route)
-                pending.append(root / f"{specifier}.ts")
+                pending.append(root / f"{target}.ts")
     return seen
 
 
@@ -95,23 +97,24 @@ def test_declared_operations_equal_the_shell_operations() -> None:
 def test_every_runtime_module_and_external_import_has_a_route(tmp_path: Path) -> None:
     routes = set(core_explorer_http._ROUTES)
     assert _runtime_imports(tmp_path) == {
-        "/map-page-validate.js",
-        "/studio-api-map.js",
-        "/studio-api-source.js",
-        "/type-shape.js",
+        "/api/map-page-validate.js",
+        "/api/studio-api-map.js",
+        "/api/studio-api-source.js",
+        "/model/type-shape.js",
     }
     assert _runtime_imports(tmp_path) <= routes
-    assert _externals() == {"/studio-api.js"}
-    assert _externals() <= routes
+    # The build marks `*/studio-api.js` external; its route is the path of the compiled module.
+    assert {Path(route).name for route in _externals()} == {"studio-api.js"}
+    assert "/api/studio-api.js" in routes
 
 
 def test_every_operation_the_client_sends_is_declared(tmp_path: Path) -> None:
-    operations = _names("operations", STUDIO / "src/studio-api.ts", tmp_path)
+    operations = _names("operations", STUDIO / "src/api/studio-api.ts", tmp_path)
     assert len(operations) >= 9
     assert operations <= _declared("studio-operations") | {"stories"}
     source = (ROOT / "src/archkeel/cli/core_explorer_http.py").read_text(encoding="utf-8")
     assert '"/api/v1/story-chat"' in source
-    assert '"/api/v1/story-chat"' in (STUDIO / "src/studio-api.ts").read_text(encoding="utf-8")
+    assert '"/api/v1/story-chat"' in (STUDIO / "src/api/studio-api.ts").read_text(encoding="utf-8")
 
 
 def test_a_route_that_is_not_declared_fails() -> None:
@@ -153,27 +156,27 @@ def test_an_operation_that_cannot_be_read_fails(tmp_path: Path) -> None:
 
 def test_a_runtime_import_is_found_and_a_type_import_is_not(tmp_path: Path) -> None:
     src = tmp_path / "src"
-    src.mkdir()
-    (src / "studio-api.ts").write_text(
+    (src / "api").mkdir(parents=True)
+    (src / "api/studio-api.ts").write_text(
         "import type { A } from './a.js';\nimport { type B } from './b.js';\n"
         "import { c } from './c.js';\nimport d from './d.js';\nexport * from './e.js';\n",
         encoding="utf-8",
     )
     for name in "cde":
-        (src / f"{name}.ts").write_text("export const x = 1;\n", encoding="utf-8")
-    assert _runtime_imports(tmp_path, src) == {"/c.js", "/d.js", "/e.js"}
+        (src / "api" / f"{name}.ts").write_text("export const x = 1;\n", encoding="utf-8")
+    assert _runtime_imports(tmp_path, src) == {"/api/c.js", "/api/d.js", "/api/e.js"}
 
 
 @pytest.mark.usefixtures("studio_assets")
 def test_the_shell_serves_the_generated_map_validator(tmp_path: Path) -> None:
-    built = ROOT / "src/archkeel/cli/assets/map-page-validate.js"
+    built = ROOT / "src/archkeel/cli/assets/api/map-page-validate.js"
     with (
         _ExplorerServer(tmp_path / "unused.db", ROOT, None, 0) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)
         try:
-            url = f"http://127.0.0.1:{server.server_port}/map-page-validate.js"
+            url = f"http://127.0.0.1:{server.server_port}/api/map-page-validate.js"
             with urlopen(url, timeout=5) as reply:
                 assert reply.headers["Content-Type"].startswith("text/javascript")
                 served = reply.read()
@@ -213,5 +216,5 @@ def test_the_wheel_artifact_list_names_every_built_module() -> None:
         for filename, _ in core_explorer_http._ROUTES.values()
         if filename.endswith(".js") and f"archkeel/cli/assets/{filename}" not in forced
     }
-    assert "/src/archkeel/cli/assets/map-page-validate.js" in built
+    assert "/src/archkeel/cli/assets/api/map-page-validate.js" in built
     assert built <= artifacts, built - artifacts

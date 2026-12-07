@@ -4,7 +4,7 @@ import "@xyflow/react/dist/style.css";
 import "./uml.css";
 import type { Placement, Route } from "./placement.js";
 import { usePlacement } from "./use-placement.js";
-import { interfaceItems, interfaceNotice, type DesignBoardProps } from "../design/contracts.js";
+import { interfaceItems, interfaceNotice, type DesignBoardProps } from "../design-model/contracts.js";
 import { CardActions, type BoardActions } from "./board-actions.js";
 import { boardEdgeTypes, boardNodeTypes, Legend, Markers, type BoardEdge, type BoardNode } from "./uml-elements.js";
 import { placeEdgeLabel, rectanglesOverlap, routeHitsCard, routesShareSegment, shiftRoute, type Rectangle } from "./uml-geometry.js";

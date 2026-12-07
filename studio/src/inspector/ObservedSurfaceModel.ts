@@ -1,6 +1,6 @@
-import type { Page } from "../studio-api.js";
-import type { StudioItem } from "../studio-model.js";
-import type { TypeShape } from "../type-shape.js";
+import type { Page } from "../api/studio-api.js";
+import type { StudioItem } from "../model/studio-model.js";
+import type { TypeShape } from "../model/type-shape.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 
 enum Visibility {

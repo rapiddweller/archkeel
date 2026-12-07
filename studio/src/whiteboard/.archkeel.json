@@ -1,0 +1,43 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "whiteboard",
+  "responsibilities": [
+    "Lay out published map records and draw the selected facet."
+  ],
+  "forbidden_responsibilities": [
+    "Fetch evidence, own the active scope or decide a verdict."
+  ],
+  "layer": "presentation",
+  "provides": [
+    {
+      "id": "whiteboard",
+      "operations": [
+        {
+          "name": "Whiteboard",
+          "binding": "studio.studio.src.whiteboard.index_x2e_tsx:Whiteboard"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Name the published map records.",
+      "through": []
+    },
+    {
+      "component": "uml",
+      "rationale": "Place the cards on the shared board and draw the declared UML.",
+      "through": [
+        "uml.PlacedBoard",
+        "uml.declaredDrawing",
+        "uml.usePlacement"
+      ]
+    },
+    {
+      "component": "workspace",
+      "rationale": "Read the facets of the Workspace.",
+      "through": []
+    }
+  ]
+}

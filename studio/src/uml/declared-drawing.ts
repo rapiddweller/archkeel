@@ -1,5 +1,5 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import type { DeclaredEntity, DeclaredRelationship, DeclaredUml } from "../studio-model.js";
+import type { DeclaredEntity, DeclaredRelationship, DeclaredUml } from "../model/studio-model.js";
 import type { UmlCard, UmlDrawing, UmlLine } from "./uml-layout.js";
 
 export type DeclaredView = "interfaces" | "classes";

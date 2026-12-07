@@ -1,4 +1,4 @@
-import type { RelationKind, Resolution } from "./studio-model.js";
+import type { RelationKind, Resolution } from "../model/studio-model.js";
 interface SourceExcerpt {
   path: string;
   start: number;

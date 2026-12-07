@@ -244,8 +244,8 @@ def studio_values(type_name: str, record_name: str, work: Path) -> tuple[set[str
     """The union in `studio-model.ts` and the record in `studio-api-source.ts`."""
     sides = []
     for command, file, name in (
-        ("union", "studio/src/studio-model.ts", type_name),
-        ("record", "studio/src/studio-api-source.ts", record_name),
+        ("union", "studio/src/model/studio-model.ts", type_name),
+        ("record", "studio/src/api/studio-api-source.ts", record_name),
     ):
         result = read_syntax(command, ROOT / file, work, name)
         assert result["unreadable"] == 0, f"{file}: {name} cannot be read"

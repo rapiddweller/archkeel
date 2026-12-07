@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import type { CardPositions, StudioArtifact, StudioItem } from "../studio-model.js";
+import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import type { FacetId, Workspace } from "./contracts.js";
-import { fetchSearch } from "../studio-api.js";
+import { fetchSearch } from "../api/studio-api.js";
 import { loadArchitectureTree, publishedRoot, type ArchitectureTree } from "./architecture-tree.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";

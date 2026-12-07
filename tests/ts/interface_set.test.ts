@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interfaceItems, interfaceNotice, type DesignScope } from "../../studio/src/design/contracts.js";
-import { interfacesForScope, scopeFromPublished } from "../../studio/src/design/design-scope.js";
-import type { DeclaredUml } from "../../studio/src/studio-model.js";
+import { interfaceItems, interfaceNotice, type DesignScope } from "../../studio/src/design-model/contracts.js";
+import { interfacesForScope, scopeFromPublished } from "../../studio/src/design-interface/design-scope.js";
+import type { DeclaredUml } from "../../studio/src/model/studio-model.js";
 import { CORE, components, declaredUml, item } from "../design_inspector_scope.js";
 
 // The scope of the fixture holds the published contract nodes, so the lookup of UML component ids works.

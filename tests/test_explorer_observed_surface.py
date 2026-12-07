@@ -19,7 +19,7 @@ import {
   classifierLabel, enumMembers, moduleState, signatureParts, signatureText, surfaceRows,
   visibilityLabel,
 } from "./src/archkeel/cli/assets/inspector/ObservedSurfaceModel.js";
-import { errorType, shapeLinks } from "./src/archkeel/cli/assets/type-shape.js";
+import { errorType, shapeLinks } from "./src/archkeel/cli/assets/model/type-shape.js";
 
 const row = (name, kind, extra) => ({ id: name, name, kind, ...extra });
 const written = { kind: "public", basis: "declared", spelling: "pub" };

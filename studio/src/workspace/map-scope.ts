@@ -1,5 +1,5 @@
-import { fetchMapPage } from "../studio-api.js";
-import type { MapResponse, StudioItem } from "../studio-model.js";
+import { fetchMapPage } from "../api/studio-api.js";
+import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { mapScope } from "./workspace-state.js";
 
 export async function loadMapScope(current: StudioItem, active: () => boolean, tree = false): Promise<MapResponse | null> {

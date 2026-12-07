@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, startLookup, system,
-} from "../../studio/src/app/workspace-state.js";
-import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/studio-model.js";
+} from "../../studio/src/workspace/workspace-state.js";
+import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../studio/src/model/studio-model.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
 const relation: MapEdge = {

@@ -1,10 +1,10 @@
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioIdentity, StudioItem,
-} from "./studio-model.js";
-import type { CheckedStory, StorySummary } from "./story-model.js";
+} from "../model/studio-model.js";
+import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource, isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
-import { errorType, isTypeShape } from "./type-shape.js";
+import { errorType, isTypeShape } from "../model/type-shape.js";
 
 export interface Page<T> {
   items: T[];

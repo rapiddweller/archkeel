@@ -1,7 +1,7 @@
-import type { MapResponse } from "./studio-model.js";
+import type { MapResponse } from "../model/studio-model.js";
 import generatedValidator, { lastErrors } from "./map-page-validate.js";
 import { isRelationKind, isResolution } from "./studio-api-source.js";
-import { errorType, isTypeShape } from "./type-shape.js";
+import { errorType, isTypeShape } from "../model/type-shape.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

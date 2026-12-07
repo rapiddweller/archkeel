@@ -1,4 +1,4 @@
-import type { DesignDependency } from "../../design/contracts.js";
+import type { DesignDependency } from "../../design-model/contracts.js";
 import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
 import { itemName } from "./view-model.js";
 import type { ComponentModel, InterfaceModel } from "./view-model.js";

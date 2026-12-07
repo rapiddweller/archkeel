@@ -1,7 +1,7 @@
 import { Fragment, useRef, useState } from "react";
-import type { InspectorProps } from "../app/contracts.js";
-import { fetchChildren } from "../studio-api.js";
-import type { StudioItem } from "../studio-model.js";
+import type { InspectorProps } from "../workspace/contracts.js";
+import { fetchChildren } from "../api/studio-api.js";
+import type { StudioItem } from "../model/studio-model.js";
 import {
   classifierLabel, enumMembers, moduleState, signatureParts, surfaceRows,
   visibilityLabel, type SurfacePage,

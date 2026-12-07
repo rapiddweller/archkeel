@@ -1,4 +1,4 @@
-import type { MapEdge, RelationKind, StudioEdge, StudioItem } from "../studio-model.js";
+import type { MapEdge, RelationKind, StudioEdge, StudioItem } from "../model/studio-model.js";
 
 export const PAGE_SIZE = 50;
 export const KIND_NOTE = "The kind of an exported symbol is not published.";

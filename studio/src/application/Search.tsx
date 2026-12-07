@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { fetchSearch, type Page } from "../studio-api.js";
-import type { StudioItem } from "../studio-model.js";
-import { canOpenScope } from "./workspace-state.js";
+import { fetchSearch, type Page } from "../api/studio-api.js";
+import type { StudioItem } from "../model/studio-model.js";
+import { canOpenScope } from "../workspace/workspace-state.js";
 
 type SearchRequest = { text: string; cursor?: string; previous: readonly (string | undefined)[] };
 

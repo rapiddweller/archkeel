@@ -1,4 +1,4 @@
-import type { CardPositions, MapEdge, MapResponse, Point, StudioItem } from "../studio-model.js";
+import type { CardPositions, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
 
 // The four UML diagrams of the owner mock. Each reads one DesignScope.
 export type UmlView = "system" | "components" | "internal" | "interface";
