@@ -52,11 +52,22 @@ def provides(provided: dict[str, str]) -> list[dict[str, Any]]:
 def grants(
     requires: list[dict[str, Any]], provided: dict[str, dict[str, str]]
 ) -> list[dict[str, Any]]:
-    """A grant for each `requires` entry, through the operations that its provider publishes."""
-    return [
-        {**need, "through": [f"{INTERFACE}.{name}" for name in provided.get(need["component"], ())]}
-        for need in requires
-    ]
+    """A grant for each `requires` entry.
+
+    The grant goes through the operations that its provider publishes. An entry that lists its own
+    `through` items (`module:symbol`) narrows the grant to the operations of those items. A whole
+    module in the list has no operation in v6: it grants nothing.
+    """
+    found = []
+    for need in requires:
+        narrowed = need.get("through")
+        names = (
+            [item.rsplit(":", 1)[-1] for item in narrowed if ":" in item]
+            if narrowed is not None
+            else list(provided.get(need["component"], ()))
+        )
+        found.append({**need, "through": [f"{INTERFACE}.{name}" for name in names]})
+    return found
 
 
 def write_tree(root: Path, root_node: dict[str, Any], nodes: dict[str, dict[str, Any]]) -> None:

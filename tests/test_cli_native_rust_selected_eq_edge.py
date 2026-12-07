@@ -126,7 +126,8 @@ def _parts(
         part("a", ["native.app.a"], a_needs),
         part("b", ["native.app.b"], ()),
         part("c", ["native.app.c"], ("b", "d")),
-        part("d", ["native.app.d"], ()),
+        # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
+        {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
     parts[3]["public"] = ["native.app.b:Y"]
     parts[4]["public"] = ["native.app.c:made", "native.app.c:make"]
@@ -188,7 +189,7 @@ def test_an_inferred_field_owner_supplies_a_forbidden_door(
     frame = result["frame"]
     assert statuses(result)["NO-A-TO-B"] == "FAIL", frame["explained"]
     assert any(
-        frame["locations"][evidence]["path"] == "crates/app/src/a.rs"
+        frame["locations"][evidence]["path"] == "crates/app/src/a/mod.rs"
         and frame["locations"][evidence]["line"] == 2
         for row in frame["details"]["NO-A-TO-B"]
         for evidence in row["evidence"]
@@ -354,7 +355,8 @@ def _facade_parts(a_entries: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
         part("root", ["native.app", "native.app.cargo_toml"], ("base", "a", "b", "d")),
         part("a", ["native.app.a"], a_entries),
         part("b", ["native.app.b"], ("d",)),
-        part("d", ["native.app.d"], ()),
+        # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
+        {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
     for entry in found[2]["requires"]:
         entry["through"] = ["native.app.b"]

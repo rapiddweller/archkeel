@@ -16,7 +16,6 @@ from test_cli_native_dart_imports import BASE as DART
 from test_cli_native_dart_imports import project as dart_project
 from test_cli_native_python_imports import BASE as PYTHON
 from test_cli_native_python_imports import project as python_project
-from v6_projects import replace_once
 
 from archkeel.cli import core_only, native_scan
 
@@ -60,7 +59,7 @@ def test_a_failed_execution_cannot_publish_frame_bytes(
         assert code == 0 and prior["status"] == "PASS"
         frame = json.dumps(prior["frame"]).encode()
         monkeypatch.setattr(
-            core_only, "exchange", lambda *_, **_kw: (frame[:20] if partial else frame, -6)
+            core_only, "exchange", lambda *_, **__: (frame[:20] if partial else frame, -6)
         )
         code, result = run("validate", "--root", str(root))
         assert code == 2 and result["outcome"] == "command_refused"
@@ -114,9 +113,10 @@ def test_a_release_collector_panic_fails_the_whole_run(
         (root / "second-contract.json").write_text(json.dumps(contract))
         shutil.copyfile(root / "tsconfig.json", root / "second.tsconfig.json")
         config = (root / "archkeel.toml").read_text()
-        second = replace_once(config, "architecture-contract.json", "second-contract.json")
         (root / "second.toml").write_text(
-            replace_once(second, "tsconfig.json", "second.tsconfig.json")
+            config.replace("architecture-contract.json", "second-contract.json").replace(
+                "tsconfig.json", "second.tsconfig.json"
+            )
         )
         system = {
             "schema_version": "archkeel-system-contract-1",
@@ -159,7 +159,7 @@ def test_a_release_collector_panic_fails_the_whole_run(
         previous = target.read_bytes()
         exchanges: list[tuple[bytes, int, bytes]] = []
 
-        def capture(path: str, kind: str, request: bytes, **_kw) -> tuple[bytes, int]:
+        def capture(path: str, kind: str, request: bytes) -> tuple[bytes, int]:
             stderr: list[bytes] = []
             answer = native_scan.exchange(path, kind, request, stderr_sink=stderr)
             exchanges.append((*answer, stderr[0]))

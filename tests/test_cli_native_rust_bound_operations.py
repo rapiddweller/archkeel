@@ -76,7 +76,7 @@ def test_bound_operation_names_the_authored_trait(
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
     if line is not None:
         assert any(
-            frame["locations"][key]["path"] == "crates/app/src/a.rs"
+            frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"
             and frame["locations"][key]["line"] == line
             for row in frame["details"]["REQUIRES"]
             for key in row["evidence"]
@@ -123,7 +123,7 @@ def test_opaque_operation_needs_the_trait_grant_and_no_hidden_impl_grant(
         assert any(
             row["target"] == "native.app.d"
             and any(
-                frame["locations"][key]["path"] == "crates/app/src/a.rs"
+                frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"
                 and frame["locations"][key]["line"] == 2
                 for key in row["evidence"]
             )
@@ -207,7 +207,7 @@ def test_a_derive_hides_no_authored_call_on_the_same_type(
         frame["locations"][key]["line"]
         for row in frame["details"]["REQUIRES"]
         for key in row["evidence"]
-        if frame["locations"][key]["path"] == "crates/app/src/a.rs"
+        if frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"
     }
     # (a) the inherent method and (b) the hand-written trait impl stay doors.
     # (c) the derived impl gives no row.
@@ -274,7 +274,7 @@ def test_an_associated_path_is_a_door_and_not_an_unresolved_binding(
     denied = _associated(tmp_path / "denied", release_core, monkeypatch, source, None)
     assert denied["rules"]["REQUIRES"][1] == "FAIL", denied["explained"]
     assert any(
-        denied["locations"][key]["path"] == "crates/app/src/a.rs"
+        denied["locations"][key]["path"] == "crates/app/src/a/mod.rs"
         and denied["locations"][key]["line"] == line
         for row in denied["details"]["REQUIRES"]
         for key in row["evidence"]
@@ -318,7 +318,7 @@ def test_a_failed_rule_still_lists_the_feature_window(
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert any(
-        row["file"] == "crates/app/src/a.rs" and row["line"] == 10
+        row["file"] == "crates/app/src/a/mod.rs" and row["line"] == 10
         for row in frame["windows"]["WINDOWS-ACCEPTED"]
     ), frame["windows"]
 

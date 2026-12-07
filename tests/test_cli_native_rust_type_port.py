@@ -85,7 +85,7 @@ def test_a_type_port_covers_the_operation_and_only_its_written_entry(
     if comparison == "crate::d::Y == Alias":
         [row] = frame["details"]["REQUIRES"]
         [site] = [frame["locations"][key] for key in row["evidence"]]
-        assert (site["path"], site["line"]) == ("crates/app/src/a.rs", 2)
+        assert (site["path"], site["line"]) == ("crates/app/src/a/mod.rs", 2)
         assert row["target"] == "native.app.d"
         assert row["cause"] == "undeclared component dependency"
 
@@ -232,7 +232,7 @@ def test_a_default_trait_method_checks_the_selected_impl_component(
     [row] = frame["details"]["REQUIRES"]
     assert row["target"] == "native.app.e"
     [site] = [frame["locations"][key] for key in row["evidence"]]
-    assert (site["path"], site["line"]) == ("crates/app/src/a.rs", 2)
+    assert (site["path"], site["line"]) == ("crates/app/src/a/mod.rs", 2)
 
 
 @pytest.mark.parametrize("published", [False, True])
@@ -283,7 +283,7 @@ def test_a_factory_grant_does_not_grant_its_return_type(
             for row in frame["details"][key]
             for evidence in row["evidence"]
         }
-        assert locations == {("crates/app/src/a.rs", 3), ("crates/app/src/a.rs", 4)}
+        assert locations == {("crates/app/src/a/mod.rs", 3), ("crates/app/src/a/mod.rs", 4)}
 
 
 @pytest.mark.parametrize(
@@ -450,4 +450,4 @@ def test_written_sites_keep_their_own_binding_span_and_configuration(
             for row in rows
             for evidence in row["evidence"]
         }
-        assert locations == {("crates/app/src/a.rs", line)}
+        assert locations == {("crates/app/src/a/mod.rs", line)}

@@ -38,7 +38,7 @@ def test_internal_handover_keeps_the_window_or_the_door(
     handovers = [
         row
         for row in frame["rust_indirect_calls"]["windows"]
-        if row["site"]["file"] == "crates/app/src/a.rs"
+        if row["site"]["file"] == "crates/app/src/a/mod.rs"
         and row["site"]["line"] == 3
         and "callback_handover" in row["kinds"]
     ]
