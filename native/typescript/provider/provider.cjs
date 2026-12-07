@@ -37,29 +37,79 @@ const gap = (cause, reason, at) => out.gaps.push({ cause, reason, ...(at ? { at 
 
 if (!tsconfigPath || !root) { gap("usage", "node provider.cjs --tsconfig <path> --root <dir>"); finish(2); }
 
+// The compiler is the one of the project: a `node_modules/typescript` of the folder of the tsconfig
+// or of a folder above it. Node also searches global folders; a compiler found only there is not
+// part of the snapshot key (`core_explorer_identity.py`), so it is refused (AD-3420).
+const compilerOf = (folder) => {
+  const found = createRequire(path.join(folder, "noop.js")).resolve("typescript/package.json");
+  for (let dir = folder; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, "node_modules", "typescript", "package.json");
+    if (fs.existsSync(candidate) && fs.realpathSync(candidate) === found) return found;
+    if (path.dirname(dir) === dir) throw new Error("global");
+  }
+};
 let ts;
 try {
-  ts = createRequire(path.join(path.dirname(tsconfigPath), "noop.js"))("typescript");
+  const folder = path.dirname(tsconfigPath);
+  compilerOf(folder);
+  ts = createRequire(path.join(folder, "noop.js"))("typescript");
 } catch (error) {
-  gap("typescript_not_found", `the project has no typescript package reachable from ${path.dirname(tsconfigPath)}`);
+  gap("typescript_not_found", `the project has no typescript package in a node_modules folder at or above ${path.dirname(tsconfigPath)}`);
+  finish(0);
+}
+let tsconfigBytes;
+try {
+  tsconfigBytes = fs.readFileSync(tsconfigPath);
+} catch (error) {
+  gap("tsconfig_unreadable", `${path.relative(root, tsconfigPath)}: ${error.code || error.message}`);
   finish(0);
 }
 out.provider = {
   typescript: ts.version, node: process.version,
   script_sha256: sha256(fs.readFileSync(__filename)),
-  tsconfig: path.relative(root, tsconfigPath), tsconfig_sha256: sha256(fs.readFileSync(tsconfigPath)),
+  tsconfig: path.relative(root, tsconfigPath), tsconfig_sha256: sha256(tsconfigBytes),
 };
 
 const config = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
 if (config.error) { gap("tsconfig_unreadable", ts.flattenDiagnosticMessageText(config.error.messageText, "\n")); finish(0); }
 const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(tsconfigPath));
-const program = ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true });
+// A configuration that fails to load (a missing `extends`, an unknown option, no input file) leaves
+// the compiler on fallback settings. Facts of such a run are not those of the project: each error is
+// a gap and NO symbol is published (AD-3420).
+for (const error of parsed.errors) {
+  gap("tsconfig_error", `TS${error.code}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`);
+}
+if (parsed.errors.length) finish(0);
+// The digest of a measured input is taken from the bytes that the compiler parsed, in the same
+// read: a file that changes after the read cannot give new bytes with an old text (AD-3420).
+const digests = new Map();
+// The decoding of `ts.sys.readFile`: a UTF-16 byte-order mark in either order, else UTF-8.
+const decode = (buffer) => {
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return buffer.toString("utf16le").replace(/^\ufeff/, "");
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) {
+    const swapped = Buffer.from(buffer.subarray(0, buffer.length - (buffer.length % 2))).swap16();
+    return swapped.toString("utf16le").replace(/^\ufeff/, "");
+  }
+  return buffer.toString("utf8").replace(/^\ufeff/, "");
+};
+const host = ts.createCompilerHost({ ...parsed.options, noEmit: true });
+host.readFile = (file) => {
+  let buffer;
+  try { buffer = fs.readFileSync(file); } catch { return undefined; }
+  digests.set(path.resolve(file), sha256(buffer));
+  return decode(buffer);
+};
+const program = ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true }, host);
 const checker = program.getTypeChecker();
 
 const rel = (file) => path.relative(root, file).split(path.sep).join("/");
 const inProject = (file) => file.startsWith(root + path.sep) && !file.includes(`${path.sep}node_modules${path.sep}`);
 const files = program.getSourceFiles().filter((sf) => inProject(sf.fileName) && !sf.isDeclarationFile);
-for (const sf of files) out.inputs.push({ path: rel(sf.fileName), sha256: sha256(sf.text) });
+for (const sf of files) {
+  const digest = digests.get(path.resolve(sf.fileName));
+  if (digest) out.inputs.push({ path: rel(sf.fileName), sha256: digest });
+  else gap("input_not_read", `the compiler gave no bytes for ${rel(sf.fileName)}`, { file: rel(sf.fileName), line: 1 });
+}
 
 if (wantDiagnostics) {
   const counts = {};
@@ -148,7 +198,12 @@ function operationOf(name, fn, kind, exportedAs) {
 
 function declarationOf(symbol, exportedAs) {
   const out_ = [];
-  for (const d of symbol.declarations || []) {
+  // The public surface of an overloaded function is its overload signatures; the implementation
+  // signature (the one with a body) is not callable from outside.
+  const declared = symbol.declarations || [];
+  const overloaded = declared.some((d) => ts.isFunctionDeclaration(d) && !d.body);
+  for (const d of declared) {
+    if (ts.isFunctionDeclaration(d) && overloaded && d.body) continue;
     if (ts.isFunctionDeclaration(d)) out_.push(operationOf(symbol.getName(), d, "function", exportedAs));
     else if (ts.isVariableDeclaration(d) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) {
       out_.push(operationOf(symbol.getName(), d.initializer, "function", exportedAs));
@@ -198,7 +253,12 @@ for (const sf of files) {
       }
       continue;
     }
-    for (const record of declarationOf(target, exported.getName())) {
+    // A re-export is ONE statement at its export specifier, however many overloads the target has.
+    const records = declarationOf(target, exported.getName());
+    if (isAlias && records.length > 1) {
+      gap("alias_overloads_not_carried", `${exported.getName()} re-exports ${records.length} declarations of ${target.getName()}; the alias names the first`, site ? lineOf(site) : undefined);
+    }
+    for (const record of isAlias ? records.slice(0, 1) : records) {
       out.symbols.push({ module: rel(sf.fileName), exported: true, alias: isAlias, ...(site ? { alias_site: lineOf(site) } : {}), ...record });
     }
   }
