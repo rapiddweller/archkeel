@@ -183,3 +183,178 @@ fn an_inherited_dependency_path_is_read_from_the_workspace_manifest() {
     let outside = run_with("base = { path = \"../external/base\" }");
     assert_eq!(status(&outside, "base::f").status, Status::Unresolved);
 }
+
+/// Review F1: a local `macro_rules!` with the name of a silent `std` macro shadows it and can
+/// generate the module `base`; a `use` of that name does the same.
+#[test]
+fn a_local_macro_that_takes_the_name_of_a_std_macro_can_hide_the_dependency() {
+    // The macro runs in item position: its items are in the module of the caller.
+    let defined = "macro_rules! println { () => { mod base { pub fn f() {} } }; }\n\
+                   println!();\nfn caller() { base::f(); }\n";
+    let found = caller(defined, NEAR);
+    assert_eq!(status(&found, "base::f").status, Status::Unresolved);
+    let imported = "mod local;\nuse local::println;\nprintln!();\nfn caller() { base::f(); }\n";
+    let found = caller(imported, NEAR);
+    assert_eq!(status(&found, "base::f").status, Status::Unresolved);
+    // The same call with no local macro resolves: the redefinition is the only difference.
+    let plain = caller("fn caller() { base::f(); }\n", NEAR);
+    assert_eq!(status(&plain, "base::f").status, Status::Resolved);
+}
+
+/// Review F3: a derive or attribute that the scan does not know can add items to the module.
+#[test]
+fn an_unknown_derive_or_attribute_can_hide_the_dependency() {
+    let derive = "#[derive(Unknown)]\nstruct S;\nfn caller() { base::f(); }\n";
+    let found = caller(derive, NEAR);
+    assert_eq!(status(&found, "base::f").status, Status::Unresolved);
+    let attribute = "#[unknown_attribute]\nfn other() {}\nfn caller() { base::f(); }\n";
+    assert_eq!(
+        status(&caller(attribute, NEAR), "base::f").status,
+        Status::Unresolved
+    );
+}
+
+/// Review F4: each withheld target says why, and none says the generic false reason.
+#[test]
+fn a_withheld_target_names_its_real_reason() {
+    let reason = |source: &str, base: &str| {
+        let found = caller(source, base);
+        status(&found, "base::f").reason.clone().unwrap_or_default()
+    };
+    let glob = reason(
+        "mod local;\nuse local::*;\nfn caller() { base::f(); }\n",
+        NEAR,
+    );
+    assert!(glob.contains("glob import"), "{glob}");
+    let mac = reason(
+        "macro_rules! m { () => {}; }\nm!();\nfn caller() { base::f(); }\n",
+        NEAR,
+    );
+    assert!(mac.contains("macro"), "{mac}");
+    let outside = reason(
+        "fn caller() { base::f(); }\n",
+        "base = { path = \"../../external/base\" }",
+    );
+    assert!(outside.contains("directory"), "{outside}");
+    // A function that the library does not hold keeps the plain reason.
+    let found = caller("fn caller() { base::g(); }\n", NEAR);
+    let missing = status(&found, "base::g").reason.clone().unwrap_or_default();
+    assert!(
+        missing.contains("does not name one unconditional function"),
+        "{missing}"
+    );
+}
+
+/// The library at the snapshot root is a valid target: `path = ".."` from a crate below it.
+#[test]
+fn a_library_at_the_snapshot_root_is_a_target() {
+    use archkeel_snapshot::test_tree::Tree;
+    let root = Tree::new(&[
+        ("Cargo.toml", BASE_PACKAGE),
+        ("src/lib.rs", FUNCTION),
+        ("app/Cargo.toml", &app_with("base = { path = \"..\" }")),
+        ("app/src/lib.rs", "fn caller() { base::f(); }\n"),
+    ]);
+    let found = calls_of(&root, ".");
+    assert_eq!(
+        status(&found, "base::f").status,
+        Status::Resolved,
+        "{found:#?}"
+    );
+    assert_eq!(status(&found, "base::f").targets, ["ns.base.f"]);
+}
+
+/// A rename (`package =`) resolves through the manifest and the directory, never through the name
+/// that source writes: the same key with another directory stays unresolved.
+#[test]
+fn a_renamed_dependency_resolves_only_through_its_directory() {
+    let source = "fn caller() { renamed::f(); }\n";
+    let near = caller(
+        source,
+        "renamed = { path = \"../base\", package = \"base\" }",
+    );
+    assert_eq!(status(&near, "renamed::f").status, Status::Resolved);
+    let far = caller(
+        source,
+        "renamed = { path = \"../../external/base\", package = \"base\" }",
+    );
+    assert_eq!(status(&far, "renamed::f").status, Status::Unresolved);
+    // No package of that name exists in the workspace: nothing resolves by the written name.
+    let other = caller(
+        source,
+        "renamed = { path = \"../base\", package = \"other\" }",
+    );
+    assert_eq!(status(&other, "renamed::f").status, Status::Unresolved);
+}
+
+fn calls_of(tree: &archkeel_snapshot::test_tree::Tree, root: &str) -> Vec<CallData> {
+    use archkeel_facts::envelope::{Dirty, Profile, Provenance};
+    use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+    use archkeel_wire::protocol::Version;
+    let request = RustRequest {
+        protocol_version: Version::V8,
+        snapshot: Snapshot {
+            root: tree.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec![root.to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: None,
+        },
+        resolver: RustSettings {},
+    };
+    let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
+    crate::collect::collect(&request, provenance, None, None, &[])
+        .calls
+        .iter()
+        .filter_map(|row| match &row.data {
+            CallFact::Calls(call) => Some(call.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The measurement of the PR text: the calls of a real tree, and how many resolve across crates.
+/// `ARCHKEEL_MEASURE_ROOT=<git work tree> cargo test -p archkeel-rust-collector --lib
+/// measure_calls_of_a_real_tree -- --ignored --nocapture`.
+#[test]
+#[ignore = "measurement only: set ARCHKEEL_MEASURE_ROOT"]
+fn measure_calls_of_a_real_tree() {
+    use archkeel_facts::envelope::{Dirty, Profile, Provenance};
+    use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+    use archkeel_wire::protocol::Version;
+    let root = std::env::var("ARCHKEEL_MEASURE_ROOT").expect("the root of the tree to measure");
+    let request = RustRequest {
+        protocol_version: Version::V8,
+        snapshot: Snapshot {
+            root: root.clone(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec!["native".to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(true),
+        },
+        resolver: RustSettings {},
+    };
+    let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
+    let result = crate::collect::collect(&request, provenance, None, None, &[]);
+    let (mut total, mut resolved, mut across) = (0, 0, 0);
+    let krate = |name: &str| name.split('.').take(2).collect::<Vec<_>>().join(".");
+    for row in &result.calls {
+        let CallFact::Calls(call) = &row.data else {
+            continue;
+        };
+        total += 1;
+        if call.status == Status::Resolved {
+            resolved += 1;
+            if call.targets.first().map(|target| krate(target)) != Some(krate(&call.source_scope)) {
+                across += 1;
+            }
+        }
+    }
+    println!("MEASURE root={root} calls={total} resolved={resolved} cross_crate_resolved={across}");
+}

@@ -15,9 +15,10 @@ showed no callee for most calls between crates.
    - the DIRECTORY of that crate is the directory that the manifest of the calling crate writes for the dependency
      (`path`, normalized; an inherited `workspace = true` path is relative to the workspace manifest). A package of
      the same name elsewhere is another package (`Workspace::dependency_library`);
-   - the file holds no glob import (`use x::*`) and no macro call in item or statement place that is no silent
-     macro of `std`: such a file can bind the dependency name to a local item, and `scan.shadows` holds none of
-     those names;
+   - the file holds no glob import (`use x::*`), no macro call in item or statement place that is no silent
+     macro of `std`, no local `macro_rules!` or `use` that takes the name of a silent `std` macro (the local one
+     shadows it), and no attribute or derive that the scan cannot read (`scan.concerns`): such a file can bind the
+     dependency name to a local item, and `scan.shadows` holds none of those names;
    - the rest of the path names an unconditional function with a unique binding at its definition site in that library.
 2. A function that the library only re-exports (`pub use`) is not found at the written path: the call stays
    `unresolved`. No re-export graph is read in this step.
@@ -34,3 +35,11 @@ showed no callee for most calls between crates.
 compiled counter-example: a glob import that binds `base` to a local module; a macro that generates `mod base`; a
 dependency path outside the scan roots while an unrelated scanned package has the same name. The three rules above close
 them. A call in such a file or with an unverified dependency directory stays `unresolved`. A guess is never published.
+
+**Amended after the independent review of #2505.** A local `macro_rules!` or a `use` with the name of a silent `std` macro,
+and an attribute or derive that can add items, also withhold the target. The library at the snapshot root is a valid
+target (`path = ".."` from a crate below it). Each withheld call names its reason: a glob import, a macro, an attribute or
+derive, or a dependency that is not one scanned library at the directory that the manifest writes. A `package =` rename
+resolves through the manifest and the directory, never through the written name. `[patch]` cannot redirect a path
+dependency, so it is not read. The scan does not follow a symlinked crate directory: the crate is not found, so the call
+stays unresolved.

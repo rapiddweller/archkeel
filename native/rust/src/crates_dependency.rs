@@ -22,7 +22,7 @@ impl Workspace {
         } else {
             from.dir.as_str()
         };
-        let expected = crate::paths::normalize(&join(base, &written.path))?;
+        let expected = crate::paths::normalize_dir(&join(base, &written.path))?;
         let mut named = self
             .crates
             .iter()
