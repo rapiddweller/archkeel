@@ -51,6 +51,11 @@ pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
 
 fn equal(request: &[u8]) {
     let binary = public_reply(request);
+    // The bytes of the real writer, read by the real store reader: Facts 15, with no compiler facts.
+    assert_eq!(
+        binary.reply().protocol_version,
+        archkeel_facts::envelope::ProtocolVersion::V15
+    );
     let linked = run::collect(Profile::Rust, request).unwrap();
     // Linked-only route and scope states have no archive witness; all other facts remain equal.
     let mut stated = linked.reply().clone();

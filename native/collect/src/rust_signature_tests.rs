@@ -70,6 +70,11 @@ fn admits_signature_type_links() {
 
     crate::run::check(&reply.facts).unwrap();
     let linked = archkeel_store::ingest_typed(reply).unwrap();
+    // With signature types the reply is Facts 15 as without them: one version, one writer.
+    assert_eq!(
+        linked.reply().protocol_version,
+        archkeel_facts::envelope::ProtocolVersion::V15
+    );
     let mut reply = linked.reply().clone();
     assert_eq!(
         callables(&mut reply.facts).next().unwrap().parameters[0].shape,

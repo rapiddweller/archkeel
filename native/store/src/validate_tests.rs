@@ -219,11 +219,12 @@ fn the_store_reads_only_a_complete_compressed_reply() {
 }
 
 /// AD-3429: the store reads only the 15.0.0 reply. The older replies (8 to 14, and the removed
-/// archive 16) are refused.
+/// archive 16) and any other text, including a newer or a malformed version, are refused by name.
 #[test]
 fn a_reply_of_an_older_protocol_is_refused() {
     for old in [
-        "8.0.0", "9.0.0", "10.0.0", "11.0.0", "12.0.0", "13.0.0", "14.0.0", "16.0.0",
+        "8.0.0", "9.0.0", "10.0.0", "11.0.0", "12.0.0", "13.0.0", "14.0.0", "16.0.0", "17.0.0",
+        "15.0.1", "15", "99.0.0", "", "banana",
     ] {
         let mut value = reply();
         value["protocol_version"] = json!(old);
