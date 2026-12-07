@@ -65,10 +65,12 @@ def canonical(root: Path) -> Path:
 
 def project(root: Path, files: int, depth: int, language: str = "typescript") -> dict[str, object]:
     shutil.copytree(ROOT / "fixtures/H-typescript", root)
-    contract_path = root / "architecture-contract.json"
+    contract_path = root / ".archkeel.json"
     contract = json.loads(contract_path.read_text())
-    contract.get("declarations", {}).pop("uml", None)
     if language == "rust":
+        # The TypeScript nodes of the fixture name TypeScript modules: a Rust crate has none.
+        for node in (root / "src").glob("*/.archkeel.json"):
+            node.unlink()
         contract["rules"] = [
             rule
             for rule in contract["rules"]
@@ -97,7 +99,7 @@ def project(root: Path, files: int, depth: int, language: str = "typescript") ->
         )
         (root / "src/lib.rs").write_text("".join(f"mod deep{number};\n" for number in range(files)))
         (root / "archkeel.toml").write_text(
-            '[scan]\nlanguage="rust"\nroots=["."]\nnamespace="shop"\ncontract="architecture-contract.json"\n'
+            '[scan]\nlanguage="rust"\nroots=["."]\nnamespace="shop"\ncontract=".archkeel.json"\n'
         )
     text = "(" * depth + "0" + ")" * depth + ";\n"
     for number in range(files):

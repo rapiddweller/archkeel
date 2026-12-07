@@ -41,7 +41,7 @@ def test_a_rust_expression_below_the_work_limit_keeps_a_frame(
     (root / "src/deep0.rs").write_text("pub fn value() -> u32 { " + "1+" * 8_000 + "1 }")
     done, peak = measured_scan(release_core, request)
     assert done.returncode in (0, 3), done.stderr
-    assert json.loads(done.stdout)["self_test"]["collect"]["request"]
+    assert json.loads(done.stdout)["frame"]["self_test"]["collect"]["request"]
     assert peak is None or peak < 1 << 30
 
 
@@ -51,12 +51,12 @@ def test_oversized_source_names_the_gap(release_core: Path, tmp_path: Path, lang
     request = project(root, 1, 0, language)
     suffix = "rs" if language == "rust" else "ts"
     (root / f"src/deep0.{suffix}").write_text("x" * 50_000_000)
-    contract = root / "architecture-contract.json"
+    contract = root / ".archkeel.json"
     data = json.loads(contract.read_text())
     data["rules"] = [rule for rule in data["rules"] if rule["id"] == "MODULE-CYCLES"]
     contract.write_text(json.dumps(data))
     done, peak = measured_scan(release_core, request)
-    frame = json.loads(done.stdout)
+    frame = json.loads(done.stdout)["frame"]
     assert frame["status"] == "UNKNOWN"
     assert "over the size limit" in json.dumps(frame["collection_gaps"])
     assert peak is None or peak < 1 << 30
@@ -74,7 +74,7 @@ def test_two_hundred_thousand_tiny_files_hit_the_survey_budget(
         for number in range(1000):
             (directory / f"file{number:04}.ts").touch()
     done, peak = measured_scan(release_core, request)
-    frame = json.loads(done.stdout)
+    frame = json.loads(done.stdout)["frame"]
     assert frame["status"] == "UNKNOWN"
     assert "more than 100000 entries" in json.dumps(frame["gaps"])
     assert peak is None or peak < 1 << 30
@@ -99,12 +99,9 @@ def assert_refused_by_operator_work(core: Path, request: dict) -> None:
 
 
 def complete_contract(root: Path) -> None:
-    path = root / "architecture-contract.json"
+    """One root node with the one rule: the generated source is all observed."""
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract.pop("declarations", None)
-    owner = contract["components"][0]
-    owner.update(packages=["shop"], public=["shop"], requires=[])
-    contract["components"] = [owner]
     contract["rules"] = [
         {
             "id": "LARGE-COMPLETE",
@@ -115,6 +112,8 @@ def complete_contract(root: Path) -> None:
             "decided_by": "architect",
         }
     ]
+    contract.pop("requires", None)
+    contract.pop("declarations", None)
     path.write_text(json.dumps(contract))
     (root / "docs/architecture/shop.md").write_text(EMPTY_GRAPH)
 
@@ -261,7 +260,7 @@ def test_large_honest_source_has_the_unguarded_frame(
     if (language, shape, size) in OPERATOR_WORK_REFUSED:
         return assert_refused_by_operator_work(release_core, request)
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    frame = json.loads(stdout)
+    frame = json.loads(stdout)["frame"]
     assert code == 0, frame["unsupported"]
     assert frame["rules"]["LARGE-COMPLETE"][1] == "PASS"
     assert_unguarded_frame(built, harness_core, frame)
@@ -294,7 +293,7 @@ def test_repeated_package_reads_do_not_refuse_a_small_distinct_project(
     assert 80 * (1 << 20) > 64 << 20
     assert measured["charged"] == measured["distinct"] < 64 << 20
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    frame = json.loads(stdout)
+    frame = json.loads(stdout)["frame"]
     assert code == 0, frame["unsupported"]
     assert_unguarded_frame(built, harness_core, frame)
 
@@ -366,7 +365,7 @@ def test_flat_chains_keep_the_unguarded_frame(
     if (language, shape, count) in OPERATOR_WORK_REFUSED:
         return assert_refused_by_operator_work(release_core, request)
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
-    frame = json.loads(stdout)
+    frame = json.loads(stdout)["frame"]
     assert code == 0, frame["unsupported"]
     assert_unguarded_frame(built, harness_core, frame)
 
@@ -392,14 +391,14 @@ def test_a_long_call_chain_is_a_named_gap(release_core: Path, tmp_path: Path, li
     root = tmp_path / "project"
     request = project(root, 1, 0, "typescript")
     (root / "src/deep0.ts").write_text("export const v = a" + ".b()" * links + ";\n")
-    contract = root / "architecture-contract.json"
+    contract = root / ".archkeel.json"
     data = json.loads(contract.read_text())
     data["rules"] = [rule for rule in data["rules"] if rule["id"] == "MODULE-CYCLES"]
     contract.write_text(json.dumps(data))
     started = time.monotonic()
     done, peak = measured_scan(release_core, request)
     elapsed = time.monotonic() - started
-    frame = json.loads(done.stdout)
+    frame = json.loads(done.stdout)["frame"]
     assert frame["status"] == "UNKNOWN"
     assert "is too long to record" in json.dumps(frame["collection_gaps"])
     assert peak is None or peak < 1 << 30

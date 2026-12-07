@@ -58,7 +58,7 @@ def test_scan_derives_fixture_state_not_the_callers_checkout(
         (checkout / "untracked").write_text("build output")
     monkeypatch.chdir(checkout)
     with materialized(corpus_case("fixture/H-typescript")) as root:
-        contract_path = root / "architecture-contract.json"
+        contract_path = root / ".archkeel.json"
         contract = json.loads(contract_path.read_text())
         contract.pop("declarations", None)
         contract_path.write_text(json.dumps(contract))
@@ -75,11 +75,11 @@ def test_scan_derives_fixture_state_not_the_callers_checkout(
 def test_a_module_public_interface_releases_no_actual_gap(built: Path) -> None:
     case = corpus_case("fixture/H-typescript")
     with materialized(case) as root:
-        path = root / "architecture-contract.json"
+        path = root / ".archkeel.json"
         contract = json.loads(path.read_text())
-        component = next(c for c in contract["components"] if c["label"] == "data")
-        component["public"] = ["shop.src.data.local_x2e_ts"]
-        contract["declarations"] = {}
+        # The data node publishes `local.ts` in `src/data/.archkeel.json`: its module interface.
+        data = json.loads((root / "src/data/.archkeel.json").read_text())
+        assert data["modules"] == ["shop.src.data.local_x2e_ts"]
         # AD-466: `complete_requires` decides each pair; without it 4.0.1 names open decisions.
         kept = {"DOMAIN-NO-DATA", "REQUIRES"}
         contract["rules"] = [r for r in contract["rules"] if r["id"] in kept]
