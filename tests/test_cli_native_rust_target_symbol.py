@@ -7,12 +7,12 @@ The crate `base` defines `enum Profile`; the rule forbids `app` to name it. rust
 plant.
 Each form that names the item (by its name, by a `use ... as` alias, by a variant path, by a glob of
 the enum, or by a re-export under another name) gives FAIL. A glob of a whole crate of the workspace
-is read as a glob of its root module and gives FAIL too (AD-772). A route that the scan does not
-prove beside a rename of the item gives UNKNOWN, never PASS. A type alias is an
-item of its own, as a function that returns the type: a use of the alias names no `Profile`.
-Such a use, and a call of `make` alone, still reach `base.vocab`, where the derived `PartialEq` of
-`Profile` runs: the value flow cannot prove that `app` holds no `Profile`, so the rule is UNKNOWN
-with the trait-dispatch gap `app -> base.vocab` (AD-806), never PASS.
+is read as a glob of its root module and gives FAIL too (AD-772). The compiler proves each route
+(AD-2260 rule 5): a macro that writes a re-export is expanded, so a rename beside it is a door and
+gives FAIL. A type alias is an item of its own, as a function that returns the type: a use of the
+alias names no `Profile`, and a call of `make` alone writes no door to it. These give PASS
+(AD-2260 rules 1 and 6; AD-806 is superseded). Without the compiler facts no plant passes: the
+result is UNKNOWN.
 """
 
 from __future__ import annotations
@@ -89,21 +89,28 @@ PLANTS = [
         "unproven route beside a rename",
         OPAQUE + RENAMED,
         "pub fn f() {\n    let _x = base_crate::Lang::Dart;\n}\n",
-        "UNKNOWN",
+        # rustc expands the item macro and proves the re-export `Lang` of `Profile`: a door, FAIL.
+        "FAIL",
     ),
     (
         "unproven route and no rename",
         OPAQUE + BASE,
         "pub fn f() {\n    base_crate::make();\n}\n",
-        "UNKNOWN",
+        # rustc expands the empty item macro: no route to `Profile` is left open; no door
+        # to it: PASS.
+        "PASS",
     ),
     (
         "type alias of base",
         BASE,
         "pub fn f() {\n    let _x = base_crate::Alias::Dart;\n}\n",
-        "UNKNOWN",
+        # The door is the alias item `Alias`, not `Profile` (AD-2260 rule 1; AD-806 is superseded).
+        # OPEN QUESTION for the owner: the value is a `Profile` (rule 2). See the PR text.
+        "PASS",
     ),
-    ("no use of the item", BASE, "pub fn f() {\n    base_crate::make();\n}\n", "UNKNOWN"),
+    # No door to `Profile` is written; the call of `make` binds to `make` alone (AD-806 is
+    # superseded).
+    ("no use of the item", BASE, "pub fn f() {\n    base_crate::make();\n}\n", "PASS"),
 ]
 RULE = rule(
     "NO-PROFILE",
@@ -137,13 +144,16 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
 
 
 @pytest.mark.parametrize(
-    ("base", "app", "status", "legacy"),
+    ("base", "app", "status", "plain"),
     [
         (
             FACTORY,
             "pub fn f() -> bool { base_crate::profile() != base_crate::profile() }\n",
+            # AD-2260: the operator on references selects a core blanket impl, a door
+            # to its provider;
+            # no door to `Profile`. The trait-execution gap of AD-806 is superseded.
             "PASS",
-            "UNKNOWN",
+            "PASS",
         ),
         # AD-2260 D4: no written dependency on Profile exists in either no-use case.
         (
@@ -161,14 +171,18 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
         (
             OPAQUE + BASE + "pub use vocab::Safe;\n",
             "use base_crate::Safe;\npub fn f() { let _ = Safe::make(); }\n",
-            "UNKNOWN",
-            "UNKNOWN",
+            # rustc expands the empty item macro: the route to `Safe` is proved; no
+            # door to `Profile`.
+            "PASS",
+            "PASS",
         ),
         (
             FACTORY,
             "pub fn f() -> u8 { base_crate::facts().profile.label() }\n",
+            # `.label()` resolves to the inherent impl of `Profile`: a door (AD-2260
+            # rule 1, AD-2190), FAIL.
             "PASS",
-            "UNKNOWN",
+            "FAIL",
         ),
         (
             BASE,
@@ -178,7 +192,8 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
         ),
         (RENAMED, "pub fn f(_: base_crate::Lang) {}\n", "FAIL", "FAIL"),
         (BASE, "use base_crate::*;\npub fn f() { let _ = Profile::Rust; }\n", "FAIL", "FAIL"),
-        (BASE, "use base_crate::*;\npub fn f(_: Profile) {}\n", "UNKNOWN", "UNKNOWN"),
+        # rustc resolves the glob: `Profile` is written and bound (a door), so FAIL.
+        (BASE, "use base_crate::*;\npub fn f(_: Profile) {}\n", "FAIL", "FAIL"),
         (
             BASE,
             "pub fn f() -> bool { None::<base_crate::Profile>.is_some() }\n",
@@ -190,15 +205,19 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
             "pub fn f() -> bool { let a = base_crate::profile(); "
             "let b = if true { a } else { a }; let _ = b.label(); "
             "a != base_crate::profile() }\n",
+            # `b.label()` is a door to the impl of `Profile`; the operator on a
+            # reference is a core blanket impl.
             "PASS",
-            "UNKNOWN",
+            "FAIL",
         ),
         (
             FACTORY.replace("mod vocab;", "pub mod vocab;"),
             "pub fn f() { base_crate::vocab::allowed(); let a = base_crate::profile(); "
             "let b = if true { a } else { a }; let _ = b.label(); }\n",
+            # `b.label()` is a method call on a value: its resolved owner is the impl
+            # of `Profile` (AD-2190).
             "PASS",
-            "PASS",
+            "FAIL",
         ),
         (
             FACTORY,
@@ -207,7 +226,9 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
             "FAIL",
             "FAIL",
         ),
-        (OPAQUE + RENAMED, "pub fn f(_: base_crate::Lang) {}\n", "UNKNOWN", "UNKNOWN"),
+        # rustc expands the item macro: `Lang` is proved to be `Profile` (a written door):
+        # FAIL, not UNKNOWN.
+        (OPAQUE + RENAMED, "pub fn f(_: base_crate::Lang) {}\n", "FAIL", "FAIL"),
     ],
     ids=[
         "default-ne",
@@ -227,7 +248,7 @@ ERASED_SOURCE = "static COUNT: u8 = 0;\npub fn f() -> u8 { COUNT }\n"
     ],
 )
 def test_source_names_do_not_read_execution(
-    release_core: Path, tmp_path: Path, base: str, app: str, status: str, legacy: str
+    release_core: Path, tmp_path: Path, base: str, app: str, status: str, plain: str
 ) -> None:
     files = {
         "crates/base/src/lib.rs": base,
@@ -241,10 +262,8 @@ def test_source_names_do_not_read_execution(
     _rustc_accepts(tmp_path)
     result = validate(tmp_path)
     found = statuses(result)
-    assert found["NO-PROFILE"] == legacy, result["frame"].get("explained")
+    assert found["NO-PROFILE"] == plain, result["frame"].get("explained")
     assert found["SOURCE-NAMES"] == status, result["frame"].get("explained")
-    if legacy == "UNKNOWN":
-        assert result["frame"]["collection_gaps"], result["frame"]
     if app == ERASED_SOURCE:
         # AD-2260 D4: an unheld value does not add a written dependency.
         assert not result["frame"]["collection_gaps"]
@@ -267,23 +286,90 @@ def test_each_rust_form_that_names_the_item_never_passes(
     assert statuses(result)["NO-PROFILE"] == status, (name, result["frame"].get("details"))
     if name == "unproven route beside a rename":
         frame = result["frame"]
-        audit = frame["explain"]["audit"]
-        rows = [row for page in audit["pages"] for row in page]
-        assert len(rows) == audit["total"]
-        [held] = [
-            row
-            for row in rows
-            if row["rule"] == "NO-PROFILE" and "unproven publication route" in row["blocker"]
-        ]
-        assert held["blocker"] == "interface_boundary: unproven publication route: uncertain_hop"
-        assert held["route"] == {
-            "source": "native.app",
-            "target": "native.base_crate",
-            "name": "Lang",
-            "withheld_at": "native.base_crate.Lang",
-        }
-        assert {frame["locations"][site]["path"] for site in held["evidence"]} == {
+        [row] = frame["details"]["NO-PROFILE"]
+        assert (row["source"], row["target"], row["evidence_origin"]) == (
+            "native.app",
+            "native.base_crate",
+            "observed",
+        )
+        assert {frame["locations"][site]["path"] for site in row["evidence"]} == {
             "crates/app/src/lib.rs"
         }
-        assert {frame["locations"][site]["line"] for site in held["evidence"]} == {2}
-        assert held["first_action"] == "Provide the missing route evidence for the import."
+        assert {frame["locations"][site]["line"] for site in row["evidence"]} == {2}
+
+
+# The PASS plants of this file rest on the compiler facts: no PASS without them, a macro that writes
+# the route is read, and an indirect call holds the rule (the counter-controls of AD-2260 rules 3,
+# 12).
+NO_DOOR = {
+    "no use of the item": (BASE, "pub fn f() {\n    base_crate::make();\n}\n", VOCAB),
+    "item macro that expands to nothing": (
+        OPAQUE + BASE,
+        "pub fn f() {\n    base_crate::make();\n}\n",
+        VOCAB,
+    ),
+    "type alias of base": (
+        BASE,
+        "pub fn f() {\n    let _x = base_crate::Alias::Dart;\n}\n",
+        VOCAB,
+    ),
+    "operator on references": (
+        FACTORY,
+        "pub fn f() -> bool { base_crate::profile() != base_crate::profile() }\n",
+        PROFILE_METHODS,
+    ),
+    "route through an empty item macro": (
+        OPAQUE + BASE + "pub use vocab::Safe;\n",
+        "use base_crate::Safe;\npub fn f() { let _ = Safe::make(); }\n",
+        PROFILE_METHODS,
+    ),
+}
+
+
+def _decide(core_binary: Path, tmp_path: Path, base: str, app: str, vocab: str, **options: bool):
+    files = {
+        "crates/base/src/lib.rs": base,
+        "crates/base/src/vocab.rs": vocab,
+        "crates/app/src/lib.rs": app,
+    }
+    parts = (component("base", "base_crate"), component("app", "app", ("base",)))
+    repository(tmp_path, core_binary, files, parts, (RULE,))
+    result = validate(tmp_path, **options)
+    return statuses(result)["NO-PROFILE"], result["frame"]
+
+
+@pytest.mark.parametrize("name", sorted(NO_DOOR))
+def test_a_pass_without_a_door_rests_on_the_compiler_facts(
+    core_binary: Path, tmp_path: Path, name: str
+) -> None:
+    base, app, vocab = NO_DOOR[name]
+    status, frame = _decide(core_binary, tmp_path / "with", base, app, vocab)
+    assert status == "PASS", frame["details"]
+    assert frame["rust_indirect_calls"]["complete"] is True
+    assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"count": 0, "complete": True}
+    # Mutation: without the permission to build, the compiler facts are absent: UNKNOWN, never PASS.
+    status, _ = _decide(core_binary, tmp_path / "without", base, app, vocab, allow_build=False)
+    assert status == "UNKNOWN", name
+
+
+def test_a_macro_that_writes_the_route_is_read_by_the_compiler(
+    core_binary: Path, tmp_path: Path
+) -> None:
+    base = (
+        "mod vocab;\nmacro_rules! route { () => { pub use vocab::Profile as Lang; } }\n"
+        "route!();\npub fn make() {}\n"
+    )
+    status, frame = _decide(
+        core_binary, tmp_path, base, "pub fn f(_: base_crate::Lang) {}\n", VOCAB
+    )
+    assert status == "FAIL"
+    assert [(r["source"], r["target"]) for r in frame["details"]["NO-PROFILE"]] == [
+        ("native.app", "native.base_crate")
+    ]
+
+
+def test_an_indirect_call_beside_no_door_holds_the_rule(core_binary: Path, tmp_path: Path) -> None:
+    app = "pub fn f(callback: &dyn Fn()) { callback(); }\n"
+    status, frame = _decide(core_binary, tmp_path, BASE, app, VOCAB)
+    assert status == "UNKNOWN"
+    assert len(frame["windows"]["WINDOWS-ACCEPTED"]) == 1
