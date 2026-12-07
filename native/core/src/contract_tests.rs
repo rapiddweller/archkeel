@@ -454,6 +454,9 @@ fn a_root_uml_target_row_carries_its_target_for_the_comparison() {
         UmlTarget::Gap(_) => None,
     });
     assert_eq!(counts, Some((1, 0, 0)));
+    // Control: a contract with no UML target has no row to compare, so the count above comes from the target.
+    let (_, plain) = answer(input(&contract(vec![component("a", None)], vec![]), vec![]));
+    assert!(super::uml_row(plain.as_ref(), ROOT).is_none());
 }
 
 /// AD-526: the targets of the root and of a mount are one declared intent for the comparison.
