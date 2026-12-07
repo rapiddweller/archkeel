@@ -38,7 +38,7 @@ from typing import Final
 
 from .core_binary import confirm, locate_core
 from .core_json import CoreError, as_object, as_text, as_text_list, unique_fields
-from .core_schema import EDIT_OUTCOMES_NAME, schema_file
+from .core_schema import schema_file
 from .native_scan import SCAN_PROTOCOL, exchange
 
 AUTHORIZATION: Final = (
@@ -70,7 +70,7 @@ class Outcome:
 
 
 def _load_outcomes() -> dict[str, Outcome]:
-    path = schema_file(EDIT_OUTCOMES_NAME)
+    path = schema_file("archkeel-edit-outcomes-1.json")
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))["outcomes"]
         return {row["name"]: Outcome(**{"value": row.pop("name"), **row}) for row in rows}

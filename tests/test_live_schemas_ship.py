@@ -21,3 +21,10 @@ def test_the_wheel_ships_the_whole_schema_folder() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     forced = project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
     assert forced["schema"] == "archkeel/schema"
+
+
+def test_the_edit_outcomes_that_the_shell_reads_are_a_live_schema() -> None:
+    from archkeel.cli.core_contract import OUTCOMES
+
+    assert OUTCOMES, "the Shell reads the outcome table from the shipped file"
+    assert "archkeel-edit-outcomes-1.json" in LIVE_SCHEMAS

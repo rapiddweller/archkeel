@@ -24,7 +24,6 @@ _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
 _CONTRACT_NAME: Final = "archkeel-core-contract-2.schema.json"
 _NODE6_NAME: Final = "archkeel-contract-6.schema.json"
-EDIT_OUTCOMES_NAME: Final = "archkeel-edit-outcomes-1.json"
 # The live schemas: they check a frame, a refusal, a contract, an edit and the Studio replies.
 # The wheel ships the whole `schema/` folder (`pyproject.toml`). The smoke test reads this list.
 LIVE_SCHEMAS: Final = (
@@ -32,7 +31,7 @@ LIVE_SCHEMAS: Final = (
     _REFUSAL_NAME,
     _CONTRACT_NAME,
     _NODE6_NAME,
-    EDIT_OUTCOMES_NAME,
+    "archkeel-edit-outcomes-1.json",  # read by core_contract.py
     "studio-map-page.schema.json",
     "studio-proposals.schema.json",
 )
