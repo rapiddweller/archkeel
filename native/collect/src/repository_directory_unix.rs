@@ -648,6 +648,13 @@ mod tests {
         assert_eq!(fs::read(root.join("node")).unwrap(), b"another writer");
     }
 
+    fn name_below(root: &std::path::Path, path: &std::path::Path) -> String {
+        path.strip_prefix(root)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+
     fn read_if_file(path: &std::path::Path) -> Option<Vec<u8>> {
         path.is_file().then(|| fs::read(path).unwrap())
     }
@@ -662,16 +669,9 @@ mod tests {
                 .map(|entry| entry.unwrap().path())
                 .collect();
             for path in paths {
-                let name = path
-                    .strip_prefix(root)
-                    .unwrap()
-                    .to_string_lossy()
-                    .into_owned();
                 let bytes = read_if_file(&path);
-                if bytes.is_none() {
-                    pending.push(path);
-                }
-                found.push((name, bytes));
+                found.push((name_below(root, &path), bytes.clone()));
+                pending.extend(bytes.is_none().then_some(path));
             }
         }
         found.sort();
