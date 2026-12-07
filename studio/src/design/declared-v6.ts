@@ -79,13 +79,19 @@ function entriesOf(document: JsonValue | null, key: "provides" | "types"): reado
   return Array.isArray(list) ? list : null;
 }
 
-/** `through` entries of a `requires` edge, `interface.operation`, by consumer component id and interface id. */
+/**
+ * The consumers of an interface. The Core publishes the `through` of a grant as the binding of each operation
+ * (`pkg.api:fetch`); a grant that names `interface.operation` matches too. A grant that names no operation of this
+ * interface gives no consumer here: the dependency between the two components is still drawn in the other views.
+ */
 function consumersOf(
-  providerId: string, interfaceName: string, dependencies: readonly DesignDependency[],
+  providerId: string, entry: Interface, dependencies: readonly DesignDependency[],
 ): DesignConsumer[] {
   return dependencies.filter(dependency => dependency.target.id === providerId).flatMap(dependency => {
-    const operationIds = dependency.through.filter(entry => entry.startsWith(`${interfaceName}.`))
-      .map(entry => `${providerId}:${entry}`);
+    const operationIds = entry.operations
+      .filter(operation => dependency.through.some(through =>
+        through === `${entry.id}.${operation.name}` || (operation.binding !== undefined && through === operation.binding)))
+      .map(operation => `${providerId}:${entry.id}.${operation.name}`);
     return operationIds.length ? [{ componentId: dependency.source.id, basis: "requires-through" as const, operationIds }] : [];
   });
 }
@@ -117,7 +123,7 @@ export function interfacesFromDocuments(
         .map(type => dataTypeOf(type, id, [...new Set(referenced.get(type.name))]));
       interfaces.push({
         id, name: entry.id, providerId: componentId, operations, dataTypes,
-        consumers: consumersOf(componentId, entry.id, dependencies),
+        consumers: consumersOf(componentId, entry, dependencies),
         proposal: entry.operations.every(operation => operation.lifecycle === "planned"),
         origin: "declared",
       });

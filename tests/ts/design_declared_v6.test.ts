@@ -7,7 +7,7 @@ const api = {
   provides: [{
     id: "calls",
     operations: [{
-      name: "fetch", async: true,
+      name: "fetch", binding: "pkg.api:fetch", async: true,
       signature: {
         parameters: [{ name: "cursor", type: { optional: "text" } }, { name: "limit", type: "int", omittable: true }],
         returns: { result: [{ list: "Page" }, "Failure"] },
@@ -23,9 +23,11 @@ const api = {
 };
 const view = (node: unknown, marker = "archkeel-contract-6") => ({ path: "api/.archkeel.json", marker, node });
 const dependency = { edge: {}, source: { id: "component:app" }, target: { id: "component:api" }, through: ["calls.fetch", "other.x"], rationale: null };
+const byBinding = { ...dependency, source: { id: "component:cli" }, through: ["pkg.api:fetch"] };
+const unmatched = { ...dependency, source: { id: "component:other" }, through: ["elsewhere.op"] };
 
 test("a marker-6 document gives its interface with signatures, errors, linked types and consumers", () => {
-  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(api)]]), [dependency]);
+  const { interfaces, skipped } = interfacesFromDocuments(new Map([["component:api", view(api)]]), [dependency, byBinding, unmatched]);
   assert.deepEqual(skipped.refused, []);
   assert.equal(interfaces.length, 1);
   const [calls] = interfaces;
@@ -41,8 +43,11 @@ test("a marker-6 document gives its interface with signatures, errors, linked ty
   assert.deepEqual(calls.dataTypes[0].fields, [
     { name: "rows", type: "list<text>", omittable: false }, { name: "next", type: "text", omittable: true }]);
   assert.deepEqual(calls.dataTypes[1].values, ["Gone", "Slow(seconds)"]);
-  assert.deepEqual(calls.consumers, [{
-    componentId: "component:app", basis: "requires-through", operationIds: ["component:api:calls.fetch"] }]);
+  // A grant matches by `interface.operation` or by the published binding; a grant that names neither gives no consumer.
+  assert.deepEqual(calls.consumers, [
+    { componentId: "component:app", basis: "requires-through", operationIds: ["component:api:calls.fetch"] },
+    { componentId: "component:cli", basis: "requires-through", operationIds: ["component:api:calls.fetch"] },
+  ]);
   assert.equal(calls.operations[0].id, "component:api:calls.fetch");
 });
 
