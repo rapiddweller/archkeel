@@ -353,10 +353,11 @@ def test_return_checks_inverse_call_without_claiming_runtime_return(tmp_path: Pa
         "title": "Old",
         "snapshot": body["snapshot"],
         "nodes": body["nodes"],
+        "story": body["story"],
         "steps": [{"node": "app.b", "transition": "return"}],
     }
-    # `save_story` is the one validator of a story: it refuses the old version, and writes nothing.
-    with pytest.raises(ValueError, match="invalid story"):
+    # The one validator of a story refuses the old version at the version gate, not at another one.
+    with pytest.raises(ValueError, match="needs view spec 1.2.0"):
         save_story(tmp_path, db, old)
 
 
