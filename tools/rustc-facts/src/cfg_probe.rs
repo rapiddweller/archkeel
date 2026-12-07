@@ -150,19 +150,23 @@ impl Scan<'_> {
     fn gate(&mut self, attrs: &[Attribute], span: Span) {
         let mut class = None;
         let mut text = Vec::new();
-        for attr in attrs.iter().filter(|attr| attr.has_name(sym::cfg)) {
-            let Some(list) = attr.meta_item_list() else {
+        for attr in attrs {
+            let mut classes = Vec::new();
+            let list = attr.meta_item_list();
+            conditions(attr.has_name(sym::cfg_attr), list.as_deref(), &mut classes);
+            if attr.has_name(sym::cfg) {
+                classes.extend(self.cfg_class(attr));
+            }
+            if classes.is_empty() {
                 continue;
-            };
-            let one = match list.iter().map(classify).collect::<Vec<_>>().as_slice() {
-                [one] => *one,
-                _ => Class::Other,
-            };
-            class = Some(match (class, one) {
-                (Some(Class::Test), _) | (_, Class::Test) => Class::Test,
-                (Some(Class::Other), _) | (_, Class::Other) => Class::Other,
-                _ => Class::Platform,
-            });
+            }
+            for one in classes {
+                class = Some(match (class, one) {
+                    (Some(Class::Test), _) | (_, Class::Test) => Class::Test,
+                    (Some(Class::Other), _) | (_, Class::Other) => Class::Other,
+                    _ => Class::Platform,
+                });
+            }
             let snippet = self.sm.span_to_snippet(attr.span).unwrap_or_default();
             text.push(
                 snippet
@@ -180,6 +184,46 @@ impl Scan<'_> {
             });
         }
     }
+
+    fn cfg_class(&self, attr: &Attribute) -> Vec<Class> {
+        let Some(list) = attr.meta_item_list() else {
+            return Vec::new();
+        };
+        match list.iter().map(classify).collect::<Vec<_>>().as_slice() {
+            [one] => vec![*one],
+            _ => vec![Class::Other],
+        }
+    }
+}
+
+/// The classes of the conditions that a `cfg_attr` adds to its item: its own condition and each `cfg`
+/// that it applies, also in a nested `cfg_attr`. A `cfg_attr` that applies no `cfg` adds none.
+fn conditions(is_cfg_attr: bool, list: Option<&[MetaItemInner]>, classes: &mut Vec<Class>) {
+    let Some(list) = list.filter(|_| is_cfg_attr) else {
+        return;
+    };
+    let mut inner = Vec::new();
+    for item in list.iter().skip(1) {
+        match item.name() {
+            Some(name) if name == sym::cfg => {
+                let one = item.meta_item_list().map(|list| {
+                    match list.iter().map(classify).collect::<Vec<_>>().as_slice() {
+                        [one] => *one,
+                        _ => Class::Other,
+                    }
+                });
+                inner.push(one.unwrap_or(Class::Other));
+            }
+            Some(name) if name == sym::cfg_attr => {
+                conditions(true, item.meta_item_list(), &mut inner);
+            }
+            _ => {}
+        }
+    }
+    if let Some(condition) = list.first().filter(|_| !inner.is_empty()) {
+        classes.push(classify(condition));
+    }
+    classes.extend(inner);
 }
 
 impl<'a> Visitor<'a> for Scan<'_> {

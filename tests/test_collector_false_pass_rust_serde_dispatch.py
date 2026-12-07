@@ -69,7 +69,7 @@ def _check(result: dict[str, Any], allow_callback: bool) -> None:
             for row in frame["details"]["REQUIRES"]
         ), frame["details"]
     else:
-        assert verdict == "PASS", (frame["explain"]["audit"], frame["collection_gaps"])
+        assert verdict == "PASS", (frame["explain"]["holds"].get("audit"), frame["collection_gaps"])
 
 
 def test_requires_keeps_evidence_for_a_serialization_hook(
@@ -180,4 +180,4 @@ def test_derive_with_an_array_length_has_complete_written_coverage(
         rules=(rule("REQUIRES", "complete_requires"),),
     )
     result = validate(root)
-    assert statuses(result)["REQUIRES"] == "PASS", result["frame"]["explain"]["audit"]
+    assert statuses(result)["REQUIRES"] == "PASS", result["frame"]["explain"]["holds"].get("audit")

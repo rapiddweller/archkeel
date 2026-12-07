@@ -67,7 +67,6 @@ def rust(
         {"crates/app/src/lib.rs": RUST_LIB, **files},
         components=parts or rust_parts(),
         rules=rules,
-        drawn="    a --> b",
     )
     rust_check(root, tmp_path)
     result = validate(root)
@@ -123,7 +122,6 @@ def test_a_forbidden_rust_construct_is_refused(
         {"crates/app/src/lib.rs": RUST_LIB, **files},
         components=rust_parts(),
         rules=(construct,),
-        drawn="    a --> b",
     )
     rust_check(root, tmp_path)
     result = validate(root)

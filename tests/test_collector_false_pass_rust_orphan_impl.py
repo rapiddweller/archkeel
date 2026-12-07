@@ -317,7 +317,7 @@ def test_an_unselected_impl_does_not_create_a_dependency(
     requires: tuple[str, ...],
 ) -> None:
     components = _modules(requires)
-    root = repository(tmp_path, core_binary, BASE_TYPE, components=components, drawn=OBSERVED)
+    root = repository(tmp_path, core_binary, BASE_TYPE, components=components)
     result = validate(root, capsys)
 
     assert statuses(result)["REQUIRES"] == "PASS", claims(result)

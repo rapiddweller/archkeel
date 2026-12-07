@@ -85,8 +85,8 @@ CRATE_RULES = (
 
 
 _SUPPORTED = {
-    "id", "label", "packages", "exact_modules", "responsibilities", "forbidden_responsibilities",
-    "provenance", "requires", "decided_by",
+    "id", "label", "packages", "exact_modules", "public", "responsibilities",
+    "forbidden_responsibilities", "provenance", "requires", "decided_by",
 }  # fmt: skip
 
 
@@ -103,10 +103,17 @@ def _crate_dirs(sources: dict[str, str]) -> dict[str, str]:
     """The directory of each package: a v6 node owns a directory, not a package."""
     found = {}
     for name, text in sources.items():
-        match = re.fullmatch(r"(crates/[^/]+)/Cargo\.toml", name)
+        match = re.fullmatch(r"(.+)/Cargo\.toml", name)
         package = re.search(r'^name = "([^"]+)"', text, re.M) if match else None
         if match and package:
             found[package.group(1).replace("-", "_")] = match.group(1)
+    return found
+
+
+def _operations(public: Any) -> dict[str, str]:
+    """A public item `module:symbol` is the operation `symbol` of the node, bound to the item."""
+    found = {item.rsplit(":", 1)[-1]: item for item in public}
+    assert len(found) == len(public), f"two public items with one name: {public}"
     return found
 
 
@@ -122,6 +129,7 @@ def _write_tree(
     file `a.rs` moves to `a/mod.rs`, so the module keeps its path.
     """
     dirs = _crate_dirs(sources)
+    provided = {part["label"]: _operations(part.get("public", ())) for part in parts}
     (root / ".archkeel.json").write_text(json.dumps(_node("native", rules=list(rules))))
     for part in parts:
         extra = set(part) - _SUPPORTED
@@ -132,6 +140,7 @@ def _write_tree(
             for name in (*part["packages"], *part.get("exact_modules", ()))
             if not name.endswith(".cargo_toml")
         ]
+        assert len(owned) == 1, f"a v6 node owns one directory, not {owned}: migrate the test"
         [package] = owned
         crate, *modules = package.removeprefix("native.").split(".")
         directory = dirs[crate]
@@ -141,8 +150,22 @@ def _write_tree(
             if flat.exists():
                 (root / directory).mkdir(parents=True, exist_ok=True)
                 flat.rename(root / directory / "mod.rs")
-        grants = [{**need, "through": []} for need in part["requires"]]
-        node = _node(part["label"], requires=grants)
+        grants = [
+            {**need, "through": [f"api.{name}" for name in provided.get(need["component"], ())]}
+            for need in part["requires"]
+        ]
+        fields: dict[str, Any] = {"requires": grants}
+        if provided[part["label"]]:
+            fields["provides"] = [
+                {
+                    "id": "api",
+                    "operations": [
+                        {"name": name, "binding": symbol}
+                        for name, symbol in provided[part["label"]].items()
+                    ],
+                }
+            ]
+        node = _node(part["label"], **fields)
         (root / directory).mkdir(parents=True, exist_ok=True)
         (root / directory / ".archkeel.json").write_text(json.dumps(node))
 
@@ -153,12 +176,11 @@ def repository(
     files: dict[str, str] | None = None,
     components: tuple[dict[str, Any], ...] | None = None,
     rules: tuple[dict[str, Any], ...] = CRATE_RULES,
-    drawn: str | None = None,
 ) -> Path:
     """Write the fixture below `root`. A file in `files` replaces or adds a file of the default.
 
     `binary` is the core that decides the fixture (the `core_binary` fixture). The marked graph
-    draws the `requires` edges, or the edges of `drawn` when the observed edges differ (AD-466).
+    draws the `requires` edges.
     """
     assert binary.is_file(), binary
     _CORES[root.resolve()] = binary
@@ -178,9 +200,14 @@ def repository(
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    assert drawn is None, "a drawn component graph has no v6 form: migrate or delete the test"
     (root / "docs").mkdir(exist_ok=True)
-    (root / "docs/target.md").write_text("# Target\n")
+    # The core still demands one marked component graph in a cited page (graph_check.rs).
+    edges = "\n".join(
+        f"    {part['label']} --> {need['component']}"
+        for part in parts
+        for need in part["requires"]
+    )
+    (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
     _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
         "[scan]\n"

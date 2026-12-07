@@ -223,15 +223,31 @@ def _check(
         "#[cfg_attr(unix, cfg_attr(unix, cfg(not(unix))))]",
     ],
 )
-def test_a_conditional_non_lint_keeps_the_gap(
+def test_a_conditional_non_lint_lists_its_platform_row(
     tmp_path: Path,
     core_binary: Path,
     capsys: pytest.CaptureFixture[str],
     attribute: str,
 ) -> None:
-    files = _plant(f"{attribute}\npub fn f(s: &crate::c::S) -> u8 {{\n    s.m(1)\n}}\n")
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-    assert verdict == "UNKNOWN", claims(result)
+    # AD-2406: the host is `unix`, so `cfg(not(unix))` removes the fn here and Windows builds it.
+    # The condition is a platform condition: the fn is listed in `platform_coverage` and holds no
+    # rule. Before the driver read `cfg_attr`, the fn vanished without a row.
+    call = "pub fn f(s: &crate::c::S) -> u8 {\n    s.m(1)\n}\n"
+    result, verdict = _check(
+        tmp_path / "gated", core_binary, capsys, _plant(f"{attribute}\n{call}")
+    )
+    assert verdict == "PASS", claims(result)
+    assert result["frame"]["platform_coverage"] == [
+        {
+            "file": "crates/app/src/a.rs",
+            "line": 2,
+            "cfg": attribute.removeprefix("#[").removesuffix("]"),
+        }
+    ], result["frame"].get("platform_coverage")
+    # Counter-control: the same call without the attribute is a proved edge.
+    result, verdict = _check(tmp_path / "plain", core_binary, capsys, _plant(call))
+    assert verdict == "FAIL", claims(result)
+    assert "platform_coverage" not in result["frame"]
 
 
 def _modules(requires_of_a: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
@@ -267,9 +283,26 @@ def _review_sources(files: dict[str, str]) -> dict[str, str]:
     }
 
 
+# AD-2190, AD-3426: rustc expands the macro, so it binds the rebound call: the edge `a -> d` is
+# proved (FAIL) where the old scan kept a gap. `cfg(any())` never builds in any configuration, so
+# the removed call is no edge in any build: PASS, and no gap is needed. The default is UNKNOWN.
+REVIEW_VERDICTS = {
+    "macro-use-rename": ("UNKNOWN", "FAIL"),
+    "macro-of-dep-outside-roots": ("UNKNOWN", "FAIL"),
+    "proc-macro-rebinds": ("UNKNOWN", "FAIL"),
+    "cfg-on-statement": ("PASS", "UNKNOWN"),
+    "cfg-on-match-arm": ("PASS", "UNKNOWN"),
+    "cfg-on-block-expr": ("PASS", "UNKNOWN"),
+}
+
+
 @pytest.mark.parametrize("files", REVIEW_PLANTS.values(), ids=REVIEW_PLANTS.keys())
 def test_a_form_of_the_proof_review_keeps_its_gap(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    core_binary: Path,
+    capsys: pytest.CaptureFixture[str],
+    files: dict[str, str],
 ) -> None:
     # The true callee is in `d` (a macro rebinds the parameter) or nowhere (a `cfg` removes the
     # call): neither `a -> b` as an edge nor PASS for `a -> d` is true.
@@ -278,6 +311,7 @@ def test_a_form_of_the_proof_review_keeps_its_gap(
         repository(tmp_path, core_binary, _review_sources(files), rules=rules), capsys
     )
 
-    assert _verdict(result, "NO-A-TO-B") == "UNKNOWN", claims(result)
+    to_b, to_d = REVIEW_VERDICTS.get(request.node.callspec.id, ("UNKNOWN", "UNKNOWN"))
+    assert _verdict(result, "NO-A-TO-B") == to_b, claims(result)
     if "impl" in files.get("d.rs", ""):
-        assert _verdict(result, "NO-A-TO-D") == "UNKNOWN", claims(result)
+        assert _verdict(result, "NO-A-TO-D") == to_d, claims(result)
