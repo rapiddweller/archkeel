@@ -129,7 +129,19 @@ fn a_file_size_rule_belongs_to_the_deepest_part_directory_that_holds_its_files()
         place(&size("src/archkeel/**"), &parts()),
         Placement::Part(0)
     );
-    assert_eq!(place(&size("native/**/*.rs"), &parts()), Placement::Part(1));
+    // A glob that also reaches the nested part is joined: judged on part of its domain, it would be wrong.
+    assert_eq!(place(&size("native/**/*.rs"), &parts()), Placement::Joined);
+    assert_eq!(
+        place(&size("native/*/src/*.rs"), &parts()),
+        Placement::Part(1)
+    );
+    assert_eq!(place(&size("native/*.rs"), &parts()), Placement::Part(1));
+    // Two globs of one rule in two parts: joined. A glob in no part: refused.
+    let two = rule(
+        "file_size",
+        json!({"source": {"include": ["src/archkeel/**", "studio/**"]}, "max_lines": 500}),
+    );
+    assert_eq!(place(&two, &parts()), Placement::Joined);
     assert_eq!(
         place(&size("native/report/assets/**"), &parts()),
         Placement::Part(3)
@@ -273,29 +285,36 @@ fn component_ids(usable: &crate::contract::Usable) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn a_part_keeps_its_component_and_the_rules_that_it_judges_and_the_joined_ones() {
-    let repo = system(Vec::new());
-    let alpha = crate::contract::directory_tree(&repo, "alpha").unwrap();
-    assert_eq!(component_ids(&alpha), ["alpha"]);
-    // Its own rule and the two that are judged once on the joined frame; never the rule of the other part.
-    let mut ids = rule_ids(&alpha);
-    ids.sort();
-    assert_eq!(ids, ["ACROSS", "IN-ALPHA", "NO-SUBJECT"]);
-    assert!(!rule_ids(&alpha).contains(&"IN-BETA".to_owned()));
-    let beta = crate::contract::directory_tree(&repo, "beta").unwrap();
-    assert_eq!(component_ids(&beta), ["beta"]);
-    assert!(!rule_ids(&beta).contains(&"IN-ALPHA".to_owned()));
+fn withheld_ids(usable: &crate::contract::Usable) -> Vec<String> {
+    usable.withheld.iter().map(|(id, _)| id.clone()).collect()
 }
 
 #[test]
-fn every_rule_is_judged_by_a_part_or_on_the_joined_frame_and_none_is_lost() {
+fn a_part_judges_its_own_rules_and_withholds_the_joined_ones_by_name() {
+    let repo = system(Vec::new());
+    let alpha = crate::contract::directory_tree(&repo, "alpha").unwrap();
+    assert_eq!(component_ids(&alpha), ["alpha"]);
+    // Its own rule is judged. The cross-part rule and the rule with no subject are named, never judged here.
+    assert_eq!(rule_ids(&alpha), ["IN-ALPHA"]);
+    let mut held = withheld_ids(&alpha);
+    held.sort();
+    assert_eq!(held, ["ACROSS", "NO-SUBJECT"]);
+    assert!(alpha
+        .withheld
+        .iter()
+        .all(|(_, why)| why.contains("system frame, not by this part")));
+    let beta = crate::contract::directory_tree(&repo, "beta").unwrap();
+    assert_eq!(rule_ids(&beta), ["IN-BETA"]);
+}
+
+#[test]
+fn every_rule_is_judged_by_a_part_or_named_as_withheld_and_none_is_lost() {
     let repo = system(Vec::new());
     let mut seen: Vec<String> = Vec::new();
     for dir in ["alpha", "beta"] {
-        seen.extend(rule_ids(
-            &crate::contract::directory_tree(&repo, dir).unwrap(),
-        ));
+        let usable = crate::contract::directory_tree(&repo, dir).unwrap();
+        seen.extend(rule_ids(&usable));
+        seen.extend(withheld_ids(&usable));
     }
     seen.sort();
     seen.dedup();
@@ -333,7 +352,12 @@ fn a_configuration_in_the_repository_root_reads_the_whole_tree() {
     let repo = system(Vec::new());
     let whole = crate::contract::directory_tree(&repo, "").unwrap();
     assert_eq!(component_ids(&whole).len(), 4);
-    assert_eq!(rule_ids(&whole).len(), 4);
+    assert_eq!(
+        rule_ids(&whole).len(),
+        4,
+        "a configuration in the root judges every rule"
+    );
+    assert!(whole.withheld.is_empty());
 }
 
 #[test]

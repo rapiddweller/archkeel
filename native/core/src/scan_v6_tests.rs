@@ -311,3 +311,72 @@ fn the_frame_binds_every_node_file_with_its_digest() {
         );
     }
 }
+
+/// The H-typescript shop as a PART of a system: every file of the fixture moves into `shop/`, whose
+/// `archkeel.toml` is the configuration of the part; the root of the repository holds the contract tree.
+fn run_part(name: &str, rules: Value) -> Value {
+    let repo = repository(name);
+    let root: &Path = &repo;
+    let _ = fs::remove_file(root.join("architecture-contract.json"));
+    let _ = fs::remove_file(root.join("archkeel.toml"));
+    fs::create_dir_all(root.join("shop")).unwrap();
+    for entry in fs::read_dir(root).unwrap() {
+        let name = entry.unwrap().file_name();
+        if name != ".git" && name != "shop" {
+            fs::rename(root.join(&name), root.join("shop").join(&name)).unwrap();
+        }
+    }
+    fs::write(
+        root.join("shop/archkeel.toml"),
+        "[scan]\nroot = \"..\"\nlanguage = \"typescript\"\nroots = [\"shop/src\"]\nnamespace = \"shop\"\ncontract = \".archkeel.json\"\ntsconfig = \"shop/tsconfig.json\"\n",
+    )
+    .unwrap();
+    let mut system = node("system");
+    system["rules"] = rules;
+    fs::write(root.join(".archkeel.json"), system.to_string()).unwrap();
+    fs::write(root.join("shop/.archkeel.json"), node("shop").to_string()).unwrap();
+    let mut asked = request(root);
+    asked["config"] = json!("shop/archkeel.toml");
+    let answered = crate::scan_answer(asked.to_string().as_bytes()).expect("the scan answers");
+    Value::Object(answered.frame)
+}
+
+fn rule_of(id: &str, kind: &str, fields: Value) -> Value {
+    let mut rule = json!({"id": id, "kind": kind, "rationale": "Keep it.", "provenance": ["docs/architecture/shop.md"], "decided_by": "architect"});
+    for (key, value) in fields.as_object().into_iter().flatten() {
+        rule[key] = value.clone();
+    }
+    rule
+}
+
+/// Review of #2520 (H2): a part frame never carries a verdict for a joined rule. The rule is a named UNKNOWN in the
+/// frame, and the status of the part is not a PASS because of it.
+#[test]
+fn a_part_frame_names_a_joined_rule_as_unknown_and_gives_it_no_verdict() {
+    let frame = run_part(
+        "part-joined",
+        json!([
+            rule_of("JOINED", "complete_requires", json!({})),
+            rule_of("OWN", "complete_assignment", json!({"source": "shop"})),
+        ]),
+    );
+    assert_eq!(frame["outcome"], "completed", "{frame}");
+    assert!(
+        frame["rules"].get("JOINED").is_none(),
+        "no verdict for a joined rule: {}",
+        frame["rules"]
+    );
+    let named = frame["unsupported"]["rules"]["JOINED"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        named.contains("judged on the system frame, not by this part"),
+        "{frame}"
+    );
+    // The rule of the part's own namespace is judged here.
+    assert!(frame["rules"].get("OWN").is_some(), "{}", frame["rules"]);
+    assert_ne!(
+        frame["status"], "PASS",
+        "a part with a withheld rule never passes: {frame}"
+    );
+}

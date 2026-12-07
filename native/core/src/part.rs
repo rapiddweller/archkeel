@@ -46,19 +46,72 @@ fn part_of_name(name: &str, parts: &[Part]) -> Option<usize> {
         .max_by_key(|at| parts[*at].namespace.len())
 }
 
-/// The part that owns a path glob: the deepest part directory that holds its literal prefix.
-fn part_of_glob(glob: &str, parts: &[Part]) -> Option<usize> {
-    let literal = glob.split(['*', '?', '[']).next().unwrap_or_default();
+/// True when `segment` (a glob segment: `*`, `?` and `[`) matches the whole `text`.
+fn segment_matches(segment: &str, text: &str) -> bool {
+    match segment.split_once('*') {
+        None if segment.contains(['?', '[']) => segment.len() == text.len(),
+        None => segment == text,
+        Some((head, tail)) => {
+            text.len() >= head.len() + tail.trim_start_matches('*').len()
+                && text.starts_with(head)
+                && (tail.is_empty()
+                    || tail.starts_with('*')
+                    || text.ends_with(tail.trim_start_matches('*')))
+        }
+    }
+}
+
+/// Whether `glob` can match a file below the directory `dir`: the segments of the glob are walked against the
+/// segments of the directory. `**` can reach anything below; a glob that ends at or above the directory cannot.
+fn glob_reaches(glob: &str, dir: &str) -> bool {
+    let (glob, dir): (Vec<&str>, Vec<&str>) = (
+        glob.split('/').filter(|part| !part.is_empty()).collect(),
+        dir.split('/').filter(|part| !part.is_empty()).collect(),
+    );
+    for (at, wanted) in dir.iter().enumerate() {
+        match glob.get(at) {
+            None => return false,
+            Some(&"**") => return true,
+            Some(segment) if segment_matches(segment, wanted) => {}
+            Some(_) => return false,
+        }
+    }
+    glob.len() > dir.len()
+}
+
+/// The literal directory of a glob: the segments before the first wildcard segment.
+fn literal_dir(glob: &str) -> String {
+    glob.split('/')
+        .take_while(|part| !part.contains(['*', '?', '[']))
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// All the parts that a path glob can match files in. A part whose own nested part holds the whole glob does
+/// not count: those files belong to the nested part. The parts are matched against their directories, never
+/// by the literal prefix alone: `native/**/*.rs` also reaches the nested part under `native`.
+fn parts_of_glob(glob: &str, parts: &[Part]) -> Vec<usize> {
+    let literal = literal_dir(glob);
+    let confined = |dir: &str| {
+        literal == dir
+            || literal
+                .strip_prefix(dir)
+                .is_some_and(|rest| rest.starts_with('/'))
+    };
     (0..parts.len())
         .filter(|at| {
-            let dir = &parts[*at].dir;
-            dir.is_empty()
-                || literal == dir
-                || literal
-                    .strip_prefix(dir.as_str())
-                    .is_some_and(|rest| rest.starts_with('/'))
+            glob_reaches(glob, &parts[*at].dir)
+                || (confined(&parts[*at].dir) && !glob.contains(['*', '?', '[']))
         })
-        .max_by_key(|at| parts[*at].dir.len())
+        .filter(|at| {
+            let dir = &parts[*at].dir;
+            !parts.iter().any(|inner| {
+                inner.dir != *dir
+                    && inner.dir.starts_with(&format!("{dir}/"))
+                    && confined(&inner.dir)
+            })
+        })
+        .collect()
 }
 
 /// The subjects of a rule, each as the part that owns it or the text that no part owns.
@@ -93,15 +146,23 @@ pub(crate) fn place(rule: &Rule, parts: &[Part]) -> Placement {
             texts(rule.allowed_sources()).chain(texts(rule.exact_sources())),
             parts,
         ),
-        Rule::FileSize(rule) => rule
-            .source()
-            .include()
-            .iter()
-            .map(|glob| {
-                part_of_glob(glob, parts)
-                    .ok_or_else(|| format!("{glob} lies in the directory of no part"))
-            })
-            .collect(),
+        Rule::FileSize(rule) => {
+            let mut owned = Vec::new();
+            for glob in rule.source().include() {
+                let reached = parts_of_glob(glob, parts);
+                if reached.is_empty() {
+                    return Placement::Refused(format!("{glob} lies in the directory of no part"));
+                }
+                owned.extend(reached);
+            }
+            // A glob that reaches more than one part makes the rule joined, never a rule of one part.
+            owned.sort_unstable();
+            owned.dedup();
+            return match owned.as_slice() {
+                [only] => Placement::Part(*only),
+                _ => Placement::Joined,
+            };
+        }
         // A rule over the components of the tree: no subject of its own.
         Rule::CompleteRequires(_)
         | Rule::NoComponentCycles(_)
@@ -177,8 +238,29 @@ fn owner_of_dir(dir: &str, parts: &[Part]) -> Option<usize> {
         .max_by_key(|at| parts[*at].dir.len())
 }
 
-/// The contract of the part `index`: its components (a nested part keeps its own), and the rules placed at it or
-/// on the joined frame. A rule of another part is judged by that part's scan; a rule no part can take refuses.
+/// What a part judges, and what it states it does not judge.
+pub(crate) struct Restricted {
+    /// The components of the part and the rules that it judges.
+    pub(crate) contract: Contract,
+    /// The rules that this part does not judge, each with the reason: they are UNKNOWN in its frame, never PASS
+    /// or FAIL from local evidence (a joined rule is judged once on the system frame; a rule that needs the whole
+    /// component cannot be judged while a nested part holds a directory of it).
+    pub(crate) withheld: Vec<(String, String)>,
+    /// What the frame must say about the domain: the directories of nested parts that are not scanned here.
+    pub(crate) notes: Vec<(&'static str, String)>,
+}
+
+/// True for the kinds that judge the whole content of a directory, not only the modules of a namespace.
+fn needs_whole_directory(rule: &Rule) -> bool {
+    matches!(
+        rule,
+        Rule::RootLayout(_) | Rule::FileSize(_) | Rule::CompleteAssignment(_)
+    )
+}
+
+/// The contract of the part `index`: its components (a nested part keeps its own) and the rules placed at it. A
+/// rule of another part is judged by that part's scan. A joined rule, and a rule that needs the whole component
+/// of a part with a nested part, are withheld by name. A rule no part can take refuses.
 ///
 /// # Errors
 /// A rule with no place, named by its id and the subject that no part owns.
@@ -186,34 +268,84 @@ pub(crate) fn restrict(
     tree: &ContractTree,
     parts: &[Part],
     index: usize,
-) -> Result<Contract, String> {
-    if let Some((rule, why)) =
-        tree.flat_contract()
-            .rules()
-            .iter()
-            .find_map(|rule| match place(rule, parts) {
-                Placement::Refused(why) => Some((rule, why)),
-                _ => None,
-            })
+) -> Result<Restricted, String> {
+    let flat = tree.flat_contract();
+    if let Some((rule, why)) = flat
+        .rules()
+        .iter()
+        .find_map(|rule| match place(rule, parts) {
+            Placement::Refused(why) => Some((rule, why)),
+            _ => None,
+        })
     {
         return Err(format!(
             "the rule {} has no place: {why}",
             head_of(rule).id().as_text()
         ));
     }
-    Ok(tree.for_part(
+    let own = &parts[index].dir;
+    let nested: Vec<&Part> = parts
+        .iter()
+        .filter(|inner| inner.dir.starts_with(&format!("{own}/")))
+        .collect();
+    let mut withheld = Vec::new();
+    for rule in flat.rules() {
+        let id = head_of(rule).id().as_text().to_owned();
+        match place(rule, parts) {
+            Placement::Joined => withheld.push((
+                id,
+                "this rule is judged on the system frame, not by this part".to_owned(),
+            )),
+            Placement::Part(at)
+                if at == index && !nested.is_empty() && needs_whole_directory(rule) =>
+            {
+                let held: Vec<String> = nested
+                    .iter()
+                    .map(|inner| {
+                        format!(
+                            "the component's subtree {} is in part {}",
+                            inner.dir, inner.id
+                        )
+                    })
+                    .collect();
+                withheld.push((id, held.join("; ")));
+            }
+            _ => {}
+        }
+    }
+    let notes = if nested.is_empty() {
+        Vec::new()
+    } else {
+        let text: Vec<String> = nested
+            .iter()
+            .map(|inner| {
+                format!(
+                    "domain excludes {}, owned by part {}, not scanned here",
+                    inner.dir, inner.id
+                )
+            })
+            .collect();
+        vec![("part.excludes", text.join("; "))]
+    };
+    let judged = |rule: &Rule| {
+        let id = head_of(rule).id().as_text();
+        matches!(place(rule, parts), Placement::Part(at) if at == index)
+            && !withheld.iter().any(|(held, _)| held == id)
+    };
+    let contract = tree.for_part(
         |component| {
             component
                 .path()
                 .as_deref()
                 .is_some_and(|dir| owner_of_dir(dir, parts) == Some(index))
         },
-        |rule| match place(rule, parts) {
-            Placement::Joined => true,
-            Placement::Part(at) => at == index,
-            Placement::Refused(_) => false,
-        },
-    ))
+        judged,
+    );
+    Ok(Restricted {
+        contract,
+        withheld,
+        notes,
+    })
 }
 
 #[cfg(test)]

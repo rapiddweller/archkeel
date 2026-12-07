@@ -106,6 +106,10 @@ pub(crate) struct Usable {
     /// The path and digest of each node file of a marker-6 tree, children included. The frame binds them
     /// independently of how the model reads the tree (Codex #2496).
     pub(crate) node_files: Vec<(String, String)>,
+    /// The rules of the contract that this scan does not judge, each with the reason. Each is UNKNOWN in the frame.
+    pub(crate) withheld: Vec<(String, String)>,
+    /// What the frame states about the domain of the scan (a part that excludes a nested part).
+    pub(crate) notes: Vec<(&'static str, String)>,
 }
 
 impl Usable {
@@ -229,6 +233,8 @@ fn standalone(root: Contract) -> Usable {
         holds: Vec::new(),
         directories: false,
         node_files: Vec::new(),
+        withheld: Vec::new(),
+        notes: Vec::new(),
     }
 }
 
@@ -289,6 +295,8 @@ pub(crate) fn directory_usable(tree: &ContractTree) -> Usable {
             .flat_map(|revision| revision.files())
             .map(|(path, digest)| (path.clone(), digest.as_text().to_owned()))
             .collect(),
+        withheld: Vec::new(),
+        notes: Vec::new(),
     }
 }
 
@@ -317,7 +325,10 @@ pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Resu
     }
     let parts = crate::part::parts_of(&tree, reader)?;
     let index = crate::part::part_at(&parts, config_dir)?;
-    usable.root = crate::part::restrict(&tree, &parts, index)?;
+    let restricted = crate::part::restrict(&tree, &parts, index)?;
+    usable.root = restricted.contract;
+    usable.withheld = restricted.withheld;
+    usable.notes = restricted.notes;
     usable.uml = uml_target(&usable.root, std::iter::empty());
     let kept: Vec<&str> = usable
         .root
@@ -347,6 +358,8 @@ fn usable(tree: ContractTree) -> Usable {
         holds: Vec::new(),
         directories: false,
         node_files: Vec::new(),
+        withheld: Vec::new(),
+        notes: Vec::new(),
         tree: Some(tree),
     }
 }
