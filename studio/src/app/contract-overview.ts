@@ -12,9 +12,6 @@ function isJson(value: unknown): value is JsonValue {
     (isRecord(value) && Object.values(value).every(isJson));
 }
 
-// Studio reads marker 6 only (S1). The document is the whole file, under `contract_document`.
-const MARKER = "archkeel-contract-6";
-
 export async function fetchContractNode(
   id: string, snapshot: string, revision: string | undefined,
 ): Promise<ContractNodeView> {
@@ -23,20 +20,14 @@ export async function fetchContractNode(
       value.artifact.kind !== "target" || value.artifact.contract_revision !== revision) {
     throw new Error("The contract node does not belong to the active Target revision.");
   }
-  if (value.contract_path === undefined && value.contract_marker === undefined) {
-    return { path: null, marker: null, node: null };
+  // One shape (S1): the path and the whole marker-6 document, or neither. The marker and the marker-5 node are gone.
+  if (value.contract_marker !== undefined || value.contract_node !== undefined) {
+    throw new Error("The Target publishes a retired contract field (marker or node).");
   }
+  if (value.contract_path === undefined && value.contract_document === undefined) return { path: null, node: null };
   if (typeof value.contract_path !== "string" || !value.contract_path ||
-      typeof value.contract_marker !== "string" || !value.contract_marker) {
-    throw new Error("The Target publishes an invalid contract node.");
+      !isRecord(value.contract_document) || !isJson(value.contract_document)) {
+    throw new Error("The Target publishes an invalid contract document.");
   }
-  // A marker-5 node is gone from the reply: its key is refused, never read.
-  if (value.contract_node !== undefined) {
-    throw new Error("The Target publishes a marker-5 node; Studio reads marker 6 only.");
-  }
-  // Another marker has no body here. The path stays; the content stays unknown.
-  if (value.contract_marker !== MARKER) return { path: value.contract_path, marker: value.contract_marker, node: null };
-  const node = value.contract_document;
-  if (!isRecord(node) || !isJson(node)) throw new Error("The Target publishes an invalid contract node.");
-  return { path: value.contract_path, marker: value.contract_marker, node };
+  return { path: value.contract_path, node: value.contract_document };
 }

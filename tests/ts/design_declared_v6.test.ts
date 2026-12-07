@@ -28,12 +28,12 @@ const api = {
 };
 const model = { schema: "archkeel-contract-6", id: "model", responsibilities: ["Own types."],
   types: [{ kind: "record", name: "Shared", fields: [{ name: "id", type: "text" }] }] };
-const view = (node: unknown, marker = "archkeel-contract-6") => ({ path: "api/.archkeel.json", marker, node });
+const view = (node: unknown) => ({ path: "api/.archkeel.json", node });
 const grant = (component: string, through: string[]) => ({ component, rationale: "Use it.", through });
 const consumer = (id: string, requires: unknown[]) => ({ schema: "archkeel-contract-6", id, responsibilities: ["Use."], requires });
 const withModel = (node: unknown) => new Map([["component:api", view(node)], ["component:model", view(model)]]);
 const documents = (...extra: [string, unknown][]) => new Map([["component:api", view(api)], ["component:model", view(model)],
-  ...extra.map(([key, node]) => [key, { path: `${key}/.archkeel.json`, marker: "archkeel-contract-6", node }] as const)]);
+  ...extra.map(([key, node]) => [key, { path: `${key}/.archkeel.json`, node }] as const)]);
 
 test("a marker-6 document gives its interface with signatures, errors, linked types and consumers", () => {
   const { interfaces, skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", ["calls.fetch"])])]));
@@ -69,12 +69,12 @@ test("a marker-6 document gives its interface with signatures, errors, linked ty
   assert.equal(calls.operations[0].id, "component:api:calls.fetch");
 });
 
-test("an entry that the schema refuses is named and not drawn; a marker-5 node is not read as marker 6", () => {
+test("an entry that the schema refuses is named and not drawn; a view with no document draws nothing", () => {
   const broken = { ...api, provides: [{ id: "calls", operations: [] }, ...api.provides], types: [{ kind: "record", name: "Bad" }] };
   const { interfaces, skipped } = interfacesFromDocuments(withModel(broken));
   assert.equal(interfaces.length, 1);
   assert.deepEqual(skipped.refused, ["component:api: an interface", "component:api: a type"]);
-  assert.equal(interfacesFromDocuments(new Map([["component:api", view(api, "archkeel-contract-5")]])).interfaces.length, 0);
+  assert.equal(interfacesFromDocuments(new Map([["component:api", { path: "api/.archkeel.json", node: null }]])).interfaces.length, 0);
 });
 
 // Codex finding (#2506): a missing signature must not hide the errors that the contract does declare.
@@ -121,7 +121,7 @@ test("a type reference that resolves to no declared type is named, not drawn as 
 
 // Review finding (#2506): two documents with one id made the last one win and gave a false declared socket.
 test("a contract id that two documents declare is no provider: no socket, no card, and it is named", () => {
-  const copy = (key: string, node: unknown) => [key, { path: `${key}/.archkeel.json`, marker: "archkeel-contract-6", node }] as const;
+  const copy = (key: string, node: unknown) => [key, { path: `${key}/.archkeel.json`, node }] as const;
   const twinApi = new Map([copy("component:api", api), copy("component:api2", api), copy("component:model", model),
     copy("component:app", consumer("app", [grant("api", ["calls.fetch"])]))]);
   const first = interfacesFromDocuments(twinApi);

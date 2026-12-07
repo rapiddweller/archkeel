@@ -15,11 +15,9 @@ export interface DesignDependency {
   rationale: string | null;
 }
 
-// The parsed node of one component and the path of its `.archkeel.json`, as the Shared Query publishes them.
-// `marker` names the contract format. `node` is the marker-5 node or the marker-6 document, whichever the marker says.
+// The marker-6 document of one component and the path of its `.archkeel.json`, as the Shared Query publishes them.
 export interface ContractNodeView {
   path: string | null;
-  marker: string | null;
   node: JsonValue | null;
 }
 
