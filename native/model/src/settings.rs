@@ -45,7 +45,8 @@ const STANDARD_NAME_LIMIT: usize = 128;
 /// The settings of one run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
-    namespace: String,
+    /// One namespace for a part; the namespaces of all parts for a joined system.
+    namespaces: Vec<String>,
     profile: String,
     standard_library: Vec<String>,
     producer: Producer,
@@ -79,7 +80,7 @@ impl Settings {
     /// The settings of a namespace, the profile that the shell read and its standard library.
     pub fn new(namespace: String, profile: String, standard_library: Vec<String>) -> Self {
         Settings {
-            namespace,
+            namespaces: vec![namespace],
             profile,
             standard_library,
             producer: Producer::External,
@@ -203,9 +204,25 @@ impl Settings {
         Settings { producer, ..self }
     }
 
-    /// The dotted namespace of the configuration.
-    pub fn namespace(&self) -> &str {
-        &self.namespace
+    /// The settings of a joined system: the namespaces of ALL its parts.
+    #[must_use]
+    pub fn with_namespaces(mut self, namespaces: Vec<String>) -> Self {
+        self.namespaces = namespaces;
+        self
+    }
+
+    /// True when `name` lies in the namespace of the run, or in one of the namespaces of the parts of a joined
+    /// system. A module that lies in none of them is foreign (a part names no module outside its own namespace).
+    pub fn in_namespace(&self, name: &str) -> bool {
+        self.namespaces
+            .iter()
+            .any(|namespace| namespace.is_empty() || in_scope(name, namespace))
+    }
+
+    /// True when a namespace of the run is empty (a Python package scanned without a prefix): every resolved-local
+    /// import then lies inside.
+    pub fn namespace_is_open(&self) -> bool {
+        self.namespaces.iter().any(String::is_empty)
     }
 
     /// True when `root` is a top-level name of the standard library of the profile.
@@ -245,12 +262,13 @@ impl Settings {
     /// The module refused by name, unless it and its package lie in the namespace
     /// (`evaluate_source` raises a protocol error for the same files).
     pub(crate) fn admits(&self, module: &str, package: &str) -> Result<(), Refusal> {
-        let namespace = self.namespace.as_str();
-        let import_roots = namespace.is_empty() && self.roots.is_some();
+        let import_roots = self.namespace_is_open() && self.roots.is_some();
         let inside = in_scope(module, package)
             && (import_roots
-                || (in_scope(module, namespace)
-                    && (in_scope(package, namespace) || in_scope(namespace, package))));
+                || self.namespaces.iter().any(|namespace| {
+                    in_scope(module, namespace)
+                        && (in_scope(package, namespace) || in_scope(namespace, package))
+                }));
         if inside {
             Ok(())
         } else {

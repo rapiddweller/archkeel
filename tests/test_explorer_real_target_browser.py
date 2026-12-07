@@ -10,7 +10,7 @@ from queue import Queue
 from threading import Thread
 
 import pytest
-from explorer_support import browser
+from explorer_support import BrowserError, browser
 from studio_dataset import READY, show_measured_fixture
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -149,20 +149,39 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                     buttons=0,
                     clickCount=1,
                 )
-                page.wait(
-                    f"document.querySelector('[data-id=\"{before['id']}\"]').style.transform"
-                    f" !== {json.dumps(before['transform'])}",
-                    timeout=5,
-                )
+                try:
+                    page.wait(
+                        f"document.querySelector('[data-id=\"{before['id']}\"]').style.transform"
+                        f" !== {json.dumps(before['transform'])}",
+                        timeout=5,
+                    )
+                except BrowserError as error:
+                    held = page.evaluate(
+                        f"document.querySelector('[data-id=\"{before['id']}\"]').style.transform"
+                    )
+                    raise AssertionError(
+                        f"{before['id']} did not move: still {held} (before {before['transform']})"
+                    ) from error
                 moved = page.evaluate(
                     f"document.querySelector('[data-id=\"{before['id']}\"]').style.transform"
                 )
                 page.evaluate("document.querySelector('[data-facet=\"structure\"]').click()")
-                page.wait(
-                    f"document.querySelector('[data-id=\"{before['id']}\"]')?.style.transform"
-                    f" === {json.dumps(moved)}",
-                    timeout=5,
-                )
+                try:
+                    page.wait(
+                        f"document.querySelector('[data-id=\"{before['id']}\"]')?.style.transform"
+                        f" === {json.dumps(moved)}",
+                        timeout=5,
+                    )
+                except BrowserError as error:
+                    # The expectation is unchanged. A failure now says what the page held.
+                    held = page.evaluate(
+                        "[...document.querySelectorAll('.react-flow__node')]"
+                        ".map(n => [n.dataset.id, n.style.transform])"
+                    )
+                    raise AssertionError(
+                        f"{before['id']} should keep {moved} after the facet change; before the"
+                        f" drag it was {before['transform']}; the nodes now are {held}"
+                    ) from error
                 page.evaluate("document.querySelector('[data-facet=\"declared\"]').click()")
                 page.wait("document.querySelectorAll('.react-flow__edge').length > 0", timeout=5)
             else:

@@ -437,9 +437,13 @@ mod coverage_tests;
 #[cfg(test)]
 #[path = "coverage_matrix_tests.rs"]
 mod coverage_matrix_tests;
+
 #[cfg(test)]
 #[path = "directory_tree_tests.rs"]
 mod directory_tree_tests;
+#[cfg(test)]
+#[path = "namespace_tests.rs"]
+mod namespace_tests;
 #[cfg(test)]
 #[path = "rule_kind_tests.rs"]
 mod rule_kind_tests;

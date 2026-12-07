@@ -101,7 +101,7 @@ fn the_modules_take_the_fan_counts_and_ranks_of_the_module_edges() {
         import("I2", "shop.a.y", "shop.b.z"),
         import("I3", "shop.a.x", "shop.b.z"),
     ];
-    let (module_edges, _) = both(&files(), &imports, "shop");
+    let (module_edges, _) = both(&files(), &imports, &shop());
     let (table, _) = tables(&files()).unwrap();
     let found = modules(&table, &module_edges, &[]).measures;
     assert_eq!(
@@ -118,7 +118,7 @@ fn the_modules_take_the_fan_counts_and_ranks_of_the_module_edges() {
 #[test]
 fn a_macro_body_adds_a_fan_count_only_for_a_new_pair_of_two_modules() {
     let imports = [import("I1", "shop.a.x", "shop.a.y")];
-    let (module_edges, _) = both(&files(), &imports, "shop");
+    let (module_edges, _) = both(&files(), &imports, &shop());
     let (table, _) = tables(&files()).unwrap();
     let bodies = [
         // The pair of an edge, a self pair and a module outside the reply add nothing.
@@ -147,7 +147,7 @@ fn an_edge_to_a_package_outside_the_reply_counts_but_ranks_only_in_the_edge_rows
         import("I1", "shop.a.x", "shop.b.z"),
         import("I2", "shop.b.z", "shop.gone.v"),
     ];
-    let (_, package_edges) = both(&files(), &imports, "shop");
+    let (_, package_edges) = both(&files(), &imports, &shop());
     assert_eq!(
         ranks(&package_edges),
         vec![("shop.a", 0, "shop.b", 1), ("shop.b", 1, "shop.gone", 2)]
@@ -168,7 +168,7 @@ fn the_edge_rows_rank_a_cycle_as_one_node() {
         import("I3", "shop.a.y", "shop.a.x"),
         import("I4", "shop.a.y", "shop.c.w"),
     ];
-    let (module_edges, package_edges) = both(&files(), &imports, "shop");
+    let (module_edges, package_edges) = both(&files(), &imports, &shop());
     assert_eq!(
         ranks(&module_edges),
         vec![
@@ -186,4 +186,9 @@ fn the_edge_rows_rank_a_cycle_as_one_node() {
             ("shop.b", 0, "shop.a", 0)
         ]
     );
+}
+
+/// The settings of the namespace `shop`.
+fn shop() -> crate::settings::Settings {
+    crate::settings::Settings::new("shop".to_owned(), String::new(), Vec::new())
 }
