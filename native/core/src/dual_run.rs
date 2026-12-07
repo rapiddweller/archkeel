@@ -138,6 +138,8 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             sdk_libraries: Vec::new(),
             scope_hold: None,
             entry_points: None,
+            part_id: None,
+            others: Vec::new(),
         },
         None::<&fn() -> Duration>,
     )
@@ -158,6 +160,17 @@ impl ReplyInput {
     pub(crate) fn bytes(reply: Option<Vec<u8>>) -> ReplyInput {
         reply.map_or(ReplyInput::Absent, ReplyInput::Bytes)
     }
+}
+
+/// A further part of a system run (D1): its id, the reply of its collector, the settings that its trust decided and
+/// what its frame rows need. The primary part is the `Run` itself.
+pub(crate) struct ExtraPart {
+    pub(crate) id: String,
+    pub(crate) reply: Ingested,
+    pub(crate) trust: Trust,
+    pub(crate) roots: Vec<String>,
+    pub(crate) snapshot: archkeel_facts::request::Snapshot,
+    pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
 }
 
 /// What a request kind gives to the one engine path (`run`): the dual run of the harness
@@ -199,6 +212,10 @@ pub(crate) struct Run<B, T> {
     pub(crate) scope_hold: Option<String>,
     /// The entry points of an Explorer scan, or none when its language has no reader (#2040).
     pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
+    /// The id of the primary part and the further parts of a system run: the model joins them and every row of the
+    /// frame names its part. Empty for a single scan, whose frame carries no `part`.
+    pub(crate) part_id: Option<String>,
+    pub(crate) others: Vec<ExtraPart>,
 }
 
 /// The inputs of the candidate that the base shares: the namespace, the contract and the roots.
@@ -214,6 +231,61 @@ pub(crate) struct Shared {
 pub(crate) struct Trust {
     pub(crate) settings: Settings,
     pub(crate) gap: Option<String>,
+}
+
+/// The id and snapshot of each further part, and the first reason that a part cannot supply evidence.
+type Joined = (
+    Vec<(String, archkeel_facts::request::Snapshot)>,
+    Option<String>,
+);
+
+/// The frame rows that the parts of a system add to: one set of rows, each row naming its part.
+struct Rows<'a> {
+    explorer: &'a mut Vec<archkeel_report::ExplorerPart>,
+    locations: &'a mut BTreeMap<String, frame_parts::Location>,
+    gaps: &'a mut Vec<frame_parts::CollectionGap>,
+}
+
+/// Join the further parts of a system run into the engine, add their rows tagged by part, and return the id and
+/// snapshot of each part and the first reason that a part cannot supply evidence.
+fn join_parts(
+    engine: &mut Engine,
+    others: Vec<ExtraPart>,
+    rows: &mut Rows<'_>,
+    (input, explorer, door_rules): (&ContractInput, bool, bool),
+) -> Result<Joined, String> {
+    let mut joined = Vec::with_capacity(others.len());
+    let mut gap = None;
+    for other in others {
+        let settings =
+            settings_of(other.trust.settings, input, other.roots).with_door_rules(door_rules);
+        let enabled = explorer && other.trust.gap.is_none();
+        let facts = (&other.reply.reply().facts, other.reply.linked());
+        for mut row in archkeel_report::explorer_parts(Some(facts), enabled, other.entry_points) {
+            row.set_part(other.id.clone());
+            rows.explorer.push(row);
+        }
+        for (id, place) in
+            collection_frame::locations(Some(&other.reply), &input.path, &input.bytes, &settings)
+        {
+            match rows.locations.get(&id) {
+                None => {
+                    rows.locations.insert(id, place);
+                }
+                Some(known) if *known == place => {}
+                Some(_) => return Err(format!("system: the evidence {id} names two places")),
+            }
+        }
+        let (mut gaps, _) = frame_parts::collection_metadata(Some(&other.reply));
+        for row in &mut gaps {
+            row.part = Some(other.id.clone());
+        }
+        rows.gaps.append(&mut gaps);
+        gap = gap.or(other.trust.gap);
+        joined.push((other.id, other.snapshot));
+        engine.add_part(other.reply, settings);
+    }
+    Ok((joined, gap))
 }
 
 #[expect(
@@ -260,21 +332,45 @@ pub(crate) fn evaluate(
     let namespace = run.namespace.clone();
     let trust = (run.trust)(run.namespace, engine.reply());
     let explorer_enabled = run.explorer && trust.gap.is_none();
-    let explorer = archkeel_report::explorer_parts(
+    let tag = run.part_id.clone();
+    let mut explorer = archkeel_report::explorer_parts(
         engine
             .reply()
             .map(|reply| (&reply.reply().facts, reply.linked())),
         explorer_enabled,
         run.entry_points,
     );
+    for row in &mut explorer {
+        if let Some(id) = &tag {
+            row.set_part(id.clone());
+        }
+    }
     let settings = settings_of(trust.settings, &input, run.roots)
         .with_door_rules(run.fixed_runtime_load.is_some());
     let file_sizes = settings.file_sizes().clone();
-    let locations =
+    let mut locations =
         collection_frame::locations(engine.reply(), &input.path, &input.bytes, &settings);
-    let (collection_gaps, measures) = frame_parts::collection_metadata(engine.reply());
+    let (mut collection_gaps, mut measures) = frame_parts::collection_metadata(engine.reply());
+    for gap in &mut collection_gaps {
+        gap.part = tag.clone();
+    }
+    let mut rows = Rows {
+        explorer: &mut explorer,
+        locations: &mut locations,
+        gaps: &mut collection_gaps,
+    };
+    let (joined, others_gap) = join_parts(
+        &mut engine,
+        run.others,
+        &mut rows,
+        (&input, run.explorer, run.fixed_runtime_load.is_some()),
+    )?;
+    // The measures of one part do not state the system: they are not measured.
+    if !joined.is_empty() {
+        measures = None;
+    }
     let contract_digest = archkeel_facts::identity::sha256_hex(&input.bytes);
-    engine.hold_unverified_reply(trust.gap);
+    engine.hold_unverified_reply(trust.gap.or(others_gap));
     engine.answer(Request::Settings(settings.clone()));
     let path = input.path;
     // A budget that the baseline compares within its ceiling is decided by the comparison, so the
@@ -389,12 +485,17 @@ pub(crate) fn evaluate(
         },
         locations,
     };
-    let verification = collection_frame::Verification::of(
+    let mut verification = collection_frame::Verification::of(
         &ruling,
         engine.reply(),
         &parts.self_test.collect,
-        system_part.as_deref(),
+        tag.as_deref().or(system_part.as_deref()),
     );
+    for ((id, snapshot), (reply, _)) in joined.iter().zip(engine.others()) {
+        let mut coverage = collection_frame::ScopedCoverage::of(reply, snapshot, Some(id));
+        coverage.observe_records(reply, ruling.cited_facts());
+        verification.coverage.push(coverage);
+    }
     let rendering = clock.map(|now| now());
     Ok(EvaluatedScan {
         ruling,

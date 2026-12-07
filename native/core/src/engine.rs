@@ -121,12 +121,15 @@ impl Engine {
         }
     }
 
-    /// Add a part to the system run: its reply and its settings. The model derives again. Test-only until the
-    /// `system: true` request calls it.
-    #[cfg(test)]
+    /// Add a part to the system run: its reply and its settings. The model derives again.
     pub(crate) fn add_part(&mut self, reply: Ingested, settings: Settings) {
         self.others.push((reply, settings));
         self.derived = None;
+    }
+
+    /// The replies and settings of the further parts of a system run, in the order that they were added.
+    pub(crate) fn others(&self) -> &[(Ingested, Settings)] {
+        &self.others
     }
 
     /// The ruling and section rows from one evaluation of the model.

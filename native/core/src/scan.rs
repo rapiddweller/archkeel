@@ -393,6 +393,8 @@ fn decide(
             documents: Some(documents),
             scope_hold,
             entry_points,
+            part_id: None,
+            others: Vec::new(),
             sdk_libraries: archkeel_store::sdk_libraries(&library_key)
                 .into_iter()
                 .map(str::to_owned)
