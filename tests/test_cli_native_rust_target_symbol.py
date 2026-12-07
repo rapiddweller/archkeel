@@ -283,12 +283,15 @@ def test_each_rust_form_that_names_the_item_never_passes(
     _rustc_accepts(tmp_path)
     result = validate(tmp_path)
     assert statuses(result)["NO-PROFILE"] == status, (name, result["frame"].get("details"))
-    if name == "unproven route beside a rename":
+    if name in {"unproven route beside a rename", "type alias of base"}:
         frame = result["frame"]
         [row] = frame["details"]["NO-PROFILE"]
+        # The door is the item that the last segment binds: the re-export `Lang` (the root of
+        # `base`), and `Alias::Dart` through the alias (`Profile`, defined in `vocab`).
+        door = "native.base_crate.vocab" if name == "type alias of base" else "native.base_crate"
         assert (row["source"], row["target"], row["evidence_origin"]) == (
             "native.app",
-            "native.base_crate",
+            door,
             "observed",
         )
         assert {frame["locations"][site]["path"] for site in row["evidence"]} == {
