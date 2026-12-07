@@ -10,6 +10,7 @@ below `crates/`. A test changes the sources or the contract and reads the verdic
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -83,6 +84,69 @@ CRATE_RULES = (
 )
 
 
+_SUPPORTED = {
+    "id", "label", "packages", "exact_modules", "responsibilities", "forbidden_responsibilities",
+    "provenance", "requires", "decided_by",
+}  # fmt: skip
+
+
+def _node(identifier: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "schema": "archkeel-contract-6",
+        "id": identifier,
+        "responsibilities": ["Own this directory."],
+        **fields,
+    }
+
+
+def _crate_dirs(sources: dict[str, str]) -> dict[str, str]:
+    """The directory of each package: a v6 node owns a directory, not a package."""
+    found = {}
+    for name, text in sources.items():
+        match = re.fullmatch(r"(crates/[^/]+)/Cargo\.toml", name)
+        package = re.search(r'^name = "([^"]+)"', text, re.M) if match else None
+        if match and package:
+            found[package.group(1).replace("-", "_")] = match.group(1)
+    return found
+
+
+def _write_tree(
+    root: Path,
+    sources: dict[str, str],
+    parts: tuple[dict[str, Any], ...],
+    rules: tuple[dict[str, Any], ...],
+) -> None:
+    """Write a root node and one node for each component, in the directory that the component owns.
+
+    A component that owns a module (`native.app.a`) owns the directory `a/` of its crate: the
+    file `a.rs` moves to `a/mod.rs`, so the module keeps its path.
+    """
+    dirs = _crate_dirs(sources)
+    (root / ".archkeel.json").write_text(json.dumps(_node("native", rules=list(rules))))
+    for part in parts:
+        extra = set(part) - _SUPPORTED
+        assert not extra, f"a v6 node has no field {sorted(extra)}: migrate or delete the test"
+        # The module of a Cargo manifest is no directory: the node of its crate owns the manifest.
+        owned = [
+            name
+            for name in (*part["packages"], *part.get("exact_modules", ()))
+            if not name.endswith(".cargo_toml")
+        ]
+        [package] = owned
+        crate, *modules = package.removeprefix("native.").split(".")
+        directory = dirs[crate]
+        if modules:
+            directory = f"{directory}/src/{'/'.join(modules)}"
+            flat = root / f"{directory}.rs"
+            if flat.exists():
+                (root / directory).mkdir(parents=True, exist_ok=True)
+                flat.rename(root / directory / "mod.rs")
+        grants = [{**need, "through": []} for need in part["requires"]]
+        node = _node(part["label"], requires=grants)
+        (root / directory).mkdir(parents=True, exist_ok=True)
+        (root / directory / ".archkeel.json").write_text(json.dumps(node))
+
+
 def repository(
     root: Path,
     binary: Path,
@@ -114,29 +178,16 @@ def repository(
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    edges = "\n".join(
-        f"    {part['label']} --> {need['component']}"
-        for part in parts
-        for need in part["requires"]
-    )
+    assert drawn is None, "a drawn component graph has no v6 form: migrate or delete the test"
     (root / "docs").mkdir(exist_ok=True)
-    edges = edges if drawn is None else drawn
-    (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
-    # 3.22.0 is the last version that the premise of the old mode needed; the tests that read or
-    # edit `declarations` rely on the key.
-    contract: dict[str, Any] = {
-        "schema_version": "3.22.0",
-        "components": list(parts),
-        "rules": list(rules),
-        "declarations": {},
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
+    (root / "docs/target.md").write_text("# Target\n")
+    _write_tree(root, sources, parts, rules)
     (root / "archkeel.toml").write_text(
         "[scan]\n"
         'language = "rust"\n'
         'roots = ["crates"]\n'
         'namespace = "native"\n'
-        'contract = "architecture-contract.json"\n'
+        'contract = ".archkeel.json"\n'
     )
     # The producer runs `cargo check --locked`; the resolve graph (#2105) needs a lock file too.
     # Cargo never writes one into the scanned repository. No lock: no facts, no graph, UNKNOWN.
