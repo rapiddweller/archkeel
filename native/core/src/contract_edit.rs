@@ -31,6 +31,7 @@ fn failure(error: archkeel_collect::DirectoryReadError) -> WriteFailure {
         archkeel_collect::DirectoryReadError::Escape => WriteFailure::Escape,
         archkeel_collect::DirectoryReadError::Changed => WriteFailure::Changed,
         archkeel_collect::DirectoryReadError::Residue => WriteFailure::Residue,
+        archkeel_collect::DirectoryReadError::Misplaced => WriteFailure::Misplaced,
         _ => WriteFailure::Unwritable,
     }
 }

@@ -31,7 +31,8 @@ fn read_failure(error: DirectoryReadError) -> ReadFailure {
     match error {
         DirectoryReadError::Unreadable
         | DirectoryReadError::Changed
-        | DirectoryReadError::Residue => ReadFailure::Unreadable,
+        | DirectoryReadError::Residue
+        | DirectoryReadError::Misplaced => ReadFailure::Unreadable,
         DirectoryReadError::Escape => ReadFailure::Escape,
         DirectoryReadError::TooMany => ReadFailure::TooMany,
     }

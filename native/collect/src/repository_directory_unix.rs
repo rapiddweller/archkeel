@@ -2,7 +2,18 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bounded contract reads relative to open directory handles on Unix.
+//! Bounded contract reads and writes relative to open directory handles on Unix.
+//!
+//! **Threat model of the write.** Every ArchKeel writer (Studio, the command line, MCP) goes through the one
+//! Contract Writer and takes the one advisory lock, so these writers are serialized. A process that ignores the
+//! lock and can rename directories inside the repository already holds the file privileges of the user: moving
+//! a directory gives it no capability that it lacks. The checks before the rename protect against stale or
+//! hostile EDIT INPUT (a path, a link, a changed target) and against accidental moves. They do not protect
+//! against a local actor of the same privilege, and POSIX has no primitive that makes the path check and the
+//! rename one step (macOS has no `RESOLVE_BENEATH`). After the rename the store checks that the file is
+//! reachable by its path from the root with the same identity, and reports a named error when it is not: a
+//! success is never reported for a file that went elsewhere. A rewrite of the same inode that restores its size
+//! and modification time is caught only for writers that respect the lock.
 
 use std::cell::Cell;
 use std::fs::File;
@@ -32,9 +43,11 @@ pub enum DirectoryReadError {
     Changed,
     /// The write failed, and the temporary file of the writer could not be removed.
     Residue,
+    /// The rename succeeded, but the file is not at its path from the root: a directory moved in the window.
+    Misplaced,
 }
 
-use DirectoryReadError::{Changed, Escape, Residue, TooMany, Unreadable};
+use DirectoryReadError::{Changed, Escape, Misplaced, Residue, TooMany, Unreadable};
 
 const DIR_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
@@ -147,14 +160,14 @@ impl ContractDirectories {
     /// Limit: between the last check and the rename another process, which does not take the lock, can
     /// still move a directory. The check narrows that window; it does not close it.
     pub fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
-        self.write_with(path, bytes, || {})
+        self.write_with(path, bytes, (|| {}, || {}))
     }
 
     fn write_with(
         &self,
         path: &str,
         bytes: &[u8],
-        before_check: impl FnOnce(),
+        (before_check, before_rename): (impl FnOnce(), impl FnOnce()),
     ) -> Result<(), DirectoryReadError> {
         if path.is_empty() || !relative(path) {
             return Err(Escape);
@@ -189,19 +202,38 @@ impl ContractDirectories {
             .write_all(bytes)
             .and_then(|()| file.sync_all())
             .map_err(|_| Unreadable);
+        let written_id = written.and_then(|()| identity_of(&file));
         before_check();
-        let result = written
-            .and_then(|()| self.chain_is_intact(&root, &chain))
-            .and_then(|()| {
-                (target_state(dir, name)? == seen)
-                    .then_some(())
-                    .ok_or(Changed)
-            })
-            .and_then(|()| renameat(dir, &temp, dir, name).map_err(|_| Unreadable));
-        if result.is_err() && unlinkat(dir, &temp, AtFlags::empty()).is_err() {
-            return Err(Residue);
+        let result = written_id.and_then(|id| {
+            self.chain_is_intact(&root, &chain)?;
+            (target_state(dir, name)? == seen)
+                .then_some(())
+                .ok_or(Changed)?;
+            before_rename();
+            renameat(dir, &temp, dir, name).map_err(|_| Unreadable)?;
+            Ok(id)
+        });
+        match result {
+            Ok(id) => self.is_at_its_path(path, id),
+            Err(error) => {
+                if unlinkat(dir, &temp, AtFlags::empty()).is_err() {
+                    return Err(Residue);
+                }
+                Err(error)
+            }
         }
-        result
+    }
+
+    /// After the rename: the file is reachable by its path from the root, with the identity that was written.
+    fn is_at_its_path(&self, path: &str, id: (u64, u64)) -> Result<(), DirectoryReadError> {
+        let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let reached = self
+            .directory(parent)
+            .and_then(|dir| statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Misplaced));
+        match reached {
+            Ok(stat) if stat_id(&stat) == id => Ok(()),
+            _ => Err(Misplaced),
+        }
     }
 
     /// The root is still the contract root, and each directory is still the entry that its parent names.
@@ -271,6 +303,15 @@ fn wide<T: TryInto<u64>>(value: T) -> u64 {
 
 fn stat_id(stat: &rustix::fs::Stat) -> (u64, u64) {
     (wide(stat.st_dev), wide(stat.st_ino))
+}
+
+fn identity_of(file: &File) -> Result<(u64, u64), DirectoryReadError> {
+    file.metadata()
+        .map(|meta| {
+            use std::os::unix::fs::MetadataExt;
+            (meta.dev(), meta.ino())
+        })
+        .map_err(|_| Unreadable)
 }
 
 fn identity(handle: &OwnedFd) -> Result<(u64, u64), DirectoryReadError> {
@@ -463,9 +504,16 @@ mod tests {
         fs::create_dir(root.join("child")).unwrap();
         let files =
             ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
-        let moved = files.write_with("child/node", b"outside", || {
-            fs::rename(root.join("child"), outside.join("child")).unwrap();
-        });
+        let moved = files.write_with(
+            "child/node",
+            b"outside",
+            (
+                || {
+                    fs::rename(root.join("child"), outside.join("child")).unwrap();
+                },
+                || {},
+            ),
+        );
         assert_eq!(moved, Err(Escape));
         assert!(
             !outside.join("child/node").exists(),
@@ -479,6 +527,37 @@ mod tests {
     }
 
     #[test]
+    fn a_directory_moved_after_the_check_is_reported_after_the_rename_never_as_a_success() {
+        let holder = scratch("contract-write-after");
+        let root = holder.join("repo");
+        let outside = holder.join("outside");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::create_dir(root.join("child")).unwrap();
+        fs::write(root.join("keep"), "kept").unwrap();
+        let files =
+            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+        let moved = files.write_with(
+            "child/node",
+            b"data",
+            (
+                || {},
+                || fs::rename(root.join("child"), outside.join("child")).unwrap(),
+            ),
+        );
+        assert_eq!(moved, Err(Misplaced));
+        // The file went to the moved directory, outside the root; the root has nothing of it.
+        assert_eq!(fs::read(outside.join("child/node")).unwrap(), b"data");
+        assert!(!root.join("child").exists());
+        assert_eq!(fs::read(root.join("keep")).unwrap(), b"kept");
+        let names: Vec<_> = fs::read_dir(&root)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 1, "{names:?}");
+    }
+
+    #[test]
     fn a_root_that_is_replaced_by_a_link_before_the_rename_refuses_the_write() {
         let holder = scratch("contract-write-root");
         let root = holder.join("repo");
@@ -487,10 +566,17 @@ mod tests {
         fs::create_dir(&outside).unwrap();
         let files =
             ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
-        let moved = files.write_with("node", b"x", || {
-            fs::rename(&root, holder.join("moved")).unwrap();
-            symlink(&outside, &root).unwrap();
-        });
+        let moved = files.write_with(
+            "node",
+            b"x",
+            (
+                || {
+                    fs::rename(&root, holder.join("moved")).unwrap();
+                    symlink(&outside, &root).unwrap();
+                },
+                || {},
+            ),
+        );
         assert_eq!(moved, Err(Escape));
         assert!(!outside.join("node").exists());
     }
@@ -501,9 +587,14 @@ mod tests {
         fs::write(root.join("node"), "one").unwrap();
         let files =
             ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
-        let moved = files.write_with("node", b"mine", || {
-            fs::write(root.join("node"), "another writer").unwrap()
-        });
+        let moved = files.write_with(
+            "node",
+            b"mine",
+            (
+                || fs::write(root.join("node"), "another writer").unwrap(),
+                || {},
+            ),
+        );
         assert_eq!(moved, Err(Changed));
         assert_eq!(fs::read(root.join("node")).unwrap(), b"another writer");
     }

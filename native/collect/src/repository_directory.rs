@@ -24,6 +24,8 @@ pub enum DirectoryReadError {
     Changed,
     /// The write failed, and the temporary file of the writer could not be removed.
     Residue,
+    /// The rename succeeded, but the file is not at its path from the root.
+    Misplaced,
 }
 
 use DirectoryReadError::{Escape, TooMany, Unreadable};

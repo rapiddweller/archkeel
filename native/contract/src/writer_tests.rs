@@ -258,3 +258,38 @@ fn the_tree_is_read_and_checked_under_the_lock_not_before_it() {
         "only the other writer changed the files"
     );
 }
+
+/// A store whose write lands, and then reports that the file is not at its path from the root.
+struct Misplacing(Memory);
+
+impl TreeReader for Misplacing {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+        self.0.read(path)
+    }
+
+    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+        self.0.child_dirs(dir)
+    }
+}
+
+impl ContractStore for Misplacing {
+    fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), WriteFailure> {
+        Err(WriteFailure::Misplaced)
+    }
+
+    fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure> {
+        self.0.exclusive(work)
+    }
+}
+
+#[test]
+fn a_file_that_went_elsewhere_is_never_reported_as_a_success() {
+    let store = Misplacing(repository(None));
+    let expected = read_revision(&store).unwrap();
+    let edit = json!({"op": "add_responsibility", "component": "eval", "text": "x"}).to_string();
+    let error = edit_contract(&store, &expected, edit.as_bytes()).unwrap_err();
+    assert!(
+        matches!(&error, WriteError::Unsafe(text) if text.starts_with("unsafe after write")),
+        "{error:?}"
+    );
+}

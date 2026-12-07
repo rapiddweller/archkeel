@@ -13,7 +13,8 @@
 //! checks the revision that the caller read, builds the whole new tree in memory and assembles it, and only
 //! then writes the changed files through the repository boundary. A stale, invalid or unsafe edit writes
 //! nothing and the last confirmed state stays. The writer does not claim a crash-atomic change of several
-//! files: each file is replaced whole by the store, and an edit changes one file. All writers hold one
+//! files: each file is replaced whole by the store, and an edit changes exactly one file (the API has no
+//! place for a second). All writers hold one
 //! advisory lock of the store from the first read to the last write, so two edits from one revision cannot
 //! both apply: the second finds the new revision and is `stale`.
 
@@ -40,6 +41,8 @@ pub enum WriteFailure {
     Changed,
     /// The write failed and the temporary file of the writer could not be removed.
     Residue,
+    /// The rename succeeded, but the file is not at its path from the root.
+    Misplaced,
 }
 
 /// A repository that the writer can read and change. The store owns the safety of its paths.
@@ -320,14 +323,12 @@ fn pretty(document: &Value) -> Result<Vec<u8>, WriteError> {
 fn change(
     edit: Edit,
     documents: &BTreeMap<String, Value>,
-) -> Result<BTreeMap<String, Vec<u8>>, WriteError> {
-    let mut files = BTreeMap::new();
+) -> Result<(String, Vec<u8>), WriteError> {
     if let Some(component) = edit.component() {
         let file = file_of(documents, component)?;
         let mut document = documents[&file].clone();
         edit.apply(&mut document)?;
-        files.insert(file, pretty(&document)?);
-        return Ok(files);
+        return Ok((file, pretty(&document)?));
     }
     match edit {
         Edit::AddComponent {
@@ -340,7 +341,12 @@ fn change(
             if documents.contains_key(&file) {
                 return Err(WriteError::Invalid(format!("{file} exists")));
             }
-            files.insert(file, pretty(&json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": responsibilities}))?);
+            Ok((
+                file,
+                pretty(
+                    &json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": responsibilities}),
+                )?,
+            ))
         }
         Edit::SetLayout { positions } => {
             let known: Vec<&str> = documents
@@ -360,25 +366,25 @@ fn change(
                 .iter()
                 .map(|p| json!({"id": p.id, "x": p.x, "y": p.y}))
                 .collect();
-            files.insert(
+            Ok((
                 LAYOUT_FILE.to_owned(),
                 pretty(&json!({"schema": LAYOUT6_SCHEMA, "positions": places}))?,
-            );
+            ))
         }
-        _ => {}
+        // The other operations change the file of their component and returned above: one file for each edit.
+        _ => Err(WriteError::Invalid("an edit changes one file".to_owned())),
     }
-    Ok(files)
 }
 
 /// The layout file is the only changed file that the tree assembly does not read: check it here. Every node
 /// file is read by the typed reader when the new tree assembles.
-fn typed_layout(files: &BTreeMap<String, Vec<u8>>) -> Result<(), WriteError> {
-    match files.get(LAYOUT_FILE) {
-        Some(bytes) => parse_layout6(bytes)
-            .map(|_| ())
-            .map_err(|error| WriteError::Invalid(format!("{LAYOUT_FILE}: {}", error.message))),
-        None => Ok(()),
+fn typed_layout(file: &str, bytes: &[u8]) -> Result<(), WriteError> {
+    if file != LAYOUT_FILE {
+        return Ok(());
     }
+    parse_layout6(bytes)
+        .map(|_| ())
+        .map_err(|error| WriteError::Invalid(format!("{LAYOUT_FILE}: {}", error.message)))
 }
 
 /// Apply one typed edit, given as JSON, to the contract of `store`, if the document is still at `expected`.
@@ -413,30 +419,31 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
             current,
         });
     }
-    let files = change(edit, &documents)?;
-    typed_layout(&files)?;
+    let (file, bytes) = change(edit, &documents)?;
+    typed_layout(&file, &bytes)?;
     let overlay = Overlay {
         base: store,
-        files: files.clone(),
+        files: BTreeMap::from([(file.clone(), bytes.clone())]),
     };
     revision(&overlay)?;
-    for (file, bytes) in &files {
-        store.write(file, bytes).map_err(|failure| match failure {
+    store.write(&file, &bytes).map_err(|failure| match failure {
             WriteFailure::Escape => WriteError::Unsafe(format!("the store refuses {file}")),
             WriteFailure::Unwritable => WriteError::Store(format!("the store cannot write {file}")),
             WriteFailure::Residue => WriteError::Store(format!(
                 "the write of {file} failed and left a temporary file"
+            )),
+            WriteFailure::Misplaced => WriteError::Unsafe(format!(
+                "unsafe after write: {file} was renamed, but it is not at its path from the repository root (a directory moved in the window); it is in the moved directory, outside the root tree"
             )),
             WriteFailure::Changed => WriteError::Stale {
                 expected: expected.to_owned(),
                 current: format!("{file} changed during the write"),
             },
         })?;
-    }
     let (revision, _) = revision(store)?;
     Ok(Receipt {
         revision,
-        files: files.into_keys().collect(),
+        files: vec![file],
     })
 }
 
