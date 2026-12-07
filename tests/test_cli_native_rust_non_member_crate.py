@@ -106,7 +106,8 @@ def _forbid(indirect: bool) -> tuple[dict[str, Any], ...]:
 def _recommit(root: Path) -> None:
     """The contract needs the schema of the `indirect` key."""
     contract = root / "architecture-contract.json"
-    # The fixture default is 3.22.0 (the bridge of `rust_repository`); the old test fixtures start at 2.1.0.
+    # The fixture default is 3.22.0 (the bridge of `rust_repository`); the old test fixtures
+    # start at 2.1.0.
     text = contract.read_text().replace('"2.1.0"', '"3.21.0"').replace('"3.22.0"', '"3.21.0"')
     contract.write_text(text)
     # The resolve graph needs a lock file: `cargo metadata --locked` writes none into the repo.

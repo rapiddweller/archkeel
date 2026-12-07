@@ -93,8 +93,9 @@ def test_an_open_python_loader_is_listed_as_a_window(
 ) -> None:
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     result = verdict(release_core, root, "report")
-    # AD-1800, AD-2260 rule 1: the door row stays PASS. AD-2280: an unapproved window is a FAIL, so the
-    # rule that reads it is FAIL through its linked window (`runtime_status`), not UNKNOWN.
+    # AD-1800, AD-2260 rule 1: the door row stays PASS. AD-2280: an unapproved window is a
+    # FAIL, so the rule that reads it is FAIL through its linked window (`runtime_status`),
+    # not UNKNOWN.
     assert rows(result)[FIXED] == "PASS"
     assert runtime_status(result["frame"], FIXED) == "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
@@ -124,7 +125,8 @@ def test_a_replaced_import_is_a_window_and_the_written_call_is_still_a_fixed_loa
     root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[])
     result = verdict(release_core, root, "report")
     frame = result["frame"]
-    # AD-1770: the written call names `app`: a proven fixed load, FAIL. The replacement is a window (AD-2280).
+    # AD-1770: the written call names `app`: a proven fixed load, FAIL. The replacement is a
+    # window (AD-2280).
     assert rows(result)[FIXED] == "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert result["exit_code"] == 1
@@ -168,9 +170,10 @@ def test_implicit_explorer_scope_holds_pass_but_keeps_fail(
         command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
     )
     _, frame = core_only._exchange_scan(options, target, release_core, [])
-    # AD-1119 (current scope, which supersedes the implicit exclusion) and AD-1770: Explorer includes test
-    # sources and gives no implicit hold, so the proven load in `test_client.py` is a FAIL in both cases. This is a
-    # stronger verdict than the historical UNKNOWN hold, not a weaker one.
+    # AD-1119 (current scope, which supersedes the implicit exclusion) and AD-1770: Explorer
+    # includes test sources and gives no implicit hold, so the proven load in `test_client.py`
+    # is a FAIL in both cases. This is a stronger verdict than the historical UNKNOWN hold,
+    # not a weaker one.
     assert frame.rules[FIXED].status is RuleStatus.FAIL
     assert frame.excluded_sources == ()
     details = {detail.source: detail for detail in frame.details[FIXED]}

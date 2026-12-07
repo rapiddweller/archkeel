@@ -13,7 +13,8 @@ from test_cli_native_python_imports import BASE, project, rows, verdict
     ("writer", "line"),
     [
         (
-            "import importlib as loader\nfrom builtins import setattr as put\nput(loader, 'import_module', other)\n",
+            "import importlib as loader\nfrom builtins import setattr as put\n"
+            "put(loader, 'import_module', other)\n",
             3,
         ),
         ("import importlib\nimportlib.import_module = other\n", 2),
@@ -21,11 +22,13 @@ from test_cli_native_python_imports import BASE, project, rows, verdict
         ("import sys\nsys.modules['importlib'] = x\n", 2),
         ("import builtins\nbuiltins.__import__ = f\n", 2),
         (
-            "import importlib\nfrom builtins import delattr as remove\nremove(importlib, 'import_module')\n",
+            "import importlib\nfrom builtins import delattr as remove\n"
+            "remove(importlib, 'import_module')\n",
             3,
         ),
         (
-            "import importlib\nfrom builtins import setattr as put\napply = put\napply(importlib, 'import_module', other)\n",
+            "import importlib\nfrom builtins import setattr as put\napply = put\n"
+            "apply(importlib, 'import_module', other)\n",
             4,
         ),
         ("import importlib\nmodule = importlib\nmodule.import_module = other\n", 3),

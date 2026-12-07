@@ -122,8 +122,8 @@ def repository(
     (root / "docs").mkdir(exist_ok=True)
     edges = edges if drawn is None else drawn
     (root / "docs/target.md").write_text(GRAPH_PAGE.format(edges=edges or "    base"))
-    # 3.22.0 is the last version that the premise of the old mode needed; the tests that read or edit
-    # `declarations` rely on the key.
+    # 3.22.0 is the last version that the premise of the old mode needed; the tests that read or
+    # edit `declarations` rely on the key.
     contract: dict[str, Any] = {
         "schema_version": "3.22.0",
         "components": list(parts),

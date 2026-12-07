@@ -48,7 +48,8 @@ def test_written_literal_loader_target_fails(
         "import importlib\nargs = ('app',)\nimportlib.import_module(*args)\n",
         "import importlib\nimportlib.import_module('a' + 'pp')\n",
         "import importlib\nname = 'app'\nimportlib.import_module(name)\n",
-        "import importlib\npackage = 'app'\nimportlib.import_module(name='.client', package=package)\n",
+        "import importlib\npackage = 'app'\n"
+        "importlib.import_module(name='.client', package=package)\n",
         "level = 0\n__import__(name='app', level=level)\n",
         "__import__('app', name='app')\n",
         "import importlib\nimportlib.import_module('app', name='app')\n",
